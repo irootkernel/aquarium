@@ -27,6 +27,13 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
 
 - [Podway v0.2.17 adoption dossier](TODO-PODWAY-0217.md) belongs to EPIC-037 and TASK-189 through TASK-192; it retains the breaking-upgrade, caller interaction and exact installed qualification requirements.
 
+- [EPIC-042 dossier](TODO-ROLE-PODWAY-ORCHESTRATION.md): Shared role-aware execution foundations. Sole consumer EPIC-042; settle the dossier and entry at its accepted closeout.
+- [EPIC-043 dossier](TODO-EPIC-PROCEDURES.md): Common Epic Procedures and native Handler execution. Sole consumer EPIC-043; settle the dossier and entry at its accepted closeout.
+- [EPIC-044 dossier](TODO-SQUAD-CHANNEL.md): Channel-backed Epic Squad collaboration. Sole consumer EPIC-044; settle the dossier and entry at its accepted closeout.
+- [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
+
+EPIC-042 through EPIC-045 target v0.1.24 and remain Planned. EPIC-046 reserves the six other workflows without a release commitment. The dossiers record the worktree-to-main identity mapping and current baseline compatibility.
+
 ## Unadopted TODO Candidates
 
 ### Dolgorae and Gul adoption

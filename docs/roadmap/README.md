@@ -93,6 +93,11 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-035 | Adopt Sorage v0.1.4 | In Progress |
 | EPIC-036 | Adopt Mulgae v0.1.26 | Completed |
 | EPIC-037 | Adopt Podway v0.2.17 | In Progress |
+| EPIC-042 | Establish shared role-aware execution foundations | Planned |
+| EPIC-043 | Adopt common Epic Procedures and native Handler execution | Planned |
+| EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
+| EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
+| EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 
 ## EPIC-000: Independent Tasks
 
@@ -1159,3 +1164,112 @@ Source and local test success do not establish that result or EPIC-033 retiremen
 | TASK-190 | Adopt atomic caller interaction | Align batch assessments, successor observations and original-request recovery. | In Progress | TASK-189 |
 | TASK-191 | Prepare official and installed regressions | Update exact artifact identity, sealed candidate/previous inputs and native/manual scenarios. | In Progress | TASK-190 |
 | TASK-192 | Qualify installed adoption and promote outcomes | Verify the committed candidate in UTM, complete independent review and actual acceptance, then settle the dossier. | Planned | TASK-191 |
+
+## EPIC-042: Establish shared role-aware execution foundations
+
+**Status:** `Planned`
+
+**Target Release:** v0.1.24
+
+**Depends On:** EPIC-026; EPIC-027; EPIC-028; EPIC-031
+
+Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+
+The four stages share support-request and failure-report obligations: TO/EX retain technical diagnosis and repair, while CO assigns support and decides scope, authority and routing without taking over debugging. Support stays within the current node; only actual replanning uses admitted DAG routes. This planning amendment adds no Tasks, nodes or exception edges.
+
+**Detailed SOT:** [Establish shared role-aware execution foundations dossier](../todo/TODO-ROLE-PODWAY-ORCHESTRATION.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-217 | Define role and authority contracts | Define scoped CO/EE/TE/TO/SO and CO/EX/EV/SO responsibilities, independent assessment and effect boundaries. | Planned | EPIC-026; EPIC-027; EPIC-028; EPIC-031 |
+| TASK-199 | Define instruction ownership and migration | Map each TO-BE requirement and reference consumer to a node, shared capability, role contract or retained legacy owner. | Planned | TASK-217 |
+| TASK-200 | Integrate existing shared capability contracts | Reconcile commit, goal assessment, technical review and QA inputs/results without broadening their authority. | Planned | TASK-199 |
+| TASK-201 | Extract Task-independent document maintenance | Provide scoped canonical-document maintenance while preserving task-document and separate lifecycle/deletion grants. | Planned | TASK-199 |
+| TASK-202 | Compose current-node execution context | Compose owner-neutral role/duty/current-node context from completed slot and skill-mapping contracts. | Planned | TASK-200; TASK-201; TASK-204 |
+| TASK-203 | Initialize and identify reusable role instances | Initialize common native/Herdr and Epic profiles and actual reusable handles; Release-specific resolution belongs to TASK-214. | Planned | TASK-217 |
+| TASK-204 | Operate teams, Writer and support roles | Select default/specialist TO duties, preserve independence and one Writer, and settle temporary SO outputs. | Planned | TASK-203 |
+| TASK-219 | Serialize assignments and recover original operations | Reserve one assignment per actual instance; correlate complete intake, settlement and uncertain-operation recovery. | Planned | TASK-202; TASK-204 |
+| TASK-193 | Reuse applicable verification evidence | Deliver digest-neutral evidence applicability helpers and prepare foundation installed scenarios. | Planned | TASK-200; TASK-219 |
+
+Planning identity migration: draft EPIC-037 through EPIC-041 become main EPIC-042 through EPIC-046; draft TASK-189/190/191/192 become TASK-217/218/219/220. TASK-193 through TASK-216 remain stable. Main EPIC-037 and TASK-189 through TASK-192 retain their existing Podway adoption ownership and state. Prior byte-bound reviews are not reassigned or renewed.
+
+## EPIC-043: Adopt common Epic Procedures and native Handler execution
+
+**Status:** `Planned`
+
+**Target Release:** v0.1.24
+
+**Depends On:** EPIC-042
+
+Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+
+**Detailed SOT:** [Adopt common Epic Procedures and native Handler execution dossier](../todo/TODO-EPIC-PROCEDURES.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-206 | Integrate conditional UX and UI review | Select due Task/Epic UI review and qualified independent reviewers; preserve observations and reuse applicability. | Planned | TASK-193; TASK-204 |
+| TASK-207 | Implement the common Epic Task Goal Procedure | Package common Goal work, evidence and recovery with the native Handler binding; TASK-215 owns Squad source/binding/admission. | Planned | TASK-219; TASK-202; TASK-193; TASK-206 |
+| TASK-208 | Implement the common Epic Validation Procedure | Package common Validation with native Handler admission and retained compatibility; TASK-215 owns Squad source/binding/admission. | Planned | TASK-207 |
+| TASK-218 | Integrate early evaluation and plan approval | Implement shared graph projection and native Epic early EE/plan approval, without a Release or Channel dependency. | Planned | TASK-202; TASK-207; TASK-208 |
+| TASK-220 | Integrate Epic Handler execution | Connect native roles and common Goal/Validation sources without Task-phase routing or redundant assessment. | Planned | TASK-218; TASK-207; TASK-208 |
+
+## EPIC-044: Integrate Channel-backed Epic Squad collaboration
+
+**Status:** `Planned`
+
+**Target Release:** v0.1.24
+
+**Depends On:** EPIC-043
+
+Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+
+**Detailed SOT:** [Integrate Channel-backed Epic Squad collaboration dossier](../todo/TODO-SQUAD-CHANNEL.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-197 | Manage invocation Channel lifetime | Bind one Channel and actual participants across planning, nodes, successor sessions and resume. | Planned | TASK-203 |
+| TASK-205 | Process Squad upstream messages | Read reports/questions/relays as data, reconcile ack and original operations, and inherit linked-review communication. | Planned | TASK-219; TASK-197 |
+| TASK-215 | Integrate Squad planning and approval | Prepare distinct Squad sources/bindings/admission before early EE, Channel planning and graph approval. | Planned | TASK-218; TASK-205 |
+| TASK-211 | Integrate Epic Squad execution | Integrate completed Squad admission/planning into execution and prepare installed scenarios. | Planned | TASK-207; TASK-208; TASK-215; TASK-205 |
+
+## EPIC-045: Adopt common Release Procedures and Release Squad
+
+**Status:** `Planned`
+
+**Target Release:** v0.1.24
+
+**Depends On:** EPIC-044
+
+Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+
+**Detailed SOT:** [Adopt common Release Procedures and Release Squad dossier](../todo/TODO-RELEASE-PROCEDURES.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-214 | Resolve Release role profiles and assignments | Resolve EX/EV/SO profiles, pools and duties using accepted instance contracts. | Planned | TASK-203; TASK-204 |
+| TASK-209 | Implement Release preparation and QA work | Define preparation, candidate binding, original QA scenarios and admitted correction/confirmation work. | Planned | TASK-219; TASK-202; TASK-193; TASK-201; TASK-214 |
+| TASK-210 | Implement Release gates and publication recovery | Preserve gate/commit orders, installed-Job and distribution identity, publication recovery and the separate post-terminal next-cycle question. | Planned | TASK-209 |
+| TASK-196 | Integrate the Release family and admission | Activate and qualify Release Handler with complete acceptance/finalization/recovery gates; Squad activation is TASK-198. | Planned | TASK-209; TASK-210; TASK-214 |
+| TASK-216 | Integrate Release planning and approval | Deliver shared Release planning, native Handler plan-only and a pre-entrypoint Squad fixture. | Planned | TASK-218; TASK-196; TASK-205; TASK-214 |
+| TASK-212 | Integrate Release Handler execution | Connect native CO/EX/EV/SO and shared Release work while preserving original policy and assessment boundaries. | Planned | TASK-216; TASK-196 |
+| TASK-198 | Add Release Squad execution | Create/register Release Squad with distinct source/binding, role dispatch, mixed planning and execution. | Planned | TASK-216; TASK-196; TASK-205; TASK-214 |
+| TASK-213 | Complete reference migration and compatibility | Finish Release reference migration and remaining changed shared-consumer compatibility. | Planned | TASK-220; TASK-211; TASK-212; TASK-198; TASK-201 |
+| TASK-194 | Qualify integrated execution and installed upgrade | Verify remaining Release installed/integration behavior; reuse earlier Epic receipts. | Planned | TASK-213 |
+| TASK-195 | Promote outcomes and close the Epic | Promote Release outcomes and close EPIC-045 after actual overall acceptance. | Planned | TASK-194 |
+
+## EPIC-046: Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows
+
+**Status:** `Planned`
+
+**Target Release:** Unscheduled (reserved)
+
+**Depends On:** EPIC-045
+
+Reserved for follow-up after EPIC-042 through EPIC-045. Improve Podway orchestration in
+`task-handler`, `epic-validator`, `new-project`, `new-feature`, `refactor` and
+`war-room` using the four predecessor Epics' accepted common contracts. Define roles and practical
+Procedure DAGs for each workflow, with explicit work, decisions, conditional
+branches and rework paths. Reuse applicable evidence to reduce duplicate
+verification.
+
+Task breakdown and detailed design remain for later planning.
