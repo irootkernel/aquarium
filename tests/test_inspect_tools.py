@@ -1284,6 +1284,21 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
             ".podway/procedures",
         )
 
+    def test_toolchain_discovery_is_explicit_and_preserves_declarations(self) -> None:
+        source = '[tools]\npython="3.12.8"\n'
+        path = self.repository / "mise.toml"
+        path.write_text(source)
+        default = json.loads(self.inspect().stdout)
+        self.assertNotIn("project_toolchains", default)
+        selected = self.run_script(
+            "--repository", str(self.repository), "--include-project-toolchains"
+        )
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        diagnosis = json.loads(selected.stdout)["project_toolchains"]
+        self.assertEqual(diagnosis["local_action"], "reconcile-existing")
+        self.assertEqual(diagnosis["declarations"][0]["versions"], ["3.12.8"])
+        self.assertEqual(path.read_text(), source)
+
     def test_missing_tools_are_a_successful_inventory_and_do_not_mutate_repository(
         self,
     ) -> None:

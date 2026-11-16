@@ -28,6 +28,15 @@ def _load_module(name: str, filename: str):
     return module
 
 
+def test_mise_scope_preserves_existing_scope_vocabulary():
+    contract = _load_module("mise_status_contract_unit", "status_contract.py")
+    for component in ("mise", "aquarium-dev", "sanho", "agents-guidance"):
+        scope = {"kind": "scoped", "components": [component]}
+        assert contract.validate_scope(scope) == scope
+    with pytest.raises(contract.ContractError):
+        contract.validate_scope({"kind": "scoped", "components": ["setup"]})
+
+
 @pytest.fixture
 def status_modules(monkeypatch):
     """Load status modules without adding their generic names to sys.path."""

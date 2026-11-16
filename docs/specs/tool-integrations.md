@@ -4,6 +4,7 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 
 | Tool | Aquarium role | Supported identity | Platform or prerequisite | Important readiness boundary |
 | --- | --- | --- | --- | --- |
+| mise | Optional project development toolchain selection; global setup owns the executable and repository setup owns adoption | Native capabilities checked on the selected binary; no fixed version floor | Approved runtime/dependency preparation; no paired Aquarium skill or MCP | Version observation alone is not capability verification; diagnosis never installs tools or evaluates project configuration |
 | Codex | Coordinator agent runtime, plugin host, goals, MCP registrations, and hooks | Host-provided supported Codex | Repository and user configuration | Plugin availability, trusted hook state, goals, and MCP exposure remain distinct |
 | Dolgorae | Explicit setup and delegated operations; Subagent Review does not use Dolgorae | Stable `v0.1.2` through `v0.1.x` | Optional native Apple Silicon macOS CLI; same-release `use-dolgorae` skill for delegated operations | CLI, paired skill, platform, file safety, version, and capabilities remain distinct |
 | Herdr | Supervises a fresh requested static reviewer in the current local session | `>=v0.9.3`, no upper bound | Separately installed upstream `herdr` skill; selected-route caller context | Native compatibility, client, server, skill and reviewer readiness are separate; complete output and submission/activity correlation are required |
@@ -18,6 +19,16 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | Humanizer | Final prose pass for English human-authored documentation | Stable `>=v2.11.1` | Exact detached checkout; upstream skill files at the documented default target, or `~/.agents/skills/humanizer` when no default is named | Installation and project guidance are separate; structural inspection alone cannot prove upstream freshness |
 | im-not-ai | Final prose pass for Korean human-authored documentation | Stable `>=v2.3.2` | Exact selected Codex copy materialized in an isolated temporary `CODEX_HOME`, then installed in the active Codex skill root | `_workspace/` is removed after accepted text is applied; meaning and protected content must survive one fail-closed final pass |
 | Haepari | Managed local/UTM Jobs and advisory locks for Aquarium's VM verification; optional setup, with the managed release-policy path qualified by TASK-090 | Stable `v0.1.0` through `v0.1.x`; every release passes the exact archive verification the [tool catalog](../../plugins/aquarium/references/tool-catalog.md#haepari) requires | Native Apple Silicon macOS; complete same-release `use-haepari` skill | Binary, controller, resource, skill, and backend qualification are separate; compiled support is not live readiness |
+
+## Project development toolchains
+
+mise is an optional development CLI owned by global setup; repository setup owns
+project adoption. It is outside production-binary readiness and has no paired
+Aquarium skill or MCP registration. Version diagnosis observes identity only.
+Support for execution requires the selected binary's native help and disposable
+checks to establish disabled automatic installation, child-environment selection
+and `ls --current --missing --json` preflight. There is no fixed version floor.
+See [project toolchains](../../plugins/aquarium/references/project-toolchains.md).
 
 ## Aquarium helper Python environment
 

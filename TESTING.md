@@ -31,6 +31,14 @@ The seven native manual cases cover real released state, unchanged writer refusa
 
 ## Stage Mapping
 
+Project toolchain regressions cover exact and unresolved mise declarations,
+multiple project pins, symlink refusal, native support constraints, neutral PATH
+observations and scoped global/status compatibility. Disposable native mise
+checks can verify child-environment selection with fixture executables and
+missing-runtime refusal before `exec`; they do not qualify real language runtime
+installation or skill decisions. TASK-224 retains dedicated installed/upgrade
+verification and original manual results.
+
 | Stage | Checks |
 |---|---|
 | `test-prepare` | Ruff formatting and lint for maintained Python files; plugin-manifest JSON parsing; Ruby syntax; package metadata, local references, basic Procedure structure, and release-version identity; whitespace validation. |

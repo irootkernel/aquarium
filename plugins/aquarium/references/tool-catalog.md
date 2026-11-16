@@ -4,6 +4,18 @@ This catalog is shared by `dev-setup-global` and `dev-setup`. The global skill o
 
 Use only the section for a selected tool. Repository instructions override this catalog.
 
+## mise
+
+Official sources: `https://mise.jdx.dev/` and `https://github.com/jdx/mise`.
+Resolve the official stable release and its native installation instructions,
+then disclose the exact selected artifact or package-manager action, checksum
+verification where published, destination and version readback before approval.
+Repository toolchain proposals belong to `dev-setup`; executable installation
+and updates belong to the scoped
+`mise` component of `dev-setup-global`. Follow [project toolchains](project-toolchains.md)
+for preservation, runtime selection and migration. Diagnose local availability
+before preparing the exact official installation proposal.
+
 ## Retired Aquarium Development Manager
 
 The candidate no longer supplies or installs `aquarium-dev`. It is not a selectable global component or production prerequisite. Do not offer its removed installer, enrollment or producer targets. An older installed release may still have active declarations and consumers; native transition and cleanup require separately approved exact effects. Preserve supported tools, production/account state, hooks and recovery custody. See the [development contract](development-contract.md).

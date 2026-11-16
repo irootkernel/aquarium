@@ -26,6 +26,25 @@ sys.path.insert(0, str(GLOBAL_SCRIPT.parent))
 import inspect_global_tools
 
 
+def test_mise_component_is_isolated(tmp_path, monkeypatch):
+    inspector = mock.Mock()
+    inspector.inspect_mise.return_value = {
+        "status": "missing",
+        "installed": False,
+        "version": None,
+        "probes": {},
+    }
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    payload = inspect_global_tools.inspect_global(
+        str(tmp_path), 1.0, components=("mise",)
+    )
+    assert payload["tools"] == {
+        "mise": {"cli": {"status": "missing", "installed": False, "version": None}}
+    }
+    inspector.inspect_mise.assert_called_once_with(1.0)
+    assert len(inspector.mock_calls) == 1
+
+
 def test_aquarium_status_component_scope_is_isolated(tmp_path, monkeypatch):
     inspector = mock.Mock()
     diagnosis = {
@@ -192,6 +211,7 @@ class TestInspectGlobalTools:
         assert "homes" in payload["tools"]["ouroboros"]
         assert "cli" in payload["tools"]["ouroboros"]
         assert set(payload["tools"]) == {
+            "mise",
             "sanho",
             "dolgorae",
             "mulgae",
@@ -687,6 +707,9 @@ class TestInspectGlobalTools:
         isolated_script = self.base / "isolated/dev-setup/scripts/inspect_tools.py"
         isolated_script.parent.mkdir(parents=True)
         isolated_script.write_bytes(PROJECT_SCRIPT.read_bytes())
+        isolated_script.with_name("project_toolchains.py").write_bytes(
+            PROJECT_SCRIPT.with_name("project_toolchains.py").read_bytes()
+        )
 
         payload = self.run_inspector(isolated_script)
 

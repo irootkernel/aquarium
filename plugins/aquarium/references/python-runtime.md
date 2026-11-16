@@ -1,5 +1,10 @@
 # Shared Aquarium Python runtime
 
+Project toolchains may select another Python through mise. Keep that interpreter
+and its dependency environment separate from this helper runtime. The
+[project toolchain contract](project-toolchains.md) owns adoption and selection;
+it does not change bootstrap or helper invocation through `python3 -I`.
+
 `dev-setup-global` owns the `aquarium-python` component. Its environment supplies
 PyYAML, `jsonschema` and their pinned transitive dependencies to Aquarium helpers
 across projects. It contains no development tools or project dependencies.

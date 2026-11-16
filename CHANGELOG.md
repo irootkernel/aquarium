@@ -4,6 +4,10 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ## v0.1.24 - Unreleased
 
+### Added
+
+- Add project-local mise toolchain diagnosis and adoption guidance, scoped global mise preparation, and setup-status scope support while preserving project pins and the shared helper Python environment.
+
 ## v0.1.23 - 2026-11-16
 
 ### Added

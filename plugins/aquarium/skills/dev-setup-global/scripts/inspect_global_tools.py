@@ -15,6 +15,7 @@ from inspect_ouroboros import InvalidCodexHome, inspect_ouroboros
 
 SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v8"
 GLOBAL_COMPONENTS = (
+    "mise",
     "sanho",
     "dolgorae",
     "mulgae",
@@ -108,6 +109,8 @@ def cli_component(tool: dict[str, Any]) -> dict[str, Any]:
         "installed",
         "version",
         "version_supported",
+        "native_capabilities_verified",
+        "selection_state",
         "platform",
     )
     component = {key: tool[key] for key in keys if key in tool}
@@ -340,6 +343,8 @@ def inspect_global(
         name for name in GLOBAL_COMPONENTS if name in requested_components
     )
     raw_tools: dict[str, dict[str, Any]] = {}
+    if "mise" in requested_components:
+        raw_tools["mise"] = inspector.inspect_mise(timeout_seconds)
     if "sanho" in requested_components:
         raw_tools["sanho"] = inspect_versioned_cli(
             inspector,

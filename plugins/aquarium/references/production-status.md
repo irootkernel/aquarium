@@ -89,8 +89,11 @@ abandoned run, Plan Mode, diagnosis-only work, and any non-terminal execution ar
 not record requests. Scope is either `{kind: full}` or `{kind: scoped,
 components: [...]}`. A scoped component list is non-empty, sorted, unique, and
 closed to `sanho`, `dolgorae`, `mulgae`, `gaori`, `sorage`, `podway`, `haepari`,
-`ouroboros`, `lora`, `deslop`, `humanizer`, `im-not-ai`, `aquarium-dev`, and
-`agents-guidance`.
+`ouroboros`, `lora`, `deslop`, `humanizer`, `im-not-ai`, `aquarium-dev`,
+`agents-guidance`, and `mise`. The mise scope uses the existing terminal attempt
+and recorder without adding a component observation payload; historical rows
+retain their original meaning. Upgrade the status runtime under its own approval
+before submitting the new scope to an older installed recorder.
 
 A component observation contains the producing `attempt_id`, `outcome`, and a
 sourced `version`. Its outcome is `ready`, `partial`, `failed`, `declined`, or
@@ -449,6 +452,12 @@ Haepari CLI, paired-skill, and controller-readiness member, keeping binary,
 skill, and controller verdicts separate. Version 8 adds Sorage native preflight and
 global MCP inspection. TASK-101 removes the optional `aquarium-dev` selection without renaming the retained setup schema. The global skill consumes structured
 component results and never infers runtime state from prose.
+
+TASK-221 adds the optional global `tools.mise` observation and the explicit
+project-toolchain inspection selection without changing existing required
+members or record shapes. These compatible additions retain global inspection
+v8 and repository inspection v25. The new `mise` status scope requires a current
+recorder; that migration does not rewrite historical rows.
 
 ## Setup ownership and retry protocol
 

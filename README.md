@@ -89,6 +89,15 @@ If an Epic needs a dossier before delivery, an executing `epic-handler` continue
 
 Foundations: `$aquarium:docs-setup` governs canonical documentation structure, roadmap IDs, and explicitly adopted directory `AGENTS.md` guides. `$aquarium:test-setup` enrolls a repository in the common test contract. `$aquarium:dev-setup-global` maintains user-global tools; `$aquarium:dev-setup` automatically diagnoses repository configuration and agent guidance, proposing changes only when needed. `$aquarium:dev-setup-bundle` delegates those two scopes across several repositories from one v2 manifest with per-target MCP scope, Sorage Project slug, and Mulgae artist intent.
 
+General development setup and mise-scoped requests inspect existing project mise
+configuration and language version declarations. They separately observe tools
+from inherited PATH with working directory `/`, refusing relative or
+repository-resolving executables. mise preparation, local adoption and runtime
+or dependency installation require their disclosed approvals and preserve
+existing versions and environments. If the installed status runtime predates
+the `mise` scope, approve its update before recording that setup result. See
+[project toolchains](plugins/aquarium/references/project-toolchains.md).
+
 `$aquarium:version` compares the current plugin and supported tools with their
 official GitHub latest stable releases. It includes installed CLI and external
 skill versions, reports missing or unverifiable values, and supports offline

@@ -19,6 +19,8 @@ override PYTEST_ADDOPTS :=
 export PYTEST_ADDOPTS
 
 PYTHON_FILES := \
+	plugins/aquarium/skills/dev-setup/scripts/project_toolchains.py \
+	tests/unit/test_project_toolchains_unit.py \
 	tests/vm/candidate_artifact.py \
 	tests/unit/test_vm_candidate_artifact_unit.py \
 	plugins/aquarium/skills/version/scripts/inspect_versions.py \

@@ -5,6 +5,11 @@ description: "Diagnose, install, and update supported user-global development to
 
 # Global Development Setup
 
+For a scoped `mise` continuation, inspect only `--component mise` and follow
+[project toolchains](../../references/project-toolchains.md). Prepare only the
+mise executable under existing action approvals. Project declarations, runtime
+preparation and shell activation remain separately disclosed actions.
+
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 
 Own installation, exact-upstream freshness, upgrades, services, and global Codex integration for the supported components listed below without inspecting or changing repository configuration.
@@ -41,6 +46,13 @@ When `dev-setup-bundle` supplies `required_global_mcp`, keep CLI, paired-skill, 
 If a freshness lookup, download, validation, or comparison fails, report `freshness_unverifiable`, clean ephemeral payloads, and do not propose installation or replacement from that payload.
 
 ## Owned Components
+
+- mise is an optional development CLI, diagnosed with the other selected global
+  components on an unscoped request. It is outside production-binary readiness.
+  Its scoped continuation prepares the executable only. Version observation does
+  not prove the native selection/refusal capabilities required by
+  [project toolchains](../../references/project-toolchains.md); verify those
+  against the selected installed binary without imposing a fixed version floor.
 
 - Sanho, Dolgorae, Mulgae, Gaori, Sorage, Podway, and Haepari user-global CLIs.
 - `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, and `use-haepari` under `~/.agents/skills`.

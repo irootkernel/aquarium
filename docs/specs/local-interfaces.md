@@ -42,12 +42,27 @@ Procedure source bytes live under [`plugins/aquarium/assets/podway/procedures/`]
 
 ## Inspectors and Helpers
 
+Repository inspection with `--include-project-toolchains` adds
+`project_toolchains` to its existing v25 result. General setup and a scoped mise
+request select it; unrelated component and bundle continuations omit it. It
+contains configuration states, exact or unresolved declarations,
+separate native minimum/support declarations, inherited-PATH observations, mise
+availability and local/global continuation facts. `selection_verified` stays
+false: diagnosis never evaluates project configuration. Existing fields retain
+their meaning. Global v8 inspection accepts the additional `mise` component and
+returns only its CLI observation for that scoped request, with
+`native_capabilities_verified: false`; native capability checks retain their
+separate evidence. These
+are additive optional members; existing required fields, meanings and schema
+identities are preserved. No incompatible shape change is introduced. See
+[project toolchains](../../plugins/aquarium/references/project-toolchains.md).
+
 | Entrypoint | Input | Success schema | Behavior |
 | --- | --- | --- | --- |
 | `dev-setup-global/scripts/inspect_global_tools.py` | Optional existing working directory, repeatable component scope and Codex homes, command timeout, Ouroboros release verification, and Sorage initialization diagnosis | `aquarium-dev-setup-global-inspection.v8` | Selected user-global CLI, paired-skill, service, global MCP, writing-skill, Lore, Ouroboros, `aquarium-status`, and `aquarium-python` inspection without requiring or reading repository configuration |
 | `tools/aquarium-python/runtime.py` | `inspect`, approved `install --approve-install`, or `run <plugin-relative-script> [args]` | `aquarium-python-runtime/v1` | Shared user-global dependency environments keyed by lock digest; structured runtime results use stdout and failures exit 2. Only missing/broken environment status carries a global setup continuation. Helper process streams and status pass through after exec. See [runtime contract](../../plugins/aquarium/references/python-runtime.md). |
 | `dev-setup-global/scripts/inspect_skill_inventory.py` | Official recursive tree JSON on stdin, resolved `--tree-sha`, and `--skill-path` | `aquarium-skill-inventory/v1` | Selects every regular file in the complete skill subtree; rejects invalid metadata or selection with `error.code=invalid_inventory` and exit 2. Commit provenance, fetch and payload digest verification remain caller-owned. |
-| `dev-setup/scripts/inspect_tools.py` | Repository plus optional component/MCP flags including Haepari readiness, or explicit selected Podway source/resume flags described below | `aquarium-dev-setup-inspection.v25` | Default repository/tool inventory or selected-only Podway admission, with separate native runtime, managed-library and selected-definition results. Gaori timeout readiness is structural: positive finite or absent values do not prove a command fits the host deadline. |
+| `dev-setup/scripts/inspect_tools.py` | Repository plus optional component/MCP flags including Haepari readiness and explicit `--include-project-toolchains`, or selected Podway source/resume flags described below | `aquarium-dev-setup-inspection.v25` | Default repository/tool inventory, selected project toolchain facts, or selected-only Podway admission, with separate native runtime, managed-library and selected-definition results. Gaori timeout readiness is structural: positive finite or absent values do not prove a command fits the host deadline. |
 | `docs-setup/scripts/inspect_docs.py` | Exact absolute Git root | `aquarium-docs-inspection/v2` | Minimal read-only discovery of documentation roles, explicit roadmap units and lifecycle links, exclusions, and unambiguous structural conflicts |
 | `test-setup/scripts/inspect_testing.py` | Exact absolute Git root | `aquarium-test-setup-inspection.v1` | Static Make/Bun test-contract discovery without executing project code |
 | `dev-setup-bundle/scripts/normalize_manifest.py` | External `aquarium.dev-setup-bundle/v2` YAML manifest | `aquarium-dev-setup-bundle-plan.v2` | Validates target MCP scopes, Sorage slug and Mulgae artist intent, then emits ordered targets and the needed global MCP union |

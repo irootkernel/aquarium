@@ -1,5 +1,13 @@
 # Capability Catalog
 
+Development setup includes optional project toolchain adoption under
+[project toolchains](../../plugins/aquarium/references/project-toolchains.md).
+General repository setup and a mise-scoped request select static declarations
+and inherited-PATH version diagnosis explicitly; unrelated scoped and bundle
+requests retain their selected components. Global setup owns the optional mise
+executable, outside production-binary readiness. Local adoption, runtime
+preparation and status-runtime migration retain separate effect authority.
+
 Public orchestration skills require an explicit matching request. `version` also supports natural-language version lookup. `task-commit` may be selected when the user asks to commit in a roadmap repository or when an Aquarium workflow hands off an approved commit. The bounded `epic-handler` to `new-feature` design route described below is another exception.
 
 ## Design and Discovery

@@ -1,5 +1,11 @@
 # Aquarium Operations
 
+Use [project toolchains](../../plugins/aquarium/references/project-toolchains.md)
+to diagnose mise declarations and PATH differences, prepare versions through
+separate approved actions, and recover a failed project adoption. A missing mise
+executable routes to scoped global setup. An outdated status recorder requires
+its approved update before a mise-scoped terminal record.
+
 This directory owns maintainer and operator guidance for configuring, diagnosing, recovering, and safely updating Aquarium's real development and local runtime environments. It does not replace the user-facing installation and upgrade guidance in the root README, implementation-changing guidance in `docs/implementation-tips/`, or executable authority in skills, Procedures, the Makefile, and repository instructions.
 
 ## Current Operational Surface

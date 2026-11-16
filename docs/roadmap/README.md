@@ -98,7 +98,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
-| EPIC-047 | Standardize project setup and test interfaces | Planned |
+| EPIC-047 | Standardize project setup and test interfaces | In Progress |
 
 ## EPIC-000: Independent Tasks
 
@@ -1277,7 +1277,7 @@ Task breakdown and detailed design remain for later planning.
 
 ## EPIC-047: Standardize project setup and test interfaces
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** Unscheduled
 
@@ -1296,7 +1296,7 @@ owns its focused checks and affected documentation.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-221 | Add project-local mise toolchain setup | Add local toolchain diagnosis and proposals, scoped global mise preparation and required status scope handling; preserve project pins and Aquarium's shared Python runtime, with focused regressions. | Planned | None |
+| TASK-221 | Add project-local mise toolchain setup | Add local toolchain diagnosis and proposals, scoped global mise preparation and required status scope handling; preserve project pins and Aquarium's shared Python runtime, with focused regressions. | Completed | None |
 | TASK-222 | Unify Make entrypoints and native test output | Align Make-owned, existing Bun-adapter and polyglot handlers; standardize language tools, native output and Gaori mappings with behavioral checks and documentation. | Planned | TASK-221 |
 | TASK-223 | Add single-project setup orchestration | Coordinate dev, docs and test phases with bounded context, scoped approvals and separate outcomes; preserve standalone/bundle behavior and prepare installed scenarios. | Planned | TASK-222 |
 | TASK-224 | Qualify setup upgrade and promote outcomes | Verify the committed candidate in UTM, record actual functional results and limits, promote accepted outcomes and prepare Epic closeout. | Planned | TASK-223 |

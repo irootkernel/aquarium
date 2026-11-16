@@ -1,5 +1,12 @@
 # Workflow Contracts
 
+Project development toolchain setup follows the
+[project toolchain contract](../../plugins/aquarium/references/project-toolchains.md).
+Repository diagnosis separates static mise declarations, native support
+constraints and PATH observations. Global mise preparation, local adoption and
+runtime installation retain their individual approval boundaries. Test execution
+requires prepared runtimes and dependencies with automatic installation disabled.
+
 Aquarium organizes work into shaping, delivery, validation, setup, and release lifecycles. The roadmap owns adopted work and status; every runtime workflow is a bounded projection of that authority.
 
 ## Commit messages and change origins

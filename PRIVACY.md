@@ -1,5 +1,23 @@
 # Privacy
 
+General development setup and a mise-scoped request explicitly select local
+project-toolchain diagnosis. It reads known mise layouts and native declaration
+or version files, including `go.mod`, `Cargo.toml`, `pyproject.toml` and
+`package.json`, without evaluating templates, hooks or project code. It may run
+PATH-selected Go, Rust, Python, Bun, Node and mise version commands from working
+directory `/`, with automatic installation disabled. PATH and other environment
+settings are inherited; relative or repository-resolving executable selections
+are refused. Unrelated scoped and bundle requests do not select these probes.
+Results expose bounded version/declaration facts and safety states, suppress
+unresolved expressions, and create no separate toolchain state store.
+
+When mise is selected for global setup, disclosed official metadata lookup may
+contact `mise.jdx.dev` and `github.com/jdx/mise`. It sends no repository source or
+local setup history. Installation, project adoption, shell activation and runtime
+preparation retain separate approvals and the native tool's data-handling policy.
+The existing setup ledger accepts a `mise` scope after its approved runtime
+update; historical rows are preserved.
+
 Aquarium contains instructions for Codex. The plugin does not operate a hosted service or collect telemetry itself.
 
 Some instructed workflows can invoke local or third-party tools after explicit user approval. Bounded read-only network operations may be authorized by an explicit tool selection or skill invocation without a second network prompt.

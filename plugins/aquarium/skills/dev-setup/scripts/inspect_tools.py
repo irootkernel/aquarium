@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -5569,6 +5570,29 @@ def inspect_selected_podway(
     return result
 
 
+def project_toolchain_inspector():
+    source = Path(__file__).with_name("project_toolchains.py")
+    spec = importlib.util.spec_from_file_location("aquarium_project_toolchains", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def inspect_mise(timeout_seconds):
+    return project_toolchain_inspector().inspect_mise(
+        base_tool,
+        run_command,
+        timeout_seconds,
+        root=Path.cwd() if Path.cwd() != Path("/") else None,
+    )
+
+
+def inspect_project_toolchains(repository, timeout_seconds):
+    return project_toolchain_inspector().inspect_project(
+        repository, safe_managed_file_state, run_command, base_tool, timeout_seconds
+    )
+
+
 def inspect(
     requested_path: str,
     timeout_seconds: float,
@@ -5581,6 +5605,7 @@ def inspect(
     expected_sorage_mcp: str | None = None,
     include_haepari: bool = False,
     haepari_resource: str | None = None,
+    include_project_toolchains: bool = False,
 ) -> dict[str, Any]:
     repository = resolve_repository(requested_path, timeout_seconds)
     trusted_global_skills = {
@@ -5656,6 +5681,15 @@ def inspect(
     return {
         "schema_version": SCHEMA_VERSION,
         "repository": repository_inventory(repository, timeout_seconds),
+        **(
+            {
+                "project_toolchains": inspect_project_toolchains(
+                    repository, timeout_seconds
+                )
+            }
+            if include_project_toolchains
+            else {}
+        ),
         "trusted_global_skills": trusted_global_skills,
         "tools": tools,
         **({"requested_mcp": requested_mcp} if requested_mcp else {}),
@@ -5664,6 +5698,11 @@ def inspect(
 
 def parse_arguments() -> argparse.Namespace:
     parser = JsonArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--include-project-toolchains",
+        action="store_true",
+        help="Include project-local toolchain discovery for general or mise-scoped setup",
+    )
     parser.add_argument(
         "--repository", required=True, help="Path inside the Git worktree to inspect"
     )
@@ -5755,6 +5794,11 @@ def parse_arguments() -> argparse.Namespace:
     )
     arguments = parser.parse_args()
     if arguments.selected_podway_source or arguments.resume_selected_podway:
+        if arguments.include_project_toolchains:
+            raise InspectionError(
+                "invalid_arguments",
+                "Selected Podway inspection excludes project toolchain discovery",
+            )
         if not arguments.podway_root or not arguments.podway_entrypoint:
             raise InspectionError(
                 "invalid_arguments",
@@ -5836,6 +5880,7 @@ def main() -> int:
                 expected_sorage_mcp=arguments.expected_sorage_mcp,
                 include_haepari=arguments.include_haepari,
                 haepari_resource=arguments.haepari_resource,
+                include_project_toolchains=arguments.include_project_toolchains,
             )
         )
         return 0

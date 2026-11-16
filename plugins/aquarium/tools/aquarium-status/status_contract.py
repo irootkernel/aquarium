@@ -92,6 +92,7 @@ UTC_RFC3339_RE = re.compile(
 )
 COMPONENTS = frozenset(
     {
+        "mise",
         "sanho",
         "dolgorae",
         "mulgae",

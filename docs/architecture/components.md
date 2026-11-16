@@ -1,5 +1,12 @@
 # Components
 
+Repository setup exposes static project toolchain facts through its
+`project_toolchains` inspector result. The helper separates mise declarations,
+native support constraints and neutral PATH observations. The
+[toolchain contract](../../plugins/aquarium/references/project-toolchains.md)
+owns adoption and runtime selection; the existing status recorder owns the new
+`mise` scope without an additional state store.
+
 Aquarium is a declarative orchestration plugin. Most product behavior is expressed in skill instructions and shared Markdown contracts; small local programs inspect structure, normalize inputs, or enforce narrow gates.
 
 ## Package Map
