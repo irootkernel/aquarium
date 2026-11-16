@@ -206,3 +206,15 @@ agent guides and records no functional acceptance.
 ## Role and Podway orchestration plan
 
 The v0.1.24 plan has four Planned stages: [shared foundations (EPIC-042)](roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations), [native Epic Procedures (EPIC-043)](roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution), [Channel-backed Epic Squad (EPIC-044)](roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration) and [Release Procedures and Squad (EPIC-045)](roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad). Each owns its due verification and accepted closeout. EPIC-046 reserves the six later workflows without a release commitment. These dossiers describe future behavior against the released v0.1.23 baseline; they do not change current skill behavior or renew historical reviews.
+
+## Planned project setup unification
+
+[EPIC-047](roadmap/README.md#epic-047-standardize-project-setup-and-test-interfaces)
+plans project-local mise toolchains, common Make test entrypoints and consistent
+native output for Go, Rust, Python and TypeScript. Its single-project
+`aquarium:setup` coordinates development, documentation and test setup while
+preserving the individual skills and development-only `dev-setup-bundle`.
+The [project setup dossier](todo/TODO-PROJECT-SETUP.md) defines migration,
+phase context and installed acceptance against v0.1.23, including separation of
+project environments from Aquarium's shared Python runtime. This is planned
+work with no target release; current skills and product claims remain unchanged.
