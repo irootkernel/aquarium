@@ -14,6 +14,8 @@ Choose verification by the claim being made. Start with the narrowest test that 
 
 [`TESTING.md`](../../TESTING.md) owns the enrolled stages, frameworks, environment, diagnostics, and waivers. [`Makefile`](../../Makefile) owns their executable composition. Do not convert missing dependencies, failed effects, or stale waivers into successful skips.
 
+For test-setup changes, exercise `make -j` with success and failure cases to verify order, exactly-once stages and fail-fast behavior. Preserve valid existing adapters and validate explicit profiles against aggregate ownership. Include repeated prerequisites, leaf aggregate reentry, reachable TypeScript handlers, Python harness legacy runners, malformed or unsupported discovery and physical path-alias controls in focused regressions. Check actual native passing and failing output separately from Gaori summaries; a parser may infer exit 1 from a log whose original child exited 101. Retain the original exit and inspect raw failure details when extraction is partial. Use [prepared-runtime and dependency guards](../../plugins/aquarium/skills/test-setup/references/profiles.md#runtime-and-dependency-preparation) without installing prerequisites from tests.
+
 ## Complete Development Gate
 
 For an ordinary release-affecting implementation candidate, the complete local development gate is `make test`, followed by the relevant diff check. `make test` begins with preparation and may run formatters, so inspect and preserve unrelated work before invoking it. For documentation-only work, use the focused non-writing checks when repository policy says the aggregate gate is disproportionate.

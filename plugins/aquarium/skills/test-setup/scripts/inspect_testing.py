@@ -321,19 +321,139 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
             and not sensitive_relative_path(path, repository)
             for path in repository.rglob("*.py")
             if not any(
-                part in {".git", ".tox", ".venv", "node_modules", "vendor", "venv"}
-                for part in path.parts
+                part
+                in {
+                    ".git",
+                    ".tox",
+                    ".venv",
+                    "node_modules",
+                    "vendor",
+                    "venv",
+                    "tests",
+                    "test",
+                    "fixtures",
+                    "docs",
+                    "tools",
+                    "scripts",
+                    "generated",
+                    "dist",
+                    "build",
+                }
+                for part in path.relative_to(repository).parts
             )
             and not typescript_owned_e2e_source(path)
         )
-        if python_runner or python_source:
+        if python_source or (python_runner and not languages):
             languages.add("python")
     return sorted(languages)
 
 
+def product_workspaces(repository: Path) -> dict[str, Any]:
+    """Discover bounded product module facts without evaluating workspace code."""
+    excluded = {
+        ".git",
+        ".venv",
+        "venv",
+        ".tox",
+        "node_modules",
+        "vendor",
+        "generated",
+        "dist",
+        "build",
+        "target",
+        "coverage",
+        "_workspace",
+        "fixtures",
+        "testdata",
+        "tests",
+        "test",
+        "docs",
+        "documentation",
+    }
+    modules: list[dict[str, Any]] = []
+    pending = [repository]
+    gaps: list[str] = []
+    unsupported: set[str] = set()
+    while pending:
+        directory = pending.pop()
+        try:
+            children = list(directory.iterdir())
+        except OSError:
+            gaps.append(str(directory.relative_to(repository)) or ".")
+            continue
+        for child in children:
+            if sensitive_relative_path(child, repository):
+                continue
+            if child.is_symlink():
+                gaps.append(str(child.relative_to(repository)))
+                continue
+            if (
+                child.is_dir()
+                and child.name not in excluded
+                and not child.name.startswith(".")
+            ):
+                pending.append(child)
+            unsupported_suffixes = {
+                ".csproj": "csharp",
+                ".java": "java",
+                ".kt": "kotlin",
+                ".swift": "swift",
+                ".c": "c",
+                ".cpp": "cpp",
+                ".rb": "ruby",
+                ".js": "javascript",
+            }
+            if child.suffix in unsupported_suffixes and child.is_file():
+                unsupported.add(unsupported_suffixes[child.suffix])
+        if directory == repository:
+            continue
+        languages: set[str] = set()
+        for name, language in (
+            ("go.mod", "go"),
+            ("Cargo.toml", "rust"),
+            ("pubspec.yaml", "dart"),
+        ):
+            if safe_repository_file(directory / name, repository):
+                languages.add(language)
+        if safe_repository_file(directory / "pyproject.toml", repository):
+            try:
+                config = tomllib.loads((directory / "pyproject.toml").read_text())
+                tool = config.get("tool", {})
+                if not isinstance(tool, dict):
+                    gaps.append(str(directory.relative_to(repository)))
+                if isinstance(config.get("project"), dict) or (
+                    isinstance(tool, dict) and isinstance(tool.get("poetry"), dict)
+                ):
+                    languages.add("python")
+            except (OSError, UnicodeError, ValueError, RecursionError):
+                gaps.append(str(directory.relative_to(repository)))
+        package, package_result = read_package(directory)
+        if package_result.get("error"):
+            gaps.append(str(directory.relative_to(repository)))
+        if "typescript" in package_dependencies(package) or any(
+            safe_repository_file(path, repository)
+            for path in directory.glob("tsconfig*.json")
+        ):
+            languages.add("typescript")
+        if languages:
+            modules.append(
+                {
+                    "path": str(directory.relative_to(repository)),
+                    "languages": sorted(languages),
+                    "handlers": "requires-source-inspection",
+                }
+            )
+    return {
+        "modules": sorted(modules, key=lambda row: row["path"]),
+        "unverified_paths": sorted(set(gaps)),
+        "unsupported_languages": sorted(unsupported),
+        "excluded_tree_names": sorted(excluded),
+        "classification": "manifest-candidates-require-product-role-inspection",
+        "discovery_complete": False,
+    }
+
+
 def selected_profile(languages: list[str]) -> str:
-    if languages == ["typescript"]:
-        return "typescript-bun"
     if "typescript" in languages and len(languages) > 1:
         return "polyglot-make"
     return "make"
@@ -457,33 +577,35 @@ def framework_entry(
 def stage_commands(
     repository: Path, package: dict[str, Any] | None
 ) -> dict[str, list[str]]:
-    commands: dict[str, list[str]] = {
-        "test-unit": [],
-        "test-int": [],
-        "test-e2e": [],
-    }
-    make_content = read_optional_text(repository / "Makefile", repository)
-    if make_content:
-        targets, _, _ = parse_makefile(make_content)
-        for stage in commands:
-            definitions = targets.get(stage, [])
-            if len(definitions) == 1:
-                commands[stage] = definitions[0]["recipe"]
-
+    targets, _, _ = parse_makefile(
+        read_optional_text(repository / "Makefile", repository)
+    )
+    variables = make_variable_values(repository)
     scripts_value = package.get("scripts") if package else None
     scripts = scripts_value if isinstance(scripts_value, dict) else {}
-    for stage, script_name in (
-        ("test-unit", "test:unit"),
-        ("test-int", "test:int"),
-        ("test-e2e", "test:e2e"),
-    ):
-        if commands[stage] and not bun_adapter_matches(
-            commands[stage], script_name, make_variable_values(repository)
-        ):
-            continue
-        script = scripts.get(script_name)
-        if isinstance(script, str) and script.strip():
-            commands[stage] = [script]
+    commands: dict[str, list[str]] = {}
+    for stage in ("test-unit", "test-int", "test-e2e"):
+        reachable = make_stage_commands(targets, stage)
+        commands[stage] = []
+        for command in reachable or []:
+            sequence = recipe_sequence(command)
+            if not sequence or not command_preserves_failure(command):
+                commands[stage].append(command)
+                continue
+            for words in sequence:
+                script_name = stage.replace("test-", "test:")
+                if (
+                    words
+                    in (
+                        [runner, "run", script_name]
+                        for runner in ("bun", "$(BUN)", "${BUN}")
+                    )
+                    and runner_variable_is(command, "BUN", "bun", variables)
+                    and isinstance(scripts.get(script_name), str)
+                ):
+                    commands[stage].append(scripts[script_name])
+                else:
+                    commands[stage].append(shlex.join(words))
     return commands
 
 
@@ -535,11 +657,25 @@ def shell_sequence(command: str) -> list[list[str]] | None:
     return words if all(words) else None
 
 
+def bun_run_words(words: list[str]) -> list[str]:
+    if words[:1] not in (["bun"], ["$(BUN)"], ["${BUN}"]):
+        return words
+    arguments = words[1:]
+    if arguments[:1] == ["--no-install"]:
+        arguments = arguments[1:]
+    if arguments[:1] != ["run"]:
+        return words
+    if arguments[1:2] == ["--no-install"]:
+        arguments = [arguments[0], *arguments[2:]]
+    return [words[0], *arguments]
+
+
 def recipe_sequence(command: str) -> list[list[str]] | None:
     prefix = re.match(r"^[@+-]*", command.lstrip()).group()
     if "-" in prefix:
         return None
-    return shell_sequence(command.lstrip()[len(prefix) :])
+    sequence = shell_sequence(command.lstrip()[len(prefix) :])
+    return [bun_run_words(words) for words in sequence] if sequence else None
 
 
 def command_preserves_failure(command: str) -> bool:
@@ -570,6 +706,19 @@ def command_has_runner(pattern: str, command: str) -> bool:
     sequence = recipe_sequence(command)
     return bool(sequence) and any(
         re.search(pattern, " ".join(words)) for words in sequence
+    )
+
+
+def literal_logging(command: str) -> bool:
+    sequence = recipe_sequence(command)
+    return (
+        bool(sequence)
+        and command_preserves_failure(command)
+        and all(
+            words[0] in {"echo", "printf"}
+            and not any("$" in word or "`" in word for word in words[1:])
+            for words in sequence
+        )
     )
 
 
@@ -1025,7 +1174,7 @@ def stage_output_parser(commands: list[str], variables: dict[str, set[str]]) -> 
 def source_contains(repository: Path, suffix: str, patterns: tuple[str, ...]) -> bool:
     ignored = {".git", ".tox", ".venv", "node_modules", "vendor", "venv"}
     for path in repository.rglob(f"*{suffix}"):
-        if any(part in ignored for part in path.parts):
+        if any(part in ignored for part in path.relative_to(repository).parts):
             continue
         if sensitive_relative_path(path, repository):
             continue
@@ -1127,7 +1276,20 @@ def inspect_frameworks(
             )
         )
 
-    if "python" in languages:
+    python_harness_stages = {
+        stage
+        for stage, values in commands.items()
+        if any(
+            command_contains_python_runner(command, pattern, make_variables)
+            for command in values
+            for pattern in (
+                PYTEST_COMMAND_PATTERN,
+                UNITTEST_COMMAND_PATTERN,
+                LEGACY_PYTHON_COMMAND_PATTERN,
+            )
+        )
+    }
+    if "python" in languages or python_harness_stages:
         invalid_configs = invalid_python_config_authorities(repository)
         for name in sorted(invalid_configs):
             findings.append(
@@ -1168,7 +1330,11 @@ def inspect_frameworks(
         )
         stage_parsers = {
             stage: python_stage_parser(commands[stage], make_variables)
-            for stage in ("test-unit", "test-int")
+            for stage in (
+                ("test-unit", "test-int")
+                if "python" in languages
+                else sorted(python_harness_stages)
+            )
         }
         pytest_control_only = pytest_control_only_configuration(
             repository, make_variables
@@ -1208,7 +1374,7 @@ def inspect_frameworks(
             "canonical"
             if pyproject_valid
             and not invalid_configs
-            and has_pytest_declaration
+            and (has_pytest_declaration or "python" not in languages)
             and all(parser == "pytest" for parser in stage_parsers.values())
             and not has_unittest
             and not has_legacy_runner
@@ -1220,14 +1386,34 @@ def inspect_frameworks(
                 ["pytest"],
                 detected,
                 status,
-                "pytest" if status == "canonical" else "generic",
+                "pytest"
+                if status == "canonical"
+                and any(stage in {"test-unit", "test-int"} for stage in stage_parsers)
+                else "generic",
+            )
+        )
+
+        entries[-1]["stages"] = sorted(set(stage_parsers) | python_harness_stages)
+        if "test-e2e" in python_harness_stages and not pytest_control_only:
+            entries[-1]["e2e_parser"] = stage_output_parser(
+                commands["test-e2e"], make_variables
+            )
+        entries[-1]["legacy_stages"] = sorted(
+            stage
+            for stage, values in commands.items()
+            if any(
+                command_contains_python_runner(command, pattern, make_variables)
+                for command in values
+                for pattern in (UNITTEST_COMMAND_PATTERN, LEGACY_PYTHON_COMMAND_PATTERN)
             )
         )
 
     if "typescript" in languages:
-        scripts_value = package.get("scripts") if package else None
-        scripts = scripts_value if isinstance(scripts_value, dict) else {}
-        unit_int_scripts = [scripts.get(key) for key in ("test:unit", "test:int")]
+        unit_int_scripts = [
+            command
+            for stage in ("test-unit", "test-int")
+            for command in commands[stage]
+        ]
         unit_int_commands = "\n".join(
             value for value in unit_int_scripts if isinstance(value, str)
         )
@@ -1251,11 +1437,29 @@ def inspect_frameworks(
             ):
                 detected.append(label)
         runs_vitest = all(
-            isinstance(command, str)
-            and command_preserves_failure(command)
-            and command_executes_tests(command)
-            and command_has_runner(r"^(?:bun\s+run\s+)?vitest(?:\s|$)", command)
-            for command in unit_int_scripts
+            commands[stage]
+            and any(
+                command_preserves_failure(command)
+                and any(
+                    command_executes_tests(shlex.join(words))
+                    and command_has_runner(
+                        r"^(?:bun\s+run\s+)?vitest(?:\s|$)", shlex.join(words)
+                    )
+                    for words in recipe_sequence(command) or []
+                )
+                for command in commands[stage]
+            )
+            and all(
+                command_preserves_failure(command)
+                and all(
+                    literal_logging(shlex.join(words))
+                    or stage_output_parser([shlex.join(words)], make_variables)
+                    != "generic"
+                    for words in recipe_sequence(command) or []
+                )
+                for command in commands[stage]
+            )
+            for stage in ("test-unit", "test-int")
         )
         unsupported_python_unit_int = any(
             isinstance(command, str)
@@ -1269,22 +1473,12 @@ def inspect_frameworks(
             )
             for command in unit_int_scripts
         )
-        e2e_command = scripts.get("test:e2e")
-        unsupported_python_e2e = isinstance(e2e_command, str) and (
-            command_contains_python_runner(
-                e2e_command, UNITTEST_COMMAND_PATTERN, make_variables
-            )
-            or command_contains_python_runner(
-                e2e_command, LEGACY_PYTHON_COMMAND_PATTERN, make_variables
-            )
-        )
         status = (
             "canonical"
             if detected == ["vitest"]
             and "vitest" in dependencies
             and runs_vitest
             and not unsupported_python_unit_int
-            and not unsupported_python_e2e
             else "waiver_required"
         )
         entries.append(
@@ -1406,7 +1600,7 @@ def inspect_frameworks(
                 finding(
                     "framework_waiver_required",
                     "unverifiable",
-                    f"{entry['language']} does not expose only its canonical unit/integration framework; inspect actual tests and an approved AQTEST-009 waiver.",
+                    f"{entry['language']} framework evidence needs source inspection for {', '.join(entry.get('legacy_stages') or entry.get('stages', ['test-unit', 'test-int']))}; inspect the affected layer and any approved AQTEST-009 waiver.",
                 )
             )
 
@@ -1433,8 +1627,7 @@ def inspect_frameworks(
             reachable = make_stage_commands(targets, stage)
             if reachable is None:
                 unproven_stages.add(stage)
-            elif definitions[0]["prerequisite_count"]:
-                output_commands[stage] = reachable
+
     specialized = [entry["unit_int_parser"] for entry in entries]
     unit_int_parser = specialized[0] if len(specialized) == 1 else "generic"
     for entry in entries:
@@ -1462,10 +1655,15 @@ def inspect_frameworks(
             if detected_parser is not None:
                 stage_parser_defaults[stage] = detected_parser
     for stage in ("test-unit", "test-int"):
-        if stage_parser_defaults[stage] != "generic":
-            stage_parser_defaults[stage] = stage_output_parser(
-                output_commands[stage], make_variables
-            )
+        stage_parser_defaults[stage] = stage_output_parser(
+            output_commands[stage], make_variables
+        )
+        if (
+            ("python" in languages or python_harness_stages)
+            and pytest_control_only
+            and stage_parser_defaults[stage] == "pytest"
+        ):
+            stage_parser_defaults[stage] = "generic"
     for entry in entries:
         if entry["unit_int_parser"] != "generic" and any(
             stage_parser_defaults[stage] != entry["unit_int_parser"]
@@ -1796,7 +1994,17 @@ def inspect_makefile(
                     "Included or custom global Make semantics prevent fail-fast proof.",
                 )
             )
-        elif profile == "typescript-bun":
+        elif bun_adapter_matches(
+            targets["test"][0]["recipe"], "test", make_variables
+        ) or any(
+            (words := recipe_sequence(command))
+            and any(
+                row[:1] in (["bun"], ["$(BUN)"], ["${BUN}"])
+                and row[1:] == ["run", "test"]
+                for row in words
+            )
+            for command in targets["test"][0]["recipe"]
+        ):
             adapter_map = {
                 "test": "test",
                 "test-prepare": "test:prepare",
@@ -1869,6 +2077,64 @@ def inspect_makefile(
                         "Cannot establish serial, fail-fast execution of the four stages.",
                     )
                 )
+
+    def reenters_stage(name: str, seen: frozenset[str] = frozenset()) -> bool:
+        if name in seen:
+            return True
+        for definition in targets.get(name, []):
+            for prerequisite in definition["prerequisites"]:
+                if prerequisite in MAKE_TARGETS or reenters_stage(
+                    prerequisite, seen | {name}
+                ):
+                    return True
+        return False
+
+    result["bun_stage_delegation"] = False
+    for stage in MAKE_STAGES:
+        reachable = make_stage_commands(targets, stage)
+        repeated = reenters_stage(stage)
+        matching_bun_calls = 0
+        directory_delegation = False
+        for command in reachable or []:
+            for words in recipe_sequence(command) or []:
+                directory_delegation = directory_delegation or words[0] == "cd"
+                if words[0] in {"make", "gmake", "$(MAKE)", "${MAKE}"} and set(
+                    words[1:]
+                ) & set(MAKE_TARGETS):
+                    if any(
+                        word in {"-C", "--directory"} or word.startswith("--directory=")
+                        for word in words[1:]
+                    ):
+                        directory_delegation = True
+                    else:
+                        repeated = True
+                if (
+                    words[:2]
+                    in ([runner, "run"] for runner in ("bun", "$(BUN)", "${BUN}"))
+                    and len(words) >= 3
+                    and words[2] in BUN_SCRIPTS
+                ):
+                    if words[2] != stage.replace("test-", "test:"):
+                        repeated = True
+                    matching_bun_calls += 1
+        if matching_bun_calls:
+            result["bun_stage_delegation"] = True
+        if directory_delegation:
+            findings.append(
+                finding(
+                    "make_stage_directory_unverifiable",
+                    "unverifiable",
+                    f"{stage} changes handler directories; inspect the delegated workspace and exactly-once coverage.",
+                )
+            )
+        if repeated or (matching_bun_calls > 1 and not directory_delegation):
+            findings.append(
+                finding(
+                    "make_stage_reentry",
+                    "error",
+                    f"{stage} repeats or reenters a common stage or aggregate; keep the root aggregate above distinct leaf handlers.",
+                )
+            )
     return result, findings
 
 
@@ -1877,6 +2143,8 @@ def inspect_bun(
     package: dict[str, Any] | None,
     package_result: dict[str, Any],
     required: bool,
+    aggregate_required: bool = True,
+    check_edges: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     result = dict(package_result)
     findings: list[dict[str, str]] = []
@@ -1911,9 +2179,9 @@ def inspect_bun(
             missing.append(name)
     result["scripts"] = script_status
     aggregate = scripts.get("test") if isinstance(scripts.get("test"), str) else ""
-    result["aggregate_serial"] = shell_sequence(aggregate) == [
-        ["bun", "run", name] for name in BUN_STAGES
-    ]
+    result["aggregate_serial"] = [
+        bun_run_words(words) for words in shell_sequence(aggregate) or []
+    ] == [["bun", "run", name] for name in BUN_STAGES]
 
     def calls_make(value: str) -> bool:
         normalized_shell_words = normalize_shell_token_joins(value)
@@ -1934,6 +2202,31 @@ def inspect_bun(
     )
     result["make_cycles"] = [name for name in make_cycles if name in BUN_SCRIPTS]
     result["make_cycle_count"] = len(make_cycles)
+
+    def stage_reentry(name: str, seen: frozenset[str] = frozenset()) -> bool:
+        if name in seen:
+            return True
+        value = scripts.get(name)
+        if not isinstance(value, str):
+            return False
+        for words in recipe_sequence(value) or []:
+            if (
+                words[:2] == ["bun", "run"]
+                and len(words) >= 3
+                and words[2] in scripts
+                and (words[2] in BUN_SCRIPTS or stage_reentry(words[2], seen | {name}))
+            ):
+                return True
+        return False
+
+    if (required or check_edges) and any(stage_reentry(stage) for stage in BUN_STAGES):
+        findings.append(
+            finding(
+                "bun_stage_reentry",
+                "error",
+                "Bun stage scripts reenter common stages or form a cycle; keep the aggregate above the leaf handlers.",
+            )
+        )
     package_manager = package.get("packageManager")
     result["package_manager_present"] = isinstance(package_manager, str)
     result["bun_version_pinned"] = isinstance(package_manager, str) and bool(
@@ -1958,8 +2251,16 @@ def inspect_bun(
         if safe_repository_file(repository / name, repository)
     ]
 
+    if (required or check_edges) and make_cycles:
+        findings.append(
+            finding(
+                "bun_make_cycle",
+                "error",
+                "Bun test scripts call Make and create a reverse edge.",
+            )
+        )
     if required:
-        if missing:
+        if missing and aggregate_required:
             findings.append(
                 finding(
                     "bun_scripts_missing",
@@ -1967,20 +2268,12 @@ def inspect_bun(
                     f"Missing Bun scripts: {', '.join(missing)}.",
                 )
             )
-        if not result["aggregate_serial"]:
+        if aggregate_required and not result["aggregate_serial"]:
             findings.append(
                 finding(
                     "bun_aggregate_invalid",
                     "error",
                     "test must call the four Bun stage scripts once with serial && operators.",
-                )
-            )
-        if make_cycles:
-            findings.append(
-                finding(
-                    "bun_make_cycle",
-                    "error",
-                    "Bun test scripts call Make and create a reverse edge.",
                 )
             )
         if not result["bun_version_pinned"]:
@@ -2147,16 +2440,69 @@ def inspect_testing_document(
 
 def inspect_repository(repository: Path) -> dict[str, Any]:
     package, package_result = read_package(repository)
-    languages = detect_languages(repository, package)
+    root_languages = detect_languages(repository, package)
+    workspaces = product_workspaces(repository)
+    languages = sorted(
+        set(root_languages).union(
+            *(set(row["languages"]) for row in workspaces["modules"])
+        )
+    )
     profile = selected_profile(languages)
+    declared_document, _ = inspect_testing_document(repository, profile)
+    declared_profile = declared_document["profile"]
     make_result, make_findings = inspect_makefile(repository, profile)
+    mode = make_result.get("aggregate_mode")
+    if mode == "bun_adapter" and declared_profile not in {"make", "polyglot-make"}:
+        profile = "typescript-bun"
+    elif declared_profile == "make" or (
+        declared_profile == "polyglot-make" and len(languages) > 1
+    ):
+        profile = declared_profile
     bun_result, bun_findings = inspect_bun(
-        repository, package, package_result, required=profile == "typescript-bun"
+        repository,
+        package,
+        package_result,
+        required="typescript" in root_languages
+        or mode in {"bun_adapter", "invalid_bun_adapter"},
+        aggregate_required=make_result.get("aggregate_mode")
+        in {"bun_adapter", "invalid_bun_adapter"},
+        check_edges=make_result.get("bun_stage_delegation", False),
     )
     framework_result, framework_findings = inspect_frameworks(
-        repository, languages, package, make_result
+        repository, root_languages, package, make_result
     )
+    for module in workspaces["modules"]:
+        framework_findings.append(
+            finding(
+                "workspace_handlers_unverified",
+                "unverifiable",
+                "Inspect product workspace handlers, framework evidence and coverage without repeating the root aggregate: "
+                + module["path"],
+            )
+        )
+    if (
+        not languages
+        or workspaces["unsupported_languages"]
+        or workspaces["unverified_paths"]
+    ):
+        framework_findings.append(
+            finding(
+                "product_discovery_unverified",
+                "unverifiable",
+                "No supported product language was established, or unsupported, unreadable or symlinked candidates require source inspection.",
+            )
+        )
     document_result, document_findings = inspect_testing_document(repository, profile)
+    if (declared_profile == "typescript-bun" and mode != "bun_adapter") or (
+        declared_profile in {"make", "polyglot-make"} and mode == "bun_adapter"
+    ):
+        document_findings.append(
+            finding(
+                "testing_profile_mismatch",
+                "error",
+                "Profile disagrees with aggregate ownership: declare typescript-bun for an existing Bun adapter, or make/polyglot-make for recursive Make.",
+            )
+        )
     findings = make_findings + bun_findings + framework_findings + document_findings
     unsafe_authorities = unsafe_root_authorities(repository)
     if unsafe_authorities:
@@ -2178,6 +2524,7 @@ def inspect_repository(repository: Path) -> dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "repository": str(repository),
         "detected_languages": languages,
+        "product_workspaces": workspaces,
         "selected_profile": profile,
         "structural_status": status,
         "make": make_result,

@@ -202,7 +202,8 @@ class TestInspectTesting:
         return next(entry for entry in entries if entry["language"] == language)
 
     def test_conforming_make_profile(self) -> None:
-        self.write_make_contract()
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
         self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
@@ -286,7 +287,8 @@ class TestInspectTesting:
     def test_conditional_phony_does_not_prove_unconditional_execution(
         self, unconditional: bool
     ) -> None:
-        self.write_make_contract()
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
         makefile = self.repository / "Makefile"
         content = makefile.read_text()
         declaration, rest = content.split("\n", 1)
@@ -325,7 +327,10 @@ class TestInspectTesting:
 
         result = inspect_testing.inspect_repository(self.repository)
 
-        assert result["structural_status"] == "conforming"
+        assert result["structural_status"] == "unverifiable"
+        assert {row["code"] for row in result["findings"]} == {
+            "product_discovery_unverified"
+        }
         assert result["make"]["aggregate_mode"] == "recursive_recipe"
         assert (
             result["make"]["targets"]["test"]["definitions"][0]["recipe_command_count"]
@@ -465,7 +470,8 @@ class TestInspectTesting:
         ) is not valid
 
     def test_testing_document_accepts_structured_markdown_declarations(self) -> None:
-        self.write_make_contract()
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
         self.enroll("make")
         path = self.repository / "TESTING.md"
         content = (
@@ -511,7 +517,8 @@ class TestInspectTesting:
     def test_list_nested_fenced_example_cannot_conflict_with_real_declarations(
         self,
     ) -> None:
-        self.write_make_contract()
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
         self.enroll("make")
         path = self.repository / "TESTING.md"
         path.write_text(
@@ -551,7 +558,8 @@ class TestInspectTesting:
         assert result["testing_document"]["profile"] == "make"
 
     def test_trailing_unicode_whitespace_does_not_change_declarations(self) -> None:
-        self.write_make_contract()
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
         self.enroll("make")
         path = self.repository / "TESTING.md"
         path.write_text(
@@ -571,7 +579,8 @@ class TestInspectTesting:
     def test_contract_identifier_is_exact_while_profile_enum_is_case_normalized(
         self,
     ) -> None:
-        self.write_make_contract()
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
         self.enroll("make")
         path = self.repository / "TESTING.md"
         path.write_text(path.read_text().replace("Profile: make", "Profile: MAKE"))
@@ -815,6 +824,14 @@ class TestInspectTesting:
         self.write_ginkgo_make_contract()
         self.write_bun_package()
         self.write_ginkgo_evidence()
+        path = self.repository / "Makefile"
+        content = path.read_text()
+        for stage in ("unit", "int"):
+            content = content.replace(
+                f"test-{stage}:\n\tginkgo -race ./...",
+                f"test-{stage}:\n\tginkgo -race ./... && bun run test:{stage}",
+            )
+        path.write_text(content)
         self.enroll("polyglot-make")
 
         result = inspect_testing.inspect_repository(self.repository)
@@ -1364,7 +1381,9 @@ class TestInspectTesting:
         result = inspect_testing.inspect_repository(self.repository)
 
         assert result["structural_status"] == "unverifiable"
-        assert self.framework(result, "typescript")["status"] == "waiver_required"
+        assert self.framework(result, "typescript")["status"] == "canonical"
+        assert self.framework(result, "python")["legacy_stages"] == ["test-e2e"]
+        assert self.framework(result, "python")["status"] == "waiver_required"
 
     def test_typescript_and_manifestless_python_unit_layers_are_polyglot(self) -> None:
         self.write_bun_package()
@@ -1383,7 +1402,8 @@ class TestInspectTesting:
 
         assert result["detected_languages"] == ["python", "typescript"]
         assert result["selected_profile"] == "polyglot-make"
-        assert result["structural_status"] == "unverifiable"
+        assert result["structural_status"] == "nonconforming"
+        assert "testing_profile_mismatch" in {row["code"] for row in result["findings"]}
         assert self.framework(result, "python")["status"] == "waiver_required"
         assert self.framework(result, "typescript")["status"] == "waiver_required"
 
@@ -2958,3 +2978,526 @@ class TestInspectTesting:
 
         assert completed.returncode == 2
         assert secret not in completed.stdout
+
+    def test_typescript_make_owner_does_not_require_bun_aggregate(self) -> None:
+        self.write_bun_package()
+        package = json.loads((self.repository / "package.json").read_text())
+        del package["scripts"]["test"]
+        self.write("package.json", json.dumps(package))
+        self.write_make_contract(
+            {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["selected_profile"] == "make"
+        assert not {"bun_scripts_missing", "bun_aggregate_invalid"}.intersection(
+            row["code"] for row in result["findings"]
+        )
+        assert result["make"]["aggregate_mode"] == "recursive_recipe"
+        assert result["structural_status"] == "conforming"
+
+    def test_declared_typescript_adapter_profile_is_preserved(self) -> None:
+        self.write_bun_package()
+        self.write_bun_adapter()
+        self.enroll("typescript-bun")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["selected_profile"] == "typescript-bun"
+        assert result["make"]["aggregate_mode"] == "bun_adapter"
+        assert result["bun"]["aggregate_serial"]
+
+    def test_nested_manifest_candidates_require_semantic_role_inspection(self) -> None:
+        self.write("apps/api/go.mod", "module example.com/api\n")
+        self.write("tools/product/Cargo.toml", '[package]\nname="product"\n')
+        self.write("scripts/product/pyproject.toml", '[project]\nname="product"\n')
+        for name in ("tests", "docs", "vendor", "generated"):
+            self.write(f"{name}/fixture/go.mod", "module example.com/fixture\n")
+        result = inspect_testing.product_workspaces(self.repository)
+        assert [row["path"] for row in result["modules"]] == [
+            "apps/api",
+            "scripts/product",
+            "tools/product",
+        ]
+        assert not result["discovery_complete"]
+        assert all(
+            row["handlers"] == "requires-source-inspection" for row in result["modules"]
+        )
+
+    @pytest.mark.parametrize("tool", ['"value"', "[]"])
+    def test_unexpected_pyproject_tool_shape_is_unverified(self, tool) -> None:
+        self.write("apps/product/pyproject.toml", f"tool={tool}\n")
+        result = inspect_testing.product_workspaces(self.repository)
+        assert result["unverified_paths"] == ["apps/product"]
+        assert result["modules"] == []
+
+    @pytest.mark.parametrize(
+        "failure", [None, "test-prepare", "test-unit", "test-int", "test-e2e"]
+    )
+    def test_recursive_make_is_serial_exactly_once_and_failfast_under_j(
+        self, failure
+    ) -> None:
+        stages = list(inspect_testing.MAKE_STAGES)
+        self.write_make_contract(
+            {
+                stage: f"@printf '%s\\n' {stage} >> events\n"
+                + ("@false" if stage == failure else "@true")
+                for stage in stages
+            }
+        )
+        completed = subprocess.run(
+            ["make", "-j8", "test"],
+            cwd=self.repository,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        expected = stages if failure is None else stages[: stages.index(failure) + 1]
+        assert (self.repository / "events").read_text().splitlines() == expected
+        assert (completed.returncode == 0) == (failure is None)
+
+    def test_workspace_role_gap_preserves_known_root_output_mapping(self) -> None:
+        self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
+        self.write("Cargo.toml", '[package]\nname="product"\n')
+        self.write("apps/api/go.mod", "module example.com/api\n")
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["frameworks"]["gaori"]["stage_parser_defaults"] == {
+            "test": "generic",
+            "test-prepare": "generic",
+            "test-unit": "cargo-test",
+            "test-int": "cargo-test",
+            "test-e2e": "inspect_e2e_runner",
+        }
+        assert "workspace_handlers_unverified" in {
+            row["code"] for row in result["findings"]
+        }
+
+    def test_nested_helper_candidate_cannot_displace_enrolled_root_adapter(
+        self,
+    ) -> None:
+        self.write_bun_package()
+        self.write_bun_adapter()
+        self.write("tools/helper/Cargo.toml", '[package]\nname="helper"\n')
+        self.enroll("typescript-bun")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["selected_profile"] == "typescript-bun"
+        assert result["structural_status"] != "conforming"
+        assert "workspace_handlers_unverified" in {
+            row["code"] for row in result["findings"]
+        }
+
+    @pytest.mark.parametrize(
+        "kind",
+        [
+            "prerequisite",
+            "nested-prerequisite",
+            "make-aggregate",
+            "make-stage",
+            "bun-aggregate",
+            "bun-stage",
+            "bun-repeat",
+        ],
+    )
+    def test_common_stage_reentry_is_rejected_without_executing_project(
+        self, kind
+    ) -> None:
+        self.write_bun_package()
+        self.write_make_contract(
+            {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
+        )
+        path = self.repository / "Makefile"
+        content = path.read_text()
+        if kind == "prerequisite":
+            content = content.replace("test-int:", "test-int: test-unit")
+        elif kind == "nested-prerequisite":
+            content = (
+                content.replace("test-int:", "test-int: helper")
+                + "\nhelper: test-unit\n"
+            )
+        else:
+            command = {
+                "make-aggregate": "$(MAKE) test",
+                "make-stage": "$(MAKE) test-int",
+                "bun-aggregate": "bun run test",
+                "bun-stage": "bun run test:int",
+                "bun-repeat": "bun run test:unit",
+            }[kind]
+            content = content.replace(
+                "test-unit:\n\tbun run test:unit",
+                "test-unit:\n\tbun run test:unit && " + command,
+            )
+        path.write_text(content)
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["structural_status"] == "nonconforming"
+        assert "make_stage_reentry" in {row["code"] for row in result["findings"]}
+
+    @pytest.mark.parametrize(
+        "command", ["bun run test", "bun run test:int", "bun run helper"]
+    )
+    def test_bun_stage_cycles_are_rejected_in_make_owned_mode(self, command) -> None:
+        self.write_bun_package()
+        package = json.loads((self.repository / "package.json").read_text())
+        package["scripts"]["test:unit"] = command
+        package["scripts"]["helper"] = "bun run test:unit"
+        self.write("package.json", json.dumps(package))
+        self.write_make_contract(
+            {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "bun_stage_reentry" in {row["code"] for row in result["findings"]}
+        assert result["structural_status"] == "nonconforming"
+
+    @pytest.mark.parametrize("command", ["@true", "./scripts/run-tests.sh"])
+    def test_unreachable_vitest_scripts_do_not_prove_make_owned_stage(
+        self, command
+    ) -> None:
+        self.write_bun_package()
+        self.write_make_contract({"test-unit": command, "test-int": "bun run test:int"})
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert self.framework(result, "typescript")["status"] == "waiver_required"
+        assert result["structural_status"] != "conforming"
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"]
+            == "generic"
+        )
+
+    @pytest.mark.parametrize(
+        "declared,adapter",
+        [("typescript-bun", False), ("make", True), ("polyglot-make", True)],
+    )
+    def test_declared_profile_must_match_aggregate_mode(
+        self, declared, adapter
+    ) -> None:
+        self.write_bun_package()
+        if declared == "polyglot-make":
+            self.write("Cargo.toml", '[package]\nname="product"\n')
+        if adapter:
+            self.write_bun_adapter()
+        else:
+            self.write_make_contract(
+                {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
+            )
+        self.enroll(declared)
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "testing_profile_mismatch" in {row["code"] for row in result["findings"]}
+        assert result["structural_status"] == "nonconforming"
+
+    def test_unenrolled_correct_bun_adapter_proposes_existing_ownership(self) -> None:
+        self.write_bun_package()
+        self.write_bun_adapter()
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["selected_profile"] == "typescript-bun"
+        assert result["make"]["aggregate_mode"] == "bun_adapter"
+        assert "testing_document_missing" in {row["code"] for row in result["findings"]}
+        assert not result["testing_document"]["contract_registered"]
+
+    @pytest.mark.parametrize("manifest", ["go.mod", "Cargo.toml", "pubspec.yaml"])
+    @pytest.mark.parametrize("runner", ["unittest discover", "nose2"])
+    def test_non_python_product_retains_python_harness_waiver_detection(
+        self, manifest, runner
+    ) -> None:
+        self.write(manifest, "fixture\n")
+        self.write("tests/e2e/test_cli.py", "import unittest\n")
+        self.write_make_contract({"test-e2e": f"python3 -m {runner} tests/e2e"})
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "python" not in result["detected_languages"]
+        assert self.framework(result, "python")["status"] == "waiver_required"
+        assert "framework_waiver_required" in {
+            row["code"] for row in result["findings"]
+        }
+
+    def test_product_python_discovery_uses_repository_relative_exclusions(self) -> None:
+        self.repository = self.repository / "build" / "product"
+        self.repository.mkdir(parents=True)
+        self.write("src/service.py", "def run(): return True\n")
+        assert inspect_testing.detect_languages(self.repository, None) == ["python"]
+
+    @pytest.mark.parametrize(
+        "source,language",
+        [("main.c", "c"), ("main.rb", "ruby"), ("main.js", "javascript")],
+    )
+    def test_unsupported_product_candidates_remain_unverified(
+        self, source, language
+    ) -> None:
+        self.write(source, "fixture\n")
+        self.write_make_contract()
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert language in result["product_workspaces"]["unsupported_languages"]
+        assert "product_discovery_unverified" in {
+            row["code"] for row in result["findings"]
+        }
+        assert result["structural_status"] == "unverifiable"
+
+    def test_no_supported_product_language_cannot_conform(self) -> None:
+        self.write_make_contract()
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["detected_languages"] == []
+        assert result["structural_status"] == "unverifiable"
+        assert "product_discovery_unverified" in {
+            row["code"] for row in result["findings"]
+        }
+
+    def test_symlinked_workspace_is_recorded_without_reading_target(
+        self, monkeypatch
+    ) -> None:
+        outside = self.repository.parent / "outside"
+        outside.mkdir()
+        target = outside / "pyproject.toml"
+        target.write_text('[project]\nname="private"\n')
+        (self.repository / "linked").symlink_to(outside, target_is_directory=True)
+        original = Path.read_text
+
+        def guarded(path, *args, **kwargs):
+            assert path.resolve() != target
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", guarded)
+        result = inspect_testing.product_workspaces(self.repository)
+        assert result["modules"] == []
+        assert result["unverified_paths"] == ["linked"]
+
+    def test_nested_typescript_and_dart_candidates_do_not_require_root_bun(
+        self,
+    ) -> None:
+        self.write("go.mod", "module example.com/product\n")
+        self.write("package.json", '{"devDependencies":{"husky":"1.0.0"}}')
+        self.write("web/tsconfig.json", "{}")
+        self.write("mobile/pubspec.yaml", "name: product\n")
+        self.write_make_contract()
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["product_workspaces"]["modules"] == [
+            {
+                "path": "mobile",
+                "languages": ["dart"],
+                "handlers": "requires-source-inspection",
+            },
+            {
+                "path": "web",
+                "languages": ["typescript"],
+                "handlers": "requires-source-inspection",
+            },
+        ]
+        assert not {
+            "bun_version_unpinned",
+            "bun_lock_missing",
+            "package_json_missing",
+        }.intersection(row["code"] for row in result["findings"])
+
+    def test_root_typescript_without_package_reports_missing_manifest(self) -> None:
+        self.write("tsconfig.json", "{}")
+        self.write_make_contract()
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "package_json_missing" in {row["code"] for row in result["findings"]}
+
+    def test_make_owned_typescript_preserves_reverse_make_call_rejection(self) -> None:
+        self.write_bun_package()
+        package = json.loads((self.repository / "package.json").read_text())
+        package["scripts"]["test:unit"] = "make test-unit"
+        self.write("package.json", json.dumps(package))
+        self.write_make_contract(
+            {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "bun_make_cycle" in {row["code"] for row in result["findings"]}
+        assert result["structural_status"] == "nonconforming"
+
+    @pytest.mark.parametrize("duplicate", ["definition", "aggregate-call"])
+    def test_duplicate_stage_definition_or_aggregate_call_does_not_conform(
+        self, duplicate
+    ) -> None:
+        self.write_make_contract()
+        path = self.repository / "Makefile"
+        content = path.read_text()
+        if duplicate == "definition":
+            content += "\ntest-unit:\n\t@true\n"
+            code = "make_targets_ambiguous"
+        else:
+            content = content.replace(
+                "$(MAKE) test-unit", "$(MAKE) test-unit\n\t$(MAKE) test-unit"
+            )
+            code = "make_aggregate_order_unverifiable"
+        path.write_text(content)
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert code in {row["code"] for row in result["findings"]}
+        assert result["structural_status"] != "conforming"
+
+    @pytest.mark.parametrize("prefix", ["bun run --no-install", "bun --no-install run"])
+    def test_native_bun_no_install_policy_preserves_handler_reachability(
+        self, prefix
+    ) -> None:
+        self.write_bun_package()
+        self.write_make_contract(
+            {"test-unit": f"{prefix} test:unit", "test-int": f"{prefix} test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["structural_status"] == "conforming"
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"]
+            == "vitest"
+        )
+
+    def test_native_bun_no_install_flag_does_not_hide_aggregate_reentry(self) -> None:
+        self.write_bun_package()
+        self.write_make_contract(
+            {"test-unit": "bun run --no-install test", "test-int": "bun run test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "make_stage_reentry" in {row["code"] for row in result["findings"]}
+
+    def test_non_python_integration_legacy_harness_keeps_its_layer_scope(self) -> None:
+        self.write_ginkgo_make_contract()
+        self.write_ginkgo_evidence()
+        path = self.repository / "Makefile"
+        path.write_text(
+            path.read_text().replace(
+                "test-int:\n\tginkgo -race ./...",
+                "test-int:\n\tginkgo -race ./... && python3 -m unittest tests.legacy",
+            )
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["detected_languages"] == ["go"]
+        assert self.framework(result, "go")["status"] == "canonical"
+        assert self.framework(result, "python")["legacy_stages"] == ["test-int"]
+        assert self.framework(result, "python")["status"] == "waiver_required"
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-int"]
+            == "generic"
+        )
+
+    def test_non_typescript_product_checks_reachable_bun_edges_without_root_pins(
+        self,
+    ) -> None:
+        self.write("Cargo.toml", '[package]\nname="product"\n')
+        self.write(
+            "package.json",
+            json.dumps(
+                {"scripts": {"test:unit": "bun run test", "test": "bun run test:unit"}}
+            ),
+        )
+        self.write_make_contract(
+            {"test-unit": "cargo test && bun run test:unit", "test-int": "cargo test"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        codes = {row["code"] for row in result["findings"]}
+        assert "bun_stage_reentry" in codes
+        assert not {"bun_version_unpinned", "bun_lock_missing"}.intersection(codes)
+        assert result["structural_status"] == "nonconforming"
+
+    def test_python_e2e_harness_output_does_not_change_go_unit_output_family(
+        self,
+    ) -> None:
+        self.write_ginkgo_make_contract()
+        self.write_ginkgo_evidence()
+        path = self.repository / "Makefile"
+        path.write_text(
+            path.read_text().replace(
+                "test-e2e:\n\t@true", "test-e2e:\n\tpython3 -m pytest tests/e2e"
+            )
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["structural_status"] == "conforming"
+        assert self.framework(result, "python")["stages"] == ["test-e2e"]
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"]
+            == "ginkgo"
+        )
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-e2e"]
+            == "pytest"
+        )
+
+    def test_nested_make_delegation_needs_source_review_without_claiming_root_recursion(
+        self,
+    ) -> None:
+        self.write("Cargo.toml", '[package]\nname="product"\n')
+        self.write_make_contract(
+            {
+                "test-unit": "cargo test && $(MAKE) -C member test-unit",
+                "test-int": "cargo test",
+            }
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        codes = {row["code"] for row in result["findings"]}
+        assert "make_stage_directory_unverifiable" in codes
+        assert "make_stage_reentry" not in codes
+        assert result["structural_status"] == "unverifiable"
+
+    @pytest.mark.parametrize("logging", ["echo starting", "printf '%s\\n' starting"])
+    @pytest.mark.parametrize("location", ["make", "bun"])
+    def test_vitest_framework_classification_with_literal_logging(
+        self, logging, location
+    ) -> None:
+        self.write_bun_package()
+        unit = "bun run test:unit"
+        if location == "make":
+            unit = "@" + logging + "\n" + unit
+        else:
+            package = json.loads((self.repository / "package.json").read_text())
+            package["scripts"]["test:unit"] = (
+                logging + " && " + package["scripts"]["test:unit"]
+            )
+            self.write("package.json", json.dumps(package))
+        self.write_make_contract({"test-unit": unit, "test-int": "bun run test:int"})
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert self.framework(result, "typescript")["status"] == "canonical"
+        assert result["structural_status"] == "conforming"
+        assert "framework_waiver_required" not in {
+            row["code"] for row in result["findings"]
+        }
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"]
+            == "generic"
+        )
+        assert (
+            result["frameworks"]["gaori"]["stage_parser_defaults"]["test-int"]
+            == "vitest"
+        )
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            "./scripts/run-other-tests.sh",
+            "true",
+            "echo $(RUN_TESTS)",
+            "printf '%s\\n' \"$MESSAGE\"",
+        ],
+    )
+    def test_vitest_framework_does_not_ignore_unknown_noop_or_dynamic_commands(
+        self, extra
+    ) -> None:
+        self.write_bun_package()
+        self.write_make_contract(
+            {"test-unit": extra + "\nbun run test:unit", "test-int": "bun run test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert self.framework(result, "typescript")["status"] == "waiver_required"
+        assert result["structural_status"] != "conforming"
+
+    def test_literal_logging_without_a_reached_test_handler_cannot_conform(
+        self,
+    ) -> None:
+        self.write_bun_package()
+        self.write_make_contract(
+            {"test-unit": "@echo starting", "test-int": "bun run test:int"}
+        )
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert self.framework(result, "typescript")["status"] == "waiver_required"
+        assert result["structural_status"] != "conforming"

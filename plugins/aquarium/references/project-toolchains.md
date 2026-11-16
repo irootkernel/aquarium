@@ -73,9 +73,11 @@ in the approved project environment. Require successful JSON output with an empt
 tool mapping; refuse execution on a missing selection, failed inspection or
 unrecognized result. Disabling installation alone is insufficient: `mise exec`
 can otherwise fall back to a PATH runtime. Confirm selected versions through actual
-runtime version commands before accepting the environment. TASK-222 owns applying
-this preflight and fail-fast contract to test handlers; TASK-221's native fixture
-observations cover selection and missing-pin fallback/refusal only. Native execution can
+runtime version commands before accepting the environment. The
+[test handler profile](../skills/test-setup/references/profiles.md#runtime-and-dependency-preparation)
+applies this guard through an approved repository-owned helper or equivalent
+existing handler. TASK-221's native fixture observations cover selection and
+missing-pin fallback/refusal only. Native execution can
 evaluate approved project environment configuration; static diagnosis does not
 authorize that effect or trust unresolved configuration.
 

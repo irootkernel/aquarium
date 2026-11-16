@@ -212,9 +212,10 @@ The v0.1.24 plan has four Planned stages: [shared foundations (EPIC-042)](roadma
 [EPIC-047](roadmap/README.md#epic-047-standardize-project-setup-and-test-interfaces)
 includes [project-local mise diagnosis and adoption](../plugins/aquarium/references/project-toolchains.md),
 with separate global preparation, preserved project versions and existing status
-recording. Common Make test entrypoints, consistent native output and the
-single-project `aquarium:setup` coordinator remain planned work. The individual
-skills and development-only `dev-setup-bundle` retain their entrypoints.
+recording. [Common Make test entrypoints and native output](../plugins/aquarium/skills/test-setup/references/profiles.md)
+now cover new configurations across languages and preserve existing Bun
+adapters. The single-project `aquarium:setup` coordinator remains planned work.
+The individual skills and development-only `dev-setup-bundle` retain their entrypoints.
 The [project setup dossier](todo/TODO-PROJECT-SETUP.md) defines migration,
 phase context and installed acceptance against v0.1.23, including separation of
 project environments from Aquarium's shared Python runtime. No target release

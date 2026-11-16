@@ -6,6 +6,7 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ### Added
 
+- Use Make-owned test stages for new projects across languages, preserve existing Bun adapters, discover product workspace candidates, and guard prepared native tests against implicit runtime or dependency installation. Check Bun pins and lockfiles for TypeScript at the root, including Make-owned projects; review nested-only modules in their own scope.
 - Add project-local mise toolchain diagnosis and adoption guidance, scoped global mise preparation, and setup-status scope support while preserving project pins and the shared helper Python environment.
 
 ## v0.1.23 - 2026-11-16

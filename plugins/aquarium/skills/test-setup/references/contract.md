@@ -32,7 +32,7 @@ In the ready scenarios, verify that `test-setup` still requires approval of the 
 
 | ID | Requirement | Waiver |
 |---|---|---|
-| `AQTEST-001` | The root exposes `test`, prepare, unit, integration, and E2E entrypoints through its selected profile. | Never |
+| `AQTEST-001` | The root Makefile exposes `test`, `test-prepare`, `test-unit`, `test-int`, and `test-e2e` through its selected profile. | Never |
 | `AQTEST-002` | The aggregate runs prepare, unit, integration, and E2E once, in that order, stops on the first failure, and remains serial under parallel Make. | Never |
 | `AQTEST-003` | Prepare applies meaning-preserving formatting before deterministic static, type, vet, architecture, build, and established generation checks. It uses no database, container, or external service. | Legacy equivalent only |
 | `AQTEST-004` | Unit tests isolate one logical unit and use no separately managed external resource. | Never |
@@ -42,7 +42,11 @@ In the ready scenarios, verify that `test-setup` still requires approval of the 
 | `AQTEST-008` | The repository uses the selected Make or TypeScript/Bun runner profile and the profile's preferred E2E implementation. | Legacy equivalent only |
 | `AQTEST-009` | New projects and newly established test layers use the canonical framework for each implementation language and product surface. | Pre-existing equivalent framework only |
 
+New configurations use Make-owned serial orchestration for every product language. Correct existing Make-to-Bun aggregate adapters remain supported without migration or a waiver. Explicit `TESTING.md` profiles must agree with aggregate ownership: `make` and `polyglot-make` use recursive Make, while `typescript-bun` uses the existing one-way Bun adapter. New Make-owned TypeScript roots declare `make`; new TypeScript polyglot roots declare `polyglot-make`. Inspect actual product workspace roles and native handlers before claiming complete language coverage; helper manifests and excluded directory names alone cannot establish the product boundary.
+
 Additional named gates remain valid, but the aggregate must place them inside the closest common stage. Check the required entrypoints, execution order, failure propagation, framework evidence, and file-access boundaries. Equivalent whitespace, quoting, comments, and line continuations do not change conformance. Unrelated variables and targets do not invalidate known stage behavior.
+
+Known output-family evidence is independent of unresolved workspace-role coverage. Preserve a specialized parser for proven single-format native handlers while reporting unknown product roles; use `generic` for actual mixed or unresolved command output.
 
 The inspector reads a static subset of Make and shell syntax without executing project code. Assess aggregate execution separately from each stage's output. When a conditional recipe, target-specific variable, unresolved include, dynamic rule, shell setting, or expansion prevents a relevant conclusion, report that conclusion as unverifiable. Do not infer execution from help, version, collection-only, or other information-only commands. Static pytest `addopts` and `PYTEST_ADDOPTS` settings must not force or conceal those modes. Background execution, ignored failures, and reverse Make/Bun edges violate the corresponding execution requirement; unknown wrappers and Make-valued shell aliases need inspection before conformance can be established.
 
@@ -51,6 +55,8 @@ Reject symlinked roots, ancestors, and authority files before reading them, incl
 ## Stage Semantics
 
 `prepare` runs first and may rewrite source only through deterministic, meaning-preserving formatters or established generation. Its output is the candidate exercised by every later stage. Dependency installation, database preparation, live discovery, and service startup are outside this stage.
+
+All handlers fail on missing runtimes and dependencies without installing them. Adopted mise projects use the explicit missing-runtime guard in [profiles.md](profiles.md#runtime-and-dependency-preparation) before `mise exec`; disabling automatic installation alone does not prevent PATH fallback. Native language options prevent package downloads and keep noninteractive failure details and summaries. Gaori extraction never changes the original command result.
 
 `unit` tests one logical unit in isolation. Repository-local temporary files or in-process fakes are acceptable when they are part of the unit's interface, but shared state, externally started services, and order-dependent fixtures are not.
 

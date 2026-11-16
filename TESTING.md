@@ -39,6 +39,10 @@ missing-runtime refusal before `exec`; they do not qualify real language runtime
 installation or skill decisions. TASK-224 retains dedicated installed/upgrade
 verification and original manual results.
 
+Test-setup regressions cover Make-owned TypeScript, retained Bun adapters, profile ownership, reachable native handlers and serial exactly-once fail-fast execution under parallel Make. They reject repeated prerequisites and stage reentry through Make recipes or Bun scripts. Discovery cases cover nested manifest candidates, malformed or unsupported inputs, symlink gaps and exclusions relative to the repository. Python harness legacy checks retain the affected layer even in other product languages. Runtime-guard cases cover physical path aliases and missing preparation before native execution.
+
+Native framework pass/fail logs and optional Gaori existing-log extraction remain separate development evidence. The automated gate does not install those frameworks or prove skill decisions.
+
 | Stage | Checks |
 |---|---|
 | `test-prepare` | Ruff formatting and lint for maintained Python files; plugin-manifest JSON parsing; Ruby syntax; package metadata, local references, basic Procedure structure, and release-version identity; whitespace validation. |

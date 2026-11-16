@@ -18,6 +18,10 @@ TASK-101's original non-installing observations retain their finite host-route a
 
 [`TESTING.md`](../../TESTING.md) owns the meaning, environment, frameworks, diagnostic mapping, and waivers for these stages.
 
+The testing inspector retains its v1 schema and adds conservative workspace manifest candidates. It defaults new configurations to Make ownership, preserves compatible explicit profiles and inspects aggregate and leaf reentry independently of language. TypeScript coverage follows reachable Make/Bun commands, while Python harness waivers retain their layer scope even in other product languages. Declared profiles must match the actual aggregate mode; unresolved workspace roles do not erase proven single-format output evidence.
+
+The runtime guard for approved commands is separate from read-only discovery: it refuses missing mise selections before native execution and forwards the selected command result. Static wrapper recognition can remain unverifiable; source review must establish the guarded leaf command and its output family.
+
 Ruby and Python checks cover package structure and executable helper behavior. Master separately verifies skill behavior after skill updates; the automated gate does not evaluate skill prose or run LLM evaluations.
 
 ## Determinism and Effects

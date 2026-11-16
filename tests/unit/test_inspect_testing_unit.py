@@ -14,7 +14,7 @@ import inspect_testing
 
 def test_selected_profile_distinguishes_supported_root_shapes() -> None:
     assert inspect_testing.selected_profile(["python"]) == "make"
-    assert inspect_testing.selected_profile(["typescript"]) == "typescript-bun"
+    assert inspect_testing.selected_profile(["typescript"]) == "make"
     assert inspect_testing.selected_profile(["python", "typescript"]) == "polyglot-make"
 
 
