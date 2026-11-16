@@ -5583,7 +5583,6 @@ def inspect_mise(timeout_seconds):
         base_tool,
         run_command,
         timeout_seconds,
-        root=Path.cwd() if Path.cwd() != Path("/") else None,
     )
 
 

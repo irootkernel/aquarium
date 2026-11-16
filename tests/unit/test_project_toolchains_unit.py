@@ -384,3 +384,113 @@ def test_env_named_ancestor_blocks_fragment_read(tmp_path):
             None,
             "excluded-sensitive",
         )
+
+
+@pytest.mark.parametrize("command", ["mise", "python3"])
+@pytest.mark.parametrize("alias_kind", ["parent", "case", "path-directory"])
+@pytest.mark.parametrize("repository_selected", [True, False])
+def test_physical_executable_owner_is_checked_before_version_probe(
+    tmp_path, command, alias_kind, repository_selected
+):
+    physical = tmp_path.resolve()
+    project = physical / "MiXeDProject"
+    project.mkdir()
+    outside = physical / "OuTsIdE"
+    outside.mkdir()
+    binary = outside / command
+    binary.write_text("Non-executed fixture; all version probes are mocked.\n")
+    (project / command).symlink_to(binary)
+    owner = project if repository_selected else outside
+    if alias_kind == "path-directory":
+        if repository_selected:
+            owner = project / "bin"
+            owner.mkdir()
+            (owner / command).symlink_to(binary)
+        alias = physical / "path-directory"
+        alias.symlink_to(owner, target_is_directory=True)
+        selected = alias / command
+        if repository_selected:
+            assert not selected.is_relative_to(project)
+            assert not selected.resolve().is_relative_to(project)
+            assert not selected.parent.samefile(project)
+            assert selected.parent.resolve().is_relative_to(project)
+    elif alias_kind == "parent":
+        alias = physical / "alias"
+        alias.symlink_to(physical, target_is_directory=True)
+        selected = alias / owner.name / command
+    else:
+        alternate = owner.with_name(owner.name.lower())
+        if not alternate.exists():
+            alternate.symlink_to(owner, target_is_directory=True)
+        selected = alternate / command
+    version = "2026.11.7 macos-arm64" if command == "mise" else "Python 3.14.0"
+    with (
+        mock.patch.object(
+            inspector.shutil,
+            "which",
+            side_effect=lambda name: str(selected) if name == command else None,
+        ),
+        mock.patch.object(
+            inspector,
+            "run_command",
+            return_value={
+                "attempted": True,
+                "ok": True,
+                "exit_code": 0,
+                "timed_out": False,
+                "stdout": version,
+                "stderr": "",
+            },
+        ) as run,
+    ):
+        result = inspector.inspect_project_toolchains(project, 1)
+    if repository_selected:
+        run.assert_not_called()
+        state = (
+            result["mise"]["selection_state"]
+            if command == "mise"
+            else next(
+                row["state"]
+                for row in result["path_observations"]
+                if row["tool"] == "python"
+            )
+        )
+        assert state == "unsafe-repository-executable"
+    else:
+        run.assert_called_once()
+        argv, cwd, timeout = run.call_args.args
+        assert Path(argv[0]).is_absolute()
+        assert Path(argv[0]).samefile(binary)
+        assert argv[1:] == ["--version"]
+        assert cwd == Path("/")
+        assert timeout == 1
+        controls = run.call_args.kwargs["environment_overrides"]
+        assert controls["MISE_AUTO_INSTALL"] == "0"
+        assert controls["MISE_EXEC_AUTO_INSTALL"] == "0"
+        if command == "python3":
+            assert controls["GOTOOLCHAIN"] == "local"
+            assert controls["RUSTUP_AUTO_INSTALL"] == "0"
+
+
+def test_physical_membership_lookup_error_fails_closed_in_public_diagnosis(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    binary = outside / "mise"
+    binary.write_text("Non-executed version fixture.\n")
+    with (
+        mock.patch.object(
+            inspector.shutil,
+            "which",
+            side_effect=lambda name: str(binary) if name == "mise" else None,
+        ),
+        mock.patch.object(
+            Path, "samefile", side_effect=OSError("synthetic lookup failure")
+        ),
+        mock.patch.object(inspector, "run_command") as run,
+    ):
+        result = inspector.inspect_project_toolchains(project, 1)
+    run.assert_not_called()
+    assert result["mise"]["status"] == "unverifiable"
+    assert result["mise"]["selection_state"] == "unverifiable-executable"

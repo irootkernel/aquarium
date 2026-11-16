@@ -1299,6 +1299,47 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertEqual(diagnosis["declarations"][0]["versions"], ["3.12.8"])
         self.assertEqual(path.read_text(), source)
 
+    def test_project_mise_refusal_uses_requested_root_instead_of_process_cwd(
+        self,
+    ) -> None:
+        requested = self.repository / "nested"
+        requested.mkdir()
+        unrelated = self.base / "unrelated-cwd"
+        unrelated.mkdir()
+        binary = self.bin_directory / "mise"
+        binary.write_text("Non-executed version fixture.\n")
+        selected = self.repository / "mise"
+        selected.symlink_to(binary)
+        with (
+            mock.patch.dict(os.environ, self.environment),
+            mock.patch.object(Path, "cwd", return_value=unrelated),
+            mock.patch.object(
+                inspect_tools,
+                "resolve_repository",
+                return_value=self.repository.resolve(),
+            ) as resolve,
+            mock.patch.object(inspect_tools, "repository_inventory", return_value={}),
+            mock.patch.object(inspect_tools, "inspect_sanho", return_value={}),
+            mock.patch.object(inspect_tools, "inspect_mulgae", return_value={}),
+            mock.patch.object(inspect_tools, "inspect_gaori", return_value={}),
+            mock.patch.object(inspect_tools, "inspect_sorage", return_value={}),
+            mock.patch.object(
+                inspect_tools.shutil,
+                "which",
+                side_effect=lambda name: str(selected) if name == "mise" else None,
+            ),
+            mock.patch.object(inspect_tools, "run_command") as run,
+        ):
+            result = inspect_tools.inspect(
+                str(requested), 1, include_project_toolchains=True
+            )
+        resolve.assert_called_once_with(str(requested), 1)
+        run.assert_not_called()
+        assert (
+            result["project_toolchains"]["mise"]["selection_state"]
+            == "unsafe-repository-executable"
+        )
+
     def test_missing_tools_are_a_successful_inventory_and_do_not_mutate_repository(
         self,
     ) -> None:

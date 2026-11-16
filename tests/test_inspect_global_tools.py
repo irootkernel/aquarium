@@ -45,6 +45,59 @@ def test_mise_component_is_isolated(tmp_path, monkeypatch):
     assert len(inspector.mock_calls) == 1
 
 
+@pytest.mark.parametrize("requested_other", [False, True])
+def test_global_mise_in_non_git_home_does_not_infer_project_ownership(
+    tmp_path, monkeypatch, requested_other
+):
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    home.mkdir()
+    requested = tmp_path / "other"
+    requested.mkdir()
+    binary = home / ".local/bin/mise"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("Non-executed global fixture.\n")
+    monkeypatch.chdir(home)
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    with (
+        mock.patch.object(
+            inspector.shutil,
+            "which",
+            side_effect=lambda name: str(binary) if name == "mise" else None,
+        ),
+        mock.patch.object(
+            inspector,
+            "resolve_repository",
+            side_effect=AssertionError("global diagnosis must not discover a Git root"),
+        ),
+        mock.patch.object(
+            inspector,
+            "run_command",
+            return_value={
+                "attempted": True,
+                "ok": True,
+                "exit_code": 0,
+                "timed_out": False,
+                "stdout": "2026.11.7 macos-arm64",
+                "stderr": "",
+            },
+        ) as run,
+    ):
+        result = inspect_global_tools.inspect_global(
+            str(requested) if requested_other else None, 1, components=("mise",)
+        )
+    assert not (home / ".git").exists()
+    assert not (requested / ".git").exists()
+    assert result["tools"]["mise"]["cli"]["status"] == "installed"
+    assert result["tools"]["mise"]["cli"]["version"] == "2026.11.7"
+    run.assert_called_once_with(
+        [str(binary.resolve()), "--version"],
+        Path("/"),
+        1,
+        environment_overrides={"MISE_AUTO_INSTALL": "0", "MISE_EXEC_AUTO_INSTALL": "0"},
+    )
+
+
 def test_aquarium_status_component_scope_is_isolated(tmp_path, monkeypatch):
     inspector = mock.Mock()
     diagnosis = {

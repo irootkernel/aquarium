@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import tomllib
 from pathlib import Path
+
+import tomllib
 
 TOOLS = {
     "go": ("go", "version"),
@@ -123,6 +124,15 @@ def config_paths(root):
     return sorted(paths), states
 
 
+def repository_member(path, root):
+    if path.is_relative_to(root):
+        return True
+    for ancestor in (path.parent, *path.parent.parents):
+        if ancestor.exists() and ancestor.samefile(root):
+            return True
+    return False
+
+
 def executable_selection(command, root=None):
     selected = shutil.which(command)
     if selected is None:
@@ -131,9 +141,11 @@ def executable_selection(command, root=None):
     if not path.is_absolute():
         return None, "unsafe-relative-path"
     try:
+        containing_path = path.parent.resolve() / path.name
         resolved = path.resolve()
-        if root is not None and (
-            path.is_relative_to(root) or resolved.is_relative_to(root)
+        if root is not None and any(
+            repository_member(candidate, root)
+            for candidate in (path, containing_path, resolved)
         ):
             return None, "unsafe-repository-executable"
     except (OSError, RuntimeError):
