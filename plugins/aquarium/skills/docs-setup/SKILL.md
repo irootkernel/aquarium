@@ -11,6 +11,12 @@ Establish documentation ownership and roadmap identity for one Git repository. T
 
 Read [documentation-governance.md](../../references/documentation-governance.md), [directory-agent-guidance.md](../../references/directory-agent-guidance.md), [directory-guidance.md](references/directory-guidance.md) and [operations.md](references/operations.md). Read [profiles.md](references/profiles.md) for `bootstrap` or `adopt`, and [migration.md](references/migration.md) for `migrate`.
 
+When called by [setup](../setup/SKILL.md), retain its bounded established facts,
+refresh affected state and reuse concrete covered approvals under the
+[phase handoff contract](../../references/setup-orchestration.md). Preserve an
+existing candidate’s original change-origin. This child records no native
+development attempt.
+
 ## Establish the Repository
 
 1. Resolve one regular non-symlink Git root, read every applicable instruction file, and inspect HEAD, branch, upstream, staged, unstaged, untracked, conflicted, and worktree state.

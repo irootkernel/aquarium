@@ -32,7 +32,7 @@ The skill entrypoints form four kinds of component:
 - Coordinators own a complete lifecycle, such as `task-handler`, `epic-handler`, `release-handler`, and the three design entrypoints.
 - Leaf skills own bounded task phases such as planning, implementation, verification, review, closeout, and commit preparation.
 - Auditors produce read-only findings or readiness decisions, including `epic-validator`, `mulgae-review`, `herdr-review`, and `release-qa`. `subagent-review` uses three fresh base reviewers in the Coordinator harness plus a UI/UX specialist when applicable for a selected exact target and owns no Dolgorae, Mulgae, or Herdr runtime.
-- Setup skills inspect and optionally configure tools, documentation, and tests while preserving separate proposal and apply approvals.
+- Setup skills inspect and optionally configure tools, documentation, and tests while preserving separate proposal and apply approvals. `setup` coordinates the three areas for one repository; detailed behavior remains in the standalone children and development-only bundles retain explicit manifests.
 
 `task-commit` permits implicit workflow invocation. `herdr-review` may also be selected from an explicit natural-language request that names both the review target and reviewer. `dev-setup` may be selected from an explicit natural-language repository setup request, including Sorage Project registration or binding, and stays within the requested component scope. `version` may be selected for a natural-language request to check Aquarium and tool versions. All other entrypoints require their skill name or an authorized parent-workflow handoff.
 

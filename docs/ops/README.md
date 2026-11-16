@@ -45,3 +45,11 @@ Every runbook must state:
 - rollback or failure recovery, escalation conditions, and the escalation owner.
 
 Never record credentials, tokens, private keys, live secret values, or copied secret-bearing output. Use descriptive placeholders and reference the owning secret-management authority. A runbook documents an operation but never grants approval to perform installation, authentication, network, production, destructive, publication, or third-party control-plane effects.
+
+For one repository, use [setup orchestration](../../plugins/aquarium/references/setup-orchestration.md)
+to continue development, documentation and testing setup independently where their
+prerequisites allow. Resume a failed development record through that child's exact
+record-only continuation; never replay configuration or record from the parent.
+The [installed project-setup scenario](../../tests/vm/recipes/scenarios/project-setup.md)
+prepares the TASK-224 upgrade checks through one managed Job; it does not authorize
+or establish an installed result.

@@ -87,6 +87,8 @@ The development source includes explicitly invoked `$aquarium:epic-squad` for on
 
 If an Epic needs a dossier before delivery, an executing `epic-handler` continues with `new-feature` in the same conversation for that Epic. The design still needs its own approvals and Podway session. Once its documents and any required commit are complete, start `epic-handler` in a new conversation using the updated roadmap.
 
+Use `$aquarium:setup` for one project’s development, documentation and testing setup, in that order. It reuses covered approvals, preserves existing documentation paths and IDs by default, and reports each area separately. A planning-only project can finish development and documentation work while testing remains blocked on implementation. The children remain independently usable; development-only bundles still require an explicit manifest.
+
 Foundations: `$aquarium:docs-setup` governs canonical documentation structure, roadmap IDs, and explicitly adopted directory `AGENTS.md` guides. `$aquarium:test-setup` enrolls a repository in the common test contract. `$aquarium:dev-setup-global` maintains user-global tools; `$aquarium:dev-setup` automatically diagnoses repository configuration and agent guidance, proposing changes only when needed. `$aquarium:dev-setup-bundle` delegates those two scopes across several repositories from one v2 manifest with per-target MCP scope, Sorage Project slug, and Mulgae artist intent.
 
 General development setup and mise-scoped requests inspect existing project mise

@@ -84,3 +84,15 @@ customized bytes and existing sessions are preserved. Local structural fixtures
 prove neither actual native functionality nor installed upgrades. Record those
 observed results separately. In this repository, installation-dependent checks
 run only in the dedicated UTM VM.
+
+## Project setup phases
+
+The short [setup entrypoint](../../plugins/aquarium/skills/setup/SKILL.md) delegates
+development, documentation and testing setup in order. It establishes root,
+instructions and Git state first, then discovers each area at phase entry. A
+handoff carries bounded authority, candidate, approval and prerequisite facts;
+intervening changes invalidate only the affected facts and proposal snapshots.
+Children keep their existing execution contracts. Planning-only or partially
+configured projects receive separate outcomes and exact continuations, rather
+than a synthetic ready result. No executable umbrella engine or state store is
+introduced.

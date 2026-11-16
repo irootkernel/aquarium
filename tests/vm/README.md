@@ -2099,3 +2099,34 @@ still validates all nine release input files. Guest preparation checks the archi
 extracted executable against their pinned SHA-256 values before installation.
 The archive, checksum, provenance and complete paired skill remain available
 for evidence.
+
+## Project setup installed and upgrade preparation
+
+The [project-setup scenario](recipes/scenarios/project-setup.md),
+[fixture inventory](fixtures/project-setup/projects.json) and
+[guest captures](recipes/project_setup.py) prepare TASK-224 under the existing
+`SUITE=project-setup MODE=manual` managed Job. Six disposable projects expose
+existing authority, Python/Rust products, design-only state, a missing runtime,
+fresh mise adoption and documentation bootstrap. Independent standalone, bundle
+and explicit migration variants preserve original inputs.
+The source checks validate fixture containment, real inspector observations and
+incomplete evidence transport; they do not execute setup decisions.
+
+Keep one Job from meaningful released-baseline observations through exact
+committed candidate installation, actual manual cases and verified consumer
+cleanup. `ready` installs nothing; `prepare` captures the released identity and
+seeds inputs. Record released child behavior before installing; `candidate` needs
+that original observation and the matching sealed profile. `consumer-final` and
+`consumer-cleanup` freshly verify candidate/skills/configuration, compare an
+independent retained-state declaration against the candidate baseline and current
+shared inventory, and require owned worlds to be removed. Unobserved global
+consumer effects remain unverified until an actual full manual consumer assessment
+is recorded in the existing cleanup case and bound to this candidate and selected
+successful cleanup capture. Staging joins that assessment with observable checks
+for the unchanged host acceptance gate; structural parsing does not prove its truth.
+Explicit capture
+IDs recover the same Job while immutable originals and collected history survive.
+Stage each
+case's bounded original evidence and content manifest before native completion.
+TASK-223 has no installed or upgrade result; all case verdicts remain unverified
+until TASK-224 supplies actual evidence and independent evaluation.

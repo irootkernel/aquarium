@@ -1,0 +1,12 @@
+{
+  "schema": "aquarium.dev-setup-bundle/v2",
+  "defaults": {
+    "tools": ["sanho"],
+    "global_mcp": [],
+    "agents_guidance": "skip"
+  },
+  "targets": [
+    {"path": "existing"},
+    {"path": "polyglot"}
+  ]
+}

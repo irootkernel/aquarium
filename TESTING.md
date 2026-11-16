@@ -1241,3 +1241,26 @@ installed skill discovery and actual handler decisions require the separately
 authorized manual `podway-upgrade` suite in the dedicated UTM VM. Development
 verification restores its original consumer inventory; release acceptance retains
 its tested upgraded combination. No new installed v0.2.17 PASS is claimed here.
+
+## Single-project setup verification
+
+`tests/unit/test_project_setup_fixture_unit.py` exercises disposable project
+materialization, physical containment, the real test/toolchain inspectors and
+managed guest evidence boundaries. Phase checks use real shared inventory and
+archive helpers with synthetic installed-identity boundaries; they cover preparation,
+current candidate/configuration checks, independently declared retained state,
+failed-capture recovery and incremental evidence/output history. They do not prove
+installed identity or full global consumer cleanup. Synthetic manual report fixtures
+exercise the unchanged host acceptance interface: missing, negative, malformed,
+incomplete or stale proof remains blocked, while a candidate/capture-bound full
+report can propagate verified only with successful helper-observable cleanup. This
+proves the adapter path, not actual manual coverage. Existing status tests retain
+closed scope and
+idempotent attempt behavior. These checks prove helper behavior only; they do not
+execute the declarative `setup` coordinator, approval decisions or child handoffs.
+
+The [project-setup manual suite](tests/vm/recipes/scenarios/project-setup.md)
+prepares actual released-baseline, installed/upgrade and per-area failure cases
+under one existing Haepari Job. Candidate installation and manual skill behavior
+remain unverified pending TASK-224. No VM suite or automated LLM evaluation runs
+inside ordinary `make test`.

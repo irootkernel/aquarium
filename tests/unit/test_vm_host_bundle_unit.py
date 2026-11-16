@@ -85,6 +85,7 @@ class HostBundleTest(unittest.TestCase):
         )
         (cls.harness / "scenarios/sorage-adoption.md").write_text("Sorage cases\n")
         (cls.harness / "scenarios/mulgae-adoption.md").write_text("Mulgae cases\n")
+        (cls.harness / "scenarios/project-setup.md").write_text("Project setup cases\n")
         (cls.harness / "scenarios/haepari-combination.md").write_text(
             "Combination cases\n"
         )

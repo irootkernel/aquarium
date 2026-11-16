@@ -11,6 +11,12 @@ Establish one repository's common test entrypoints and evidence without turning 
 
 Read [contract.md](references/contract.md), then read the applicable sections of [profiles.md](references/profiles.md) after detecting the repository languages and root orchestration authority.
 
+When called by [setup](../setup/SKILL.md), retain its bounded established facts,
+refresh affected state and reuse concrete covered approvals under the
+[phase handoff contract](../../references/setup-orchestration.md). Preserve an
+existing candidate’s original change-origin. This child records no native
+development attempt.
+
 ## Establish the Repository
 
 1. Resolve one Git root and read every applicable instruction file.

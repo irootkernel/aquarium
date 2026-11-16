@@ -3707,6 +3707,7 @@ def main() -> int:
     parser.add_argument("--suite", required=True)
     parser.add_argument("--phase", default="run")
     parser.add_argument("--fixture")
+    parser.add_argument("--capture", default="initial")
     arguments = parser.parse_args()
     if not os.environ.get("HAEPARI_PARENT_CONTEXT"):
         print("guest recipes require the managed runner context", file=sys.stderr)
@@ -3746,6 +3747,7 @@ def main() -> int:
             "mulgae-adoption",
             "release-orchestration",
             "haepari-combination",
+            "project-setup",
         }
         else {}
     )
@@ -3757,6 +3759,10 @@ def main() -> int:
             lib.guard(context.root)
             lib.verify_sealed_inputs(context.root)
             podway_upgrade.materialize_candidate_binary(context.root, release)
+        if arguments.suite == "project-setup":
+            import project_setup
+
+            return project_setup.run(context, arguments.phase, arguments.capture)
         if arguments.suite == "haepari-combination":
             import haepari_combination
 

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Project Setup"
+  short_description: "Coordinate development, documentation, and testing setup"
+  default_prompt: "Use $aquarium:setup to configure this repository through development, documentation, and testing setup."
+policy:
+  allow_implicit_invocation: false

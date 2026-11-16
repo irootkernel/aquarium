@@ -24,6 +24,11 @@ guidance update, and preserve custom Procedures and active snapshots.
 
 Requests such as "configure Sorage for this repository" or "register this Sorage Project" select this skill and only the Sorage setup scope plus its direct prerequisites. Confirm the native Project identity and approve its exact mutation through the catalog. They do not authorize broker discovery, inbox or outbox reads, Handoff processing, or Memo reads and writes; those require an explicit operation through `$use-sorage`.
 
+When called by [setup](../setup/SKILL.md), retain its bounded established facts,
+refresh affected state and reuse concrete covered approvals under the
+[phase handoff contract](../../references/setup-orchestration.md). Preserve an
+existing candidate’s original change-origin separately from native recording.
+
 ## Establish Scope From Evidence
 
 Read [project toolchains](../../references/project-toolchains.md) for general

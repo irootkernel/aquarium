@@ -30,3 +30,13 @@ A green structural inspector does not prove semantic correctness. A local tool r
 Ignored `.podway`, `.gaori`, Mulgae, terminal, and similar runtime artifacts stay with their native tools. They are not tracked documentation authority. When a downstream workflow needs durable proof, Aquarium promotes only a reviewed, bounded, non-sensitive structured artifact under `evidence/aquarium/`, unless repository configuration declares another relative Aquarium evidence root.
 
 Promoted evidence records bounded work-unit identity, purpose, producer, exact target binding, payload digests, and limitations. It omits credentials, raw transcripts, unrelated source, timestamps, and ambient runtime history. Promotion is a deliberate documentation change, not an automatic side effect of a successful run.
+
+## Project setup ownership
+
+`setup` keeps per-phase results in its ordinary workflow handoff, not a project
+state file. Development setup alone submits its native terminal attempt to the
+existing ledger; documentation and testing do not acquire status scopes or inherit
+the development row's outcome. Exactly-once applies to each attempt, including an
+identical record-only retry. Later legitimate attempts remain distinct. Candidate
+change-origin follows the original responsible workflow independently of the
+native recording owner and authorizes no later commit by itself.

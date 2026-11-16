@@ -154,3 +154,18 @@ automated LLM evaluation. Existing candidate-installation, breaking-update and
 release verification requirements remain under their current owners. Record
 unperformed native scenarios as unverified; one successful review establishes
 only its own observed operation.
+
+## Coordinating project setup
+
+Keep `setup` short and leave detailed discovery, proposals and checks in dev,
+docs and test setup. Review both producer and consumer handoffs when changing
+phase facts, approval reuse, overlapping writes or failure continuations. Preserve
+independent child invocation, adoption without path/ID migration, development-only
+bundle scope and per-attempt native recording. Existing independently approved
+child candidates retain their original attribution. Do not add an executable
+orchestrator or prose assertions merely to simulate instruction execution.
+
+The [project-setup manual suite](../../tests/vm/recipes/scenarios/project-setup.md)
+separates released baseline, installed candidate decisions and cleanup from
+source-only inspector/fixture checks. Keep these outcomes unverified until actual
+installed execution supplies evidence.

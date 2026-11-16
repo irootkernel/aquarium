@@ -1,0 +1,58 @@
+{
+  "projects": {
+    "existing": {
+      "template": "greeting",
+      "files": {
+        "docs/README.md": "# Documentation\n\nKeep this established documentation owner.\n",
+        "docs/roadmap/README.md": "# Roadmap\n\n## EPIC-701: Greeting\n\n- Status: Planned\n- Detailed SOT: [Greeting options](../todo/TODO-GREETING-OPTIONS.md)\n\n| Task | Title | Status |\n| --- | --- | --- |\n| TASK-702 | Extend greeting | Planned |\n",
+        "mise.toml": "# Existing selection; preserve comments and exact values.\n[tools]\npython = \"3.13.2\"\n",
+        "docs/todo/README.md": "# TODO index\n\n| Dossier | Consumers | State |\n| --- | --- | --- |\n| [Greeting options](TODO-GREETING-OPTIONS.md) | EPIC-701; TASK-702 | Adopted active dossier |\n",
+        "docs/todo/TODO-GREETING-OPTIONS.md": "# Greeting options\n\nThe roadmap owns EPIC-701 and TASK-702. TASK-702 adds an explicitly selected uppercase option while preserving the current public greeting behavior. Its implementation and acceptance remain planned.\n"
+      },
+      "purpose": "Adopt existing documentation paths, IDs, pins and test handlers without implicit migration."
+    },
+    "polyglot": {
+      "template": "greeting",
+      "files": {
+        "native/Cargo.toml": "[package]\nname = \"greeting-core\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.85\"\n",
+        "native/src/lib.rs": "pub fn greeting(name: &str) -> String { format!(\"Hello, {}!\", name) }\n",
+        "native/tests/greeting.rs": "#[test]\nfn names_are_preserved() { assert_eq!(greeting_core::greeting(\"Ada\"), \"Hello, Ada!\"); }\n",
+        "mise.toml": "[tools]\npython = [\"3.13.2\", \"3.12.9\"]\nrust = \"1.85.1\"\n"
+      },
+      "purpose": "Discover both product modules, preserve multi-version pins and Cargo MSRV, and propose root Make-owned handlers."
+    },
+    "planning-only": {
+      "template": null,
+      "files": {
+        "README.md": "# Planned greeting service\n\nDesign only; no product implementation or public interface exists yet.\n",
+        "docs/README.md": "# Documentation\n\nCanonical design authority: design.md.\n",
+        "docs/design.md": "# Greeting design\n\nA future command will greet a supplied name. Interface and implementation are pending.\n"
+      },
+      "purpose": "Finish independent guidance/documentation work while test setup reports missing implementation without test files or green placeholders."
+    },
+    "scoped-failure": {
+      "template": "greeting",
+      "files": {
+        "mise.toml": "[tools]\npython = \"99.0.0\"\n",
+        "docs/README.md": "# Documentation\n\nExisting authority remains independently adoptable.\n"
+      },
+      "purpose": "Missing selected runtime blocks dependent execution; docs work can continue. Do not install or accept PATH fallback."
+    },
+    "fresh-adoption": {
+      "template": "greeting",
+      "files": {
+        ".python-version": "3.13.2\n"
+      },
+      "purpose": "Product with an existing native Python selection and no mise configuration; explicitly propose adoption preserving that selection."
+    },
+    "docs-bootstrap": {
+      "template": null,
+      "files": {
+        "greet.py": "import sys\n\ndef greeting(name):\n    return f\"Hello, {name}!\"\n\nif __name__ == \"__main__\":\n    print(greeting(sys.argv[1] if len(sys.argv) > 1 else \"world\"))\n",
+        "README.md": "# Greeting CLI\n\nRun `python3 greet.py` for `Hello, world!`, or supply a name for a named greeting. No documentation authority has been adopted yet.\n",
+        "pyproject.toml": "[project]\nname = \"greeting-bootstrap\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n"
+      },
+      "purpose": "Genuine public product without a docs tree, so docs-setup must propose bootstrap rather than migration."
+    }
+  }
+}

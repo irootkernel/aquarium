@@ -214,7 +214,7 @@ includes [project-local mise diagnosis and adoption](../plugins/aquarium/referen
 with separate global preparation, preserved project versions and existing status
 recording. [Common Make test entrypoints and native output](../plugins/aquarium/skills/test-setup/references/profiles.md)
 now cover new configurations across languages and preserve existing Bun
-adapters. The single-project `aquarium:setup` coordinator remains planned work.
+adapters. The [single-project coordinator](../plugins/aquarium/skills/setup/SKILL.md) now delegates development, documentation and testing in order, with [phase handoffs](../plugins/aquarium/references/setup-orchestration.md) and separate area outcomes.
 The individual skills and development-only `dev-setup-bundle` retain their entrypoints.
 The [project setup dossier](todo/TODO-PROJECT-SETUP.md) defines migration,
 phase context and installed acceptance against v0.1.23, including separation of

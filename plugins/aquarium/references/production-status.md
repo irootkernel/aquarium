@@ -532,3 +532,12 @@ diagnostics.
   or MCP server.
 - Do not change the bundle manifest tool vocabulary.
 - Do not mix this contract with EPIC-002 or EPIC-012.
+
+## Single-project coordinator
+
+`setup` delegates development recording to `dev-setup`; it never submits a second
+record, invents an aggregate attempt, changes a closed component scope or treats
+the development row as docs/test status. Exactly-once applies per native attempt,
+not across legitimate later attempts. A recording failure retains the child's
+identical record-only continuation while independent areas may proceed. Original
+candidate change-origin travels separately from the native recording result.

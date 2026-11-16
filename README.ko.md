@@ -76,6 +76,8 @@ Aquarium은 third-party skill이나 문서 source를 저장소에 내장(vendor)
 
 Epic 실행 전에 dossier가 필요하면 실행 중인 `epic-handler`는 같은 대화에서 해당 Epic의 `new-feature` 설계를 이어갑니다. 설계에는 별도의 승인과 Podway 세션이 필요합니다. 문서와 필요한 커밋을 완료한 뒤에는 갱신된 roadmap을 사용해 새 대화에서 `epic-handler`를 시작합니다.
 
+`$aquarium:setup`은 한 프로젝트의 개발 환경, 문서, 테스트 설정을 차례로 진행합니다. 승인된 범위는 이어서 적용하고 기존 문서 경로와 ID는 기본적으로 유지하며 각 영역의 결과를 따로 보고합니다. 구현이 없는 기획 단계 프로젝트에서는 개발 환경과 문서 설정을 마쳐도 테스트 설정은 필요한 구현을 기다립니다. 각 스킬은 단독으로도 사용할 수 있고 여러 저장소의 개발 환경 설정에는 명시적인 manifest가 필요합니다.
+
 기반 구성: `$aquarium:docs-setup`은 canonical 문서 구조와 roadmap ID, 명시적으로 채택한 디렉터리 `AGENTS.md` 가이드를 관리합니다. `$aquarium:test-setup`은 저장소를 공통 테스트 계약에 등록합니다. `$aquarium:dev-setup-global`은 user-global 도구를 관리하고, `$aquarium:dev-setup`은 repository 설정과 에이전트 운영 지침을 자동 진단해 필요한 변경만 제안합니다. `$aquarium:dev-setup-bundle`은 대상별 MCP 범위, Sorage Project slug, Mulgae artist 역할 의도를 담은 v2 manifest 하나로 여러 저장소의 설정을 요청합니다.
 
 일반 개발 설정과 mise 범위 요청에서는 프로젝트의 기존 mise 설정과 언어별 버전 선언을 읽습니다. 상속된 PATH에서 찾은 도구의 버전은 작업 디렉터리를 `/`로 바꿔 별도로 확인하며 저장소 안의 실행 파일이나 상대 PATH에서 선택된 실행 파일은 실행하지 않습니다. mise 실행 파일 준비, 프로젝트 설정 채택, 런타임·의존성 설치는 각각 승인된 범위에서 진행하고 기존 버전과 프로젝트 환경을 보존합니다. 기존 status runtime이 mise scope를 지원하지 않으면 설정 결과를 기록하기 전에 승인을 받아 업데이트해야 합니다.

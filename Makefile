@@ -19,6 +19,9 @@ override PYTEST_ADDOPTS :=
 export PYTEST_ADDOPTS
 
 PYTHON_FILES := \
+	tests/vm/recipes/project_setup.py \
+	tests/vm/recipes/setup_fixture.py \
+	tests/unit/test_project_setup_fixture_unit.py \
 	plugins/aquarium/skills/test-setup/scripts/run_prepared.py \
 	tests/unit/test_test_runtime_unit.py \
 	plugins/aquarium/skills/dev-setup/scripts/project_toolchains.py \

@@ -381,3 +381,22 @@ owns changed installed evidence, the delegated functional checks and actual
 overall acceptance. Release readiness resolves the accepted implementation and
 closeout ancestry through Git and these canonical owners; it must inspect later
 retirement-affecting changes under the existing release prerequisite.
+
+## Project setup installed qualification
+
+`SUITE=project-setup MODE=manual` uses the existing held-Job route for TASK-224.
+Follow its [scenario](../../tests/vm/recipes/scenarios/project-setup.md) for meaningful
+released child behavior before installation, exact candidate discovery, existing,
+polyglot and planning-only projects, scoped failure, approval refresh, standalone
+children, explicit development bundles, per-attempt recording and independent
+commit origins. TASK-223 prepares the fixture inputs and transport; actual
+installation, manual verdicts and cleanup are not yet qualified. Use sealed
+profiles for the final committed candidate, retain original negative observations,
+and verify the independently declared upgraded candidate and observed consumer
+state through revision-fenced manual completion and collection. The helper
+compares only its stated observable scope; actual mise/Sanho/global effects and
+native settlement require original manual observations before whole consumer
+cleanup can be accepted. Use explicit same-Job capture IDs for recovery and keep
+all failed phase/staging originals in the collected history. No host setup or VM
+power operation is part of this
+suite preparation.
