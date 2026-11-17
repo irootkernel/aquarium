@@ -1245,22 +1245,40 @@ its tested upgraded combination. No new installed v0.2.17 PASS is claimed here.
 ## Single-project setup verification
 
 `tests/unit/test_project_setup_fixture_unit.py` exercises disposable project
-materialization, physical containment, the real test/toolchain inspectors and
-managed guest evidence boundaries. Phase checks use real shared inventory and
-archive helpers with synthetic installed-identity boundaries; they cover preparation,
+materialization, physical containment, real test/toolchain inspectors and managed
+guest evidence boundaries. Phase checks use real shared inventory and archive
+helpers with synthetic installed-identity boundaries. They cover preparation,
 current candidate/configuration checks, independently declared retained state,
-failed-capture recovery and incremental evidence/output history. They do not prove
-installed identity or full global consumer cleanup. Synthetic manual report fixtures
-exercise the unchanged host acceptance interface: missing, negative, malformed,
-incomplete or stale proof remains blocked, while a candidate/capture-bound full
-report can propagate verified only with successful helper-observable cleanup. This
-proves the adapter path, not actual manual coverage. Existing status tests retain
-closed scope and
-idempotent attempt behavior. These checks prove helper behavior only; they do not
-execute the declarative `setup` coordinator, approval decisions or child handoffs.
+failed-capture recovery and incremental evidence/output history. They do not
+prove installed identity or full global consumer cleanup.
 
-The [project-setup manual suite](tests/vm/recipes/scenarios/project-setup.md)
-prepares actual released-baseline, installed/upgrade and per-area failure cases
-under one existing Haepari Job. Candidate installation and manual skill behavior
-remain unverified pending TASK-224. No VM suite or automated LLM evaluation runs
-inside ordinary `make test`.
+Synthetic manual report fixtures exercise the unchanged host acceptance
+interface: missing, negative, malformed, incomplete or stale proof remains
+blocked. A candidate/capture-bound full report can propagate verified only with
+successful helper-observable cleanup. That transport does not authenticate the
+manual report's semantic completeness. Existing status tests retain closed scope
+and idempotent attempt behavior; they do not execute coordinator decisions,
+approval reuse or child handoffs.
+
+`ReleaseAcceptanceUnitTest` covers matching complete-tree pins, missing and
+mismatched trees, qualified/unqualified name coexistence and collisions of full
+native identities across plugin, global and project scopes. Removing each
+collision restores the passing predicate with pins still matched and no
+comparison problems, isolating the cause of the negative assertion. These
+helper checks do not establish native skill resolution.
+
+The [project-setup manual suite](tests/vm/recipes/scenarios/project-setup.md) and
+[actual TASK-224 observations](tests/vm/README.md#task-224-installed-setup-observations)
+retain installed behavior, original failures and cleanup history. Native Make
+execution, static inspection and Gaori extraction supply different evidence.
+Wrapper/workspace tracing and alternate documentation-path discovery can remain
+unverifiable despite a native command result; existing TASK-222 parser evidence
+retains its exact applicability. Expected blocked planning-only or missing-runtime
+outcomes must not become a passing test facade.
+
+Helper-observable cleanup, a manual assessment of all declared consumer effects,
+native Job collection/cleanup and independent semantic assessment are separate
+claims. The helper retains `functional_cases: unverified`; successful staging or
+a native PASS cannot supply missing consumer-scope proof or Master's overall
+acceptance. No VM suite or automated LLM evaluation runs inside ordinary
+`make test`.

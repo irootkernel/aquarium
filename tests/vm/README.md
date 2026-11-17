@@ -2104,13 +2104,13 @@ for evidence.
 
 The [project-setup scenario](recipes/scenarios/project-setup.md),
 [fixture inventory](fixtures/project-setup/projects.json) and
-[guest captures](recipes/project_setup.py) prepare TASK-224 under the existing
+[guest captures](recipes/project_setup.py) define TASK-224 under the existing
 `SUITE=project-setup MODE=manual` managed Job. Six disposable projects expose
 existing authority, Python/Rust products, design-only state, a missing runtime,
 fresh mise adoption and documentation bootstrap. Independent standalone, bundle
-and explicit migration variants preserve original inputs.
-The source checks validate fixture containment, real inspector observations and
-incomplete evidence transport; they do not execute setup decisions.
+and explicit migration variants preserve original inputs. Source checks validate
+fixture containment, inspector observations and incomplete evidence transport;
+they do not execute setup decisions.
 
 Keep one Job from meaningful released-baseline observations through exact
 committed candidate installation, actual manual cases and verified consumer
@@ -2121,12 +2121,114 @@ that original observation and the matching sealed profile. `consumer-final` and
 independent retained-state declaration against the candidate baseline and current
 shared inventory, and require owned worlds to be removed. Unobserved global
 consumer effects remain unverified until an actual full manual consumer assessment
-is recorded in the existing cleanup case and bound to this candidate and selected
+is recorded in the cleanup case and bound to this candidate and selected
 successful cleanup capture. Staging joins that assessment with observable checks
 for the unchanged host acceptance gate; structural parsing does not prove its truth.
-Explicit capture
-IDs recover the same Job while immutable originals and collected history survive.
-Stage each
-case's bounded original evidence and content manifest before native completion.
-TASK-223 has no installed or upgrade result; all case verdicts remain unverified
-until TASK-224 supplies actual evidence and independent evaluation.
+Use explicit capture IDs to recover the same Job while preserving originals and
+collected history. Stage bounded case evidence and its content manifest before
+native completion. TASK-223 supplied preparation only; TASK-224's observations
+follow below.
+
+### TASK-224 installed setup observations
+
+The VM Test Operator exercised released Aquarium v0.1.23 at
+`695fe30cd403daaea88c81156340c4aa546127f3` before installing candidate
+`23adc8cde6c4818f21a4ca29bed8366ff632ea83`, payload
+`sha256:9bb7ad22f2ee9e783b1cfa9f5560d7c997b1c79bdda9c54f5df6abe102b989c0`.
+Before meaningful released-baseline observations, separately approved guest
+preparation aligned five native binaries, two paired skills and the released
+Aquarium baseline. The cases used Codex 0.169.0 with its configured native
+defaults. Actual model, provider and endpoint telemetry was unavailable, and no
+override was applied. The original admitted inputs and complete skill profiles
+remained unchanged. The Operator acted under delegated fixture approvals. Master's personal
+functional verification and overall Epic acceptance remain separate.
+
+Global mise was initially absent. Signed official-distribution verification
+preceded its covered installation; original download and verification-path
+failures remain in the evidence. Released sandbox status recording returned
+`lock_failed` before a separately covered native recovery succeeded. An initial
+newline-defect proposal was rejected from AST/source evidence without rewriting
+the product. These prerequisite and recovery observations do not establish
+release qualification.
+
+| Case | Actual observation and limit |
+| --- | --- |
+| Released baseline | Released development guidance and existing-path documentation adoption were exercised before upgrade. Missing project runtime/dependencies kept testing unexecuted. The released version did not expose the new setup coordinator or mise reconciliation. |
+| Installed discovery | Fresh native discovery resolved all five Aquarium-qualified setup entrypoints from the exact candidate; all eight complete pinned skill trees matched. An unrelated unqualified global skill coexisted with the qualified coordinator. |
+| Existing project | Ordered development, documentation and testing preserved project pins, comments, products, tests, IDs and dossier. Separately approved runtime/dependency recovery enabled the actual Make gate: two unit, two integration and one CLI E2E test passed. |
+| Polyglot project | Existing Python versions, Rust selection and Cargo MSRV roles were preserved. The native Make gate passed seven Python/Rust/CLI tests with each stage once and in order. A controlled assertion failure retained diagnostics, failed the gate and stopped later stages. Earlier prepare failures remain separate originals. |
+| Planning-only project | Development guidance and documentation adoption completed independently. Testing correctly remained blocked because no implementation or executable public interface existed; no Make or test facade was created and no aggregate ready outcome was claimed. |
+| Scoped failure | The missing synthetic runtime was preserved and the preflight guard refused without executing tests or installing a replacement. Independent development/documentation work continued. A native recording failure left configuration intact; an explicitly approved identical record-only retry produced one accepted record from two submissions. |
+| Fresh adoption | Explicit mise adoption preserved the existing Python version file and product. Missing-runtime refusal preceded separate trust, runtime and hash-locked project dependency preparation. The actual Make gate passed five tests without handler installation or fallback. The original partial development record was not relabeled after later preparation. |
+| Documentation bootstrap | A real CLI received approved documentation and meaningful tests. Original DNS and lint failures were retained; bounded fixture corrections preserved the product's minimum runtime and public behavior. The actual Make gate passed six unit, three integration and four CLI E2E tests. |
+| Approval refresh and migration | Unaffected approvals were reused once; an intentionally changed shared target received a fresh proposal and approval. Unrelated staged, unstaged and conflict state survived. Separately approved roadmap relocation preserved bytes, IDs and links; the static inspector still reported nonconformance because its discovery excludes the alternate path. |
+| Standalone and development bundle | Independent child invocation remained available. Standalone documentation stayed a proposal and standalone testing stayed blocked on its missing environment. The explicit two-root development bundle inspected selected infrastructure once, preserved its manifest and handed original scoped attempts to the development children; declined Sanho setup produced no umbrella or bundle duplicate record. |
+| Recording and attribution | Original child-owned candidates retained their development/documentation origins; new coordinator-owned work retained `aquarium:setup`. Native per-attempt records stayed separate from area outcomes. Prospective commit messages were parsed with preserved owners; no fixture commit or staging was performed. |
+| Consumer cleanup | Original evidence was secured before both owned fixture groups, partial environments and build trees were removed. Three native mise untrust operations and removal of exactly three owned tracking links preserved foreign metadata. Approved runtime stores, the candidate, pinned tools, shared helper runtime and legitimate development records were retained. |
+
+The first installed capture failed because the helper inferred shadowing from
+a shared basename. The original record retained all complete-tree matches and
+the successful native qualified discovery. The Coordinator selected checked
+supplemental validation source within the existing approved TASK-224 execution
+and VM envelope. The supplemental validator corrected the inference and
+captured the same candidate successfully.
+The original harness seal
+`sha256:f945eb65de5a0e0a4d52b804c2a1e4ca6ee97e71290ccaf74d009b99c6289ff2`
+attests only the original sealed harness bytes. Artifact, profile and other
+input identities remain separate; that harness seal does not attest the
+supplemental executing source. The separate source receipt records helper
+`sha256:dfac57cbe783626225d57f1176c9e71fa596f9418b4e163a4cdb01f43ab42465`,
+its complete module inventory, interpreter, original working directory, output
+hashes and new capture identity. Original failed captures remain in history;
+no plugin, profile or global skill workaround supplied the result.
+
+Native Make exits and output establish execution results. Static inspectors
+still have wrapper/workspace tracing and alternate documentation-path discovery
+limits, and no legacy waiver was granted for those limits. These cases did not
+qualify fresh Gaori extraction; TASK-222 parser evidence retains its original
+applicability. Project environments remained separate from Aquarium's
+shared helper runtime. Installation and bounded fixture corrections never changed
+the candidate payload. Earlier qualification records retain their original meaning.
+
+The Operator derived the expected post-case inventory from the original
+candidate baseline, adding only the approved status-ledger delta. Fresh
+supplemental final and cleanup captures compared 8,980 entries without
+violations. The initial manual assessment reported full affected-consumer
+coverage and named the candidate and successful cleanup capture. Staging
+recorded that assessment alongside verified observable cleanup; the helper
+retained `functional_cases: unverified`. Approved Python 3.13.2 and 3.12.9 and
+Rust/Cargo 1.85.1 remained installed. No synthetic missing runtime, global mise
+configuration, Sanho fixture registration or shell startup change remained.
+
+The original managed Job finished PASS: workload `pass`, evidence `complete`,
+native Job cleanup `verified` and consumer cleanup `verified`. The original
+wrapper exited 0. Two locally stopped observer budget windows remained caller
+history; neither represented a failed or replacement Job.
+
+The first independent work assessment returned evidence-needed because the
+initial full-consumer assessment omitted three known guest scratch scripts
+outside the native Job workspace. Existing evidence established removal of two
+other exterior helpers, but supplied no removal or absence proof for those
+three scripts. The original native PASS and scoped cleanup records remain
+unchanged; they do not establish that missing exterior-path coverage.
+
+Master separately approved a cleanup-only managed Job. All three scripts were
+present with their original approved hashes. Checks confirmed guest identity
+and each file's ownership, regular non-symlink type, size, hash and identity
+before removal. The Operator then
+verified each script's absence. That Job finished PASS with
+workload `pass`, evidence `complete` and native cleanup `verified`, leaving the
+resource available. Its collected result supplies the missing bounded cleanup
+proof. It performed no installation, feature test or model call and establishes
+no new installed qualification.
+
+The plan required full consumer cleanup within the original manual Job.
+Omitting the exterior scripts deviated from that requirement. The original Job's installed cases, scoped cleanup and native PASS
+remain intact; the later, separately approved cleanup-only Job supplies the
+previously missing exterior-path proof. The consumer cleanup evidence therefore
+joins two Jobs. It does not retroactively make the initial full assessment
+complete or replace the first negative independent assessment. Independent
+semantic assessment remains separate from both native results.
+
+These observations do not establish release qualification, host installation,
+Master's overall Epic acceptance or broader support beyond the exercised cases.

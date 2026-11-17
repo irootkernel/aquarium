@@ -3127,7 +3127,7 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
         )
         self.assertIs(document["skill_trees"]["use-podway"]["found"], False)
 
-    def test_plugin_skill_declared_name_matches_renamed_copy(self):
+    def test_qualified_plugin_name_coexists_with_unrelated_global_name(self):
         context, _home = self._identity_fixture(with_plugin=True, use_podway="match")
         plugin_skills = (
             context.home / ".codex/plugins/cache/root-kernel/aquarium/0.1.21/skills"
@@ -3139,27 +3139,59 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
             "---\nname: task-handler\n---\n# plugin skill with distinct dir name\n"
         )
         self._stable_profile_for(context)
-        os.environ["FAKE_CODEX_STATE"] = str(self.codex_state)
         clean_document = self.guest_main.skill_identity_document(context, "candidate")
         self.assertIs(clean_document["comparisons"]["all_passed"], True)
         self.assertEqual(clean_document["duplicates"], [])
-        # A planted per-home copy whose directory name also differs from
-        # both the plugin directory name and the declared front-matter name.
         planted = context.home / ".codex/skills/renamed-handler"
         planted.mkdir(parents=True)
         (planted / "SKILL.md").write_text(
-            "---\nname: task-handler\n---\n# renamed copy\n"
+            "---\nname: task-handler\n---\n# unrelated global skill\n"
         )
         self.addCleanup(shutil.rmtree, planted)
         document = self.guest_main.skill_identity_document(context, "candidate")
-        self.assertIs(document["comparisons"]["all_passed"], False)
-        self.assertTrue(
-            any(
-                "task-handler" in duplicate and "shadows" in duplicate
-                for duplicate in document["duplicates"]
-            ),
-            document["duplicates"],
+        self.assertIs(document["comparisons"]["all_passed"], True)
+        self.assertEqual(document["duplicates"], [])
+
+    def test_global_qualified_name_collides_with_plugin_identity(self):
+        context, home = self._identity_fixture(with_plugin=True, use_podway="match")
+        self._stable_profile_for(context)
+        collision = home / ".codex/skills/plugin-name-copy"
+        collision.mkdir(parents=True)
+        (collision / "SKILL.md").write_text(
+            "---\nname: aquarium:task-handler\n---\n# conflicting global skill\n"
         )
+        document = self.guest_main.skill_identity_document(context, "candidate")
+        self.assertIs(document["comparisons"]["all_passed"], False)
+        self.assertEqual(document["comparisons"]["problems"], [])
+        self.assertEqual(len(document["duplicates"]), 1)
+        self.assertTrue(all(tree["match"] for tree in document["skill_trees"].values()))
+        shutil.rmtree(collision)
+        restored = self.guest_main.skill_identity_document(context, "candidate")
+        self.assertIs(restored["comparisons"]["all_passed"], True)
+        self.assertEqual(restored["comparisons"]["problems"], [])
+        self.assertEqual(restored["duplicates"], [])
+        self.assertTrue(all(tree["match"] for tree in restored["skill_trees"].values()))
+
+    def test_same_unqualified_name_in_global_scopes_fails_the_predicate(self):
+        context, home = self._identity_fixture(with_plugin=True, use_podway="match")
+        self._stable_profile_for(context)
+        for scope in (".codex/skills/home-copy", ".agents/skills/shared-copy"):
+            tree = home / scope
+            tree.mkdir(parents=True)
+            (tree / "SKILL.md").write_text(
+                "---\nname: task-handler\n---\n# global skill\n"
+            )
+        document = self.guest_main.skill_identity_document(context, "candidate")
+        self.assertIs(document["comparisons"]["all_passed"], False)
+        self.assertEqual(document["comparisons"]["problems"], [])
+        self.assertEqual(len(document["duplicates"]), 1)
+        self.assertTrue(all(tree["match"] for tree in document["skill_trees"].values()))
+        shutil.rmtree(home / ".agents/skills/shared-copy")
+        restored = self.guest_main.skill_identity_document(context, "candidate")
+        self.assertIs(restored["comparisons"]["all_passed"], True)
+        self.assertEqual(restored["comparisons"]["problems"], [])
+        self.assertEqual(restored["duplicates"], [])
+        self.assertTrue(all(tree["match"] for tree in restored["skill_trees"].values()))
 
     def test_effective_configuration_records_the_measured_shape(self):
         context, home = self._identity_fixture(with_plugin=True, use_podway="match")
@@ -3332,8 +3364,11 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
         context, _home = self._identity_fixture(with_plugin=True, use_podway="match")
         self._stable_profile_for(context)
         os.environ["FAKE_CODEX_STATE"] = str(self.codex_state)
-        # Plant a fixture-local duplicate directly through the documented
-        # fixture path root.
+        global_skill = context.home / ".codex/skills/global-handler"
+        global_skill.mkdir(parents=True)
+        (global_skill / "SKILL.md").write_text(
+            "---\nname: task-handler\n---\n# global skill\n"
+        )
         fixture_skills = (
             context.root / "acceptance-run/task/.agents/skills/task-handler"
         )
@@ -3341,13 +3376,18 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
         (fixture_skills / "SKILL.md").write_text(
             "---\nname: task-handler\n---\n# local copy\n"
         )
-        self.addCleanup(shutil.rmtree, fixture_skills)
+        self.addCleanup(shutil.rmtree, fixture_skills, True)
         document = self.guest_main.skill_identity_document(context, "candidate")
         self.assertIs(document["comparisons"]["all_passed"], False)
-        self.assertTrue(
-            any("task-handler" in duplicate for duplicate in document["duplicates"]),
-            document["duplicates"],
-        )
+        self.assertEqual(document["comparisons"]["problems"], [])
+        self.assertEqual(len(document["duplicates"]), 1)
+        self.assertTrue(all(tree["match"] for tree in document["skill_trees"].values()))
+        shutil.rmtree(fixture_skills)
+        restored = self.guest_main.skill_identity_document(context, "candidate")
+        self.assertIs(restored["comparisons"]["all_passed"], True)
+        self.assertEqual(restored["comparisons"]["problems"], [])
+        self.assertEqual(restored["duplicates"], [])
+        self.assertTrue(all(tree["match"] for tree in restored["skill_trees"].values()))
 
     def test_foreign_dev_selection_after_restoration_refuses(self):
         home = self._residue_home("stable-gen", ())

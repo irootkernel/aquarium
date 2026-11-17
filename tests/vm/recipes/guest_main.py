@@ -1441,10 +1441,10 @@ def skill_identity_document(
     Each applicable scope is inspected separately with provenance and
     content identities; the installed plugin's own skill tree is compared
     against the profile pin of `stage`, the pinned shared skill trees are
-    compared with their profile pins where a content pin exists, duplicate
-    and shadowing copies are detected by skill name across every loadable
-    scope, and `comparisons.all_passed` binds the scenario predicate to
-    every recorded comparison.
+    compared with their profile pins where a content pin exists, and duplicate
+    full native identities are detected across loadable scopes. Plugin identities
+    include the aquarium: prefix and remain distinct from unqualified names.
+    `comparisons.all_passed` requires matching pins and no duplicate identities.
     """
     profile_name = "stable" if stage == "prior" else candidate_profile
     profile = context.profile(profile_name)
@@ -1602,11 +1602,9 @@ def skill_identity_document(
         }
         if not match:
             pinned_problems.append(f"{name}: observed tree differs from the pin")
-    # Duplicate and shadowing detection by skill name across every loadable
-    # scope: the installed plugin's skills, the active per-home skills, the
-    # shared agents skills and the loadable project scopes. A skill's
-    # declared name comes from its SKILL.md front matter, falling back to
-    # the directory name only when no name is declared.
+    # Compare native identities across loadable scopes. Plugin names are
+    # aquarium-qualified; unqualified names belong to a separate namespace.
+    # Use SKILL.md's declared name, falling back to the directory name.
     loadable: dict[str, set[str]] = {}
     if installed_root is not None and installed_root.is_dir():
         loadable["installed-plugin-skills"] = {
@@ -1639,10 +1637,6 @@ def skill_identity_document(
                 if name is not None
             }
     duplicates: list[str] = []
-    plugin_names = {
-        name.removeprefix("aquarium:"): name
-        for name in loadable.get("installed-plugin-skills", set())
-    }
     seen: dict[str, list[str]] = {}
     for scope, names in loadable.items():
         for name in names:
@@ -1650,11 +1644,6 @@ def skill_identity_document(
     for name, scopes_of in sorted(seen.items()):
         if len(scopes_of) > 1:
             duplicates.append(f"{name}: loadable in {', '.join(sorted(scopes_of))}")
-        elif name in plugin_names and "installed-plugin-skills" not in scopes_of:
-            duplicates.append(
-                f"{name}: un-namespaced copy in {scopes_of[0]} shadows "
-                f"{plugin_names[name]}"
-            )
     required = ["installed-plugin-skills", *sorted(pinned_skills)]
     problems = plugin_problems + pinned_problems
     comparisons = {

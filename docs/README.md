@@ -213,10 +213,20 @@ The v0.1.24 plan has four Planned stages: [shared foundations (EPIC-042)](roadma
 includes [project-local mise diagnosis and adoption](../plugins/aquarium/references/project-toolchains.md),
 with separate global preparation, preserved project versions and existing status
 recording. [Common Make test entrypoints and native output](../plugins/aquarium/skills/test-setup/references/profiles.md)
-now cover new configurations across languages and preserve existing Bun
-adapters. The [single-project coordinator](../plugins/aquarium/skills/setup/SKILL.md) now delegates development, documentation and testing in order, with [phase handoffs](../plugins/aquarium/references/setup-orchestration.md) and separate area outcomes.
-The individual skills and development-only `dev-setup-bundle` retain their entrypoints.
-The [project setup dossier](todo/TODO-PROJECT-SETUP.md) defines migration,
-phase context and installed acceptance against v0.1.23, including separation of
-project environments from Aquarium's shared Python runtime. No target release
-is assigned. Installed and upgrade qualification remains due under TASK-224.
+cover new configurations across languages and preserve existing Bun adapters.
+The [single-project coordinator](../plugins/aquarium/skills/setup/SKILL.md) delegates
+development, documentation and testing in order, with
+[phase handoffs](../plugins/aquarium/references/setup-orchestration.md) and separate
+area outcomes. Individual skills and development-only `dev-setup-bundle` retain
+their entrypoints.
+
+The [installed TASK-224 observations](../tests/vm/README.md#task-224-installed-setup-observations),
+[testing boundaries](../TESTING.md#single-project-setup-verification) and
+[operations guidance](ops/haepari-vm-verification.md#project-setup-installed-qualification)
+record released-baseline and candidate behavior, expected blocked outcomes,
+original failures and the Coordinator-selected supplemental helper source.
+Project environments remain separate from Aquarium's shared Python runtime. These observations do not
+establish release qualification or Master's overall Epic acceptance. The
+[temporary project setup dossier](todo/TODO-PROJECT-SETUP.md) remains the detailed
+execution source until authorized Epic settlement; the roadmap owns delivery state.
+No target release is assigned.

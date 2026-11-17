@@ -385,18 +385,38 @@ retirement-affecting changes under the existing release prerequisite.
 ## Project setup installed qualification
 
 `SUITE=project-setup MODE=manual` uses the existing held-Job route for TASK-224.
-Follow its [scenario](../../tests/vm/recipes/scenarios/project-setup.md) for meaningful
+Use its [scenario](../../tests/vm/recipes/scenarios/project-setup.md) for meaningful
 released child behavior before installation, exact candidate discovery, existing,
 polyglot and planning-only projects, scoped failure, approval refresh, standalone
 children, explicit development bundles, per-attempt recording and independent
-commit origins. TASK-223 prepares the fixture inputs and transport; actual
-installation, manual verdicts and cleanup are not yet qualified. Use sealed
-profiles for the final committed candidate, retain original negative observations,
-and verify the independently declared upgraded candidate and observed consumer
-state through revision-fenced manual completion and collection. The helper
-compares only its stated observable scope; actual mise/Sanho/global effects and
-native settlement require original manual observations before whole consumer
-cleanup can be accepted. Use explicit same-Job capture IDs for recovery and keep
-all failed phase/staging originals in the collected history. No host setup or VM
-power operation is part of this
-suite preparation.
+commit origins. The [TASK-224 observations](../../tests/vm/README.md#task-224-installed-setup-observations)
+own the actual prerequisites, failures, installed outcomes and joined two-Job
+cleanup history; native outcomes and independent assessment remain separate.
+
+Keep the committed candidate, profiles and admitted inputs unchanged through the
+original Job. For a covered manual observation using Coordinator-selected
+supplemental validation source, retain its source manifest, executing entrypoint
+and interpreter, original working directory, candidate/profile bindings and
+output identities. The original harness digest attests its sealed bytes, not
+the supplemental code. Preserve failed captures and use new explicit capture
+IDs for same-Job recovery under the existing effect authority.
+
+Keep helper scripts in the owned Job workspace when possible. Declare an
+external helper's exact path and ownership when it is created, retain its
+content identity and original creation receipt, and include it in the consumer
+cleanup inventory. Secure original evidence before removal. Before manual
+completion, settle all declared run-owned effects, including exterior helpers,
+project environments/build trees and trust/tracking metadata, while preserving
+foreign state. Use actual effects and original receipts to define that scope.
+
+Verify the independently declared upgraded candidate and observed consumer state
+through revision-fenced manual completion and collection. The helper checks only
+its observable inventory/configuration/skill scope; the manual assessment must
+also cover declared effects outside that scope. Missing proof requires
+reconciling original evidence and authority before any new native effect is
+proposed. If a separately approved follow-up supplies missing cleanup proof,
+retain it as a distinct transaction with its own inputs and result. Do not
+relabel the original admission, negative assessment or cleanup scope. The
+[recorded TASK-224 deviation](../../tests/vm/README.md#task-224-installed-setup-observations)
+illustrates this distinction without adding a new installed qualification.
+No host setup or VM power operation is authorized by this guidance.
