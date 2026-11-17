@@ -3265,6 +3265,7 @@ else:
             expected_sorage_mcp=None,
             include_haepari=False,
             haepari_resource=None,
+            include_project_toolchains=False,
         )
         self.assertEqual(json.loads(output.getvalue()), result)
 
