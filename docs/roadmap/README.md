@@ -98,7 +98,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
-| EPIC-047 | Standardize project setup and test interfaces | In Progress |
+| EPIC-047 | Standardize project setup and test interfaces | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -1277,7 +1277,7 @@ Task breakdown and detailed design remain for later planning.
 
 ## EPIC-047: Standardize project setup and test interfaces
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled
 
@@ -1292,7 +1292,7 @@ and runtime preparation. Complete the exact candidate's installed/upgrade
 verification in the dedicated UTM VM before release. Each implementation Task
 owns its focused checks and affected documentation.
 
-**Detailed SOT:** [Project setup dossier](../todo/TODO-PROJECT-SETUP.md)
+**Canonical Outcomes:** [Project toolchains](../../plugins/aquarium/references/project-toolchains.md), [test contract](../../plugins/aquarium/skills/test-setup/references/contract.md), [Make profiles and native output](../../plugins/aquarium/skills/test-setup/references/profiles.md), [single-project setup](../../plugins/aquarium/references/setup-orchestration.md), and [installed observations and limits](../../tests/vm/README.md#task-224-installed-setup-observations).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |

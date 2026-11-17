@@ -227,6 +227,6 @@ record released-baseline and candidate behavior, expected blocked outcomes,
 original failures and the Coordinator-selected supplemental helper source.
 Project environments remain separate from Aquarium's shared Python runtime. These observations do not
 establish release qualification or Master's overall Epic acceptance. The
-[temporary project setup dossier](todo/TODO-PROJECT-SETUP.md) remains the detailed
-execution source until authorized Epic settlement; the roadmap owns delivery state.
+[canonical roadmap outcomes](roadmap/README.md#epic-047-standardize-project-setup-and-test-interfaces)
+link the settled contracts and verification boundaries; the roadmap owns delivery state.
 No target release is assigned.

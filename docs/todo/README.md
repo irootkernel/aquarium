@@ -31,7 +31,6 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
 - [EPIC-043 dossier](TODO-EPIC-PROCEDURES.md): Common Epic Procedures and native Handler execution. Sole consumer EPIC-043; settle the dossier and entry at its accepted closeout.
 - [EPIC-044 dossier](TODO-SQUAD-CHANNEL.md): Channel-backed Epic Squad collaboration. Sole consumer EPIC-044; settle the dossier and entry at its accepted closeout.
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
-- [Project setup dossier](TODO-PROJECT-SETUP.md): Project-local mise toolchains, common Make tests and native output, and single-project setup coordination. Sole consumer EPIC-047; settle the dossier and entry at its accepted closeout. No target release is assigned.
 
 EPIC-042 through EPIC-045 target v0.1.24 and remain Planned. EPIC-046 reserves the six other workflows without a release commitment. The dossiers record the worktree-to-main identity mapping and current baseline compatibility.
 
