@@ -121,15 +121,14 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
         languages.add("go")
     if safe_repository_file(repository / "Cargo.toml", repository):
         languages.add("rust")
-    if any(
+    python_authority = any(
         safe_repository_file(repository / name, repository)
         for name in ("pyproject.toml", "setup.py", "setup.cfg")
     ) or any(
         not sensitive_relative_path(path, repository)
         and safe_repository_file(path, repository)
         for path in repository.glob("requirements*.txt")
-    ):
-        languages.add("python")
+    )
     if safe_repository_file(repository / "pubspec.yaml", repository):
         languages.add("dart")
 
@@ -146,6 +145,41 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
         typescript_manifest = typescript_manifest or "typescript" in dependencies
     if typescript_manifest:
         languages.add("typescript")
+    if python_authority:
+        python_product = False
+        try:
+            config = tomllib.loads(
+                read_optional_text(repository / "pyproject.toml", repository)
+            )
+            tool = config.get("tool", {})
+            python_product = (
+                python_product
+                or isinstance(config.get("project"), dict)
+                or (isinstance(tool, dict) and isinstance(tool.get("poetry"), dict))
+            )
+        except (ValueError, RecursionError):
+            pass
+        setup_config = configparser.ConfigParser(interpolation=None)
+        try:
+            setup_config.read_string(
+                read_optional_text(repository / "setup.cfg", repository)
+            )
+            python_product = python_product or setup_config.has_section("metadata")
+        except configparser.Error:
+            pass
+        try:
+            setup_tree = ast.parse(
+                read_optional_text(repository / "setup.py", repository)
+            )
+            python_product = python_product or any(
+                isinstance(node, ast.Call)
+                and any(keyword.arg == "name" for keyword in node.keywords)
+                for node in ast.walk(setup_tree)
+            )
+        except (SyntaxError, ValueError, RecursionError):
+            pass
+        if not languages or python_product:
+            languages.add("python")
     if "python" not in languages:
         executable_authority = read_optional_text(repository / "Makefile", repository)
         if package and "typescript" in languages:
@@ -341,6 +375,7 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
                 }
                 for part in path.relative_to(repository).parts
             )
+            and path != repository / "setup.py"
             and not typescript_owned_e2e_source(path)
         )
         if python_source or (python_runner and not languages):
@@ -403,7 +438,23 @@ def product_workspaces(repository: Path) -> dict[str, Any]:
                 ".rb": "ruby",
                 ".js": "javascript",
             }
-            if child.suffix in unsupported_suffixes and child.is_file():
+            javascript_config = child.name in {
+                "eslint.config.js",
+                ".eslintrc.js",
+                "prettier.config.js",
+                ".prettierrc.js",
+                "vite.config.js",
+                "vitest.config.js",
+                "rollup.config.js",
+                "webpack.config.js",
+                "postcss.config.js",
+                "tailwind.config.js",
+            }
+            if (
+                child.suffix in unsupported_suffixes
+                and child.is_file()
+                and not javascript_config
+            ):
                 unsupported.add(unsupported_suffixes[child.suffix])
         if directory == repository:
             continue
@@ -1374,7 +1425,7 @@ def inspect_frameworks(
             "canonical"
             if pyproject_valid
             and not invalid_configs
-            and (has_pytest_declaration or "python" not in languages)
+            and has_pytest_declaration
             and all(parser == "pytest" for parser in stage_parsers.values())
             and not has_unittest
             and not has_legacy_runner
@@ -2096,20 +2147,24 @@ def inspect_makefile(
         matching_bun_calls = 0
         directory_delegation = False
         for command in reachable or []:
+            changed_directory = False
             for words in recipe_sequence(command) or []:
-                directory_delegation = directory_delegation or words[0] == "cd"
+                if words[0] == "cd" and words[1:] not in (["."], ["--", "."]):
+                    changed_directory = True
+                    directory_delegation = True
                 if words[0] in {"make", "gmake", "$(MAKE)", "${MAKE}"} and set(
                     words[1:]
                 ) & set(MAKE_TARGETS):
-                    if any(
-                        word in {"-C", "--directory"} or word.startswith("--directory=")
+                    if changed_directory or any(
+                        word.startswith(("-C", "--directory=")) or word == "--directory"
                         for word in words[1:]
                     ):
                         directory_delegation = True
                     else:
                         repeated = True
                 if (
-                    words[:2]
+                    not changed_directory
+                    and words[:2]
                     in ([runner, "run"] for runner in ("bun", "$(BUN)", "${BUN}"))
                     and len(words) >= 3
                     and words[2] in BUN_SCRIPTS
@@ -2127,7 +2182,7 @@ def inspect_makefile(
                     f"{stage} changes handler directories; inspect the delegated workspace and exactly-once coverage.",
                 )
             )
-        if repeated or (matching_bun_calls > 1 and not directory_delegation):
+        if repeated or matching_bun_calls > 1:
             findings.append(
                 finding(
                     "make_stage_reentry",

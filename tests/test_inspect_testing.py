@@ -1162,6 +1162,7 @@ class TestInspectTesting:
         self, e2e_path: str
     ) -> None:
         self.write_bun_package()
+        self.write("requirements-dev.txt", "pytest>=8.0\n")
         package = json.loads(
             self.repository.joinpath("package.json").read_text(encoding="utf-8")
         )
@@ -3401,6 +3402,7 @@ class TestInspectTesting:
     ) -> None:
         self.write_ginkgo_make_contract()
         self.write_ginkgo_evidence()
+        self.write("requirements-dev.txt", "pytest>=8.0\n")
         path = self.repository / "Makefile"
         path.write_text(
             path.read_text().replace(
@@ -3436,6 +3438,170 @@ class TestInspectTesting:
         assert "make_stage_directory_unverifiable" in codes
         assert "make_stage_reentry" not in codes
         assert result["structural_status"] == "unverifiable"
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "cd member && $(MAKE) test-unit",
+            "cd -- member && $(MAKE) test-unit",
+            "$(MAKE) -Cmember test-unit",
+            "$(MAKE) --directory=member test-unit",
+            "$(MAKE) --directory member test-unit",
+            "cd member && bun run test",
+        ],
+    )
+    def test_nested_stage_directory_context_stays_unverified(self, command) -> None:
+        self.write("Cargo.toml", '[package]\nname="product"\n')
+        self.write_make_contract({"test-unit": command, "test-int": "cargo test"})
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        codes = {row["code"] for row in result["findings"]}
+        assert "make_stage_directory_unverifiable" in codes
+        assert "make_stage_reentry" not in codes
+        assert result["structural_status"] == "unverifiable"
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "cd member\n$(MAKE) test-unit",
+            "$(MAKE) -C member test-unit && $(MAKE) test-unit",
+            "$(MAKE) -Cmember test-unit\n$(MAKE) test-unit",
+            "cd . && $(MAKE) test-unit",
+            "$(MAKE) -C member test-unit && bun run test:unit && bun run test:unit",
+        ],
+    )
+    def test_nested_directory_elsewhere_cannot_hide_root_reentry(self, command) -> None:
+        self.write_bun_package()
+        self.write_make_contract({"test-unit": command, "test-int": "bun run test:int"})
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "make_stage_reentry" in {row["code"] for row in result["findings"]}
+        assert result["structural_status"] == "nonconforming"
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "eslint.config.js",
+            ".eslintrc.js",
+            "prettier.config.js",
+            ".prettierrc.js",
+            "vite.config.js",
+            "vitest.config.js",
+            "rollup.config.js",
+            "webpack.config.js",
+            "postcss.config.js",
+            "tailwind.config.js",
+        ],
+    )
+    def test_typescript_javascript_tool_config_is_not_a_product(self, name) -> None:
+        self.write_bun_package()
+        self.write_bun_adapter()
+        self.write(name, "export default {};\n")
+        self.enroll("typescript-bun")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["product_workspaces"]["unsupported_languages"] == []
+        assert result["structural_status"] == "conforming"
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "main.js",
+            "apps/service/main.js",
+            "tools/main.js",
+            "scripts/main.js",
+            "custom.config.js",
+        ],
+    )
+    def test_tool_config_does_not_hide_real_or_unknown_javascript_products(
+        self, path
+    ) -> None:
+        self.write_bun_package()
+        self.write_bun_adapter()
+        self.write("eslint.config.js", "export default {};\n")
+        self.write(path, "export function run() {}\n")
+        self.enroll("typescript-bun")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "javascript" in result["product_workspaces"]["unsupported_languages"]
+        assert "product_discovery_unverified" in {
+            row["code"] for row in result["findings"]
+        }
+        assert result["structural_status"] == "unverifiable"
+
+    def test_javascript_tool_config_symlink_keeps_unverified_ownership(self) -> None:
+        outside = self.repository.parent / "outside.js"
+        outside.write_text("Private external configuration.\n")
+        (self.repository / "eslint.config.js").symlink_to(outside)
+        result = inspect_testing.product_workspaces(self.repository)
+        assert result["unverified_paths"] == ["eslint.config.js"]
+
+    @pytest.mark.parametrize(
+        "authority",
+        [
+            "missing",
+            "declared",
+            "setup-cfg",
+            "setup-py",
+            "symlink",
+            "malformed",
+            "sensitive",
+        ],
+    )
+    def test_non_python_pytest_harness_requires_safe_declaration(
+        self, authority
+    ) -> None:
+        self.write("Cargo.toml", '[package]\nname="product"\n')
+        self.write_make_contract(
+            {
+                "test-unit": "cargo test",
+                "test-int": "cargo test",
+                "test-e2e": "python3 -m pytest tests/e2e",
+            }
+        )
+        if authority == "declared":
+            self.write("requirements-dev.txt", "pytest>=8.0\n")
+        elif authority == "setup-cfg":
+            self.write("setup.cfg", "[options]\ninstall_requires=\n    pytest>=8.0\n")
+        elif authority == "setup-py":
+            self.write("setup.py", 'setup(tests_require=["pytest>=8.0"])\n')
+        elif authority == "symlink":
+            outside = self.repository.parent / "outside.txt"
+            outside.write_text("pytest>=8.0\n")
+            (self.repository / "requirements-dev.txt").symlink_to(outside)
+        elif authority == "malformed":
+            self.write("pyproject.toml", "[tool.pytest.ini_options\n")
+        elif authority == "sensitive":
+            self.write("requirements-secret.txt", "pytest>=8.0\n")
+        self.enroll("make")
+        result = inspect_testing.inspect_repository(self.repository)
+        assert result["detected_languages"] == ["rust"]
+        assert self.framework(result, "python")["status"] == (
+            "canonical"
+            if authority in {"declared", "setup-cfg", "setup-py"}
+            else "waiver_required"
+        )
+        assert (
+            "framework_waiver_required" in {row["code"] for row in result["findings"]}
+        ) is (authority not in {"declared", "setup-cfg", "setup-py"})
+
+    @pytest.mark.parametrize(
+        "path,content",
+        [
+            ("pyproject.toml", '[project]\nname="python-product"\n'),
+            ("setup.cfg", "[metadata]\nname=python-product\n"),
+            ("setup.py", 'setup(name="python-product")\n'),
+            ("service.py", "def run(): return True\n"),
+        ],
+    )
+    def test_python_product_metadata_or_source_survives_harness_role_detection(
+        self, path, content
+    ) -> None:
+        self.write("Cargo.toml", '[package]\nname="rust-product"\n')
+        self.write("requirements-dev.txt", "pytest>=8.0\n")
+        self.write(path, content)
+        assert inspect_testing.detect_languages(self.repository, None) == [
+            "python",
+            "rust",
+        ]
 
     @pytest.mark.parametrize("logging", ["echo starting", "printf '%s\\n' starting"])
     @pytest.mark.parametrize("location", ["make", "bun"])
