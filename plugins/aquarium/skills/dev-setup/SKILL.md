@@ -34,7 +34,9 @@ existing candidate’s original change-origin separately from native recording.
 Read [project toolchains](../../references/project-toolchains.md) for general
 setup or a scoped mise request, adding `--include-project-toolchains` to the
 inspector only in those scopes. Omit it for an unrelated component continuation
-or bundle target that did not select toolchain adoption. Consume `project_toolchains` inspector facts,
+or development-only bundle target; the unchanged manifest does not select mise.
+Handle project toolchain adoption through a separate scoped `dev-setup` request.
+Consume `project_toolchains` inspector facts,
 preserve existing declarations, and propose adoption separately from global mise
 preparation and runtime installation. A scoped `mise` request does not select
 unrelated repository components or guidance changes.

@@ -8,8 +8,10 @@ runtime or dependency is missing; they never install either.
 
 General development setup and mise-scoped requests select the repository
 inspector's `--include-project-toolchains` option. Unrelated scoped requests and
-bundle targets without toolchain adoption omit it. The `project_toolchains` result
-reads known mise TOML layouts and environment/fragment files
+development-only bundle targets omit it. The unchanged bundle manifest does not
+select mise adoption; use a separate scoped `dev-setup` request for the project.
+The `project_toolchains` result reads known mise TOML layouts and
+environment/fragment files
 without evaluating templates, hooks, tasks or environment expressions. It reports
 exact Go, Rust, Python, Bun and Node versions, including deliberate multiple
 versions. Unresolved values are reported without printing the expression.
@@ -68,6 +70,15 @@ not execution capability. Verify native help and disposable selection/refusal
 behavior for the selected binary before accepting its supported APIs. There is
 no fixed version floor, paired Aquarium skill or mise MCP registration.
 
+If mise refuses untrusted project configuration, keep execution stopped. Review
+the exact configuration and the selected binary's native help, then propose its
+native trust action separately, disclosing that it enables configuration
+evaluation. Runtime or dependency preparation approval alone does not cover that
+effect. For reversal, use the same binary's native untrust action under approval
+covering the exact trust change; preserve prior unrelated trust and configuration.
+Reinspect after approved trust or recovery before preparing runtimes or executing
+the handler. Diagnosis never trusts configuration implicitly.
+
 Interactive development can use native shell activation after separately
 approved shell configuration. Noninteractive commands use a child environment:
 
@@ -95,7 +106,11 @@ authorize that effect or trust unresolved configuration.
 An upgrade proposes the declaration change, prepares the runtime, reconciles
 affected native declarations and locks, then runs affected checks. Projects may
 keep different versions. Preserve previous declarations and runtimes until their
-consumers settle; recover only the approved owned change after failure.
+consumers settle; recover only the approved owned change after failure. A failed
+or unrecognized selection inspection is not a missing-runtime mapping: resolve
+its bounded diagnosis first, including untrusted configuration when reported.
+Only a successful nonempty missing mapping identifies runtimes to prepare.
+Repeat the availability guard after separately approved recovery.
 
 `mise` is a scoped production-status component, using the existing attempt and
 recorder without a new component observation payload or state store. Historical

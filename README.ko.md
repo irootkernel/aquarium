@@ -76,11 +76,11 @@ Aquarium은 third-party skill이나 문서 source를 저장소에 내장(vendor)
 
 Epic 실행 전에 dossier가 필요하면 실행 중인 `epic-handler`는 같은 대화에서 해당 Epic의 `new-feature` 설계를 이어갑니다. 설계에는 별도의 승인과 Podway 세션이 필요합니다. 문서와 필요한 커밋을 완료한 뒤에는 갱신된 roadmap을 사용해 새 대화에서 `epic-handler`를 시작합니다.
 
-`$aquarium:setup`은 한 프로젝트의 개발 환경, 문서, 테스트 설정을 차례로 진행합니다. 승인된 범위는 이어서 적용하고 기존 문서 경로와 ID는 기본적으로 유지하며 각 영역의 결과를 따로 보고합니다. 구현이 없는 기획 단계 프로젝트에서는 개발 환경과 문서 설정을 마쳐도 테스트 설정은 필요한 구현을 기다립니다. 각 스킬은 단독으로도 사용할 수 있고 여러 저장소의 개발 환경 설정에는 명시적인 manifest가 필요합니다.
+`$aquarium:setup`은 한 프로젝트의 개발 환경, 문서, 테스트 설정을 차례로 진행합니다. 실행할 작업과 대상, 변경분, 부수 효과를 구체적으로 포함하고 여전히 유효한 승인은 재사용합니다. 기존 문서 경로와 ID는 기본적으로 유지하며 각 영역의 결과를 따로 보고합니다. 구현이 없는 기획 단계 프로젝트에서는 개발 환경과 문서 설정을 마쳐도 테스트 설정은 필요한 구현을 기다립니다. 각 스킬은 단독으로도 사용할 수 있고 여러 저장소의 개발 환경 설정에는 명시적인 manifest가 필요합니다.
 
 기반 구성: `$aquarium:docs-setup`은 canonical 문서 구조와 roadmap ID, 명시적으로 채택한 디렉터리 `AGENTS.md` 가이드를 관리합니다. `$aquarium:test-setup`은 저장소를 공통 테스트 계약에 등록합니다. `$aquarium:dev-setup-global`은 user-global 도구를 관리하고, `$aquarium:dev-setup`은 repository 설정과 에이전트 운영 지침을 자동 진단해 필요한 변경만 제안합니다. `$aquarium:dev-setup-bundle`은 대상별 MCP 범위, Sorage Project slug, Mulgae artist 역할 의도를 담은 v2 manifest 하나로 여러 저장소의 설정을 요청합니다.
 
-일반 개발 설정과 mise 범위 요청에서는 프로젝트의 기존 mise 설정과 언어별 버전 선언을 읽습니다. 상속된 PATH에서 찾은 도구의 버전은 작업 디렉터리를 `/`로 바꿔 별도로 확인하며 저장소 안의 실행 파일이나 상대 PATH에서 선택된 실행 파일은 실행하지 않습니다. mise 실행 파일 준비, 프로젝트 설정 채택, 런타임·의존성 설치는 각각 승인된 범위에서 진행하고 기존 버전과 프로젝트 환경을 보존합니다. 기존 status runtime이 mise scope를 지원하지 않으면 설정 결과를 기록하기 전에 승인을 받아 업데이트해야 합니다.
+일반 개발 설정과 mise 범위 요청에서는 프로젝트의 기존 mise 설정과 언어별 버전 선언을 읽습니다. 상속된 PATH에서 찾은 도구의 버전은 작업 디렉터리를 `/`로 바꿔 별도로 확인하며 저장소 안의 실행 파일이나 상대 PATH에서 선택된 실행 파일은 실행하지 않습니다. mise 실행 파일 준비, 프로젝트 설정 채택, 런타임·의존성 설치는 각각 승인된 범위에서 진행하고 기존 버전과 프로젝트 환경을 보존합니다. 기존 status runtime이 mise scope를 지원하지 않으면 설정 결과를 기록하기 전에 승인을 받아 업데이트해야 합니다. 자세한 절차는 [프로젝트 도구 체인](plugins/aquarium/references/project-toolchains.md)을 따릅니다.
 
 `$aquarium:version`은 현재 플러그인과 지원 도구의 설치 버전을 GitHub 최신 정식 릴리스와 비교합니다. CLI와 외부 스킬을 포함하며, 미설치나 버전 확인 불가 상태도 표시합니다. 오프라인 조회를 지원하고 도구를 설치하거나 업그레이드하지 않습니다.
 
@@ -91,6 +91,8 @@ Python, TypeScript, Dart의 선언 버전을 보여줍니다. 설정 결과를 �
 검사하지 않습니다. 릴리스 정보 갱신은 명시적으로 요청해야 하고, 기록 삭제에는
 현재 revision과 digest에 결박된 별도 승인이 필요합니다. `aquarium-status`
 runtime은 global setup이 진단하며 plugin update만으로 자동 교체되지 않습니다.
+
+원장에는 `dev-setup`의 개발 환경 설정 시도만 기록합니다. 문서·테스트 설정의 결과나 `$aquarium:setup` 전체의 준비 상태는 나타내지 않습니다.
 
 ## 생태계가 연결되는 방식
 
@@ -139,6 +141,10 @@ make test
 이 검증에는 Python 3.11 이상, Ruby 3.3 이상과 `requirements.txt`에 선언된 최소 버전 이상의 의존성이 필요합니다. Ruff는 별도로 설치해도 됩니다. 이 저장소는 [MIT License](LICENSE)를 따릅니다.
 
 ## 업그레이드
+
+기존 프로젝트에서 도구 체인과 공통 테스트 계약을 채택하려면 `$aquarium:setup`으로 개발 환경 → 문서 → 테스트 설정을 다시 진단합니다. 한 영역만 다룰 때는 해당 스킬을 직접 사용합니다. 각 제안은 기존 버전, 환경과 lockfile, 문서 경로와 roadmap ID를 기본적으로 보존합니다.
+
+Migration이나 legacy waiver는 명시적으로 선택해 승인합니다. 필요한 trust 변경, 런타임·의존성 준비와 status runtime 업데이트도 구체적인 기존 승인이 포함하는지 확인하고 부족한 승인만 받습니다. 준비가 끝나면 영향을 받은 영역을 다시 확인하고 영역별 결과와 남은 작업을 따로 보고합니다.
 
 - 이전 `aquarium` marketplace identity에서 오는 경우: `codex plugin remove aquarium@aquarium`과 `codex plugin marketplace remove aquarium`을 실행한 뒤 위의 설치 명령을 사용합니다.
 - Legacy Root Kernel plugin에서 오는 경우: 진행 중인 legacy Podway session을 먼저 종료하거나 정리(disposition)하고, `codex plugin remove root-kernel@root-kernel-dev-skills`와 `codex plugin marketplace remove root-kernel-dev-skills`를 실행한 뒤 Aquarium을 설치하고, `$aquarium:dev-setup`으로 managed Procedure를 migration합니다.

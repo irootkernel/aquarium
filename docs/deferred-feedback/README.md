@@ -46,3 +46,17 @@ This index owns small actionable findings intentionally postponed from current w
 - Owner: the VM host wrapper's observer lifecycle (`tests/vm/host_wrapper.py`).
 - Reason for deferral: this is separate from the Mulgae consumer correction. Same-Job terminal reconnection recovered the authoritative result and export without another workload, consumer mutation or VM reservation.
 - Re-entry condition: at the next observer-lifecycle maintenance, establish the cause with owned-child exit and reap evidence and verify the macOS terminal-exit boundary. Do not suppress permission errors, infer termination without proof, signal an unrelated process group or weaken the fail-closed unknown result.
+
+## DF-009: Bound prepared-runner preflight before unattended use
+
+- Actionable issue: the native selection preflight subprocess in [run_prepared.py](../../plugins/aquarium/skills/test-setup/scripts/run_prepared.py) relies on the caller's lifetime. Without an outer deadline, a future unattended invocation could wait indefinitely.
+- Owner: the prepared-runner guard and [runtime preparation profile](../../plugins/aquarium/skills/test-setup/references/profiles.md#runtime-and-dependency-preparation).
+- Reason for deferral: this is independent hardening for future unattended use. Current bounded checks preserve refusal, native exit and stream behavior; the Epic introduces no Aquarium-specific timeout policy.
+- Re-entry condition: before unattended use without an outer deadline, establish the native process-lifetime and interruption contract, then verify stalled preflight and owned-child cleanup while preserving refusal and no-install behavior.
+
+## DF-010: Reconcile full-gate timing before unattended release checks
+
+- Actionable issue: a configured full test run exhausted its existing timeout before an aggregate result was available. Passing completed stages do not establish a full-gate pass, and the cause of the overrun remains unresolved.
+- Owner: the [Make test authority](../../Makefile), [testing contract](../../TESTING.md) and configured Gaori full-test command.
+- Reason for deferral: isolated Epic corrections have focused behavioral and integrity evidence; the original timed-out aggregate remains a negative result. Timing diagnosis is separate from those corrections and does not waive a future required release gate.
+- Re-entry condition: before the next required unattended full release check, diagnose stage cost and environment, reconcile the authoritative command budget, and obtain an actual terminal aggregate result. Do not relabel a timeout as a pass or weaken required checks.

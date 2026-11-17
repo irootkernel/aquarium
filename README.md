@@ -87,7 +87,7 @@ The development source includes explicitly invoked `$aquarium:epic-squad` for on
 
 If an Epic needs a dossier before delivery, an executing `epic-handler` continues with `new-feature` in the same conversation for that Epic. The design still needs its own approvals and Podway session. Once its documents and any required commit are complete, start `epic-handler` in a new conversation using the updated roadmap.
 
-Use `$aquarium:setup` for one project’s development, documentation and testing setup, in that order. It reuses covered approvals, preserves existing documentation paths and IDs by default, and reports each area separately. A planning-only project can finish development and documentation work while testing remains blocked on implementation. The children remain independently usable; development-only bundles still require an explicit manifest.
+Use `$aquarium:setup` for one project’s development, documentation and testing setup, in that order. It reuses an approval while its concrete actions, targets, candidate and effects still match, preserves existing documentation paths and IDs by default, and reports each area separately. A planning-only project can finish development and documentation work while testing remains blocked on implementation. The children remain independently usable; development-only bundles still require an explicit manifest.
 
 Foundations: `$aquarium:docs-setup` governs canonical documentation structure, roadmap IDs, and explicitly adopted directory `AGENTS.md` guides. `$aquarium:test-setup` enrolls a repository in the common test contract. `$aquarium:dev-setup-global` maintains user-global tools; `$aquarium:dev-setup` automatically diagnoses repository configuration and agent guidance, proposing changes only when needed. `$aquarium:dev-setup-bundle` delegates those two scopes across several repositories from one v2 manifest with per-target MCP scope, Sorage Project slug, and Mulgae artist intent.
 
@@ -113,6 +113,8 @@ rerun setup or check installed toolchains. Optional release refresh is explicit,
 and forgetting one recorded checkout requires approval bound to its current
 revision and digest. Global setup diagnoses the managed `aquarium-status`
 runtime; a plugin update alone does not replace it.
+The ledger contains development setup attempts; a development `ready` result does
+not establish documentation, testing or coordinator-wide readiness.
 
 ## How the Ecosystem Connects
 
@@ -161,6 +163,18 @@ make test
 The gate needs Python 3.11 or newer, Ruby 3.3 or newer, and dependency versions at or above the minimums in `requirements.txt`. Ruff may be installed separately. This repository is licensed under the [MIT License](LICENSE).
 
 ## Upgrading
+
+For an existing project adopting toolchains and the common test contract, run
+`$aquarium:setup` to reassess development → documentation → testing, or use the
+relevant child directly for one area. Review its proposals with existing
+versions, environments, lockfiles, documentation paths and roadmap IDs preserved
+by default.
+
+Select and approve migrations or legacy waivers explicitly. Check whether an
+existing concrete approval covers required trust changes, runtime/dependency
+preparation and any status-runtime update; obtain only the missing approval.
+After preparation, reassess affected areas and report their outcomes and
+remaining work separately.
 
 - From the old `aquarium` marketplace identity: run `codex plugin remove aquarium@aquarium` and `codex plugin marketplace remove aquarium`, then use the install commands above.
 - From the legacy Root Kernel plugin: finish or dispose of any active legacy Podway session, run `codex plugin remove root-kernel@root-kernel-dev-skills` and `codex plugin marketplace remove root-kernel-dev-skills`, install Aquarium, then let `$aquarium:dev-setup` migrate the managed Procedures.

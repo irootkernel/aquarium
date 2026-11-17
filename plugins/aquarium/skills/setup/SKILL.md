@@ -34,8 +34,9 @@ This skill creates no project state, status scope or synthetic aggregate receipt
 
 Reuse concrete approvals covering the current actions. Reconcile overlapping
 proposals before writing; refresh affected facts and target snapshots before
-applying a later proposal. Continue independent phases after a scoped failure,
-while blocking actions that depend on the failed prerequisite.
+applying a later proposal. Continue independent phases after a scoped failure or
+declined proposal, while blocking actions that depend on it. Respect an explicit
+request to stop.
 
 The development child creates its standalone native attempt, records it and owns
 record-only retries. Never record it again, relabel its closed scope, or interpret

@@ -7,8 +7,9 @@ description: "Diagnose, install, and update supported user-global development to
 
 For a scoped `mise` continuation, inspect only `--component mise` and follow
 [project toolchains](../../references/project-toolchains.md). Prepare only the
-mise executable under existing action approvals. Project declarations, runtime
-preparation and shell activation remain separately disclosed actions.
+mise executable through the action-specific proposal and approval steps below.
+Project declarations, runtime preparation and shell activation remain separately
+disclosed actions.
 
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 

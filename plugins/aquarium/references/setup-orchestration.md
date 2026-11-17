@@ -32,8 +32,9 @@ history. Choose migration explicitly, with its reference updates and approval.
 Missing source implementation blocks test setup proposals, not an independent
 AGENTS.md or documentation adoption. A missing mise runtime or dependency blocks
 its dependent handler; it does not justify an implicit install or cancel unrelated
-work. After a child fails, identify the actions that depend on it before continuing
-independent work in the next phase.
+work. After a scoped child failure or declined proposal, identify dependent
+actions before continuing independent work in the next phase. An explicit request
+to stop ends that continuation.
 
 ## Results, recording and later commits
 

@@ -6,7 +6,23 @@ separate approved actions, and recover a failed project adoption. A missing mise
 executable routes to scoped global setup. An outdated status recorder requires
 its approved update before a mise-scoped terminal record.
 
-For a test handler that refuses an adopted mise runtime, inspect the selected missing mapping before retrying. A disabled auto-install setting alone can still allow PATH fallback. Prepare the exact missing runtime or dependency through a separate authorized setup action, then rerun the same native handler. Use the verified absolute bootstrap interpreter with isolated Python invocation and apply native no-install controls after mise environment evaluation; resolve any configuration that would reenable installation before adopting the handler. The [test profile](../../plugins/aquarium/skills/test-setup/references/profiles.md#runtime-and-dependency-preparation) defines the guard and language-specific offline dependency policies.
+For a test handler that refuses an adopted mise runtime, first distinguish a
+successful nonempty missing mapping from a failed or unrecognized inspection.
+Only the mapping identifies missing selections to prepare. Resolve an inspection
+failure before retrying; if it reports untrusted configuration, review that exact
+configuration and propose native trust separately under the
+[trust and reversal procedure](../../plugins/aquarium/references/project-toolchains.md#preparation-and-selection).
+Trust permits configuration evaluation, needs its own covered approval, and can
+be reversed through an approved native untrust action for that exact change.
+
+A disabled auto-install setting alone can still allow PATH fallback. Prepare the
+exact missing runtime or dependency through a separate authorized setup action,
+then rerun the guard and the same native handler. Use the verified absolute
+bootstrap interpreter with isolated Python invocation and apply native no-install
+controls after mise environment evaluation; resolve any configuration that would
+reenable installation before adopting the handler. The
+[test profile](../../plugins/aquarium/skills/test-setup/references/profiles.md#runtime-and-dependency-preparation)
+defines the guard and language-specific offline dependency policies.
 
 This directory owns maintainer and operator guidance for configuring, diagnosing, recovering, and safely updating Aquarium's real development and local runtime environments. It does not replace the user-facing installation and upgrade guidance in the root README, implementation-changing guidance in `docs/implementation-tips/`, or executable authority in skills, Procedures, the Makefile, and repository instructions.
 

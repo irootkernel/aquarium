@@ -77,6 +77,13 @@ Keep project toolchain preparation separate from test execution. Follow the [pro
 
 For an adopted mise project, disable `MISE_AUTO_INSTALL` and `MISE_EXEC_AUTO_INSTALL`, require a successful `mise ls --current --missing --json` result that is an empty object, then execute the existing native command through `mise exec --`. A nonempty mapping or unverifiable response must refuse execution even when `mise exec` could succeed by falling back to PATH. Keep `GOTOOLCHAIN=local` and `RUSTUP_AUTO_INSTALL=0` when relevant.
 
+A failed or unrecognized inspection is not evidence of a missing runtime mapping.
+Resolve the reported inspection failure first. If it reports untrusted project
+configuration, follow the separately approved native trust and reversal procedure
+in [project toolchains](../../../references/project-toolchains.md#preparation-and-selection).
+Rerun the guard after recovery; test execution never trusts configuration or
+prepares a runtime implicitly.
+
 The shipped [run_prepared.py](../scripts/run_prepared.py) implements this preflight and preserves the native command's streams and exit status. Include a repository-owned copy, or an equivalent existing guard, in the exact setup proposal; never bind a project handler to a mutable plugin-cache path. For example, an approved repository copy can run `MISE_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 /absolute/prepared/python3 -I scripts/run_prepared.py --repository . -- cargo test --offline --locked --color never`. Verify that exact bootstrap interpreter before adoption and use its absolute prepared path, outside mise shim resolution. Set no-install controls before launching it; the helper cannot protect a bootstrap that has already started. It does not prepare Python or use the shared Aquarium helper environment as a project toolchain. It rejects mise selected through a relative PATH entry, a repository path or a symlink resolving into the repository.
 
 This guard checks currently selected runtime availability only. An empty object means no current selection is missing; it does not prove that the command's runtimes were declared. Development setup must establish the relevant project selections first. The refusal diagnostic points to scoped mise diagnosis and separately approved preparation without reflecting raw configuration or stderr.
@@ -120,4 +127,4 @@ Unresolved workspace roles and coverage remain separate from known output famili
 
 The static inspector proposes these labels only for evidenced runner commands and leaves installed availability `not_evaluated`. It considers each stage's reachable prerequisite output and execution uncertainty. Unrelated declarations and formatting do not affect the recommendation. Unresolved includes, dynamic rules, or Make output emitted while reading the file can affect every stage. A framework's combined unit/integration recommendation may be `generic` while one independently known stage retains its specialized parser. Experimental extraction may require manual confirmation and never changes the command result. `dotnet-test` and `gradle-test` are also Experimental.
 
-A single Gaori command has one parser. Use `generic` when a stage mixes output formats, or add language-specific Gaori leaf commands that each call one existing handler without changing the five common entrypoints. Never select a specialized parser merely because its language matches: a specialized miss does not fall back to `generic`.
+A single Gaori command has one parser. Use `generic` when a stage mixes output formats, or add language-specific Gaori leaf commands that each call one existing handler without changing the five common entrypoints. Never select a specialized parser merely because its language matches: a specialized miss does not fall back to `generic`. A passing child with `no_match` is not parser qualification.
