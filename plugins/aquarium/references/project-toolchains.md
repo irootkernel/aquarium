@@ -23,14 +23,23 @@ from Go minimum/preferred declarations, workspace MSRV and support ranges.
 
 Available versions are observed through inherited PATH with working directory
 `/`, automatic mise installation, Go downloads and Rustup automatic installation
-disabled. Relative executable selections and paths that lexically or through a
-symlink resolve inside the repository are refused without execution. Other
-inherited environment settings remain in effect. A difference from a pin
-needs explanation, not an automatic update. Missing mise produces a scoped
-`aquarium:dev-setup-global` continuation for `mise`. Report the diagnosis and stop
-the dependent toolchain proposal until that prerequisite is verified; unrelated
-independent work can continue. A proposed local action is a diagnosis result,
-not authority to write a declaration before that stop is resolved.
+disabled. Relative executable selections and paths whose lexical location,
+physical containing directory or final target belongs to the repository are
+refused without execution. An accepted selection retains its original executable
+name under the physical containing directory so multicall dispatch is preserved.
+Other inherited environment settings remain in effect. A difference from a pin
+needs explanation, not an automatic update.
+
+Missing mise or a degraded external version probe produces a scoped
+`aquarium:dev-setup-global` continuation for `mise`. An unsafe or unverifiable PATH
+selection instead requires reconciliation of the selected path and its owner;
+`selection_state` identifies that refusal, and `global_prerequisite` remains null.
+A cwd-independent global version check cannot repair a relative selection or
+establish project provenance. Reinspect after the path or ownership problem is
+resolved, without probing the refused executable or installing a replacement as
+a side effect. Stop the dependent toolchain proposal until its prerequisite is
+verified; unrelated independent work can continue. A proposed local action is a
+diagnosis result, not authority to write a declaration before that stop is resolved.
 
 Inspect product and native authorities before choosing versions. Adopt current
 selected versions first. New declarations use root `mise.toml` and exact versions

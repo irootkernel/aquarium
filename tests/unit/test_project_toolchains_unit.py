@@ -239,7 +239,8 @@ def test_mise_repository_executable_is_not_probed(tmp_path):
         result = inspector.inspect_project_toolchains(tmp_path, 1)
     run.assert_not_called()
     assert result["mise"]["status"] == "unverifiable"
-    assert result["global_prerequisite"] == "aquarium:dev-setup-global mise"
+    assert result["mise"]["selection_state"] == "unsafe-repository-executable"
+    assert result["global_prerequisite"] is None
 
 
 def test_probe_failures_keep_normalized_metadata(tmp_path):
@@ -267,6 +268,7 @@ def test_probe_failures_keep_normalized_metadata(tmp_path):
         result = inspector.inspect_project_toolchains(tmp_path, 1)
     assert result["mise"]["probes"]["version"]["error_code"] == "execution_failed"
     assert result["mise"]["probes"]["version"]["reason"] == "unavailable"
+    assert result["global_prerequisite"] == "aquarium:dev-setup-global mise"
     assert "PRIVATE" not in str(result)
 
 
@@ -494,3 +496,100 @@ def test_physical_membership_lookup_error_fails_closed_in_public_diagnosis(tmp_p
     run.assert_not_called()
     assert result["mise"]["status"] == "unverifiable"
     assert result["mise"]["selection_state"] == "unverifiable-executable"
+    assert result["global_prerequisite"] is None
+
+
+@pytest.mark.parametrize("command", ["mise", "go", "rustc", "python3", "bun", "node"])
+@pytest.mark.parametrize("directory_alias", [False, True])
+def test_external_multicall_selection_retains_dispatch_name(
+    tmp_path, command, directory_alias
+):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mise.toml").write_text(
+        '[tools]\ngo="1.27.2"\nrust="1.97.1"\npython="3.14.0"\n'
+        'bun="1.3.14"\nnode="22.1.0"\n'
+    )
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    multicall = outside / "multicall"
+    multicall.write_text(
+        '#!/bin/sh\ncase "${0##*/}" in\n'
+        'mise) echo "2026.11.7 macos-arm64";;\n'
+        'go) echo "go version go1.27.2 fixture";;\n'
+        'rustc) echo "rustc 1.97.1 (fixture)";;\n'
+        'python3) echo "Python 3.14.0";;\n'
+        'bun) echo "1.3.14";;\n'
+        'node) echo "v22.1.0";;\n'
+        "*) exit 127;;\nesac\n"
+    )
+    multicall.chmod(0o755)
+    selected = outside / command
+    selected.symlink_to(multicall)
+    if directory_alias:
+        alias = tmp_path / "alias"
+        alias.symlink_to(outside, target_is_directory=True)
+        selected = alias / command
+    real_command = inspector.run_command
+
+    def command_with_controls(argv, cwd, timeout, environment_overrides=None):
+        assert argv[0] == str(outside / command)
+        assert cwd == Path("/")
+        assert environment_overrides["MISE_AUTO_INSTALL"] == "0"
+        assert environment_overrides["MISE_EXEC_AUTO_INSTALL"] == "0"
+        if command != "mise":
+            assert environment_overrides["GOTOOLCHAIN"] == "local"
+            assert environment_overrides["RUSTUP_AUTO_INSTALL"] == "0"
+        return real_command(
+            argv, cwd, timeout, environment_overrides=environment_overrides
+        )
+
+    with (
+        mock.patch.object(
+            inspector.shutil,
+            "which",
+            side_effect=lambda name: str(selected) if name == command else None,
+        ),
+        mock.patch.object(inspector, "run_command", side_effect=command_with_controls),
+    ):
+        result = inspector.inspect_project_toolchains(project, 1)
+    if command == "mise":
+        assert result["mise"]["status"] == "installed"
+        assert result["mise"]["version"] == "2026.11.7"
+        assert result["global_prerequisite"] is None
+    else:
+        tool = {"rustc": "rust", "python3": "python"}.get(command, command)
+        row = next(row for row in result["path_observations"] if row["tool"] == tool)
+        assert row["state"] == "observed"
+        assert row["declaration_comparison"] == "matches-one-pin"
+
+
+@pytest.mark.parametrize("selected_kind", ["relative", "repository", "target"])
+def test_refused_mise_selection_requires_path_reconciliation(tmp_path, selected_kind):
+    project = tmp_path / "project"
+    project.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    binary = project / "mise"
+    binary.write_text("Non-executed refusal fixture.\n")
+    if selected_kind == "relative":
+        selected = "bin/mise"
+    elif selected_kind == "repository":
+        selected = str(binary)
+    else:
+        link = outside / "mise"
+        link.symlink_to(binary)
+        selected = str(link)
+    with (
+        mock.patch.object(
+            inspector.shutil,
+            "which",
+            side_effect=lambda name: selected if name == "mise" else None,
+        ),
+        mock.patch.object(inspector, "run_command") as run,
+    ):
+        result = inspector.inspect_project_toolchains(project, 1)
+    run.assert_not_called()
+    assert result["mise"]["installed"] is True
+    assert result["mise"]["status"] == "unverifiable"
+    assert result["global_prerequisite"] is None

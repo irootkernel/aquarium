@@ -39,10 +39,14 @@ preserve existing declarations, and propose adoption separately from global mise
 preparation and runtime installation. A scoped `mise` request does not select
 unrelated repository components or guidance changes.
 
-If required mise preparation is missing or unverifiable, report the diagnosis
-and stop the dependent toolchain proposal until the scoped global repair is
-verified. Continue independent components. General diagnosis does not authorize
-adoption, runtime installation or a mise-scoped terminal record.
+If mise is missing or its external version probe is degraded, stop the dependent
+toolchain proposal and return the scoped global preparation continuation. For an
+unsafe or unverifiable PATH selection, report `selection_state` and reconcile the
+selected path and its owner before rerunning diagnosis; a global version check
+does not resolve repository ownership or a relative selection. Do not probe a
+refused executable or infer installation authority. Continue independent
+components. General diagnosis does not authorize adoption, runtime installation
+or a mise-scoped terminal record.
 
 1. Record the requested working directory (or current working directory when omitted), resolve it to one Git root, and inspect applicable instructions, branch, upstream, staged, unstaged, untracked, and conflict state.
 2. Resolve this skill's directory and run `python3 -I <skill-directory>/scripts/inspect_tools.py --repository <git-root>`, adding only the flags required for repository components selected by explicit request, repository files or guidance, or an Aquarium readiness contract. Add `--include-podway` for Podway readiness and `--require-mulgae-mcp` when repository authority requires Mulgae MCP readiness to affect status. Add `--include-haepari`, optionally narrowing with `--haepari-resource <id>`, only for an explicitly requested Haepari readiness check; its controller probes honor the explicit `HAEPARI_HOME` root and never assume a default installation, and its resource doctor is the only probe that reaches the guest, read-only. Start Sorage with version-only inventory. For selected diagnosis, use native `preflight --json` under the [Sorage catalog](../../references/tool-catalog.md#sorage). Preflight is permitted in Plan Mode; doctor and Project resolution remain execution-phase diagnostics. Only `compatible` admits those operational probes. A fresh home needs approved initialization; an older home needs matching-old-binary backup, verification and a separate restore drill before the approved new-binary `backup run` migration. Keep initialization and migration with global setup; Project mutations and ignore changes remain local.

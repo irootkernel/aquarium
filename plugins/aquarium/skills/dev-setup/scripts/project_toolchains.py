@@ -150,7 +150,7 @@ def executable_selection(command, root=None):
             return None, "unsafe-repository-executable"
     except (OSError, RuntimeError):
         return None, "unverifiable-executable"
-    return str(resolved), "selected"
+    return str(containing_path), "selected"
 
 
 def inspect_mise(base_tool, run_command, timeout_seconds, root=None):
@@ -429,6 +429,6 @@ def inspect_project(root, safe_file, run_command, base_tool, timeout_seconds):
         if selected_authorities or any(c["state"] != "missing" for c in configurations)
         else "propose-mise.toml",
         "global_prerequisite": None
-        if mise["status"] == "installed"
+        if mise["status"] in {"installed", "unverifiable"}
         else "aquarium:dev-setup-global mise",
     }
