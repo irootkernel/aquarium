@@ -6419,3 +6419,352 @@ def test_member_reason_requires_actual_assessed_future_applicability(
     assert error.value.code == "not-established"
     install(True)
     assert composition(*basis)["status"] == "ready"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "matching-current-grant",
+        "intent-only",
+        "unmatched-grant",
+        "old-attempt",
+        "old-revision",
+        "wrong-scope",
+        "wrong-paths",
+        "restricted-envelope",
+        "second-writer",
+        "unsettled-descendant",
+        "descendant-write",
+        "verifier-grant",
+        "support-grant",
+        "same-runtime-as-support",
+        "factual-handoff",
+        "consumer-open",
+        "creator-open",
+        "retained-output",
+        "support-verdict",
+        "support-finding-closure",
+        "support-decision",
+        "required-support-missing",
+        "required-support-unready",
+        "legacy-support-map",
+        "optional-not-due",
+        "fresh-due-support",
+        "missing-report-authority",
+        "contradictory-report-authority",
+        "embedded-verdict",
+        "embedded-closure",
+        "missing-owned-output",
+        "missing-unclassified-output",
+        "borrowed-output",
+        "borrowed-claimed-as-own",
+        "exact-original-support-report",
+    ],
+)
+def test_writer_and_factual_support_require_current_evidence(
+    tmp_path, monkeypatch, case
+):
+    from adaptive_roles import factual_support_handoff
+    from test_adaptive_execution_unit import role_slot, slotted_execution
+    from test_adaptive_roles_unit import author_references, slot_claim
+
+    binding, value, observation, consume = slotted_execution(tmp_path, monkeypatch)
+    node = "deliver-work"
+    delivery = role_slot("delivery", "Task Operator", "implementation", "delivery")
+    review = role_slot("verification", "Task Operator", "verification", "verification")
+    support = role_slot("support", "Support Operator", "check-facts", "factual-support")
+    target, authority = value["target"], value["authority"]
+    target["squad"]["profiles"] = {
+        "Task Operator": {"cli": "codex", "model": "approved"}
+    }
+    slot_rows = [delivery, review, support]
+    if case == "legacy-support-map":
+        node = "local-correction"
+        target["squad"]["support_assignments"] = {node: support["scope"]}
+        binding["nodes"][node]["effects"] = []
+        slot_rows = [support]
+    elif case == "required-support-missing":
+        slot_rows.remove(support)
+    binding["nodes"][node]["role_slots"] = slot_rows
+    profile = execution_profile(value, delivery["role"], delivery["scope"])
+    if delivery in slot_rows:
+        target["procedure_plan"]["role_nodes"] = {
+            node: [{**delivery, "profile": profile, "writable": True}, *slot_rows[1:]]
+        }
+    instances = {
+        slot["selector"]: [slot_claim(value, slot, slot["selector"])]
+        for slot in slot_rows
+    }
+    evidence = {
+        "instances": instances,
+        "peer_views_withheld": True,
+        "descendant": False,
+        "modifying_descendants": [{"reference": "original-modifier", "settled": True}],
+    }
+    evidence["original_authors"] = author_references(tmp_path, value)
+    if case != "optional-not-due" and case != "legacy-support-map":
+        evidence["required_support"] = ["support"]
+    target["role_evidence"] = {node: evidence}
+    plan = target["squad"]["plan"]
+    target["writer_scope"] = {"plan": plan, "paths": ["approved.txt"]}
+    delivery_actor = instances.get("delivery", [{}])[0].get("observation", {})
+    status = observation["status"]
+    grant = {
+        "active": True,
+        "source": "coordinator",
+        "decision": "approved",
+        "reference": "actual Coordinator grant",
+        "workflow_session": status["session"]["id"],
+        "revision": status["session"]["revision"],
+        "node": node,
+        "attempt": status["current"]["attempt"]["attempt_id"],
+        "plan": plan,
+        "selector": delivery["selector"],
+        "assignment_scope": delivery["scope"],
+        "work_scope": delivery_actor.get("work_scope"),
+        "paths": ["approved.txt"],
+        **{
+            key: delivery_actor.get(key)
+            for key in (
+                "public_handle",
+                "runtime_session",
+                "herdr_session",
+                "pane",
+                "occupant",
+            )
+        },
+    }
+    authority["writer_grants"] = [grant]
+    # An inherited unbound selected grant and scope must never become usable.
+    authority["writer_grant"] = {"reference": "stale or inherited"}
+    if case == "intent-only":
+        authority["writer_grants"] = []
+    elif case == "unmatched-grant":
+        grant["public_handle"] = "other-actual-delivery"
+    elif case == "old-attempt":
+        grant["attempt"] = "old-attempt"
+    elif case == "old-revision":
+        grant["revision"] -= 1
+    elif case == "wrong-scope":
+        grant["work_scope"] = {**grant["work_scope"], "task": "TASK-002"}
+    elif case == "wrong-paths":
+        grant["paths"] = ["different.txt"]
+    elif case == "restricted-envelope":
+        authority["excluded"].append("Product mutation")
+    elif case == "descendant-write":
+        evidence["descendant"] = True
+    elif case in {"verifier-grant", "support-grant"}:
+        selected = review if case == "verifier-grant" else support
+        actor = instances[selected["selector"]][0]["observation"]
+        grant.update(
+            selector=selected["selector"],
+            assignment_scope=selected["scope"],
+            **{
+                key: actor.get(key)
+                for key in (
+                    "work_scope",
+                    "public_handle",
+                    "runtime_session",
+                    "herdr_session",
+                    "pane",
+                    "occupant",
+                )
+            },
+        )
+    elif case == "second-writer":
+        authority["writer_grants"].append({**grant, "public_handle": "second"})
+        with pytest.raises(BundleError, match="one current Writer"):
+            consume(node)
+        return
+    elif case == "same-runtime-as-support":
+        for field in ("expected", "observation"):
+            instances["support"][0][field]["runtime_session"] = grant["runtime_session"]
+        with pytest.raises(BundleError, match="distinct actual instances"):
+            consume(node)
+        return
+    elif case == "unsettled-descendant":
+        evidence["modifying_descendants"][0]["settled"] = False
+        with pytest.raises(BundleError, match="Settle modifying descendants"):
+            consume(node)
+        return
+    elif case in {"required-support-missing", "required-support-unready"}:
+        evidence["required_support"] = ["support"]
+        if case == "required-support-unready":
+            instances["support"][0]["observation"]["ready"] = False
+        pattern = (
+            "ready correlated instance"
+            if case == "required-support-unready"
+            else "no selected slot"
+        )
+        with pytest.raises(BundleError, match=pattern):
+            consume(node)
+        return
+    elif case == "fresh-due-support":
+        del instances["support"]
+        outcome = consume(node)
+        assert outcome["status"] == "initialization-required"
+        assert outcome["dispatch"] is None and outcome["dispatches"] == []
+        [pending] = outcome["role_initializations"]
+        assert pending["selector"] == "support"
+        assert pending["brief"]["profile"]["scope"] == "check-facts"
+        assert pending["brief"]["effect_limits"]["effects"] == []
+        return
+
+    output = consume(node)["dispatches"]
+    rows = {row["target"]["role_duty"]: row for row in output}
+    if case == "legacy-support-map":
+        assert [
+            (row["work"]["display_role"], row["work"]["assignment_scope"])
+            for row in output
+        ] == [("Support Operator", "check-facts")]
+        assert output[0]["authority"]["effects"] == []
+        assert "writer_grant" not in output[0]["authority"]
+        return
+
+    writer = rows["delivery"]
+    assert writer["work"]["display_role"] == "Task Operator"
+    assert writer["work"]["assignment_scope"] == "implementation"
+    assert writer["target"]["role_duty"] == "delivery"
+    assert writer["target"]["role_execution"] == profile
+    assert writer["procedure"]["native"] == status
+    no_write = {
+        "intent-only",
+        "unmatched-grant",
+        "old-attempt",
+        "old-revision",
+        "wrong-scope",
+        "wrong-paths",
+        "restricted-envelope",
+        "descendant-write",
+        "verifier-grant",
+        "support-grant",
+    }
+    for row in output:
+        permitted = row is writer and case not in no_write
+        assert row["authority"]["effects"] == (["work"] if permitted else [])
+        assert row["authority"].get("writer_grant") == (grant if permitted else None)
+        assert row["target"].get("writer_scope") == (
+            target["writer_scope"] if permitted else None
+        )
+        assert "writer_grants" not in row["authority"]
+    if case == "optional-not-due":
+        assert "factual-support" not in rows
+        return
+    if case == "matching-current-grant" or case in no_write:
+        return
+
+    scoped = rows["factual-support"]
+    actor = instances["support"][0]["observation"]
+    report = {
+        "schema": "aquarium.executor-handoff/v3",
+        "assignment": scoped,
+        "procedure": scoped["procedure"],
+        "work": scoped["work"],
+        "target": scoped["target"],
+        "authority": scoped["authority"],
+        "native": {
+            "public_handle": actor["public_handle"],
+            "runtime_session": actor["runtime_session"],
+        },
+        "changed_artifacts": [],
+        "deliverables": ["prescribed-check"],
+        "gaps": [],
+        "results": [
+            {"fact": "Prescribed check exited 1", "evidence": ["original-check-log"]}
+        ],
+        "evidence": ["original-check-log"],
+        "next_owner": "Task Operator",
+        "settlement": {
+            "outputs": [
+                {
+                    "path": "/tmp/owned-check-log",
+                    "creator": "support",
+                    "creator_settled": True,
+                    "consumers_settled": True,
+                    "disposition": "removed",
+                }
+            ]
+        },
+    }
+    evidence["required_support"] = ["support"]
+    evidence["support_reports"] = {"support": report}
+    owned = report["settlement"]["outputs"][0]
+    if case == "missing-report-authority":
+        del report["authority"]
+        with pytest.raises(BundleError, match="factual Action outputs"):
+            consume(node)
+        return
+    if case == "contradictory-report-authority":
+        report["authority"] = {**report["authority"], "effects": ["work"]}
+        with pytest.raises(BundleError, match="factual Action outputs"):
+            consume(node)
+        return
+    if case in {"embedded-verdict", "embedded-closure"}:
+        key = "verdict" if case == "embedded-verdict" else "finding_closure"
+        report["results"][0][key] = "pass"
+        with pytest.raises(BundleError, match="Complete attributed factual"):
+            consume(node)
+        return
+    if case in {
+        "missing-owned-output",
+        "missing-unclassified-output",
+        "borrowed-output",
+        "borrowed-claimed-as-own",
+    }:
+        path = owned["path"]
+        item = (
+            path
+            if case == "missing-unclassified-output"
+            else {
+                "path": path,
+                "creator": "earlier-author"
+                if case.startswith("borrowed")
+                else "support",
+                "original": {"verdict": "fail"}
+                if case.startswith("borrowed")
+                else {"exit_code": 1},
+            }
+        )
+        report["results"][0]["evidence"] = [item]
+        report["evidence"] = [item]
+        if case == "borrowed-claimed-as-own":
+            with pytest.raises(BundleError, match="creator-owned paths"):
+                consume(node)
+            return
+        report["settlement"]["outputs"] = []
+    if case == "exact-original-support-report":
+        del evidence["required_support"]
+    if case == "consumer-open":
+        owned["consumers_settled"] = False
+    elif case == "creator-open":
+        owned["creator_settled"] = False
+    elif case == "retained-output":
+        owned.update(
+            disposition="retained",
+            consumer="exact-result reviewer",
+            reason="Original failure evidence",
+            retention_end="Review handoff readback",
+        )
+    elif case in {"support-verdict", "support-finding-closure", "support-decision"}:
+        if case == "support-decision":
+            scoped["target"]["active_operation"]["type"] = "decision"
+            with pytest.raises(BundleError, match="factual Action outputs"):
+                factual_support_handoff(scoped, actor, report)
+        else:
+            report["verdict" if case == "support-verdict" else "finding_closure"] = (
+                "pass"
+            )
+            with pytest.raises(BundleError, match="factual Action outputs"):
+                consume(node)
+        return
+    handoff = consume(node)["support_handoffs"]["support"]
+    unresolved = case in {
+        "consumer-open",
+        "creator-open",
+        "missing-owned-output",
+        "missing-unclassified-output",
+    }
+    assert handoff["status"] == ("open" if unresolved else "settled")
+    assert handoff["open_outputs"] == ([owned["path"]] if unresolved else [])
+    assert handoff["report"] == report
+    assert handoff["report"] is not report

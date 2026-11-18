@@ -817,3 +817,525 @@ def test_instance_reuse_requires_actual_identity_or_recovers_original(
     result["original_operation"]["id"] = "changed"
     assert (current, expected, observed, original_operation) == inputs
     assert (initial, successor) == original
+
+
+def slot_claim(invocation, slot, handle, instance=0):
+    """Build distinct observations in the accepted TASK-203 evidence shape."""
+    from adaptive_roles import role_slot_profile
+
+    role, scope = slot["role"], slot["scope"]
+    value = deepcopy(invocation)
+    value["work"].update(display_role=role, assignment_scope=scope)
+    value["target"]["role_duty"] = slot["duty"]
+    value["target"]["role_execution"] = role_slot_profile(value, role, scope, instance)
+    expected, observation = observations(brief_for(value, "workflow"))
+    identity = {"public_handle": handle, "runtime_session": "runtime-" + handle}
+    if observation["route"] == "herdr":
+        identity.update(pane="pane-" + handle, occupant="occupant-" + handle)
+    expected.update(identity)
+    observation.update(identity)
+    return {
+        "expected": expected,
+        "observation": observation,
+        "original_operation": OPERATION["reference"],
+    }
+
+
+def author_references(repository, value, **identities):
+    from test_adaptive_squad_unit import write_artifact
+
+    return {
+        handle: write_artifact(
+            repository,
+            f"original-author-{handle}",
+            {
+                "schema": "aquarium.executor-handoff/v3",
+                "work": value["work"],
+                "native": {
+                    "public_handle": handle,
+                    "runtime_session": "runtime-" + handle,
+                    "route": "native",
+                    **identities.get(handle, {}),
+                },
+            },
+        )
+        for handle in value["target"]["squad"]["authors"]
+    }
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "default-duties",
+        "approved-analysis-merge",
+        "unapproved-analysis-merge",
+        "qualified-specialist",
+        "unqualified-specialist",
+        "guiding-author",
+        "repair-designer",
+        "duplicate-runtime",
+        "missing-first-view",
+        "author-runtime-alias",
+        "author-occupant-alias",
+        "distinct-herdr-replacement",
+        "incomplete-authors",
+        "pending-review-operation",
+        "malformed-actual-profile",
+        "peers-visible",
+        "affected-required",
+        "missing-affected",
+        "missing-reentry-original",
+    ],
+)
+def test_role_slot_duties_preserve_independent_required_seats(
+    tmp_path, monkeypatch, case
+):
+    from test_adaptive_execution_unit import role_slot, slotted_execution
+    from test_adaptive_squad_unit import delta_report
+
+    binding, value, observation, consume = slotted_execution(tmp_path, monkeypatch)
+    target = value["target"]
+    target["squad"].update(risk="elevated", authors=["plan-author", "repair-designer"])
+    evidence = target["role_evidence"] = {}
+    delivery = role_slot("delivery", "Task Operator", "deliver-work", "delivery")
+    investigation = role_slot(
+        "analysis", "Task Operator", "investigation", "investigation"
+    )
+    binding["nodes"]["deliver-work"]["role_slots"] = [delivery]
+    binding["nodes"]["prepare-plan"].update(effects=[], role_slots=[investigation])
+
+    if case == "default-duties":
+        for node, slot in (("deliver-work", delivery), ("prepare-plan", investigation)):
+            evidence[node] = {
+                "instances": {slot["selector"]: [slot_claim(value, slot, "delivery")]}
+            }
+        assert consume()["dispatches"][0]["target"]["role_duty"] == "delivery"
+        row = consume("prepare-plan")["dispatches"][0]
+        assert row["target"]["role_duty"] == "investigation"
+        assert row["authority"]["effects"] == []
+    if case.endswith("analysis-merge"):
+        claim = slot_claim(value, investigation, "delivery")
+        evidence["prepare-plan"] = {
+            "instances": {"analysis": [claim]},
+            "analysis_merge": {
+                "small_task": True,
+                "source": "coordinator",
+                "decision": "approved",
+                "reason": "One impacted module and an independent verification panel",
+                "reference": "approved plan merge",
+                "delivery_handle": "delivery",
+                "work_scope": claim["expected"]["work_scope"],
+            },
+        }
+        if case == "unapproved-analysis-merge":
+            evidence["prepare-plan"]["analysis_merge"]["decision"] = "proposed"
+            with pytest.raises(BundleError, match="approved small-Task"):
+                consume("prepare-plan")
+            return
+        row = consume("prepare-plan")["dispatches"][0]
+        assert row["target"]["role_duty"] == "investigation"
+        assert row["authority"]["effects"] == []
+
+    affected = case.endswith("affected") or case == "affected-required"
+    node = "assess-affected" if affected else "assess-candidate"
+    scope = "affected-result" if affected else "task-result"
+    te = role_slot("te", "Task Evaluator", scope, "verification")
+    reviewer = role_slot("peer", "Task Operator", scope, "verification")
+    ee = role_slot("ee", "Epic Evaluator", "epic-contribution", "verification")
+    seats = [te, reviewer]
+    counts = [1, 2]
+    if affected:
+        target["squad"]["correction"] = {
+            "id": "affected",
+            "phase": "task-result",
+            "depth": "elevated",
+            "epic_scope_changed": False,
+            "basis": "Material Task repair",
+            "original_assessments": [
+                delta_report(tmp_path, "Task Evaluator", "te-0", "task-result"),
+            ],
+        }
+    else:
+        seats.append(ee)
+        counts.append(1)
+    binding["nodes"][node]["role_slots"] = seats
+    if case in {"author-occupant-alias", "distinct-herdr-replacement"}:
+        target["squad"]["profiles"] = {"Task Operator": HERDR}
+    claims = {
+        slot["selector"]: [
+            slot_claim(value, slot, f"{slot['selector']}-{index}", index)
+            for index in range(count)
+        ]
+        for slot, count in zip(seats, counts, strict=True)
+    }
+    authors = author_references(tmp_path, value)
+    evidence[node] = {
+        "instances": claims,
+        "peer_views_withheld": True,
+        "original_authors": authors,
+    }
+    expected_error = None
+    if case in {"qualified-specialist", "unqualified-specialist"}:
+        claims["peer"][1]["specialist"] = {
+            "trigger": "Changed public data format",
+            "qualification": "Prior schema work",
+            "expected_output": "Compatibility findings",
+            "independent": True,
+            "permission": "read-only",
+            "selection": "reuse",
+        }
+        if case == "unqualified-specialist":
+            claims["peer"][1]["specialist"]["qualification"] = ""
+            expected_error = "qualified independent TO"
+    elif case in {"guiding-author", "repair-designer"}:
+        handle = "plan-author" if case == "guiding-author" else case
+        claims["peer"][1] = slot_claim(value, reviewer, handle, 1)
+        expected_error = "non-author instance"
+    elif case == "duplicate-runtime":
+        for part in ("expected", "observation"):
+            claims["peer"][1][part]["runtime_session"] = claims["peer"][0][part][
+                "runtime_session"
+            ]
+        expected_error = "distinct actual instances"
+    elif case == "missing-first-view":
+        claims["peer"].pop()
+        output = consume(node)
+        assert output["status"] == "initialization-required"
+        assert output["dispatch"] is None and output["dispatches"] == []
+        [pending] = output["role_initializations"]
+        assert pending["selector"] == "peer"
+        assert pending["brief"]["profile"]["instance"] == 1
+        assert pending["brief"]["effect_limits"]["effects"] == []
+        assert "Node work" in pending["brief"]["effect_limits"]["excluded"]
+        return
+    elif case == "pending-review-operation":
+        claims["peer"][1]["observation"]["operation"] = {
+            "reference": OPERATION["reference"],
+            "settled": False,
+        }
+        expected_error = "ready correlated instance"
+    elif case == "incomplete-authors":
+        del authors["repair-designer"]
+        expected_error = "complete original author evidence"
+    elif case == "author-runtime-alias":
+        for key in ("expected", "observation"):
+            claims["peer"][1][key]["runtime_session"] = "runtime-plan-author"
+        expected_error = "non-author instance"
+    elif case in {"author-occupant-alias", "distinct-herdr-replacement"}:
+        actual = claims["peer"][1]["observation"]
+        old_occupant = (
+            actual["occupant"] if case == "author-occupant-alias" else "prior-occupant"
+        )
+        from test_adaptive_squad_unit import write_artifact
+
+        authors["plan-author"] = write_artifact(
+            tmp_path,
+            "original-herdr-author",
+            {
+                "schema": "aquarium.executor-handoff/v3",
+                "work": value["work"],
+                "native": {
+                    "public_handle": "plan-author",
+                    "runtime_session": "prior-runtime",
+                    "route": "herdr",
+                    "herdr_session": actual["herdr_session"],
+                    "pane": actual["pane"],
+                    "occupant": old_occupant,
+                },
+            },
+        )
+        if case == "author-occupant-alias":
+            expected_error = "non-author instance"
+    elif case == "malformed-actual-profile":
+        claims["peer"][1]["expected"]["profile"] = 1
+        expected_error = "ready correlated instance"
+    elif case == "peers-visible":
+        evidence[node]["peer_views_withheld"] = False
+        expected_error = "independent first-view conditions"
+    elif case == "missing-affected":
+        seats.remove(reviewer)
+        expected_error = "preserve all original assessment scopes"
+    elif case == "missing-reentry-original":
+        attempt = observation["status"]["current"]["attempt"]
+        attempt["attempt_number"] = 2
+        target["squad"]["reentry"] = {
+            "attempt_id": attempt["attempt_id"],
+            "basis": "Current re-entry",
+            "assessments": [["Task Evaluator", scope]],
+        }
+        expected_error = "Omitted re-entry seats"
+
+    if expected_error:
+        with pytest.raises(BundleError, match=expected_error):
+            consume(node)
+    else:
+        output = consume(node)["dispatches"]
+        assert [
+            (row["work"]["display_role"], row["work"]["assignment_scope"])
+            for row in output
+        ] == [
+            (slot["role"], slot["scope"])
+            for slot, count in zip(seats, counts, strict=True)
+            for _ in range(count)
+        ]
+        assert all(row["target"]["role_duty"] == "verification" for row in output)
+        assert all(row["authority"]["effects"] == [] for row in output)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "return-second",
+        "override-for-omitted-seat",
+        "override-outside-due",
+        "ambiguous-pair",
+        "unattributed-original",
+        "wrong-omitted-seat",
+        "wrong-original-producer",
+        "stale-applicability",
+        "same-public-handle",
+        "runtime-alias",
+        "same-herdr-occupant",
+        "former-pane-different-occupant",
+        "missing-original-identity",
+        "requested-only-identity",
+        "all-originals-handle-only",
+        "simultaneous-returning-pane",
+        "distinct-omitted-reviewers",
+        "omitted-runtime-alias",
+        "omitted-occupant-alias",
+    ],
+)
+def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch, case):
+    from adaptive_squad import original_reference
+    from test_adaptive_execution_unit import role_slot, slotted_execution
+    from test_adaptive_squad_unit import write_artifact
+
+    binding, value, observation, consume = slotted_execution(tmp_path, monkeypatch)
+    node = "assess-affected"
+    target = value["target"]
+    squad = target["squad"]
+    squad.update(
+        authors=["plan-author", "repair-designer"],
+        profiles={"Task Operators": [HERDR, {**HERDR, "model": "distinct/peer"}]},
+        profile_selections={
+            "Task Operator": {"task-result": [0, 1], "affected-result": [0, 1, 0]}
+        },
+    )
+    overlaps = {"same-public-handle", "runtime-alias", "same-herdr-occupant"}
+    omitted_overlap = {
+        "omitted-runtime-alias": "runtime_session",
+        "omitted-occupant-alias": "occupant",
+    }
+    return_te = case == "distinct-omitted-reviewers" or case in omitted_overlap
+    if case in overlaps or case in omitted_overlap:
+        squad["profiles"]["Task Operators"][1] = HERDR
+    te = role_slot("te", "Task Evaluator", "affected-result", "verification")
+    peer = role_slot("peer", "Task Operator", "affected-result", "verification")
+    binding["nodes"][node]["role_slots"] = [te, peer]
+    originals = []
+    observed = {}
+    for slot, instance, handle in (
+        (te, 0, "te"),
+        (peer, 0, "peer-0"),
+        (peer, 1, "peer-1"),
+    ):
+        role = slot["role"]
+        original = deepcopy(value)
+        original["work"].update(display_role=role, assignment_scope="task-result")
+        original["authority"]["effects"] = []
+        profile = execution_profile(value, role, "task-result", instance)
+        original["target"]["role_execution"] = profile
+        prior_slot = {**slot, "scope": "task-result"}
+        prior_actor = slot_claim(value, prior_slot, handle, instance)["observation"]
+        identity_fields = (
+            "public_handle",
+            "runtime_session",
+            "herdr_session",
+            "pane",
+            "occupant",
+        )
+        native = {
+            key: prior_actor[key] for key in identity_fields if key in prior_actor
+        }
+        if slot is peer:
+            native["execution"] = {"route": prior_actor["route"]}
+        else:
+            native["route"] = prior_actor["route"]
+        observed[handle] = deepcopy(native)
+        if handle == "peer-1" and case in omitted_overlap:
+            field = omitted_overlap[case]
+            native[field] = observed["peer-0"][field]
+        if case == "all-originals-handle-only" or (
+            handle == "peer-0" and case == "missing-original-identity"
+        ):
+            native = {"public_handle": handle}
+        elif handle == "peer-0" and case == "requested-only-identity":
+            native["execution"]["requested"] = {
+                "runtime_session": native.pop("runtime_session")
+            }
+        ref = {
+            **write_artifact(
+                tmp_path,
+                f"prior-{handle}",
+                {
+                    "schema": "aquarium.executor-handoff/v3"
+                    if slot is peer
+                    else "aquarium.evaluator-assessment/v3",
+                    "assignment": original,
+                    "work": original["work"],
+                    "native": native,
+                    "target": {"candidate": "candidate1", "role_execution": profile},
+                    "checkpoint_result": "pass",
+                },
+            ),
+            "id": handle,
+            "role": role,
+            "scope": "task-result",
+            "producer": handle,
+            "target": "candidate1",
+            "applicability": "preserved",
+            "basis": "Preserved unaffected seat",
+        }
+        ref["applicability_evidence"] = write_artifact(
+            tmp_path,
+            f"proof-{handle}",
+            {
+                "before": "candidate1",
+                "after": "candidate2",
+                "outcome": "pass",
+                "preserved_scope": "task-result",
+                "source_assessment": original_reference(ref),
+                "checks": ["verified unaffected check"],
+                "unknown_impact": False,
+            },
+        )
+        originals.append(ref)
+    squad.update(
+        candidate="candidate2",
+        correction={
+            "phase": "task-result",
+            "depth": "elevated",
+            "id": "bounded-correction",
+            "epic_scope_changed": False,
+            "basis": "Original affected seats",
+            "original_assessments": originals,
+        },
+    )
+    attempt = observation["status"]["current"]["attempt"]
+    attempt["attempt_number"] = 2
+    remaining = [["Task Operator", "affected-result", 1]]
+    preserved = deepcopy(originals[:2])
+    if case == "all-originals-handle-only":
+        remaining.clear()
+        preserved = deepcopy(originals)
+    elif case == "simultaneous-returning-pane":
+        remaining.insert(0, ["Task Operator", "affected-result", 0])
+        preserved.pop()
+    elif return_te:
+        remaining = [["Task Evaluator", "affected-result", 0]]
+        preserved = deepcopy(originals[1:])
+    returning = slot_claim(value, peer, "peer-1", 1)
+    shared_field = {
+        "same-public-handle": "public_handle",
+        "runtime-alias": "runtime_session",
+        "same-herdr-occupant": "occupant",
+        "former-pane-different-occupant": "pane",
+    }.get(case)
+    if shared_field:
+        for record in ("expected", "observation"):
+            returning[record][shared_field] = observed["peer-0"][shared_field]
+    first_returning = {"unavailable": "original operation stays untouched"}
+    if case == "simultaneous-returning-pane":
+        first_returning = slot_claim(value, peer, "peer-0", 0)
+        for record in ("expected", "observation"):
+            returning[record]["pane"] = first_returning[record]["pane"]
+
+    squad["reentry"] = {
+        "attempt_id": attempt["attempt_id"],
+        "basis": "Return only the selected affected reviewers",
+        "assessments": remaining,
+        "original_evidence": preserved,
+    }
+    target["role_evidence"] = {
+        node: {
+            "instances": (
+                {"te": [slot_claim(value, te, "te")]}
+                if return_te
+                else {"peer": [first_returning, returning]}
+            ),
+            "original_authors": author_references(tmp_path, value),
+            "peer_views_withheld": True,
+        }
+    }
+    error = None
+    if case in {"return-second", "override-for-omitted-seat", "override-outside-due"}:
+        index = {
+            "return-second": 1,
+            "override-for-omitted-seat": 0,
+            "override-outside-due": 2,
+        }[case]
+        profile = execution_profile(value, "Task Operator", "affected-result", index)
+        target["procedure_plan"]["role_nodes"] = {
+            node: [te, {**peer, "profile": profile}]
+        }
+        if index == 2:
+            error = "actual due seat"
+    elif case == "ambiguous-pair":
+        remaining[0].pop()
+        error = "one exact, distinct due seat"
+    elif case == "unattributed-original":
+        preserved.pop()
+        error = "applicable originals for each seat"
+    elif case == "wrong-omitted-seat":
+        preserved[1] = deepcopy(originals[2])
+        error = "attributed applicable original"
+    elif case == "wrong-original-producer":
+        preserved[1]["producer"] = "another-observed-handle"
+        error = "attributed applicable original"
+    elif case == "stale-applicability":
+        preserved[1]["applicability_evidence"] = write_artifact(
+            tmp_path,
+            "stale-proof",
+            {
+                "before": "candidate1",
+                "after": "different-candidate",
+                "outcome": "pass",
+                "preserved_scope": "task-result",
+                "source_assessment": original_reference(preserved[1]),
+                "checks": ["verified unaffected check"],
+                "unknown_impact": False,
+            },
+        )
+        error = "preserved-scope proof"
+    if case in overlaps:
+        error = "overlaps a retained original assessor"
+    elif case in {"missing-original-identity", "requested-only-identity"}:
+        error = "lacks its observed original identity"
+    elif case == "simultaneous-returning-pane":
+        error = "Current seats must have distinct actual instances"
+    elif case in omitted_overlap:
+        error = "Retained original assessors must have distinct actual instances"
+    if error:
+        with pytest.raises(BundleError, match=error) as failure:
+            consume(node)
+        if case in overlaps | omitted_overlap.keys() | {
+            "missing-original-identity",
+            "requested-only-identity",
+        }:
+            assert failure.value.code == "not-established"
+        return
+    result = consume(node)
+    if case == "all-originals-handle-only":
+        assert result["status"] == "coordinator-owned"
+        assert result["dispatches"] == []
+        return
+    assert result["status"] == "dispatch-ready"
+    [row] = result["dispatches"]
+    assert row["work"]["assignment_scope"] == "affected-result"
+    role, instance = ("Task Evaluator", 0) if return_te else ("Task Operator", 1)
+    assert row["work"]["display_role"] == role
+    assert row["target"]["role_execution"] == execution_profile(
+        value, role, "affected-result", instance
+    )
+    assert row["authority"]["effects"] == []

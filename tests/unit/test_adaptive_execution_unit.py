@@ -4715,3 +4715,191 @@ def test_scoped_feature_recovers_original_sources_without_diff_approval(tmp_path
     recovery["changes"][0]["document_write"] = {**grant, "decision": "rejected"}
     with pytest.raises(BundleError):
         continue_applied(case)
+
+
+def role_slot(selector, role, scope, duty):
+    return {"selector": selector, "role": role, "scope": scope, "duty": duty}
+
+
+def slotted_execution(tmp_path, monkeypatch, *, owner="epic-squad"):
+    """Exercise the real assignment producer with an exact in-memory retained pair."""
+    from types import SimpleNamespace
+
+    from adaptive_definitions import ASSETS
+    from test_adaptive_squad_unit import basis, reusable
+
+    _, value, _ = basis.__wrapped__(tmp_path)
+    _, binding = reusable()
+    source = (ASSETS / "adaptive/reusable/squad-goal.yaml").read_bytes()
+    assert sha256(source) == binding["procedure"]["source_sha256"]
+    binding["entrypoints"] = [owner]
+    target = value["target"]
+    target["procedure_plan"]["entrypoint"] = owner
+    if owner != "epic-squad":
+        target.pop("squad")
+        value["authority"]["review"]["route"] = "herdr"
+    session = {"id": "workflow", "lifecycle": "running", "revision": 30}
+    current = {
+        "node": {"graph_node_id": "deliver-work"},
+        "attempt": {"attempt_id": "work-attempt", "attempt_number": 1},
+    }
+    observation = {
+        "status": {
+            "procedure": binding["procedure"],
+            "session": session,
+            "current": current,
+        },
+        "guidance": {"node": current["node"]},
+        "active_items": [],
+    }
+
+    def retained(*args, **kwargs):
+        return {
+            "binding": execution.parse_definition(json.dumps(binding)),
+            "source": source,
+            "bundle_id": "retained-fixture",
+            "path": str(tmp_path),
+            "qualification": {},
+        }
+
+    monkeypatch.setattr(execution, "resume_selected", retained)
+
+    def consume(node="deliver-work"):
+        current["node"]["graph_node_id"] = node
+        return execution.execution_context(
+            tmp_path,
+            roots=["definitions"],
+            entrypoint=owner,
+            qualification={"assignment": value},
+            client=SimpleNamespace(health=lambda: copy.deepcopy(observation)),
+        )
+
+    return binding, value, observation, consume
+
+
+@pytest.mark.parametrize("owner", ["epic-handler", "epic-squad"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "schema-valid",
+        "schema-missing",
+        "schema-type",
+        "schema-extra",
+        "defaults",
+        "approved-narrower",
+        "unknown-slot",
+        "duplicate-slot",
+        "wrong-placement",
+        "wrong-role",
+        "wrong-scope",
+        "wrong-duty",
+        "wrong-profile",
+        "unused-profile-instance",
+        "fresh-role-brief",
+        "writable-review",
+        "writable-without-effect",
+        "missing-role",
+    ],
+)
+def test_role_slot_validation_precedes_owner_specific_branches(
+    tmp_path, monkeypatch, owner, case
+):
+    from adaptive_definitions import DefinitionError
+    from adaptive_roles import role_slot_profile
+    from test_adaptive_roles_unit import slot_claim
+
+    binding, value, _, consume = slotted_execution(tmp_path, monkeypatch, owner=owner)
+    delivery = role_slot("deliver", "Task Operator", "implementation", "delivery")
+    planning = role_slot("plan", "Task Operator", "task-plan", "delivery")
+    review = role_slot("review", "Epic Evaluator", "epic-plan", "verification")
+    binding["nodes"]["deliver-work"]["role_slots"] = [delivery]
+    binding["nodes"]["prepare-plan"]["role_slots"] = [planning]
+    binding["nodes"]["assess-epic-plan"]["role_slots"] = [review]
+    if case.startswith("schema-"):
+        if case == "schema-missing":
+            del delivery["duty"]
+        elif case == "schema-type":
+            delivery["scope"] = 3
+        elif case == "schema-extra":
+            delivery["unexpected"] = "field"
+        if case == "schema-valid":
+            parsed = execution.parse_definition(json.dumps(binding))
+            assert parsed["nodes"]["deliver-work"]["role_slots"] == [delivery]
+        else:
+            with pytest.raises(DefinitionError, match="role_slots/0"):
+                execution.parse_definition(json.dumps(binding))
+        return
+
+    approved = role_slot_profile(value, delivery["role"], delivery["scope"])
+    selected = {**delivery, "profile": approved, "writable": False}
+    role_nodes = {"deliver-work": [selected]}
+    if case != "defaults":
+        value["target"]["procedure_plan"]["role_nodes"] = role_nodes
+    if case == "fresh-role-brief":
+        output = consume()
+        assert output["status"] == "initialization-required"
+        assert output["dispatch"] is None and not output.get("dispatches")
+        [brief] = output["role_initializations"]
+        assert brief["brief"]["profile"] == approved
+        assert brief["brief"]["effect_limits"]["effects"] == []
+        return
+    if case in {"defaults", "approved-narrower"}:
+        value["target"]["role_evidence"] = {
+            "deliver-work": {
+                "instances": {"deliver": [slot_claim(value, delivery, "writer")]}
+            }
+        }
+        output = consume()
+        row = output["dispatches"][0] if owner == "epic-squad" else output["dispatch"]
+        assert row["work"]["display_role"] == delivery["role"]
+        assert row["work"]["assignment_scope"] == delivery["scope"]
+        assert row["target"]["role_duty"] == delivery["duty"]
+        assert row["target"]["role_execution"] == approved
+        assert row["authority"]["effects"] == []
+        return
+
+    if case == "wrong-placement":
+        role_nodes["prepare-plan"] = [selected]
+    elif case == "wrong-profile":
+        # This profile is valid for the other actual placement.
+        selected["profile"] = role_slot_profile(
+            value, planning["role"], planning["scope"]
+        )
+    elif case == "unused-profile-instance":
+        selected["profile"] = {**approved, "instance": 1}
+    elif case == "writable-review":
+        role_nodes["assess-epic-plan"] = [{**review, "writable": True}]
+    elif case == "writable-without-effect":
+        binding["nodes"]["prepare-plan"]["effects"] = []
+        role_nodes["prepare-plan"] = [{**planning, "writable": True}]
+    elif case == "duplicate-slot":
+        role_nodes["deliver-work"].append(copy.deepcopy(selected))
+    elif case == "missing-role":
+        role_nodes["deliver-work"] = []
+    else:
+        key, wrong = {
+            "unknown-slot": ("selector", "unknown-slot"),
+            "wrong-role": ("role", "Support Operator"),
+            "wrong-scope": ("scope", "task-plan"),
+            "wrong-duty": ("duty", "investigation"),
+        }[case]
+        selected[key] = wrong
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Invalid override reached assignment construction")
+
+    monkeypatch.setattr(execution, "apply_current_role_slots", forbidden)
+    if owner == "epic-squad" and case not in {
+        "wrong-profile",
+        "unused-profile-instance",
+    }:
+        monkeypatch.setattr("adaptive_squad.validate_mappings", forbidden)
+    pattern = {
+        "wrong-profile": "Profile override",
+        "unused-profile-instance": "actual due seat",
+        "writable-review": "Writable intent",
+        "writable-without-effect": "Writable intent",
+        "missing-role": "Missing required role",
+    }.get(case, "disagrees with the pinned slot")
+    with pytest.raises(BundleError, match=pattern):
+        consume()

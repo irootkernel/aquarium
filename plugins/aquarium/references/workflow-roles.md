@@ -164,6 +164,62 @@ candidate freeze, inspect the actual changes and complete original handoff,
 settle modifying commands and descendants, and end prior write access through
 supported controls. A quiet diff or finished parent turn alone is insufficient.
 
+### Placement role slots
+
+An admitted v2 binding can elect `role_slots` on an Action. Each slot declares
+its role, scope, duty and selector. Use those defaults unless the approved
+invocation supplies `target.procedure_plan.role_nodes` for the same placement.
+An override must match all four fields. It can omit optional support or set
+`writable: false`. An explicit profile must match the owner's resolved scoped
+profile for a seat in the full due panel. Squad numbers those seats before
+filtering re-entry. Use `[role, scope, instance]` to identify a repeated seat
+and supply an applicable original assessment for each omitted seat.
+In partial re-entry, each pinned original must record `native.public_handle`,
+`native.runtime_session`, and the observed route in `native.route` or
+`native.execution.route`. Herdr originals also need `native.herdr_session`
+and `native.occupant`. Missing identity blocks the returning assignment.
+Bindings without slots keep their existing maps, including legacy support
+assignments.
+
+Assignments carry the selected duty in `target.role_duty` alongside the
+existing role, scope and `target.role_execution`. Configuration selection
+supplies no proof of identity or permission. The Coordinator supplies
+`target.role_evidence` for the current placement, with original operation and
+instance observations grouped by selector. A fresh due seat can receive a
+role initialization brief with no node work or write effects. Node work
+requires a ready, correlated instance.
+
+For independent seats, `original_authors` maps each author handle to its
+digest-bound ordinary report with the observed runtime identity. A different
+handle for the same runtime or Herdr occupant still identifies the original
+author. A confirmed different occupant can review if it meets the other
+independence requirements. Keep peer judgments withheld until first views
+form. A qualified specialist can fill one of those
+seats. Merging investigation into delivery for a small Task requires the
+Coordinator's recorded approval and reason, plus the actual delivery instance
+in that Task.
+
+A slotted delivery assignment receives write effects and
+`authority.writer_grant` only when one active entry in
+`authority.writer_grants` matches the actual instance, current workflow
+session, revision, node and attempt, approved plan and exact product paths.
+All modifying descendants must have settled. The delivery instance receives
+the grant directly. Descendants, reviewers and SOs have read-only access to
+shared project files.
+
+An optional SO seat is due when the current placement has a support request,
+a matching original factual handoff, or an applicable legacy support map.
+An SO returns the complete ordinary Executor handoff for the current Action,
+including the assignment's report-only authority. Use factual result rows
+with their original evidence. Verdicts, finding closure and Decisions stay
+with their original owners.
+
+Record the path and creator of each current output in the existing evidence,
+and match it to the creator's disposition. Preserve the original attribution
+on borrowed evidence. Leave a path open when its ownership or disposition is
+unresolved, or when creator settlement or consumer intake is pending. Name
+the consumer, reason and end condition for each retained output.
+
 ## Technical support and failure intake
 
 The assigned TO or EX owns technical diagnosis, reproduction, repair design and

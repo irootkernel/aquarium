@@ -105,6 +105,21 @@
             },
             "minItems": 0
           },
+          "role_slots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "role": { "$ref": "#/$defs/id" },
+                "scope": { "$ref": "#/$defs/id" },
+                "duty": { "$ref": "#/$defs/id" },
+                "selector": { "$ref": "#/$defs/id" }
+              },
+              "required": ["role", "scope", "duty", "selector"]
+            }
+          },
           "capabilities": {
             "type": "array",
             "items": {

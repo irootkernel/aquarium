@@ -746,13 +746,25 @@ def diagnosis_phase(document, binding, assignment, node):
 
 def validate_phase_mappings(document, binding, assignment):
     """Check every configured placement before admission, including future work."""
+    from adaptive_roles import validate_role_slots, validate_slot_profiles
+
+    role_slots = validate_role_slots(binding, assignment)
     if assignment["target"]["procedure_plan"]["entrypoint"] == "epic-squad":
         from adaptive_squad import validate_mappings
 
-        validate_mappings(binding, assignment)
+        validate_mappings(binding, assignment, role_slots=role_slots)
+    else:
+        for slots in role_slots.values():
+            if len(slots) != 1:
+                raise BundleError(
+                    "incompatible", "This owner admits one direct slot per placement"
+                )
+            validate_slot_profiles(
+                assignment, slots, due={(slots[0]["role"], slots[0]["scope"], 0)}
+            )
     family = binding["family"]
     if family not in {"task", "design", "diagnosis"}:
-        return
+        return role_slots
     checks = [("phase_skills", phase_skills)]
     if family == "design":
         checks.append(("design_phases", design_phase))
@@ -765,6 +777,7 @@ def validate_phase_mappings(document, binding, assignment):
             check(document, binding, assignment, None)
         for node in configured:
             check(document, binding, assignment, node)
+    return role_slots
 
 
 def execution_context(
@@ -914,8 +927,13 @@ def execution_context(
     ):
         raise BundleError("corrupt", "Native readback differs from retained definition")
     document = yaml.safe_load(resolved["source"])
-    if entrypoint == "epic-squad":
+    from adaptive_roles import has_role_slots
+
+    role_slots = (
         validate_phase_mappings(document, binding, assignment)
+        if entrypoint == "epic-squad" or has_role_slots(binding)
+        else {}
+    )
     selection_contract(
         resolved["source"],
         binding,
@@ -1029,6 +1047,7 @@ def execution_context(
         )
     placement = next(row for row in document["graph"]["nodes"] if row["id"] == node)
     declaration = binding["nodes"][node]
+    slots = role_slots.get(node)
     result.update(
         node=node,
         role=declaration["role"],
@@ -1164,6 +1183,16 @@ def execution_context(
     if declaration["role"] == "coordinator" or declaration["kind"] == "decision":
         result["status"] = "coordinator-owned"
         return checked(result)
+    if slots is not None:
+        if entrypoint == "epic-squad":
+            seats, retained_keys = squad_role_seats(
+                assignment, status, node, declaration, slots
+            )
+        elif not current_role_seats(
+            assignment, node, slots, [(slots[0]["role"], slots[0]["scope"])]
+        ):
+            result["status"] = "coordinator-owned"
+            return checked(result)
     dispatched = copy.deepcopy(assignment)
     dispatched.update(
         role=declaration["role"],
@@ -1193,7 +1222,7 @@ def execution_context(
     dispatched["instructions"] += (
         "\nRead the complete selected native evidence and original sources. Follow this exact active operation and load each named installed leaf skill completely. Return actual evidence; do not advance Podway or grant approval."
     )
-    if entrypoint == "epic-handler":
+    if entrypoint == "epic-handler" and slots is None:
         dispatched["work"]["display_role"] = (
             "Epic Evaluator" if declaration["role"] == "evaluator" else "Task Operator"
         )
@@ -1248,44 +1277,12 @@ def execution_context(
             "Nested dispatch",
         ]
     if entrypoint == "epic-squad":
-        from adaptive_squad import assignments, execution_profile
+        from adaptive_squad import execution_profile
 
-        current = status["current"]["attempt"]
-        scopes = assignments(
-            assignment,
-            node,
-            declaration["role"],
-            declaration["effects"],
-            reentry=current["attempt_number"] > 1,
-        )
-        reentry = assignment["target"].get("squad", {}).get("reentry")
-        if current["attempt_number"] > 1:
-            if (
-                not isinstance(reentry, dict)
-                or reentry.get("attempt_id") != current["attempt_id"]
-                or not reentry.get("basis")
-            ):
-                raise BundleError(
-                    "not-established",
-                    "Restore current invalidation and affected assignment scope before re-entry",
-                )
-            requested = reentry.get("assessments")
-            if not isinstance(requested, list) or any(
-                tuple(row) not in scopes for row in requested
-            ):
-                raise BundleError(
-                    "incompatible",
-                    "Re-entry may request only due current assignment scopes",
-                )
-            scopes = [tuple(row) for row in requested]
-            if not scopes and not reentry.get("original_evidence"):
-                raise BundleError(
-                    "not-established",
-                    "Re-recording needs applicable original evidence, never an invented assessment",
-                )
+        if slots is None:
+            seats, _ = squad_role_seats(assignment, status, node, declaration, None)
         dispatches = []
-        instances = {}
-        for display_role, scope in scopes:
+        for display_role, scope, instance in seats:
             scoped = copy.deepcopy(dispatched)
             scoped["role"] = (
                 "evaluator"
@@ -1293,9 +1290,6 @@ def execution_context(
                 else "executor"
             )
             scoped["work"].update(display_role=display_role, assignment_scope=scope)
-            identity = (display_role, scope)
-            instance = instances.get(identity, 0)
-            instances[identity] = instance + 1
             scoped["target"]["role_execution"] = execution_profile(
                 assignment, display_role, scope, instance
             )
@@ -1310,9 +1304,15 @@ def execution_context(
                 if display_role != "Task Operator" or declaration["role"] == "evaluator"
                 else scoped["authority"]["effects"]
             )
+            writer_limit = (
+                " No assignment grants Writer, index, native progression, acceptance or commit authority."
+                if slots is None
+                else " Only a matching current Coordinator Writer grant permits scoped product writes."
+            )
             scoped["instructions"] += (
-                "\nUse this explicit Squad role/scope. Preserve machine/report IDs. Independent reviews keep project files read-only, retain original reports and withhold peer conclusions until first views form. No assignment grants Writer, index, native progression, acceptance or commit authority."
-                " Keep target.role_execution as requested configuration, not proof of a launch, applied controls or actual producer identity. Follow the Squad role-coordination contract for the selected route and original result intake."
+                "\nUse this explicit Squad role/scope. Preserve machine/report IDs. Independent reviews keep project files read-only, retain original reports and withhold peer conclusions until first views form."
+                + writer_limit
+                + " Keep target.role_execution as requested configuration, not proof of a launch, applied controls or actual producer identity. Follow the Squad role-coordination contract for the selected route and original result intake."
                 " Before launching, reconcile existing pending operations and public handles through the Coordinator. Resume an existing operation with its original assignment/configuration and retrieve its complete result before redispatch; a regenerated dispatch is not evidence of a new obligation. Preserve blocked UI requests and settle modifying descendants before Writer transfer or cleanup."
             )
             if scoped["role"] == "evaluator" or declaration["role"] == "evaluator":
@@ -1341,20 +1341,256 @@ def execution_context(
                     "Acceptance",
                     "Commit",
                 ]
-            dispatches.append(ordinary(scoped))
+            dispatches.append(scoped)
+        if slots is not None:
+            result.update(
+                apply_current_role_slots(
+                    assignment,
+                    dispatches,
+                    slots,
+                    declaration,
+                    retained_keys=retained_keys,
+                )
+            )
+            if "role_initializations" in result:
+                result.update(
+                    dispatches=[], next_owner="Coordinator role initialization"
+                )
+                return checked(result)
         result.update(
             status="dispatch-ready" if dispatches else "coordinator-owned",
             dispatch=None,
-            dispatches=dispatches,
+            dispatches=[ordinary(scoped) for scoped in dispatches],
             next_owner="Coordinator dispatch and evidence join",
         )
         return checked(result)
+    if slots is not None:
+        dispatched["work"].update(
+            display_role=slots[0]["role"], assignment_scope=slots[0]["scope"]
+        )
+        result.update(
+            apply_current_role_slots(assignment, [dispatched], slots, declaration)
+        )
+        if "role_initializations" in result:
+            result["next_owner"] = "Coordinator role initialization"
+            return checked(result)
     result.update(
         status="dispatch-ready",
         dispatch=ordinary(dispatched),
         next_owner=declaration["role"],
     )
     return checked(result)
+
+
+def squad_role_seats(assignment, status, node, declaration, slots):
+    from adaptive_squad import assignments, select_reentry_seats
+
+    current = status["current"]["attempt"]
+    retained_keys = set()
+    scopes = assignments(
+        assignment,
+        node,
+        declaration["role"],
+        declaration["effects"],
+        reentry=current["attempt_number"] > 1,
+        role_slots=slots,
+    )
+    if slots is not None:
+        seats = current_role_seats(assignment, node, slots, scopes)
+    reentry = assignment["target"].get("squad", {}).get("reentry")
+    if current["attempt_number"] > 1:
+        if (
+            not isinstance(reentry, dict)
+            or reentry.get("attempt_id") != current["attempt_id"]
+            or not reentry.get("basis")
+        ):
+            raise BundleError(
+                "not-established",
+                "Restore current invalidation and affected assignment scope before re-entry",
+            )
+        if slots is not None:
+            support = [seat for seat in seats if seat[0] == "Support Operator"]
+            seats, retained_keys = select_reentry_seats(
+                assignment, [seat for seat in seats if seat not in support], reentry
+            )
+            seats += support
+        else:
+            requested = reentry.get("assessments")
+            if not isinstance(requested, list) or any(
+                tuple(row) not in scopes for row in requested
+            ):
+                raise BundleError(
+                    "incompatible",
+                    "Re-entry may request only due current assignment scopes",
+                )
+            scopes = [tuple(row) for row in requested]
+            if not scopes and not reentry.get("original_evidence"):
+                raise BundleError(
+                    "not-established",
+                    "Re-recording needs applicable original evidence, never an invented assessment",
+                )
+    if slots is None:
+        seats = number_role_seats(scopes)
+    return seats, retained_keys
+
+
+def number_role_seats(scopes):
+    instances = {}
+    seats = []
+    for pair in scopes:
+        instance = instances.get(pair, 0)
+        seats.append((*pair, instance))
+        instances[pair] = instance + 1
+    return seats
+
+
+def current_role_seats(invocation, node, slots, scopes):
+    from adaptive_roles import current_role_evidence, validate_slot_profiles
+
+    evidence = current_role_evidence(invocation, node)
+    required = evidence.get("required_support", [])
+    reports = evidence.get("support_reports", {})
+    if (
+        not isinstance(required, list)
+        or not all(isinstance(selector, str) and selector for selector in required)
+        or not isinstance(reports, dict)
+    ):
+        raise BundleError(
+            "invalid-input", "Current support needs selectors and original reports"
+        )
+    legacy_support = (
+        invocation["target"].get("squad", {}).get("support_assignments", {}).get(node)
+    )
+    declared_support = {
+        slot["selector"]: slot["scope"]
+        for slot in slots
+        if slot["role"] == "Support Operator"
+    }
+    due_support = set(required) | reports.keys()
+    if due_support - declared_support.keys():
+        raise BundleError(
+            "not-established", "Required factual support has no selected slot"
+        )
+    support_scopes = {
+        scope
+        for selector, scope in declared_support.items()
+        if selector in due_support or scope == legacy_support
+    }
+    seats = number_role_seats(
+        [
+            pair
+            for pair in scopes
+            if pair[0] != "Support Operator" or pair[1] in support_scopes
+        ]
+    )
+    validate_slot_profiles(invocation, slots, due=set(seats))
+    return seats
+
+
+def apply_current_role_slots(
+    invocation, dispatches, slots, declaration, *, retained_keys=frozenset()
+):
+    """Bind current roles or return initialization briefs before any node work."""
+    from adaptive_roles import (
+        actor_keys,
+        actual_slot_instance,
+        current_role_evidence,
+        factual_support_handoff,
+        original_author_keys,
+        prepare_role_initialization,
+        role_slot_profile,
+        scoped_role_instance,
+        slot_assignment,
+        validate_duty_evidence,
+        validate_independent_seats,
+        writer_assignment,
+    )
+
+    if not dispatches:
+        return {}
+    node = dispatches[0]["checkpoint"]
+    evidence = current_role_evidence(invocation, node)
+    target = invocation["target"]
+    authors = target.get("squad", {}).get("authors", target.get("authors"))
+    reports = evidence.get("support_reports", {})
+    slot_by_scope = {(slot["role"], slot["scope"]): slot for slot in slots}
+    independent = []
+    other_actors = []
+    handoffs = {}
+    initializations = []
+    verification_due = False
+    for scoped in dispatches:
+        role = scoped["work"]["display_role"]
+        scope = scoped["work"]["assignment_scope"]
+        slot = slot_by_scope[role, scope]
+        profile = scoped["target"].get("role_execution")
+        if target["procedure_plan"]["entrypoint"] != "epic-squad":
+            profile = role_slot_profile(invocation, role, scope)
+        if slot.get("profile", {}).get("instance") == profile["instance"]:
+            profile = slot["profile"]
+        slot_assignment(scoped, slot, profile)
+        claim = scoped_role_instance(evidence, slot, profile["instance"])
+        actor = actual_slot_instance(scoped, claim)
+        selector = slot["selector"]
+        verification_due |= slot["duty"] == "verification"
+        if actor is None:
+            if claim is not None or selector in reports:
+                raise BundleError(
+                    "not-established", "Current role needs a ready correlated instance"
+                )
+            initial = copy.deepcopy(scoped)
+            initial["authority"]["allowed"] = ["Initialize the assigned role"]
+            initial["authority"]["excluded"].extend(["Node work", "Product mutation"])
+            initializations.append(
+                {
+                    "selector": selector,
+                    "brief": prepare_role_initialization(
+                        initial,
+                        workflow_session=scoped["procedure"]["native"]["session"]["id"],
+                        responsibilities=[slot["duty"]],
+                        independence=[
+                            "Withhold peer judgments until independent first views form"
+                        ],
+                        reporting={"route": "original assignment result"},
+                        recovery={
+                            "instruction": "Recover the original operation before node work"
+                        },
+                    ),
+                }
+            )
+            continue
+        validate_duty_evidence(scoped, evidence, claim, actor)
+        if slot["duty"] == "verification":
+            independent.append(actor)
+        else:
+            other_actors.append(actor)
+        if role == "Support Operator" and selector in reports:
+            handoffs[selector] = factual_support_handoff(
+                scoped, actor, reports[selector]
+            )
+        writer_assignment(invocation, scoped, slot, declaration, evidence, actor)
+    author_keys = (
+        original_author_keys(
+            invocation["work"], authors, evidence.get("original_authors")
+        )
+        if verification_due
+        else set()
+    )
+    if independent and evidence.get("peer_views_withheld") is not True:
+        raise BundleError(
+            "not-established", "Preserve independent first-view conditions"
+        )
+    validate_independent_seats(author_keys, independent, other_actors)
+    if any(actor_keys(actor) & retained_keys for actor in independent):
+        raise BundleError(
+            "not-established", "Returning seat overlaps a retained original assessor"
+        )
+    if initializations:
+        return {
+            "status": "initialization-required",
+            "role_initializations": initializations,
+        }
+    return {"support_handoffs": handoffs} if handoffs else {}
 
 
 def handoff_context(

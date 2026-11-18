@@ -267,8 +267,14 @@ def assessment_execution(repository, assignment, report, reference, phase):
     return copy.deepcopy(observed)
 
 
-def validate_mappings(binding, assignment):
+def validate_mappings(binding, assignment, *, role_slots=None):
     """Check custom placement scopes before source preparation or dispatch."""
+    from adaptive_roles import validate_role_slots, validate_slot_profiles
+
+    if role_slots is None:
+        role_slots = validate_role_slots(binding, assignment)
+    for slots in role_slots.values():
+        validate_slot_profiles(assignment, slots)
     resolve_profiles(assignment["target"].get("squad", {}).get("profiles", {}))
     configured = assignment["target"]["procedure_plan"].get("squad_phases", {})
     scopes = set(ASSESSMENT_PHASES.values())
@@ -293,6 +299,16 @@ def validate_mappings(binding, assignment):
             "not-established",
             "A custom Squad evaluator placement needs its actual scope mapping",
         )
+    phases = {**ASSESSMENT_PHASES, **configured}
+    for node, slots in role_slots.items():
+        scope = phases.get(node)
+        if binding["nodes"][node]["role"] == "evaluator" and scope != "affected-result":
+            selected = {(slot["role"], slot["scope"]) for slot in slots}
+            if not set(_panel_scopes(scope, "standard")) <= selected:
+                raise BundleError(
+                    "not-established",
+                    "Slots must preserve all original assessment scopes",
+                )
     support = assignment["target"].get("squad", {}).get("support_assignments", {})
     if not isinstance(support, dict) or any(
         node not in binding["nodes"]
@@ -305,6 +321,13 @@ def validate_mappings(binding, assignment):
         raise BundleError(
             "incompatible", "Support maps only explicit non-writing executor placements"
         )
+    for node, scope in support.items():
+        if node in role_slots and [
+            (slot["role"], slot["scope"]) for slot in role_slots[node]
+        ] != [("Support Operator", scope)]:
+            raise BundleError(
+                "incompatible", "Role slots conflict with the original support scope"
+            )
 
 
 def object_value(value, name):
@@ -1642,8 +1665,189 @@ def composition_record(
         }
 
 
-def assignments(assignment, node, role, effects=(), *, reentry=False):
+def assignments(assignment, node, role, effects=(), *, reentry=False, role_slots=None):
     """Return direct assignment scopes; the Coordinator launches and joins them."""
+    if role_slots is None:
+        return _assignment_scopes(assignment, node, role, effects, reentry)
+    selected = [(slot["role"], slot["scope"]) for slot in role_slots]
+    if role == "executor":
+        return selected
+    due = _assignment_scopes(assignment, node, role, effects, reentry)
+    if any(pair not in selected for pair in due):
+        raise BundleError(
+            "not-established", "Slots must preserve all original assessment scopes"
+        )
+    return due + [pair for pair in selected if pair[0] == "Support Operator"]
+
+
+def select_reentry_seats(assignment, seats, reentry):
+    """Restore explicit due seat numbers and prove each omitted assessment."""
+    requested = reentry.get("assessments")
+    if not isinstance(requested, list):
+        raise BundleError("invalid-input", "Re-entry assessments must name exact seats")
+    selected = set()
+    for row in requested:
+        matches = [
+            seat
+            for seat in seats
+            if isinstance(row, list)
+            and len(row) in (2, 3)
+            and (len(row) == 2 or type(row[2]) is int)
+            and tuple(row) == seat[: len(row)]
+        ]
+        if len(matches) != 1 or matches[0] in selected:
+            raise BundleError(
+                "incompatible", "Re-entry assessment needs one exact, distinct due seat"
+            )
+        selected.add(matches[0])
+    omitted = set(seats) - selected
+    retained_keys = set()
+    if omitted:
+        retained_keys = _require_reentry_originals(
+            assignment,
+            omitted,
+            reentry.get("original_evidence"),
+            partial=bool(selected),
+        )
+    return [seat for seat in seats if seat in selected], retained_keys
+
+
+def _require_reentry_originals(assignment, omitted, references, *, partial):
+    from adaptive_roles import retained_assessment_actor_keys
+
+    if not isinstance(references, list) or len(references) != len(omitted):
+        raise BundleError(
+            "not-established",
+            "Omitted re-entry seats need applicable originals for each seat",
+        )
+    work = assignment["work"]
+    squad = assignment["target"]["squad"]
+    correction = squad.get("correction", {})
+    original_ids = set()
+    producers = set()
+    retained_keys = set()
+    for ref in references:
+        report = artifact(work["repository"], ref)
+        original = (
+            original_assignment(work["repository"], report.get("assignment")) or {}
+        )
+        report_work = object_value(report.get("work"), "Original assessment work")
+        orig_target = object_value(
+            original.get("target"), "Original assessment assignment target"
+        )
+        original_profile = object_value(
+            orig_target.get("role_execution"), "Original assessment seat profile"
+        )
+        report_target = object_value(report.get("target"), "Original assessment target")
+        role, scope, instance = (
+            report_work.get("display_role"),
+            report_work.get("assignment_scope"),
+            original_profile.get("instance"),
+        )
+        if (
+            not isinstance(role, str)
+            or not isinstance(scope, str)
+            or type(instance) is not int
+        ):
+            raise BundleError(
+                "not-established", "Original assessment lacks an exact seat"
+            )
+        native = object_value(report.get("native"), "Original assessment identity")
+        producer = native.get("public_handle")
+        target_field = (
+            "plan" if correction.get("phase", scope).endswith("plan") else "candidate"
+        )
+        current = squad.get(target_field)
+        source = report_target.get(target_field)
+        seat = role, scope, instance
+        if seat not in omitted:
+            affected = (
+                "affected-epic" if role == "Epic Evaluator" else "affected-result"
+            )
+            if any(
+                original_reference(ref) == original_reference(row)
+                for row in correction.get("original_assessments", [])
+            ):
+                seat = role, affected, instance
+        if (
+            seat not in omitted
+            or not isinstance(ref.get("id"), str)
+            or not ref["id"]
+            or ref["id"] in original_ids
+            or not isinstance(producer, str)
+            or not producer
+            or producer in producers
+            or ref.get("producer") != producer
+            or ref.get("role") != role
+            or ref.get("scope") != scope
+            or report.get("schema")
+            != (
+                "aquarium.executor-handoff/v3"
+                if role == "Task Operator"
+                else "aquarium.evaluator-assessment/v3"
+            )
+            or report.get("checkpoint_result", report.get("verdict")) != "pass"
+            or any(
+                original.get("work", {}).get(key) != report_work.get(key)
+                for key in (
+                    "repository",
+                    "epic",
+                    "task",
+                    "display_role",
+                    "assignment_scope",
+                )
+            )
+            or any(
+                report_work.get(key) != work.get(key)
+                for key in ("repository", "epic", "task")
+            )
+            or original.get("authority", {}).get("effects") != []
+            or report_target.get("role_execution") != original_profile
+            or original_profile != execution_profile(original, role, scope, instance)
+            or not isinstance(current, str)
+            or not current
+            or not isinstance(source, str)
+            or not source
+            or orig_target.get("squad", {}).get(target_field) != source
+            or ref.get("target") != source
+            or ref.get("applicability") not in ("current", "preserved")
+            or not ref.get("basis")
+        ):
+            raise BundleError(
+                "not-established",
+                "Omitted re-entry seat lacks its attributed applicable original",
+            )
+        if source != current:
+            proof = artifact(work["repository"], ref.get("applicability_evidence"))
+            if (
+                ref["applicability"] != "preserved"
+                or proof.get("before") != source
+                or proof.get("after") != current
+                or proof.get("outcome") != "pass"
+                or proof.get("preserved_scope") != scope
+                or proof.get("source_assessment") != original_reference(ref)
+                or not proof.get("checks")
+                or proof.get("unknown_impact") is not False
+            ):
+                raise BundleError(
+                    "not-established",
+                    "Omitted re-entry seat lacks preserved-scope proof",
+                )
+        omitted.remove(seat)
+        original_ids.add(ref["id"])
+        producers.add(producer)
+        if partial:
+            keys = retained_assessment_actor_keys(native, original_profile["route"])
+            if retained_keys & keys:
+                raise BundleError(
+                    "not-established",
+                    "Retained original assessors must have distinct actual instances",
+                )
+            retained_keys.update(keys)
+    return retained_keys
+
+
+def _assignment_scopes(assignment, node, role, effects, reentry):
     squad = object_value(assignment["target"].get("squad"), "target.squad")
     resolve_profiles(squad.get("profiles", {}))
     support = squad.get("support_assignments", {})
@@ -1672,8 +1876,6 @@ def assignments(assignment, node, role, effects=(), *, reentry=False):
         and correction.get("phase") == scope
     ):
         return correction_roles(correction, assignment["work"]["repository"])
-    if scope == "epic-plan":
-        return [("Epic Evaluator", scope)]
     if scope == "affected-result":
         return correction_roles(
             squad.get("correction"), assignment["work"]["repository"]
@@ -1684,13 +1886,19 @@ def assignments(assignment, node, role, effects=(), *, reentry=False):
                 "not-established", "The Squad evaluator's actual scope is not mapped"
             )
         return [("Task Operator", node)]
-    if squad.get("risk") not in {"standard", "elevated"}:
+    if scope != "epic-plan" and squad.get("risk") not in {"standard", "elevated"}:
         raise BundleError(
             "not-established", "Current Task risk is required before panel dispatch"
         )
+    return _panel_scopes(scope, squad.get("risk"))
+
+
+def _panel_scopes(scope, risk):
+    if scope == "epic-plan":
+        return [("Epic Evaluator", scope)]
     roles = [("Epic Evaluator" if scope == "integration" else "Task Evaluator", scope)]
     roles += [("Task Operator", scope)] * (
-        2 if squad["risk"] == "elevated" or scope == "integration" else 1
+        2 if risk == "elevated" or scope == "integration" else 1
     )
     if scope == "task-result":
         roles.append(("Epic Evaluator", "epic-contribution"))

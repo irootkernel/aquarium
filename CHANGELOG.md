@@ -10,6 +10,7 @@ This file records concise shipped outcomes and the planned next stable release.
 - Add `aquarium:setup` to coordinate one project’s development, documentation and testing setup with preserved approvals, separate outcomes and existing child-owned recording; this breaking change requires existing projects to adopt the setup contract explicitly, prepare mise and project runtimes separately, and apply any required status-runtime update.
 - Use Make-owned test stages for new projects across languages, preserve existing Bun adapters, discover product workspace candidates, and guard prepared native tests against implicit runtime or dependency installation; check Bun pins and lockfiles for TypeScript at the root, including Make-owned projects; review nested-only modules in their own scope.
 - Add project-local mise toolchain diagnosis and adoption guidance, scoped global mise preparation, and setup-status scope support while preserving project pins and the shared helper Python environment.
+- Add optional role slots to v2 Procedure bindings for scoped role selection, independent review, and Writer and support controls.
 
 ### Changed
 
