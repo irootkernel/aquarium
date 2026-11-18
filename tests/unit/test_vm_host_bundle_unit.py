@@ -77,6 +77,8 @@ class HostBundleTest(unittest.TestCase):
         (cls.harness / ".gitignore").write_text(".omc/\n__pycache__/\n")
         (cls.harness / "guest_main.py").write_text("print('synthetic')\n")
         (cls.harness / "recipe_lib.py").write_text("# synthetic library\n")
+        (cls.harness / "guest_entry.sh").write_text("#!/bin/sh\nexit 0\n")
+        (cls.harness / "guest_entry.sh").chmod(0o755)
         (cls.harness / "tracked.md").write_text("tracked harness input\n")
         (cls.harness / "scenarios/probe.md").write_text("scenario\n")
         (cls.harness / "scenarios/manual-hold.md").write_text("hold scenario\n")
@@ -90,6 +92,7 @@ class HostBundleTest(unittest.TestCase):
             "Combination cases\n"
         )
         (cls.harness / "scenarios/epic-squad.md").write_text("native Squad cases\n")
+        (cls.harness / "scenarios/role-foundations.md").write_text("foundation cases\n")
         (cls.harness / "scenarios/release-orchestration.md").write_text(
             "release role cases\n"
         )
@@ -108,8 +111,6 @@ class HostBundleTest(unittest.TestCase):
             ["git", "-C", str(cls.repository), "tag", "-a", "v0.1.21", "-m", "prior"],
             check=True,
         )
-        (cls.harness / "guest_entry.sh").write_text("#!/bin/sh\nexit 0\n")
-        (cls.harness / "guest_entry.sh").chmod(0o755)
         (cls.harness / "untracked-notes.txt").write_text("untracked but visible\n")
         ignored = cls.harness / ".omc/state/sessions/s1/pre-tool-advisory-throttle.json"
         ignored.parent.mkdir(parents=True)
@@ -172,6 +173,7 @@ class HostBundleTest(unittest.TestCase):
                 "release-acceptance",
                 "release-orchestration",
                 "haepari-combination",
+                "role-foundations",
             }
             and "baseline_profile" not in overrides
         ):
@@ -187,6 +189,7 @@ class HostBundleTest(unittest.TestCase):
                         "release-acceptance",
                         "release-orchestration",
                         "haepari-combination",
+                        "role-foundations",
                     },
                 ),
                 (
@@ -705,6 +708,136 @@ class HostBundleTest(unittest.TestCase):
         with self.assertRaises(self.module.BundleError):
             self.build(suite="release-acceptance", mode="manual", podway_release=None)
 
+    def test_role_foundations_seals_manual_entrypoint_and_refuses_invalid_inputs(self):
+        clean = Path(tempfile.mkdtemp(prefix="role-bundle-", dir=self.work))
+        self.module._git(
+            self.repository, "clone", "-q", str(self.repository), str(clean)
+        )
+        self.module._git(clean, "config", "status.showUntrackedFiles", "no")
+        harness = clean / "tests/vm/recipes"
+        ignored = harness / ".omc/local.txt"
+        ignored.parent.mkdir()
+        ignored.write_text("ignored fixture\n")
+        hidden = harness / "guest_main.py"
+        committed = hidden.read_bytes()
+        self.module._git(
+            clean,
+            "update-index",
+            "--assume-unchanged",
+            "tests/vm/recipes/guest_main.py",
+        )
+        hidden.write_bytes(b"# hidden worktree change\n")
+        self.assertEqual(
+            self.module._git(
+                clean, "status", "--porcelain=v1", "--untracked-files=all"
+            ),
+            "",
+        )
+        with mock.patch.object(self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"):
+            run, record = self.build(
+                "role-foundations", mode="manual", repository=clean
+            )
+            spec = json.loads((run / "spec-0.json").read_text())
+            bundle = run / "bundle"
+            inputs = json.loads((bundle / "harness/inputs.json").read_text())
+            self.assertIs(inputs["candidate"]["dirty_harness_snapshot"], False)
+            sealed = bundle / "harness/tests/vm/recipes"
+            self.assertEqual((sealed / hidden.name).read_bytes(), committed)
+            self.assertFalse((sealed / ".omc").exists())
+            self.assertEqual(record["declared_suites"], ["role-foundations"])
+            self.assertEqual(spec["mode"], "manual")
+            self.assertEqual(
+                spec["effects"],
+                {
+                    "mode": "live",
+                    "authorization_reference": "epic-042-task193-explicit-vm-test-authority",
+                },
+            )
+            self.assertEqual(
+                spec["workload"]["argv"],
+                [
+                    "/bin/sh",
+                    "tests/vm/recipes/guest_entry.sh",
+                    "--suite",
+                    "role-foundations",
+                    "--phase",
+                    "prepare",
+                ],
+            )
+            manual = spec["manual"]
+            self.assertEqual(
+                manual["required_scenarios"],
+                [
+                    "legacy-non-regression",
+                    "document-update-discovery",
+                    "installed-role-helper",
+                ],
+            )
+            self.assertIn(manual["scenario_document"], spec["input"]["selected_files"])
+            self.assertIn(
+                "harness/tests/vm/recipes/guest_entry.sh",
+                spec["input"]["selected_files"],
+            )
+            self.assertIn(
+                "profile/podway-candidate.json", spec["input"]["selected_files"]
+            )
+            self.assertEqual(
+                {Path(path).name for path in spec["workload"]["required_outputs"]},
+                {
+                    "prepared.json",
+                    "fixture.json",
+                    "legacy-baseline.json",
+                    "candidate.json",
+                    "legacy-non-regression.json",
+                    "document-update-discovery.json",
+                    "installed-role-helper.json",
+                    "stage-evidence.json",
+                    "consumer-cleanup.json",
+                    "inventories.json",
+                    "result.json",
+                },
+            )
+            for argument in ("baseline_profile", "podway_release"):
+                with (
+                    self.subTest(argument=argument),
+                    self.assertRaises(self.module.BundleError),
+                ):
+                    self.build(
+                        "role-foundations",
+                        mode="manual",
+                        repository=clean,
+                        **{argument: None},
+                    )
+            profile = self.baseline()
+            baseline = json.loads(profile.read_text())
+            podway = next(
+                row for row in baseline["components"] if row["name"] == "podway"
+            )
+            podway.update(version="v0.2.17", executable_sha256="sha256:" + "0" * 64)
+            profile.write_text(json.dumps(baseline))
+            with self.assertRaisesRegex(
+                self.module.BundleError, "matching sealed Podway"
+            ):
+                self.build(
+                    "role-foundations",
+                    mode="manual",
+                    repository=clean,
+                    baseline_profile=profile,
+                )
+            declarations = self.module.load_suites()
+            declarations["suites"]["role-foundations"]["authorization_reference"] = ""
+            with (
+                mock.patch.object(
+                    self.module, "load_suites", return_value=declarations
+                ),
+                self.assertRaisesRegex(
+                    self.module.BundleError, "authorization_reference is required"
+                ),
+            ):
+                self.build("role-foundations", mode="manual", repository=clean)
+        with self.assertRaisesRegex(self.module.BundleError, "clean exact candidate"):
+            self.build("role-foundations", mode="manual")
+
     def test_build_seals_inputs_and_builds_v2_specs(self):
         run_dir, record = self.build()
         spec = json.loads((run_dir / "spec-0.json").read_text())
@@ -819,8 +952,72 @@ class HostBundleTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(f"synthetic {relative}\n".encode())
             hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
-        with mock.patch.object(self.module, "PODWAY_RELEASE_FILES", hashes):
-            run_dir, record = self.build("all", podway_release=release)
+        clean = Path(tempfile.mkdtemp(prefix="role-all-bundle-", dir=self.work))
+        self.module._git(
+            self.repository, "clone", "-q", str(self.repository), str(clean)
+        )
+        with (
+            mock.patch.object(self.module, "PODWAY_RELEASE_FILES", hashes),
+            mock.patch.object(self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"),
+        ):
+            run_dir, record = self.build(
+                "all",
+                repository=clean,
+                candidate_sha=self.git_sha,
+                podway_release=release,
+            )
+            self.module._git(clean, "config", "status.showUntrackedFiles", "no")
+            dirty = clean / "tests/vm/recipes/untracked-recipe.py"
+            dirty.write_text("dirty aggregate harness\n")
+            self.assertEqual(self.module._git(clean, "status", "--porcelain=v1"), "")
+            self.assertIn(
+                "?? tests/vm/recipes/untracked-recipe.py",
+                self.module._git(
+                    clean, "status", "--porcelain=v1", "--untracked-files=all"
+                ),
+            )
+            for selection in ("role-foundations", "all"):
+                with (
+                    self.subTest(selection=selection),
+                    mock.patch.object(
+                        self.module,
+                        "_materialize_tree_at",
+                        wraps=self.module._materialize_tree_at,
+                    ) as materialize,
+                    self.assertRaisesRegex(
+                        self.module.BundleError, "clean exact candidate"
+                    ),
+                ):
+                    self.build(
+                        selection,
+                        mode="manual",
+                        repository=clean,
+                        candidate_sha=self.git_sha,
+                        podway_release=release,
+                    )
+                materialize.assert_not_called()
+            dirty.unlink()
+            self.module._git(
+                clean,
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "Other clean checkout",
+            )
+            self.assertEqual(self.module._git(clean, "status", "--porcelain=v1"), "")
+            with self.assertRaisesRegex(
+                self.module.BundleError, "clean exact candidate"
+            ):
+                self.build(
+                    "all",
+                    repository=clean,
+                    candidate_sha=self.git_sha,
+                    podway_release=release,
+                )
         profiles = {
             name: json.loads((run_dir / f"bundle/profile/{name}.json").read_text())
             for name in ("stable", "candidate", "podway-candidate")
@@ -853,6 +1050,7 @@ class HostBundleTest(unittest.TestCase):
                 "epic-squad",
                 "release-acceptance",
                 "release-orchestration",
+                "role-foundations",
             }:
                 self.assertEqual(spec["mode"], "manual")
                 self.assertEqual(

@@ -312,6 +312,18 @@ the recorded candidate, sealed bundle and installed combination, outside the
 release-QA invocation. See [the VM guide](tests/vm/README.md#host-submitted-managed-vm-suites)
 and [Haepari VM operations](docs/ops/haepari-vm-verification.md).
 
+### Role foundations
+
+`make test-vm-host SUITE=role-foundations MODE=manual` runs the three
+EPIC-042 foundation cases on the dedicated guest. Use the clean, exact
+committed candidate, the matching released baseline profile and the sealed
+Podway release inputs. One Job holds the resource from the released opt-out
+through candidate discovery, the reserve helper checks and restoration of the
+released installation. The registry and guest dispatch tests run offline.
+Installed results require the three original case receipts, verified consumer
+restoration and the native Haepari result. Follow the
+[operator scenario](tests/vm/recipes/scenarios/role-foundations.md).
+
 ## Directory guidance verification
 
 `tests/unit/test_setup_package_contracts.py` adds filesystem integration cases for

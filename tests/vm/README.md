@@ -828,6 +828,16 @@ a declared output). Stage the evidence, then run `haepari manual complete
 <job-id> --input <completion-json> --expected-revision <n> --json`. Never
 print the context value in logs or reports.
 
+The `role-foundations` suite uses the `podway-candidate` profile and
+holds one manual Job. Its preparation records the released installation and
+seeds an owned Git fixture. The operator captures the released Design opt-out
+before upgrading, repeats it on the same fixture after installation, checks
+force-reloaded `aquarium:document-update` discovery, and runs the installed
+role helper's reserve, recovery, conflict and stale-input checks. Restore the
+released installation before manual completion. The
+[operator scenario](recipes/scenarios/role-foundations.md) lists the sealed
+inputs, commands and required exports.
+
 The `release-acceptance` suite (J-RA) is the one uninterrupted
 release-acceptance transaction: its `machine-prepare` phase runs inside
 `prepare_seconds` (sealed-input verification, declared abort-residue

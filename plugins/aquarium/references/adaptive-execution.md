@@ -226,6 +226,56 @@ Opted-in Actions combine this lookup with existing `phase_skills()` defaults
 and overrides. A custom capability that needs the `goal-evaluator` leaf
 requires an explicit approved operation.
 
+### Reuse verification evidence
+
+Call `evidence_applicability()` from the owning Action, Decision or fragment
+for one coverage slice. The caller verifies the receipt and any unchanged-slice
+proof and keeps the original under the existing custody contract.
+
+Supply `criterion`, `part`, `coverage` and `target` in both records.
+The comparison uses the exact `command` argument list and the recorded
+`inputs`, `dependencies`, `environment` and `attribution` objects.
+Attribution names the `producer` and `scope`. A Task or Epic plan scope
+also requires the exact `plan`. Give the original its verified `receipt`
+with `id` and `sha256`, plus `execution_id` and `outcome`. Keep the
+original `exit_code` when recorded. Set `impact: unchanged` in the current
+record only when the evidence establishes that the slice is unaffected.
+
+Both records need a known target, attribution and, for plan scopes, plan.
+The helper checks dependency identities and required environment facts
+such as `cwd` throughout their nested values. An unresolved identity
+such as `unknown` keeps the slice due even with an exact match or a
+verified unchanged-slice proof. If a required environment fact was
+unavailable, keep `impact` unknown.
+
+When supplied, `environment.variables` and the historical `environment.vars`
+must each be a map. An empty map records an observed empty snapshot. The helper
+compares the maps under their original keys and preserves every recorded value
+verbatim, including `null`, `""` and `"unknown"`. It also compares command
+arguments and input data verbatim.
+
+With a known `dependencies.ruby` identity, `null` for `RUBYOPT` or `RUBYLIB`
+in `dependencies.overrides` records a confirmed unset override. Exact
+comparison still distinguishes that value from an omitted key or a changed
+value. The overrides map and any other required identities still need known
+values when supplied.
+
+Both records carry the same `policy` object with the original `mandatory`
+flag and `reuse` rule. Use `exact` when the policy permits reuse only for
+the exact target, `slice` when unchanged coverage may carry to a different
+target, and `fresh` when a new observation is required. For a different
+target, pass a verified `unchanged` proof with the slice identifiers,
+original `receipt`, `before` and `after` targets and readable `basis`.
+Set `verified: true` on the original or proof only after the owning code
+has checked its identity and scope.
+
+The result keeps the original and reports the covered slice, the reason
+and any work still due. Only an applicable pass clears the slice. Keep a
+failure or unverified result with its original execution identity. Where
+the impact or evidence is unclear, run a fresh check for the affected
+scope under its original policy. After a plan change, obtain fresh Task
+and Epic Evaluator judgments for their respective scopes.
+
 ## Squad composition and assignments
 
 The real `epic-squad` caller uses its owner-specific qualified Goal/Validation

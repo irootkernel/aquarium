@@ -19,6 +19,382 @@ from adaptive_suitability import qualify_prepared
 from test_adaptive_suitability_unit import Oracle, prepared, report_for
 
 
+def evidence_case():
+    obligation = {
+        "criterion": "foundations",
+        "part": "whole",
+        "coverage": "test-a",
+        "target": "candidate-a",
+        "command": ["python", "-m", "pytest", "test-a", ""],
+        "inputs": {"test-a": "input-a"},
+        "dependencies": {"python": "3.11.0", "plugin": "version-a"},
+        "environment": {"cwd": "/fixture", "variables": {"LC_ALL": "C"}},
+        "attribution": {"producer": "executor", "scope": "task-result"},
+        "policy": {"reuse": "exact", "mandatory": True},
+        "impact": "unchanged",
+    }
+    original = {
+        **copy.deepcopy(obligation),
+        "receipt": {"id": "original-check", "sha256": "sha256:" + "a" * 64},
+        "execution_id": "original-run",
+        "verified": True,
+        "outcome": "pass",
+        "exit_code": 0,
+    }
+    return original, obligation
+
+
+@pytest.mark.parametrize(
+    "outcome, exit_code", [("pass", 0), ("fail", 1), ("unverified", None)]
+)
+def test_evidence_reuse_preserves_exact_original_scope_and_outcome(outcome, exit_code):
+    original, obligation = evidence_case()
+    original.update(outcome=outcome, exit_code=exit_code)
+    exact = execution.evidence_applicability(original, obligation)
+    assert exact["applicable"] and exact["reason"] == "same-target"
+    assert exact["original"] == original and exact["original"] is not original
+    assert exact["covered"] == {
+        "criterion": "foundations",
+        "part": "whole",
+        "coverage": "test-a",
+    }
+    assert exact["due"] == (None if outcome == "pass" else exact["covered"])
+
+    obligation["target"] = "candidate-b"
+    proof = {
+        **exact["covered"],
+        "receipt": original["receipt"],
+        "before": "candidate-a",
+        "after": "candidate-b",
+        "verified": True,
+        "basis": "The independently checked inputs for this coverage are unchanged.",
+    }
+    assert (
+        execution.evidence_applicability(original, obligation, unchanged=proof)[
+            "reason"
+        ]
+        == "target-mismatch"
+    )
+    original["policy"]["reuse"] = obligation["policy"]["reuse"] = "slice"
+    carried = execution.evidence_applicability(original, obligation, unchanged=proof)
+    assert carried["applicable"] and carried["reason"] == "verified-unchanged-slice"
+    assert carried["covered"] == exact["covered"]
+    assert carried["original"] == original and carried["due"] == exact["due"]
+    remaining = execution.evidence_applicability(
+        original, {**obligation, "coverage": "integration"}, unchanged=proof
+    )
+    assert (
+        remaining["due"]["coverage"] == "integration" and remaining["covered"] is None
+    )
+
+    # Arguments, payloads and observed variable values are opaque.
+    for record in (original, obligation):
+        record.update(
+            command=["unknown", ""],
+            inputs={"test-a": "unknown"},
+            environment={"cwd": "/fixture", "variables": {"LABEL": "unknown"}},
+            dependencies={"runtime": [{"version": "3.11", "options": {}}]},
+        )
+    for context in ({}, {"dependencies": {}, "environment": {}, "inputs": {}}):
+        original.update(context)
+        obligation.update(context)
+        opaque = execution.evidence_applicability(original, obligation, unchanged=proof)
+        assert opaque["applicable"] and opaque["covered"] == exact["covered"]
+        assert opaque["original"] == original and opaque["due"] == exact["due"]
+
+    original["environment"] = obligation["environment"] = {"cwd": "unknown"}
+    unresolved = execution.evidence_applicability(original, obligation, unchanged=proof)
+    assert unresolved["reason"] == "context-incomplete"
+    assert unresolved["missing_context"] == ["environment"]
+    assert not unresolved["applicable"] and unresolved["covered"] is None
+    assert unresolved["due"] == exact["covered"]
+    assert unresolved["original"] == original
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        ({"target": "foreign"}, "target-mismatch"),
+        ({"part": "different-part"}, "coverage-mismatch"),
+        ({"coverage": "integration"}, "coverage-mismatch"),
+        ({"command": ["python", "other"]}, "context-changed"),
+        ({"inputs": {"test-a": "new-bytes"}}, "context-changed"),
+        (
+            {"dependencies": {"python": "3.12.0", "plugin": "version-a"}},
+            "context-changed",
+        ),
+        (
+            {"dependencies": {"python": "3.11.0", "plugin": "version-b"}},
+            "context-changed",
+        ),
+        (
+            {"environment": {"cwd": "/other", "variables": {"LC_ALL": "C"}}},
+            "context-changed",
+        ),
+        ({"environment": None}, "context-incomplete"),
+        ("unknown-producer", "context-incomplete"),
+        ("unknown-dependency", "context-incomplete"),
+        ("unknown-nested-dependency", "context-incomplete"),
+        ("unknown-cwd", "context-incomplete"),
+        ("unknown-nested-environment", "context-incomplete"),
+        ("unknown-target", "context-incomplete"),
+        ("unknown-target-slice", "context-incomplete"),
+        ("unknown-task-plan", "context-incomplete"),
+        ("unknown-epic-plan", "context-incomplete"),
+        (
+            {"attribution": {"producer": "other", "scope": "task-result"}},
+            "context-changed",
+        ),
+        ({"impact": "unknown"}, "unknown-impact"),
+        ({"impact": "changed"}, "changed-impact"),
+        ({"policy": {"reuse": "exact", "mandatory": False}}, "policy-unestablished"),
+        ("no-original", "original-unverified"),
+        ("unverified-original", "original-unverified"),
+        ("conflicting-outcome", "original-outcome-conflict"),
+        ("fresh", "mandatory-freshness"),
+        ("conflicting-proof", "scope-proof-conflict"),
+        ("task-plan", "plan-changed"),
+        ("epic-plan", "plan-changed"),
+    ],
+)
+def test_evidence_reuse_leaves_changed_or_unverified_coverage_due(change, reason):
+    original, obligation = evidence_case()
+    proof = None
+    if isinstance(change, dict):
+        obligation.update(change)
+    elif change == "no-original":
+        original = None
+    elif change == "unverified-original":
+        original["verified"] = False
+    elif change == "unknown-producer":
+        original["attribution"]["producer"] = obligation["attribution"]["producer"] = (
+            "unknown"
+        )
+    elif change == "unknown-dependency":
+        original["dependencies"]["plugin"] = obligation["dependencies"]["plugin"] = (
+            "unknown"
+        )
+    elif change == "unknown-nested-dependency":
+        for record in (original, obligation):
+            record["dependencies"]["plugin"] = {"installed": [{"digest": " Unknown "}]}
+    elif change == "unknown-cwd":
+        original["environment"]["cwd"] = obligation["environment"]["cwd"] = "unknown"
+    elif change == "unknown-nested-environment":
+        for record in (original, obligation):
+            record["environment"]["runtime"] = {"identity": ["UNKNOWN"]}
+    elif change == "unknown-target":
+        original["target"] = obligation["target"] = " Unknown "
+    elif change == "unknown-target-slice":
+        original.update(target="unknown", outcome="fail", exit_code=1)
+        original["policy"]["reuse"] = obligation["policy"]["reuse"] = "slice"
+        proof = {
+            **{
+                key: original[key]
+                for key in ("criterion", "part", "coverage", "receipt")
+            },
+            "verified": True,
+            "before": original["target"],
+            "after": obligation["target"],
+            "basis": "The owner verified unchanged inputs for this coverage.",
+        }
+    elif change in ("unknown-task-plan", "unknown-epic-plan"):
+        for record in (original, obligation):
+            record["attribution"]["scope"] = change.removeprefix("unknown-")
+            record["plan"] = " Unknown "
+    elif change == "conflicting-outcome":
+        original["exit_code"] = 1
+    elif change == "fresh":
+        original["policy"]["reuse"] = obligation["policy"]["reuse"] = "fresh"
+    elif change == "conflicting-proof":
+        proof = {
+            **{
+                key: original[key]
+                for key in ("criterion", "part", "coverage", "receipt")
+            },
+            "verified": True,
+            "before": original["target"],
+            "after": "foreign",
+            "basis": "A proof for a different candidate.",
+        }
+    else:
+        original["attribution"]["scope"] = obligation["attribution"]["scope"] = change
+        original["plan"], obligation["plan"] = "old-plan", "reworked-plan"
+    result = execution.evidence_applicability(original, obligation, unchanged=proof)
+    assert result["reason"] == reason
+    assert not result["applicable"] and result["covered"] is None
+    assert result["due"] == {
+        key: obligation[key] for key in ("criterion", "part", "coverage")
+    }
+    assert result["original"] == original
+
+
+@pytest.mark.parametrize("key", ["variables", "vars"])
+@pytest.mark.parametrize("mode", ["exact", "slice"])
+@pytest.mark.parametrize(
+    "before, after, reason",
+    [
+        (None, None, "context-incomplete"),
+        ("unknown", "unknown", "context-incomplete"),
+        ([], [], "context-incomplete"),
+        ([], {}, "context-incomplete"),
+        ({}, "unknown", "context-incomplete"),
+        ({}, {}, "applicable"),
+        (
+            {"LABEL": "unknown", "EMPTY": "", "UNSET": None},
+            {"LABEL": "unknown", "EMPTY": "", "UNSET": None},
+            "applicable",
+        ),
+        ({"LABEL": None}, {"LABEL": ""}, "context-changed"),
+    ],
+)
+def test_evidence_reuse_validates_each_observed_variable_map(
+    key, mode, before, after, reason
+):
+    original, obligation = evidence_case()
+    proof = reuse_scope(original, obligation, mode)
+    slice_key = {name: original[name] for name in ("criterion", "part", "coverage")}
+    alias = "vars" if key == "variables" else "variables"
+
+    for record, value in ((original, before), (obligation, after)):
+        record["environment"] = {"cwd": "/fixture", alias: {}, key: value}
+    result = execution.evidence_applicability(original, obligation, unchanged=proof)
+    assert result["original"] == original
+    if reason == "applicable":
+        assert result["covered"] == slice_key and result["due"] is None
+    else:
+        assert result["reason"] == reason
+        assert result["covered"] is None and result["due"] == slice_key
+        if reason == "context-incomplete":
+            assert result["missing_context"] == ["environment"]
+
+
+def test_evidence_reuse_does_not_substitute_observed_variable_alias():
+    original, obligation = evidence_case()
+    original["environment"] = {"cwd": "/fixture", "variables": {}}
+    obligation["environment"] = {"cwd": "/fixture", "vars": {}}
+    result = execution.evidence_applicability(original, obligation)
+    assert result["reason"] == "context-changed" and result["due"] is not None
+
+
+def reuse_scope(original, obligation, mode):
+    if mode == "exact":
+        return None
+    original["policy"]["reuse"] = obligation["policy"]["reuse"] = mode
+    obligation["target"] = "candidate-b"
+    return {
+        **{key: original[key] for key in ("criterion", "part", "coverage", "receipt")},
+        "verified": True,
+        "before": original["target"],
+        "after": obligation["target"],
+        "basis": "The owner verified unchanged inputs for this coverage.",
+    }
+
+
+@pytest.mark.parametrize("mode", ["exact", "slice"])
+@pytest.mark.parametrize("outcome, exit_code", [("pass", 0), ("fail", 1)])
+def test_evidence_reuse_preserves_task199_known_unset_ruby_overrides(
+    mode, outcome, exit_code
+):
+    original, obligation = evidence_case()
+    # TASK-199's parser-only receipt records this dependency and environment shape.
+    context = {
+        "command": ["ruby", "-c", "tests/validate.rb"],
+        "coverage": "Ruby parses the exact validator bytes",
+        "inputs": {
+            "tests/validate.rb": "3f940eee7f700d36c52fd38ab47582654205c612e44b66ce0f4fd7c436108210",
+            "tests/support/local_references.rb": "e79c82dc42b887c9fd3cea403919f15543e6d6f3001357e9f109b0ccbcf9efde",
+        },
+        "dependencies": {
+            "ruby": "ruby 3.3.10 (2025-10-23 revision 343ea05002) [arm64-darwin25]",
+            "overrides": {"RUBYOPT": None, "RUBYLIB": None},
+        },
+        "environment": {
+            "cwd": "/Volumes/RootKernel/RootKernel/aquarium/aquarium",
+            "vars": {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"},
+        },
+    }
+    for record in (original, obligation):
+        record.update(copy.deepcopy(context))
+    original.update(outcome=outcome, exit_code=exit_code)
+    proof = reuse_scope(original, obligation, mode)
+    result = execution.evidence_applicability(original, obligation, unchanged=proof)
+    assert result["reason"] == (
+        "same-target" if mode == "exact" else "verified-unchanged-slice"
+    )
+    assert result["applicable"] and result["original"] == original
+    slice_key = result["covered"]
+    assert result["due"] == (None if outcome == "pass" else slice_key)
+
+    for dependencies in (
+        {"ruby": context["dependencies"]["ruby"]},
+        {"ruby": context["dependencies"]["ruby"], "overrides": {}},
+    ):
+        for record in (original, obligation):
+            record["dependencies"] = copy.deepcopy(dependencies)
+        observed = execution.evidence_applicability(
+            original, obligation, unchanged=proof
+        )
+        assert observed["covered"] == slice_key and observed["original"] == original
+        assert observed["due"] == (None if outcome == "pass" else slice_key)
+
+    for record in (original, obligation):
+        record["dependencies"] = copy.deepcopy(context["dependencies"])
+    for overrides, reason in (
+        ({"RUBYLIB": None}, "context-changed"),
+        ({"RUBYOPT": "-w", "RUBYLIB": None}, "context-changed"),
+        ({"RUBYOPT": "", "RUBYLIB": None}, "context-incomplete"),
+    ):
+        obligation["dependencies"]["overrides"] = overrides
+        changed = execution.evidence_applicability(
+            original, obligation, unchanged=proof
+        )
+        assert changed["reason"] == reason
+        assert not changed["applicable"] and changed["due"] == slice_key
+        assert changed["original"] == original
+
+    for unknown in (
+        {"ruby": "unknown"},
+        {"overrides": None},
+        {"overrides": {"RUBYOPT": None, "RUBYLIB": None, "other": None}},
+        {"extension": {"digest": None}},
+    ):
+        for record in (original, obligation):
+            record["dependencies"] = {**context["dependencies"], **unknown}
+        unresolved = execution.evidence_applicability(
+            original, obligation, unchanged=proof
+        )
+        assert unresolved["reason"] == "context-incomplete"
+        assert unresolved["missing_context"] == ["dependencies"]
+        assert unresolved["covered"] is None and unresolved["due"] == slice_key
+        assert unresolved["original"] == original
+
+
+@pytest.mark.parametrize("mode", ["exact", "slice"])
+@pytest.mark.parametrize("outcome, exit_code", [("pass", 0), ("fail", 1)])
+@pytest.mark.parametrize("malformed", [[], ["-w"], "-w", None])
+@pytest.mark.parametrize("side", ["original", "obligation", "both"])
+def test_evidence_reuse_rejects_malformed_ruby_override_maps(
+    mode, outcome, exit_code, malformed, side
+):
+    original, obligation = evidence_case()
+    original.update(outcome=outcome, exit_code=exit_code)
+    proof = reuse_scope(original, obligation, mode)
+    for name, record in (("original", original), ("obligation", obligation)):
+        record["dependencies"] = {
+            "ruby": "ruby 3.3.10 (2025-10-23 revision 343ea05002) [arm64-darwin25]",
+            "overrides": malformed if side in (name, "both") else {},
+        }
+    saved = copy.deepcopy(original)
+    result = execution.evidence_applicability(original, obligation, unchanged=proof)
+    assert result["reason"] == "context-incomplete"
+    assert result["missing_context"] == ["dependencies"]
+    assert not result["applicable"] and result["covered"] is None
+    assert result["due"] == {
+        key: obligation[key] for key in ("criterion", "part", "coverage")
+    }
+    assert result["original"] == original == saved
+
+
 @pytest.mark.parametrize("kind", ["member", "correction", "conditional-closeout"])
 def test_shared_acceptance_rejects_invalid_matching_pool_grants(kind):
     closeout = kind == "conditional-closeout"

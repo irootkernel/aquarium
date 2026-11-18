@@ -124,6 +124,169 @@ def invocation_assignment(qualification):
     return assignment
 
 
+def evidence_applicability(original, obligation, *, unchanged=None):
+    """Compare one coverage slice using proofs already verified by its owner."""
+    key = ("criterion", "part", "coverage")
+    requested = {field: obligation.get(field) for field in key}
+    covered = None
+    original = original if isinstance(original, dict) else None
+    source = original or {}
+    receipt = source.get("receipt")
+    before, after = source.get("target"), obligation.get("target")
+    policy = source.get("policy")
+    current_policy = obligation.get("policy")
+    reuse = policy.get("reuse") if isinstance(policy, dict) else None
+    scope = obligation.get("attribution")
+    plan_scope = isinstance(scope, dict) and scope.get("scope") in (
+        "task-plan",
+        "epic-plan",
+    )
+    determinants = {
+        "command": list,
+        "inputs": dict,
+        "dependencies": dict,
+        "environment": dict,
+        "attribution": dict,
+    }
+    missing, changed = [], []
+    for field, kind in determinants.items():
+        old, new = source.get(field), obligation.get(field)
+        if any(
+            not isinstance(value, kind) or not _evidence_context_known(field, value)
+            for value in (old, new)
+        ):
+            missing.append(field)
+        elif canonical_json(old) != canonical_json(new):
+            changed.append(field)
+    if not all(_evidence_identity(value) for value in (before, after)):
+        missing.append("target")
+    if plan_scope and not all(
+        _evidence_identity(record.get("plan")) for record in (source, obligation)
+    ):
+        missing.append("plan")
+    exit_code = source.get("exit_code")
+    passing = source.get("outcome") == "pass"
+
+    if (
+        source.get("verified") is not True
+        or not isinstance(receipt, dict)
+        or not _evidence_labels(receipt.get("id"), source.get("execution_id"))
+        or not isinstance(receipt.get("sha256"), str)
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", receipt["sha256"])
+        or not _evidence_labels(source.get("outcome"))
+    ):
+        reason = "original-unverified"
+    elif not _evidence_labels(*requested.values()) or any(
+        source.get(field) != requested[field] for field in key
+    ):
+        reason = "coverage-mismatch"
+    elif obligation.get("impact") != "unchanged":
+        reason = (
+            "changed-impact"
+            if obligation.get("impact") == "changed"
+            else "unknown-impact"
+        )
+    elif (
+        reuse not in ("exact", "slice", "fresh")
+        or not isinstance(current_policy, dict)
+        or type(policy.get("mandatory")) is not bool
+        or canonical_json(policy) != canonical_json(current_policy)
+    ):
+        reason = "policy-unestablished"
+    elif reuse == "fresh":
+        reason = "mandatory-freshness"
+    elif (
+        missing
+        or not source["command"]
+        or not all(isinstance(arg, str) for arg in source["command"])
+        or not _evidence_labels(source["command"][0])
+    ):
+        reason = "context-incomplete"
+    elif (
+        passing
+        and "exit_code" in source
+        and (type(exit_code) is not int or exit_code != 0)
+    ):
+        reason = "original-outcome-conflict"
+    elif plan_scope and source["plan"] != obligation["plan"]:
+        reason = "plan-changed"
+    elif changed:
+        reason = "context-changed"
+    elif unchanged is not None and (
+        not isinstance(unchanged, dict)
+        or unchanged.get("verified") is not True
+        or not _evidence_labels(unchanged.get("basis"))
+        or unchanged.get("receipt") != receipt
+        or unchanged.get("before") != before
+        or unchanged.get("after") != after
+        or any(unchanged.get(field) != requested[field] for field in key)
+    ):
+        reason = "scope-proof-conflict"
+    elif before != after and (reuse != "slice" or unchanged is None):
+        reason = "target-mismatch"
+    else:
+        covered = requested
+        reason = "same-target" if before == after else "verified-unchanged-slice"
+
+    return {
+        "original": copy.deepcopy(original),
+        "target": after,
+        "applicable": covered is not None,
+        "covered": covered,
+        "due": None if covered is not None and passing else requested,
+        "reason": reason,
+        "missing_context": sorted(missing),
+        "changed_context": sorted(changed),
+    }
+
+
+def _evidence_labels(*values):
+    return all(isinstance(value, str) and value.strip() for value in values)
+
+
+def _evidence_identity(value):
+    return _evidence_labels(value) and value.strip().casefold() != "unknown"
+
+
+def _evidence_identity_tree_known(value):
+    if isinstance(value, dict):
+        return all(_evidence_identity_tree_known(item) for item in value.values())
+    if isinstance(value, list):
+        return all(_evidence_identity_tree_known(item) for item in value)
+    if isinstance(value, str):
+        return _evidence_identity(value)
+    return value is not None
+
+
+def _evidence_context_known(field, record):
+    if field == "attribution":
+        return all(
+            _evidence_identity(label)
+            for label in (record.get("producer"), record.get("scope"))
+        )
+    if field == "dependencies":
+        if "overrides" in record and _evidence_identity(record.get("ruby")):
+            overrides = record["overrides"]
+            if not isinstance(overrides, dict):
+                return False
+            # A known Ruby runtime can record these two overrides as explicitly unset.
+            overrides = {
+                name: value
+                for name, value in overrides.items()
+                if value is not None or name not in ("RUBYOPT", "RUBYLIB")
+            }
+            record = {**record, "overrides": overrides}
+        return _evidence_identity_tree_known(record)
+    if field == "environment":
+        return all(
+            isinstance(value, dict)
+            if name in ("variables", "vars")
+            else _evidence_identity_tree_known(value)
+            for name, value in record.items()
+        )
+    return True
+
+
 def require_exact_acceptance_grant(
     acceptance, grant, grants, *, target, owner, epic, task, kind, closeout=False
 ):

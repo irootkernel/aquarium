@@ -405,8 +405,13 @@ def resolve_tokens(value: str, context: dict[str, str]) -> str:
     return context[field]
 
 
-def _materialize_tree_at(repository: Path, revision: str, target: Path) -> list[str]:
-    listing = _git(repository, "ls-tree", "-r", "-z", revision, "--", *TRACKED_ROOTS)
+def _materialize_tree_at(
+    repository: Path,
+    revision: str,
+    target: Path,
+    roots: tuple[str, ...] = TRACKED_ROOTS,
+) -> list[str]:
+    listing = _git(repository, "ls-tree", "-r", "-z", revision, "--", *roots)
     written: list[str] = []
     for record in listing.split("\0"):
         if not record:
@@ -428,7 +433,9 @@ def _materialize_tree_at(repository: Path, revision: str, target: Path) -> list[
         destination.chmod(0o755 if mode == "100755" else 0o644)
         written.append(raw_path)
     if not written:
-        raise BundleError(f"revision {revision} carries no plugin snapshot")
+        raise BundleError(
+            f"revision {revision} carries no files under {', '.join(roots)}"
+        )
     return written
 
 
@@ -901,12 +908,23 @@ def build_bundle(
     )
     if not names:
         raise BundleError("select a consumer-declared suite or all")
+    exact_harness = "role-foundations" in names
+    status = ("status", "--porcelain=v1")
+    if exact_harness:
+        status += ("--untracked-files=all",)
+        head = _git(repository, "rev-parse", "HEAD").strip()
+        if (candidate_sha or head) != head or _git(repository, *status).strip():
+            raise BundleError(
+                "role-foundations requires the clean exact candidate checkout"
+            )
+        candidate_sha = head
     dependency_suites = {
         "podway-upgrade",
         "epic-squad",
         "release-acceptance",
         "release-orchestration",
         "haepari-combination",
+        "role-foundations",
     }
     combination = None
     if "haepari-combination" in names:
@@ -976,7 +994,7 @@ def build_bundle(
         raise BundleError("previous Podway release requires a manual dependency suite")
     if "podway-upgrade" in names and podway_previous_release is None:
         raise BundleError("podway-upgrade requires the sealed previous Podway release")
-    if "release-acceptance" in names:
+    if {"release-acceptance", "role-foundations"}.intersection(names):
         baseline_podway = next(
             row for row in stable_profile["components"] if row["name"] == "podway"
         )
@@ -1027,9 +1045,18 @@ def build_bundle(
     if bundle.exists():
         raise BundleError("run directory already holds a bundle; reconnect instead")
 
-    harness_files = _copy_git_visible(
-        repository, HARNESS_ROOT, bundle / "harness" / "tests/vm/recipes"
-    )
+    harness_path = Path("tests/vm/recipes")
+    if exact_harness:
+        harness_files = [
+            Path(path).relative_to(harness_path).as_posix()
+            for path in _materialize_tree_at(
+                repository, git_sha, bundle / "harness", (harness_path.as_posix(),)
+            )
+        ]
+    else:
+        harness_files = _copy_git_visible(
+            repository, HARNESS_ROOT, bundle / "harness" / harness_path
+        )
     manifest = artifact_manifest
     if artifact_dir is None:
         scratch = run_dir / "scratch"
@@ -1179,7 +1206,13 @@ def build_bundle(
         lock_relative = "requirements/fixture-requirements.lock"
 
     harness_tree = tree_sha256(bundle / "harness/tests/vm/recipes", harness_files)
-    dirty = bool(_git(repository, "status", "--porcelain=v1").strip())
+    dirty = bool(_git(repository, *status).strip())
+    if exact_harness and (
+        dirty or _git(repository, "rev-parse", "HEAD").strip() != git_sha
+    ):
+        raise BundleError(
+            "role-foundations requires the clean exact candidate checkout"
+        )
     selected = [
         *(f"harness/tests/vm/recipes/{name}" for name in harness_files),
         "checkout.bundle",

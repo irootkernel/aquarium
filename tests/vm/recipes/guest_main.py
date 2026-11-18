@@ -15,6 +15,9 @@ import os
 import re
 import shutil
 import sys
+import tempfile
+import uuid
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -197,21 +200,7 @@ class Context:
             ),
         ]
 
-    def snapshot(
-        self,
-        suite: str,
-        phase: str,
-        profile: str = "candidate",
-        capture: str | None = None,
-    ) -> list[dict[str, Any]]:
-        """Capture the scoped inventories under a fixed file name.
-
-        Without `capture` the file is `inventory-<phase>.json` keyed by the
-        semantic phase (the TASK-088 suites' contract). With `capture`, the
-        J-RA suites write `inventory-<capture>.json` and merge that capture
-        into the suite's aggregate `inventories.json` by read-modify-write,
-        so captures taken by separate phase processes all survive.
-        """
+    def inventory_entries(self) -> list[dict[str, Any]]:
         from tree_digest import TreeDigestError, inventory_entries
 
         entries: list[dict[str, Any]] = []
@@ -234,11 +223,21 @@ class Context:
                     "sha256": lib.sha256_file(launcher),
                 }
             )
+        return entries
+
+    def snapshot(
+        self,
+        suite: str,
+        phase: str,
+        profile: str = "candidate",
+        capture: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Record a phase snapshot or merge a named capture into the aggregate."""
         name = capture if capture is not None else phase
         document = lib.write_inventory(
             lib.results_directory(suite) / f"inventory-{name}.json",
             phase,
-            entries,
+            Context.inventory_entries(self),
             self.profile_digest(profile),
             lib.sha256_file(Path(__file__)),
         )
@@ -357,6 +356,1027 @@ def discovery(context: Context, repository: Path) -> dict[str, Any]:
     from native_observation import discover
 
     return discover(context.codex, repository)
+
+
+def _role_foundations_file(root: Path, relative: str) -> Path:
+    path = root / relative
+    if (
+        not path.is_relative_to(root)
+        or ".." in path.parts
+        or path.resolve() != path
+        or not path.is_file()
+    ):
+        raise lib.RecipeError(f"unsafe or missing role-foundations file: {path}")
+    return path
+
+
+ROLE_FOUNDATIONS_CASES = {
+    "released-legacy-baseline": "legacy-baseline.json",
+    "legacy-non-regression": "legacy-non-regression.json",
+    "document-update-discovery": "document-update-discovery.json",
+    "installed-role-helper": "installed-role-helper.json",
+}
+ROLE_FOUNDATIONS_RETAINED = "retained-design.yaml"
+ROLE_FOUNDATIONS_PROTECTED = (ROLE_FOUNDATIONS_RETAINED, "README.md")
+
+
+def _role_foundations_command(argv, repository, home, request=None):
+    stdin = None if request is None else json.dumps(request, ensure_ascii=False)
+    result = lib.run(
+        argv,
+        cwd=repository,
+        env={**os.environ, "HOME": str(home)},
+        input_text=stdin,
+        timeout=60,
+    )
+    try:
+        output = json.loads(result.stdout)
+    except ValueError:
+        output = None
+    return {
+        "argv": argv,
+        "cwd": str(repository),
+        "home": str(home),
+        "stdin": stdin,
+        "exit_code": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "output": output,
+    }
+
+
+def _role_fixture_state(repository, home, revision, protected_files, published):
+    from tree_digest import TreeDigestError, inventory_tree_sha256_from_directory
+
+    git_dir = repository / ".git"
+    if git_dir.resolve() != git_dir or not git_dir.is_dir():
+        raise lib.RecipeError("legacy comparison requires a physical Git fixture")
+    git = lib.run(
+        [
+            "git",
+            "--no-optional-locks",
+            "rev-parse",
+            "--show-toplevel",
+            "--absolute-git-dir",
+            "HEAD^{commit}",
+        ],
+        cwd=repository,
+        env={
+            **{
+                key: value
+                for key, value in os.environ.items()
+                if not key.startswith("GIT_")
+            },
+            "HOME": str(home),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+        },
+        timeout=60,
+    )
+    if git.returncode != 0 or git.stdout.splitlines() != [
+        str(repository),
+        str(git_dir),
+        revision,
+    ]:
+        raise lib.RecipeError("legacy Git fixture or expected revision differs")
+
+    def identity(path):
+        info = path.stat()
+        return {
+            "path": str(published / path.relative_to(repository)),
+            "device": info.st_dev,
+            "inode": info.st_ino,
+            "birth_time": getattr(info, "st_birthtime", None),
+        }
+
+    try:
+        protected = {}
+        for name in protected_files:
+            path = _role_foundations_file(repository, name)
+            protected[name] = {**identity(path), "sha256": lib.sha256_file(path)}
+        return {
+            "fixture": {
+                "worktree": identity(repository),
+                "git_dir": identity(git_dir),
+                "head": revision,
+                "sha256": inventory_tree_sha256_from_directory(repository),
+            },
+            "protected": protected,
+        }
+    except TreeDigestError as error:
+        raise lib.RecipeError(f"unsafe legacy fixture state: {error}") from error
+
+
+def _legacy_fixture_state(repository, home, revision, legacy_files):
+    from tree_digest import TreeDigestError, inventory_tree_sha256_from_directory
+
+    state = _role_fixture_state(repository, home, revision, legacy_files, repository)
+    try:
+        return {**state, "home_sha256": inventory_tree_sha256_from_directory(home)}
+    except TreeDigestError as error:
+        raise lib.RecipeError(f"unsafe legacy fixture state: {error}") from error
+
+
+def role_foundations_case(
+    context: Context,
+    repository: Path,
+    case: str,
+    *,
+    legacy_files: tuple[str, str] | None = None,
+    legacy_revision: str | None = None,
+    request: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Capture one role-foundations observation."""
+    expected_legacy = {
+        "status": "podway-inapplicable",
+        "reason": "explicit-opt-out",
+        "entrypoint": "new-feature",
+        "dispatch": None,
+        "next_owner": "Coordinator",
+        "document_write_mode": "scoped-worktree",
+        "requirements": [
+            "Original entrypoint artifacts and independent grouped assessment",
+            "Approved upstream leaves and separate PM clipboard authority",
+            "Actual document scope, current target snapshots, same-scope corrections and final applied-content acceptance",
+            "Separate delivery-input commit authority; no product implementation",
+        ],
+    }
+    if case not in ROLE_FOUNDATIONS_CASES:
+        raise lib.RecipeError("unknown role-foundations case")
+    job = lib.job_identity()
+    fixture_root = context.root / "fixtures"
+    if (
+        not repository.is_relative_to(fixture_root)
+        or repository == fixture_root
+        or repository.resolve() != repository
+        or not repository.is_dir()
+    ):
+        raise lib.RecipeError("role-foundations requires a physical Job-owned fixture")
+    results = lib.results_directory("role-foundations")
+    output = results / ROLE_FOUNDATIONS_CASES[case]
+    if (
+        results != context.root / "results/role-foundations"
+        or output.resolve() != output
+        or output.exists()
+    ):
+        raise lib.RecipeError("unsafe or already captured role-foundations result")
+    lib.guard(context.root)
+    lib.verify_sealed_inputs(context.root)
+
+    released = case == "released-legacy-baseline"
+    version = (
+        context.inputs["prior"]["version"]
+        if released
+        else context.dev_version.removeprefix("v")
+    )
+    if (
+        not re.fullmatch(r"[0-9][a-zA-Z0-9.-]*", version)
+        or context.established_plugin_version() != version
+    ):
+        raise lib.RecipeError("installed Aquarium differs from the selected profile")
+    plugin = context.home / ".codex/plugins/cache" / context.marketplace / "aquarium"
+    plugin = plugin / version
+    artifact = context.root / (PRIOR_KIND if released else CANDIDATE_KIND)
+
+    def installed(relative):
+        actual = _role_foundations_file(plugin, relative)
+        sealed = _role_foundations_file(artifact / "plugins/aquarium", relative)
+        if lib.sha256_file(actual) != lib.sha256_file(sealed):
+            raise lib.RecipeError(
+                f"installed content differs from sealed input: {relative}"
+            )
+        return actual
+
+    document = {
+        "case": case,
+        "job": job,
+        "candidate": context.inputs["candidate"],
+        "released": context.inputs["prior"],
+        "installed_version": version,
+        "fixture": str(repository),
+    }
+    if case in {"released-legacy-baseline", "legacy-non-regression"}:
+        if not legacy_files or len(legacy_files) != 2 or len(set(legacy_files)) != 2:
+            raise lib.RecipeError("supply a retained source and an unrelated sentinel")
+        if not isinstance(legacy_revision, str) or not re.fullmatch(
+            r"[0-9a-f]{40}|[0-9a-f]{64}", legacy_revision
+        ):
+            raise lib.RecipeError("supply the exact legacy Git fixture revision")
+        installed("shared/adaptive_entrypoint.py")
+        argv = [
+            context.python,
+            "-E",
+            "-s",
+            "-B",
+            str(installed("shared/manage_adaptive_procedure.py")),
+            "context",
+            "--repository",
+            str(repository),
+            "--entrypoint",
+            "new-feature",
+            "--podway-opt-out",
+        ]
+        before = _legacy_fixture_state(
+            repository, context.home, legacy_revision, legacy_files
+        )
+        baseline = None
+        if not released:
+            baseline_path = _role_foundations_file(results, "legacy-baseline.json")
+            baseline = lib.read_json_safe(baseline_path)
+            if (
+                not isinstance(baseline, dict)
+                or any(
+                    baseline.get(key) != document[key]
+                    for key in (
+                        "job",
+                        "candidate",
+                        "released",
+                        "fixture",
+                    )
+                )
+                or baseline.get("case") != "released-legacy-baseline"
+                or baseline.get("outcome") != "pass"
+                or baseline.get("installed_version")
+                != context.inputs["prior"]["version"]
+                or not isinstance(baseline.get("state_after"), dict)
+                or baseline.get("state_before") != baseline["state_after"]
+                or not isinstance(
+                    home_digest := baseline["state_after"].get("home_sha256"), str
+                )
+                or not re.fullmatch(r"[0-9a-f]{64}", home_digest)
+                or baseline["state_after"].get("fixture") != before["fixture"]
+                or baseline["state_after"].get("protected") != before["protected"]
+                or not isinstance(baseline.get("command"), dict)
+                or baseline["command"].get("home") != str(context.home)
+                or baseline["command"].get("exit_code") != 0
+                or baseline["command"].get("output") != expected_legacy
+            ):
+                raise lib.RecipeError(
+                    "legacy baseline evidence is missing or mismatched"
+                )
+            document["baseline_sha256"] = lib.sha256_file(baseline_path)
+        command = _role_foundations_command(argv, repository, context.home)
+        after = _legacy_fixture_state(
+            repository, context.home, legacy_revision, legacy_files
+        )
+        passed = (
+            command["exit_code"] == 0
+            and command["output"] == expected_legacy
+            and before == after
+        )
+        document.update(command=command, state_before=before, state_after=after)
+    elif case == "document-update-discovery":
+        skill = installed("skills/document-update/SKILL.md")
+        observed = discovery(context, repository)
+        data = observed.get("data") if isinstance(observed, dict) else None
+        rows = [
+            entry
+            for row in (data if isinstance(data, list) else [])
+            if isinstance(row, dict) and isinstance(row.get("skills"), list)
+            for entry in row["skills"]
+            if isinstance(entry, dict)
+            and entry.get("name") == "aquarium:document-update"
+        ]
+        passed = (
+            bool(data)
+            and len(data) == 1
+            and len(rows) == 1
+            and rows[0].get("path") == str(skill)
+            and rows[0].get("enabled") is True
+        )
+        document.update(
+            discovery_request={
+                "method": "skills/list",
+                "params": {"cwds": [str(repository)], "forceReload": True},
+            },
+            observation=observed,
+            expected_path=str(skill),
+        )
+    else:
+        if (
+            not isinstance(request, dict)
+            or set(request) != {"assignment", "context", "instance", "request"}
+            or not all(isinstance(value, dict) for value in request.values())
+            or not isinstance(request["assignment"].get("work"), dict)
+            or request["assignment"].get("work", {}).get("repository")
+            != str(repository)
+            or request["context"].get("pending_operations") != []
+            or not isinstance(request["request"].get("bytes"), str)
+            or not request["request"]["bytes"].strip()
+        ):
+            raise lib.RecipeError("reserve requires a fresh disposable fixture request")
+        runner = installed("tools/aquarium-python/runtime.py")
+        installed("shared/adaptive_roles.py")
+        argv = [
+            context.python,
+            "-I",
+            str(runner),
+            "run",
+            "shared/adaptive_roles.py",
+            "reserve",
+        ]
+        initial = _role_foundations_command(argv, repository, context.home, request)
+        document["commands"] = {"initial": initial}
+        observed = initial["output"]
+        passed = False
+        if (
+            initial["exit_code"] == 0
+            and isinstance(observed, dict)
+            and observed.get("status") == "reserved"
+            and isinstance(observed.get("reservation"), dict)
+            and observed["reservation"].get("request") == request["request"]
+            and observed["reservation"].get("assignment") == request["assignment"]
+        ):
+            original = observed["reservation"]
+            pending = {**request["context"], "pending_operations": [original]}
+            repeat = _role_foundations_command(
+                argv, repository, context.home, {**request, "context": pending}
+            )
+            conflict_request = {
+                **request["request"],
+                "bytes": request["request"]["bytes"] + " ",
+            }
+            conflict = _role_foundations_command(
+                argv,
+                repository,
+                context.home,
+                {**request, "request": conflict_request, "context": pending},
+            )
+            stale = _role_foundations_command(
+                argv,
+                repository,
+                context.home,
+                {
+                    **request,
+                    "context": {**request["context"], "observation_basis": "lookup"},
+                },
+            )
+            document["commands"].update(repeat=repeat, conflict=conflict, stale=stale)
+            passed = (
+                repeat["exit_code"] == conflict["exit_code"] == stale["exit_code"] == 0
+                and repeat["output"]
+                == {"status": "recover-original", "reservation": original}
+                and conflict["output"]
+                == {
+                    "status": "held",
+                    "reason": "conflicting-pending-operation",
+                    "pending_operations": [original],
+                }
+                and stale["output"]
+                == {
+                    "status": "held",
+                    "reason": "current-worker-assignment-unverified",
+                    "pending_operations": [],
+                }
+            )
+    document["outcome"] = "pass" if passed else "fail"
+    results.mkdir(parents=True, exist_ok=True)
+    with output.open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+    return document
+
+
+def role_foundations_request(repository: Path) -> dict[str, Any]:
+    """Build inert caller inputs for the installed reserve helper."""
+    role = "Task Operator"
+    scope = "deliver-work"
+    workflow = "fixture-workflow"
+    operation = "fixture-initialization"
+    configuration = "current-coordinator"
+    work = {"repository": str(repository), "epic": "EPIC-042", "task": "TASK-193"}
+    profile = {
+        "display_role": role,
+        "scope": scope,
+        "instance": 0,
+        "route": "native",
+        "configuration": configuration,
+        "profile_index": None,
+        "requested": None,
+    }
+    status = {
+        "session": {"id": workflow, "lifecycle": "running", "revision": 19},
+        "procedure": {"id": "fixture-goal", "version": "1", "digest": "fixture-source"},
+        "current": {
+            "node": {
+                "graph_node_id": scope,
+                "node_definition_id": "fixture-definition",
+                "node_type": "action",
+            },
+            "attempt": {"attempt_id": "fixture-attempt", "attempt_number": 1},
+        },
+    }
+    assignment = {
+        "schema": "aquarium.assignment/v3",
+        "role": "executor",
+        "checkpoint": scope,
+        "procedure": {"node": scope, "native": status},
+        "work": {
+            **work,
+            "workflow_owner": "aquarium:epic-squad",
+            "display_role": role,
+            "assignment_scope": scope,
+        },
+        "authority": {"effects": [], "excluded": ["dispatch"]},
+        "target": {
+            "active_operation": {"type": "action"},
+            "role_execution": profile,
+            "plan": "fixture-plan",
+        },
+    }
+    instance = {
+        "display_role": role,
+        "work_scope": work,
+        "public_handle": "fixture-worker",
+        "runtime_session": "fixture-runtime",
+    }
+    fences = {
+        "session_id": workflow,
+        "session_revision": status["session"]["revision"],
+        "attempt_id": status["current"]["attempt"]["attempt_id"],
+        "item_revision": 0,
+    }
+    return {
+        "assignment": assignment,
+        "context": {
+            "status": "dispatch-ready",
+            "role": "executor",
+            "observation_basis": "fresh-observe",
+            "procedure": status,
+            "dispatches": [assignment],
+            "pending_operations": [],
+            "mutation_templates": [{"command": "item.set", "preconditions": fences}],
+        },
+        "instance": {
+            "expected": {**instance, "workflow_session": workflow, "profile": profile},
+            "observation": {
+                **instance,
+                "route": "native",
+                "operation": {"reference": operation, "settled": True},
+                "initialization_settled": True,
+                "ready": True,
+                "settings": {
+                    "requested": profile,
+                    "applied": {
+                        "configuration": configuration,
+                        "permission": "assignment-read-only",
+                    },
+                    "observed": {"cli": "codex", "model": None},
+                    "unconfirmed": ["private model telemetry"],
+                    "profile_status": "unconfirmed",
+                    "required_control_gaps": [],
+                    "basis": "Inert fixture for installed helper verification",
+                },
+            },
+            "original_operation": operation,
+        },
+        "request": {
+            "reference": "fixture-request",
+            "bytes": '{ "value": "original" }\n',
+            "command": "item.set",
+            "idempotency_key": "fixture-request-key",
+            "fences": fences,
+            "response_mode": "plain",
+        },
+    }
+
+
+def _write_role_evidence(
+    path: Path, document: dict[str, Any], *, exclusive: bool = False
+) -> None:
+    if path.is_symlink():
+        raise lib.RecipeError("unsafe role-foundations evidence path")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as temporary:
+        pending = lib.write_document(Path(temporary) / path.name, document)
+        if exclusive:
+            os.link(pending, path)
+        else:
+            pending.replace(path)
+
+
+def _finish_role_foundations(
+    context: Context, outcome: str, documents: dict[str, Any], *, consumer_cleanup: str
+) -> int:
+    results = lib.results_directory("role-foundations")
+    if (
+        results != context.root / "results/role-foundations"
+        or results.resolve() != results
+    ):
+        raise lib.RecipeError("unsafe role-foundations results directory")
+    result = {
+        "schema": lib.RESULT_SCHEMA,
+        "suite": "role-foundations",
+        "outcome": outcome,
+        "consumer_cleanup": consumer_cleanup,
+        "candidate": context.inputs["candidate"],
+        **documents,
+    }
+    output = results / "result.json"
+    prior = None if output.is_symlink() else lib.read_json_safe(output)
+    if not (
+        outcome != "pass"
+        and isinstance(prior, dict)
+        and prior.get("candidate") == result["candidate"]
+        and prior.get("consumer_cleanup") == "verified"
+    ):
+        _write_role_evidence(output, result)
+    print(json.dumps(result, ensure_ascii=False))
+    return lib.OUTCOME_EXITS[outcome]
+
+
+def _capture_role_installation(
+    context: Context, phase: str, results: Path, binding: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Validate the installed state and build the phase's inventory and receipt."""
+    import podway_upgrade
+
+    release = context.inputs.get("podway_upgrade")
+    if not isinstance(release, dict) or release.get("contract_generation") != 2:
+        raise lib.RecipeError(
+            "manual Podway upgrade requires its sealed release input", "incomplete"
+        )
+    aggregate_path = results / "inventories.json"
+    aggregate = {
+        "schema": "aquarium.vm-suite-inventories/v1",
+        **binding,
+        "inventories": {},
+    }
+    if aggregate_path.exists() or aggregate_path.is_symlink():
+        previous = lib.read_json_safe(
+            _role_foundations_file(results, "inventories.json")
+        )
+        if (
+            not isinstance(previous, dict)
+            or any(previous.get(key) != aggregate[key] for key in ("schema", *binding))
+            or not isinstance(previous.get("inventories"), dict)
+            or any(
+                not isinstance(capture, dict)
+                or capture.get("schema") != lib.INVENTORY_SCHEMA
+                or capture.get("phase") != name
+                or not isinstance(capture.get("entries"), list)
+                for name, capture in previous["inventories"].items()
+            )
+            or not isinstance(previous.get("failed_cleanup_observations", []), list)
+        ):
+            raise lib.RecipeError(
+                "preserve the invalid role-foundations inventory history", "incomplete"
+            )
+        aggregate = previous
+    inventories = aggregate["inventories"]
+    if phase != "prepare":
+        baseline = lib.read_json_safe(_role_foundations_file(results, "prepared.json"))
+        if (
+            not isinstance(baseline, dict)
+            or baseline.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
+            or "before" not in inventories
+            or baseline.get("inventory") != inventories["before"].get("entries")
+        ):
+            raise lib.RecipeError(
+                "restoration lacks the original candidate-bound baseline", "incomplete"
+            )
+    if phase == "consumer-cleanup":
+        candidate = lib.read_json_safe(
+            _role_foundations_file(results, "candidate.json")
+        )
+        if (
+            not isinstance(candidate, dict)
+            or candidate.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
+            or "candidate" not in inventories
+            or candidate.get("inventory") != inventories["candidate"].get("entries")
+        ):
+            raise lib.RecipeError(
+                "capture the installed candidate before restoration", "incomplete"
+            )
+
+    stage = "candidate" if phase == "candidate" else "prior"
+    capture = {
+        "prepare": "before",
+        "candidate": "candidate",
+        "consumer-cleanup": "post_cleanup",
+    }[phase]
+    profile = "podway-candidate" if stage == "candidate" else "stable"
+    tools = podway_upgrade.observe_tools(context, stage)
+    skills = skill_identity_document(
+        context, stage, candidate_profile="podway-candidate"
+    )
+    if skills.get("comparisons", {}).get("all_passed") is not True:
+        raise lib.RecipeError(
+            "installed skill identity comparison failed", "incomplete"
+        )
+    current_state = podway_upgrade.restoration_state(skills)
+    entries = context.inventory_entries()
+    results.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=results) as temporary:
+        inventory = lib.write_inventory(
+            Path(temporary) / "inventory.json",
+            capture,
+            entries,
+            context.profile_digest(profile),
+            lib.sha256_file(Path(__file__)),
+        )
+    document = {
+        "candidate_sha": context.inputs["candidate"]["git_sha"],
+        "phase": phase,
+        "tools": tools,
+        "skills": skills,
+        "inventory": entries,
+        "functional_cases": "unverified; supply original observations through native manual completion",
+    }
+    if phase == "consumer-cleanup":
+
+        def codex_cache(scope: str, path: str) -> bool:
+            prefix = ".codex/plugins/cache/"
+            marketplace = path.removeprefix(prefix).split("/", 1)[0]
+            return (
+                scope == "codex-plugin-cache"
+                and path.startswith(prefix)
+                and bool(marketplace)
+                and marketplace != context.marketplace
+            )
+
+        all_changes = lib.postcondition_violations(
+            baseline["inventory"], entries, lambda _scope, _path: False
+        )
+        problems = lib.postcondition_violations(
+            baseline["inventory"], entries, codex_cache
+        )
+        document["codex_owned_cache_observations"] = [
+            change for change in all_changes if change not in set(problems)
+        ]
+        if podway_upgrade.restoration_state(baseline["skills"]) != current_state:
+            problems.append(
+                "effective configuration, native registration or Codex rules differ from the baseline"
+            )
+        for key in ("binary_sha256", "skill_tree_sha256"):
+            if baseline["tools"].get(key) != tools.get(key):
+                problems.append(f"restored {key} differs from the baseline")
+        if problems:
+            aggregate.setdefault("failed_cleanup_observations", []).append(
+                {**document, "violations": problems}
+            )
+            _write_role_evidence(aggregate_path, aggregate)
+            raise lib.RecipeError(
+                "consumer restoration failed: " + "; ".join(problems), "incomplete"
+            )
+        document["consumer_cleanup"] = "verified"
+    if capture in inventories and inventories[capture] != inventory:
+        raise lib.RecipeError(
+            "preserve the existing role-foundations inventory capture"
+        )
+    inventories[capture] = inventory
+    if phase != "prepare":
+        _write_role_evidence(aggregate_path, aggregate)
+    return document, aggregate
+
+
+def _prepare_role_fixture(
+    context: Context, results: Path, repository: Path, binding: dict[str, Any]
+) -> None:
+    if context.established_plugin_version() != context.inputs["prior"]["version"]:
+        raise lib.RecipeError("start with the released Aquarium installation")
+    source = _role_foundations_file(
+        context.root / PRIOR_KIND,
+        "plugins/aquarium/assets/podway/procedures/aquarium-design-v2.yaml",
+    )
+    sentinel = _role_foundations_file(
+        context.checkout, "tests/vm/fixtures/greeting/README.md"
+    )
+    protected = {
+        ROLE_FOUNDATIONS_RETAINED: lib.sha256_file(source),
+        "README.md": lib.sha256_file(sentinel),
+    }
+    sealed = sha256(json.dumps(context.inputs, sort_keys=True).encode()).hexdigest()
+    journal_path = results / "prepare-publication.json"
+    journal_binding = {
+        "schema": "aquarium.vm-role-prepare/v1",
+        **binding,
+        "sealed_inputs_sha256": sealed,
+        "phase": "prepare",
+    }
+    inventory_path = results / "inventories.json"
+    fixture_path = results / "fixture.json"
+    prepared_path = results / "prepared.json"
+
+    if journal_path.exists() or journal_path.is_symlink():
+        journal = lib.read_json_safe(_role_foundations_file(results, journal_path.name))
+        if not isinstance(journal, dict) or any(
+            journal.get(key) != value for key, value in journal_binding.items()
+        ):
+            raise lib.RecipeError("role-foundations preparation belongs to another run")
+    else:
+        if repository.exists() or any(
+            path.exists() or path.is_symlink()
+            for path in (inventory_path, fixture_path, prepared_path)
+        ):
+            raise lib.RecipeError(
+                "role-foundations preparation has no owned publication"
+            )
+        repository.parent.mkdir(parents=True, exist_ok=True)
+        pending = repository.with_name(f".role-foundations-{uuid.uuid4().hex}")
+        lib.seed_fixture(context.checkout, pending)
+        shutil.copyfile(source, pending / ROLE_FOUNDATIONS_RETAINED)
+        for argv in (
+            ["git", "add", "--", ROLE_FOUNDATIONS_RETAINED],
+            ["git", "commit", "-qm", "[TEST] Retain released Design procedure"],
+            ["git", "rev-parse", "HEAD"],
+        ):
+            result = lib.run(argv, cwd=pending, timeout=60)
+            if result.returncode != 0:
+                raise lib.RecipeError(
+                    f"role-foundations fixture setup failed: {result.stderr}"
+                )
+        head = result.stdout.strip()
+        state = _role_fixture_state(
+            pending, context.home, head, ROLE_FOUNDATIONS_PROTECTED, repository
+        )
+        if any(
+            state["protected"][name]["sha256"] != digest
+            for name, digest in protected.items()
+        ):
+            raise lib.RecipeError(
+                "role-foundations fixture has a different protected seed"
+            )
+        prepared, aggregate = _capture_role_installation(
+            context, "prepare", results, binding
+        )
+        journal = {
+            **journal_binding,
+            "pending": pending.name,
+            "fixture_state": state,
+            "fixture": {
+                **binding,
+                "fixture": str(repository),
+                "head": head,
+                "retained_source_sha256": protected[ROLE_FOUNDATIONS_RETAINED],
+                "protected_files": list(ROLE_FOUNDATIONS_PROTECTED),
+            },
+            "prepared": prepared,
+            "inventory": aggregate,
+        }
+        _write_role_evidence(journal_path, journal, exclusive=True)
+
+    pending_name = journal.get("pending")
+    fixture = journal.get("fixture")
+    prepared = journal.get("prepared")
+    aggregate = journal.get("inventory")
+    inventory = aggregate.get("inventories") if isinstance(aggregate, dict) else None
+    before = inventory.get("before") if isinstance(inventory, dict) else None
+    if (
+        not isinstance(pending_name, str)
+        or not re.fullmatch(r"\.role-foundations-[0-9a-f]{32}", pending_name)
+        or not isinstance(fixture, dict)
+        or any(
+            fixture.get(key) != value
+            for key, value in {
+                **binding,
+                "fixture": str(repository),
+                "retained_source_sha256": protected[ROLE_FOUNDATIONS_RETAINED],
+                "protected_files": list(ROLE_FOUNDATIONS_PROTECTED),
+            }.items()
+        )
+        or not isinstance(fixture.get("head"), str)
+        or not isinstance(prepared, dict)
+        or prepared.get("candidate_sha") != binding["candidate"]["git_sha"]
+        or prepared.get("phase") != "prepare"
+        or not isinstance(prepared.get("tools"), dict)
+        or not isinstance(prepared.get("skills"), dict)
+        or prepared["skills"].get("comparisons", {}).get("all_passed") is not True
+        or not isinstance(before, dict)
+        or not isinstance(before.get("entries"), list)
+        or prepared.get("inventory") != before["entries"]
+        or before.get("phase") != "before"
+        or before.get("schema") != lib.INVENTORY_SCHEMA
+        or before.get("profile_digest") != context.profile_digest("stable")
+        or before.get("recipe_digest") != lib.sha256_file(Path(__file__))
+        or aggregate
+        != {
+            "schema": "aquarium.vm-suite-inventories/v1",
+            **binding,
+            "inventories": {"before": before},
+        }
+    ):
+        raise lib.RecipeError("invalid role-foundations preparation evidence")
+
+    pending = repository.with_name(pending_name)
+    installed = repository.exists()
+    current = repository if installed else pending
+    if (
+        current.resolve() != current
+        or not current.is_dir()
+        or (installed and (pending.exists() or pending.is_symlink()))
+    ):
+        raise lib.RecipeError("role-foundations preparation lacks its physical fixture")
+    state = _role_fixture_state(
+        current, context.home, fixture["head"], ROLE_FOUNDATIONS_PROTECTED, repository
+    )
+    if state != journal.get("fixture_state") or any(
+        state["protected"][name]["sha256"] != digest
+        for name, digest in protected.items()
+    ):
+        raise lib.RecipeError(
+            "role-foundations prepared fixture identity or seed differs"
+        )
+
+    missing = []
+    for path, document in (
+        (inventory_path, aggregate),
+        (fixture_path, fixture),
+        (prepared_path, prepared),
+    ):
+        if not (path.exists() or path.is_symlink()):
+            missing.append((path, document))
+        elif (
+            not installed
+            or missing
+            or lib.read_json_safe(_role_foundations_file(results, path.name))
+            != document
+        ):
+            raise lib.RecipeError(
+                f"inconsistent role-foundations preparation receipt: {path}"
+            )
+    if not installed:
+        if repository.exists() or repository.is_symlink():
+            raise lib.RecipeError("preserve the existing role-foundations fixture")
+        pending.rename(repository)
+    for path, document in missing:
+        _write_role_evidence(path, document, exclusive=True)
+
+
+def run_role_foundations(context: Context, phase: str) -> int:
+    suite = "role-foundations"
+    if phase not in {
+        "prepare",
+        "candidate",
+        "consumer-cleanup",
+        "stage-evidence",
+        *ROLE_FOUNDATIONS_CASES,
+    }:
+        raise lib.RecipeError(f"unknown role-foundations phase: {phase}")
+    if context.inputs["candidate"].get("dirty_harness_snapshot") is not False:
+        raise lib.RecipeError("role-foundations requires a committed matching harness")
+    lib.guard(context.root)
+    lib.verify_sealed_inputs(context.root)
+    results = lib.results_directory(suite)
+    repository = context.root / "fixtures" / suite
+    if results != context.root / "results" / suite or results.resolve() != results:
+        raise lib.RecipeError("unsafe role-foundations results directory")
+    if repository.resolve() != repository:
+        raise lib.RecipeError("unsafe role-foundations fixture directory")
+    binding = {"job": lib.job_identity(), "candidate": context.inputs["candidate"]}
+
+    if phase == "prepare":
+        _prepare_role_fixture(context, results, repository, binding)
+        return 0
+
+    candidate_path = results / "candidate.json"
+    if phase == "candidate" and (
+        candidate_path.exists() or candidate_path.is_symlink()
+    ):
+        raise lib.RecipeError(
+            "preserve the existing phase observation; do not recapture it", "incomplete"
+        )
+
+    fixture = lib.read_json_safe(_role_foundations_file(results, "fixture.json"))
+    if not isinstance(fixture, dict) or any(
+        fixture.get(key) != value
+        for key, value in {**binding, "fixture": str(repository)}.items()
+    ):
+        raise lib.RecipeError("role-foundations fixture belongs to another run")
+    prepared = lib.read_json_safe(_role_foundations_file(results, "prepared.json"))
+    if (
+        not isinstance(prepared, dict)
+        or prepared.get("phase") != "prepare"
+        or prepared.get("candidate_sha") != binding["candidate"]["git_sha"]
+    ):
+        raise lib.RecipeError("role-foundations requires a completed preparation")
+
+    def receipt(case: str) -> tuple[str, str | None]:
+        filename = ROLE_FOUNDATIONS_CASES[case]
+        path = results / filename
+        if path.resolve() != path or not path.is_file():
+            return "unobserved", None
+        document = lib.read_json_safe(path)
+        if (
+            not isinstance(document, dict)
+            or any(
+                document.get(key) != value
+                for key, value in {
+                    **binding,
+                    "case": case,
+                    "fixture": str(repository),
+                }.items()
+            )
+            or document.get("outcome") not in ("pass", "fail")
+        ):
+            return "unobserved", None
+        return document["outcome"], filename
+
+    if phase == "candidate":
+        if receipt("released-legacy-baseline")[0] != "pass":
+            raise lib.RecipeError(
+                "capture a passing released opt-out before installation"
+            )
+        if context.established_plugin_version() != context.dev_version.removeprefix(
+            "v"
+        ):
+            raise lib.RecipeError("install the sealed Aquarium candidate first")
+        document, _ = _capture_role_installation(context, phase, results, binding)
+        _write_role_evidence(results / "candidate.json", document)
+        return 0
+    if phase == "consumer-cleanup":
+        cleanup = results / "consumer-cleanup.json"
+        prior = None
+        if cleanup.exists() or cleanup.is_symlink():
+            prior = lib.read_json_safe(_role_foundations_file(results, cleanup.name))
+            if (
+                not isinstance(prior, dict)
+                or prior.get("consumer_cleanup") != "verified"
+                or prior.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
+            ):
+                raise lib.RecipeError(
+                    "preserve the existing role-foundations cleanup receipt"
+                )
+            result_path = results / "result.json"
+            result = (
+                None if result_path.is_symlink() else lib.read_json_safe(result_path)
+            )
+            if (
+                isinstance(result, dict)
+                and result.get("candidate") == context.inputs["candidate"]
+                and result.get("consumer_cleanup") == "verified"
+            ):
+                raise lib.RecipeError(
+                    "preserve the existing phase observation; do not recapture it",
+                    "incomplete",
+                )
+        document, _ = _capture_role_installation(context, phase, results, binding)
+        if prior is None:
+            _write_role_evidence(cleanup, document)
+        elif prior.get("inventory") != document["inventory"]:
+            raise lib.RecipeError(
+                "preserve the existing role-foundations cleanup inventory"
+            )
+        return _finish_role_foundations(
+            context,
+            "pass",
+            {
+                "phase": phase,
+                "scope": "consumer restoration only",
+                "functional_cases": "not assessed; native manual completion owns their verdict",
+            },
+            consumer_cleanup="verified",
+        )
+    if phase == "stage-evidence":
+        scenarios = []
+        digests = {}
+        for case in ROLE_FOUNDATIONS_CASES:
+            if case == "released-legacy-baseline":
+                continue
+            status, filename = receipt(case)
+            names = [filename] if filename else []
+            if case == "legacy-non-regression":
+                baseline_status, baseline_name = receipt("released-legacy-baseline")
+                if baseline_name:
+                    names.insert(0, baseline_name)
+                if baseline_status == "fail":
+                    status = "fail"
+                elif status == "pass" and baseline_status != "pass":
+                    status = "unobserved"
+            references = [f"results/{suite}/{name}" for name in names]
+            digests.update(
+                {ref: lib.sha256_file(context.root / ref) for ref in references}
+            )
+            scenarios.append(
+                {"id": case, "status": status, "evidence_references": references}
+            )
+        stage = results / "stage-evidence.json"
+        if stage.resolve() != stage:
+            raise lib.RecipeError("unsafe role-foundations evidence path")
+        lib.write_document(
+            stage, {**binding, "scenarios": scenarios, "sha256": digests}
+        )
+        return 0
+
+    if phase != "released-legacy-baseline":
+        candidate = lib.read_json_safe(
+            _role_foundations_file(results, "candidate.json")
+        )
+        if (
+            not isinstance(candidate, dict)
+            or candidate.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
+        ):
+            raise lib.RecipeError("capture the installed candidate identity first")
+    document = role_foundations_case(
+        context,
+        repository,
+        phase,
+        legacy_revision=fixture.get("head"),
+        legacy_files=ROLE_FOUNDATIONS_PROTECTED,
+        request=role_foundations_request(repository)
+        if phase == "installed-role-helper"
+        else None,
+    )
+    return lib.OUTCOME_EXITS[document["outcome"]]
 
 
 def normalize_foreign_registration(context: Context) -> dict[str, Any]:
@@ -3740,6 +4760,27 @@ def main() -> int:
         }
         else {}
     )
+
+    def finish_error(outcome: str, problem: str) -> int:
+        if arguments.suite == "role-foundations":
+            try:
+                return _finish_role_foundations(
+                    context,
+                    outcome,
+                    {"problem": problem},
+                    consumer_cleanup="unverified",
+                )
+            except (OSError, lib.RecipeError) as error:
+                print(f"{problem}; cannot record result: {error}", file=sys.stderr)
+                return lib.OUTCOME_EXITS[outcome]
+        return lib.finish(
+            arguments.suite,
+            outcome,
+            {"problem": problem},
+            consumer_cleanup="unverified",
+            **finish_options,
+        )
+
     try:
         release = context.inputs.get("podway_upgrade", {})
         if release.get("extract_binary"):
@@ -3772,6 +4813,8 @@ def main() -> int:
             return sorage_adoption.run(context, arguments.phase)
         if arguments.suite == "manual-hold":
             return run_manual_hold(context, arguments.phase)
+        if arguments.suite == "role-foundations":
+            return run_role_foundations(context, arguments.phase)
         if arguments.suite in {"podway-upgrade", "epic-squad"}:
             import podway_upgrade
 
@@ -3792,52 +4835,22 @@ def main() -> int:
         lib.guard(context.root)
         return runners[arguments.suite](context)
     except lib.RecipeError as error:
-        return lib.finish(
-            arguments.suite,
-            error.outcome,
-            {"problem": str(error)},
-            consumer_cleanup="unverified",
-            **finish_options,
-        )
+        return finish_error(error.outcome, str(error))
     except RuntimeError as error:
         # Safety net for driver GateError and similar runtime errors raised
         # across the lazy driver import: a structured result, never a bare
         # traceback.
-        return lib.finish(
-            arguments.suite,
-            "incomplete",
-            {"problem": f"{type(error).__name__}: {error}"},
-            consumer_cleanup="unverified",
-            **finish_options,
-        )
+        return finish_error("incomplete", f"{type(error).__name__}: {error}")
     except lib.TreeDigestError as error:
         # Safety net: an unconverted strict-validation error still produces
         # a structured non-pass result instead of a traceback.
-        return lib.finish(
-            arguments.suite,
-            "incomplete",
-            {"problem": f"TreeDigestError: {error}"},
-            consumer_cleanup="unverified",
-            **finish_options,
-        )
+        return finish_error("incomplete", f"TreeDigestError: {error}")
     except OSError as error:
-        return lib.finish(
-            arguments.suite,
-            "incomplete",
-            {"problem": f"OSError: {error}"},
-            consumer_cleanup="unverified",
-            **finish_options,
-        )
+        return finish_error("incomplete", f"OSError: {error}")
     except ValueError as error:
         # Defense in depth for decoding paths outside the structured
         # readers, for example subprocess text decoding and the ledger.
-        return lib.finish(
-            arguments.suite,
-            "incomplete",
-            {"problem": f"ValueError: {error}"},
-            consumer_cleanup="unverified",
-            **finish_options,
-        )
+        return finish_error("incomplete", f"ValueError: {error}")
 
 
 if __name__ == "__main__":
