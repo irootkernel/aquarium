@@ -1192,7 +1192,7 @@ The four stages share support-request and failure-report obligations: TO/EX reta
 | TASK-202 | Compose current-node execution context | Compose owner-neutral role/duty/current-node context from completed slot and skill-mapping contracts. | Completed | TASK-200; TASK-201; TASK-204 |
 | TASK-203 | Initialize and identify reusable role instances | Initialize common native/Herdr and Epic profiles and actual reusable handles; Release-specific resolution belongs to TASK-214. | Completed | TASK-217 |
 | TASK-204 | Operate teams, Writer and support roles | Select default/specialist TO duties, preserve independence and one Writer, and settle temporary SO outputs. | Completed | TASK-203 |
-| TASK-219 | Serialize assignments and recover original operations | Reserve one assignment per actual instance; correlate complete intake, settlement and uncertain-operation recovery. | Planned | TASK-202; TASK-204 |
+| TASK-219 | Serialize assignments and recover original operations | Reserve one assignment per actual instance; correlate complete intake, settlement and uncertain-operation recovery. | Completed | TASK-202; TASK-204 |
 | TASK-193 | Reuse applicable verification evidence | Deliver digest-neutral evidence applicability helpers and prepare foundation installed scenarios. | Planned | TASK-200; TASK-219 |
 
 Planning identity migration: draft EPIC-037 through EPIC-041 become main EPIC-042 through EPIC-046; draft TASK-189/190/191/192 become TASK-217/218/219/220. TASK-193 through TASK-216 remain stable. Main EPIC-037 and TASK-189 through TASK-192 retain their existing Podway adoption ownership and state. Prior byte-bound reviews are not reassigned or renewed.

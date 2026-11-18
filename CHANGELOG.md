@@ -12,6 +12,7 @@ This file records concise shipped outcomes and the planned next stable release.
 - Add project-local mise toolchain diagnosis and adoption guidance, scoped global mise preparation, and setup-status scope support while preserving project pins and the shared helper Python environment.
 - Add optional role slots to v2 Procedure bindings for scoped role selection, independent review, and Writer and support controls.
 - Expose current Action context in opted-in Procedure bindings, with due skills and approved original evidence.
+- Add a standalone role helper for reserving assignments, attributing complete results, and settling original operations.
 
 ### Changed
 

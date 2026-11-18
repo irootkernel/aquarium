@@ -462,6 +462,223 @@ Task leaf loading, plan artifact verification, same-operation retrieval and
 commit-success/finalization recovery. Original source coverage and applicable
 review/acceptance/grants remain ordinary workflow responsibilities.
 
+## Standalone role commands
+
+Run [`adaptive_roles.py`](../../plugins/aquarium/shared/adaptive_roles.py) with
+one of `reserve`, `intake` or `settle`.
+
+```text
+python3 -I <plugin-root>/tools/aquarium-python/runtime.py run shared/adaptive_roles.py <command>
+python3 -I -S -B <plugin-root>/shared/adaptive_roles.py <command>
+```
+
+The installed helper runner checks its Python environment before invoking the
+command. The direct opt-out invocation uses the Python standard library and
+works without PyYAML or `jsonschema`. The helper reads one JSON object from stdin
+and writes one to stdout. It requires no Podway executable, roots, admitted
+entrypoint or health check.
+
+| Command | Top-level input | Success result |
+| --- | --- | --- |
+| `reserve` | `assignment`, `context`, `instance`, `request` | `reserved` with `reservation`, or `recover-original` with the unchanged pending reservation |
+| `intake` | `reservation`, `original`, optional `selection` | `intaken` with the reservation and complete original |
+| `settle` | `reservation`, `observation` | `settled` with the original reservation and observed settlement |
+
+An evaluated request exits 0. A refusal or missing proof returns `held` with
+a `reason` and the existing `pending_operations` or `reservation`. An
+unsupported command, malformed JSON or invalid input shape exits 2 with
+`status: invalid-input`, `message` and `details`. A failure to select the
+installed Python environment uses the
+[runner's own result contract](../../plugins/aquarium/references/python-runtime.md).
+
+### Reserve an instance
+
+Supply the current `dispatch` or an entry in `dispatches`, its native
+`procedure` status and the open `pending_operations` list. Set
+`observation_basis` to `fresh-observe` or `first-success` after verifying
+the observation. An exact duplicate returns the pending reservation for
+recovery. Keep that reservation open while its original operation is unsettled.
+
+The instance claim carries `expected`, `observation`, `original_operation`
+and, for eligible reuse, `eligible_successor`. The observation establishes
+initialization, readiness and actual identity. An identity has `route`
+(`native` or `herdr`), `public_handle` and `runtime_session`. Herdr also
+requires `herdr_session`, `pane` and `occupant`. For an independent seat,
+`context.original_authors` must cover each declared author handle with one
+consistent identity. Repeated observations of the same identity are valid.
+
+A slotted Writer uses the projected `authority.writer_grant` and the plan
+selected separately in `target.plan` or `target.squad.plan`. For a retained
+Writer, pass the Coordinator's separately verified active grant in
+`context.authority.writer_grants`, for both a provisional dispatch and an
+already-issued exact dispatch. A retained grant carries the following fields.
+
+| Fields | Value |
+| --- | --- |
+| `active`, `source`, `decision`, `reference` | `true`, `coordinator`, `approved` and the original grant reference |
+| `workflow_session`, `revision`, `node`, `attempt` | The observed native frame |
+| `selector`, `assignment_scope`, `work_scope` | The retained dispatch checkpoint, its assignment scope and its correlated role work scope |
+| `public_handle`, `runtime_session`, Herdr identity fields | The actual selected instance |
+| `plan`, `paths`, `before` for a correction | The approved plan and exact write paths. The correction's `before` matches the assigned candidate. |
+| `authority`, `scope` | The complete issued assignment authority and exact `target.writer_scope` |
+
+For a provisional dispatch, the verified grant supplies the issued
+`allowed`, `excluded` and `writer_scope`; all other assignment fields must
+match the dispatch. A second active grant or a pending Writer holds admission.
+
+### Reserve a native batch
+
+Keep the operation `reference` and exact UTF-8 request string in `bytes`,
+including whitespace and entry order. For a fenced mutation supply
+`command`, `idempotency_key`, `fences` and `response_mode`. For the two
+batch routes also supply the actual `argv`. Include generation 2, JSON
+output and the assignment's exact absolute worktree. Set `response_mode`
+to `plain` or use `successor-observation` with `--with-observation`.
+The batch key and native identity fences go on stdin.
+
+```text
+podway --contract-generation 2 --json --worktree /repo record --stdin --with-observation
+podway --contract-generation 2 --json --worktree /repo goal assess-criteria --stdin
+```
+
+For `item.record_many`, take the workspace UUID from `context.workspace.uuid`
+or the concrete observation templates. Use the session and attempt from the
+same observation. Each of the 1–128 unique operations uses an
+`active_items[].revision` and carries either a typed `record` matching that
+item's observed type or `clear: true`. The valid record types are `confirm`,
+`text`, `choice`, `integer`, `list`, `artifact` and `check_result`.
+When using the literal check-result template, the wrapper's `fences` may
+also carry its `item_revision`. Keep the template's item, operation ID and
+operation digest. In stdin, item revisions belong in the operation rows.
+
+```json
+{
+  "schema": "podway.item-record-many-input/v1",
+  "workspace_uuid": "00000000-0000-4000-8000-000000000001",
+  "session_id": "00000000-0000-4000-8000-000000000002",
+  "session_revision": 19,
+  "attempt_id": "00000000-0000-4000-8000-000000000003",
+  "idempotency_key": "record-summary-19",
+  "operations": [
+    {"item_id": "summary", "expected_item_revision": 1, "record": {"type": "text", "value": "Observed failure."}},
+    {"item_id": "draft", "expected_item_revision": 2, "clear": true}
+  ]
+}
+```
+
+Derive `goal.assess_criteria` from the current single-criterion
+`goal.assess_criterion` template and the unassessed
+`guidance.goal.criteria` rows. Include the goal revision in the wrapper
+fences and stdin. Supply 1–16 unique assessments with a reason and status
+`satisfied`, `unsatisfied` or `not_applicable`. A batch can carry an
+optional `actor` and at most four distinct citations per criterion across
+`evidence` and `items`. Cite resolved reference nodes or recorded
+decision-local items. Submit `not_applicable` rows in their own batch with
+no citations. Both stdin schemas reject unknown fields and explicit nulls
+in optional fields.
+
+```json
+{
+  "schema": "podway.criterion-assessment-many-input/v1",
+  "workspace_uuid": "00000000-0000-4000-8000-000000000001",
+  "session_id": "00000000-0000-4000-8000-000000000002",
+  "session_revision": 20,
+  "attempt_id": "00000000-0000-4000-8000-000000000004",
+  "goal_revision": 1,
+  "idempotency_key": "assess-intake-20",
+  "assessments": [
+    {"criterion_id": "complete-intake", "status": "unsatisfied", "reason": "The original output is missing."}
+  ]
+}
+```
+
+### Intake the original report
+
+Supply `status: complete`, `mode`, `media_type`, the full UTF-8
+`body`, actual `instance`, original `request` and `receipt` with the matching
+operation `reference`. Keep any caller `summary` separate. A JSON report
+includes its issued assignment or a reference to it. For the reference form,
+provide `issued_assignment: {reference, body}` with the captured assignment
+bytes. For Markdown, provide the attributed `assignment` alongside the body.
+
+When a JSON report's `native` record omits any required actor field, or the
+body is Markdown, supply `original.producer_proof` with these four fields.
+
+| Field | Value |
+| --- | --- |
+| `instance` | The complete observed producer identity |
+| `operation` | The reserved request's `reference` |
+| `report` | `{bytes, sha256}` for the complete report body |
+| `observation` | `{path, bytes, sha256}` for the verified actor and report readback |
+
+The caller verifies that the readback attributes those exact report bytes to
+the actor and operation. Any actor data present in the report must agree. For
+a selected artifact, supply `selection: {source, artifact, consumer, mode}`
+and copy the same fields into `original`. Reference mode still carries the
+complete verified body. The native value digest identifies the selected value,
+and the artifact SHA-256 identifies the body bytes.
+
+Assessments retain the original global verdict and criterion rows alongside the
+judgment for the issued checkpoint. A global `pass` requires a passing checkpoint
+and original rows that are met or justifiably inapplicable. An original unmet row
+requires `rework`. If the only global gaps are unverified rows, use `evidence-needed`.
+
+Use the issued `assignment_scope` as the phase of `checkpoint_assessment`.
+The checkpoint covers exactly the criterion and part IDs in `success_criteria`.
+An unsplit row has part ID `whole`. Compound summaries must agree with their
+parts. Each scoped negative must have the same state in the original row.
+
+| `checkpoint_result` | Checkpoint `state` | Required scoped rows |
+| --- | --- | --- |
+| `pass` | `met` | Every row is met or justifiably inapplicable. |
+| `fail` | `unmet` | At least one unmet row. Other rows may be unverified. |
+| `inconclusive` | `unverified` | At least one unverified row. Other rows may be unmet. |
+
+For a nonmember report without `checkpoint_assessment`, the issued original rows
+supply the due states. A passing checkpoint in this form requires a global pass.
+
+For any checkpoint result, an original negative whose scoped row is met or
+justifiably inapplicable needs a readable `applicability` or `reason` on that
+original part. The same rule applies to a separate original row whose criterion
+ID starts with `global-remaining::`. The ID after the prefix and the original part
+ID must identify the same issued criterion and part.
+
+| Issued scope | Basis for retaining a global gap beside a positive scoped row |
+| --- | --- |
+| Task or Epic plan | The original explanation can identify implementation that remains due. |
+| Member `task-result`, `epic-contribution`, `affected-result` or `affected-epic` | The original explanation accompanies an issued `member_scope` `later` or `gates` entry for the same criterion and part. The report can explain the obligation in its own words. |
+| Nonmember integration or affected assessment, and other issued nonmember Evaluator scopes | The original part explains why the gap remains outside this checkpoint. The rule applies to Evaluator assessments and to Task Operator handoffs in their admitted assessment scopes. |
+
+Intake retains the complete attributed report. Criterion settlement, Task or
+Epic closeout, and acceptance each follow their own workflow decisions.
+
+A `candidate-state: no-candidate` result must name the reserved request's
+`reference` in `original_operation`.
+
+### Settle the original operation
+
+Supply the completed intake and an observation with
+`basis: current-observation`, the actual `instance`, the exact `request`,
+`ready: true` and an `operation` with the matching `reference` and
+`settled: true`. Include `modifying_descendants` and `outputs` arrays, even
+when empty. Descendant rows carry `reference` and `settled`.
+
+Record output ownership in original evidence or output rows. Use
+`{path, creator}` for an owned output and include `sha256` and `bytes` for
+borrowed evidence. A contained repository-relative path matches its absolute
+spelling. The helper compares them lexically and preserves the original
+strings, creator and byte pins. A disposition is required for every owned
+output and for any borrowed output with `creator_settled: false` or
+`consumers_settled: false`. For borrowed evidence, keep the original byte pins
+and record creator and consumer settlement with `disposition: retained`, plus
+`consumer`, `reason` and `retention_end`. See the
+[role disposition rules](../../plugins/aquarium/references/workflow-roles.md#placement-role-slots).
+
+The caller verifies observation provenance, completeness and freshness and
+retains the reservation in the existing orchestration records. The commands
+compare the supplied data in memory. The existing owners read evidence files,
+persist records, dispatch requests, transfer authority and advance the workflow.
+
 ## Reusable Procedure preservation
 
 `shared/promote_adaptive_procedure.py offer|apply --repository <worktree>

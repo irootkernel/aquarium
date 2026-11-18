@@ -164,6 +164,33 @@ candidate freeze, inspect the actual changes and complete original handoff,
 settle modifying commands and descendants, and end prior write access through
 supported controls. A quiet diff or finished parent turn alone is insufficient.
 
+### Reservation, intake and settlement
+
+Before submitting a request, CO reserves the actual instance using the ordinary
+assignment and its pending-operation records. A duplicate request recovers the
+existing reservation. The original stays held when the cursor moves or the
+next request changes. The Standalone role commands section of
+`docs/specs/local-interfaces.md` defines the command input and output.
+
+For intake, keep the complete attributed report, its receipt and any caller
+summary in separate fields. Obtain selected evidence through the current-Action
+reader. The helper compares the supplied body or captured reference in memory.
+A historical result can inform the next brief within its original scope. Intake
+for the new attempt requires that attempt's own report.
+
+Before clearing the reservation, observe the original operation's settlement
+and confirm that the same instance is ready. Check all modifying descendants and
+owned outputs. Preserve any failed result and its findings. A support receipt
+applies to the support operation alone. Reconcile replacement, Writer transfer
+and successor scope through their existing owners.
+
+Keep the exact request bytes, key, native fences and response mode with the
+pending operation. Lookup and replay can recover the original result. Obtain
+current observation for a new action under the
+[Podway recovery contract](podway-integration.md#read-and-mutate-safely).
+CO records the helper's result. The native tool owner carries out any separately
+authorized action.
+
 ### Placement role slots
 
 An admitted v2 binding can elect `role_slots` on an Action. Each slot declares

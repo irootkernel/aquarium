@@ -1,10 +1,16 @@
-"""Prepare role initialization and correlate observations without runtime effects."""
+"""Prepare roles and correlate assignment observations without runtime effects."""
 
+import json
+import re
+import sys
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import PurePosixPath
+from uuid import UUID
 
-from adaptive_bundles import BundleError
-from adaptive_squad import artifact, execution_profile
+if __name__ != "__main__":
+    from adaptive_bundles import BundleError
+    from adaptive_squad import artifact, execution_profile
 
 WRITE_EFFECTS = {"work", "covered-work"}
 SUPPORT_DECISIONS = {
@@ -598,6 +604,46 @@ def validate_independent_seats(author_keys, actors, other_actors):
         seen.update(keys)
 
 
+def _writer_fence(scoped, actor, plan, paths, selector):
+    status = scoped["procedure"]["native"]
+    expected = {
+        "source": "coordinator",
+        "decision": "approved",
+        "workflow_session": status["session"]["id"],
+        "revision": status["session"].get("revision"),
+        "node": scoped["procedure"]["node"],
+        "attempt": status["current"]["attempt"]["attempt_id"],
+        "plan": plan,
+        "selector": selector,
+        "work_scope": _work_scope(scoped),
+        "assignment_scope": scoped["work"]["assignment_scope"],
+        "paths": paths,
+        "public_handle": actor["public_handle"],
+        "runtime_session": actor["runtime_session"],
+    }
+    if actor["route"] == "herdr":
+        expected.update(
+            {key: actor[key] for key in ("herdr_session", "pane", "occupant")}
+        )
+    return expected
+
+
+def _matches_writer(grant, expected, scope):
+    paths = expected["paths"]
+    return (
+        _known(grant.get("reference"))
+        and _known(expected["plan"])
+        and scope.get("plan") == expected["plan"]
+        and _known(expected["attempt"])
+        and type(expected["revision"]) is int
+        and isinstance(paths, list)
+        and bool(paths)
+        and all(_project_path(path) for path in paths)
+        and len(set(paths)) == len(paths)
+        and _same_fences(grant, expected)
+    )
+
+
 def writer_assignment(invocation, scoped, slot, declaration, evidence, actor):
     """Project only the sole matching current Coordinator grant into delivery."""
     grants = invocation["authority"].get("writer_grants", [])
@@ -628,27 +674,9 @@ def writer_assignment(invocation, scoped, slot, declaration, evidence, actor):
     if not isinstance(scope, dict):
         scope = {}
     paths = scope.get("paths")
-    plan = target.get("squad", {}).get("plan", target.get("plan"))
+    plan = _target_alias(target, "plan")
     grant = active[0]
-    expected = {
-        "source": "coordinator",
-        "decision": "approved",
-        "workflow_session": status["session"]["id"],
-        "revision": status["session"].get("revision"),
-        "node": node,
-        "attempt": current["attempt"]["attempt_id"],
-        "plan": plan,
-        "selector": slot["selector"],
-        "work_scope": _work_scope(scoped),
-        "assignment_scope": slot["scope"],
-        "paths": paths,
-        "public_handle": actor["public_handle"],
-        "runtime_session": actor["runtime_session"],
-    }
-    if actor["route"] == "herdr":
-        expected.update(
-            {key: actor[key] for key in ("herdr_session", "pane", "occupant")}
-        )
+    expected = _writer_fence(scoped, actor, plan, paths, slot["selector"])
     effects = [
         effect
         for effect in invocation["authority"]["effects"]
@@ -657,16 +685,7 @@ def writer_assignment(invocation, scoped, slot, declaration, evidence, actor):
     if (
         not effects
         or (current.get("node") or {}).get("graph_node_id") != node
-        or not _known(grant.get("reference"))
-        or not _known(plan)
-        or scope.get("plan") != plan
-        or not _known(expected["attempt"])
-        or type(expected["revision"]) is not int
-        or not isinstance(paths, list)
-        or not paths
-        or not all(_project_path(path) for path in paths)
-        or len(set(paths)) != len(paths)
-        or any(grant.get(key) != value for key, value in expected.items())
+        or not _matches_writer(grant, expected, scope)
     ):
         scoped["authority"]["allowed"] = [
             "Scoped delivery preparation without product writes"
@@ -674,12 +693,7 @@ def writer_assignment(invocation, scoped, slot, declaration, evidence, actor):
         scoped["authority"]["excluded"].append("Product mutation")
         return
     descendants = evidence.get("modifying_descendants")
-    if not isinstance(descendants, list) or any(
-        not isinstance(row, dict)
-        or not _known(row.get("reference"))
-        or row.get("settled") is not True
-        for row in descendants
-    ):
+    if not _descendants_settled(descendants):
         raise BundleError(
             "authority-required", "Settle modifying descendants before granting Writer"
         )
@@ -698,6 +712,32 @@ def _project_path(value):
         and value == str(path)
         and not {"..", ".git"} & set(path.parts)
         and not any(char in value for char in ("\\", "\x00", "\r", "\n"))
+    )
+
+
+def _descendants_settled(descendants):
+    return isinstance(descendants, list) and all(
+        isinstance(row, dict)
+        and _known(row.get("reference"))
+        and row.get("settled") is True
+        for row in descendants
+    )
+
+
+def _output_disposed(row):
+    return (
+        row.get("creator_settled") is True
+        and row.get("consumers_settled") is True
+        and (
+            row.get("disposition") == "removed"
+            or (
+                row.get("disposition") == "retained"
+                and all(
+                    _known(row.get(key))
+                    for key in ("consumer", "reason", "retention_end")
+                )
+            )
+        )
     )
 
 
@@ -788,20 +828,7 @@ def factual_support_handoff(scoped, actor, report):
                 "Support disposition needs distinct creator-owned paths",
             )
         seen.add(row["path"])
-        if (
-            row.get("creator_settled") is True
-            and row.get("consumers_settled") is True
-            and (
-                row.get("disposition") == "removed"
-                or (
-                    row.get("disposition") == "retained"
-                    and all(
-                        _known(row.get(key))
-                        for key in ("consumer", "reason", "retention_end")
-                    )
-                )
-            )
-        ):
+        if _output_disposed(row):
             open_paths.discard(row["path"])
         else:
             open_paths.add(row["path"])
@@ -810,3 +837,1732 @@ def factual_support_handoff(scoped, actor, report):
         "open_outputs": sorted(open_paths),
         "report": deepcopy(report),
     }
+
+
+def _record(value, label):
+    if not isinstance(value, dict):
+        raise TypeError(f"{label} must be an object")
+    return value
+
+
+def _records(value, label):
+    if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
+        raise ValueError(f"{label} must be an array of objects")
+    return value
+
+
+def _optional_record(container, key):
+    return _record(container[key], key) if key in container else {}
+
+
+def _assignment_records(assignment):
+    work = _record(assignment.get("work"), "Assignment work")
+    if not all(
+        _known(work.get(key))
+        for key in (
+            "repository",
+            "workflow_owner",
+            "epic",
+            "display_role",
+            "assignment_scope",
+        )
+    ):
+        raise ValueError("Assignment needs exact work scope")
+    target = _record(assignment.get("target"), "Assignment target")
+    plan = _optional_record(target, "procedure_plan")
+    _optional_record(plan, "squad_phases")
+    squad = _optional_record(target, "squad")
+    _optional_record(squad, "correction")
+    for key in ("role_execution", "writer_scope"):
+        _optional_record(target, key)
+    for record in (target, squad):
+        for key in ("base", "plan", "candidate"):
+            if record.get(key) is not None and not isinstance(record[key], str):
+                raise TypeError(f"Assignment {key} must be a string")
+    authority = _record(assignment.get("authority"), "Assignment authority")
+    _optional_record(authority, "writer_grant")
+    for key in ("effects", "allowed", "excluded"):
+        value = authority.get(key, [])
+        if not isinstance(value, list) or not all(
+            isinstance(item, str) for item in value
+        ):
+            raise TypeError(f"Assignment {key} must be an array of strings")
+    _records(authority.get("writer_grants", []), "Writer grants")
+    return target, authority
+
+
+def _instance_records(instance):
+    expected = _optional_record(instance, "expected")
+    _optional_record(expected, "profile")
+    observed = _optional_record(instance, "observation")
+    _optional_record(observed, "operation")
+    settings = _optional_record(observed, "settings")
+    for key in ("applied", "observed"):
+        _optional_record(settings, key)
+    return observed
+
+
+def _reservation_records(reservation):
+    assignment = _record(reservation.get("assignment"), "Reserved assignment")
+    _assignment_records(assignment)
+    _optional_record(reservation, "instance")
+    _optional_record(reservation, "original")
+    if reservation.get("selection") is not None:
+        _record(reservation["selection"], "Stored selection")
+    return assignment
+
+
+def _actor_identity(actor):
+    if not isinstance(actor, dict) or actor.get("route") not in ("native", "herdr"):
+        return None
+    fields = ["route", "public_handle", "runtime_session"]
+    if actor["route"] == "herdr":
+        fields += ["herdr_session", "pane", "occupant"]
+    if all(_known(actor.get(field)) for field in fields):
+        return {field: actor[field] for field in fields}
+    return None
+
+
+def _same_occupancy(actor, other):
+    if actor_keys(actor) & actor_keys(other):
+        return True
+    return actor["route"] == other["route"] == "herdr" and (
+        actor["herdr_session"],
+        actor["pane"],
+    ) == (other["herdr_session"], other["pane"])
+
+
+def _frame(status):
+    status = _record(status, "Native status")
+    session = _record(status.get("session"), "Session")
+    current = _record(status.get("current"), "Current placement")
+    node = _record(current.get("node"), "Node")
+    attempt = _record(current.get("attempt"), "Attempt")
+    procedure = _record(status.get("procedure"), "Procedure")
+    if (
+        session.get("lifecycle") != "running"
+        or node.get("node_type") != "action"
+        or not all(
+            _known(value)
+            for value in (
+                session.get("id"),
+                node.get("graph_node_id"),
+                node.get("node_definition_id"),
+                attempt.get("attempt_id"),
+                *(procedure.get(key) for key in ("id", "version", "digest")),
+            )
+        )
+        or type(session.get("revision")) is not int
+        or type(attempt.get("attempt_number")) is not int
+        or (
+            status.get("goal_revision") is not None
+            and type(status["goal_revision"]) is not int
+        )
+    ):
+        raise ValueError("Expected a running Action with exact native identities")
+    return {
+        "session_id": session["id"],
+        "revision": session["revision"],
+        "goal_revision": status.get("goal_revision"),
+        "node": node,
+        "attempt": attempt,
+        "procedure": procedure,
+    }
+
+
+def _assignment_frame(assignment):
+    if assignment.get("schema") != "aquarium.assignment/v3" or assignment.get(
+        "role"
+    ) not in ("executor", "evaluator"):
+        raise ValueError("Expected an ordinary worker assignment")
+    procedure = _record(assignment.get("procedure"), "Assignment procedure")
+    target = _record(assignment.get("target"), "Assignment target")
+    definition = _record(target.get("active_operation"), "Assignment operation")
+    frame = _frame(procedure.get("native"))
+    if (
+        assignment.get("checkpoint") != procedure.get("node")
+        or procedure.get("node") != frame["node"]["graph_node_id"]
+        or definition.get("type") != "action"
+    ):
+        raise ValueError("Assignment placement differs from its native frame")
+    return frame
+
+
+def _request_record(request):
+    request = _record(request, "Original request")
+    if not _known(request.get("reference")) or not _known(request.get("bytes")):
+        raise ValueError("Original request needs a reference and its exact bytes")
+    _optional_record(request, "fences")
+    if "argv" in request and (
+        not isinstance(request["argv"], list)
+        or not all(isinstance(arg, str) for arg in request["argv"])
+    ):
+        raise TypeError("Request argv must be an array of strings")
+    return request
+
+
+def _same_request(left, right):
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(
+        right, sort_keys=True, allow_nan=False
+    )
+
+
+def _reject_constant(value):
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON member")
+    return result
+
+
+def _loads(body):
+    return json.loads(
+        body, parse_constant=_reject_constant, object_pairs_hook=_unique_object
+    )
+
+
+def _same_fences(left, right):
+    return all(
+        key in left and type(left[key]) is type(value) and left[key] == value
+        for key, value in right.items()
+    )
+
+
+def _batch_argv(request, repository, criteria):
+    expected = ["goal", "assess-criteria"] if criteria else ["record"]
+    if request["response_mode"] == "successor-observation":
+        expected_flags = {"--stdin", "--with-observation"}
+    elif request["response_mode"] != "plain":
+        return False
+    else:
+        expected_flags = {"--stdin"}
+    argv = request.get("argv", [])
+    if (
+        not argv
+        or PurePosixPath(argv[0]).name != "podway"
+        or not PurePosixPath(repository).is_absolute()
+        or ".." in PurePosixPath(repository).parts
+        or any("\x00" in word for word in argv)
+    ):
+        return False
+    options = {}
+    words = []
+    args = iter(argv[1:])
+    for arg in args:
+        option, equal, value = arg.partition("=")
+        if option in ("--worktree", "--contract-generation", "--timeout"):
+            if option in options:
+                return False
+            options[option] = value if equal else next(args, None)
+        elif arg in {"--json", "--no-color", "--quiet"} | expected_flags:
+            if arg in options or (arg in expected_flags and words != expected):
+                return False
+            options[arg] = True
+        else:
+            words.append(arg)
+    timeout = options.get("--timeout")
+    if "--timeout" in options:
+        duration = re.fullmatch(r"([0-9]{1,20})(ms|s|m)", timeout or "")
+        if (
+            not duration
+            or int(duration[1]) * {"ms": 1, "s": 1000, "m": 60000}[duration[2]]
+            > 3600000
+        ):
+            return False
+    return (
+        words == expected
+        and options.keys() >= expected_flags | {"--json"}
+        and options.get("--worktree") == repository
+        and options.get("--contract-generation") == "2"
+    )
+
+
+def _u64(value):
+    return type(value) is int and 0 <= value < 2**64
+
+
+def _uuid(value):
+    try:
+        return isinstance(value, str) and str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def _digest(value):
+    return isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value)
+
+
+def _wire_text(value, limit, *, nonblank=True):
+    return (
+        isinstance(value, str)
+        and len(value) <= limit
+        and (not nonblank or bool(value.strip()))
+    )
+
+
+def _batch_request(request, context, frame, templates, repository):
+    criteria = request["command"] == "goal.assess_criteria"
+    if not _batch_argv(request, repository, criteria):
+        return False
+    try:
+        if (
+            len(request["bytes"].encode("utf-8")) > 1048576
+            or len(request["idempotency_key"].encode("utf-8")) > 256
+        ):
+            return False
+        payload = _loads(request["bytes"])
+        # The CLI's JSON decoder rejects lone surrogates even in escaped values.
+        json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+
+    workspaces = [
+        template.get("preconditions", {}).get("workspace_uuid")
+        for template in templates
+        if "workspace_uuid" in template.get("preconditions", {})
+    ]
+    workspace = _optional_record(context, "workspace")
+    if workspace:
+        workspaces.append(workspace.get("uuid"))
+    if not workspaces or not all(
+        _uuid(value) and value == workspaces[0] for value in workspaces
+    ):
+        return False
+    identity = {
+        "workspace_uuid": workspaces[0],
+        "session_id": frame["session_id"],
+        "session_revision": frame["revision"],
+        "attempt_id": frame["attempt"]["attempt_id"],
+    }
+    if not (
+        _uuid(identity["session_id"])
+        and _uuid(identity["attempt_id"])
+        and _u64(identity["session_revision"])
+    ):
+        return False
+    if criteria:
+        identity["goal_revision"] = frame["goal_revision"]
+        if not _u64(identity["goal_revision"]) or not identity["goal_revision"]:
+            return False
+    fences = request["fences"]
+    native = {**identity, "idempotency_key": request["idempotency_key"]}
+    if not _same_fences(fences, identity) or not _same_fences(payload, native):
+        return False
+
+    if criteria:
+        if fences.keys() != identity.keys() or payload.keys() - native.keys() - {
+            "schema",
+            "assessments",
+            "actor",
+        }:
+            return False
+        return _criterion_batch(payload, context, identity, templates)
+    if payload.get(
+        "schema"
+    ) != "podway.item-record-many-input/v1" or payload.keys() != native.keys() | {
+        "schema",
+        "operations",
+    }:
+        return False
+    operations = payload.get("operations")
+    if not isinstance(operations, list) or not 1 <= len(operations) <= 128:
+        return False
+    if fences.keys() != identity.keys() and (
+        fences.keys() - identity.keys() != {"item_revision"}
+        or not _u64(fences["item_revision"])
+        or not any(_literal_record(row, fences, operations) for row in templates)
+    ):
+        return False
+    return _item_batch(operations, context)
+
+
+def _literal_record(template, fences, operations):
+    if (
+        template.get("command") != "item.record_many"
+        or template.get("argv") != ["podway", "record", "--stdin"]
+        or not _same_fences(template.get("preconditions", {}), fences)
+        or not isinstance(template.get("stdin_template"), str)
+    ):
+        return False
+    try:
+        example = _loads(template["stdin_template"])
+        (anchor,) = example["operations"]
+        spec = anchor["record"]
+        item = anchor["item_id"]
+        if (
+            example.get("schema") != "podway.item-record-many-input/v1"
+            or not _same_fences(
+                example,
+                {key: value for key, value in fences.items() if key != "item_revision"},
+            )
+            or not _same_fences(
+                anchor, {"expected_item_revision": fences["item_revision"]}
+            )
+            or spec["type"] != "check_result"
+            or not _digest(spec["operation_digest"])
+            or not _known(spec["operation_id"])
+        ):
+            return False
+        expected = {
+            key: spec[key] for key in ("type", "operation_id", "operation_digest")
+        }
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return False
+    return any(
+        isinstance(operation, dict)
+        and operation.get("item_id") == item
+        and _same_fences(operation, {"expected_item_revision": fences["item_revision"]})
+        and isinstance(operation.get("record"), dict)
+        and _same_fences(operation["record"], expected)
+        for operation in operations
+    )
+
+
+def _item_batch(operations, context):
+    active_items = _records(context.get("active_items", []), "Active items")
+    items = {
+        row["item_id"]: row
+        for row in active_items
+        if _known(row.get("item_id")) and _u64(row.get("revision"))
+    }
+    if len(items) != len(active_items):
+        return False
+    seen = set()
+    for operation in operations:
+        if not isinstance(operation, dict) or not _known(operation.get("item_id")):
+            return False
+        item_id = operation["item_id"]
+        item = items.get(item_id)
+        fields = {"item_id", "expected_item_revision"}
+        if (
+            item is None
+            or item_id in seen
+            or not _same_fences(operation, {"expected_item_revision": item["revision"]})
+            or item.get("type")
+            not in (
+                "confirm",
+                "text",
+                "choice",
+                "integer",
+                "list",
+                "artifact",
+                "check_result",
+            )
+        ):
+            return False
+        if operation.keys() == fields | {"clear"}:
+            if operation["clear"] is not True:
+                return False
+        elif operation.keys() != fields | {"record"} or not _item_value(
+            operation["record"], item["type"]
+        ):
+            return False
+        elif item["type"] == "choice":
+            constraints = _optional_record(item, "constraints")
+            choices = constraints.get("choices")
+            if (
+                not isinstance(choices, list)
+                or not all(_known(choice) for choice in choices)
+                or not _same_fences(
+                    constraints,
+                    {"choices_truncated": False, "choices_total": len(choices)},
+                )
+                or operation["record"]["value"] not in choices
+            ):
+                return False
+        elif item["type"] == "check_result":
+            constraints = _optional_record(item, "constraints")
+            if not _same_fences(
+                operation["record"],
+                {
+                    key: constraints[key]
+                    for key in ("operation_id", "operation_digest")
+                    if key in constraints
+                },
+            ):
+                return False
+        seen.add(item_id)
+    return True
+
+
+def _item_value(record, kind):
+    if not isinstance(record, dict) or record.get("type") != kind:
+        return False
+    if kind == "artifact":
+        media = record.get("media_type")
+        token = r"[a-z0-9][a-z0-9!#$&^_.+\-]*"
+        if "media_type" in record and (
+            not _wire_text(media, 255) or not re.fullmatch(f"{token}/{token}", media)
+        ):
+            return False
+        if record.keys() - {"media_type"} == {"type", "path"}:
+            path = record["path"]
+            return (
+                _wire_text(path, 4000, nonblank=False)
+                and not re.match(r"[A-Za-z]:", path)
+                and not {"", ".", ".."} & set(path.split("/"))
+                and not any(char in path for char in ("\\", "\x00"))
+            )
+        return (
+            record.keys() == {"type", "reference", "digest", "size_bytes", "media_type"}
+            and _wire_text(record["reference"], 4000)
+            and "\x00" not in record["reference"]
+            and _digest(record["digest"])
+            and _u64(record["size_bytes"])
+        )
+    if kind == "check_result":
+        return _check_record(record)
+    if record.keys() != {"type", "value"}:
+        return False
+    value = record["value"]
+    if kind == "confirm":
+        return type(value) is bool
+    if kind == "integer":
+        return type(value) is int and -(2**63) <= value < 2**63
+    if kind == "list":
+        return (
+            isinstance(value, list)
+            and len(value) <= 1000
+            and all(
+                _wire_text(entry, 8192, nonblank=False) and entry != ""
+                for entry in value
+            )
+        )
+    return _wire_text(value, 65536 if kind == "text" else 120, nonblank=False) and (
+        kind == "text" or value != ""
+    )
+
+
+def _check_record(record):
+    basis, executor = record.get("input_basis"), record.get("executor")
+    return (
+        record.keys()
+        == {
+            "type",
+            "operation_id",
+            "operation_digest",
+            "input_basis",
+            "executor",
+            "outcome",
+            "summary",
+            "output_digest",
+        }
+        and _known(record["operation_id"])
+        and _digest(record["operation_digest"])
+        and isinstance(basis, dict)
+        and basis.keys() == {"descriptor", "digest"}
+        and _wire_text(basis["descriptor"], 512)
+        and _digest(basis["digest"])
+        and isinstance(executor, dict)
+        and executor.keys() == {"name", "version"}
+        and _wire_text(executor["name"], 128)
+        and _wire_text(executor["version"], 64)
+        and record["outcome"] in ("pass", "fail", "inconclusive")
+        and _wire_text(record["summary"], 2000)
+        and _digest(record["output_digest"])
+    )
+
+
+def _criterion_batch(payload, context, identity, templates):
+    if payload.get("schema") != "podway.criterion-assessment-many-input/v1" or not any(
+        row.get("command") == "goal.assess_criterion"
+        and _same_fences(row.get("preconditions", {}), identity)
+        for row in templates
+    ):
+        return False
+    if "actor" in payload and not _wire_text(payload["actor"], 256):
+        return False
+    guidance = context.get("guidance") or {}
+    goal = _optional_record(guidance, "goal")
+    if "revision" in goal and not _same_fences(
+        goal, {"revision": identity["goal_revision"]}
+    ):
+        return False
+    due = {
+        row["criterion_id"]
+        for row in _records(goal.get("criteria", []), "Goal criteria")
+        if _known(row.get("criterion_id")) and row.get("status") == "unassessed"
+    }
+    rows = payload.get("assessments")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 16:
+        return False
+    seen = set()
+    mode = goal.get("assessment_mode")
+    for row in rows:
+        if not isinstance(row, dict) or not _known(row.get("criterion_id")):
+            return False
+        criterion = row["criterion_id"]
+        status = row.get("status")
+        if (
+            criterion not in due
+            or criterion in seen
+            or row.keys() - {"criterion_id", "status", "reason", "evidence", "items"}
+            or status not in ("satisfied", "unsatisfied", "not_applicable")
+            or not _wire_text(row.get("reason"), 2000)
+            or not _criterion_citations(row, guidance, context)
+        ):
+            return False
+        entry_mode = "applicability" if status == "not_applicable" else "assessment"
+        if mode is not None and mode != entry_mode:
+            return False
+        mode = entry_mode
+        seen.add(criterion)
+    return True
+
+
+def _criterion_citations(row, guidance, context):
+    evidence, items = row.get("evidence", []), row.get("items", [])
+    if (
+        not all(
+            isinstance(values, list)
+            and all(map(_known, values))
+            and len(set(values)) == len(values)
+            for values in (evidence, items)
+        )
+        or len(evidence) + len(items) > 4
+    ):
+        return False
+    if row["status"] == "not_applicable":
+        return not (evidence or items)
+    return (
+        not evidence
+        or set(evidence)
+        <= {
+            reference.get("source_graph_node_id")
+            for reference in _records(guidance.get("references", []), "Goal references")
+            if reference.get("state") == "resolved"
+        }
+    ) and (
+        not items
+        or set(items)
+        <= {
+            item.get("item_id")
+            for item in _records(context.get("active_items", []), "Active items")
+            if item.get("value") is not None
+        }
+    )
+
+
+def _fenced_request(request, context, frame, repository):
+    native_fields = {"command", "idempotency_key", "fences", "response_mode"}
+    if not request.keys() & native_fields:
+        return True
+    fences = request.get("fences")
+    if (
+        not isinstance(fences, dict)
+        or not fences
+        or not all(
+            _known(request.get(key))
+            for key in ("command", "idempotency_key", "response_mode")
+        )
+    ):
+        return False
+    expected = {
+        "session_id": frame["session_id"],
+        "session_revision": frame["revision"],
+        "attempt_id": frame["attempt"]["attempt_id"],
+        "goal_revision": frame["goal_revision"],
+    }
+    if any(
+        key in fences and (type(fences[key]) is not type(value) or fences[key] != value)
+        for key, value in expected.items()
+    ):
+        return False
+    templates = _records(context.get("mutation_templates", []), "Mutation templates")
+    if request["command"] in ("item.record_many", "goal.assess_criteria"):
+        return _batch_request(request, context, frame, templates, repository)
+    return any(
+        row.get("command") == request["command"]
+        and row.get("preconditions") == fences
+        and all(type(fences[key]) is type(row["preconditions"][key]) for key in fences)
+        for row in templates
+    )
+
+
+def _worker_is_current(assignment, context, frame, retained_grant):
+    if context.get("observation_basis") not in ("fresh-observe", "first-success"):
+        return False
+    if _frame(context.get("procedure")) != frame:
+        return False
+    guidance = context.get("guidance")
+    if guidance is not None and (
+        not isinstance(guidance, dict)
+        or not _same_fences(guidance, {"revision": frame["revision"]})
+        or guidance.get("node") != frame["node"]
+        or guidance.get("attempt") != frame["attempt"]
+        or guidance.get("procedure_digest") != frame["procedure"]["digest"]
+    ):
+        return False
+    dispatches = _records(context.get("dispatches", []), "Current dispatches")
+    dispatch = context.get("dispatch")
+    if dispatch is not None:
+        dispatches = [_record(dispatch, "Current dispatch"), *dispatches]
+    if _retained_writer(assignment):
+        return any(
+            _retained_writer_dispatch(assignment, row, retained_grant)
+            for row in dispatches
+        )
+    return assignment in dispatches
+
+
+def _retained_writer(assignment):
+    return (
+        assignment.get("role") == "executor"
+        and assignment.get("checkpoint")
+        in ("deliver-work", "local-correction", "affected-correction")
+        and assignment.get("work", {}).get("display_role") == "Task Operator"
+        and assignment["work"].get("assignment_scope") == assignment["checkpoint"]
+        and "role_duty" not in assignment["target"]
+        and "writer_scope" in assignment["target"]
+        and "writer_grant" not in assignment["authority"]
+        and bool(WRITE_EFFECTS.intersection(assignment["authority"].get("effects", [])))
+    )
+
+
+def _retained_writer_dispatch(assignment, dispatch, grant):
+    if dispatch == assignment:
+        return True
+    target = _record(dispatch.get("target"), "Dispatch target")
+    if (
+        not grant
+        or not {"authority", "scope"} <= grant.keys()
+        or "writer_scope" in target
+    ):
+        return False
+    authority = _record(dispatch.get("authority"), "Dispatch authority")
+    issued = grant["authority"]
+    return assignment == {
+        **dispatch,
+        "target": {**target, "writer_scope": grant["scope"]},
+        "authority": {
+            **authority,
+            "allowed": issued.get("allowed"),
+            "excluded": issued.get("excluded"),
+        },
+    }
+
+
+def _is_writer(assignment):
+    return "writer_grant" in assignment.get("authority", {}) or _retained_writer(
+        assignment
+    )
+
+
+def _writer_before(assignment, scope):
+    """Use the correction's separately selected source candidate."""
+    if assignment["checkpoint"] not in ("local-correction", "affected-correction"):
+        return {} if "before" not in scope else None
+    before = _target_alias(assignment["target"], "candidate")
+    if not _known(before) or scope.get("before") != before:
+        return None
+    return {"before": before}
+
+
+def _writer_is_current(assignment, active, revoked, actor):
+    authority, target = assignment["authority"], assignment["target"]
+    grant = authority.get("writer_grant")
+    scope = target.get("writer_scope")
+    before = {}
+    if _retained_writer(assignment):
+        if len(active) != 1:
+            return False
+        grant = active[0]
+        if (
+            grant.get("authority") != authority
+            or grant.get("scope") != scope
+            or not authority.get("allowed")
+            or authority.get("writer_grants")
+        ):
+            return False
+        selector = assignment["checkpoint"]
+        before = _writer_before(assignment, scope)
+    elif grant is None and scope is None:
+        return not authority.get("writer_grants") and not (
+            target.get("role_duty") == "delivery"
+            and WRITE_EFFECTS.intersection(authority.get("effects", []))
+        )
+    else:
+        if (
+            target.get("role_duty") != "delivery"
+            or (active and active != [grant])
+            or not isinstance(scope, dict)
+            or scope.keys() != {"plan", "paths"}
+        ):
+            return False
+        selector = grant.get("selector") if isinstance(grant, dict) else None
+    if (
+        not isinstance(grant, dict)
+        or not isinstance(scope, dict)
+        or before is None
+        or grant.get("active") is not True
+        or any(grant.get("reference") == row.get("reference") for row in revoked)
+        or grant.get("descendant") is True
+        or assignment["role"] != "executor"
+        or not _known(selector)
+        or not WRITE_EFFECTS.intersection(authority.get("effects", []))
+        or "Product mutation" in authority.get("excluded", [])
+    ):
+        return False
+    expected = _writer_fence(
+        assignment, actor, _target_alias(target, "plan"), scope.get("paths"), selector
+    )
+    return _matches_writer(grant, {**expected, **before}, scope)
+
+
+def reserve(assignment, context, instance, request):
+    """Compare a current dispatch with caller-owned pending operations."""
+    assignment = _record(assignment, "Assignment")
+    context = _record(context, "Execution context")
+    instance = _record(instance, "Instance claim")
+    request = _request_record(request)
+    pending = _records(context.get("pending_operations"), "Pending operations")
+    _records(context.get("dispatches", []), "Current dispatches")
+    if context.get("dispatch") is not None:
+        _record(context["dispatch"], "Current dispatch")
+    if context.get("guidance") is not None:
+        _record(context["guidance"], "Current guidance")
+    authority_context = _optional_record(context, "authority")
+    grants = _records(authority_context.get("writer_grants", []), "Writer grants")
+    active_grants = [row for row in grants if row.get("active") is True]
+    revoked_grants = [row for row in grants if row.get("active") is False]
+    for grant in active_grants:
+        _optional_record(grant, "authority")
+        _optional_record(grant, "scope")
+    for row in _records(context.get("mutation_templates", []), "Mutation templates"):
+        _optional_record(row, "preconditions")
+
+    def held(reason):
+        return deepcopy(
+            {"status": "held", "reason": reason, "pending_operations": pending}
+        )
+
+    if not pending and context.get("status") != "dispatch-ready":
+        return held("worker-assignment-unavailable")
+
+    frame = _assignment_frame(assignment)
+    target, authority = _assignment_records(assignment)
+    observed = _instance_records(instance)
+    actor = _actor_identity(observed)
+    if actor is None:
+        return held("actual-instance-unavailable")
+    if not _known(_assigned_target(assignment)):
+        return held("assignment-target-unverified")
+    native = _optional_record(assignment, "native")
+    if any(
+        _known(native.get(key)) and native[key] != value for key, value in actor.items()
+    ):
+        return held("actual-instance-unverified")
+    writer = authority.get("writer_grant") is not None or "writer_scope" in target
+    duplicate = None
+    another_writer = False
+    for previous in pending:
+        prior_actor = _actor_identity(_optional_record(previous, "instance"))
+        prior_request = previous.get("request")
+        if "request" in previous:
+            _request_record(prior_request)
+        prior_assignment = _optional_record(previous, "assignment")
+        if prior_assignment:
+            _assignment_records(prior_assignment)
+        if (
+            prior_actor is None
+            or not isinstance(prior_request, dict)
+            or not prior_assignment
+        ):
+            return held("pending-operation-unresolved")
+        if (
+            _same_occupancy(actor, prior_actor)
+            or prior_request.get("reference") == request["reference"]
+            or (
+                "idempotency_key" in request
+                and prior_request.get("idempotency_key") == request["idempotency_key"]
+            )
+        ):
+            if (
+                actor == prior_actor
+                and previous.get("assignment") == assignment
+                and _same_request(prior_request, request)
+            ):
+                if duplicate is not None:
+                    return held("conflicting-pending-operation")
+                duplicate = previous
+            else:
+                return held("conflicting-pending-operation")
+        elif writer and _is_writer(prior_assignment):
+            another_writer = True
+
+    if another_writer:
+        return held("unsettled-writer")
+    if duplicate is not None:
+        return deepcopy({"status": "recover-original", "reservation": duplicate})
+
+    retained_grant = (
+        active_grants[0]
+        if _retained_writer(assignment) and len(active_grants) == 1
+        else None
+    )
+    if context.get("status") != "dispatch-ready" or not _worker_is_current(
+        assignment, context, frame, retained_grant
+    ):
+        return held("current-worker-assignment-unverified")
+    if not _fenced_request(request, context, frame, assignment["work"]["repository"]):
+        return held("request-fence-unverified")
+    if observed.get("initialization_settled") is not True:
+        return held("initialization-unsettled")
+    if observed.get("ready") is not True or not isinstance(
+        observed.get("settings"), dict
+    ):
+        return held("instance-not-ready")
+    if not _terminal_operation(observed.get("operation")):
+        return held("actual-instance-unverified")
+    profile = target.get("role_execution")
+    if not isinstance(profile, dict) or profile.get("route") != actor["route"]:
+        return held("actual-instance-unverified")
+    if actual_slot_instance(assignment, instance) is None:
+        return held("actual-instance-unverified")
+
+    if (
+        _assessment_scope(assignment)
+        or context.get("role") == "evaluator"
+        or target.get("role_duty") == "verification"
+    ):
+        authors = context.get("original_authors")
+        if authors is None:
+            return held("original-authors-unverified")
+        found = {}
+        for author in _records(authors, "Original authors"):
+            identity = _actor_identity(author)
+            if identity is None:
+                return held("original-authors-unverified")
+            handle = identity["public_handle"]
+            if found.setdefault(handle, identity) != identity:
+                return held("original-authors-unverified")
+            if actor_keys(identity) & actor_keys(actor):
+                return held("author-is-not-independent")
+        declared = _declared_authors(target)
+        if not found or (declared is not None and found.keys() != declared):
+            return held("original-authors-unverified")
+
+    if not _writer_is_current(assignment, active_grants, revoked_grants, actor):
+        return held("writer-authority-unverified")
+    return deepcopy(
+        {
+            "status": "reserved",
+            "reservation": {
+                "assignment": assignment,
+                "instance": actor,
+                "request": request,
+            },
+        }
+    )
+
+
+def _target_alias(target, field):
+    top, owned = target.get(field), target.get("squad", {}).get(field)
+    return (top or owned) if not (top and owned and top != owned) else None
+
+
+def _declared_authors(target):
+    top, owned = target.get("authors"), target.get("squad", {}).get("authors")
+    sets = []
+    for value in (top, owned):
+        if value is not None:
+            if not isinstance(value, list) or not all(map(_known, value)):
+                raise TypeError("Declared authors must be an array of handles")
+            sets.append(set(value))
+    if len(sets) == 2 and sets[0] != sets[1]:
+        return set()
+    return sets[0] if sets else None
+
+
+def _target_field(assignment):
+    target = assignment["target"]
+    scope = assignment["work"]["assignment_scope"]
+    node = assignment["procedure"]["node"]
+    phase = target.get("procedure_plan", {}).get("squad_phases", {}).get(node)
+    if (
+        scope.startswith("affected-")
+        or phase == "affected-result"
+        or node == "assess-affected"
+    ):
+        phase = target.get("squad", {}).get("correction", {}).get("phase") or phase
+    if (
+        scope.endswith("-plan")
+        or phase in ("task-plan", "epic-plan")
+        or node in ("deliver-work", "assess-task-plan", "assess-epic-plan")
+    ):
+        return "plan"
+    if _assessment_scope(assignment) or scope in (
+        "affected-correction",
+        "local-correction",
+    ):
+        return "candidate"
+    return next(
+        (
+            field
+            for field in ("candidate", "plan", "base")
+            if field in target or field in target.get("squad", {})
+        ),
+        "base",
+    )
+
+
+def _assigned_target(assignment):
+    return _target_alias(assignment["target"], _target_field(assignment))
+
+
+def _assessment_scope(assignment):
+    scope = assignment["work"]["assignment_scope"]
+    return assignment["role"] == "evaluator" or scope in (
+        "task-plan",
+        "epic-plan",
+        "task-result",
+        "epic-contribution",
+        "affected-result",
+        "affected-epic",
+        "integration",
+    )
+
+
+def _terminal_operation(operation):
+    return (
+        isinstance(operation, dict)
+        and operation.get("settled") is True
+        and operation.get("status", "settled") in ("settled", "completed", "failed")
+    )
+
+
+def _byte_identity(reference, body):
+    raw = body.encode("utf-8")
+    return (
+        type(reference.get("bytes")) is int
+        and reference["bytes"] == len(raw)
+        and reference.get("sha256") == "sha256:" + sha256(raw).hexdigest()
+    )
+
+
+def _selected_original(original, selection, assignment, actor, frame):
+    if selection is None:
+        return original.get("mode") == "body" and not {
+            "source",
+            "artifact",
+            "consumer",
+        }.intersection(original)
+    fields = {"source", "artifact", "consumer", "mode"}
+    if selection.keys() != fields or any(
+        original.get(key) != selection[key] for key in fields
+    ):
+        return False
+    source, artifact, consumer = (
+        selection[key] for key in ("source", "artifact", "consumer")
+    )
+    if not all(isinstance(row, dict) for row in (source, artifact, consumer)):
+        return False
+    return (
+        source.get("session_id") == frame["session_id"]
+        and source.get("placement") == frame["node"]["graph_node_id"]
+        and source.get("attempt_id") == frame["attempt"]["attempt_id"]
+        and _known(source.get("item_id"))
+        and _known(source.get("value_digest"))
+        and source.get("producer") == actor["public_handle"]
+        and source.get("work")
+        == {
+            key: assignment["work"].get(key)
+            for key in ("repository", "workflow_owner", "epic", "task")
+        }
+        and source.get("target") == _assigned_target(assignment)
+        and source.get("scope") == assignment["work"]["assignment_scope"]
+        and all(
+            _known(consumer.get(key))
+            for key in ("session_id", "placement", "attempt_id", "scope")
+        )
+        and _known(artifact.get("path"))
+        and artifact.get("media_type") == original.get("media_type")
+        and _byte_identity(artifact, original["body"])
+    )
+
+
+def _matches_issued_assignment(reported, assignment, captured):
+    if reported == assignment:
+        return True
+    if not isinstance(captured, dict):
+        return False
+    body, reference = captured.get("body"), captured.get("reference")
+    return (
+        isinstance(reference, dict)
+        and reported == reference
+        and isinstance(body, str)
+        and _byte_identity(reference, body)
+        and _loads(body) == assignment
+    )
+
+
+def _ordinary_report(body, original, assignment, actor, request):
+    report = _loads(body)
+    if not isinstance(report, dict) or not _matches_issued_assignment(
+        report.get("assignment"), assignment, original.get("issued_assignment")
+    ):
+        return False
+    target = report.get("target")
+    evidence = report.get("evidence")
+    if (
+        not isinstance(target, dict)
+        or any(
+            report.get(key) != assignment[key]
+            for key in ("work", "procedure", "authority")
+        )
+        or not _report_matches_actor(report.get("native"), actor, original, request)
+        or not _evidence_list(evidence)
+        or ("settlement" in report and not isinstance(report["settlement"], dict))
+    ):
+        return False
+
+    if _assessment_scope(assignment):
+        issued = assignment["target"]
+        field = _target_field(assignment)
+        return (
+            isinstance(target.get("squad", {}), dict)
+            and _known(_assigned_target(assignment))
+            and _target_alias(target, field) == _assigned_target(assignment)
+            and all(
+                target.get(key) == issued[key]
+                for key in ("member_scope", "role_execution")
+                if key in issued
+            )
+            and all(
+                value == issued[key]
+                for key, value in target.items()
+                if key in issued and key != "squad"
+            )
+            and _complete_assessment(report, assignment)
+        )
+    if any(target.get(key) != value for key, value in assignment["target"].items()):
+        return False
+    return (
+        report.get("schema") == "aquarium.executor-handoff/v3"
+        and all(
+            isinstance(report.get(key), list)
+            for key in ("deliverables", "changed_artifacts", "gaps", "results")
+        )
+        and bool(report["results"])
+        and all(_executor_result(row, assignment, request) for row in report["results"])
+        and isinstance(report.get("settlement"), dict)
+        and (
+            not any(
+                row.get("candidate-state") == "no-candidate"
+                for row in report["results"]
+            )
+            or report["settlement"].get("original_operation") == request["reference"]
+        )
+        and _known(report.get("next_owner"))
+        and (
+            assignment["work"]["display_role"] != "Support Operator"
+            or (
+                report["changed_artifacts"] == []
+                and not SUPPORT_DECISIONS & report.keys()
+            )
+        )
+    )
+
+
+def _evidence_list(evidence):
+    return (
+        isinstance(evidence, list)
+        and bool(evidence)
+        and all(
+            _known(item)
+            or (
+                isinstance(item, dict)
+                and any(
+                    _known(item.get(key))
+                    for key in ("path", "reference", "id", "sha256")
+                )
+            )
+            for item in evidence
+        )
+    )
+
+
+def _executor_result(row, assignment, request):
+    if not isinstance(row, dict):
+        return False
+    if assignment["work"]["display_role"] == "Support Operator":
+        return (
+            row.keys() == {"fact", "evidence"}
+            and _known(row["fact"])
+            and _evidence_list(row["evidence"])
+        )
+    if "evidence" in row and not _evidence_list(row["evidence"]):
+        return False
+    if row.get("candidate-state") == "no-candidate":
+        required = (
+            "symptoms",
+            "reproduction",
+            "confirmed_facts",
+            "attempted_actions",
+            "expected_impact",
+            "resumption_conditions",
+        )
+        return (
+            all(row.get(key) for key in required)
+            and all(
+                isinstance(row.get(key), list)
+                for key in ("unsettled_operations", "unknowns")
+            )
+            and "requested_support" in row
+            and row.get("original_operation") == request["reference"]
+        )
+    return _known(row.get("fact")) or (
+        _known(row.get("outcome")) and _known(row.get("reason"))
+    )
+
+
+def _criterion_states(rows):
+    if not isinstance(rows, list) or not rows:
+        return None
+    states = {}
+    seen = set()
+    valid = ("met", "unmet", "unverified", "not-applicable")
+    for row in rows:
+        if not isinstance(row, dict) or not _known(row.get("id")) or row["id"] in seen:
+            return None
+        seen.add(row["id"])
+        parts = row.get("parts")
+        if parts is None or parts == []:
+            parts = [{**row, "id": "whole"}]
+        if not isinstance(parts, list) or (
+            "state" in row and row["state"] not in valid
+        ):
+            return None
+        part_states = []
+        for part in parts:
+            if not isinstance(part, dict) or not _known(part.get("id")):
+                return None
+            key = (row["id"], part["id"])
+            state = part.get("state")
+            if (
+                key in states
+                or state not in valid
+                or (
+                    state == "not-applicable"
+                    and not any(
+                        _known(entry.get(field))
+                        for entry in (part, row)
+                        for field in ("basis", "reason", "applicability")
+                    )
+                )
+            ):
+                return None
+            part_states.append(state)
+            applicability = part.get("applicability")
+            states[key] = (
+                state,
+                applicability if _known(applicability) else part.get("reason"),
+            )
+        summary = row.get("state")
+        if summary is not None:
+            aggregate = next(
+                state
+                for state in ("unmet", "unverified", "met", "not-applicable")
+                if state in part_states
+            )
+            if summary != aggregate:
+                return None
+    return states
+
+
+def _issued_criterion_keys(key, required):
+    criterion, part = key
+    spellings = {f"{criterion}:{part}"}
+    if part == "whole":
+        spellings.add(criterion)
+    return required & spellings
+
+
+def _complete_assessment(report, assignment):
+    schema = (
+        "aquarium.evaluator-assessment/v3"
+        if assignment["role"] == "evaluator"
+        else "aquarium.executor-handoff/v3"
+    )
+    result = report.get("checkpoint_result")
+    original = _criterion_states(report.get("criteria"))
+    required = assignment.get("success_criteria")
+    if (
+        report.get("schema") != schema
+        or report.get("verdict") not in ("pass", "rework", "evidence-needed")
+        or result not in ("pass", "fail", "inconclusive")
+        or not isinstance(report.get("findings"), list)
+        or not all(isinstance(row, dict) for row in report["findings"])
+        or original is None
+        or not isinstance(required, list)
+        or not required
+        or not all(map(_known, required))
+        or len(set(required)) != len(required)
+    ):
+        return False
+    required = set(required)
+    prefix = "global-remaining::"
+    original_due = {}
+    original_remainders = {}
+    wider_states = set()
+    for (criterion, part), (state, rationale) in original.items():
+        reserved = criterion.startswith(prefix)
+        keys = _issued_criterion_keys((criterion.removeprefix(prefix), part), required)
+        if reserved and (not keys or not _known(rationale)):
+            return False
+        if not keys:
+            wider_states.add(state)
+            continue
+        if len(keys) != 1:
+            return False
+        key = next(iter(keys))
+        inventory = original_remainders if reserved else original_due
+        if key in inventory:
+            return False
+        inventory[key] = (state, rationale)
+    negative_states = ("unmet", "unverified")
+    if original_due.keys() != required or not wider_states.isdisjoint(negative_states):
+        return False
+
+    global_states = {state for state, _ in original.values()}
+    verdict = (
+        "rework"
+        if "unmet" in global_states
+        else "evidence-needed"
+        if "unverified" in global_states
+        else "pass"
+    )
+    if report["verdict"] != verdict or (verdict == "pass" and result != "pass"):
+        return False
+    checkpoint = report.get("checkpoint_assessment")
+    if checkpoint is None:
+        scoped = original_due
+    elif isinstance(checkpoint, dict):
+        checkpoint_rows = _criterion_states(checkpoint.get("criteria"))
+        if checkpoint_rows is None:
+            return False
+        scoped = {}
+        for (criterion, part), entry in checkpoint_rows.items():
+            keys = _issued_criterion_keys((criterion, part), required)
+            if criterion.startswith(prefix) or len(keys) != 1:
+                return False
+            key = next(iter(keys))
+            if key in scoped:
+                return False
+            scoped[key] = entry
+        if scoped.keys() != required:
+            return False
+    else:
+        return False
+
+    remainders = set()
+    for key, (global_state, rationale) in original_due.items():
+        current_state = scoped[key][0]
+        if current_state in negative_states:
+            if global_state != current_state:
+                return False
+        elif global_state in negative_states:
+            if not _known(rationale):
+                return False
+            remainders.add(key)
+    for key, (state, _) in original_remainders.items():
+        if state in negative_states:
+            if key in remainders or scoped[key][0] in negative_states:
+                return False
+            remainders.add(key)
+
+    checkpoint_state = {"pass": "met", "fail": "unmet", "inconclusive": "unverified"}[
+        result
+    ]
+    if checkpoint is None:
+        due_states = {state for state, _ in scoped.values()}
+        return assignment["target"].get("member_scope") is None and (
+            due_states.isdisjoint(negative_states) and verdict == "pass"
+            if result == "pass"
+            else checkpoint_state in due_states
+        )
+    if (
+        checkpoint.get("phase") != assignment["work"]["assignment_scope"]
+        or checkpoint.get("state") != checkpoint_state
+        or not _known(checkpoint.get("basis"))
+    ):
+        return False
+    negatives = {state for state, _ in scoped.values() if state in negative_states}
+    if (result == "pass" and negatives) or (
+        result != "pass" and checkpoint_state not in negatives
+    ):
+        return False
+    scope = assignment["work"]["assignment_scope"]
+    target = assignment["target"]
+    member = target.get("member_scope")
+    squad = target.get("squad", {})
+    member_result = isinstance(member, dict) and (
+        scope in ("task-result", "epic-contribution")
+        or (
+            scope in ("affected-result", "affected-epic")
+            and squad.get("work_unit_kind")
+            in (None, "member-task", "pre-validation-remediation")
+            and squad.get("correction", {}).get("phase") in (None, "task-result")
+        )
+    )
+    if member_result:
+        limited = set()
+        for row in _records(member.get("criteria", []), "Member criteria"):
+            identifier = (row.get("criterion"), row.get("part"))
+            if all(map(_known, identifier)) and any(
+                _known(text)
+                for entry in (*row.get("later", []), *row.get("gates", []))
+                for text in (
+                    (entry.get("clause"), entry.get("basis"))
+                    if isinstance(entry, dict)
+                    else (entry,)
+                )
+            ):
+                keys = _issued_criterion_keys(identifier, required)
+                if len(keys) == 1:
+                    limited.update(keys)
+        if not remainders <= limited:
+            return False
+    for field, state in (("due_unmet", "unmet"), ("due_unverified", "unverified")):
+        count = sum(value == state for value, _ in scoped.values())
+        if field in checkpoint and not _same_fences(checkpoint, {field: count}):
+            return False
+    return True
+
+
+def _producer_proof(original, actor, request):
+    proof = original.get("producer_proof")
+    return (
+        isinstance(proof, dict)
+        and proof.keys() == {"instance", "operation", "report", "observation"}
+        and _actor_identity(proof["instance"]) == actor
+        and proof["operation"] == request["reference"]
+        and isinstance(proof["report"], dict)
+        and _byte_identity(proof["report"], original["body"])
+        and _pinned_path(proof["observation"])
+    )
+
+
+def _report_matches_actor(native, actor, original, request):
+    if not isinstance(native, dict):
+        return False
+    execution = native.get("execution")
+    if "execution" in native and (
+        not isinstance(execution, dict)
+        or ("route" in execution and execution["route"] != actor["route"])
+    ):
+        return False
+    if any(native[key] != value for key, value in actor.items() if key in native):
+        return False
+    if "producer_proof" in original:
+        return _producer_proof(original, actor, request)
+    route = native.get("route", (execution or {}).get("route"))
+    return _actor_identity({**native, "route": route}) == actor
+
+
+def intake(reservation, original, selection=None):
+    """Retain a complete caller-observed original against its issued request."""
+    reservation = _record(reservation, "Reservation")
+    original = _record(original, "Original observation")
+    if selection is not None:
+        _record(selection, "Selected original")
+    assignment = _reservation_records(reservation)
+    frame = _assignment_frame(assignment)
+    actor = _actor_identity(reservation.get("instance"))
+    request = _request_record(reservation.get("request"))
+    body = original.get("body")
+    receipt = original.get("receipt")
+    for key in (
+        "instance",
+        "request",
+        "receipt",
+        "issued_assignment",
+        "producer_proof",
+        "source",
+        "artifact",
+        "consumer",
+    ):
+        _optional_record(original, key)
+    if selection is not None:
+        for key in ("source", "artifact", "consumer"):
+            _optional_record(selection, key)
+
+    def held(reason):
+        return deepcopy(
+            {"status": "held", "reason": reason, "reservation": reservation}
+        )
+
+    if (
+        actor is None
+        or _actor_identity(original.get("instance")) != actor
+        or not _same_request(original.get("request"), request)
+        or not isinstance(receipt, dict)
+        or receipt.get("reference") != request["reference"]
+    ):
+        return held("original-operation-mismatch")
+    if (
+        original.get("status") != "complete"
+        or original.get("mode") not in ("body", "reference")
+        or not _known(body)
+    ):
+        return held("original-incomplete")
+    try:
+        if not _selected_original(original, selection, assignment, actor, frame):
+            return held("original-selection-unverified")
+        if original.get("media_type") == "application/json":
+            complete = _ordinary_report(body, original, assignment, actor, request)
+        else:
+            complete = (
+                original.get("media_type") == "text/markdown"
+                and original.get("assignment") == assignment
+                and _producer_proof(original, actor, request)
+            )
+    except (UnicodeError, ValueError):
+        complete = False
+    if not complete:
+        return held("original-report-unverified")
+
+    previous = reservation.get("original")
+    prior_selection = reservation.get("selection")
+    if previous is not None:
+        if any(
+            previous.get(key) != original.get(key)
+            for key in (
+                "body",
+                "media_type",
+                "receipt",
+                "producer_proof",
+                "source",
+                "artifact",
+                "consumer",
+            )
+        ) or (prior_selection is None) != (selection is None):
+            return held("original-report-conflict")
+        return deepcopy({"status": "intaken", "reservation": reservation})
+    return deepcopy(
+        {
+            "status": "intaken",
+            "reservation": {
+                **reservation,
+                "original": original,
+                "selection": selection,
+            },
+        }
+    )
+
+
+def _pinned_path(reference):
+    return (
+        isinstance(reference, dict)
+        and _known(reference.get("path"))
+        and _digest(reference.get("sha256"))
+        and _u64(reference.get("bytes"))
+    )
+
+
+def _output_key(repository, path):
+    """Match contained path aliases without consulting the filesystem."""
+    if not _known(path) or any(char in path for char in ("\x00", "\\", "\r", "\n")):
+        return None
+    value = PurePosixPath(path)
+    if value.is_absolute():
+        if not value.is_relative_to(repository):
+            return ("external", path)
+        value = value.relative_to(repository)
+    parts = []
+    for part in value.parts:
+        if part == "..":
+            if not parts:
+                return None
+            parts.pop()
+        else:
+            parts.append(part)
+    return ("repository", *parts) if parts else None
+
+
+def _settled_outputs(original, actor, outputs, repository):
+    if not isinstance(outputs, list):
+        return False
+    inventory = {}
+    sources = _obligation_sources(original)
+    if sources is None:
+        return False
+    for source in sources:
+        for field in ("evidence", "outputs"):
+            entries = source.get(field, [])
+            if not isinstance(entries, list):
+                return False
+            for entry in entries:
+                path = entry.get("path") if isinstance(entry, dict) else entry
+                data = entry if isinstance(entry, dict) else {}
+                if not _known(path) or (
+                    isinstance(entry, str) and not path.startswith("/")
+                ):
+                    if field == "outputs":
+                        return False
+                    continue
+                key = _output_key(repository, path)
+                if key is None:
+                    return False
+                known = inventory.setdefault(key, {})
+                metadata = {
+                    field: data[field]
+                    for field in ("creator", "sha256", "bytes")
+                    if field in data
+                }
+                if not _same_fences({**metadata, **known}, metadata):
+                    return False
+                known.update(metadata)
+                for flag in ("creator_settled", "consumers_settled"):
+                    if flag in data and type(data[flag]) is not bool:
+                        return False
+                    if data.get(flag) is False:
+                        known["open"] = True
+
+    observed = set()
+    for row in outputs:
+        if not isinstance(row, dict):
+            return False
+        key = _output_key(repository, row.get("path"))
+        entry = inventory.get(key)
+        if key in observed or not entry or not _known(entry.get("creator")):
+            return False
+        pins = {field: entry[field] for field in ("sha256", "bytes") if field in entry}
+        if (
+            row.get("creator") != entry["creator"]
+            or not _same_fences(row, pins)
+            or not _output_disposed(row)
+            or (
+                row["creator"] != actor["public_handle"]
+                and row["disposition"] != "retained"
+            )
+        ):
+            return False
+        observed.add(key)
+    for key, entry in inventory.items():
+        if not _known(entry.get("creator")):
+            return False
+        own = entry["creator"] == actor["public_handle"]
+        if (own or entry.get("open")) and key not in observed:
+            return False
+        if not own and not (_digest(entry.get("sha256")) and _u64(entry.get("bytes"))):
+            return False
+    return True
+
+
+def _obligation_sources(original):
+    report = (
+        _loads(original["body"])
+        if original.get("media_type") == "application/json"
+        else {}
+    )
+    results = report.get("results", [])
+    if not isinstance(results, list) or not all(
+        isinstance(row, dict) for row in results
+    ):
+        return None
+    return (
+        original,
+        original["receipt"],
+        report,
+        report.get("settlement", {}),
+        *results,
+    )
+
+
+def _settled_descendants(original, descendants):
+    if not _descendants_settled(descendants):
+        return False
+    observed = {row["reference"] for row in descendants}
+    if len(observed) != len(descendants):
+        return False
+    sources = _obligation_sources(original)
+    if sources is None:
+        return False
+    for source in sources:
+        declared = source.get("modifying_descendants", [])
+        if not isinstance(declared, list) or (
+            source.get("descendants_settled") is False and not declared
+        ):
+            return False
+        for row in declared:
+            if (
+                not isinstance(row, dict)
+                or not _known(row.get("reference"))
+                or row["reference"] not in observed
+            ):
+                return False
+    return True
+
+
+def settle(reservation, observation):
+    """Release only the matching original operation after attributable settlement."""
+    reservation = _record(reservation, "Reservation")
+    observation = _record(observation, "Settlement observation")
+    assignment = _reservation_records(reservation)
+    for field in ("instance", "request", "operation"):
+        _optional_record(observation, field)
+    for field in ("modifying_descendants", "outputs"):
+        if field in observation:
+            _records(observation[field], field)
+    original = reservation.get("original")
+    actor = _actor_identity(reservation.get("instance"))
+    request = _request_record(reservation.get("request"))
+
+    def held(reason):
+        return deepcopy(
+            {"status": "held", "reason": reason, "reservation": reservation}
+        )
+
+    if (
+        not isinstance(original, dict)
+        or intake(reservation, original, reservation.get("selection"))["status"]
+        != "intaken"
+    ):
+        return held("original-intake-unverified")
+    operation = observation.get("operation")
+    if (
+        actor != _actor_identity(observation.get("instance"))
+        or not _same_request(observation.get("request"), request)
+        or observation.get("basis") != "current-observation"
+        or not _terminal_operation(operation)
+        or operation.get("reference") != request["reference"]
+        or observation.get("ready") is not True
+    ):
+        return held("execution-or-readiness-unverified")
+    if not _settled_descendants(original, observation.get("modifying_descendants")):
+        return held("modifying-descendants-unsettled")
+    if not _settled_outputs(
+        original, actor, observation.get("outputs"), assignment["work"]["repository"]
+    ):
+        return held("owned-outputs-unsettled")
+    return deepcopy(
+        {"status": "settled", "reservation": {**reservation, "settlement": observation}}
+    )
+
+
+def main():
+    commands = {"reserve": reserve, "intake": intake, "settle": settle}
+    try:
+        if len(sys.argv) != 2 or sys.argv[1] not in commands:
+            raise ValueError("Expected one command: reserve, intake or settle")
+        args = _record(_loads(sys.stdin.read()), "Command input")
+        result = commands[sys.argv[1]](**args)
+        payload = json.dumps(result, ensure_ascii=True, allow_nan=False)
+        status = 0
+    except (KeyError, TypeError, ValueError) as error:
+        payload = json.dumps(
+            {"status": "invalid-input", "message": str(error), "details": {}}
+        )
+        status = 2
+    print(payload)
+    return status
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

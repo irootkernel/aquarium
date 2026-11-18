@@ -1,12 +1,14 @@
 """Synthetic observations for the pure role initialization and reuse helpers."""
 
 import builtins
+import json
 import os
 import socket
 import subprocess
 import sys
 from contextlib import contextmanager
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -14,7 +16,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
 from adaptive_bundles import BundleError
-from adaptive_roles import correlate_role_instance, prepare_role_initialization
+from adaptive_roles import (
+    correlate_role_instance,
+    intake,
+    prepare_role_initialization,
+    reserve,
+    settle,
+    writer_assignment,
+)
 from adaptive_squad import execution_profile
 
 HERDR = {"cli": "codex", "model": "opaque/model"}
@@ -1339,3 +1348,2144 @@ def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch
         value, role, "affected-result", instance
     )
     assert row["authority"]["effects"] == []
+
+
+def reservation_case(route="herdr", *, writer=False):
+    value = assignment(profiles={"Task Operator": HERDR} if route == "herdr" else {})
+    value["work"]["workflow_owner"] = "aquarium:epic-squad"
+    status = {
+        "session": {"id": "workflow-1", "lifecycle": "running", "revision": 19},
+        "goal_revision": 1,
+        "procedure": {"id": "goal", "version": "1", "digest": "sha256:definition"},
+        "current": {
+            "node": {
+                "graph_node_id": "deliver-work",
+                "node_definition_id": "deliver-definition",
+                "node_type": "action",
+            },
+            "attempt": {"attempt_id": "attempt-1", "attempt_number": 1},
+        },
+    }
+    value.update(
+        role="executor",
+        checkpoint="deliver-work",
+        procedure={"node": "deliver-work", "native": status},
+    )
+    value["target"].update(
+        active_operation={"type": "action"},
+        role_execution=execution_profile(value, "Task Operator", "deliver-work"),
+        plan="sha256:plan",
+    )
+    expected, observed = observations(brief_for(value))
+    claim = {
+        "expected": expected,
+        "observation": observed,
+        "original_operation": OPERATION["reference"],
+    }
+    if writer:
+        scope = {"plan": "sha256:plan", "paths": ["delivery.txt"]}
+        value["target"].update(role_duty="delivery", writer_scope=scope)
+        value["authority"].update(
+            effects=["work"],
+            writer_grant={
+                "active": True,
+                "source": "coordinator",
+                "decision": "approved",
+                "reference": "actual-writer-grant",
+                "workflow_session": "workflow-1",
+                "revision": 19,
+                "node": "deliver-work",
+                "attempt": "attempt-1",
+                "assignment_scope": "deliver-work",
+                "selector": "delivery",
+                "work_scope": expected["work_scope"],
+                **scope,
+                **{
+                    field: observed[field]
+                    for field in (
+                        "public_handle",
+                        "runtime_session",
+                        "herdr_session",
+                        "pane",
+                        "occupant",
+                    )
+                    if field in observed
+                },
+            },
+        )
+    fences = {
+        "workspace_uuid": "workspace",
+        "session_id": "workflow-1",
+        "session_revision": 19,
+        "attempt_id": "attempt-1",
+        "item_revision": 0,
+    }
+    return {
+        "assignment": value,
+        "context": {
+            "status": "dispatch-ready",
+            "role": "executor",
+            "observation_basis": "fresh-observe",
+            "procedure": deepcopy(status),
+            "guidance": {
+                **status["current"],
+                "revision": 19,
+                "procedure_digest": "sha256:definition",
+            },
+            "dispatch": None,
+            "dispatches": [deepcopy(value)],
+            "pending_operations": [],
+            "mutation_templates": [
+                {"command": "item.set", "preconditions": deepcopy(fences)}
+            ],
+        },
+        "instance": claim,
+        "request": {
+            "reference": "issued-operation",
+            "bytes": '{ "value": "original" }\n',
+            "command": "item.set",
+            "idempotency_key": "exact-key",
+            "fences": fences,
+            "response_mode": "plain",
+        },
+    }
+
+
+def make_original(reservation, *, status="complete"):
+    issued = reservation["assignment"]
+    actor = reservation["instance"]
+    output = {"path": "/original-result.txt", "creator": actor["public_handle"]}
+    receipt = {
+        "schema": "aquarium.executor-handoff/v3",
+        "assignment": issued,
+        "native": actor,
+        **{key: issued[key] for key in ("authority", "procedure", "work", "target")},
+        "evidence": [output],
+        "deliverables": ["Original result"],
+        "changed_artifacts": [],
+        "results": [{"outcome": "fail", "reason": "Observed original failure"}],
+        "gaps": ["Finding stays open"],
+        "settlement": {"outputs": [output]},
+        "next_owner": "Coordinator",
+    }
+    return {
+        "status": status,
+        "mode": "body",
+        "media_type": "application/json",
+        "body": json.dumps(receipt),
+        "instance": actor,
+        "request": reservation["request"],
+        "receipt": {
+            "reference": reservation["request"]["reference"],
+            "outcome": "fail",
+        },
+        "summary": "Caller summary",
+    }
+
+
+def pin(body, path):
+    raw = body.encode("utf-8")
+    return {
+        "path": path,
+        "bytes": len(raw),
+        "sha256": "sha256:" + sha256(raw).hexdigest(),
+    }
+
+
+def with_producer_proof(original):
+    return {
+        **original,
+        "producer_proof": {
+            "instance": original["instance"],
+            "operation": original["request"]["reference"],
+            "report": pin(original["body"], "/captured/report"),
+            "observation": pin(json.dumps(original["instance"]), "/captured/readback"),
+        },
+    }
+
+
+def observation_for(reservation):
+    return {
+        "basis": "current-observation",
+        "instance": deepcopy(reservation["instance"]),
+        "request": deepcopy(reservation["request"]),
+        "operation": {
+            "reference": reservation["request"]["reference"],
+            "settled": True,
+            "status": "failed",
+        },
+        "ready": True,
+        "modifying_descendants": [{"reference": "write-child", "settled": True}],
+        "outputs": [
+            {
+                "path": "/original-result.txt",
+                "creator": reservation["instance"]["public_handle"],
+                "creator_settled": True,
+                "consumers_settled": True,
+                "disposition": "retained",
+                "consumer": "Coordinator",
+                "reason": "Original failure review",
+                "retention_end": "review settled",
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize("route", ["native", "herdr"])
+def test_reserve_serializes_actual_instance_without_resend(
+    route, without_external_calls
+):
+    args = reservation_case(route)
+    args["instance"]["observation"]["initialization_settled"] = False
+    with without_external_calls():
+        unavailable = reserve(**args)
+    assert unavailable == {
+        "status": "held",
+        "reason": "initialization-unsettled",
+        "pending_operations": [],
+    }
+    args["instance"]["observation"]["initialization_settled"] = True
+    with without_external_calls():
+        result = reserve(**args)
+    assert result["status"] == "reserved"
+    pending = [result["reservation"]]
+    args["context"]["pending_operations"] = pending
+    args["context"]["observation_basis"] = "lookup"
+    with without_external_calls():
+        assert reserve(**args) == {
+            "status": "recover-original",
+            "reservation": pending[0],
+        }
+
+    for field, value in (
+        ("bytes", "changed"),
+        ("idempotency_key", "new-key"),
+        ("fences", {}),
+        ("fences", {**args["request"]["fences"], "item_revision": False}),
+        ("response_mode", "successor-observation"),
+    ):
+        changed = deepcopy(args)
+        changed["request"][field] = value
+        with without_external_calls():
+            assert reserve(**changed) == {
+                "status": "held",
+                "reason": "conflicting-pending-operation",
+                "pending_operations": pending,
+            }
+
+    for field in ("id", "revision"):
+        moved = deepcopy(args)
+        session = moved["assignment"]["procedure"]["native"]["session"]
+        session[field] = "successor" if field == "id" else 22
+        assert reserve(**moved)["reason"] == "conflicting-pending-operation"
+    changed = deepcopy(args)
+    changed["assignment"]["procedure"]["native"]["current"]["attempt"]["attempt_id"] = (
+        "new-attempt"
+    )
+    assert reserve(**changed)["reason"] == "conflicting-pending-operation"
+
+    other = reservation_case(route)
+    for row in (other["instance"]["expected"], other["instance"]["observation"]):
+        row.update(public_handle="peer", runtime_session="peer-runtime")
+        if route == "herdr":
+            row.update(pane="peer-pane", occupant="peer-occupant")
+    other["request"].update(reference="peer-operation", idempotency_key="peer-key")
+    other["context"]["pending_operations"] = pending
+    peer = reserve(**other)
+    assert peer["status"] == "reserved"
+    if route == "herdr":
+        other["instance"]["observation"]["pane"] = "pane-1"
+        assert reserve(**other)["reason"] == "conflicting-pending-operation"
+
+    co = reservation_case(route)
+    co["context"].update(
+        status="coordinator-owned", phase_skills=["task-commit"], dispatches=[]
+    )
+    assert reserve(**co)["reason"] == "worker-assignment-unavailable"
+
+    for basis in ("lookup", "replay", "unknown"):
+        stale = reservation_case(route)
+        stale["context"]["observation_basis"] = basis
+        assert reserve(**stale)["reason"] == "current-worker-assignment-unverified"
+    stale = reservation_case(route)
+    stale["request"]["fences"]["session_revision"] -= 1
+    stale["context"]["mutation_templates"][0]["preconditions"]["session_revision"] -= 1
+    assert reserve(**stale)["reason"] == "request-fence-unverified"
+    fresh = reservation_case(route)
+    fresh["context"]["observation_basis"] = "first-success"
+    assert reserve(**fresh)["status"] == "reserved"
+
+    independent = reservation_case(route)
+    independent["assignment"]["target"]["role_duty"] = "verification"
+    independent["context"]["dispatches"] = [deepcopy(independent["assignment"])]
+    independent["context"]["original_authors"] = [pending[0]["instance"]]
+    assert reserve(**independent)["reason"] == "author-is-not-independent"
+
+    writer = reservation_case(route, writer=True)
+    first_writer = reserve(**writer)
+    assert first_writer["status"] == "reserved"
+    writer["context"]["pending_operations"] = [
+        {**peer["reservation"], "assignment": first_writer["reservation"]["assignment"]}
+    ]
+    assert reserve(**writer)["reason"] == "unsettled-writer"
+    writer["context"]["pending_operations"] = []
+    writer["assignment"]["authority"]["writer_grant"]["revision"] -= 1
+    writer["context"]["dispatches"] = [deepcopy(writer["assignment"])]
+    assert reserve(**writer)["reason"] == "writer-authority-unverified"
+
+
+@pytest.mark.parametrize("route", ["native", "herdr"])
+def test_intake_recovers_only_the_correlated_original(route, without_external_calls):
+    reservation = reserve(**reservation_case(route))["reservation"]
+    original = make_original(reservation)
+    with without_external_calls():
+        result = intake(reservation, original)
+    assert result["status"] == "intaken"
+    assert result["reservation"]["original"] == original
+    assert (
+        json.loads(result["reservation"]["original"]["body"])["results"][0]["outcome"]
+        == "fail"
+    )
+
+    for changes in (
+        {"status": "truncated"},
+        {"status": "stale"},
+        {"body": original["body"][:-1]},
+        {"receipt": {"reference": "other-operation"}},
+        {"instance": {**original["instance"], "runtime_session": "replacement"}},
+    ):
+        assert intake(reservation, {**original, **changes})["status"] == "held"
+    for section, field, changed in (
+        ("target", "plan", "other-plan"),
+        ("work", "assignment_scope", "other-scope"),
+        ("native", "public_handle", "wrong-producer"),
+        ("procedure", "node", "other-attempt"),
+    ):
+        report = json.loads(original["body"])
+        report[section][field] = changed
+        assert (
+            intake(reservation, {**original, "body": json.dumps(report)})["status"]
+            == "held"
+        )
+
+    raw = original["body"].encode()
+    producer = original["instance"]["public_handle"]
+    pinned = {
+        "source": {
+            "session_id": "workflow-1",
+            "placement": "deliver-work",
+            "attempt_id": "attempt-1",
+            "item_id": "executor-handoff",
+            "value_digest": "sha256:native-value",
+            "producer": producer,
+            "target": "sha256:plan",
+            "scope": "deliver-work",
+            "work": {
+                key: reservation["assignment"]["work"][key]
+                for key in ("repository", "workflow_owner", "epic", "task")
+            },
+        },
+        "artifact": {
+            "path": "/unopened/original.json",
+            "media_type": "application/json",
+            "bytes": len(raw),
+            "sha256": "sha256:" + sha256(raw).hexdigest(),
+        },
+        "consumer": {
+            "session_id": "workflow-1",
+            "placement": "assess-candidate",
+            "attempt_id": "review-attempt",
+            "scope": "coordinator",
+        },
+        "mode": "body",
+    }
+    body = {**original, **pinned}
+    reference = {**body, "mode": "reference"}
+    with without_external_calls():
+        first = intake(reservation, body, pinned)
+        assert first["status"] == "intaken"
+        assert (
+            intake(first["reservation"], reference, {**pinned, "mode": "reference"})
+            == first
+        )
+        assert intake(reservation, reference)["status"] == "held"
+    for section, field in (
+        ("source", "value_digest"),
+        ("source", "attempt_id"),
+        ("consumer", "scope"),
+        ("artifact", "sha256"),
+    ):
+        changed = deepcopy(body)
+        changed[section][field] = "wrong"
+        assert intake(reservation, changed, pinned)["status"] == "held"
+
+    reentry = reservation_case(route)
+    frame = reentry["assignment"]["procedure"]["native"]
+    frame["current"]["attempt"] = {"attempt_id": "attempt-2", "attempt_number": 2}
+    reentry["assignment"]["target"]["current_evidence"] = {
+        "rework": {"status": "historical-original", "original": pinned}
+    }
+    reentry["context"].update(
+        procedure=deepcopy(frame),
+        dispatches=[deepcopy(reentry["assignment"])],
+        guidance={**reentry["context"]["guidance"], **frame["current"]},
+    )
+    reentry["request"]["fences"]["attempt_id"] = "attempt-2"
+    reentry["context"]["mutation_templates"][0]["preconditions"]["attempt_id"] = (
+        "attempt-2"
+    )
+    current = reserve(**reentry)["reservation"]
+    assert intake(current, body, pinned)["reason"] == "original-operation-mismatch"
+    rebadged = {**body, "request": current["request"]}
+    assert (
+        intake(current, rebadged, pinned)["reason"] == "original-selection-unverified"
+    )
+
+    markdown = {
+        **original,
+        "media_type": "text/markdown",
+        "body": "# Original\n\nComplete native report.\n",
+        "assignment": reservation["assignment"],
+    }
+    with without_external_calls():
+        assert intake(reservation, with_producer_proof(markdown))["status"] == "intaken"
+
+
+@pytest.mark.parametrize("execution", ["library", "direct", "managed"])
+def test_settle_requires_observed_readiness_and_descendant_settlement(
+    execution, tmp_path, without_external_calls
+):
+    args = reservation_case()
+    reservation = reserve(**args)["reservation"]
+    original = make_original(reservation)
+    intaken = intake(reservation, original)["reservation"]
+    observed = observation_for(intaken)
+    if execution == "library":
+        with without_external_calls():
+            settled = settle(intaken, observed)
+        assert settled["status"] == "settled"
+        assert settled["reservation"]["original"] == original
+        assert settled["reservation"]["settlement"] == observed
+        assert json.loads(settled["reservation"]["original"]["body"])["gaps"] == [
+            "Finding stays open"
+        ]
+        assert settle(reservation, observed)["reason"] == "original-intake-unverified"
+        for change in (
+            {"ready": False},
+            {"operation": {**observed["operation"], "status": "cancel-acknowledged"}},
+            {"operation": {**observed["operation"], "status": "unknown"}},
+            {"operation": {**observed["operation"], "status": "timeout"}},
+            {"operation": {"reference": "support-operation", "settled": True}},
+            {"basis": "lookup"},
+            {"modifying_descendants": [{"reference": "write-child", "settled": False}]},
+            {"outputs": []},
+            {"outputs": [{**observed["outputs"][0], "consumers_settled": False}]},
+            {"instance": {**observed["instance"], "occupant": "replacement"}},
+        ):
+            outcome = settle(intaken, {**observed, **change})
+            assert outcome["status"] == "held"
+            assert outcome["reservation"] == intaken
+
+        replacement = reservation_case()
+        for row in (
+            replacement["instance"]["expected"],
+            replacement["instance"]["observation"],
+        ):
+            row.update(
+                public_handle="new-agent",
+                runtime_session="new-runtime",
+                occupant="new-occupant",
+            )
+        replacement["request"].update(
+            reference="new-operation", idempotency_key="new-key"
+        )
+        replacement["context"]["pending_operations"] = [intaken]
+        assert reserve(**replacement)["reason"] == "conflicting-pending-operation"
+        replacement["context"]["pending_operations"] = []
+        assert reserve(**replacement)["status"] == "reserved"
+        return
+
+    plugin = Path(__file__).resolve().parents[2] / "plugins/aquarium"
+    direct = ["python3", "-I", "-S", "-B"]
+    if execution == "direct":
+        probe = subprocess.run(
+            [
+                *direct,
+                "-c",
+                "import importlib.util as u; assert all(u.find_spec(n) is None for n in ('jsonschema', 'yaml'))",
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (probe.returncode, probe.stdout, probe.stderr) == (0, "", "")
+        command = [*direct, str(plugin / "shared/adaptive_roles.py")]
+    else:
+        command = [
+            "python3",
+            "-I",
+            str(plugin / "tools/aquarium-python/runtime.py"),
+            "run",
+            "shared/adaptive_roles.py",
+        ]
+
+    def run(verb, payload):
+        result = subprocess.run(
+            [*command, verb],
+            cwd=tmp_path,
+            input=payload,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert result.stderr == ""
+        assert len(result.stdout.splitlines()) == 1
+        return result.returncode, json.loads(result.stdout)
+
+    assert run("reserve", json.dumps(args)) == (0, reserve(**args))
+    assert run(
+        "intake", json.dumps({"reservation": reservation, "original": original})
+    ) == (
+        0,
+        {"status": "intaken", "reservation": intaken},
+    )
+    assert run(
+        "settle", json.dumps({"reservation": intaken, "observation": observed})
+    ) == (
+        0,
+        settle(intaken, observed),
+    )
+    observed["ready"] = False
+    code, refused = run(
+        "settle", json.dumps({"reservation": intaken, "observation": observed})
+    )
+    assert (
+        code == 0 and refused["status"] == "held" and refused["reservation"] == intaken
+    )
+    for verb in ("reserve", "intake", "settle", "unknown"):
+        code, error = run(verb, "{")
+        assert code == 2 and error["status"] == "invalid-input" and error["message"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def retained_writer_case(*, correction=False):
+    args = reservation_case(writer=True)
+    issued = args["assignment"]
+    issued["target"]["squad"]["plan"] = issued["target"].pop("plan")
+    issued["target"].pop("role_duty")
+    grant = issued["authority"].pop("writer_grant")
+    if correction:
+        status = issued["procedure"]["native"]
+        node = status["current"]["node"]
+        node.update(
+            graph_node_id="affected-correction", node_definition_id="correction"
+        )
+        issued["procedure"]["node"] = issued["checkpoint"] = "affected-correction"
+        issued["work"]["assignment_scope"] = "affected-correction"
+        issued["target"]["role_execution"] = execution_profile(
+            issued, "Task Operator", "affected-correction"
+        )
+        issued["target"]["squad"]["candidate"] = "sha256:approved-before"
+        issued["target"]["writer_scope"]["before"] = "sha256:approved-before"
+        args["context"]["procedure"] = deepcopy(status)
+        args["context"]["guidance"]["node"] = deepcopy(node)
+        expected, observed = observations(brief_for(issued))
+        args["instance"].update(expected=expected, observation=observed)
+        grant.update(
+            node="affected-correction",
+            selector="affected-correction",
+            assignment_scope="affected-correction",
+            before="sha256:approved-before",
+        )
+    ordinary = deepcopy(issued)
+    ordinary["target"].pop("writer_scope")
+    issued["authority"]["allowed"] = ["Apply the exact approved product paths"]
+    issued["authority"]["excluded"] = ["Index, commit and native progression"]
+    args["context"]["dispatches"] = [ordinary]
+    args["context"]["authority"] = {
+        "writer_grants": [
+            {
+                **grant,
+                "selector": issued["checkpoint"],
+                "scope": deepcopy(issued["target"]["writer_scope"]),
+                "authority": deepcopy(issued["authority"]),
+            }
+        ]
+    }
+    return args
+
+
+def assessment_case(role, scope=None):
+    args = reservation_case()
+    issued = args["assignment"]
+    scope = scope or (
+        "epic-contribution" if role == "Epic Evaluator" else "task-result"
+    )
+    node = f"assess-{scope}" if scope.endswith("-plan") else "assess-candidate"
+    if scope in ("affected-epic", "affected-result"):
+        node = "assess-affected"
+    if scope == "integration":
+        node = "assess-integration"
+        integration = integration_assignment(issued["target"]["squad"]["profiles"])
+        issued["work"].update(integration["work"])
+        issued["authority"] = integration["authority"]
+        issued["target"].update(
+            procedure_plan=integration["target"]["procedure_plan"],
+            squad=integration["target"]["squad"],
+        )
+    candidate = (
+        "sha256:045da154bff9c9954696af5b265f2c9189374c72763d8ccccd067fa7f1cefe15"
+    )
+    plan = "sha256:133fd5cef480c6221287fa1b5b20973a3fc1a41dd5dceadf620ade2dbe78b3af"
+    ids = ["task-219:whole", "reservation-and-intake:whole"]
+    issued.update(
+        role="executor" if role == "Task Operator" else "evaluator",
+        checkpoint=node,
+        success_criteria=ids,
+    )
+    issued["work"].update(display_role=role, assignment_scope=scope)
+    issued["procedure"]["node"] = node
+    status = issued["procedure"]["native"]
+    status["current"]["node"].update(graph_node_id=node, node_definition_id=node)
+    target = issued["target"]
+    target.update(
+        base="6b6ccf027e4d0a249b49e7b569be851793aab95c",
+        member_scope={
+            "task": issued["work"]["task"],
+            "criteria": [
+                {
+                    "criterion": identifier,
+                    "part": "whole",
+                    "due": ["exact current scope"],
+                }
+                for identifier in ids
+            ],
+        },
+        role_execution=execution_profile(issued, role, scope),
+    )
+    target.pop("plan")
+    if scope == "integration":
+        target.pop("member_scope")
+    target["squad"].update(
+        plan=plan, candidate=candidate, authors=["delivery", "delivery"]
+    )
+    expected, observed = observations(brief_for(issued))
+    args["instance"].update(expected=expected, observation=observed)
+    args["context"].update(
+        role="evaluator",
+        procedure=deepcopy(status),
+        guidance={**args["context"]["guidance"], **status["current"]},
+        dispatches=[deepcopy(issued)],
+        original_authors=[
+            {
+                **observed,
+                "public_handle": "delivery",
+                "runtime_session": "delivery-runtime",
+                **(
+                    {"occupant": "delivery-occupant", "pane": "delivery-pane"}
+                    if observed["route"] == "herdr"
+                    else {}
+                ),
+            }
+        ],
+    )
+    return args
+
+
+def assessment_original(reservation):
+    issued = reservation["assignment"]
+    target = issued["target"]
+    inherited = make_original(reservation)
+    body = json.loads(inherited["body"])
+    rows = [
+        {"id": item, "state": "unmet", "basis": "Original current failure"}
+        for item in issued["success_criteria"]
+    ]
+    # assemble-result.py emits the assessment target projection and original assignment reference.
+    issued_body = json.dumps(issued, ensure_ascii=False)
+    field = "plan" if issued["checkpoint"].endswith("-plan") else "candidate"
+    ref = {
+        "path": "/captured/issued-assessment.json",
+        "bytes": len(issued_body.encode()),
+        "sha256": "sha256:" + sha256(issued_body.encode()).hexdigest(),
+    }
+    body.update(
+        schema=(
+            "aquarium.evaluator-assessment/v3"
+            if issued["role"] == "evaluator"
+            else "aquarium.executor-handoff/v3"
+        ),
+        assignment=ref,
+        target={
+            field: target["squad"][field],
+            **(
+                {"member_scope": target["member_scope"]}
+                if "member_scope" in target
+                else {}
+            ),
+            "role_execution": target["role_execution"],
+        },
+        native={
+            "public_handle": reservation["instance"]["public_handle"],
+            "execution": {"route": reservation["instance"]["route"]},
+        },
+        verdict="rework",
+        checkpoint_result="fail",
+        criteria=rows,
+        findings=[],
+        checkpoint_assessment={
+            "state": "unmet",
+            "phase": issued["work"]["assignment_scope"],
+            "basis": "Exact original assessment",
+            "criteria": deepcopy(rows),
+        },
+    )
+    for key in (
+        "deliverables",
+        "changed_artifacts",
+        "results",
+        "gaps",
+        "settlement",
+        "next_owner",
+    ):
+        body.pop(key)
+    inherited.update(
+        body=json.dumps(body), issued_assignment={"reference": ref, "body": issued_body}
+    )
+    return with_producer_proof(inherited)
+
+
+@pytest.mark.parametrize(
+    ("role", "scope"), [("Task Operator", "task-plan"), ("Epic Evaluator", "epic-plan")]
+)
+def test_original_plan_pass_with_implementation_due(
+    role, scope, without_external_calls
+):
+    args = assessment_case(role, scope)
+    # Project the implementation and admission rows from the accepted A3 TO and EE
+    # plans. The ordinary reports retain global negatives after a scoped pass.
+    implementation, admission = (
+        "operation-recovery:whole",
+        "source-and-admission:whole",
+    )
+    roadmap = "roadmap-epic-042:whole"
+    issued = args["assignment"]
+    member_rows = issued["target"]["member_scope"]["criteria"]
+    issued["success_criteria"] = [implementation, admission]
+    for row, identifier in zip(member_rows, issued["success_criteria"]):
+        row["criterion"] = identifier
+    if scope == "epic-plan":
+        issued["success_criteria"].append(roadmap)
+        member_rows.append(
+            {"criterion": roadmap, "part": "whole", "due": ["Epic plan coverage"]}
+        )
+    args["context"]["dispatches"] = [deepcopy(issued)]
+    with without_external_calls():
+        reservation = reserve(**args)["reservation"]
+    original = assessment_original(reservation)
+    body = json.loads(original["body"])
+    body.update(verdict="evidence-needed", checkpoint_result="pass")
+    body["criteria"] = [
+        {
+            "id": implementation,
+            "state": "unverified",
+            "applicability": "Fresh TASK-219 recovery evidence remains due.",
+        },
+        {
+            "id": admission,
+            "state": "unverified",
+            "applicability": "Any later changed-source qualification remains due.",
+        },
+    ]
+    scoped = [
+        {"id": implementation, "state": "met"},
+        {"id": admission, "state": "met"},
+    ]
+    if scope == "epic-plan":
+        body["verdict"] = "rework"
+        body["criteria"].append(
+            {
+                "id": roadmap,
+                "state": "unmet",
+                "reason": "TASK-193 and Epic Validation remain due.",
+            }
+        )
+        scoped[-1].update(state="not-applicable", basis="No due plan clause.")
+        scoped.append({"id": roadmap, "state": "met"})
+    body["checkpoint_assessment"].update(state="met", criteria=scoped)
+    original = with_producer_proof({**original, "body": json.dumps(body)})
+    with without_external_calls():
+        result = intake(reservation, original)
+    assert result["status"] == "intaken"
+    assert result["reservation"]["original"]["body"] == original["body"]
+
+
+@pytest.mark.parametrize(
+    ("role", "scope"),
+    [
+        ("Task Operator", "task-result"),
+        ("Epic Evaluator", "epic-contribution"),
+        ("Task Evaluator", "affected-result"),
+        ("Epic Evaluator", "affected-epic"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("outcome", "state"),
+    [("pass", "met"), ("fail", "unmet"), ("inconclusive", "unverified")],
+)
+def test_original_member_result_applicability(
+    role, scope, outcome, state, without_external_calls
+):
+    args = assessment_case(role, scope)
+    issued = args["assignment"]
+    issued["target"]["squad"].update(
+        work_unit_kind="member-task", correction={"phase": "task-result"}
+    )
+    gate = issued["target"]["member_scope"]["criteria"][0]
+    issued["success_criteria"][0] += ":delivery"
+    issued["success_criteria"].append(gate["criterion"] + ":verification")
+    gate.update(
+        part="delivery", later=[{"clause": "TASK-193 prepares installed scenarios."}]
+    )
+    issued["target"]["member_scope"]["criteria"].extend(
+        [
+            {**gate, "part": "verification", "later": []},
+            {
+                **gate,
+                "part": "installation",
+                "later": [],
+                "gates": [{"clause": "Run installed Validation."}],
+            },
+        ]
+    )
+    args["context"]["dispatches"] = [deepcopy(issued)]
+    with without_external_calls():
+        reservation = reserve(**args)["reservation"]
+    original = assessment_original(reservation)
+    body = json.loads(original["body"])
+    verdict = "rework" if state == "unmet" else "evidence-needed"
+    body.update(verdict=verdict, checkpoint_result=outcome)
+    scoped = body["checkpoint_assessment"]
+    scoped.update(
+        state=state,
+        due_unmet=int(state == "unmet"),
+        due_unverified=int(state == "unverified"),
+    )
+    body["criteria"][1]["state"] = scoped["criteria"][1]["state"] = state
+    reason = "The downstream Task still owns preparation of the installed checks."
+    verification = {"id": "verification", "state": "met"}
+    global_row = {
+        "id": gate["criterion"],
+        "parts": [
+            {"id": "delivery", "state": "unverified", "reason": reason},
+            verification,
+        ],
+    }
+    body["criteria"][0] = global_row
+    scoped_part = {"id": "delivery", "state": "met"}
+    scoped["criteria"][0] = {
+        "id": gate["criterion"],
+        "parts": [scoped_part, deepcopy(verification)],
+    }
+    body["criteria"].pop()
+    scoped["criteria"].pop()
+
+    def assess(expected):
+        supplied = with_producer_proof({**original, "body": json.dumps(body)})
+        with without_external_calls():
+            result = intake(reservation, supplied)
+        assert result["status"] == expected
+        if expected == "intaken":
+            assert result["reservation"]["original"]["body"] == supplied["body"]
+        else:
+            assert result["reservation"] == reservation
+
+    assess("intaken")
+    scoped_part.update(
+        state="not-applicable", basis="This checkpoint has no installed obligation."
+    )
+    assess("intaken")
+    scoped_part.pop("basis")
+    assess("held")
+    scoped_part["state"] = "met"
+    global_part = global_row["parts"][0]
+    global_part.pop("reason")
+    assess("held")
+    global_part["reason"] = reason
+    verification.update(state="unverified", reason=reason)
+    assess("held")
+    verification.update(state="met")
+    verification.pop("reason")
+    global_row["id"] = "global-remaining::" + gate["criterion"]
+    global_row["parts"].pop()
+    body["criteria"].insert(0, deepcopy(scoped["criteria"][0]))
+    assess("intaken")
+    global_part["id"] = "installation"
+    assess("held")
+    global_part["id"] = "delivery"
+    scoped["phase"] = "integration"
+    assess("held")
+
+
+@pytest.mark.parametrize(
+    ("role", "scope", "validation_phase"),
+    [
+        ("Epic Evaluator", "integration", None),
+        ("Task Operator", "integration", None),
+        ("Epic Evaluator", "affected-epic", "epic-closeout"),
+        ("Task Operator", "affected-result", "correction-group"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("outcome", "state"),
+    [("pass", "met"), ("fail", "unmet"), ("inconclusive", "unverified")],
+)
+def test_original_nonmember_applicability(
+    role, scope, validation_phase, outcome, state, without_external_calls
+):
+    args = assessment_case(role, scope)
+    issued = args["assignment"]
+    target = issued["target"]
+    if validation_phase:
+        target.pop("member_scope")
+        if role == "Epic Evaluator":
+            issued["work"]["task"] = None
+        work_kind = (
+            "epic-closeout"
+            if validation_phase == "epic-closeout"
+            else "validation-remediation"
+        )
+        target["squad"].update(
+            work_unit_kind=work_kind, correction={"phase": validation_phase}
+        )
+        expected, observed = observations(brief_for(issued))
+        args["instance"].update(expected=expected, observation=observed)
+    else:
+        assert issued["work"]["task"] is None
+    issued["success_criteria"] = [
+        "validation:installed",
+        "validation:acceptance",
+        "record:whole",
+    ]
+    args["context"]["dispatches"] = [deepcopy(issued)]
+    with without_external_calls():
+        reservation = reserve(**args)["reservation"]
+    original = assessment_original(reservation)
+    body = json.loads(original["body"])
+    current = {"id": "record", "state": state}
+    installed = {"id": "installed", "state": "met"}
+    scoped_acceptance = {"id": "acceptance", "state": "met"}
+    pending = {
+        "id": "acceptance",
+        "state": "unverified",
+        "reason": "Master will decide acceptance after the validation result.",
+    }
+    verdict = "rework" if state == "unmet" else "evidence-needed"
+    body.update(
+        verdict=verdict,
+        checkpoint_result=outcome,
+        criteria=[{"id": "validation", "parts": [installed, pending]}, current],
+    )
+    body["checkpoint_assessment"].update(
+        state=state,
+        criteria=[
+            {"id": "validation", "parts": [deepcopy(installed), scoped_acceptance]},
+            deepcopy(current),
+        ],
+    )
+
+    def assess(expected):
+        supplied = with_producer_proof({**original, "body": json.dumps(body)})
+        with without_external_calls():
+            result = intake(reservation, supplied)
+        assert result["status"] == expected
+        if expected == "intaken":
+            assert result["reservation"] == {
+                **reservation,
+                "original": supplied,
+                "selection": None,
+            }
+        else:
+            assert result["reservation"] == reservation
+
+    assess("intaken")
+    scoped_acceptance.update(
+        state="not-applicable", basis="Acceptance is outside this checkpoint."
+    )
+    assess("intaken")
+    reason = pending.pop("reason")
+    installed["reason"] = reason
+    assess("held")
+    pending["applicability"] = installed.pop("reason")
+    original_part = body["criteria"][0]["parts"]
+    original_part[1] = deepcopy(scoped_acceptance)
+    remainder = {"id": "global-remaining::validation", "parts": [pending]}
+    body["criteria"].append(remainder)
+    assess("intaken")
+    pending["id"] = "unissued"
+    assess("held")
+    pending["id"] = "acceptance"
+    remainder["id"] = "global-remaining::unissued"
+    assess("held")
+    remainder["id"] = "global-remaining::validation"
+    if state != "met":
+        # A cited global remainder cannot replace an original due negative.
+        current["state"] = "met"
+        body["verdict"] = "evidence-needed"
+        assess("held")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "state", "parts", "expected"),
+    [
+        ("pass", "met", ("met", "met"), "intaken"),
+        ("pass", "met", ("met", "unverified"), "held"),
+        ("pass", "unverified", ("met", "met"), "held"),
+        ("fail", "unmet", ("unmet", "unverified"), "intaken"),
+        ("fail", "unverified", ("unmet", "unverified"), "held"),
+        ("fail", "unmet", ("met", "unverified"), "held"),
+        ("inconclusive", "unverified", ("unmet", "unverified"), "intaken"),
+        ("inconclusive", "unmet", ("unmet", "unverified"), "held"),
+        ("inconclusive", "unverified", ("met", "unmet"), "held"),
+    ],
+)
+def test_original_checkpoint_outcome(
+    outcome, state, parts, expected, without_external_calls
+):
+    args = assessment_case("Epic Evaluator", "integration")
+    with without_external_calls():
+        reservation = reserve(**args)["reservation"]
+    original = assessment_original(reservation)
+    body = json.loads(original["body"])
+    body["checkpoint_result"] = outcome
+    body["verdict"] = (
+        "rework"
+        if "unmet" in parts
+        else "evidence-needed"
+        if "unverified" in parts
+        else "pass"
+    )
+    body["checkpoint_assessment"]["state"] = state
+    for rows in (body["criteria"], body["checkpoint_assessment"]["criteria"]):
+        for row, part in zip(rows, parts, strict=True):
+            row["state"] = part
+    supplied = with_producer_proof({**original, "body": json.dumps(body)})
+    with without_external_calls():
+        assert intake(reservation, supplied)["status"] == expected
+    if state == {"pass": "met", "fail": "unmet", "inconclusive": "unverified"}[outcome]:
+        del body["checkpoint_assessment"]
+        supplied = with_producer_proof({**original, "body": json.dumps(body)})
+        with without_external_calls():
+            assert intake(reservation, supplied)["status"] == expected
+
+
+@pytest.mark.parametrize(
+    "issued_reference", [False, True], ids=["inline", "issued-reference"]
+)
+@pytest.mark.parametrize("explicit", [False, True], ids=["compact", "checkpoint"])
+@pytest.mark.parametrize(
+    ("outcome", "state"), [("fail", "unmet"), ("inconclusive", "unverified")]
+)
+def test_original_compact_remainder_inventory(
+    outcome, state, explicit, issued_reference, without_external_calls
+):
+    args = assessment_case("Epic Evaluator", "integration")
+    issued = args["assignment"]
+    issued["success_criteria"] = [
+        "record",
+        "validation:installed",
+        "validation:recovery",
+        "delivery:whole",
+    ]
+    args["context"]["dispatches"] = [deepcopy(issued)]
+    with without_external_calls():
+        reservation = reserve(**args)["reservation"]
+    original = assessment_original(reservation)
+    body = json.loads(original["body"])
+    checkpoint = body.pop("checkpoint_assessment")
+    body["checkpoint_result"] = outcome
+    checkpoint.update(
+        state=state,
+        due_unmet=int(state == "unmet"),
+        due_unverified=int(state == "unverified"),
+    )
+    if explicit:
+        body["checkpoint_assessment"] = checkpoint
+    if not issued_reference:
+        body["assignment"] = issued
+        original.pop("issued_assignment")
+
+    record = {"id": "record", "state": state}
+    validation = {
+        "id": "validation",
+        "parts": [
+            {"id": "installed", "state": "met"},
+            {"id": "recovery", "state": "met"},
+        ],
+    }
+    outside = {
+        "state": "not-applicable",
+        "basis": "Delivery is outside this checkpoint.",
+    }
+    compound = {"id": "delivery", "parts": [{"id": "whole", **outside}]}
+    direct = {"id": "delivery:whole", **outside}
+    due = [record, validation, compound]
+    scoped_due = [record, validation, direct]
+    rationale = "Integration records delivery separately from the original review."
+    installation = {
+        "id": "global-remaining::validation",
+        "parts": [{"id": "installed", "state": state, "reason": rationale}],
+    }
+
+    def assess(rows, expected, label, scoped_rows=None):
+        body["criteria"] = rows
+        states = {part["state"] for row in rows for part in row.get("parts", [row])}
+        body["verdict"] = (
+            "rework"
+            if "unmet" in states
+            else "evidence-needed"
+            if "unverified" in states
+            else "pass"
+        )
+        if explicit:
+            checkpoint["criteria"] = scoped_due if scoped_rows is None else scoped_rows
+        supplied = with_producer_proof({**original, "body": json.dumps(body)})
+        with without_external_calls():
+            result = intake(reservation, supplied)
+        assert result["status"] == expected, label
+        if expected == "intaken":
+            assert result["reservation"]["original"] == supplied
+        else:
+            assert result["reason"] == "original-report-unverified"
+            assert result["reservation"] == reservation
+        return supplied
+
+    retained_original = assess([*due, installation], "intaken", "non-whole remainder")
+    for remainder_state in ("met", "not-applicable", "unmet", "unverified"):
+        part = {"state": remainder_state, "basis": "Recorded in the wider review."}
+        direct_remainder = {
+            "id": "global-remaining::delivery:whole",
+            **part,
+            "applicability": rationale,
+        }
+        compound_remainder = {
+            "id": "global-remaining::delivery",
+            "parts": [{"id": "whole", **part, "reason": rationale}],
+        }
+        for original_row, scoped_row in ((direct, compound), (compound, direct)):
+            for remainder in (direct_remainder, compound_remainder):
+                assess(
+                    [record, validation, original_row, remainder],
+                    "intaken",
+                    (original_row["id"], remainder["id"], remainder_state),
+                    [record, validation, scoped_row],
+                )
+
+        for row, label in (
+            ({"id": "global-remaining::delivery:whole", **part}, "no rationale"),
+            ({**direct_remainder, "applicability": "unknown"}, "unknown rationale"),
+            ({**direct_remainder, "id": "global-remaining::unissued"}, "unissued"),
+            (
+                {
+                    **compound_remainder,
+                    "parts": [{"id": "verification", **part, "reason": rationale}],
+                },
+                "wrong part",
+            ),
+        ):
+            supplied = assess([*due, row], "held", (label, remainder_state))
+            if remainder_state == "met" and label == "unissued":
+                invalid_original = supplied
+        assess(
+            [*due, direct_remainder, compound_remainder],
+            "held",
+            ("duplicate remainder spellings", remainder_state),
+        )
+
+    for alias_state in (outside, {"state": "unmet"}):
+        alias = {**direct, **alias_state}
+        assess([*due, alias], "held", "duplicate original")
+        if explicit:
+            assess(due, "held", "duplicate checkpoint", [*due, alias])
+        competing = {
+            "id": "global-remaining::delivery",
+            "state": state,
+            "reason": rationale,
+        }
+        checkpoint["due_unmet"] += int(alias["state"] == "unmet")
+        assess(
+            [*due, alias, competing],
+            "held",
+            "a remainder cannot choose its counterpart",
+            [*due, alias],
+        )
+        checkpoint["due_unmet"] -= int(alias["state"] == "unmet")
+
+    for wider_state in ("met", "not-applicable", "unmet", "unverified", "unknown"):
+        wider = {"id": "wider-review", **outside, "state": wider_state}
+        expected = "intaken" if wider_state in ("met", "not-applicable") else "held"
+        assess([*due, wider], expected, ("wider original", wider_state))
+
+    positive = {"id": "global-remaining::record", "state": "met", "reason": rationale}
+    assess([*due, positive], "intaken", "history beside a due negative")
+    assess([validation, compound, positive], "held", "history cannot fill a due row")
+    if explicit:
+        assess(due, "held", "history is never a checkpoint row", [positive, *due[1:]])
+
+    negative = {**positive, "state": state}
+    assess([*due, negative], "held", "negative remainder requires a positive due row")
+    met_record = {**record, "state": "met"}
+    assess(
+        [met_record, *due[1:], negative],
+        "held",
+        "history cannot supply a due negative",
+    )
+
+    if outcome == "fail" and issued_reference:
+        retained = {**reservation, "original": invalid_original, "selection": None}
+        with without_external_calls():
+            result = settle(retained, observation_for(retained))
+        assert result == {
+            "status": "held",
+            "reason": "original-intake-unverified",
+            "reservation": retained,
+        }
+        retained = {**retained, "original": retained_original}
+        with without_external_calls():
+            assert settle(retained, observation_for(retained))["status"] == "settled"
+
+    body["checkpoint_result"] = "pass"
+    checkpoint.update(state="met", due_unmet=0, due_unverified=0)
+    passing = [met_record, validation, compound]
+    passing_scoped = [met_record, validation, direct]
+    assess(
+        [*passing, positive], "intaken", "historical positive on pass", passing_scoped
+    )
+    assess(
+        [*passing, negative],
+        "intaken" if explicit else "held",
+        "a compact pass still requires a global pass",
+        passing_scoped,
+    )
+    if explicit:
+        delivery_history = {
+            "id": "global-remaining::delivery",
+            "state": "met",
+            "reason": rationale,
+        }
+        for scoped_delivery in (direct, {"id": "delivery:whole", "state": "met"}):
+            scoped_rows = [met_record, validation, scoped_delivery]
+            for direct_state in ("unmet", "unverified"):
+                direct_negative = {
+                    "id": "delivery",
+                    "parts": [
+                        {"id": "whole", "state": direct_state, "reason": rationale}
+                    ],
+                }
+                assess(
+                    [met_record, validation, direct_negative],
+                    "intaken",
+                    "sole direct negative",
+                    scoped_rows,
+                )
+                assess(
+                    [met_record, validation, direct_negative, delivery_history],
+                    "intaken",
+                    "direct negative with attributed history",
+                    scoped_rows,
+                )
+                for prefixed_state in ("unmet", "unverified"):
+                    prefixed_negative = {**delivery_history, "state": prefixed_state}
+                    for pair in (
+                        (direct_negative, prefixed_negative),
+                        (prefixed_negative, direct_negative),
+                    ):
+                        overlap = assess(
+                            [met_record, validation, *pair],
+                            "held",
+                            (scoped_delivery["state"], direct_state, prefixed_state),
+                            scoped_rows,
+                        )
+        retained = {**reservation, "original": overlap, "selection": None}
+        with without_external_calls():
+            result = settle(retained, observation_for(retained))
+        assert result == {
+            "status": "held",
+            "reason": "original-intake-unverified",
+            "reservation": retained,
+        }
+        direct_installation = deepcopy(validation)
+        direct_installation["parts"][0].update(state="unmet", reason=rationale)
+        recovery = {
+            "id": "global-remaining::validation",
+            "parts": [{"id": "recovery", "state": "unverified", "reason": rationale}],
+        }
+        assess(
+            [met_record, direct_installation, compound, recovery],
+            "intaken",
+            "negative remainders for distinct parts of one criterion",
+            passing_scoped,
+        )
+    if outcome == "fail" and issued_reference:
+        issued["success_criteria"].append("delivery")
+        args["context"]["dispatches"] = [deepcopy(issued)]
+        with without_external_calls():
+            reservation = reserve(**args)["reservation"]
+        original = assessment_original(reservation)
+        body["assignment"] = json.loads(original["body"])["assignment"]
+        assess(
+            [*passing, direct],
+            "held",
+            "one original row cannot identify two issued keys",
+            [*passing, direct],
+        )
+
+
+def batch_case(command, *, emitted=False):
+    args = reservation_case()
+    ctx, req = args["context"], args["request"]
+    request_fences = {
+        key: value for key, value in req["fences"].items() if key != "item_revision"
+    }
+    request_fences.update(
+        workspace_uuid="00000000-0000-4000-8000-000000000001",
+        session_id="00000000-0000-4000-8000-000000000002",
+        attempt_id="00000000-0000-4000-8000-000000000003",
+    )
+    issued = args["assignment"]
+    status = issued["procedure"]["native"]
+    status["session"]["id"] = request_fences["session_id"]
+    status["current"]["attempt"]["attempt_id"] = request_fences["attempt_id"]
+    expected, observed = observations(brief_for(issued, request_fences["session_id"]))
+    args["instance"].update(expected=expected, observation=observed)
+    ctx.update(
+        procedure=deepcopy(status),
+        dispatches=[deepcopy(issued)],
+        mutation_templates=[],
+        workspace={"uuid": request_fences["workspace_uuid"]},
+    )
+    ctx["guidance"]["attempt"] = deepcopy(status["current"]["attempt"])
+    if command == "item.record_many":
+        ctx["active_items"] = [
+            {"item_id": "executor-handoff", "revision": 0, "type": "artifact"},
+            {"item_id": "work-summary", "revision": 1, "type": "text"},
+        ]
+        native_body = {
+            "schema": "podway.item-record-many-input/v1",
+            **{
+                key: value
+                for key, value in request_fences.items()
+                if key != "item_revision"
+            },
+            "idempotency_key": req["idempotency_key"],
+            "operations": [
+                {
+                    "item_id": "executor-handoff",
+                    "expected_item_revision": 0,
+                    "record": {
+                        "type": "artifact",
+                        "reference": "/captured/executor-handoff.json",
+                        "digest": "sha256:" + "a" * 64,
+                        "size_bytes": 30,
+                        "media_type": "application/json",
+                    },
+                },
+                {
+                    "item_id": "work-summary",
+                    "expected_item_revision": 1,
+                    "record": {
+                        "type": "text",
+                        "value": "Exact authorized Writer delivery.",
+                    },
+                },
+            ],
+        }
+        if emitted:
+            digest = "sha256:" + "b" * 64
+            anchor = {
+                "item_id": "check-result",
+                "expected_item_revision": 0,
+                "record": {
+                    "type": "check_result",
+                    "operation_id": "run-check",
+                    "operation_digest": digest,
+                    "input_basis": {
+                        "descriptor": "Exact check inputs",
+                        "digest": digest,
+                    },
+                    "executor": {"name": "test-runner", "version": "1"},
+                    "outcome": "fail",
+                    "summary": "Preserve the observed failure.",
+                    "output_digest": digest,
+                },
+            }
+            ctx["active_items"].append(
+                {"item_id": "check-result", "revision": 0, "type": "check_result"}
+            )
+            native_body["operations"].insert(0, anchor)
+            request_fences["item_revision"] = 0
+            ctx["workspace"] = {}
+            ctx["mutation_templates"].append(
+                {
+                    "command": command,
+                    "preconditions": request_fences,
+                    "argv": ["podway", "record", "--stdin"],
+                    "stdin_template": json.dumps(
+                        {
+                            **native_body,
+                            "idempotency_key": "<idempotency-key>",
+                            "operations": [anchor],
+                        }
+                    ),
+                }
+            )
+        body_argv = ["record", "--stdin"]
+    else:
+        request_fences["goal_revision"] = 1
+        ctx["guidance"]["goal"] = {
+            "criteria": [{"criterion_id": "complete-intake", "status": "unassessed"}]
+        }
+        ctx["mutation_templates"] = [
+            {
+                "command": "goal.assess_criterion",
+                "preconditions": deepcopy(request_fences),
+            }
+        ]
+        native_body = {
+            "schema": "podway.criterion-assessment-many-input/v1",
+            **request_fences,
+            "idempotency_key": req["idempotency_key"],
+            "assessments": [
+                {
+                    "criterion_id": "complete-intake",
+                    "status": "satisfied",
+                    "reason": "Exact input verified.",
+                }
+            ],
+        }
+        body_argv = ["goal", "assess-criteria", "--stdin"]
+    req.update(
+        command=command,
+        fences=request_fences,
+        response_mode="successor-observation",
+        argv=[
+            "podway",
+            "--contract-generation",
+            "2",
+            "--json",
+            "--worktree",
+            issued["work"]["repository"],
+            *body_argv,
+            "--with-observation",
+        ],
+        bytes=json.dumps(native_body, indent=2) + "\n",
+    )
+    return args
+
+
+@pytest.mark.parametrize("placement", ["local-correction", "affected-correction"])
+def test_slotted_correction_preserves_task204_writer_contract(
+    placement, without_external_calls
+):
+    args = reservation_case(writer=True)
+    scoped, context, claim, request = (
+        args["assignment"],
+        args["context"],
+        args["instance"],
+        args["request"],
+    )
+    scoped["checkpoint"] = scoped["procedure"]["node"] = placement
+    scoped["work"]["assignment_scope"] = placement
+    status = scoped["procedure"]["native"]
+    status["current"]["node"].update(
+        graph_node_id=placement, node_definition_id=placement
+    )
+    context["procedure"] = deepcopy(status)
+    context["guidance"].update(status["current"])
+    target, authority = scoped["target"], scoped["authority"]
+    target["procedure_plan"] = {"entrypoint": "epic-squad"}
+    target["squad"].update(plan=target.pop("plan"), candidate="sha256:current")
+    target["role_execution"] = execution_profile(scoped, "Task Operator", placement)
+    expected, actor = observations(brief_for(scoped))
+    claim.update(expected=expected, observation=actor)
+    grant = authority.pop("writer_grant")
+    grant.update(node=placement, assignment_scope=placement, selector=placement)
+    invocation = deepcopy(scoped)
+    invocation["authority"]["writer_grants"] = [grant]
+    authority["effects"] = []
+    target.pop("writer_scope")
+
+    def project(source):
+        projected = deepcopy(scoped)
+        with without_external_calls():
+            writer_assignment(
+                source,
+                projected,
+                {"selector": placement},
+                {"effects": ["work"]},
+                {"descendant": False, "modifying_descendants": []},
+                actor,
+            )
+        return projected
+
+    def check(projected, status):
+        with without_external_calls():
+            result = reserve(projected, context, claim, request)
+        assert result["status"] == status
+        return result
+
+    current = project(invocation)
+    assert current["authority"]["effects"] == ["work"]
+    assert current["target"]["writer_scope"] == {
+        "plan": "sha256:plan",
+        "paths": ["delivery.txt"],
+    }
+    context["dispatches"] = [deepcopy(current)]
+    original = check(current, "reserved")["reservation"]
+    stale = deepcopy(current)
+    stale["target"]["squad"]["candidate"] = "sha256:prior"
+    check(stale, "held")
+    context["procedure"]["session"]["revision"] += 1
+    check(current, "held")
+    context["procedure"]["session"]["revision"] -= 1
+
+    revoked = {**grant, "active": False}
+    context["authority"] = {"writer_grants": [{**revoked, "reference": "unrelated"}]}
+    check(current, "reserved")
+    context["authority"]["writer_grants"].append(revoked)
+    check(current, "held")
+    context["pending_operations"] = [original]
+    assert check(current, "recover-original")["reservation"] == original
+    context["pending_operations"] = []
+    context.pop("authority")
+
+    stale = deepcopy(invocation)
+    stale["target"]["writer_scope"]["plan"] = "sha256:prior"
+    stale["authority"]["writer_grants"][0]["plan"] = "sha256:prior"
+    assert project(stale)["authority"]["effects"] == []
+    clash = deepcopy(invocation)
+    clash["target"]["plan"] = "sha256:conflict"
+    assert project(clash)["authority"]["effects"] == []
+    current["target"]["writer_scope"]["plan"] = "sha256:prior"
+    current["authority"]["writer_grant"]["plan"] = "sha256:prior"
+    context["dispatches"] = [deepcopy(current)]
+    check(current, "held")
+
+
+@pytest.mark.parametrize("execution", ["library", "direct", "managed"])
+def test_correction_a3_actual_role_boundaries(
+    execution, tmp_path, without_external_calls
+):
+    commands = {"reserve": reserve, "intake": intake, "settle": settle}
+    plugin = Path(__file__).resolve().parents[2] / "plugins/aquarium"
+    if execution == "direct":
+        command = [
+            "python3",
+            "-I",
+            "-S",
+            "-B",
+            str(plugin / "shared/adaptive_roles.py"),
+        ]
+    else:
+        command = [
+            "python3",
+            "-I",
+            str(plugin / "tools/aquarium-python/runtime.py"),
+            "run",
+            "shared/adaptive_roles.py",
+        ]
+
+    def call(verb, args, status):
+        if execution == "library":
+            with without_external_calls():
+                if status == "invalid-input":
+                    with pytest.raises((ValueError, TypeError)):
+                        commands[verb](**args)
+                    return None
+                result = commands[verb](**args)
+        else:
+            process = subprocess.run(
+                [*command, verb],
+                cwd=tmp_path,
+                input=json.dumps(args),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            assert (process.returncode, process.stderr) == (
+                2 if status == "invalid-input" else 0,
+                "",
+            )
+            assert len(process.stdout.splitlines()) == 1
+            result = json.loads(process.stdout)
+        assert result["status"] == status
+        if status == "invalid-input":
+            assert result["message"] and result["details"] == {}
+        elif status == "held":
+            key = "pending_operations" if verb == "reserve" else "reservation"
+            expected = args["context"][key] if verb == "reserve" else args[key]
+            assert result[key] == expected
+        return result
+
+    plain = reservation_case()
+    delivery = call("reserve", plain, "reserved")["reservation"]
+    retained = retained_writer_case(correction=True)
+    retained_row = call("reserve", retained, "reserved")["reservation"]
+    issued = deepcopy(retained)
+    issued["context"]["dispatches"] = [deepcopy(issued["assignment"])]
+    call("reserve", issued, "reserved")
+    for form in (retained, issued):
+        no_grant = deepcopy(form)
+        no_grant["context"].pop("authority")
+        call("reserve", no_grant, "held")
+        for field, wrong in (
+            ("plan", "other-plan"),
+            ("before", "other-before"),
+            ("paths", ["other.txt"]),
+        ):
+            forged = deepcopy(form)
+            forged["assignment"]["target"]["writer_scope"][field] = wrong
+            call("reserve", forged, "held")
+    forged = deepcopy(retained)
+    grant = forged["context"]["authority"]["writer_grants"][0]
+    grant["scope"]["before"] = grant["before"] = "other-before"
+    forged["assignment"]["target"]["writer_scope"]["before"] = "other-before"
+    call("reserve", forged, "held")
+    forged = deepcopy(retained)
+    forged["assignment"]["authority"]["allowed"] = ["Edit an ungranted product"]
+    call("reserve", forged, "held")
+    for field, wrong in (
+        ("reference", ""),
+        ("runtime_session", "wrong-runtime"),
+        ("attempt", "stale-attempt"),
+        ("revision", 18),
+        ("descendant", True),
+    ):
+        forged = deepcopy(retained)
+        forged["context"]["authority"]["writer_grants"][0][field] = wrong
+        call("reserve", forged, "held")
+    unissued = deepcopy(retained)
+    unissued["assignment"]["authority"] = unissued["context"]["dispatches"][0][
+        "authority"
+    ]
+    call("reserve", unissued, "held")
+    slotted = reservation_case(writer=True)
+    for row in (slotted["instance"]["expected"], slotted["instance"]["observation"]):
+        row.update(
+            public_handle="peer",
+            runtime_session="peer-runtime",
+            pane="peer-pane",
+            occupant="peer-occupant",
+        )
+    slotted["assignment"]["authority"]["writer_grant"].update(
+        public_handle="peer",
+        runtime_session="peer-runtime",
+        pane="peer-pane",
+        occupant="peer-occupant",
+    )
+    slotted["request"].update(reference="peer-request", idempotency_key="peer-key")
+    slotted["context"]["dispatches"] = [deepcopy(slotted["assignment"])]
+    slotted_row = call("reserve", slotted, "reserved")["reservation"]
+    forged = deepcopy(slotted)
+    forged["assignment"]["target"]["writer_scope"]["plan"] = "other-plan"
+    forged["assignment"]["authority"]["writer_grant"]["plan"] = "other-plan"
+    forged["context"]["dispatches"] = [deepcopy(forged["assignment"])]
+    call("reserve", forged, "held")
+    for requested, other in ((retained, slotted_row), (slotted, retained_row)):
+        args = deepcopy(requested)
+        args["context"]["pending_operations"] = [other]
+        call("reserve", args, "held")
+
+    for malformed in ([], {**retained_row["assignment"], "authority": []}):
+        args = deepcopy(slotted)
+        args["context"]["pending_operations"] = [
+            {**retained_row, "assignment": malformed}
+        ]
+        call("reserve", args, "invalid-input")
+    args = deepcopy(plain)
+    args["assignment"]["target"]["procedure_plan"] = []
+    call("reserve", args, "invalid-input")
+    args = deepcopy(plain)
+    args["context"]["pending_operations"] = [
+        delivery,
+        {
+            **delivery,
+            "request": {
+                **delivery["request"],
+                "reference": "conflicting-request",
+            },
+        },
+    ]
+    call("reserve", args, "held")
+
+    actual = assessment_case("Task Evaluator")
+    author = actual["context"]["original_authors"][0]
+    repeated = deepcopy(actual)
+    repeated["context"]["original_authors"].append(deepcopy(author))
+    call("reserve", repeated, "reserved")
+    for authors in (
+        [],
+        [{**author, "public_handle": "unrelated"}],
+        [author, {**author, "runtime_session": "other-runtime"}],
+    ):
+        args = deepcopy(actual)
+        args["context"]["original_authors"] = authors
+        call("reserve", args, "held")
+    args = deepcopy(actual)
+    args["assignment"]["target"]["squad"]["authors"] = []
+    args["context"]["dispatches"] = [deepcopy(args["assignment"])]
+    call("reserve", args, "held")
+    args = deepcopy(actual)
+    args["context"]["original_authors"] = [
+        {
+            **author,
+            "route": "herdr",
+            "herdr_session": "herdr-a",
+            "pane": "author-pane",
+            "occupant": "expected-occupant",
+        },
+    ]
+    args["context"]["original_authors"].append(
+        {**args["context"]["original_authors"][0], "occupant": "different-occupant"}
+    )
+    call("reserve", args, "held")
+    args = deepcopy(actual)
+    args["assignment"]["target"]["candidate"] = "sha256:conflict"
+    args["context"]["dispatches"] = [args["assignment"]]
+    call("reserve", args, "held")
+
+    for args in (actual, assessment_case("Task Operator")):
+        reserved = call("reserve", args, "reserved")["reservation"]
+        original = assessment_original(reserved)
+        intaken = call(
+            "intake", {"reservation": reserved, "original": original}, "intaken"
+        )
+        assert intaken["reservation"]["original"]["body"] == original["body"]
+        inputs = {"reservation": reserved}
+        thin = {
+            key: value for key, value in original.items() if key != "producer_proof"
+        }
+        call("intake", {**inputs, "original": thin}, "held")
+        with_identity = json.loads(original["body"])
+        with_identity["native"].update(
+            {
+                key: value
+                for key, value in reserved["instance"].items()
+                if key != "route"
+            }
+        )
+        call(
+            "intake",
+            {**inputs, "original": {**thin, "body": json.dumps(with_identity)}},
+            "intaken",
+        )
+        for field, wrong in (
+            ("operation", "different-operation"),
+            ("instance", {**original["instance"], "runtime_session": "replacement"}),
+            ("observation", {"path": "/unpinned"}),
+        ):
+            bad_proof = deepcopy(original)
+            bad_proof["producer_proof"][field] = wrong
+            call("intake", {**inputs, "original": bad_proof}, "held")
+        call(
+            "intake",
+            {**inputs, "original": {**original, "body": original["body"] + "\n"}},
+            "held",
+        )
+        body = json.loads(original["body"])
+        body["native"]["runtime_session"] = "contradictory-runtime"
+        call(
+            "intake",
+            {
+                **inputs,
+                "original": with_producer_proof({**original, "body": json.dumps(body)}),
+            },
+            "held",
+        )
+        bad_actor = deepcopy(original)
+        bad_actor["instance"].pop("runtime_session")
+        call("intake", {"reservation": reserved, "original": bad_actor}, "held")
+        malformed = deepcopy(original)
+        body = json.loads(malformed["body"])
+        body["checkpoint_assessment"]["criteria"].pop()
+        malformed["body"] = json.dumps(body)
+        call(
+            "intake",
+            {"reservation": reserved, "original": with_producer_proof(malformed)},
+            "held",
+        )
+        body = json.loads(original["body"])
+        body["settlement"] = []
+        call(
+            "intake",
+            {
+                "reservation": reserved,
+                "original": with_producer_proof({**original, "body": json.dumps(body)}),
+            },
+            "held",
+        )
+
+    affected = assessment_case("Task Evaluator")
+    affected["assignment"]["work"]["assignment_scope"] = "affected-result"
+    profile = execution_profile(
+        affected["assignment"], "Task Evaluator", "affected-result"
+    )
+    affected["assignment"]["target"]["role_execution"] = profile
+    later = "Complete installed Epic Validation."
+    issued_later = affected["assignment"]["target"]["member_scope"]["criteria"][0]
+    issued_later.update(
+        criterion="roadmap-epic-042:whole",
+        gates=[{"basis": "EPIC-042 Validation", "clause": later}],
+    )
+    affected["assignment"]["success_criteria"][0] = issued_later["criterion"]
+    expected, observed = observations(brief_for(affected["assignment"]))
+    affected["instance"].update(expected=expected, observation=observed)
+    affected["context"]["dispatches"] = [deepcopy(affected["assignment"])]
+    reserved = call("reserve", affected, "reserved")["reservation"]
+    report = assessment_original(reserved)
+    original_body = json.loads(report["body"])
+
+    def assess(body, status):
+        call(
+            "intake",
+            {
+                "reservation": reserved,
+                "original": with_producer_proof({**report, "body": json.dumps(body)}),
+            },
+            status,
+        )
+
+    for result, state in (("fail", "unmet"), ("inconclusive", "unverified")):
+        body = deepcopy(original_body)
+        body.update(verdict="pass", checkpoint_result=result)
+        body["checkpoint_assessment"]["state"] = state
+        for row in body["criteria"] + body["checkpoint_assessment"]["criteria"]:
+            row["state"] = state
+        assess(body, "held")
+    assess({**original_body, "verdict": "evidence-needed"}, "held")
+    body = deepcopy(original_body)
+    body["criteria"][1]["state"] = "unverified"
+    body["checkpoint_assessment"]["criteria"][1]["state"] = "unverified"
+    assess(body, "intaken")
+    assess({**body, "verdict": "evidence-needed"}, "held")
+    body = deepcopy(original_body)
+    body["checkpoint_result"] = "pass"
+    body["checkpoint_assessment"]["state"] = "met"
+    for row in body["checkpoint_assessment"]["criteria"]:
+        row["state"] = "met"
+    assess(body, "held")
+    body["criteria"][0]["applicability"] = later
+    body["criteria"][1]["applicability"] = later
+    assess(body, "held")
+    body["criteria"][1]["state"] = "met"
+    assess(body, "intaken")
+    assess({**body, "verdict": "pass"}, "held")
+    body["criteria"][0]["applicability"] = "Future validation remains."
+    assess(body, "intaken")
+    body["criteria"][0].update(state="unverified", applicability=later)
+    body["verdict"] = "evidence-needed"
+    assess(body, "intaken")
+    assess({**body, "verdict": "rework"}, "held")
+    body["criteria"].append(
+        {**body["criteria"][0], "id": "global-remaining::roadmap-epic-042:whole"}
+    )
+    body["criteria"][0]["state"] = "met"
+    assess(body, "intaken")
+    for summary, part in (("unmet", "met"), ("met", "unmet")):
+        body = deepcopy(original_body)
+        body["criteria"][0].update(
+            state=summary, parts=[{"id": "whole", "state": part}]
+        )
+        assess(body, "held")
+
+    original = make_original(delivery)
+    call(
+        "intake",
+        {"reservation": {**delivery, "original": []}, "original": original},
+        "invalid-input",
+    )
+    body = json.loads(original["body"])
+    body["results"] = [None]
+    call(
+        "intake",
+        {"reservation": delivery, "original": {**original, "body": json.dumps(body)}},
+        "held",
+    )
+    body["results"] = [{"fact": "Original outcome"}]
+    call(
+        "intake",
+        {"reservation": delivery, "original": {**original, "body": json.dumps(body)}},
+        "intaken",
+    )
+    failure = {
+        "candidate-state": "no-candidate",
+        "original_operation": delivery["request"]["reference"],
+        "symptoms": ["The original check failed"],
+        "reproduction": ["Exact request"],
+        "confirmed_facts": ["No candidate"],
+        "attempted_actions": ["Original check"],
+        "expected_impact": "Cannot deliver",
+        "resumption_conditions": ["A current successful check"],
+        "unsettled_operations": [],
+        "requested_support": None,
+        "unknowns": [],
+    }
+    operation = delivery["request"]["reference"]
+    for result_operation, settled_operation, status in (
+        (operation, operation, "intaken"),
+        ("unrelated-operation", operation, "held"),
+        (operation, "unrelated-operation", "held"),
+    ):
+        body["results"] = [{**failure, "original_operation": result_operation}]
+        body["settlement"]["original_operation"] = settled_operation
+        call(
+            "intake",
+            {
+                "reservation": delivery,
+                "original": {**original, "body": json.dumps(body)},
+            },
+            status,
+        )
+    body = json.loads(original["body"])
+    body["settlement"]["modifying_descendants"] = [
+        {"reference": "second-child", "settled": False}
+    ]
+    borrowed = {
+        **pin("Original borrowed evidence", "reports/borrowed.json"),
+        "creator": "other-owner",
+        "consumers_settled": False,
+    }
+    body["results"][0]["evidence"] = [
+        {"path": "/owned-result", "creator": delivery["instance"]["public_handle"]},
+        borrowed,
+        "opaque-result-id",
+    ]
+    original["body"] = json.dumps(body)
+    intaken = call(
+        "intake", {"reservation": delivery, "original": original}, "intaken"
+    )["reservation"]
+    obs = observation_for(intaken)
+    call(
+        "settle",
+        {"reservation": intaken, "observation": {**obs, "operation": []}},
+        "invalid-input",
+    )
+    call("settle", {"reservation": intaken, "observation": obs}, "held")
+    obs["modifying_descendants"].append({"reference": "second-child", "settled": True})
+    call("settle", {"reservation": intaken, "observation": obs}, "held")
+    obs["outputs"].append({**obs["outputs"][0], "path": "/owned-result"})
+    call("settle", {"reservation": intaken, "observation": obs}, "held")
+    borrowed_disposition = {
+        **obs["outputs"][0],
+        **borrowed,
+        "path": "/repository/reports/./work/../borrowed.json",
+        "consumers_settled": True,
+    }
+    for update in (
+        {"creator": delivery["instance"]["public_handle"]},
+        {"sha256": "sha256:" + "0" * 64},
+        {"consumers_settled": False},
+        {"disposition": "removed"},
+        {"path": "/external/reports/borrowed.json"},
+    ):
+        call(
+            "settle",
+            {
+                "reservation": intaken,
+                "observation": {
+                    **obs,
+                    "outputs": [*obs["outputs"], {**borrowed_disposition, **update}],
+                },
+            },
+            "held",
+        )
+    obs["outputs"].append(borrowed_disposition)
+    call("settle", {"reservation": intaken, "observation": obs}, "settled")
+    for field in ("creator", "sha256"):
+        incomplete = deepcopy(body)
+        incomplete["results"][0]["evidence"][1].pop(field)
+        intaken = call(
+            "intake",
+            {
+                "reservation": delivery,
+                "original": {**original, "body": json.dumps(incomplete)},
+            },
+            "intaken",
+        )["reservation"]
+        call("settle", {"reservation": intaken, "observation": obs}, "held")
+
+    for command_id, emitted in (
+        ("item.record_many", False),
+        ("item.record_many", True),
+        ("goal.assess_criteria", False),
+    ):
+        args = batch_case(command_id, emitted=emitted)
+        result = call("reserve", args, "reserved")
+        assert result["reservation"]["request"]["bytes"] == args["request"]["bytes"]
+        stale = deepcopy(args)
+        body = json.loads(stale["request"]["bytes"])
+        body["attempt_id"] = "prior-attempt"
+        stale["request"]["bytes"] = json.dumps(body)
+        call("reserve", stale, "held")
+        stale = deepcopy(args)
+        stale["request"]["argv"].pop()
+        call("reserve", stale, "held")
+        for old, new in (("2", "1"), ("/repository", "/other"), ("--json", "--quiet")):
+            stale = deepcopy(args)
+            stale["request"]["argv"][stale["request"]["argv"].index(old)] = new
+            call("reserve", stale, "held")
+        for flag in ("--if-session-id", "--idempotency-key", "--unsupported"):
+            stale = deepcopy(args)
+            stale["request"]["argv"] += [flag, "value"]
+            call("reserve", stale, "held")
+        stale = deepcopy(args)
+        stale["context"]["workspace"] = {"uuid": "00000000-0000-4000-8000-000000000004"}
+        call("reserve", stale, "held")
+        malformed = deepcopy(args)
+        malformed["request"]["bytes"] = malformed["request"]["bytes"].replace(
+            '"schema":', '"schema": "duplicate", "schema":'
+        )
+        call("reserve", malformed, "held")
+        if command_id == "item.record_many":
+            row_key = "operations"
+            bad_rows = [
+                {"extra": 1},
+                {"expected_item_revision": True},
+                {"record": {"type": "text", "value": 23}},
+                {"record": {"type": "text", "value": "summary", "extra": 1}},
+                {"clear": True},
+                {"record": None},
+            ]
+        else:
+            row_key = "assessments"
+            bad_rows = [
+                {"status": "green"},
+                {"reason": " "},
+                {"extra": 1},
+                {"items": None},
+                {"evidence": ["not-resolved"]},
+                {"status": "not_applicable", "items": ["note"]},
+            ]
+        body = json.loads(args["request"]["bytes"])
+        for update in bad_rows:
+            invalid = deepcopy(body)
+            invalid[row_key][-1].update(update)
+            call(
+                "reserve",
+                {**args, "request": {**args["request"], "bytes": json.dumps(invalid)}},
+                "held",
+            )
+        invalid = {**body, "unknown": 1}
+        call(
+            "reserve",
+            {**args, "request": {**args["request"], "bytes": json.dumps(invalid)}},
+            "held",
+        )
+        if command_id == "item.record_many":
+            choice = deepcopy(args)
+            choice["context"]["active_items"].append(
+                {
+                    "item_id": "evaluator-verdict",
+                    "revision": 0,
+                    "type": "choice",
+                    "constraints": {
+                        "choices": ["pass", "rework", "evidence-needed"],
+                        "choices_total": 3,
+                        "choices_truncated": False,
+                    },
+                }
+            )
+            transmitted = deepcopy(body)
+            record = {"type": "choice", "value": "rework"}
+            transmitted["operations"].append(
+                {
+                    "item_id": "evaluator-verdict",
+                    "expected_item_revision": 0,
+                    "record": record,
+                }
+            )
+            choice["request"]["bytes"] = json.dumps(transmitted)
+            call("reserve", choice, "reserved")
+            stale = deepcopy(choice)
+            stale["context"]["active_items"][-1]["constraints"]["choices_truncated"] = (
+                True
+            )
+            call("reserve", stale, "held")
+            stale = deepcopy(choice)
+            stale["context"]["active_items"].pop()
+            call("reserve", stale, "held")
+            record["value"] = "unsupported-verdict"
+            choice["request"]["bytes"] = json.dumps(transmitted)
+            call("reserve", choice, "held")
+        if command_id == "item.record_many" and not emitted:
+            body[row_key][-1].pop("record")
+            body[row_key][-1]["clear"] = True
+            call(
+                "reserve",
+                {**args, "request": {**args["request"], "bytes": json.dumps(body)}},
+                "reserved",
+            )
+            body[row_key][-1]["clear"] = False
+            call(
+                "reserve",
+                {**args, "request": {**args["request"], "bytes": json.dumps(body)}},
+                "held",
+            )
+            body[row_key][-1] = {
+                "item_id": "work-summary",
+                "expected_item_revision": 1,
+                "record": {"type": "integer", "value": -(2**63)},
+            }
+            args["context"]["active_items"][-1]["type"] = "integer"
+            for value, status in (
+                (-(2**63), "reserved"),
+                (True, "held"),
+                (2**63, "held"),
+                (1.0, "held"),
+            ):
+                body[row_key][-1]["record"]["value"] = value
+                call(
+                    "reserve",
+                    {**args, "request": {**args["request"], "bytes": json.dumps(body)}},
+                    status,
+                )
+        if emitted:
+            stale = deepcopy(args)
+            transmitted = json.loads(stale["request"]["bytes"])
+            transmitted["operations"][0]["expected_item_revision"] = 1
+            stale["context"]["active_items"][-1]["revision"] = 1
+            stale["request"]["bytes"] = json.dumps(transmitted)
+            call("reserve", stale, "held")
+            stale = deepcopy(args)
+            del stale["context"]["mutation_templates"][0]["stdin_template"]
+            call("reserve", stale, "held")
+            stale = deepcopy(args)
+            body["operations"][0]["record"]["operation_digest"] = "sha256:" + "c" * 64
+            stale["request"]["bytes"] = json.dumps(body)
+            call("reserve", stale, "held")
+        if command_id == "goal.assess_criteria":
+            body["assessments"][0].update(
+                status="unsatisfied", evidence=["work"], items=["note"]
+            )
+            args["context"]["guidance"]["references"] = [
+                {"source_graph_node_id": "work", "state": "resolved"}
+            ]
+            args["context"]["active_items"] = [
+                {"item_id": "note", "value": {"type": "text", "value": "Original"}}
+            ]
+            args["request"]["bytes"] = json.dumps(body)
+            args["request"]["argv"].remove("--with-observation")
+            args["request"]["response_mode"] = "plain"
+            call("reserve", args, "reserved")
+            stale = deepcopy(args)
+            stale["context"]["guidance"]["goal"]["revision"] = 2
+            call("reserve", stale, "held")
+            stale = deepcopy(args)
+            stale["context"]["guidance"]["goal"]["assessment_mode"] = "applicability"
+            call("reserve", stale, "held")
+            args["context"]["guidance"]["goal"]["criteria"][0]["status"] = "satisfied"
+            call("reserve", args, "held")
+    assert list(tmp_path.iterdir()) == []
