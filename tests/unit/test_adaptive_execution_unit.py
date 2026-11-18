@@ -2,6 +2,8 @@
 
 import copy
 import json
+import os
+import stat
 import subprocess
 import sys
 import uuid
@@ -4903,3 +4905,1907 @@ def test_role_slot_validation_precedes_owner_specific_branches(
     }.get(case, "disagrees with the pinned slot")
     with pytest.raises(BundleError, match=pattern):
         consume()
+
+
+@pytest.fixture
+def current_action(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import yaml
+    from adaptive_definitions import ASSETS
+    from test_adaptive_roles_unit import slot_claim
+    from test_adaptive_squad_unit import basis, reusable
+
+    _, assignment, _ = basis.__wrapped__(tmp_path)
+    assignment["work"]["workflow_owner"] = "aquarium:epic-handler"
+    _, binding = reusable()
+    binding["entrypoints"] = ["epic-handler"]
+    target = assignment["target"]
+    target["procedure_plan"]["entrypoint"] = "epic-handler"
+    target.pop("squad")
+    assignment["authority"]["review"]["route"] = "herdr"
+    document = yaml.safe_load(
+        (ASSETS / "adaptive/reusable/squad-goal.yaml").read_bytes()
+    )
+    qualification = {"assignment": assignment}
+    calls = []
+    pages = {}
+
+    def placement(node):
+        return next(row for row in document["graph"]["nodes"] if row["id"] == node)
+
+    def observe(node, *, revision=30, attempt="current", number=1):
+        status = {
+            "procedure": binding["procedure"],
+            "session": {"id": "workflow", "lifecycle": "running", "revision": revision},
+            "goal_revision": 1,
+            "current": {
+                "node": {
+                    "graph_node_id": node,
+                    "node_definition_id": placement(node)["use"],
+                    "node_type": binding["nodes"][node]["kind"],
+                },
+                "attempt": {"attempt_id": attempt, "attempt_number": number},
+            },
+        }
+        return {
+            "status": status,
+            "guidance": {
+                **status["current"],
+                "revision": revision,
+                "procedure_digest": binding["procedure"]["digest"],
+                "readback": [],
+                "readback_items_truncated": False,
+            },
+            "active_items": [],
+        }
+
+    fixture = SimpleNamespace(
+        assignment=assignment,
+        binding=binding,
+        document=document,
+        placement=placement,
+        qualification=qualification,
+        calls=calls,
+        pages=pages,
+        observe=observe,
+        observation=observe("baseline"),
+        repository=tmp_path,
+    )
+
+    def retained(*args, **kwargs):
+        return {
+            "binding": binding,
+            "source": yaml.safe_dump(document),
+            "bundle_id": "fixture",
+            "path": str(tmp_path),
+            "qualification": {},
+        }
+
+    def health():
+        calls.append(("observe",))
+        return copy.deepcopy(fixture.observation)
+
+    def read(args, command, schemas):
+        calls.append(tuple(args))
+        assert command == "evidence.read"
+        assert schemas == {"podway.evidence-read-result/v1"}
+        token = args[args.index("--page-token") + 1] if "--page-token" in args else None
+        page = pages[
+            args[args.index("--source") + 1], args[args.index("--item") + 1], token
+        ]
+        if isinstance(page, list):
+            page = page.pop(0)
+        if isinstance(page, BundleError):
+            raise page
+        return copy.deepcopy(page)
+
+    def select(source, item_id, kind, value, *, pieces=None):
+        observation = fixture.observation
+        attempt, digest = (
+            f"{source}-attempt",
+            execution.native_value_digest(kind, value),
+        )
+        unit = {"text": "scalars", "list": "entries"}.get(kind, "value")
+        total = len(value) if unit != "value" else 1
+        rows = observation["guidance"]["readback"]
+        row = next((row for row in rows if row["source_graph_node_id"] == source), None)
+        if row is None:
+            row = {
+                "source_graph_node_id": source,
+                "source_attempt_id": attempt,
+                "source_attempt_number": 1,
+                "items_digest": sha256(source.encode()),
+                "state": "resolved",
+                "items_truncated": False,
+                "items": [],
+            }
+            rows.append(row)
+        item = {
+            "item_id": item_id,
+            "type": kind,
+            "revision": 1,
+            "value_digest": digest,
+            "size_unit": unit,
+            "total_size": total,
+        }
+        row["items"].append(item)
+        row["items_total"] = len(row["items"])
+        current = observation["status"]["current"]
+        offset = 0
+        token = None
+        for index, part in enumerate(pieces if pieces is not None else [value]):
+            size = len(part) if unit != "value" else 1
+            more = offset + size < total
+            next_token = f"page-{index + 1}" if more else None
+            pages[source, item_id, token] = {
+                "procedure_schema": "podway.procedure/v2",
+                "consumer": {
+                    "graph_node_id": current["node"]["graph_node_id"],
+                    **current["attempt"],
+                },
+                "source": {
+                    "graph_node_id": source,
+                    "attempt_id": attempt,
+                    "attempt_number": 1,
+                    "items_digest": row["items_digest"],
+                },
+                "item": {key: item[key] for key in ("item_id", "type", "revision")},
+                "value_digest": digest,
+                "total_size": total,
+                "size_unit": unit,
+                "page": {"offset": offset, "size": size, "data": part},
+                "truncated": more,
+                "next_page_token": next_token,
+            }
+            offset += size
+            token = next_token
+        return digest
+
+    def slot(node, role="Task Operator", scope="implementation", duty="delivery"):
+        row = role_slot("current-slot", role, scope, duty)
+        binding["nodes"][node]["role_slots"] = [row]
+        target.setdefault("role_evidence", {})[node] = {
+            "instances": {"current-slot": [slot_claim(assignment, row, "actor")]},
+        }
+        return row
+
+    def consume(**kwargs):
+        return execution.execution_context(
+            tmp_path,
+            roots=["definitions"],
+            entrypoint=binding["entrypoints"][0],
+            qualification=qualification,
+            client=SimpleNamespace(health=health, read=read),
+            **kwargs,
+        )
+
+    monkeypatch.setattr(execution, "resume_selected", retained)
+    fixture.select, fixture.slot, fixture.consume = select, slot, consume
+    return fixture
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "coordinator",
+        "empty",
+        "absent",
+        "co-invalid",
+        "decision",
+        "unknown-placement",
+        "unslotted-worker",
+        "unsupported",
+        "duplicate",
+        "worker",
+        "custom-implicit",
+        "custom-explicit",
+        "review-unavailable",
+    ],
+)
+def test_opted_in_context_selects_only_current_action_and_due_skills(
+    current_action, case
+):
+    f = current_action
+    plan = f.assignment["target"]["procedure_plan"]
+    plan["due_operations"] = {"baseline": ["task-commit"]}
+    if case == "empty":
+        plan["due_operations"]["baseline"] = []
+    if case == "coordinator":
+        f.assignment["authority"]["writer_grants"] = [{"reference": "other Action"}]
+    if case == "absent":
+        del plan["due_operations"]
+    invalid = {
+        "co-invalid": {"baseline": "task-commit"},
+        "decision": {"decide-task-plan": ["task-commit"]},
+        "unknown-placement": {"unknown": []},
+        "unslotted-worker": {"deliver-work": []},
+        "unsupported": {"baseline": ["upstream"]},
+        "duplicate": {"baseline": ["task-commit", "task-commit"]},
+    }
+    if case in invalid:
+        plan["due_operations"] = invalid[case]
+        with pytest.raises(BundleError):
+            execution.validate_phase_mappings(f.document, f.binding, f.assignment)
+        with pytest.raises(BundleError):
+            f.consume()
+        assert f.calls == [("observe",)]
+        return
+    if case in {"custom-implicit", "custom-explicit"}:
+        f.binding["capability_definitions"] = {
+            "custom/v2": {
+                "kind": "action",
+                "guarantee": "phase-assessment",
+                "fields": {},
+                "relationships": [],
+            }
+        }
+        f.binding["nodes"]["baseline"]["capabilities"] = [
+            {"signature": "custom/v2", "fields": {}}
+        ]
+        plan["due_operations"]["baseline"] = (
+            ["goal-evaluator"] if case.endswith("explicit") else []
+        )
+    if case == "review-unavailable":
+        plan["due_operations"]["baseline"] = ["technical-review"]
+        f.assignment["authority"]["review"]["route"] = "not-applicable"
+        with pytest.raises(BundleError, match="review route"):
+            f.consume()
+        return
+    if case == "worker":
+        f.slot("deliver-work")
+        plan["due_operations"]["deliver-work"] = ["document-update"]
+        f.placement("deliver-work").pop("evidence_from")
+        co = f.consume()
+        assert co["phase_skills"] == ["task-commit"]
+        f.observation = f.observe("deliver-work")
+        output = f.consume()
+        assert (
+            output["dispatch"]["target"]["active_operation"]
+            == f.document["node_definitions"]["deliver-work"]
+        )
+        assert output["dispatch"]["target"]["role_duty"] == "delivery"
+        assert output["dispatch"]["authority"]["effects"] == []
+        assert output["dispatch"]["procedure"]["phase_skills"] == ["document-update"]
+        assert (
+            output["dispatch"]["procedure"]["native"]["current"]["attempt"][
+                "attempt_id"
+            ]
+            == "current"
+        )
+        return
+    output = f.consume()
+    assert output["status"] == "coordinator-owned"
+    assert output["dispatch"] is None
+    assert not output.get("dispatches") and not output.get("role_initializations")
+    assert "writer_grants" not in output["authority"]
+    assert output["phase_skills"] == {
+        "coordinator": ["task-commit"],
+        "custom-explicit": ["goal-evaluator"],
+    }.get(case, [])
+    if case != "absent":
+        assert output["active_operation"] == f.document["node_definitions"]["baseline"]
+    else:
+        assert "active_operation" not in output
+
+
+def external_original(f, path, raw, source, *, mode="reference", scope="coordinator"):
+    artifact = {
+        "path": str(path),
+        "media_type": "application/json",
+        "sha256": sha256(raw),
+        "bytes": len(raw),
+    }
+    consumer = execution.current_consumer(f.assignment, f.observation, scope)
+    info = path.parent.stat()
+    root = {"path": str(path.parent), "device": info.st_dev, "inode": info.st_ino}
+    grant = {
+        "approval_reference": "approved-original-read",
+        "root": root,
+        "artifact": artifact,
+        "modes": [mode],
+        "source": source,
+        "consumer": consumer,
+    }
+    original = {
+        "source": source,
+        "artifact": artifact,
+        "readable_by": consumer,
+        "safe_capture": {
+            "root": root,
+            "artifact": artifact,
+            "producer": source["producer"],
+            "file": {
+                "uid": path.stat().st_uid,
+                "mode": path.stat().st_mode,
+                "links": path.stat().st_nlink,
+            },
+        },
+    }
+    supplied = {"source": source, "artifact": artifact, "mode": mode}
+    if mode == "body":
+        supplied["body"] = raw.decode()
+    f.assignment["authority"]["external_evidence"] = [grant]
+    f.qualification["selected_originals"] = [supplied]
+    f.qualification["current_action_checkpoint"] = {
+        "external_evidence": [copy.deepcopy(grant)],
+        "originals": [original],
+    }
+    return grant, original, supplied
+
+
+@pytest.mark.parametrize(
+    "foreign_leaf",
+    [None, "task-commit", "technical-review", "release-qa", "document-update"],
+)
+def test_current_mixed_panel_projects_leaves_only_to_assigned_evaluator(
+    current_action, foreign_leaf
+):
+    from test_adaptive_roles_unit import author_references, slot_claim
+    from test_adaptive_squad_unit import basis
+
+    f = current_action
+    _, assignment, _ = basis.__wrapped__(f.repository)
+    f.assignment.clear()
+    f.assignment.update(assignment)
+    f.binding["entrypoints"] = ["epic-squad"]
+    node = "assess-task-plan"
+    f.observation = f.observe(node)
+    f.placement(node).pop("evidence_from")
+    target = f.assignment["target"]
+    target["procedure_plan"]["due_operations"] = {node: ["goal-evaluator"]}
+    slots = [
+        role_slot("assessment", "Task Evaluator", "task-plan", "verification"),
+        role_slot("technical", "Task Operator", "task-plan", "verification"),
+        role_slot("facts", "Support Operator", "reproduction", "factual-support"),
+    ]
+    f.binding["nodes"][node]["role_slots"] = slots
+    target["role_evidence"] = {
+        node: {
+            "instances": {
+                row["selector"]: [slot_claim(f.assignment, row, row["selector"])]
+                for row in slots
+            },
+            "required_support": ["facts"],
+            "peer_views_withheld": True,
+            "original_authors": author_references(f.repository, f.assignment),
+        }
+    }
+    if foreign_leaf:
+        target["procedure_plan"]["due_operations"][node].append(foreign_leaf)
+        with pytest.raises(BundleError, match="no eligible Action owner"):
+            f.consume()
+        assert f.calls == [("observe",)]
+        return
+    result = f.consume()
+    assert result["status"] == "dispatch-ready"
+    assert {
+        row["work"]["display_role"]: row["procedure"]["phase_skills"]
+        for row in result["dispatches"]
+    } == {
+        "Task Evaluator": ["goal-evaluator"],
+        "Task Operator": [],
+        "Support Operator": [],
+    }
+    assert all(
+        row["authority"]["effects"] == [] and "writer_grant" not in row["authority"]
+        for row in result["dispatches"]
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "external-reference",
+        "external-body",
+        "repository",
+        "opaque-native-locator",
+        "stale-token",
+        "moved-snapshot",
+        "incomplete-page",
+        "wrong-page-digest",
+        "missing-required",
+        "unauthorized",
+        "missing-checkpoint",
+        "scope",
+        "mode",
+        "truncated-body",
+        "unsafe-body-capture",
+        "wrong-path",
+        "path-alias",
+        "parent-escape",
+        "symlink-file",
+        "symlink-root",
+        "symlink-ancestor",
+        "hard-link",
+        "unsafe-mode",
+        "wrong-owner",
+        "root-inode",
+        "root-device",
+        "wrong-bytes",
+        "wrong-digest",
+        "producer",
+        "native-digest",
+    ],
+)
+def test_current_context_requires_complete_exact_original_on_resume(
+    tmp_path_factory,
+    monkeypatch,
+    current_action,
+    case,
+):
+    f = current_action
+    plan = f.assignment["target"]["procedure_plan"]
+    plan["due_operations"] = {"baseline": ["task-commit"]}
+    f.placement("baseline")["evidence_from"] = [
+        {
+            "node": "prepare-plan",
+            "required": True,
+            "items": ["executor-handoff", "plan-summary"],
+        },
+    ]
+    outside = tmp_path_factory.mktemp("task202-original").resolve()
+    outside.chmod(0o700)
+    path = (f.repository if case == "repository" else outside) / "executor-handoff.json"
+    work = execution.work_identity(f.assignment)
+    raw = json.dumps(
+        {
+            "task": work["task"],
+            "target": "plan-target",
+            "author": "original-actor",
+            "observed_producer": {"name": "original-actor"},
+            "plan_text": "exact plan",
+            "verdict": "rework",
+        }
+    ).encode()
+    path.write_bytes(raw)
+    path.chmod(0o644)
+    # Generation-2 record-many uses record.reference, projected as a native reference
+    # even when the locator names a regular local file.
+    record = {
+        "type": "artifact",
+        "reference": str(path),
+        "media_type": "application/json",
+        "digest": sha256(raw),
+        "size_bytes": len(raw),
+    }
+    selected_value = {
+        "location_type": "path"
+        if case in {"repository", "stale-token"}
+        else "reference",
+        "location": record["reference"],
+        "media_type": record["media_type"],
+        "sha256_digest": record["digest"],
+        "size_bytes": record["size_bytes"],
+    }
+    if case == "opaque-native-locator":
+        selected_value["location"] = "artifact:1"
+    value_digest = f.select(
+        "prepare-plan", "executor-handoff", "artifact", selected_value
+    )
+    f.select("prepare-plan", "plan-summary", "text", "αβγ", pieces=["α", "βγ"])
+    row = f.observation["guidance"]["readback"][0]
+    source = {
+        "session_id": "workflow",
+        "placement": "prepare-plan",
+        "attempt_id": row["source_attempt_id"],
+        "item_id": "executor-handoff",
+        "value_digest": value_digest,
+        "producer": "original-actor",
+        "work": work,
+        "target": "plan-target",
+        "scope": "task-plan",
+    }
+    mode = (
+        "body"
+        if case in {"external-body", "truncated-body", "unsafe-body-capture", "mode"}
+        else "reference"
+    )
+    grant, original, supplied = external_original(f, path, raw, source, mode=mode)
+    checkpoint = f.qualification["current_action_checkpoint"]
+    if case == "repository":
+        f.assignment["authority"].pop("external_evidence")
+        f.qualification.pop("selected_originals")
+    elif case == "stale-token":
+        key = ("prepare-plan", "plan-summary", "page-1")
+        f.pages[key] = [
+            BundleError("EVIDENCE_PAGE_TOKEN_STALE", "fixture"),
+            f.pages[key],
+        ]
+    elif case == "moved-snapshot":
+        key = ("prepare-plan", "plan-summary", "page-1")
+
+        class MovingPage(list):
+            def pop(self, index):
+                f.observation["status"]["session"]["revision"] += 1
+                f.observation["guidance"]["revision"] += 1
+                return super().pop(index)
+
+        f.pages[key] = MovingPage([BundleError("EVIDENCE_PAGE_TOKEN_STALE", "fixture")])
+    elif case == "incomplete-page":
+        f.pages["prepare-plan", "plan-summary", "page-1"]["page"]["data"] = "β"
+    elif case == "wrong-page-digest":
+        f.pages["prepare-plan", "plan-summary", "page-1"]["value_digest"] = sha256(
+            b"another"
+        )
+    elif case == "missing-required":
+        row["items"].pop()
+        row["items_total"] -= 1
+    elif case == "unauthorized":
+        f.assignment["authority"].pop("external_evidence")
+    elif case == "missing-checkpoint":
+        checkpoint.pop("external_evidence")
+    elif case == "scope":
+        grant["consumer"]["scope"] = "elsewhere"
+    elif case == "mode":
+        grant["modes"] = ["reference"]
+    elif case == "truncated-body":
+        supplied["body"] = supplied["body"][:-1]
+    elif case == "unsafe-body-capture":
+        original["safe_capture"]["file"]["mode"] |= 0o020
+    elif case == "wrong-path":
+        supplied["artifact"] = {
+            **supplied["artifact"],
+            "path": str(path.with_suffix(".other")),
+        }
+    elif case == "path-alias":
+        supplied["artifact"] = {
+            **supplied["artifact"],
+            "path": str(path.parent / "child" / ".." / path.name),
+        }
+    elif case == "parent-escape":
+        grant["root"] = {**grant["root"], "path": str(path.parent / "other")}
+    elif case in {"symlink-file", "hard-link"}:
+        copy_path = path.with_suffix(".copy")
+        path.rename(copy_path)
+        if case == "symlink-file":
+            path.symlink_to(copy_path)
+        else:
+            os.link(copy_path, path)
+    elif case in {"symlink-root", "symlink-ancestor"}:
+        directory = path.parent
+        real = directory.with_name(directory.name + "-real")
+        directory.rename(real)
+        directory.symlink_to(real, target_is_directory=True)
+        if case == "symlink-ancestor":
+            root = real / "subdirectory"
+            root.mkdir()
+            (root / path.name).write_bytes(raw)
+            grant["root"]["path"] = str(directory / root.name)
+            grant["root"]["inode"] = root.stat().st_ino
+            original["artifact"]["path"] = str(directory / root.name / path.name)
+            selected_value["location"] = original["artifact"]["path"]
+            source["value_digest"] = f.select(
+                "prepare-plan", "executor-handoff", "artifact", selected_value
+            )
+            row["items"].pop(0)
+            row["items_total"] -= 1
+    elif case == "unsafe-mode":
+        path.chmod(0o666)
+    elif case == "wrong-owner":
+        real_fstat = os.fstat
+
+        def foreign_owner(fd):
+            info = real_fstat(fd)
+            if stat.S_ISREG(info.st_mode):
+                fields = list(info)
+                fields[4] = os.geteuid() + 1
+                return os.stat_result(fields)
+            return info
+
+        monkeypatch.setattr(execution.os, "fstat", foreign_owner)
+    elif case == "root-inode":
+        grant["root"]["inode"] += 1
+    elif case == "root-device":
+        grant["root"]["device"] += 1
+    elif case == "wrong-bytes":
+        path.write_bytes(b"short")
+    elif case == "wrong-digest":
+        path.write_bytes(raw.replace(b"exact plan", b"other plan"))
+    elif case == "producer":
+        source["producer"] = "different-actor"
+    elif case == "native-digest":
+        source["value_digest"] = sha256(b"wrong selected item")
+    if case not in {"repository", "unauthorized", "missing-checkpoint"}:
+        checkpoint["external_evidence"] = [copy.deepcopy(grant)]
+    if case not in {"external-reference", "external-body", "repository", "stale-token"}:
+        with pytest.raises(BundleError):
+            f.consume(session="workflow")
+        return
+    output = f.consume(session="workflow")
+    assert output["status"] == "coordinator-owned"
+    evidence = output["current_evidence"]
+    assert evidence["values"][1]["value"] == "αβγ"
+    original_output = evidence["originals"][0]
+    assert original_output["source"] == source
+    assert "external_evidence" not in output["authority"]
+    if case in {"external-body", "repository"}:
+        assert json.loads(original_output["body"])["verdict"] == "rework"
+    else:
+        assert original_output["mode"] == "reference"
+        assert original_output["artifact"]["path"] == str(path)
+    if case == "stale-token":
+        first = [
+            call
+            for call in f.calls
+            if "plan-summary" in call and "--page-token" not in call
+        ]
+        assert len(first) == 2
+
+
+def ordinary_original(source, *, evaluator=False, failed=False):
+    report = {
+        "schema": "aquarium.evaluator-assessment/v3"
+        if evaluator
+        else "aquarium.executor-handoff/v3",
+        "work": {**source["work"], "assignment_scope": source["scope"]},
+        "procedure": {
+            "node": source["placement"],
+            "session": {"id": source["session_id"]},
+            "attempt": {"attempt_id": source["attempt_id"]},
+        },
+        "target": {"candidate": source["target"]},
+        "native": {"public_handle": source["producer"]},
+        "evidence": ["Pinned original observation"],
+        "gaps": [],
+        "results": [],
+    }
+    if evaluator:
+        report["work"]["display_role"] = "Epic Evaluator"
+        report["checkpoint_result"] = "pass"
+        report["authority"] = {"effects": []}
+        report["criteria"] = [
+            {"id": "affected", "state": "met", "basis": "Original judgment"}
+        ]
+    report.update(
+        authority={
+            "effects": [],
+            "allowed": ["Scoped original work"],
+            "excluded": ["Native effects"],
+        },
+        deliverables=["Original result"],
+        changed_artifacts=[],
+        results=[{"fact": "Original outcome"}],
+        next_owner="Coordinator",
+        settlement={"outputs": []},
+        checkpoint=source["placement"],
+    )
+    if evaluator:
+        report.update(
+            verdict="pass",
+            technical_review={"route": "not-required"},
+            executor_result_references=["original work"],
+            applicability={
+                "status": "current",
+                "scope": source["scope"],
+                "target": source["target"],
+                "producer": source["producer"],
+                "basis": "Same actual candidate and assigned criteria",
+            },
+        )
+    if failed:
+        report["results"] = [
+            {
+                **dict.fromkeys(execution.FAILURE_CONTENT, "Recorded original fact"),
+                "candidate-state": "no-candidate",
+                "original_operation": "delivery-operation",
+                "unsettled_operations": [],
+            }
+        ]
+        report["settlement"].update(
+            original_operation="delivery-operation",
+            execution_settled=True,
+            descendants_settled=True,
+        )
+    report["assignment"] = {
+        "schema": "aquarium.assignment/v3",
+        "role": "evaluator" if evaluator else "executor",
+        **{
+            key: copy.deepcopy(report[key])
+            for key in ("work", "authority", "target", "procedure")
+        },
+        "native": {"harness": "Codex", "public_handle": "unknown"},
+        "checkpoint": source["placement"],
+        "purpose": "Scoped fixture original",
+        "instructions": "Return the attributed result",
+        "deliverables": ["Original result"],
+        "success_criteria": ["affected:whole"] if evaluator else ["original"],
+        "evidence": [],
+        "gaps": [],
+    }
+    return report
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "eligible",
+        "historical",
+        "wrong-source",
+        "prepare-plan-only",
+        "stale",
+        "wrong-grant",
+        "absent-grant",
+        "unsettled",
+        "descendant",
+        "incomplete",
+        "unauthorized",
+        "wrong-transition",
+        "forged-action",
+        "forged-target",
+        "recorded-wrong-digest",
+        "recorded-missing",
+        "recorded-partial",
+        "missing-assignment",
+        "torn-successor",
+        "invented-combined",
+        "coherent-states",
+        "contradictory-candidate",
+        "contradictory-assessment",
+        "contradictory-selected",
+        "partial-active-state",
+        "missing-required-active-state",
+    ],
+)
+def test_manual_rework_context_requires_settled_original_and_current_grant(
+    current_action,
+    tmp_path_factory,
+    case,
+):
+    f = current_action
+    plan = f.assignment["target"]["procedure_plan"]
+    plan["due_operations"] = {"deliver-work": [], "task-plan": []}
+    plan["manual_rework"] = {
+        "task-implement": "deliver-work",
+        "task-correct": "local-correction",
+        "task-plan": "task-plan",
+    }
+    f.document["graph"]["nodes"].append({"id": "task-plan", "use": "prepare-plan"})
+    f.document["manual_rework"]["allowed_targets"].append("task-plan")
+    f.binding["nodes"]["task-plan"] = copy.deepcopy(f.binding["nodes"]["prepare-plan"])
+    f.placement("deliver-work").pop("evidence_from")
+    f.slot("deliver-work")
+    f.slot("task-plan")
+    prior = f.observe("deliver-work", attempt="failed-attempt")
+    prior["guidance"].update(
+        allowed_actions=["session.rework"],
+        allowed_manual_rework_targets=["task-plan"],
+    )
+    f.observation = prior
+    prior_scope = execution.current_consumer(f.assignment, prior, "implementation")
+    source = {
+        **prior_scope,
+        "item_id": "executor-handoff",
+        "value_digest": sha256(b"original value"),
+        "producer": "original-writer",
+        "work": execution.work_identity(f.assignment),
+        "target": "frozen-original-scope",
+    }
+    grant = {
+        "reference": "approved plan change",
+        "source": "coordinator",
+        "decision": "approved",
+        "plan_change_scope": "retain partial delta pending a new plan",
+        "work": source["work"],
+        "source_target": source["target"],
+        "source_attempt": prior_scope,
+        "revision": 30,
+        "target": "task-plan",
+    }
+    f.assignment["authority"]["plan_change"] = copy.deepcopy(grant)
+    external = tmp_path_factory.mktemp("task202-failure").resolve()
+    external.chmod(0o700)
+    path = external / "failure.json"
+    report = ordinary_original(source, failed=True)
+    if case == "incomplete":
+        report["results"][0].pop("resumption_conditions")
+    issued = copy.deepcopy(report["assignment"])
+    if case == "missing-assignment":
+        report.pop("assignment")
+    raw = json.dumps(report).encode()
+    path.write_bytes(raw)
+    recorded = {
+        "location_type": "reference",
+        "location": str(path),
+        "media_type": "application/json",
+        "sha256_digest": sha256(raw),
+        "size_bytes": len(raw),
+    }
+    source["value_digest"] = execution.native_value_digest("artifact", recorded)
+    prior.update(
+        active_items_total=1,
+        active_items_truncated=False,
+        active_items=[
+            {
+                "item_id": source["item_id"],
+                "type": "artifact",
+                "satisfied": True,
+                "revision": 1,
+                "value_truncated": False,
+                "value": recorded,
+            }
+        ],
+    )
+    recovery = {
+        "source": source,
+        "plan_change": grant,
+        "settlement": {
+            "source": copy.deepcopy(source),
+            "original_operation": "delivery-operation",
+            "execution_settled": True,
+            "descendants_settled": True,
+        },
+    }
+    if case in {
+        "historical",
+        "wrong-transition",
+        "torn-successor",
+        "invented-combined",
+    }:
+        f.observation = f.observe(
+            "task-plan", revision=31, attempt="reentered", number=2
+        )
+        mutation = {
+            "schema": "podway.rework-result/v2",
+            "revision": 31,
+            "reactivated": False,
+            "from_graph_node_id": "deliver-work",
+            "to_graph_node_id": "task-plan",
+            "target_attempt_id": "wrong" if case == "wrong-transition" else "reentered",
+            "reason": "Original work could not produce a candidate.",
+        }
+        successor = copy.deepcopy(f.observation)
+        if case == "torn-successor":
+            successor["status"]["current"]["attempt"]["attempt_id"] = "different"
+            successor["guidance"]["attempt"]["attempt_id"] = "different"
+        recovery.update(
+            observation=prior,
+            successor_observation=successor,
+            transition={
+                "schema": "podway.output/v4",
+                "command": "session.rework",
+                "session": {
+                    "id": "workflow",
+                    "revision_before": 30,
+                    "revision_after": 31,
+                },
+                "result": mutation,
+            },
+        )
+        if case == "invented-combined":
+            recovery["transition"]["result"] = {
+                "schema": "podway.mutation-observation-result/v1",
+                "mutation_result": mutation,
+                "observation": successor,
+            }
+    _, original, _ = external_original(
+        f, path, raw, source, mode="body", scope="implementation"
+    )
+    original["assignment"] = issued
+    f.qualification["current_action_checkpoint"]["rework"] = recovery
+    if case in {
+        "coherent-states",
+        "contradictory-candidate",
+        "contradictory-assessment",
+        "partial-active-state",
+        "missing-required-active-state",
+    }:
+        for name, value in (
+            (
+                "candidate-state",
+                "available" if case == "contradictory-candidate" else "no-candidate",
+            ),
+            (
+                "assessment-state",
+                "available" if case == "contradictory-assessment" else "unavailable",
+            ),
+        ):
+            f.document["node_definitions"]["deliver-work"]["items"].append(
+                {"id": name, "type": "choice", "required": True}
+            )
+            prior["active_items"].append(
+                {
+                    "item_id": name,
+                    "type": "choice",
+                    "revision": 1,
+                    "satisfied": case != "missing-required-active-state",
+                    "required_now": True,
+                    "value": None if case == "missing-required-active-state" else value,
+                    "value_truncated": case == "partial-active-state",
+                }
+            )
+        prior["active_items_total"] = len(prior["active_items"])
+    if case == "contradictory-selected":
+        f.document["node_definitions"]["baseline"]["items"].append(
+            {"id": "candidate-state", "type": "choice", "required": True}
+        )
+        f.placement("deliver-work")["evidence_from"] = [
+            {"node": "baseline", "items": ["candidate-state"]}
+        ]
+        f.select("baseline", "candidate-state", "choice", "available")
+    if case == "wrong-source":
+        plan["manual_rework"]["task-implement"] = "affected-correction"
+    elif case == "prepare-plan-only":
+        prior["guidance"]["allowed_manual_rework_targets"] = ["prepare-plan"]
+    elif case in {"forged-action", "forged-target"}:
+        recovery["observation"] = copy.deepcopy(prior)
+        if case == "forged-action":
+            prior["guidance"]["allowed_actions"] = []
+        else:
+            prior["guidance"]["allowed_manual_rework_targets"] = ["prepare-plan"]
+    elif case == "recorded-wrong-digest":
+        recorded["sha256_digest"] = sha256(b"different")
+    elif case == "recorded-missing":
+        prior["active_items"] = []
+        prior["active_items_total"] = 0
+    elif case == "recorded-partial":
+        prior["active_items"][0]["value_truncated"] = True
+    elif case == "stale":
+        recovery["observation"] = copy.deepcopy(prior)
+        prior["status"]["session"]["revision"] += 1
+        prior["guidance"]["revision"] += 1
+    elif case == "wrong-grant":
+        grant["target"] = "prepare-plan"
+    elif case == "absent-grant":
+        f.assignment["authority"].pop("plan_change")
+    elif case == "unsettled":
+        recovery["settlement"]["execution_settled"] = False
+    elif case == "descendant":
+        recovery["settlement"]["descendants_settled"] = False
+    elif case == "unauthorized":
+        f.assignment["authority"].pop("external_evidence")
+    if case in {"unauthorized", "missing-assignment"}:
+        with pytest.raises(
+            BundleError, match="external original authority|original assignment"
+        ):
+            f.consume()
+    else:
+        output = f.consume()
+        if case == "historical":
+            evidence = output["dispatch"]["target"]["current_evidence"]
+            assert evidence["values"] == []
+            assert evidence["rework"]["status"] == "historical-original"
+            assert json.loads(evidence["rework"]["original"]["body"]) == report
+        else:
+            assert output["dispatch"] is None
+            evidence = output["current_evidence"]
+            assert evidence["rework"]["status"] == (
+                "eligible" if case in {"eligible", "coherent-states"} else "blocked"
+            )
+            if case.startswith("contradictory-") or case in {
+                "partial-active-state",
+                "missing-required-active-state",
+            }:
+                assert evidence["failure"]["status"] == "blocked"
+                assert output["phase_skills"] == []
+    assert all(
+        call == ("observe",)
+        or (case == "contradictory-selected" and call[:2] == ("evidence", "read"))
+        for call in f.calls
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "available",
+        "negative-ee",
+        "global-negative-current-pass",
+        "scoped-fail-matches-original",
+        "scoped-inconclusive-matches-original",
+        "global-pass-scoped-fail",
+        "global-pass-scoped-inconclusive",
+        "scoped-fail-original-met",
+        "scoped-inconclusive-original-met",
+        "scoped-fail-original-unverified",
+        "scoped-inconclusive-original-unmet",
+        "applicable-ee",
+        "pinned-application",
+        "no-candidate",
+        "incomplete",
+        "wrong-copy",
+        "wrong-ee",
+        "wrong-ee-scope",
+        "missing-ee",
+        "missing-applicability",
+        "contrary-applicability",
+        "wrong-applicability-digest",
+        "missing-ee-assignment",
+        "captured-assignment",
+        "torn-assignment-capture",
+        "malformed-criteria",
+        "missing-due-criteria",
+        "duplicate-criteria",
+        "contradictory-criteria",
+        "invalid-compound-summary",
+        "pass-with-unmet-due",
+        "explicit-pass-with-unmet-due",
+        "unknown-impact-direct",
+        "unknown-impact-pinned",
+        "known-impact-direct",
+        "contrary-pinned-proof",
+    ],
+)
+def test_affected_cut_blocks_no_candidate_and_conflicting_assessment_state(
+    current_action, case
+):
+    negative_checkpoint = {
+        "scoped-fail-matches-original": ("rework", "unmet", "unmet"),
+        "scoped-inconclusive-matches-original": (
+            "evidence-needed",
+            "unverified",
+            "unverified",
+        ),
+        "global-pass-scoped-fail": ("pass", "met", "unmet"),
+        "global-pass-scoped-inconclusive": ("pass", "met", "unverified"),
+        "scoped-fail-original-met": ("rework", "met", "unmet"),
+        "scoped-inconclusive-original-met": ("evidence-needed", "met", "unverified"),
+        "scoped-fail-original-unverified": ("rework", "unverified", "unmet"),
+        "scoped-inconclusive-original-unmet": ("rework", "unmet", "unverified"),
+    }.get(case)
+    f = current_action
+    f.assignment["target"]["candidate"] = "candidate"
+    f.assignment["target"]["procedure_plan"]["due_operations"] = {"baseline": []}
+    f.placement("baseline")["evidence_from"] = [
+        {"node": "deliver-work", "items": ["executor-handoff", "candidate-state"]},
+    ]
+    f.document["node_definitions"]["deliver-work"]["items"].append(
+        {
+            "id": "candidate-state",
+            "type": "choice",
+            "required": True,
+        }
+    )
+    failed = case in {"no-candidate", "incomplete", "wrong-copy"}
+    f.select(
+        "deliver-work",
+        "candidate-state",
+        "choice",
+        "no-candidate" if failed else "available",
+    )
+    originals = []
+    sources = [("deliver-work", "executor-handoff")]
+    if not failed and case != "missing-ee":
+        f.placement("baseline")["evidence_from"].append(
+            {
+                "node": "assess-affected",
+                "items": ["evaluator-assessment"],
+            }
+        )
+        sources.append(("assess-affected", "evaluator-assessment"))
+    for node, item in sources:
+        evaluator = node == "assess-affected"
+        source = {
+            "session_id": "workflow",
+            "placement": node,
+            "attempt_id": f"{node}-attempt",
+            "item_id": item,
+            "producer": "ee" if evaluator else "writer",
+            "work": execution.work_identity(f.assignment),
+            "target": "other-candidate"
+            if evaluator and case == "wrong-ee"
+            else "candidate",
+            "scope": "affected-epic"
+            if evaluator and case != "wrong-ee-scope"
+            else "affected-result",
+        }
+        report = ordinary_original(source, evaluator=evaluator, failed=failed)
+        if case == "incomplete":
+            report["results"][0].pop("resumption_conditions")
+        if evaluator and negative_checkpoint:
+            verdict, original_state, scoped_state = negative_checkpoint
+            report["assignment"]["success_criteria"] = ["affected:due"]
+            due = {"id": "due", "state": original_state, "basis": "Original due part"}
+            report["criteria"] = [
+                {
+                    "id": "affected",
+                    "parts": [
+                        due,
+                        {
+                            "id": "later",
+                            "state": "met" if verdict == "pass" else scoped_state,
+                            "basis": "Separate later obligation",
+                        },
+                    ],
+                },
+            ]
+            report.update(
+                verdict=verdict,
+                checkpoint_result="fail" if scoped_state == "unmet" else "inconclusive",
+                checkpoint_assessment={
+                    "phase": "affected-epic",
+                    "state": scoped_state,
+                    "criteria": [
+                        {
+                            "id": "affected",
+                            "parts": [{**due, "state": scoped_state}],
+                        },
+                    ],
+                    "basis": "Exact affected checkpoint judgment",
+                },
+            )
+        issued = copy.deepcopy(report["assignment"])
+        proof = None
+        if evaluator:
+            if case == "negative-ee":
+                report.update(
+                    verdict="rework",
+                    checkpoint_result="fail",
+                    findings=[{"id": "still-due", "state": "unmet"}],
+                )
+                report["criteria"][0]["state"] = "unmet"
+                report["criteria"].append(
+                    {
+                        "id": "downstream",
+                        "state": "unverified",
+                        "basis": "Future evidence remains due",
+                    }
+                )
+            if case == "applicable-ee":
+                report["criteria"][0].update(
+                    state="not-applicable", basis="Excluded from the assigned target"
+                )
+            if case in {"global-negative-current-pass", "explicit-pass-with-unmet-due"}:
+                report["verdict"] = "rework"
+                if case == "explicit-pass-with-unmet-due":
+                    report["criteria"][0]["state"] = "unmet"
+                report["checkpoint_assessment"] = {
+                    "phase": "affected-epic",
+                    "state": "met",
+                    "criteria": copy.deepcopy(report["criteria"]),
+                    "basis": "Exact affected checkpoint judgment",
+                }
+                report["criteria"].append(
+                    {
+                        "id": "later-owner",
+                        "state": "unmet",
+                        "basis": "An independent later gate still requires evidence",
+                    }
+                )
+            if case == "pass-with-unmet-due":
+                report["criteria"][0]["state"] = "unmet"
+            if case == "malformed-criteria":
+                report["criteria"] = [None]
+            if case == "missing-due-criteria":
+                report["criteria"][0]["id"] = "unrelated-but-typed"
+            if case == "duplicate-criteria":
+                report["criteria"].append(copy.deepcopy(report["criteria"][0]))
+            if case in {"contradictory-criteria", "invalid-compound-summary"}:
+                if case == "invalid-compound-summary":
+                    report["criteria"][0]["state"] = "pending"
+                report["criteria"][0]["parts"] = [
+                    {
+                        "id": "whole",
+                        "state": "met"
+                        if case == "invalid-compound-summary"
+                        else "unmet",
+                        "basis": "Original part judgment",
+                    },
+                ]
+            if case in {"known-impact-direct", "unknown-impact-direct"}:
+                report["applicability"]["unknown_impact"] = (
+                    case == "unknown-impact-direct"
+                )
+            if case in {
+                "missing-applicability",
+                "pinned-application",
+                "wrong-applicability-digest",
+                "unknown-impact-pinned",
+            }:
+                proof = report.pop("applicability")
+            if case in {"unknown-impact-pinned", "contrary-pinned-proof"}:
+                proof = {**(proof or report["applicability"]), "unknown_impact": True}
+            if case == "contrary-applicability":
+                report["applicability"]["status"] = "unverified"
+            if case == "missing-ee-assignment":
+                report.pop("assignment")
+            if case in {"captured-assignment", "torn-assignment-capture"}:
+                body = json.dumps(issued)
+                reference = {
+                    "path": "issued-ee.json",
+                    "bytes": len(body.encode()),
+                    "sha256": sha256(body.encode()),
+                }
+                issued = {
+                    "reference": reference,
+                    "body": body + (" " if case == "torn-assignment-capture" else ""),
+                }
+                report["assignment"] = reference
+        raw = json.dumps(report).encode()
+        path = f.repository / f"{item}.json"
+        path.write_bytes(raw)
+        artifact = {
+            "path": str(path),
+            "media_type": "application/json",
+            "sha256": sha256(raw),
+            "bytes": len(raw),
+        }
+        source["value_digest"] = f.select(
+            node,
+            item,
+            "artifact",
+            {
+                "location_type": "path",
+                "location": str(path),
+                "media_type": "application/json",
+                "sha256_digest": sha256(raw),
+                "size_bytes": len(raw),
+            },
+        )
+        original = {"source": source, "artifact": artifact, "assignment": issued}
+        if proof and case != "missing-applicability":
+            original["applicability"] = {
+                **proof,
+                "report_sha256": sha256(b"unrelated")
+                if case == "wrong-applicability-digest"
+                else sha256(raw),
+            }
+        originals.append(original)
+    f.qualification["current_action_checkpoint"] = {"originals": originals}
+    f.observation["active_items"] = [
+        {
+            "item_id": "candidate-state",
+            "value": "no-candidate" if case == "no-candidate" else "available",
+        },
+        {
+            "item_id": "assessment-state",
+            "value": "unavailable" if failed else "available",
+        },
+    ]
+    if case in {"missing-ee-assignment", "torn-assignment-capture"}:
+        with pytest.raises(BundleError, match="[Oo]riginal assignment") as error:
+            f.consume()
+        assert error.value.code == "not-established"
+        return
+    output = f.consume()
+    assert output["dispatch"] is None
+    evidence = output["current_evidence"]
+    if case in {
+        "available",
+        "negative-ee",
+        "global-negative-current-pass",
+        "scoped-fail-matches-original",
+        "scoped-inconclusive-matches-original",
+        "applicable-ee",
+        "pinned-application",
+        "captured-assignment",
+        "known-impact-direct",
+    }:
+        assert "failure" not in evidence
+        if negative_checkpoint or case in {
+            "negative-ee",
+            "global-negative-current-pass",
+        }:
+            [ee] = [
+                row
+                for row in evidence["originals"]
+                if row["source"]["producer"] == "ee"
+            ]
+            original = json.loads(ee["body"])
+            if negative_checkpoint:
+                assert original["verdict"] == verdict
+                assert original["checkpoint_result"] == report["checkpoint_result"]
+                assert (
+                    original["checkpoint_assessment"] == report["checkpoint_assessment"]
+                )
+                assert original["criteria"] == report["criteria"]
+                return
+            assert original["verdict"] == "rework"
+            if case == "negative-ee":
+                assert original["checkpoint_result"] == "fail"
+                assert original["findings"] == [{"id": "still-due", "state": "unmet"}]
+                assert original["criteria"][-1]["state"] == "unverified"
+            else:
+                assert original["checkpoint_result"] == "pass"
+                assert original["criteria"][-1]["state"] == "unmet"
+    else:
+        assert evidence["failure"]["status"] == "blocked"
+        assert evidence["failure"].get("check-state") == (
+            "not-designed-not-run" if case == "no-candidate" else None
+        )
+
+
+@pytest.mark.parametrize("case", ["opt-out", "no-slot", "slot-only"])
+def test_current_context_preserves_legacy_opt_out_and_no_slot_dispatch(
+    current_action, case
+):
+    f = current_action
+    if case == "opt-out":
+        f.binding["entrypoints"] = ["epic-squad"]
+        output = f.consume(opt_out=True)
+        assert output["status"] == "podway-inapplicable"
+        assert f.calls == []
+        return
+    f.observation = f.observe("deliver-work")
+    if case == "slot-only":
+        f.slot("deliver-work")
+    result = f.consume()
+    assert result["status"] == "dispatch-ready"
+    dispatch = result["dispatch"]
+    assert "current_evidence" not in dispatch["target"]
+    assert dispatch["target"].get("role_duty") == (
+        "delivery" if case == "slot-only" else None
+    )
+    assert f.calls == [("observe",)]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "settled",
+        "open",
+        "verdict",
+        "wrong-attempt",
+        "same-author",
+        "non-author-to",
+        "author-to",
+        "to-other-attempt",
+        "to-other-target",
+        "to-missing-assignment",
+        "to-unsettled",
+        "to-unknown-path",
+        "to-unknown-creator",
+        "to-execution-open",
+        "to-descendants-open",
+        "to-owned-settled",
+        "to-owned-borrowed-bare-and-structured",
+        "to-owned-borrowed-structured-only",
+        "to-owned-borrowed-disposition-only",
+        "to-owned-other-work-pin",
+        "to-owned-other-target-pin",
+        "to-owned-same-producer-pin",
+        "to-borrowed-verified",
+        "to-borrowed-unproved",
+        "to-borrowed-repeated",
+        "to-borrowed-conflicting-digest",
+        "to-borrowed-conflicting-bytes",
+        "to-borrowed-bare-first",
+        "to-borrowed-bare-last",
+        "to-borrowed-unknown-creator",
+        "to-borrowed-conflicting-creator",
+        "to-borrowed-relative-verified",
+        "to-borrowed-relative-repeated",
+        "to-borrowed-relative-bare-first",
+        "to-borrowed-relative-bare-last",
+        "to-borrowed-relative-bare-only",
+        "to-identity-relative-absolute-disposition",
+        "to-identity-absolute-relative-disposition",
+        "to-identity-relative-absolute-structured",
+        "to-identity-absolute-relative-structured",
+        "to-identity-relative-absolute-mixed",
+        "to-identity-absolute-relative-mixed",
+        "to-identity-relative-absolute-borrowed",
+        "to-identity-absolute-relative-borrowed",
+        "to-identity-relative-absolute-bare",
+        "to-identity-absolute-relative-bare",
+        "to-identity-relative-dotted-bare",
+        "to-identity-physical-alias-disposition",
+        "to-identity-alias-physical-mixed",
+        "to-identity-physical-physical-borrowed",
+        "to-identity-physical-physical-removed",
+        "to-identity-absolute-link-structured",
+        "to-identity-absolute-hardlink-disposition",
+        "to-identity-none-relative-own",
+        "to-identity-relative-absolute-distinct",
+        "to-identity-relative-absolute-removed",
+        "to-identity-absolute-hardbare-baretop",
+        "to-identity-absolute-hardbare-bareresult",
+        "to-identity-absolute-hardbare-barefirst",
+        "to-identity-absolute-hardbare-barelast",
+        "to-identity-none-hardbare-bareown",
+        "to-identity-none-hardbare-bareownonly",
+        "to-identity-absolute-relative-opaque",
+        "to-identity-absolute-relative-distincttext",
+        "to-identity-physical-equivalent-missingleaf",
+        "to-identity-equivalent-physical-missingleaf",
+        "to-identity-physical-equivalent-missingparent",
+        "to-identity-equivalent-physical-missingparent",
+        "to-identity-physical-equivalent-distinctmissing",
+        "to-identity-physical-equivalent-distinctparent",
+        "so-later",
+        "so-unproved",
+        "so-foreign-target",
+    ],
+)
+def test_current_context_keeps_factual_support_on_original_action(
+    current_action, tmp_path_factory, monkeypatch, case
+):
+    from test_adaptive_roles_unit import author_references, slot_claim
+    from test_adaptive_squad_unit import basis
+
+    f = current_action
+    owned = case.startswith("to-owned-")
+    identity_case = case.startswith("to-identity-")
+    if (
+        case
+        in {
+            "non-author-to",
+            "author-to",
+            "to-other-attempt",
+            "to-other-target",
+            "to-missing-assignment",
+            "to-unsettled",
+            "to-unknown-path",
+            "to-unknown-creator",
+            "to-execution-open",
+            "to-descendants-open",
+        }
+        or owned
+        or identity_case
+        or case.startswith("to-borrowed-")
+    ):
+        node = "assess-epic-plan"
+        f.observation = f.observe(node)
+        f.placement(node).pop("evidence_from")
+        target = f.assignment["target"]
+        target["procedure_plan"]["due_operations"] = {node: ["goal-evaluator"]}
+        f.slot(node, "Epic Evaluator", "epic-plan", "verification")
+        target["authors"] = ["delivery-author"]
+        target["plan"] = "affected-plan"
+        refs = author_references(
+            f.repository,
+            {**f.assignment, "target": {"squad": {"authors": target["authors"]}}},
+        )
+        target["role_evidence"][node].update(
+            original_authors=refs, peer_views_withheld=True
+        )
+        consumer = execution.current_consumer(f.assignment, f.observation, "epic-plan")
+        source = {
+            **consumer,
+            "scope": "facts",
+            "producer": "support-to",
+            "item_id": "executor-handoff",
+            "value_digest": sha256(b"ordinary original"),
+            "work": execution.work_identity(f.assignment),
+            "target": "foreign-plan" if case == "to-other-target" else "affected-plan",
+        }
+        if case == "to-other-attempt":
+            source["attempt_id"] = "unrelated-attempt"
+        report = ordinary_original(source)
+        report["work"]["display_role"] = "Task Operator"
+        report["target"] = {"plan": source["target"]}
+        report["native"].update(
+            route="native",
+            runtime_session="runtime-delivery-author"
+            if case == "author-to"
+            else "runtime-support-to",
+        )
+        report.update(
+            changed_artifacts=[],
+            results=[
+                {"fact": "Reproduced the current issue", "evidence": ["original"]}
+            ],
+        )
+        report["assignment"]["work"] = copy.deepcopy(report["work"])
+        report["assignment"]["target"] = copy.deepcopy(report["target"])
+        issued = copy.deepcopy(report["assignment"])
+        if case == "to-missing-assignment":
+            report.pop("assignment")
+        if case == "to-unsettled":
+            report["settlement"].pop("outputs")
+        if case in {"to-execution-open", "to-descendants-open"}:
+            field = (
+                "execution_settled"
+                if case == "to-execution-open"
+                else "descendants_settled"
+            )
+            report["settlement"][field] = False
+        borrowed = []
+        external_grants = []
+        if identity_case:
+            pin_form, report_form, claim = case.removeprefix("to-identity-").split("-")
+            root = f.repository
+            if {pin_form, report_form} & {"physical", "alias", "equivalent"}:
+                root = tmp_path_factory.mktemp("task202-physical").resolve()
+                root.chmod(0o700)
+            output = root / "sample.json"
+            data = b"{}"
+            output.write_bytes(data)
+            spellings = {
+                "relative": output.name,
+                "absolute": str(output),
+                "physical": str(output),
+                "dotted": "./" + output.name,
+            }
+            if "alias" in {pin_form, report_form}:
+                alias = tmp_path_factory.mktemp("task202-alias") / "link"
+                alias.symlink_to(root, target_is_directory=True)
+                spellings["alias"] = str(alias / output.name)
+            if report_form in {"link", "hardlink", "hardbare"}:
+                link = root / "sibling.json"
+                if report_form == "link":
+                    link.symlink_to(output)
+                else:
+                    link.hardlink_to(output)
+                spellings[report_form] = (
+                    link.name if report_form == "hardbare" else str(link)
+                )
+            artifact = {
+                "path": str(output),
+                "bytes": len(data),
+                "sha256": sha256(data),
+                "media_type": "application/json",
+            }
+            pin_source = {**source, "producer": "delivery-author"}
+            if root != f.repository:
+                grant, _, _ = external_original(
+                    f, output, data, pin_source, scope="epic-plan"
+                )
+                f.qualification.pop("selected_originals")
+                external_grants.append(grant)
+            if "equivalent" in {pin_form, report_form}:
+                # Model two no-follow entry names opening the same directory.
+                equivalent = root.with_name(root.name + "-equivalent")
+                parent = root.parent.stat()
+                real_open = os.open
+                walked_equivalent = []
+
+                def open_equivalent(path, flags, mode=0o777, *, dir_fd=None):
+                    if path == equivalent.name and dir_fd is not None:
+                        opened_parent = os.fstat(dir_fd)
+                        assert (opened_parent.st_dev, opened_parent.st_ino) == (
+                            parent.st_dev,
+                            parent.st_ino,
+                        )
+                        assert flags & os.O_NOFOLLOW and flags & os.O_DIRECTORY
+                        walked_equivalent.append(path)
+                        path = root.name
+                    return real_open(path, flags, mode, dir_fd=dir_fd)
+
+                monkeypatch.setattr(execution.os, "open", open_equivalent)
+                monkeypatch.setattr(
+                    execution,
+                    "read_external_original",
+                    lambda *args: pytest.fail("Factual identity opened external bytes"),
+                )
+                original_tail = Path("retained-parent") / output.name
+                claimed_tail = original_tail
+                if claim == "distinctmissing":
+                    claimed_tail = original_tail.with_name("different.json")
+                if claim == "distinctparent":
+                    claimed_tail = Path("different-parent") / output.name
+                for tail in {original_tail, claimed_tail}:
+                    historical = root / tail
+                    historical.parent.mkdir(exist_ok=True)
+                    historical.write_bytes(data)
+                    historical.unlink()
+                if claim == "missingparent":
+                    (root / original_tail.parent).rmdir()
+                roots = {"physical": root, "equivalent": equivalent}
+                spellings[pin_form] = str(roots[pin_form] / original_tail)
+                spellings[report_form] = str(roots[report_form] / claimed_tail)
+                external_grants = [
+                    {
+                        **grant,
+                        "root": {**grant["root"], "path": str(roots[form])},
+                        "artifact": {**artifact, "path": spellings[form]},
+                    }
+                    for form in (pin_form, report_form)
+                ]
+                f.assignment["authority"]["external_evidence"] = external_grants
+            if pin_form != "none":
+                borrowed.append(
+                    {
+                        "source": pin_source,
+                        "artifact": {**artifact, "path": spellings[pin_form]},
+                    }
+                )
+            path = spellings[report_form]
+            if claim in {"distinct", "removed"}:
+                directory = root / "own"
+                directory.mkdir()
+                own_file = directory / output.name
+                own_file.write_bytes(data)
+                path = str(own_file)
+                if claim == "removed":
+                    own_file.unlink()
+                    directory.rmdir()
+            fact = {**artifact, "path": path, "creator": source["producer"]}
+            if claim in {
+                "borrowed",
+                "bare",
+                "baretop",
+                "bareresult",
+                "barefirst",
+                "barelast",
+                "opaque",
+                "distincttext",
+            }:
+                fact["creator"] = pin_source["producer"]
+                report["evidence"].append(
+                    {**fact, "path": spellings[pin_form]}
+                    if claim == "borrowed"
+                    else path
+                )
+                if claim == "bare":
+                    fact["path"] = spellings[pin_form]
+                if claim not in {"borrowed", "bare"}:
+                    fact["path"] = spellings[pin_form]
+                    report["evidence"].pop()
+                    if claim == "baretop":
+                        report["evidence"].append(path)
+                    elif claim == "bareresult":
+                        report["evidence"].append(fact)
+                        fact = path
+                    elif claim == "barefirst":
+                        report["evidence"].extend([path, fact])
+                    elif claim == "barelast":
+                        report["evidence"].extend([fact, path])
+                    elif claim == "opaque":
+                        report["evidence"].extend(["An unbound observation"] * 2)
+                    else:
+                        distinct = root / "different.json"
+                        distinct.write_bytes(data)
+                        report["evidence"].extend([distinct.name] * 2)
+            else:
+                removed = claim in {
+                    "removed",
+                    "missingleaf",
+                    "missingparent",
+                    "distinctmissing",
+                    "distinctparent",
+                }
+                report["settlement"]["outputs"] = [
+                    {
+                        "path": str(output)
+                        if claim in {"own", "bareown", "bareownonly"}
+                        else path,
+                        "creator": source["producer"],
+                        "disposition": "removed" if removed else "retained",
+                        "consumers_settled": True,
+                        "creator_settled": True,
+                        "consumer": "Coordinator",
+                        "reason": "Facts remain available",
+                        "retention_end": "After current assessment",
+                    }
+                ]
+                if claim in {"mixed", "own"}:
+                    report["evidence"].append(path)
+                if claim == "disposition":
+                    fact = "Independent observation"
+                if claim == "bareown":
+                    report["evidence"].append(path)
+                    fact["path"] = str(output)
+                if claim == "bareownonly":
+                    fact = path
+            report["results"][0]["evidence"] = [fact]
+        elif (
+            case
+            in {
+                "to-unknown-path",
+                "to-unknown-creator",
+            }
+            or owned
+            or case.startswith("to-borrowed-")
+        ):
+            output = f.repository / "sample-fact.txt"
+            output.write_text("Observed original fact")
+            data = output.read_bytes()
+            evidence_path = (
+                str(output.relative_to(f.repository))
+                if case.startswith("to-borrowed-relative-")
+                or case == "to-owned-borrowed-disposition-only"
+                else str(output)
+            )
+            artifact = {
+                "path": evidence_path,
+                "bytes": len(data),
+                "sha256": sha256(data),
+                "media_type": "text/plain",
+            }
+            if case == "to-unknown-path":
+                fact = str(output)
+            elif case == "to-unknown-creator":
+                fact = {"path": str(output)}
+            elif owned:
+                fact = {**artifact, "creator": source["producer"]}
+                if case not in {
+                    "to-owned-borrowed-structured-only",
+                    "to-owned-borrowed-disposition-only",
+                }:
+                    report["evidence"].append(evidence_path)
+                report["settlement"]["outputs"] = [
+                    {
+                        "path": evidence_path,
+                        "creator": source["producer"],
+                        "disposition": "retained",
+                        "consumers_settled": True,
+                        "creator_settled": True,
+                        "consumer": "Coordinator",
+                        "reason": "Facts remain available",
+                        "retention_end": "After current assessment",
+                    }
+                ]
+                if case != "to-owned-settled":
+                    pinned_source = {**source, "producer": "delivery-author"}
+                    if case == "to-owned-other-work-pin":
+                        pinned_source["work"] = {**source["work"], "task": "other-task"}
+                    elif case == "to-owned-other-target-pin":
+                        pinned_source["target"] = "other-plan"
+                    elif case == "to-owned-same-producer-pin":
+                        pinned_source["producer"] = source["producer"]
+                    borrowed.append({"source": pinned_source, "artifact": artifact})
+                if case == "to-owned-borrowed-disposition-only":
+                    fact = "Independent observation"
+            else:
+                fact = {**artifact, "creator": "delivery-author"}
+                if case != "to-borrowed-unproved":
+                    borrowed.append(
+                        {
+                            "source": {**source, "producer": "delivery-author"},
+                            "artifact": artifact,
+                        }
+                    )
+                if case == "to-borrowed-relative-verified":
+                    report["evidence"].append(f"{evidence_path} is described here")
+                elif case == "to-borrowed-relative-bare-only":
+                    fact = evidence_path
+                elif case not in {"to-borrowed-verified", "to-borrowed-unproved"}:
+                    repeated = fact.copy()
+                    if case == "to-borrowed-conflicting-digest":
+                        repeated["sha256"] = sha256(b"conflicting claim")
+                    if case == "to-borrowed-conflicting-bytes":
+                        repeated["bytes"] += 1
+                    if case == "to-borrowed-unknown-creator":
+                        repeated.pop("creator")
+                    if case == "to-borrowed-conflicting-creator":
+                        repeated["creator"] = "unrelated-creator"
+                    if case.endswith("-bare-first"):
+                        repeated = evidence_path
+                    if case.endswith("-bare-last"):
+                        fact = evidence_path
+                    report["evidence"].append(repeated)
+            report["results"][0]["evidence"] = [fact]
+        raw = json.dumps(report).encode()
+        path = f.repository / "non-author-facts.json"
+        path.write_bytes(raw)
+        f.qualification["current_action_checkpoint"] = {
+            "external_evidence": external_grants,
+            "originals": [
+                {
+                    "source": source,
+                    "support_for": consumer,
+                    "assignment": issued,
+                    "artifact": {
+                        "path": str(path),
+                        "media_type": "application/json",
+                        "sha256": sha256(raw),
+                        "bytes": len(raw),
+                    },
+                },
+                *borrowed,
+            ],
+        }
+        if case not in {
+            "non-author-to",
+            "to-owned-settled",
+            "to-owned-other-work-pin",
+            "to-owned-other-target-pin",
+            "to-owned-same-producer-pin",
+            "to-borrowed-verified",
+            "to-borrowed-repeated",
+            "to-borrowed-relative-verified",
+            "to-borrowed-relative-repeated",
+            "to-identity-relative-absolute-borrowed",
+            "to-identity-absolute-relative-borrowed",
+            "to-identity-physical-physical-borrowed",
+            "to-identity-physical-physical-removed",
+            "to-identity-none-relative-own",
+            "to-identity-relative-absolute-distinct",
+            "to-identity-relative-absolute-removed",
+            "to-identity-none-hardbare-bareown",
+            "to-identity-absolute-relative-opaque",
+            "to-identity-absolute-relative-distincttext",
+            "to-identity-physical-equivalent-distinctmissing",
+            "to-identity-physical-equivalent-distinctparent",
+        }:
+            with pytest.raises(BundleError, match="support .*|original assignment"):
+                f.consume()
+        else:
+            output = f.consume()["dispatch"]
+            assert output["procedure"]["phase_skills"] == ["goal-evaluator"]
+            [facts] = output["target"]["current_evidence"]["factual_originals"]
+            assert json.loads(facts["body"]) == report
+        if identity_case and "equivalent" in {pin_form, report_form}:
+            assert walked_equivalent
+        return
+    _, new_assignment, _ = basis.__wrapped__(f.repository)
+    f.assignment.clear()
+    f.assignment.update(new_assignment)
+    f.binding["entrypoints"] = ["epic-squad"]
+    node = "deliver-work"
+    f.observation = f.observe(node)
+    f.placement(node).pop("evidence_from")
+    plan = f.assignment["target"]["procedure_plan"]
+    plan["due_operations"] = {node: ["document-update"]}
+    delivery = role_slot("owner", "Task Operator", "implementation", "delivery")
+    support = role_slot("support", "Support Operator", "facts", "factual-support")
+    f.binding["nodes"][node]["role_slots"] = [delivery, support]
+    support_actor = slot_claim(f.assignment, support, "factual")
+    evidence = {
+        "instances": {
+            "owner": [slot_claim(f.assignment, delivery, "delivery")],
+            "support": [support_actor],
+        },
+        "required_support": ["support"],
+    }
+    f.assignment["target"]["role_evidence"] = {node: evidence}
+    original = next(
+        row
+        for row in f.consume()["dispatches"]
+        if row["work"]["display_role"] == "Support Operator"
+    )
+    assert original["procedure"]["phase_skills"] == []
+    output_path = str(f.repository / "fact.txt")
+    fact = {"path": output_path, "creator": "factual"}
+    report = {
+        "schema": "aquarium.executor-handoff/v3",
+        "assignment": original,
+        **{key: original[key] for key in ("work", "target", "procedure", "authority")},
+        "native": support_actor["observation"],
+        "changed_artifacts": [],
+        "results": [{"fact": "Same-action reproduction", "evidence": [fact]}],
+        "gaps": [],
+        "evidence": [fact],
+        "deliverables": ["facts"],
+        "next_owner": "Coordinator",
+        "settlement": {
+            "outputs": [
+                {
+                    "path": output_path,
+                    "creator": "factual",
+                    "disposition": "removed",
+                    "creator_settled": True,
+                    "consumers_settled": case != "open",
+                }
+            ]
+        },
+    }
+    if case == "verdict":
+        report["verdict"] = "pass"
+    elif case == "wrong-attempt":
+        other = copy.deepcopy(report["procedure"])
+        other["native"]["current"]["attempt"]["attempt_id"] = "different"
+        report["procedure"] = other
+    elif case == "same-author":
+        support_actor["expected"]["runtime_session"] = "runtime-delivery"
+        support_actor["observation"]["runtime_session"] = "runtime-delivery"
+    if case in {"so-later", "so-unproved", "so-foreign-target"}:
+        f.observation = f.observe(node, revision=31)
+        if case == "so-foreign-target":
+            f.assignment["target"]["squad"]["candidate"] = "different-candidate"
+        if case != "so-unproved":
+            evidence["support_originals"] = {
+                "support": {
+                    "assignment": original,
+                    "applicability": {
+                        "status": "preserved",
+                        "before_revision": 30,
+                        "current_revision": 31,
+                        "target": "candidate1",
+                        "report_sha256": sha256(execution.canonical_json(report)),
+                    },
+                }
+            }
+    evidence["support_reports"] = {"support": report}
+    if case in {
+        "verdict",
+        "wrong-attempt",
+        "same-author",
+        "so-unproved",
+        "so-foreign-target",
+    }:
+        with pytest.raises(BundleError):
+            f.consume()
+        return
+    dispatched = f.consume()["dispatches"]
+    assert all(row["work"]["display_role"] != "Support Operator" for row in dispatched)
+    delivery_context = next(
+        row["target"]["current_evidence"]
+        for row in dispatched
+        if row["work"]["display_role"] == "Task Operator"
+    )
+    assert delivery_context["support"]["support"]["status"] == (
+        "open" if case == "open" else "settled"
+    )
+    assert delivery_context["support"]["support"]["report"] == report

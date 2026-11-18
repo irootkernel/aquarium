@@ -373,6 +373,61 @@ technical review requires a supported route or an explicit `waived` or
 `not-required` selection. Each skill still owns its admission. These functions
 add no CLI operation.
 
+`target.procedure_plan.due_operations` maps retained placement IDs to distinct
+operation names. The supported names are `goal-evaluator`, `task-commit`,
+`technical-review`, `release-qa` and `document-update`. A key must name a
+Coordinator Action or an Action with admitted role slots. Commit, technical
+review and Release QA require Coordinator ownership. Document update requires
+an Executor delivery slot. A Coordinator Action
+exposes `active_operation`, `phase_skills` and `current_evidence` at the top
+level of its existing `coordinator-owned` context. A worker gets the definition
+and evidence in `target.active_operation` and `target.current_evidence`, with
+due names in `procedure.phase_skills`.
+
+`qualification.current_action_checkpoint.originals` carries the Coordinator's
+ordinary checkpoint records for the selected `{source, artifact}` pairs.
+`source` carries `session_id`, `placement`, `attempt_id`, `item_id`,
+`value_digest`, `producer`, `work`, `target` and `scope`. Its `work` keys are
+`repository`, `workflow_owner`, `epic` and `task`. The `artifact` keys are
+`path`, `media_type`, `sha256` and `bytes`. `qualification.selected_originals`
+can supply the same identity with `mode` and, for `body`, the complete UTF-8
+`body`.
+
+An external read requires one exact matching entry in both
+`authority.external_evidence` and the approved checkpoint's
+`external_evidence`. The entry carries `approval_reference`, `source`,
+`artifact`, `modes`, `root` (`path`, `device`, `inode`) and `consumer`
+(`session_id`, `placement`, `attempt_id`, `scope`). A body uses the original's
+`safe_capture`, which binds the root, artifact, producer and file `uid`,
+`mode` and `links`. A reference requires `readable_by` to match the consumer.
+An original tagged with `support_for` uses the same consumer identity for
+non-author facts from its own Action. See the
+[current-Action contract](../../plugins/aquarium/references/adaptive-execution.md#opted-in-current-actions).
+
+The checkpoint carries the issued `assignment` for ordinary originals used
+in failure, assessment availability or factual support. For a referenced
+assignment, provide the exact `reference` and captured UTF-8 `body`. An
+`affected-epic` assessment needs typed rows covering the assigned criteria
+and applicability for the current candidate and producer. If supplied,
+`unknown_impact` must be false. Pin checkpoint applicability to the report's
+`report_sha256`. For an opted-in SO original at a later revision, the current
+role evidence's `support_originals` maps the selector to the issued
+`assignment` and `applicability`. That proof carries `status: preserved`,
+`before_revision`, `current_revision`, `target` and the canonical
+`report_sha256`.
+
+The approved `procedure_plan.manual_rework` map binds the semantic
+`task-implement`, `task-correct` and `task-plan` placements. The checkpoint's
+`rework` entry carries the original failure's `source`, its `settlement` and
+the exact `plan_change` from Coordinator authority. Settlement binds the
+original operation and source to observed execution and descendant settlement.
+Current eligibility uses fresh guidance and the complete typed artifact on
+the active failure Action. Selected candidate and assessment states must
+agree with the original failure. For historical intake, supply the predecessor
+`observation`, the native `transition` result and a separate
+`successor_observation`. The result appears in `current_evidence.rework`.
+`check-state=not-designed-not-run` is diagnostic and grants no check credit.
+
 Optional `qualification.applied_source_recovery` reconciles already applied,
 exactly approved source edits or deletion before the next due assessment exists.
 It uses pinned capture/Git originals, actual approval and the current ordinary

@@ -2,12 +2,17 @@
 
 import copy
 import importlib.util
+import json
+import os
+import re
+import stat
 import uuid
-from pathlib import Path
+from contextlib import ExitStack, contextmanager
+from pathlib import Path, PurePosixPath
 
 import yaml
 from adaptive_admission import resume_selected, selection_contract
-from adaptive_bundles import BundleError, read_regular, sha256
+from adaptive_bundles import BundleError, contained, directory, read_regular, sha256
 from adaptive_definitions import (
     canonical_json,
     capability_signatures,
@@ -41,6 +46,26 @@ EPIC_COMMIT_GRANT_KINDS = {
     "epic-closeout": "conditional-closeout",
 }
 HANDLER_FUTURE_SCOPES = ("future", "future-gated", "future (gated)")
+DUE_OPERATION_OWNERS = {
+    "goal-evaluator": {"coordinator", "evaluator"},
+    "task-commit": {"coordinator"},
+    "technical-review": {"coordinator"},
+    "release-qa": {"coordinator"},
+    "document-update": {"executor"},
+}
+SOURCE_IDENTITY = {
+    "session_id",
+    "placement",
+    "attempt_id",
+    "item_id",
+    "value_digest",
+    "producer",
+    "work",
+    "target",
+    "scope",
+}
+ARTIFACT_IDENTITY = {"path", "media_type", "sha256", "bytes"}
+CONSUMER_IDENTITY = {"session_id", "placement", "attempt_id", "scope"}
 # Exact reference leaf ownership, independent of mutable origin source files.
 REFERENCE_OPERATION_PHASES = {
     "sha256:6f92e3c26ea47b4e2ab99bbb0709df1f3ad4faa048715fa02cf42dedab2d425a": [
@@ -749,7 +774,61 @@ def validate_phase_mappings(document, binding, assignment):
     from adaptive_roles import validate_role_slots, validate_slot_profiles
 
     role_slots = validate_role_slots(binding, assignment)
-    if assignment["target"]["procedure_plan"]["entrypoint"] == "epic-squad":
+    plan = assignment["target"]["procedure_plan"]
+    due = plan.get("due_operations", {})
+    if not isinstance(due, dict):
+        raise BundleError(
+            "invalid-input", "due_operations must map exact Action placements"
+        )
+    definitions = (
+        {
+            row["id"]: document["node_definitions"][row["use"]]
+            for row in document["graph"]["nodes"]
+        }
+        if due
+        else {}
+    )
+    for node, operations in due.items():
+        declaration = binding["nodes"].get(node, {})
+        if (
+            definitions.get(node, {}).get("type") != "action"
+            or declaration.get("kind") != "action"
+            or (declaration.get("role") != "coordinator" and node not in role_slots)
+        ):
+            raise BundleError(
+                "incompatible", "Due operations need a Coordinator or slotted Action"
+            )
+        if (
+            not isinstance(operations, list)
+            or any(
+                not isinstance(name, str) or name not in DUE_OPERATION_OWNERS
+                for name in operations
+            )
+            or len(set(operations)) != len(operations)
+        ):
+            raise BundleError(
+                "invalid-input",
+                "Due operations must name distinct supported operations",
+            )
+        role = declaration["role"]
+        if (
+            any(role not in DUE_OPERATION_OWNERS[name] for name in operations)
+            or (
+                role == "executor"
+                and capability_skills(
+                    definitions[node], capabilities=declaration["capabilities"]
+                )
+            )
+            or (
+                "document-update" in operations
+                and not any(slot["duty"] == "delivery" for slot in role_slots[node])
+            )
+        ):
+            raise BundleError(
+                "incompatible", "Due capability has no eligible Action owner"
+            )
+    validate_external_authority(assignment)
+    if plan["entrypoint"] == "epic-squad":
         from adaptive_squad import validate_mappings
 
         validate_mappings(binding, assignment, role_slots=role_slots)
@@ -770,7 +849,6 @@ def validate_phase_mappings(document, binding, assignment):
         checks.append(("design_phases", design_phase))
     elif family == "diagnosis":
         checks.append(("diagnosis_phases", diagnosis_phase))
-    plan = assignment["target"]["procedure_plan"]
     for field, check in checks:
         configured = plan.get(field, {})
         if not isinstance(configured, dict):
@@ -778,6 +856,1599 @@ def validate_phase_mappings(document, binding, assignment):
         for node in configured:
             check(document, binding, assignment, node)
     return role_slots
+
+
+def exact_fields(value, fields):
+    return isinstance(value, dict) and value.keys() == fields
+
+
+def known(value):
+    return isinstance(value, str) and bool(value.strip()) and value != "unknown"
+
+
+def digest_value(value):
+    return isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value)
+
+
+def canonical_path(value, *, absolute=False):
+    if not known(value) or "\0" in value:
+        return False
+    path = PurePosixPath(value)
+    return (
+        str(path) == value
+        and ".." not in path.parts
+        and value not in {"/", ".", "//"}
+        and not value.startswith("//")
+        and (not absolute or path.is_absolute())
+    )
+
+
+def artifact_identity(artifact):
+    return (
+        exact_fields(artifact, ARTIFACT_IDENTITY)
+        and canonical_path(artifact["path"])
+        and known(artifact["media_type"])
+        and digest_value(artifact["sha256"])
+        and type(artifact["bytes"]) is int
+        and artifact["bytes"] >= 0
+    )
+
+
+def source_identity(source):
+    return (
+        exact_fields(source, SOURCE_IDENTITY)
+        and all(known(source[key]) for key in SOURCE_IDENTITY - {"work"})
+        and digest_value(source["value_digest"])
+        and exact_fields(
+            source["work"], {"repository", "workflow_owner", "epic", "task"}
+        )
+        and known(source["work"]["repository"])
+        and known(source["work"]["workflow_owner"])
+    )
+
+
+def validate_external_authority(assignment):
+    entries = assignment["authority"].get("external_evidence", [])
+    if not isinstance(entries, list):
+        raise BundleError("invalid-input", "External evidence authority must be a list")
+    for entry in entries:
+        if not exact_fields(
+            entry,
+            {"approval_reference", "root", "artifact", "modes", "source", "consumer"},
+        ):
+            raise BundleError(
+                "invalid-input",
+                "External evidence needs exact approval, source and consumer",
+            )
+        root, modes, consumer = entry["root"], entry["modes"], entry["consumer"]
+        if (
+            not known(entry["approval_reference"])
+            or not exact_fields(root, {"path", "device", "inode"})
+            or not canonical_path(root["path"], absolute=True)
+            or not all(
+                type(root[key]) is int and root[key] >= 0 for key in ("device", "inode")
+            )
+            or not artifact_identity(entry["artifact"])
+            or not canonical_path(entry["artifact"]["path"], absolute=True)
+            or not isinstance(modes, list)
+            or not modes
+            or any(mode not in ("reference", "body") for mode in modes)
+            or len(set(modes)) != len(modes)
+            or not source_identity(entry["source"])
+            or not exact_fields(consumer, CONSUMER_IDENTITY)
+            or not all(known(value) for value in consumer.values())
+        ):
+            raise BundleError(
+                "invalid-input", "External evidence authority is malformed"
+            )
+    return entries
+
+
+def current_checkpoint(qualification):
+    checkpoint = qualification.get("current_action_checkpoint", {})
+    originals = qualification.get("selected_originals", [])
+    if (
+        not isinstance(checkpoint, dict)
+        or not isinstance(checkpoint.get("external_evidence", []), list)
+        or not isinstance(checkpoint.get("originals", []), list)
+        or not isinstance(originals, list)
+    ):
+        raise BundleError(
+            "invalid-input", "Current Action evidence checkpoint is malformed"
+        )
+    for original in checkpoint.get("originals", []):
+        if (
+            not isinstance(original, dict)
+            or original.keys()
+            - {
+                "source",
+                "artifact",
+                "safe_capture",
+                "readable_by",
+                "support_for",
+                "assignment",
+                "applicability",
+            }
+            or not source_identity(original.get("source"))
+            or not artifact_identity(original.get("artifact"))
+            or (
+                "support_for" in original
+                and not exact_fields(original["support_for"], CONSUMER_IDENTITY)
+            )
+        ):
+            raise BundleError(
+                "invalid-input", "Checkpoint needs exact original evidence identities"
+            )
+    for original in originals:
+        if (
+            not isinstance(original, dict)
+            or original.get("mode") not in ("body", "reference")
+            or not exact_fields(
+                original,
+                {"source", "artifact", "mode"}
+                | ({"body"} if original["mode"] == "body" else set()),
+            )
+            or not source_identity(original.get("source"))
+            or not artifact_identity(original.get("artifact"))
+            or (original["mode"] == "body" and not isinstance(original["body"], str))
+        ):
+            raise BundleError(
+                "invalid-input", "Selected original has an invalid identity or mode"
+            )
+    return checkpoint, originals
+
+
+@contextmanager
+def external_evidence_directory(root, artifact, *, allow_missing=False):
+    """Walk from the filesystem root without resolving aliases."""
+    root_path = PurePosixPath(root["path"])
+    path = PurePosixPath(artifact["path"])
+    if root_path not in path.parents:
+        raise BundleError("unsafe", "External original leaves its approved root")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    uid = os.geteuid()
+    with ExitStack() as stack:
+        directory = os.open("/", flags)
+        stack.callback(os.close, directory)
+        private = False
+        for depth, part in enumerate(path.parent.parts[1:], start=2):
+            try:
+                directory = os.open(part, flags, dir_fd=directory)
+            except FileNotFoundError:
+                if allow_missing and depth > len(root_path.parts):
+                    yield directory, path.parts[depth - 1 :]
+                    return
+                raise
+            stack.callback(os.close, directory)
+            info = os.fstat(directory)
+            within_root = depth >= len(root_path.parts)
+            if info.st_uid not in ({uid} if within_root else {0, uid}) or (
+                info.st_mode & 0o022
+                and (within_root or not info.st_mode & stat.S_ISVTX)
+            ):
+                raise BundleError(
+                    "unsafe", "External evidence directory has unsafe ownership or mode"
+                )
+            private |= info.st_uid == uid and not info.st_mode & 0o077
+            if depth == len(root_path.parts) and (
+                not private
+                or (info.st_dev, info.st_ino) != (root["device"], root["inode"])
+            ):
+                raise BundleError(
+                    "unsafe",
+                    "Opened external evidence root differs from its private approval",
+                )
+        yield (directory, (path.name,)) if allow_missing else directory
+
+
+def read_external_original(root, artifact):
+    try:
+        with external_evidence_directory(root, artifact) as directory:
+            fd = os.open(
+                PurePosixPath(artifact["path"]).name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=directory,
+            )
+            with os.fdopen(fd, "rb") as stream:
+                before = os.fstat(fd)
+                if not safe_original_file(
+                    before.st_uid, before.st_mode, before.st_nlink
+                ):
+                    raise BundleError(
+                        "unsafe",
+                        "External original has unsafe type, alias, owner or mode",
+                    )
+                if before.st_size != artifact["bytes"]:
+                    raise BundleError(
+                        "source-drift", "External original byte count changed"
+                    )
+                raw = stream.read(artifact["bytes"] + 1)
+                after = os.stat(
+                    PurePosixPath(artifact["path"]).name,
+                    dir_fd=directory,
+                    follow_symlinks=False,
+                )
+                if (
+                    before.st_dev,
+                    before.st_ino,
+                    before.st_mode,
+                    before.st_uid,
+                    before.st_nlink,
+                    before.st_size,
+                    before.st_mtime_ns,
+                    before.st_ctime_ns,
+                ) != (
+                    after.st_dev,
+                    after.st_ino,
+                    after.st_mode,
+                    after.st_uid,
+                    after.st_nlink,
+                    after.st_size,
+                    after.st_mtime_ns,
+                    after.st_ctime_ns,
+                ):
+                    raise BundleError(
+                        "source-drift", "External original changed during read"
+                    )
+                return raw
+    except OSError as error:
+        raise BundleError(
+            "unsafe", "External original path is unsafe or unreadable"
+        ) from error
+
+
+def safe_original_file(uid, mode, links):
+    return (
+        uid == os.geteuid()
+        and type(mode) is int
+        and stat.S_ISREG(mode)
+        and not mode & 0o022
+        and links == 1
+    )
+
+
+def native_frame(observation):
+    status, guidance = observation["status"], observation["guidance"]
+    current = status["current"]
+    if (
+        guidance["node"] != current["node"]
+        or guidance.get("attempt") != current["attempt"]
+        or guidance.get("revision") != status["session"]["revision"]
+        or guidance.get("procedure_digest") != status["procedure"]["digest"]
+    ):
+        raise BundleError(
+            "not-established", "Current native placement, attempt or revision disagrees"
+        )
+    return status["session"], current["node"], current["attempt"]
+
+
+def same_native_frame(observation, prior):
+    return (
+        observation is not None
+        and native_frame(observation) == native_frame(prior)
+        and observation["status"]["procedure"] == prior["status"]["procedure"]
+        and observation["status"].get("goal_revision")
+        == prior["status"].get("goal_revision")
+    )
+
+
+def same_evidence_readback(observation, prior):
+    return (
+        same_native_frame(observation, prior)
+        and (
+            all(
+                observation.get(key) == prior.get(key)
+                for key in (
+                    "active_items",
+                    "active_items_total",
+                    "active_items_truncated",
+                )
+            )
+        )
+        and all(
+            observation["guidance"].get(key) == prior["guidance"].get(key)
+            for key in (
+                "readback",
+                "readback_items_truncated",
+                "allowed_actions",
+                "allowed_manual_rework_targets",
+            )
+        )
+    )
+
+
+def native_value_digest(kind, value):
+    typed = {"kind": kind}
+    if kind == "artifact":
+        typed.update(
+            location_kind={"path": "local_path", "reference": "external_reference"}.get(
+                value.get("location_type")
+            ),
+            location=value.get("location"),
+            digest=value.get("sha256_digest"),
+            size_bytes=value.get("size_bytes"),
+            media_type=value.get("media_type"),
+        )
+    elif kind == "check_result":
+        typed = {**value, "kind": "check_result"}
+    elif kind != "confirm":
+        typed["value"] = value
+    return sha256(canonical_json(typed))
+
+
+def read_selected_value(client, observation, reference, item):
+    session, node, attempt = native_frame(observation)
+    source = reference["source_graph_node_id"]
+    item_id, kind = item["item_id"], item["type"]
+    expected_consumer = {"graph_node_id": node["graph_node_id"], **attempt}
+    source_fields = {
+        "graph_node_id": source,
+        "attempt_id": reference["source_attempt_id"],
+        "attempt_number": reference["source_attempt_number"],
+        "items_digest": reference["items_digest"],
+    }
+    arguments = [
+        "evidence",
+        "read",
+        "--source",
+        source,
+        "--item",
+        item_id,
+        "--if-session-id",
+        session["id"],
+    ]
+    token = None
+    offset = 0
+    chunks = []
+    while True:
+        reply = client.read(
+            arguments + (["--page-token", token] if token else []),
+            "evidence.read",
+            {"podway.evidence-read-result/v1"},
+        )
+        page = reply.get("page", {})
+        unit, total = item["size_unit"], item["total_size"]
+        size, data = page.get("size"), page.get("data")
+        next_token = reply.get("next_page_token")
+        if (
+            reply.get("procedure_schema") != "podway.procedure/v2"
+            or reply.get("consumer") != expected_consumer
+            or any(
+                reply.get("source", {}).get(key) != value
+                for key, value in source_fields.items()
+            )
+            or reply.get("item")
+            != {"item_id": item_id, "type": kind, "revision": item["revision"]}
+            or reply.get("value_digest") != item["value_digest"]
+            or reply.get("size_unit") != unit
+            or reply.get("total_size") != total
+            or page.get("offset") != offset
+            or type(size) is not int
+            or size < 0
+            or offset + size > total
+            or reply.get("truncated") is not (offset + size < total)
+            or (
+                offset + size < total
+                and (not size or not known(next_token) or next_token == token)
+            )
+            or (offset + size == total and next_token is not None)
+        ):
+            raise BundleError(
+                "not-established",
+                "Native evidence page does not match the selected value",
+            )
+        if (
+            unit == "scalars"
+            and kind == "text"
+            and isinstance(data, str)
+            and len(data) == size
+        ):
+            chunks.append(data)
+        elif (
+            unit == "entries"
+            and kind == "list"
+            and isinstance(data, list)
+            and len(data) == size
+            and all(isinstance(entry, str) for entry in data)
+        ):
+            chunks.extend(data)
+        elif (
+            not offset
+            and not next_token
+            and (
+                (
+                    unit == "value"
+                    and size == 1
+                    and (
+                        (kind == "confirm" and data is True)
+                        or (kind == "choice" and isinstance(data, str))
+                        or (kind == "integer" and type(data) is int)
+                        or (kind == "artifact" and isinstance(data, dict))
+                    )
+                )
+                or (
+                    unit == "bytes"
+                    and kind == "check_result"
+                    and isinstance(data, dict)
+                    and len(canonical_json(data)) == size
+                )
+            )
+        ):
+            chunks.append(data)
+        else:
+            raise BundleError(
+                "not-established", "Native evidence page has the wrong typed data"
+            )
+        if next_token is None:
+            break
+        token = next_token
+        offset += size
+    value = (
+        "".join(chunks) if kind == "text" else chunks if kind == "list" else chunks[0]
+    )
+    if native_value_digest(kind, value) != item["value_digest"]:
+        raise BundleError(
+            "source-drift", "Complete native evidence differs from its value digest"
+        )
+    return value
+
+
+def selected_values(document, placement, observation, client):
+    guidance = observation["guidance"]
+    rows = guidance.get("readback", [])
+    if (
+        not isinstance(rows, list)
+        or guidance.get("readback_items_truncated") is not False
+    ):
+        raise BundleError(
+            "not-established", "Complete current native evidence selection is required"
+        )
+    definitions = {
+        row["id"]: document["node_definitions"][row["use"]]
+        for row in document["graph"]["nodes"]
+    }
+    selected = {}
+    for selector in placement.get("evidence_from", []):
+        node = selector["node"]
+        source_items = {item["id"]: item for item in definitions[node].get("items", [])}
+        names = set(selector.get("items", source_items))
+        candidates = [row for row in rows if row.get("source_graph_node_id") == node]
+        if len(candidates) > 1:
+            raise BundleError(
+                "not-established", "Selected native evidence origin is ambiguous"
+            )
+        row = candidates[0] if candidates else {}
+        if row.get("state") != "resolved":
+            if selector.get("required", True):
+                raise BundleError(
+                    "not-established", "Required native evidence source is unresolved"
+                )
+            continue
+        items = row.get("items")
+        if (
+            not isinstance(items, list)
+            or row.get("items_truncated") is not False
+            or row.get("items_total") != len(items)
+            or not digest_value(row.get("items_digest"))
+            or not known(row.get("source_attempt_id"))
+            or type(row.get("source_attempt_number")) is not int
+        ):
+            raise BundleError(
+                "not-established", "Selected native evidence metadata is incomplete"
+            )
+        for item in items:
+            name = item.get("item_id")
+            if name not in names:
+                continue
+            if (
+                (node, name) in selected
+                or item.get("type") != source_items[name]["type"]
+                or not digest_value(item.get("value_digest"))
+                or type(item.get("total_size")) is not int
+                or item["total_size"] < 0
+                or type(item.get("revision")) is not int
+            ):
+                raise BundleError(
+                    "not-established", "Selected native item identity is invalid"
+                )
+            selected[node, name] = {
+                "placement": node,
+                "attempt_id": row["source_attempt_id"],
+                "attempt_number": row["source_attempt_number"],
+                "item_id": name,
+                "type": item["type"],
+                "value_digest": item["value_digest"],
+                "value": read_selected_value(client, observation, row, item),
+            }
+        if selector.get("required", True) and any(
+            source_items[name].get("required", True) and (node, name) not in selected
+            for name in names
+        ):
+            raise BundleError("not-established", "A required selected item is missing")
+    return list(selected.values())
+
+
+def read_current_values(document, placement, observation, client):
+    try:
+        values = selected_values(document, placement, observation, client)
+    except BundleError as error:
+        if error.code != "EVIDENCE_PAGE_TOKEN_STALE":
+            raise
+        renewed = client.health()
+        if not same_evidence_readback(renewed, observation):
+            raise BundleError(
+                "source-drift", "Current native attempt moved during evidence paging"
+            ) from error
+        values = selected_values(document, placement, renewed, client)
+    return values
+
+
+def recorded_artifact(value):
+    if not isinstance(value, dict) or value.get("location_type") not in (
+        "path",
+        "reference",
+    ):
+        return None
+    if value["location_type"] == "reference" and not canonical_path(
+        value.get("location"), absolute=True
+    ):
+        return None
+    artifact = {
+        "path": value.get("location"),
+        "media_type": value.get("media_type"),
+        "sha256": value.get("sha256_digest"),
+        "bytes": value.get("size_bytes"),
+    }
+    return artifact if artifact_identity(artifact) else None
+
+
+def original_for_item(assignment, checkpoint, session, row):
+    artifact = recorded_artifact(row["value"])
+    if artifact is None:
+        raise BundleError(
+            "not-established", "Selected artifact requires an exact local original"
+        )
+    identity = {
+        **{
+            key: row[key]
+            for key in ("placement", "attempt_id", "item_id", "value_digest")
+        },
+        "session_id": session["id"],
+    }
+    matches = [
+        original
+        for original in checkpoint.get("originals", [])
+        if original["artifact"] == artifact
+        and all(original["source"][key] == field for key, field in identity.items())
+        and original["source"]["work"] == work_identity(assignment)
+    ]
+    if len(matches) != 1:
+        raise BundleError(
+            "not-established", "Selected artifact lacks one attributed original"
+        )
+    return matches[0]
+
+
+def work_identity(assignment):
+    return {
+        key: assignment["work"].get(key)
+        for key in ("repository", "workflow_owner", "epic", "task")
+    }
+
+
+def materialize_original(
+    repository, original, consumer, authority, checkpoint, supplied
+):
+    source, artifact = original["source"], original["artifact"]
+    matches = [row for row in supplied if row["source"] == source]
+    if len(matches) > 1 or (matches and matches[0]["artifact"] != artifact):
+        raise BundleError(
+            "not-established", "Supplied original conflicts with the selected artifact"
+        )
+    selected = matches[0] if matches else {}
+    path = Path(artifact["path"])
+    external = path.is_absolute() and not path.is_relative_to(repository)
+    mode = selected.get("mode", "reference" if external else "body")
+    if external:
+        grants = [
+            grant
+            for grant in authority
+            if grant in checkpoint.get("external_evidence", [])
+            and grant["source"] == source
+            and grant["artifact"] == artifact
+            and grant["consumer"] == consumer
+            and mode in grant["modes"]
+        ]
+        if not selected or len(grants) != 1:
+            raise BundleError(
+                "authority-required",
+                "Current consumer lacks exact external original authority",
+            )
+        root = grants[0]["root"]
+        if mode == "body":
+            capture = original.get("safe_capture")
+            if (
+                not exact_fields(capture, {"root", "artifact", "producer", "file"})
+                or capture["root"] != root
+                or capture["artifact"] != artifact
+                or capture["producer"] != source["producer"]
+                or not exact_fields(capture["file"], {"uid", "mode", "links"})
+                or not safe_original_file(**capture["file"])
+            ):
+                raise BundleError(
+                    "not-established", "External body lacks an attributed safe capture"
+                )
+            # Reopen the approved directory chain, not the source file, for a captured body.
+            try:
+                with external_evidence_directory(root, artifact):
+                    raw = selected["body"].encode("utf-8")
+            except (OSError, UnicodeError) as error:
+                raise BundleError(
+                    "unsafe", "External body origin is unsafe or unreadable"
+                ) from error
+        else:
+            raw = read_external_original(root, artifact)
+    else:
+        raw = read_regular(repository, path)
+    if len(raw) != artifact["bytes"] or sha256(raw) != artifact["sha256"]:
+        raise BundleError("source-drift", "Original artifact byte identity changed")
+    try:
+        if mode == "body":
+            rendered = {"body": raw.decode("utf-8")}
+        elif original.get("readable_by") == consumer:
+            rendered = {}
+        else:
+            raise BundleError(
+                "not-established",
+                "Original reference is unreadable by its scoped recipient",
+            )
+        report = (
+            json.loads(raw) if artifact["media_type"] == "application/json" else None
+        )
+    except (UnicodeError, ValueError) as error:
+        raise BundleError(
+            "not-established", "Original evidence is unreadable"
+        ) from error
+    if mode == "body" and selected and rendered["body"] != selected["body"]:
+        raise BundleError("source-drift", "Supplied body differs from the original")
+    if report is not None:
+        validate_report_origin(source, report)
+    return {"source": source, "artifact": artifact, "mode": mode, **rendered}, report
+
+
+def validate_report_origin(source, report):
+    if not isinstance(report, dict):
+        raise BundleError("not-established", "Original JSON artifact must be an object")
+    if report.get("schema") in (
+        "aquarium.executor-handoff/v3",
+        "aquarium.evaluator-assessment/v3",
+    ):
+        procedure, native, work, target = (
+            report.get(key) for key in ("procedure", "native", "work", "target")
+        )
+        if not all(
+            isinstance(field, dict) for field in (procedure, native, work, target)
+        ):
+            raise BundleError(
+                "not-established", "Ordinary report has incomplete origin fields"
+            )
+        scope = work.get("assignment_scope")
+        frame = procedure.get("native") or {}
+        session = frame.get("session", procedure.get("session", {}))
+        attempt = frame.get("current", {}).get("attempt", procedure.get("attempt", {}))
+        if (
+            native.get("public_handle") != source["producer"]
+            or any(work.get(key) != value for key, value in source["work"].items())
+            or scope != source["scope"]
+            or source["target"]
+            not in (target.get("candidate"), target.get("plan"), target.get("base"))
+            or session.get("id") != source["session_id"]
+            or procedure.get("node") != source["placement"]
+            or attempt.get("attempt_id") != source["attempt_id"]
+        ):
+            raise BundleError(
+                "not-established",
+                "Ordinary report differs from the selected producer and scope",
+            )
+    elif "observed_producer" in report:
+        if (
+            report.get("author") != source["producer"]
+            or report.get("observed_producer", {}).get("name") != source["producer"]
+            or report.get("task") != source["work"]["task"]
+            or report.get("target") != source["target"]
+        ):
+            raise BundleError(
+                "not-established",
+                "Original plan differs from the selected producer and target",
+            )
+
+
+def complete_original_assignment(original, report):
+    """Validate the original issued brief without an independent filesystem read."""
+    checkpoint = original.get("assignment")
+    supplied = report.get("assignment")
+    if not isinstance(checkpoint, dict):
+        raise BundleError("not-established", "Complete original assignment is required")
+    if exact_fields(checkpoint, {"reference", "body"}):
+        reference, body = checkpoint["reference"], checkpoint["body"]
+        if (
+            not isinstance(reference, dict)
+            or supplied != reference
+            or not canonical_path(reference.get("path"))
+            or not isinstance(body, str)
+            or not digest_value(reference.get("sha256"))
+            or type(reference.get("bytes")) is not int
+            or len(body.encode()) != reference["bytes"]
+            or sha256(body.encode()) != reference["sha256"]
+        ):
+            raise BundleError(
+                "not-established",
+                "Original assignment reference differs from captured bytes",
+            )
+        try:
+            issued = json.loads(body)
+        except ValueError as error:
+            raise BundleError(
+                "not-established", "Original assignment capture is unreadable"
+            ) from error
+    elif supplied == checkpoint:
+        issued = checkpoint
+    else:
+        raise BundleError(
+            "not-established", "Report does not match its original assignment"
+        )
+    assigned = ordinary(issued)
+    if (
+        any(
+            report.get(key) != assigned[key]
+            for key in ("work", "procedure", "authority")
+        )
+        or not isinstance(report.get("evidence"), list)
+        or not report["evidence"]
+        or not isinstance(report.get("gaps"), list)
+        or not isinstance(report.get("target"), dict)
+        or any(
+            report["target"].get(key) != value
+            for key, value in assigned["target"].items()
+        )
+    ):
+        raise BundleError(
+            "not-established",
+            "Ordinary original differs from its issued scope or authority",
+        )
+    return assigned
+
+
+def complete_executor_original(original, report):
+    assigned = complete_original_assignment(original, report)
+    if (
+        report.get("schema") != "aquarium.executor-handoff/v3"
+        or assigned["role"] != "executor"
+        or not isinstance(report.get("deliverables"), list)
+        or not isinstance(report.get("changed_artifacts"), list)
+        or not isinstance(report.get("results"), list)
+        or not report["results"]
+        or not isinstance(report.get("settlement"), dict)
+        or not known(report.get("next_owner"))
+    ):
+        raise BundleError(
+            "not-established", "Complete ordinary Executor original is required"
+        )
+    return assigned
+
+
+def factual_path_identity(repository, path, external_roots):
+    local = path.is_relative_to(repository)
+    with ExitStack() as stack:
+        if local:
+            path = contained(repository, path)
+            parent = path.parent
+            tail = (path.name,)
+            while True:
+                fd = stack.enter_context(
+                    directory(repository, parent, allow_missing=True)
+                )
+                if fd is not None:
+                    break
+                stack.close()
+                tail = (parent.name, *tail)
+                parent = parent.parent
+        else:
+            root = max(
+                (root for root in external_roots if Path(root["path"]) in path.parents),
+                default=None,
+                key=lambda root: len(Path(root["path"]).parts),
+            )
+            if root is None:
+                raise BundleError(
+                    "unsafe", "Factual path has no approved physical root"
+                )
+            fd, tail = stack.enter_context(
+                external_evidence_directory(
+                    root, {"path": str(path)}, allow_missing=True
+                )
+            )
+        if len(tail) == 1:
+            try:
+                info = os.stat(tail[0], dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                if not stat.S_ISREG(info.st_mode):
+                    raise BundleError("unsafe", "Factual path is not a regular file")
+                return info.st_dev, info.st_ino
+        ancestor = os.fstat(fd)
+        return ancestor.st_dev, ancestor.st_ino, tail
+
+
+def settled_factual_outputs(repository, report, source, checkpoint, external_roots):
+    settlement = report["settlement"]
+    outputs = settlement.get("outputs")
+    if not isinstance(outputs, list) or any(
+        field in settlement and settlement[field] is not True
+        for field in ("execution_settled", "descendants_settled")
+    ):
+        return False
+    identities = {}
+
+    def identity(spelling):
+        if not canonical_path(spelling):
+            raise BundleError("unsafe", "Factual support path is not canonical")
+        path = repository / spelling
+        if path not in identities:
+            try:
+                identities[path] = factual_path_identity(
+                    repository, path, external_roots
+                )
+            except (BundleError, OSError) as error:
+                raise BundleError(
+                    "not-established", "Factual support path has no safe identity"
+                ) from error
+        return identities[path]
+
+    producer = source["producer"]
+    borrowed = {}
+    for pinned in checkpoint.get("originals", []):
+        if (
+            pinned["source"]["producer"] != producer
+            and pinned["source"]["work"] == source["work"]
+            and pinned["source"]["target"] == source["target"]
+        ):
+            borrowed.setdefault(identity(pinned["artifact"]["path"]), []).append(pinned)
+    closed = set()
+    for row in outputs:
+        if (
+            not isinstance(row, dict)
+            or not known(row.get("path"))
+            or row.get("creator") != producer
+            or row.get("creator_settled") is not True
+            or row.get("consumers_settled") is not True
+            or (
+                row.get("disposition") != "removed"
+                and (
+                    row.get("disposition") != "retained"
+                    or not all(
+                        known(row.get(field))
+                        for field in ("consumer", "reason", "retention_end")
+                    )
+                )
+            )
+        ):
+            return False
+        key = identity(row["path"])
+        if key in closed or key in borrowed:
+            return False
+        closed.add(key)
+    paths = {}
+    occurrences = [
+        *report["evidence"],
+        *(item for row in report["results"] for item in row["evidence"]),
+    ]
+    for item in occurrences:
+        if isinstance(item, dict) and "path" in item:
+            paths.setdefault(identity(item["path"]), []).append(item)
+    known_paths = frozenset(identities)
+    known_identities = frozenset(identities.values())
+    for item in occurrences:
+        if not isinstance(item, str):
+            continue
+        if (
+            item.startswith("/")
+            or Path(os.path.normpath(repository / item)) in known_paths
+        ):
+            key = identity(item)
+        elif known_identities and canonical_path(item):
+            try:
+                key = identity(item)
+            except BundleError:
+                continue
+            if key not in known_identities:
+                continue
+        else:
+            continue
+        paths.setdefault(key, []).append(item)
+    for key, entries in paths.items():
+        owners = {
+            row["creator"]
+            for row in entries
+            if isinstance(row, dict) and known(row.get("creator"))
+        }
+        if len(owners) != 1:
+            return False
+        owner = next(iter(owners))
+        if owner == producer:
+            if key not in closed:
+                return False
+        elif key in closed or not any(
+            pinned["source"]["producer"] == owner
+            and all(
+                isinstance(row, dict)
+                and row.get("creator") == owner
+                and row.get("sha256") == pinned["artifact"]["sha256"]
+                and type(row.get("bytes")) is int
+                and row["bytes"] == pinned["artifact"]["bytes"]
+                for row in entries
+            )
+            for pinned in borrowed.get(key, ())
+        ):
+            return False
+    return True
+
+
+def approved_work_target(assignment, scope):
+    from adaptive_squad import ASSESSMENT_PHASES
+
+    target = assignment["target"]
+    squad = target.get("squad", {})
+    node = (assignment.get("procedure") or {}).get("node")
+    phase = (
+        target.get("procedure_plan", {})
+        .get("squad_phases", {})
+        .get(node, ASSESSMENT_PHASES.get(node))
+    )
+    if scope.startswith("affected-") or phase == "affected-result":
+        phase = squad.get("correction", {}).get("phase") or phase
+    field = (
+        "plan"
+        if scope.endswith("-plan") or phase in ("task-plan", "epic-plan")
+        else "candidate"
+    )
+    top, owned = target.get(field), squad.get(field)
+    return (top or owned) if not (top and owned and top != owned) else None
+
+
+def coherent_affected_epic_criteria(report, assigned):
+    from adaptive_squad import assessment_rows, criterion_rows
+
+    expected = set(assigned["success_criteria"])
+    checkpoint = report.get("checkpoint_assessment")
+    try:
+        criteria = criterion_rows(report.get("criteria"))
+        due = {
+            (criterion, part)
+            for criterion, part in criteria
+            if f"{criterion}:{part}" in expected
+            or (part == "whole" and criterion in expected)
+        }
+        covered = {f"{criterion}:{part}" for criterion, part in due}
+        covered.update(criterion for criterion, part in due if part == "whole")
+        _, scoped = assessment_rows(report, "affected-epic", due)
+    except BundleError:
+        return False
+    if not due or not expected <= covered:
+        return False
+    for rows in [report["criteria"]] + (
+        [checkpoint["criteria"]] if checkpoint is not None else []
+    ):
+        if not _handler_criterion_evidence(rows) or any(
+            "state" in row
+            and (
+                row["state"] not in ("met", "unmet", "unverified", "not-applicable")
+                or (
+                    row["state"] in ("met", "not-applicable")
+                    and any(
+                        part["state"] in ("unmet", "unverified")
+                        for part in row.get("parts") or []
+                    )
+                )
+            )
+            for row in rows
+        ):
+            return False
+    negative = {"unmet", "unverified"}
+    due_states = set(scoped.values())
+    result = report["checkpoint_result"]
+    return (
+        (result == "pass") == due_states.isdisjoint(negative)
+        and (result != "inconclusive" or "unverified" in due_states)
+        and (result != "fail" or "unmet" in due_states)
+        and all(
+            state not in negative or criteria[key] == state
+            for key, state in scoped.items()
+        )
+        and (
+            report["verdict"] != "pass"
+            or (result == "pass" and negative.isdisjoint(criteria.values()))
+        )
+        and (
+            checkpoint is None
+            or (
+                checkpoint["state"]
+                == {"pass": "met", "fail": "unmet", "inconclusive": "unverified"}[
+                    result
+                ]
+                and all(
+                    field not in checkpoint
+                    or (
+                        type(checkpoint[field]) is int
+                        and checkpoint[field] == list(scoped.values()).count(state)
+                    )
+                    for field, state in (
+                        ("due_unmet", "unmet"),
+                        ("due_unverified", "unverified"),
+                    )
+                )
+            )
+        )
+    )
+
+
+def affected_epic_original(original, report, current_target):
+    source = original["source"]
+    if (
+        not known(current_target)
+        or source["scope"] != "affected-epic"
+        or source["target"] != current_target
+    ):
+        return False
+    assigned = complete_original_assignment(original, report)
+    if (
+        assigned["role"] != "evaluator"
+        or assigned["checkpoint"] != source["placement"]
+        or approved_work_target(assigned, source["scope"]) != current_target
+        or report["work"].get("display_role") != "Epic Evaluator"
+        or report.get("checkpoint") != assigned["checkpoint"]
+        or report["authority"].get("effects") != []
+        or report.get("verdict") not in ("pass", "rework", "evidence-needed")
+        or report.get("checkpoint_result") not in ("pass", "fail", "inconclusive")
+        or not isinstance(report.get("technical_review"), dict)
+        or not isinstance(report.get("executor_result_references"), list)
+        or not report["executor_result_references"]
+    ):
+        return False
+    if not coherent_affected_epic_criteria(report, assigned):
+        return False
+    identity = {key: source[key] for key in ("target", "producer", "scope")}
+    direct = report.get("applicability")
+    pinned = original.get("applicability")
+    if pinned is not None and (
+        not isinstance(pinned, dict)
+        or pinned.get("report_sha256") != original["artifact"]["sha256"]
+        or not coherent_applicability(pinned, identity, frozen=True)
+    ):
+        return False
+    if isinstance(direct, dict) and "status" in direct:
+        return coherent_applicability(direct, identity)
+    return pinned is not None and (direct in (None, [], {}) or direct == identity)
+
+
+def coherent_applicability(proof, identity, *, frozen=False):
+    allowed = identity.keys() | {"status", "basis", "unknown_impact"}
+    if frozen:
+        allowed.add("report_sha256")
+    return (
+        proof.keys() <= allowed
+        and proof.get("status") in ("pass", "current", "applicable")
+        and proof.get("unknown_impact", False) is False
+        and known(proof.get("basis"))
+        and all(proof.get(key) == value for key, value in identity.items())
+    )
+
+
+FAILURE_CONTENT = {
+    "symptoms",
+    "reproduction",
+    "confirmed_facts",
+    "attempted_actions",
+    "unknowns",
+    "requested_support",
+    "expected_impact",
+    "resumption_conditions",
+}
+
+
+def no_candidate_rows(report):
+    results = report.get("results")
+    if not isinstance(results, list):
+        return []
+    return [
+        row
+        for row in results
+        if isinstance(row, dict) and row.get("candidate-state") == "no-candidate"
+    ]
+
+
+def failure_details(report):
+    if (
+        not isinstance(report, dict)
+        or report.get("schema") != "aquarium.executor-handoff/v3"
+        or not isinstance(report.get("results"), list)
+        or not isinstance(report.get("evidence"), list)
+        or not report["evidence"]
+        or not isinstance(report.get("gaps"), list)
+    ):
+        return None
+    rows = no_candidate_rows(report)
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    settlement = report.get("settlement")
+    if (
+        not FAILURE_CONTENT <= row.keys()
+        or any(
+            not row[key] for key in FAILURE_CONTENT - {"unknowns", "requested_support"}
+        )
+        or row.get("unsettled_operations") != []
+        or not known(row.get("original_operation"))
+        or not isinstance(settlement, dict)
+        or settlement.get("original_operation") != row["original_operation"]
+        or settlement.get("execution_settled") is not True
+        or settlement.get("descendants_settled") is not True
+    ):
+        return None
+    return row
+
+
+def current_consumer(assignment, observation, scope=None):
+    session, node, attempt = native_frame(observation)
+    return {
+        "session_id": session["id"],
+        "placement": node["graph_node_id"],
+        "attempt_id": attempt["attempt_id"],
+        "scope": scope
+        or assignment["work"].get("assignment_scope")
+        or node["graph_node_id"],
+    }
+
+
+def active_failure_original(document, observation, original):
+    """Use the complete native value on the failure's own active Action."""
+    source = original["source"]
+    node = observation["status"]["current"]["node"]
+    definition_id = node["node_definition_id"]
+    if node.get("node_type") != "action" or not any(
+        placement["id"] == source["placement"] and placement["use"] == definition_id
+        for placement in document["graph"]["nodes"]
+    ):
+        return False
+    if not any(
+        item["id"] == source["item_id"] and item["type"] == "artifact"
+        for item in document["node_definitions"].get(definition_id, {}).get("items", [])
+    ):
+        return False
+    items = observation.get("active_items")
+    if (
+        not isinstance(items, list)
+        or observation.get("active_items_truncated") is not False
+        or observation.get("active_items_total") != len(items)
+    ):
+        return False
+    matched = [item for item in items if item.get("item_id") == source["item_id"]]
+    if len(matched) != 1:
+        return False
+    item = matched[0]
+    value = item.get("value")
+    return (
+        item.get("satisfied") is True
+        and item.get("type") == "artifact"
+        and item.get("value_truncated") is False
+        and type(item.get("revision")) is int
+        and item["revision"] > 0
+        and recorded_artifact(value) == original["artifact"]
+        and native_value_digest("artifact", value) == source["value_digest"]
+    )
+
+
+def manual_rework_context(
+    repository,
+    document,
+    binding,
+    assignment,
+    observation,
+    checkpoint,
+    supplied,
+    consumer,
+):
+    recovery = checkpoint.get("rework")
+    if recovery is None:
+        return None
+    blocked = {
+        "status": "blocked",
+        "reason": "Unproved current original or manual rework authority",
+    }
+    mapping = assignment["target"]["procedure_plan"].get("manual_rework")
+    if (
+        binding["family"] != "goal"
+        or not exact_fields(mapping, {"task-implement", "task-correct", "task-plan"})
+        or not all(known(node) for node in mapping.values())
+        or len(set(mapping.values())) != len(mapping)
+        or any(
+            binding["nodes"].get(node, {}).get("role") != "executor"
+            or binding["nodes"][node].get("kind") != "action"
+            for node in mapping.values()
+        )
+        or mapping["task-plan"]
+        not in document.get("manual_rework", {}).get("allowed_targets", [])
+        or not isinstance(recovery, dict)
+    ):
+        return blocked
+    source = recovery.get("source")
+    originals = [
+        row for row in checkpoint.get("originals", []) if row["source"] == source
+    ]
+    if len(originals) != 1 or source["work"] != work_identity(assignment):
+        return blocked
+    original = originals[0]
+    target = mapping["task-plan"]
+    placements = {mapping["task-implement"], mapping["task-correct"]}
+    actual_session, actual_node, actual_attempt = native_frame(observation)
+    historical = consumer["placement"] == target
+    predecessor = recovery.get("observation") if historical else observation
+    if not isinstance(predecessor, dict):
+        return blocked
+    prior_session, prior_node, prior_attempt = native_frame(predecessor)
+    prior = predecessor["guidance"]
+    prior_rev = prior_session["revision"]
+    if (
+        prior_session["id"] != actual_session["id"]
+        or source["session_id"] != prior_session["id"]
+        or predecessor["status"]["procedure"] != observation["status"]["procedure"]
+        or predecessor["status"].get("goal_revision")
+        != observation["status"].get("goal_revision")
+        or source["placement"] != prior_node["graph_node_id"]
+        or source["placement"] not in placements
+        or source["attempt_id"] != prior_attempt["attempt_id"]
+        or "session.rework" not in prior.get("allowed_actions", [])
+        or target not in prior.get("allowed_manual_rework_targets", [])
+        or not active_failure_original(document, predecessor, original)
+    ):
+        return blocked
+    prior_consumer = {
+        "session_id": prior_session["id"],
+        "placement": source["placement"],
+        "attempt_id": source["attempt_id"],
+        "scope": source["scope"],
+    }
+    grant = assignment["authority"].get("plan_change")
+    if (
+        not isinstance(grant, dict)
+        or grant != recovery.get("plan_change")
+        or grant.get("source") != "coordinator"
+        or grant.get("decision") != "approved"
+        or not known(grant.get("reference"))
+        or not known(grant.get("plan_change_scope"))
+        or grant.get("work") != source["work"]
+        or grant.get("source_target") != source["target"]
+        or grant.get("source_attempt") != prior_consumer
+        or grant.get("revision") != prior_rev
+        or grant.get("target") != target
+    ):
+        return blocked
+    if historical:
+        transition = recovery.get("transition")
+        successor = recovery.get("successor_observation")
+        if not isinstance(transition, dict) or not isinstance(successor, dict):
+            return blocked
+        mutation, transaction = transition.get("result"), transition.get("session")
+        successor_session, successor_node, successor_attempt = native_frame(successor)
+        if (
+            transition.get("schema") != "podway.output/v4"
+            or transition.get("command") != "session.rework"
+            or not isinstance(mutation, dict)
+            or not isinstance(transaction, dict)
+            or mutation.get("schema") != "podway.rework-result/v2"
+            or mutation.get("reactivated") is not False
+            or not known(mutation.get("reason"))
+            or transaction.get("id") != actual_session["id"]
+            or transaction.get("revision_before") != prior_rev
+            or mutation.get("from_graph_node_id") != source["placement"]
+            or mutation.get("to_graph_node_id") != actual_node["graph_node_id"]
+            or mutation.get("target_attempt_id") != actual_attempt["attempt_id"]
+            or type(mutation.get("revision")) is not int
+            or not prior_rev < mutation["revision"] <= actual_session["revision"]
+            or transaction.get("revision_after") != mutation["revision"]
+            or successor_attempt != actual_attempt
+            or successor_node != actual_node
+            or successor_session["id"] != actual_session["id"]
+            or successor_session["revision"] != mutation["revision"]
+            or successor["status"]["procedure"] != observation["status"]["procedure"]
+            or successor["status"].get("goal_revision")
+            != observation["status"].get("goal_revision")
+        ):
+            return blocked
+    elif prior_consumer != consumer:
+        return blocked
+    rendered, report = materialize_original(
+        repository,
+        original,
+        consumer,
+        assignment["authority"].get("external_evidence", []),
+        checkpoint,
+        supplied,
+    )
+    if not isinstance(report, dict):
+        return blocked
+    complete_executor_original(original, report)
+    failure = failure_details(report)
+    settlement = recovery.get("settlement")
+    if failure is None or settlement != {
+        "original_operation": failure["original_operation"],
+        "source": source,
+        "execution_settled": True,
+        "descendants_settled": True,
+    }:
+        return blocked
+    return {
+        "status": "historical-original" if historical else "eligible",
+        "target": target,
+        "original": rendered,
+        "reason": failure["symptoms"],
+    }
+
+
+def current_failure(values, reports, observation, assignment, *, live_failure=None):
+    """Carry typed negatives only when the selected original supports them."""
+    state_items = {"candidate-state", "assessment-state"}
+    observed = [
+        (row["item_id"], row["value"], row["placement"])
+        for row in values
+        if row["item_id"] in state_items
+    ]
+    active = [
+        (row["item_id"], row["value"], None)
+        for row in observation.get("active_items", [])
+        if row.get("item_id") in state_items and row.get("value") is not None
+    ]
+    if live_failure is not None and any(
+        row.get("type") != "choice"
+        or row.get("satisfied") is not True
+        or row.get("value_truncated") is not False
+        for row in observation["active_items"]
+        if row.get("item_id") in state_items
+        and (row.get("value") is not None or row.get("required_now") is True)
+    ):
+        return {"status": "blocked", "reason": "Recorded current state is incomplete"}
+    states = {name: value for name, value, _ in (*observed, *active)}
+    originals = [
+        (original, report) for original, report in reports if isinstance(report, dict)
+    ]
+    if (
+        live_failure is None
+        and not states
+        and not any(no_candidate_rows(report) for _, report in originals)
+    ):
+        return None
+    current_target = approved_work_target(assignment, "affected-epic")
+    candidates = [(live_failure, "no-candidate")] if live_failure is not None else []
+    for original, report in originals:
+        source = original["source"]
+        if report.get("schema") != "aquarium.executor-handoff/v3":
+            continue
+        if no_candidate_rows(report):
+            if not failure_details(report):
+                return {
+                    "status": "blocked",
+                    "reason": "Original no-candidate report is incomplete",
+                }
+            complete_executor_original(original, report)
+            candidates.append((source, "no-candidate"))
+        elif (
+            known(current_target)
+            and report["target"].get("candidate") == source["target"] == current_target
+        ):
+            complete_executor_original(original, report)
+            candidates.append((source, "available"))
+    assessments = [
+        original["source"]
+        for original, report in originals
+        if report.get("schema") == "aquarium.evaluator-assessment/v3"
+        and affected_epic_original(original, report, current_target)
+        and any(
+            value == "available" and candidate["target"] == current_target
+            for candidate, value in candidates
+        )
+    ]
+    has_failure = any(value == "no-candidate" for _, value in candidates)
+    if live_failure is not None and any(
+        value == "available" for _, value in candidates
+    ):
+        return {
+            "status": "blocked",
+            "reason": "Selected candidate contradicts the active failure",
+        }
+    for name, value, node in (*observed, *active):
+        if name == "candidate-state":
+            supported = any(
+                value == actual and (node is None or source["placement"] == node)
+                for source, actual in candidates
+            )
+        else:
+            supported = (
+                value == "available"
+                and any(
+                    node is None or source["placement"] == node
+                    for source in assessments
+                )
+            ) or (value == "unavailable" and has_failure and not assessments)
+        if not supported or value != states[name]:
+            return {
+                "status": "blocked",
+                "reason": "Copied state disagrees with its current original producer",
+            }
+    if live_failure is not None:
+        return None
+    if has_failure or states.get("assessment-state") == "unavailable":
+        return {
+            "status": "blocked",
+            "candidate-state": "no-candidate",
+            **states,
+            "check-state": "not-designed-not-run",
+        }
+    return None
+
+
+def current_factual_originals(repository, assignment, checkpoint, supplied, consumer):
+    """Join an attributed non-author TO/EX fact report from this Action only."""
+    from adaptive_roles import (
+        SUPPORT_DECISIONS,
+        current_role_evidence,
+        original_author_keys,
+        retained_assessment_actor_keys,
+    )
+
+    selected = []
+    for original in checkpoint.get("originals", []):
+        if original.get("support_for") != consumer:
+            continue
+        source = original["source"]
+        if (
+            source["work"] != work_identity(assignment)
+            or any(
+                source[key] != consumer[key]
+                for key in ("session_id", "placement", "attempt_id")
+            )
+            or source["target"] != approved_work_target(assignment, consumer["scope"])
+        ):
+            raise BundleError(
+                "not-established",
+                "Factual support needs the same original Action and current target",
+            )
+        evidence, report = materialize_original(
+            repository,
+            original,
+            consumer,
+            assignment["authority"].get("external_evidence", []),
+            checkpoint,
+            supplied,
+        )
+        if (
+            not isinstance(report, dict)
+            or report.get("schema") != "aquarium.executor-handoff/v3"
+            or report["work"].get("display_role")
+            not in ("Task Operator", "Release Executor")
+            or report.get("changed_artifacts") != []
+            or report.get("authority", {}).get("effects") != []
+            or SUPPORT_DECISIONS & report.keys()
+            or not isinstance(report.get("results"), list)
+            or not report["results"]
+            or not all(
+                exact_fields(row, {"fact", "evidence"})
+                and known(row["fact"])
+                and isinstance(row["evidence"], list)
+                and row["evidence"]
+                for row in report["results"]
+            )
+        ):
+            raise BundleError(
+                "not-established",
+                "Evaluator support original must contain only attributed facts",
+            )
+        original_assignment = complete_executor_original(original, report)
+        external_roots = [
+            grant["root"]
+            for grant in assignment["authority"].get("external_evidence", [])
+            if grant in checkpoint.get("external_evidence", [])
+            and grant["consumer"] == consumer
+            and grant["source"]["work"] == source["work"]
+            and grant["source"]["target"] == source["target"]
+        ]
+        if (
+            original_assignment["authority"].get("effects") != []
+            or approved_work_target(original_assignment, consumer["scope"])
+            != source["target"]
+            or not settled_factual_outputs(
+                repository, report, source, checkpoint, external_roots
+            )
+        ):
+            raise BundleError(
+                "not-established",
+                "Factual support needs scoped original authority and output settlement",
+            )
+        node_evidence = current_role_evidence(assignment, consumer["placement"])
+        target = assignment["target"]
+        author_keys = original_author_keys(
+            assignment["work"],
+            target.get("squad", {}).get("authors", target.get("authors")),
+            node_evidence.get("original_authors"),
+        )
+        native = report["native"]
+        if author_keys & retained_assessment_actor_keys(native, native.get("route")):
+            raise BundleError(
+                "not-established", "Evaluator support original is from an author"
+            )
+        selected.append(evidence)
+    return selected
+
+
+def compose_current_action(
+    repository,
+    document,
+    binding,
+    assignment,
+    observation,
+    checkpoint,
+    supplied,
+    values,
+    *,
+    scope=None,
+):
+    consumer = current_consumer(assignment, observation, scope)
+    originals, reports = [], []
+    for row in values:
+        if row["type"] == "artifact":
+            original = original_for_item(
+                assignment, checkpoint, observation["status"]["session"], row
+            )
+            selected, report = materialize_original(
+                repository,
+                original,
+                consumer,
+                assignment["authority"].get("external_evidence", []),
+                checkpoint,
+                supplied,
+            )
+            originals.append(selected)
+            reports.append((original, report))
+    evidence = {"values": values, "originals": originals}
+    if checkpoint.get("rework") is not None:
+        evidence["rework"] = manual_rework_context(
+            repository,
+            document,
+            binding,
+            assignment,
+            observation,
+            checkpoint,
+            supplied,
+            consumer,
+        )
+    rework = evidence.get("rework") or {}
+    live_failure = (
+        rework["original"]["source"] if rework.get("status") == "eligible" else None
+    )
+    failure = current_failure(
+        values, reports, observation, assignment, live_failure=live_failure
+    )
+    if failure:
+        evidence["failure"] = failure
+        if live_failure is not None:
+            rework.update(status="blocked", reason=failure["reason"])
+    if binding["nodes"][consumer["placement"]]["role"] == "evaluator":
+        factual = current_factual_originals(
+            repository, assignment, checkpoint, supplied, consumer
+        )
+        if factual:
+            evidence["factual_originals"] = factual
+    return evidence
 
 
 def execution_context(
@@ -808,6 +2479,7 @@ def execution_context(
         )
     repository = Path(repository).expanduser().resolve()
     assignment = invocation_assignment(qualification)
+    evidence_context = current_checkpoint(qualification)
     review = assignment["authority"]["review"]
     approved_route = review.get("route")
     routes = {"herdr", "mulgae", "subagent-review", "waived"}
@@ -931,7 +2603,10 @@ def execution_context(
 
     role_slots = (
         validate_phase_mappings(document, binding, assignment)
-        if entrypoint == "epic-squad" or has_role_slots(binding)
+        if entrypoint == "epic-squad"
+        or has_role_slots(binding)
+        or "due_operations" in plan
+        or "external_evidence" in assignment["authority"]
         else {}
     )
     selection_contract(
@@ -949,7 +2624,11 @@ def execution_context(
         "binding_path": str(Path(resolved["path"]) / "binding.json"),
         "procedure": copy.deepcopy(status),
         "work": assignment["work"],
-        "authority": assignment["authority"],
+        "authority": {
+            key: value
+            for key, value in assignment["authority"].items()
+            if key != "external_evidence"
+        },
         "qualification": resolved["qualification"],
         "mutation_templates": observation.get("mutation_templates", []),
         "guidance": observation.get("guidance"),
@@ -978,6 +2657,8 @@ def execution_context(
                 ) from error
             raise
 
+    current_action_checked = False
+
     def checked(value):
         if continuation is not None:
             current = finalization_observation(client, observation)
@@ -1001,6 +2682,12 @@ def execution_context(
                     "source-drift", "Admitted definition changed during continuation"
                 )
             checked_basis(current_reader)
+        if current_action_checked and not same_evidence_readback(
+            client.health(), observation
+        ):
+            raise BundleError(
+                "source-drift", "Current Action changed during evidence composition"
+            )
         return value
 
     if source_context is not None:
@@ -1180,6 +2867,66 @@ def execution_context(
     if handoff and handoff["status"] in {"attachment-required", "stop-before-work"}:
         result["status"] = handoff["status"]
         return checked(result)
+    operations = plan.get("due_operations", {}).get(node)
+    definition = document["node_definitions"][placement["use"]]
+
+    def disallow_worker_grants():
+        for grant in ("writer_grant", "writer_grants"):
+            result["authority"].pop(grant, None)
+
+    def attach_current(scoped=None, *, scope=None):
+        evidence = compose_current_action(
+            repository,
+            document,
+            binding,
+            assignment,
+            observation,
+            *evidence_context,
+            values,
+            scope=scope,
+        )
+        rework = evidence.get("rework") or {}
+        if evidence.get("failure") or rework.get("status") in {"eligible", "blocked"}:
+            disallow_worker_grants()
+            result.update(
+                status="coordinator-owned", current_evidence=evidence, phase_skills=[]
+            )
+            return False
+        if scoped is None:
+            result["current_evidence"] = evidence
+        else:
+            scoped["target"]["current_evidence"] = evidence
+        return True
+
+    if operations is not None:
+        _, observed_node, _ = native_frame(observation)
+        if (
+            observed_node.get("node_definition_id") != placement["use"]
+            or observed_node.get("node_type") != "action"
+        ):
+            raise BundleError(
+                "not-established",
+                "Native current definition differs from the retained Action",
+            )
+        result["phase_skills"] = list(
+            dict.fromkeys(
+                [
+                    *result["phase_skills"],
+                    *capability_skills(
+                        definition,
+                        capabilities=declaration["capabilities"],
+                        due_operations=operations,
+                        review_route=approved_route,
+                    ),
+                ]
+            )
+        )
+        values = read_current_values(document, placement, observation, client)
+        current_action_checked = True
+        if declaration["role"] == "coordinator":
+            disallow_worker_grants()
+            result["active_operation"] = definition
+            attach_current(scope="coordinator")
     if declaration["role"] == "coordinator" or declaration["kind"] == "decision":
         result["status"] = "coordinator-owned"
         return checked(result)
@@ -1194,6 +2941,11 @@ def execution_context(
             result["status"] = "coordinator-owned"
             return checked(result)
     dispatched = copy.deepcopy(assignment)
+    dispatched["authority"].pop("external_evidence", None)
+    if operations is not None:
+        dispatched["authority"].pop("plan_change", None)
+        dispatched["target"].pop("prepared_definition", None)
+        dispatched["target"]["procedure_plan"]["due_operations"] = {node: operations}
     dispatched.update(
         role=declaration["role"],
         procedure={
@@ -1211,7 +2963,6 @@ def execution_context(
             "status": "not-dispatched",
         },
     )
-    definition = document["node_definitions"][placement["use"]]
     dispatched["target"]["active_operation"] = definition
     if source_context is not None:
         dispatched["target"]["applied_source_context"] = copy.deepcopy(source_context)
@@ -1341,6 +3092,8 @@ def execution_context(
                     "Acceptance",
                     "Commit",
                 ]
+            if operations is not None and not attach_current(scoped, scope=scope):
+                return checked(result)
             dispatches.append(scoped)
         if slots is not None:
             result.update(
@@ -1357,6 +3110,23 @@ def execution_context(
                     dispatches=[], next_owner="Coordinator role initialization"
                 )
                 return checked(result)
+            if operations is not None and result.get("support_handoffs"):
+                reported = {
+                    slot["scope"]
+                    for slot in slots
+                    if slot["selector"] in result["support_handoffs"]
+                }
+                dispatches = [
+                    scoped
+                    for scoped in dispatches
+                    if scoped["work"]["display_role"] != "Support Operator"
+                    or scoped["work"]["assignment_scope"] not in reported
+                ]
+                for scoped in dispatches:
+                    if scoped["work"]["display_role"] != "Support Operator":
+                        scoped["target"]["current_evidence"]["support"] = copy.deepcopy(
+                            result["support_handoffs"]
+                        )
         result.update(
             status="dispatch-ready" if dispatches else "coordinator-owned",
             dispatch=None,
@@ -1368,11 +3138,18 @@ def execution_context(
         dispatched["work"].update(
             display_role=slots[0]["role"], assignment_scope=slots[0]["scope"]
         )
+        if operations is not None and not attach_current(
+            dispatched, scope=slots[0]["scope"]
+        ):
+            return checked(result)
         result.update(
             apply_current_role_slots(assignment, [dispatched], slots, declaration)
         )
         if "role_initializations" in result:
             result["next_owner"] = "Coordinator role initialization"
+            return checked(result)
+        if operations is not None and result.get("support_handoffs"):
+            result["status"] = "coordinator-owned"
             return checked(result)
     result.update(
         status="dispatch-ready",
@@ -1432,6 +3209,68 @@ def squad_role_seats(assignment, status, node, declaration, slots):
     if slots is None:
         seats = number_role_seats(scopes)
     return seats, retained_keys
+
+
+def project_role_leaves(scoped, declaration, slot):
+    if scoped["work"]["display_role"] == "Support Operator" or (
+        declaration["role"] == "evaluator" and scoped["role"] != "evaluator"
+    ):
+        scoped["procedure"]["phase_skills"] = []
+    elif scoped["role"] != "evaluator":
+        scoped["procedure"]["phase_skills"] = [
+            skill
+            for skill in scoped["procedure"]["phase_skills"]
+            if skill != "goal-evaluator"
+            and (skill != "document-update" or slot["duty"] == "delivery")
+        ]
+
+
+def applicable_support_assignment(current, report, proof):
+    """Restore an issued SO brief only for its same still-applicable Action."""
+    if not isinstance(proof, dict) or not isinstance(report, dict):
+        raise BundleError(
+            "not-established", "Preserved support needs its actual original assignment"
+        )
+    original = complete_executor_original(proof, report)
+    prior = original["procedure"]["native"]
+    now = current["procedure"]["native"]
+    scope = current["work"]["assignment_scope"]
+    target = approved_work_target(current, scope)
+    before, after = prior["session"]["revision"], now["session"]["revision"]
+    if (
+        not known(target)
+        or approved_work_target(original, scope) != target
+        or proof.get("applicability")
+        != {
+            "status": "preserved",
+            "before_revision": before,
+            "current_revision": after,
+            "target": target,
+            "report_sha256": sha256(canonical_json(report)),
+        }
+        or type(before) is not int
+        or type(after) is not int
+        or before >= after
+        or original["work"] != current["work"]
+        or original["authority"] != current["authority"]
+        or original["checkpoint"] != current["checkpoint"]
+        or original["target"].get("active_operation")
+        != current["target"].get("active_operation")
+        or original["target"].get("role_execution")
+        != current["target"].get("role_execution")
+        or prior["session"]["id"] != now["session"]["id"]
+        or prior.get("procedure") != now.get("procedure")
+        or prior.get("goal_revision") != now.get("goal_revision")
+        or any(
+            prior["current"].get(key) != now["current"].get(key)
+            for key in ("node", "attempt")
+        )
+    ):
+        raise BundleError(
+            "not-established",
+            "Preserved support differs from its current Action or target",
+        )
+    return original
 
 
 def number_role_seats(scopes):
@@ -1529,6 +3368,8 @@ def apply_current_role_slots(
         if slot.get("profile", {}).get("instance") == profile["instance"]:
             profile = slot["profile"]
         slot_assignment(scoped, slot, profile)
+        if node in target["procedure_plan"].get("due_operations", {}):
+            project_role_leaves(scoped, declaration, slot)
         claim = scoped_role_instance(evidence, slot, profile["instance"])
         actor = actual_slot_instance(scoped, claim)
         selector = slot["selector"]
@@ -1565,9 +3406,17 @@ def apply_current_role_slots(
         else:
             other_actors.append(actor)
         if role == "Support Operator" and selector in reports:
-            handoffs[selector] = factual_support_handoff(
-                scoped, actor, reports[selector]
-            )
+            report = reports[selector]
+            original = scoped
+            if (
+                node in target["procedure_plan"].get("due_operations", {})
+                and isinstance(report, dict)
+                and report.get("assignment") != scoped
+            ):
+                original = applicable_support_assignment(
+                    scoped, report, evidence.get("support_originals", {}).get(selector)
+                )
+            handoffs[selector] = factual_support_handoff(original, actor, report)
         writer_assignment(invocation, scoped, slot, declaration, evidence, actor)
     author_keys = (
         original_author_keys(

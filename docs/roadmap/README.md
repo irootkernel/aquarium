@@ -1189,7 +1189,7 @@ The four stages share support-request and failure-report obligations: TO/EX reta
 | TASK-199 | Define instruction ownership and migration | Map each TO-BE requirement and reference consumer to a node, shared capability, role contract or retained legacy owner. | Completed | TASK-217 |
 | TASK-200 | Integrate existing shared capability contracts | Reconcile commit, goal assessment, technical review and QA inputs/results without broadening their authority. | Completed | TASK-199 |
 | TASK-201 | Extract Task-independent document maintenance | Provide scoped canonical-document maintenance while preserving task-document and separate lifecycle/deletion grants. | Completed | TASK-199 |
-| TASK-202 | Compose current-node execution context | Compose owner-neutral role/duty/current-node context from completed slot and skill-mapping contracts. | Planned | TASK-200; TASK-201; TASK-204 |
+| TASK-202 | Compose current-node execution context | Compose owner-neutral role/duty/current-node context from completed slot and skill-mapping contracts. | Completed | TASK-200; TASK-201; TASK-204 |
 | TASK-203 | Initialize and identify reusable role instances | Initialize common native/Herdr and Epic profiles and actual reusable handles; Release-specific resolution belongs to TASK-214. | Completed | TASK-217 |
 | TASK-204 | Operate teams, Writer and support roles | Select default/specialist TO duties, preserve independence and one Writer, and settle temporary SO outputs. | Completed | TASK-203 |
 | TASK-219 | Serialize assignments and recover original operations | Reserve one assignment per actual instance; correlate complete intake, settlement and uncertain-operation recovery. | Planned | TASK-202; TASK-204 |

@@ -119,6 +119,50 @@ runtime dispatch. Defaults, valid grouped ownership and inert maps for other
 families keep their existing behavior. Invalid applicable maps stop before
 source authoring or adoption.
 
+### Opted-in current Actions
+
+Use `procedure_plan.due_operations` for a Coordinator Action or a worker
+Action with admitted role slots. An empty list opts in without naming extra
+operations. Preparation and retained resume validate the whole map. The
+context helper resolves the active placement. A Coordinator Action exposes
+`active_operation` and `phase_skills` in its `coordinator-owned` result. The
+Coordinator owns commit, technical review and Release QA. In a mixed panel,
+the assigned evaluator receives the assessment leaf. A document update
+requires a delivery slot.
+
+Keep approved original evidence with the Coordinator's ordinary checkpoint.
+The native value digest covers the complete typed value. An artifact's SHA-256
+covers its file bytes. Match the source attempt and consumer to the current
+selection. On a stale page token, re-observe and restart at the first page.
+A moved snapshot stops composition. See
+[Read and Mutate Safely](podway-integration.md#read-and-mutate-safely).
+
+For a file outside the repository, the checkpoint must authorize the exact
+artifact, root, consumer and body or reference mode. The helper walks the path
+without following symlinks and checks the approved root's device and inode on
+the opened descriptor. The task-private directory and its files must belong to
+the effective UID. Files must be regular, single-link and free of group or other
+write permission. A captured body uses the file facts recorded at capture.
+Native `path` and absolute local `reference` locators use the same read
+approval. Reference delivery also requires recipient access to the file.
+
+Keep the original support report and disposition with the Action until its
+outputs settle. TO/EX facts require the complete handoff and issued assignment
+for the recipient's current target. Unattributed outputs and unsettled
+execution or descendants keep the facts open. Match borrowed paths to their
+original owner and pinned bytes. Carry an SO report to a later revision
+only when its original assignment still applies to that Action and attempt.
+
+Compare copied candidate and assessment states with their current originals.
+Conflicts block continuation and live rework eligibility. Affected Epic
+availability requires an applicable `affected-epic` assignment with all due
+criterion rows. Keep the original verdict and findings. For current manual
+rework, check the complete recorded native failure, settled operation and
+descendants, approved plan change, and live action and target offer. On
+historical re-entry, bind the
+retained failure to the original rework result and the separately observed
+successor. The new plan needs its due judgments and a separate Writer grant.
+
 ## Shared acceptance and capability lookup
 
 `require_exact_acceptance_grant()` checks the exact candidate and the recorded
@@ -178,8 +222,9 @@ original target and evidence. Release QA also owns confirmation inventory
 and claim checks. An Action with an explicit due `document-update` operation
 resolves to [Document Update](../skills/document-update/SKILL.md), which checks
 its own admission and write scope. The lookup returns skill names only.
-Current dispatch continues to use the existing `phase_skills()` defaults and
-overrides.
+Opted-in Actions combine this lookup with existing `phase_skills()` defaults
+and overrides. A custom capability that needs the `goal-evaluator` leaf
+requires an explicit approved operation.
 
 ## Squad composition and assignments
 
