@@ -92,7 +92,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-034 | Adopt Podway v0.2.15 and contract generation 2 | Completed |
 | EPIC-035 | Adopt Sorage v0.1.4 | In Progress |
 | EPIC-036 | Adopt Mulgae v0.1.26 | Completed |
-| EPIC-037 | Adopt Podway v0.2.17 | In Progress |
+| EPIC-037 | Adopt Podway v0.2.17 | Completed |
 | EPIC-042 | Establish shared role-aware execution foundations | Planned |
 | EPIC-043 | Adopt common Epic Procedures and native Handler execution | Planned |
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
@@ -1148,23 +1148,26 @@ consumer result does not certify the producer or replace release acceptance.
 
 ## EPIC-037: Adopt Podway v0.2.17
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 Raise the stable floor to v0.2.17 without an upper bound and adopt atomic criterion
 assessment, commit-bound successor observations and their recovery contract.
 This is breaking: users need the matching CLI and complete skill, original-writer
 settlement and a separately approved fresh-runtime reset for incompatible Stores.
-Installed qualification must pass in the dedicated UTM VM before support acceptance.
-Source and local test success do not establish that result or EPIC-033 retirement.
+Aquarium v0.1.23 shipped these changes. Its official compatibility gate and
+managed UTM release acceptance establish the installed observations in the
+linked record. Master directed EPIC-037 to close on that evidence on
+2026-11-18. The dedicated development upgrade suite and a separate Epic
+technical assessment retain the coverage limits recorded there.
 
-**Detailed SOT:** [Podway v0.2.17 adoption dossier](../todo/TODO-PODWAY-0217.md)
+**Canonical Outcomes:** [Podway readiness](../specs/tool-integrations.md#podway-readiness), [caller contract](../../plugins/aquarium/references/podway-integration.md), [verification contract](../../TESTING.md#podway-v0217-adoption), [installed evidence and closeout](../../tests/vm/README.md#epic-037-installed-evidence-and-directed-closeout).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-189 | Align released Podway support | Raise both admission floors and pin the complete skill and upgrade contract. | In Progress | External Podway v0.2.17 release |
-| TASK-190 | Adopt atomic caller interaction | Align batch assessments, successor observations and original-request recovery. | In Progress | TASK-189 |
-| TASK-191 | Prepare official and installed regressions | Update exact artifact identity, sealed candidate/previous inputs and native/manual scenarios. | In Progress | TASK-190 |
-| TASK-192 | Qualify installed adoption and promote outcomes | Verify the committed candidate in UTM, complete independent review and actual acceptance, then settle the dossier. | Planned | TASK-191 |
+| TASK-189 | Align released Podway support | Raise both admission floors and pin the complete skill and upgrade contract. | Completed | External Podway v0.2.17 release |
+| TASK-190 | Adopt atomic caller interaction | Align batch assessments, successor observations and original-request recovery. | Completed | TASK-189 |
+| TASK-191 | Prepare official and installed regressions | Update exact artifact identity, sealed candidate/previous inputs and native/manual scenarios. | Completed | TASK-190 |
+| TASK-192 | Qualify installed adoption and promote outcomes | Close on the verified v0.1.23 release evidence at Master's direction and record the dedicated-suite and review limits. | Completed | TASK-191 |
 
 ## EPIC-042: Establish shared role-aware execution foundations
 

@@ -1239,8 +1239,10 @@ now pins authentic v0.2.16 bytes. Historical v0.2.14 profiles and v0.2.15/v0.2.1
 qualification records retain their original meaning. Candidate installation,
 installed skill discovery and actual handler decisions require the separately
 authorized manual `podway-upgrade` suite in the dedicated UTM VM. Development
-verification restores its original consumer inventory; release acceptance retains
-its tested upgraded combination. No new installed v0.2.17 PASS is claimed here.
+verification restores its original consumer inventory. Release acceptance retains
+its tested upgraded combination. The [v0.1.23 release evidence and EPIC-037
+closeout](tests/vm/README.md#epic-037-installed-evidence-and-directed-closeout)
+record the exact installed results and their limits.
 
 ## Single-project setup verification
 

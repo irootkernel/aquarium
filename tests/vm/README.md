@@ -2091,10 +2091,8 @@ release acceptance can identify its baseline before upgrading. The Podway
 candidate profile has a distinct ID even when the baseline already uses v0.2.17.
 It requires the exact committed Aquarium candidate, scoped installation and
 runtime-discard authority, one managed Job, actual installed Task/Epic execution,
-caller recovery and verified restoration. Source/unit/native disposable checks
-alone do not establish installed acceptance. No v0.2.17 installed result has been
-recorded by this source update. Release acceptance keeps its separate exact-candidate
-and retained-upgrade contracts.
+caller recovery and verified restoration. The release acceptance suite uses its
+own exact-candidate and retained-upgrade contracts.
 
 To fit Haepari's preparation limit, the host transmits the official candidate
 archive. Guest preparation derives its executable inside the held Job. The host
@@ -2102,6 +2100,28 @@ still validates all nine release input files. Guest preparation checks the archi
 extracted executable against their pinned SHA-256 values before installation.
 The archive, checksum, provenance and complete paired skill remain available
 for evidence.
+
+### EPIC-037 installed evidence and directed closeout
+
+Aquarium v0.1.23 release candidate
+`f033e6f4a7ec9025acb44f13e8f9c02255c71e31` passed the official
+`test-podway-compat` gate with the checksum-verified v0.2.17 archive. The full
+release QA, local aggregate and managed UTM release acceptance also passed for
+that candidate. Commit `695fe30cd403daaea88c81156340c4aa546127f3` supplies
+the published version stamp.
+
+The managed release export records `VM-UPGRADE-01`, `VM-TASK-START-01` and
+`VM-EPIC-START-01` as passing with Podway v0.2.17. It retains the released
+baseline, actual installed discovery and the Task and Epic startup observations.
+The Job returned native PASS with complete delivered evidence and verified
+native and consumer cleanup under the release suite's retained-upgrade policy.
+
+On 2026-11-18, Master directed EPIC-037 to close on this shipped evidence.
+The record covers the release qualification. It leaves the complete standalone
+`podway-upgrade` sequence, including its development restoration policy, and
+a separate EPIC-037 independent technical assessment unverified. The roadmap
+`Completed` state records the directed closeout. The original release judgments
+and candidate bindings remain applicable to their own scope.
 
 ## Project setup installed and upgrade preparation
 
