@@ -23,7 +23,7 @@ fields. Human role names and duties fit in the existing assignment context.
 | Coordinator (CO, called C in Squad) | Sets project direction and scope, assigns work and support, grants and transfers Writer authority, resolves disputes and records Decisions. Owns project acceptance and reserved commit and publication actions within the actual grants. |
 | Epic Evaluator (EE) | Judges Epic direction and cross-Task integration. Keep one logical EE across planning, member contributions, integration and closeout, including eligible successor sessions. |
 | Task Evaluator (TE) | Independently judges the detailed Task plan, result and sufficiency of verification. Select a heterogeneous configuration and retain a distinct viewpoint from delivery and other due assessors. |
-| Task Operator (TO) | Delivers assigned work, investigates or independently verifies within its Task scope. |
+| Task Operator (TO) | Delivers, investigates or independently verifies within an assigned Task. May also review Epic Validation integration under a separate report-only assignment. |
 | Release Executor (EX) | Owns substantive discovery, delivery, check design and interpretation, diagnosis, repair and recovery within an assigned Release work unit. |
 | Release Evaluator (EV) | One independent logical evaluator retains the four Release judgments: plan readiness, QA readiness, publication readiness and publication completion. |
 | Support Operator (SO) | Temporarily performs prescribed execution, observation or factual collection for the current Action. Returns attributed facts and original results within the assigned scope. |
@@ -107,14 +107,38 @@ separate, opt-in route. Worker references and retain/release declarations
 alone do not establish a working adapter.
 
 Record the workflow session separately from the agent's runtime session. Bind
-the assignment to both, along with its work scope, node, attempt and target,
-and the actual agent's identity and available public handle. On the Herdr
-route, record the Herdr session and pane. Use existing assignments, checkpoints
-and pending-operation records.
+each assignment to both sessions, the actual instance and its available public
+handle, work scope, node, attempt and target. On Herdr, also record the Herdr
+session and pane. Use existing assignments, checkpoints and pending-operation
+records.
 Keep one unsettled assignment per actual instance and hold subsequent work at
-CO. Reuse compatible TO and TE instances within the same Task, including its
-corrections, then refresh the team at the next Task. A replacement in the same
-pane needs its own identity. Preserve requested, observed and unknown settings.
+CO.
+
+The staged helpers in `adaptive_roles.py` use the existing Squad profile
+resolvers to prepare the initialization brief. A report-only TO at the
+`assess-integration` Validation checkpoint may have an Epic scope without a
+Task. Keep that scope separate from member assignments, which require the
+actual Task. Current-node work still needs its own exact assignment and
+authority.
+
+For reuse, match the public handle and runtime session to the prior instance.
+Herdr also needs the same Herdr session, pane and occupant. Match the role and
+logical work scope as well. TO and TE can continue through corrections in the
+same Task, including an explicitly authorized eligible successor workflow
+session. Refresh the Task team at the next Task. EE can continue within the
+same Epic across Task transitions or an eligible successor workflow session.
+
+Record requested, applied, observed and unconfirmed settings separately.
+Compare known applied and observed controls with the selected configuration.
+Use the producer's documented mapping if a model request resolves to a
+different ID. Record supported native inheritance when it supplies the selected
+configuration. Private telemetry may remain unconfirmed. A contradictory
+control or a missing required observation prevents reuse.
+
+Require evidence that initialization and the original operation settled and
+that the instance is ready for input. If submission or settlement is uncertain,
+retain the original operation reference for recovery. An idle signal alone
+leaves settlement unconfirmed.
 
 Match the complete report to the original assignment, including the workflow
 session, agent identity, node, attempt, target and scope. Release the reservation
