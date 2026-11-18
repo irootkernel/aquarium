@@ -49,6 +49,10 @@ can advance work without changing product code.
 
 ## Roles and assignment scope
 
+The [shared role contract](workflow-roles.md) calls this Coordinator CO. Its
+application depends on activation by the owning Squad integration. Current
+Squad invocations follow this reference and the Squad execution contract.
+
 | Role | Squad responsibility | Corresponding Handler role |
 | --- | --- | --- |
 | Coordinator (C) | Keeps the current CLI/model/session, owns scope, dispatch, product review, Writer transfers, delegated acceptance and commits. | Existing Coordinator, with unchanged duties. |

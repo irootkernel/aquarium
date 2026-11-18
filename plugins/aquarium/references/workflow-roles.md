@@ -1,0 +1,206 @@
+# Workflow roles and authority
+
+Load this contract at agent initialization after the owning integration
+activates it. On the Podway route, use the owner's exact qualified definition
+and binding. The user can explicitly opt out before session creation or
+mutation. The authorized non-Podway route keeps the same role, independence,
+Writer, settlement and effect boundaries and needs no Podway discovery or
+admission. Failed Podway readiness blocks the invocation in the absence of
+that approval.
+
+A reference link carries no activation or effect authority. Existing Handler,
+Squad, Release Handler and Validator invocations keep their original role and
+execution contracts. Retained definitions and active sessions, including
+Release invocations with `procedure: null`, keep their original interpretation.
+Use the existing [ordinary v3 contract](ordinary-agent-orchestration.md) for
+machine roles `coordinator`, `executor` and `evaluator`, report identifiers and
+fields. Human role names and duties fit in the existing assignment context.
+
+## Roles and scope
+
+| Role | Responsibility |
+| --- | --- |
+| Coordinator (CO, called C in Squad) | Sets project direction and scope, assigns work and support, grants and transfers Writer authority, resolves disputes and records Decisions. Owns project acceptance and reserved commit and publication actions within the actual grants. |
+| Epic Evaluator (EE) | Judges Epic direction and cross-Task integration. Keep one logical EE across planning, member contributions, integration and closeout, including eligible successor sessions. |
+| Task Evaluator (TE) | Independently judges the detailed Task plan, result and sufficiency of verification. Select a heterogeneous configuration and retain a distinct viewpoint from delivery and other due assessors. |
+| Task Operator (TO) | Delivers assigned work, investigates or independently verifies within its Task scope. |
+| Release Executor (EX) | Owns substantive discovery, delivery, check design and interpretation, diagnosis, repair and recovery within an assigned Release work unit. |
+| Release Evaluator (EV) | One independent logical evaluator retains the four Release judgments: plan readiness, QA readiness, publication readiness and publication completion. |
+| Support Operator (SO) | Temporarily performs prescribed execution, observation or factual collection for the current Action. Returns attributed facts and original results within the assigned scope. |
+
+Release work units cover preparation, QA and correction, final gates and commit,
+and publication and recovery. Scoped EX instances can contribute to the same
+Release under one shared-checkout Writer. EX compares actual preparation and
+publication artifacts and interprets SO facts before EV consumes them. Follow
+the [Release assessment contract](../skills/release-handler/references/release-orchestration.md#four-assessment-boundaries)
+for due criteria and dependent effects. [Release QA](../skills/release-qa/SKILL.md)
+requires fresh scenario Executors for full work and admitted confirmation work.
+Missing required fresh coverage leaves QA `INCOMPLETE`.
+
+## Task duties and specialist selection
+
+| Default duty | Work and output |
+| --- | --- |
+| Delivery | Own the detailed plan, implementation, test-code changes, affected documentation and corrections. Return the exact candidate and self-verification evidence. |
+| Investigation and analysis | Inspect the existing structure, dependencies and contracts. Return findings on impact, alternatives and risk with their source evidence. |
+| Verification and review | Design scenarios, reproduce defects and interpret evidence. Return findings and criterion-linked results. Bring proposed project changes to the Writer. An SO may perform prescribed checks or collect logs within its assignment. |
+
+Initialize each duty at its first due assignment. Investigation and verification
+are read-only for shared project files. Authorized temporary check outputs stay
+under the [artifact cleanup contract](artifact-cleanup.md). The delivery TO
+proposes support, TE assesses its sufficiency, and CO selects the actual
+instances and records their assignments. For a small Task, CO may fold
+investigation into delivery when the approved plan records a concrete reason.
+Keep independent verification, the heterogeneous TE, every due panel seat and
+one authorized Writer.
+
+| Specialist duty | Triggers for assessment and expected evidence |
+| --- | --- |
+| UX/UI and accessibility | When screens, interactions, journeys or accessibility behavior change, inspect the affected flows and report observed findings. |
+| Security | Review access and data paths when authentication, authorization, trust boundaries, credentials, sensitive data or exposed surfaces change. |
+| Performance/concurrency | Trace latency, memory, shared state, ordering, cancellation or concurrent access risks. Use scoped measurements or race and recovery observations in authorized environments. |
+| Data/migration | For changes to schemas, transforms, migrations or existing-data compatibility, check integrity, forward and rollback behavior, and recovery. |
+| API/compatibility | Trace producer and consumer contracts and supported version interactions when public interfaces, schemas, protocols, consumers or upgrade behavior change. Identify scoped regression scenarios. |
+
+CO can assign another specialist for a concrete risk. Record the trigger, due
+work, expected output, independence, permissions and choice to reuse or assign.
+Reuse a qualified, available, independent read-only TO when that instance can
+cover the risk. A specialist can fill one existing independent TO seat if
+qualified and distinct. Count each instance once and keep the rest of the due
+panel. An extra duty label supplies no reason to repeat a review. Staffing
+changes stay within the approved scope and effects.
+
+## Independent assessments
+
+In the activated role-aware Handler, assign the Task Evaluator separately from
+the continuing Epic Evaluator. In retained Handler invocations, the existing
+single logical Evaluator still covers the Task duties.
+
+Bind each required seat to a distinct actual instance. Exclude authors of the
+guiding plan from independent assessment of that plan or its implementation.
+Exclude implementation, diagnosis and repair-design authors from independently
+assessing their resulting work. Keep original author reports as evidence and
+withhold peer judgments until independent first views form. A selected model,
+role label or pane alone establishes neither independence nor heterogeneity.
+
+The [Squad panel contract](epic-squad-collaboration.md#plan-and-result-assessments)
+owns risk-based coverage, including TE and two distinct independent TOs for an
+elevated first Task panel, separate EE judgments and affected correction coverage.
+An independent verification TO may fill one due TO seat. Preserve the selected
+technical review as its own obligation. Reuse applicable original evidence and
+refresh missing or invalidated judgments.
+
+## Assignments and Writer transfer
+
+CO initializes the actual instance with its role, original requirements and
+sources, selected configuration, independence and effect limits, reporting
+channel and recovery instructions. Wait for initialization to settle. For later
+assignments, provide the current node and attempt, exact plan or candidate,
+scope, authority, instructions, deliverables, completion criteria and complete
+readable evidence. A node reference suffices when the agent can read the full
+current material. Decisions consume attributed current evidence and existing
+choices. They permit no new delegation. CO records the decision and uses an
+admitted recovery or stop route when evidence is missing.
+
+CO operates Herdr through its existing controls. Native delegation is a
+separate, opt-in route. Worker references and retain/release declarations
+alone do not establish a working adapter.
+
+Record the workflow session separately from the agent's runtime session. Bind
+the assignment to both, along with its work scope, node, attempt and target,
+and the actual agent's identity and available public handle. On the Herdr
+route, record the Herdr session and pane. Use existing assignments, checkpoints
+and pending-operation records.
+Keep one unsettled assignment per actual instance and hold subsequent work at
+CO. Reuse compatible TO and TE instances within the same Task, including its
+corrections, then refresh the team at the next Task. A replacement in the same
+pane needs its own identity. Preserve requested, observed and unknown settings.
+
+Match the complete report to the original assignment, including the workflow
+session, agent identity, node, attempt, target and scope. Release the reservation
+once the operation has settled and the instance is ready for input. A failed
+report can settle with findings open. Timeout,
+blocked UI, unknown submission, missing output or an idle signal alone leaves
+the reservation in place. Recover the original operation through its native
+contract before replacement or another assignment. Preserve its actual outcome
+and unresolved effects.
+
+A cancellation acknowledgment leaves physical termination and input readiness
+unconfirmed. Obtain actual authority before cancelling, retiring or replacing
+an instance. Keep the reservation until the original operation's disposition is
+confirmed, and preserve any unresolved effects. Writer transfer also requires
+settling modifying descendants.
+
+Only CO assigns one Writer to the delivery TO or assigned EX for shared-checkout
+writes. Descendants inherit no Writer authority. While a Writer is active, CO
+leaves project files and the index alone. Before a modifying action, inspect
+the current changes and exact proposed scope against the grant. Preserve
+unrelated work and stop on overlap or unapproved inclusion. Before transfer or
+candidate freeze, inspect the actual changes and complete original handoff,
+settle modifying commands and descendants, and end prior write access through
+supported controls. A quiet diff or finished parent turn alone is insufficient.
+
+## Technical support and failure intake
+
+The assigned TO or EX owns technical diagnosis, reproduction, repair design and
+implementation within the approved work. CO decides priorities, support, scope,
+Writer authority and routing. CO briefs the Writer with the attributed original
+findings, bounded scope, affected judgments, evidence and Writer grant. Repair
+hypotheses, patch prescriptions and repeated debugging instructions belong to
+the assigned TO or EX. An unbound required specialist leaves an assignment gap.
+If required expertise or evidence is unavailable, retain the blocker.
+
+CO may assign an investigation TO, scoped EX or factual SO within the current
+Action. At an evaluator-owned Action, only an SO or non-author TO/EX supplies
+support facts or reproduction. The evaluator retains the judgment and unresolved
+gaps. Support fills no independent panel seat. An SO has no Writer, index,
+verdict, finding-closure, routing, progression or acceptance authority. Its
+assignment lasts through factual handoff, complete intake and settlement of its
+owned outputs.
+
+Use existing ordinary reports for the current work, node, attempt, target and
+scope, and any unsettled operations. Include symptoms and reproduction
+conditions, confirmed facts and original evidence, attempted actions and
+outcomes, unresolved assumptions, requested support, expected impact and
+resumption conditions. Record unknowns explicitly. A partial report or summary
+leaves the evidence gap open.
+
+A support request or its settlement never completes the primary Action, frees
+the original reservation, freezes a candidate, establishes evaluation readiness,
+closes a finding or grants progression or acceptance. The original operation
+settles separately. A settled failure without a candidate leaves candidate
+review blocked.
+Run only affected or originally mandatory checks after a bounded repair. If the
+plan, goal or authority must change, use the existing assessment, replan, rework
+or stop route with current admitted targets. Keep a blocker when no adequate
+route is available. Preserve negative originals through renewed assessment.
+
+## Exact source fit and effect grants
+
+For a new Epic invocation on the Podway route, start with the owner's Goal and
+Validation pair or an adequate adopted basis that covers both scopes. Use the
+exact bindings in either case. For Release work on that route, use the owner's
+Release definition and its exact binding. Trace the required roles, independent
+coverage, work handoffs and evidence against that basis.
+Check the goal, correction, review, effect and acceptance boundaries too. An
+adequate adopted definition must express those same obligations. Missing roles
+or work handoffs block role-aware fit even if native validation passes. Follow
+[adaptive selection and suitability](adaptive-execution.md).
+Qualified-known reuse carries suitability into the first due actual assessment.
+Changed or adopted sources receive the required independent suitability judgment.
+Retained sessions keep their original source, binding and interpretation.
+
+Record delegated member or correction acceptance against the exact current
+candidate and actual authority. Use the matching unused member or correction
+commit grant for its own effect. A stale target, consumed or mismatched grant,
+or negative or insufficient assessment blocks the dependent effect and grants
+no retry. Keep staging, commit, installation and publication under their
+respective authority.
+
+Record-only closeout work, such as EPIC-045's TASK-195, belongs to Epic closeout
+under its actual owner. A work unit that includes implementation, correction or
+required substantive verification retains its delivery, check and assessment
+obligations. Internal Validation and delegated member acceptance leave final
+Epic acceptance pending. Final closeout requires actual `source=user` acceptance
+of the exact closeout candidate and the matching unused conditional closeout
+grant. See the [Squad commit handoff](epic-squad-execution.md#additional-reviews-and-commits).

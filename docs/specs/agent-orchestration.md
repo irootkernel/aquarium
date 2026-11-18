@@ -95,6 +95,14 @@ checkpoint topology and permissions remain unchanged. Handler gains no separate
 Task Evaluator, Squad panel or required Support Operator. Other callers and
 historical reports retain their original interpretation.
 
+Current Handler, Squad, Release Handler and Validator entrypoints follow their
+existing role and execution contracts. A
+[shared workflow role reference](../../plugins/aquarium/references/workflow-roles.md)
+is available. The roadmap tracks activation under
+[TASK-220](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
+[TASK-211](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
+and [TASK-212/TASK-198](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
+
 ## Formal v1 delivery contract
 
 The formal v1 contract applies to retained formal sources, installed handlers

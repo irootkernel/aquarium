@@ -17,6 +17,10 @@ panel or required Support Operator is added. Other callers retain their existing
 role contracts; independent cold validation uses a fresh Evaluator. Machine
 roles, ordinary report IDs and admitted snapshots remain unchanged.
 
+The owning Handler integration controls activation of the
+[shared role contract](workflow-roles.md). Current Handler and Validator
+invocations follow the role and assessment contracts above.
+
 Admitted formal snapshots keep the [v1 contract](formal-agent-orchestration-v1.md)
 and genuine receipts. Ordinary execution cannot reinterpret them.
 

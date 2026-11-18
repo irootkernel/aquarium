@@ -19,6 +19,11 @@ the exact installed candidate. Source integration establishes no installed resul
 
 ## Roles and authority
 
+The owning Release integration controls activation of the
+[shared role contract](../../../references/workflow-roles.md). Current
+`procedure: null` Release Handler invocations follow this reference, including
+its four independent assessment boundaries.
+
 Reuse the [ordinary v3 contract](../../../references/ordinary-agent-orchestration.md),
 [Executor guidance](../../../references/executor-guidance.md) and
 [Goal Evaluator](../../goal-evaluator/SKILL.md). The Coordinator resolves scope,
