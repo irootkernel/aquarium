@@ -113,6 +113,31 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 
 ## Detailed implementation plan
 
+### TASK-199 handoff for Release Procedures
+
+The [component map](../architecture/components.md#workflow-instruction-ownership)
+identifies current owners and load points. The planned rows below come from
+commit `953d2db32c3c5631f6084d8851612a5fb62b3eb5`,
+`docs/todo/TODO-ROLE-PODWAY-ORCHESTRATION.md`, under **TASK-199: Instruction
+ownership and migration**, **Node-owned instructions and shared capabilities**,
+and **Shared support requests and failure reports** (including **Candidate
+absence and admitted replanning**). The same commit's `docs/roadmap/README.md`,
+**EPIC-042: Establish shared role-aware execution foundations**, maps the draft
+identities to main. EPIC-045 receives both Release workflows. EPIC-043 and
+EPIC-044 own their own instruction replacements and installed Validation.
+
+Use the [EPIC-042 foundation owners](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations)
+for capability mapping, scoped document maintenance, current-node context,
+instance and Writer duties, original assignment settlement, and evidence
+applicability. Consume accepted graph projection from TASK-218 and Channel
+lifetime and intake from TASK-197/205. These producers retain their existing
+acceptance obligations. Release uses an exact owner-specific source and binding.
+Keep Action instructions and typed results with the current work, decision
+criteria and guards with the current Decision, and continuing roles at
+initialization on the activated route. Load only due capabilities and use
+paired skills for native operations. Recovery uses the retained source and
+original pending operation.
+
 ### TASK-214: Resolve Release role profiles and assignments
 
 - **Inputs and changes:** Resolve EX/EV/SO profiles, pools and duties using accepted instance contracts.
@@ -121,6 +146,15 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Compatibility:** Reuse accepted predecessor interfaces. Focused source checks belong to this Task; remaining installed behavior belongs to EPIC-045 Validation. No new scheduler, registry or tool API.
 
 - **Exact Release interface:** target.release.profiles holds separate EX/EV/SO selections. EX/SO may be pools selected by per-slot profile_index; EV is one logical profile. No rotation or silent fallback. Configuration selection proves no launch/identity; actual handles remain in existing v3/checkpoint observations.
+
+Current [Release roles](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md#roles-and-authority)
+govern ordinary Handler assignments. The
+[accepted role contract](../../plugins/aquarium/references/workflow-roles.md#roles-and-scope)
+defines continuing duties for the activated owner. At assignment initialization,
+TASK-214 owns Release-specific profile resolution, pools and actual instance
+correlation. Preserve one logical EV, one Writer, factual-only SO and fresh QA
+cohort independence. Verify omissions, invalid configurations and handle
+mismatch. Active ordinary releases retain their original role interpretation.
 
 ### TASK-209: Release preparation and QA work
 
@@ -133,6 +167,19 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Support and failure handling:** Define EX-owned diagnosis and repair with optional factual SO support; CO assigns resources and authority without taking over technical problem solving. Preserve fresh QA independence and original scenario restrictions.
 - **Review reconciliation:** Give R06/R15 typed candidate/delivery/reason outcomes and rename their existing stop options blocked. Preserve source/target/effect and no-EV failure bookkeeping.
 
+| Original preparation and QA obligation | Current owner and load point | Planned TASK-209 owner and acceptance | Retained owner |
+| --- | --- | --- | --- |
+| Discovery, note settlement, exact plan and QA readiness | [Release preparation](../../plugins/aquarium/skills/release-handler/references/release-preparation.md) and [Release assessments](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md#four-assessment-boundaries), before their dependent effects | Common preparation Actions and Decisions bind actual proposals, scope, evidence and clean candidate. Separate scoped EX delivery from independent EV judgments. | Original ordinary Handler preparation and its clean-candidate contract. |
+| Scoped document maintenance during preparation | [Documentation governance](../../plugins/aquarium/references/documentation-governance.md), [directory guidance](../../plugins/aquarium/references/directory-agent-guidance.md) and [release notes](../../plugins/aquarium/references/release-notes.md) govern their current callers. | When maintenance is due, the preparation Action consumes TASK-201's planned `document-update` capability. Pass the approved scope, affected paths, original sources and language. Return changes to affected canonical documents and applicable guides, the exact release-note decision or proposal, the required prose-pass result and any coverage gaps. Verify the scoped handoff and the excluded effects. Lifecycle mutation and dossier deletion each require separate authority. | Retained and opted-out Release routes use the applicable preparation contract. [Task Document](../../plugins/aquarium/skills/task-document/SKILL.md) keeps its public entrypoint and Task callers. |
+| QA work, remediation, confirmation and original coverage | [Release QA](../../plugins/aquarium/skills/release-qa/SKILL.md), at scenario admission, result intake and confirmation, with the [Handler preparation handoff](../../plugins/aquarium/skills/release-handler/references/release-preparation.md#call-qa-and-delegate-bounded-remediation) | Common QA and correction placements keep fresh independent scenario EXs, fixture-only briefs, withheld peer findings, Design Gate, original verdicts, exact attempt and permitted confirmation. A no-candidate result at `R06` or `R15` passes original failure evidence to the existing blocked option without EV dispatch. | Standalone QA and active ordinary releases preserve the existing leaf and original attempt rules. |
+
+The capability handoff comes from commit `953d2db32c3c5631f6084d8851612a5fb62b3eb5`,
+`docs/todo/TODO-ROLE-PODWAY-ORCHESTRATION.md`, **TASK-201: Task-independent
+document maintenance** and **Node-owned instructions and shared capabilities**.
+TASK-201 owns extraction, package discovery and the capability's scoped source,
+metadata and link checks. TASK-209 owns the planned preparation handoff and
+checks its use. Installed verification stays with the owning Validation.
+
 ### TASK-210: Release gates and publication recovery
 
 - **Files and inputs:** Complete the Release source with gate, installed-Job, distribution-identity and publication/recovery work, consuming TASK-209 and original publication inspectors.
@@ -142,6 +189,12 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Support and failure handling:** Apply the common failure/recovery contract to existing Release replan, gate and stop decisions; preserve uncertain original effects and add no exception graph.
 - **Review reconciliation:** Apply the same typed R21/R21D blocked outcome; finite state checks reject false readiness and preserve consumed effects.
 
+| Original gate or publication obligation | Current owner and load point | Planned TASK-210 owner and acceptance | Retained owner |
+| --- | --- | --- | --- |
+| Due checks and exact final gate/commit order | [Gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md) at post-QA delivery and recovery | Release gate Actions and Decisions preserve both repository orders, exact post-hook identity, policy-allowed reuse and approval. The evidence and check-scope placements select only missing, invalidated or mandatory checks. Keep EX interpretation of SO results. `R21` preserves original failure and routes no-candidate work to the existing blocked option. | Original policy and gate evidence stay with the originating Release. |
+| Installed acceptance and distribution identity | [Manual acceptance](../../plugins/aquarium/skills/release-handler/references/manual-vm-acceptance.md) and [Haepari integration](../../plugins/aquarium/references/haepari-integration.md#final-distribution-identity), when policy requires them | The installed-Job work and evidence intake preserve one original authorized Job, resource custody, revision-fenced completion, verified consumer cleanup and native collection. Compare the exact distribution payload to the tested candidate. | Reconnect the original Job and retain its scoped observations and cleanup contract. |
+| Publication readiness, forward recovery and completion | [Publication recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md) at readiness, each remote observation, and completion | Publication work retains separate original observations of main, annotated tag and hosted release, EV readiness and completion, and exact authority for the next missing effect. Recover uncertain operations without replay. Keep the next-cycle proposal after terminal finalization with separate authority. | Existing release and its original external effects remain with the installed Handler. |
+
 ### TASK-196: Release family and exact admission
 
 - **Handler activation:** Consume TASK-209/210/214. Use the inert family/signature declarations from TASK-209; activate release-handler and admit release-handler.yaml (native id aquarium-release-handler) with explicit [release-handler] binding/known record. Do not activate release-squad before TASK-198 creates that actual owner.
@@ -150,11 +203,28 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Negative evidence:** Refuse missing acceptance/finalization guards, wrong source/owner, consumed grant, Release epic-delegation and Release-only route on another family. Verify unchanged official known reuse, exact changed-byte refusal and legacy v2 behavior. TASK-198 adds its separate release-squad source and record, never another binding on this native tuple.
 - **Legacy lifecycle:** Active procedure:null releases finish under their installed workflow before an upgrade. Do not auto-migrate or resume them through a new candidate consumer. New explicit pre-mutation opt-out invocations use the supported non-Podway path and independent role helpers.
 
+[Adaptive source selection and retention](../../plugins/aquarium/references/adaptive-procedures.md#selected-admission-retention-and-recovery)
+governs existing Podway callers. The current Release Handler uses ordinary v3
+with `procedure: null`. TASK-196 owns planned Release Handler source and
+binding admission, typed acceptance and terminal controls, and exact recovery.
+Check the full expansion and refusal of wrong owner, changed source, consumed
+grant or Epic delegation. The Release-only technical-review disposition keeps
+all original QA, EV and repository gates due. Existing null-procedure releases
+finish with their installed workflow. The new non-Podway route requires explicit
+opt-out before mutation and keeps the same role and effect boundaries.
+
 ### TASK-216: Integrate Release planning and approval
 
 - **Inputs:** Consume TASK-218/196/205/214. Deliver the shared Release planning contract and native release-handler plan-only/early EV/source-derived approval, using the qualified Handler definition.
 - **Pre-entrypoint boundary:** Provide a resolver-backed Squad planning fixture/interface here, not a nonexistent release-squad skill. TASK-198 creates/registers that owner, instantiates its source/binding, applies this contract and verifies actual mixed Squad planning and host refusal.
 - **Evidence:** Check actual Handler plan readiness, missing EV/provider capability, source identity, unchanged version/mode/effect approval, host refusal and no delivery/check/session effects during plan-only. Fixture evidence does not claim live Squad startup.
+
+[Release preparation](../../plugins/aquarium/skills/release-handler/references/release-preparation.md#deliver-preparation-and-assess-the-plan)
+owns existing plan readiness. TASK-216 owns planned shared Release approval
+projection, early independent EV and native Handler plan-only. Carry actual
+source, node and authority into approval and keep original version, mode and
+effect decisions. Confirm refusal without delivery, checks or session effects.
+Its Squad interface is a planning fixture. TASK-198 owns actual Squad startup.
 
 ### TASK-212: Release Handler integration
 
@@ -163,6 +233,22 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Evidence and dependency:** Consume TASK-216/196. Prepare native release fixture tests and VM scenario inputs for role work, mode/gate order, explicit opt-out, missing readiness and partial-publication recovery. TASK-198 integrates and registers these inputs in release-role-procedures; this Task does not register an overlapping suite.
 - **Compatibility:** No Channel for native execution. No silent opt-out or replacement of an unrelated active session; active `procedure: null` runs finish with their installed workflow before upgrade; new explicit opt-out remains supported.
 - **Support and failure handling:** Connect native EX support and the CO boundary through existing work/report/opt-out paths; missing support never makes CO the repair author.
+
+The [Release Handler entrypoint](../../plugins/aquarium/skills/release-handler/SKILL.md)
+retains purpose, scope, approvals, selection, start and resume. TASK-212 connects
+the planned native Handler Actions, Decisions and original evidence to the
+accepted source and binding. Preserve all four assessment scopes, scoped EX
+diagnosis and repair, factual SO, and Coordinator authority and recovery. Remove
+only replaced loads on the new Handler path. Keep old Handler recovery, explicit
+opt-out, and bounded retarget and next-cycle access. Pass the scenario inputs
+to TASK-198. EPIC-045 Validation owns installed evidence.
+
+Use the [direct consumer map](../architecture/components.md#direct-consumers-of-workflow-references)
+for Release Handler edges in supervised orchestration, ordinary v3, workflow
+roles, the agent orchestration specification and the testing and releasing
+guide. TASK-212 updates the edges affected by its Handler migration. Keep
+ordinary v3 reports, due Release QA and evaluation references, and original
+retained and opt-out entrypoints reachable.
 
 ### TASK-198: Release Squad entrypoint
 
@@ -173,6 +259,19 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Support and failure handling:** Connect the same EX support contract to native/Herdr Release Squad assignments and its existing Channel; preserve EV independence and original QA limits.
 - **Review reconciliation:** Compare full manual target declarations where present; this Release amendment adds no manual target.
 
+The current package has no Release Squad entrypoint or
+binding. The [Release contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md)
+and [Squad instruction boundary](../architecture/components.md#squad-instruction-boundary)
+govern their existing callers. TASK-198 owns the planned Release Squad entry,
+distinct root, binding, known record and removal of replaced Squad-path loads.
+Compare full expanded business work and session controls with the common source
+and Handler root. Preserve declared owner policy and contributor differences,
+all four EV scopes, fresh QA, actual mixed planning and refusal, one Writer,
+and original operation recovery. Reuse the accepted Channel lifetime and intake
+contracts for Herdr work. Native work keeps native returns. Preserve active
+Handler releases and the separate explicit Release Squad opt-out route. Register
+the suite with TASK-212 scenario inputs for TASK-194.
+
 ### TASK-213: Compatible reference migration
 
 - **Files and inputs:** Consume TASK-199's inventory and the implemented owners from TASK-220/211/212/198/201. Remove or trim only replaced duplicate instructions.
@@ -180,6 +279,20 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Evidence and dependency:** Check local links, inventory completeness, retained-source resume, opt-out and unchanged original obligations. Use behavior checks for shared helpers rather than asserting every shared file is byte-identical.
 - **Compatibility:** This is not the six-workflow redesign reserved for EPIC-046. Minimal shared compatibility maintenance is allowed; runtime evidence and unresolved active consumers prevent premature deletion.
 - **Bounded remainder:** Complete Release reference migration and only remaining changed shared-consumer links. Earlier Epics finish their own affected migration before acceptance; this Task does not repeat their inventories or defer their correctness.
+
+The [component map](../architecture/components.md#capability-and-reference-consumers)
+identifies current reference consumers. After TASK-220/211/212/198 complete
+their own migrations, TASK-213 reconciles only Release and shared edges still
+affected by the final replacements. Use the [direct consumer map](../architecture/components.md#direct-consumers-of-workflow-references)
+to check those residual links. Preserve the retained v2, historical Goal and
+DF-004 references, and installed scenario evidence within their original scope.
+Check Goal Evaluator and Release QA handoffs, Task Commit attribution, supported
+review links, `task-document`, public and specification links, historical
+outcomes, and all six EPIC-046 workflows. Include EPIC-030 compatibility if it
+lands first. Remove an obsolete load only after every original consumer has a
+reachable owner, including active and explicit opt-out consumers. Check
+retained-source resume and opt-out behavior for changed shared helpers. Preserve
+historical evidence and original acceptance obligations.
 
 ### TASK-194: Integrated and installed qualification
 
@@ -189,6 +302,12 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Compatibility:** Master controls VM power. Preparation, helper passes and design agreement prove no installed behavior; unavailable mandatory evidence prevents the corresponding completion claim.
 - **Release-only scope:** Verify remaining Release provider/QA/gate/publication/upgrade behavior. Earlier Epics own their installed qualification at their own Validation; retain applicable receipts and run only affected predecessor regressions.
 
+Consume original [Release verification records](../../tests/vm/README.md#epic-031-verification-and-directed-closeout)
+and the exact TASK-198 scenario inputs. TASK-194 owns only due Release
+qualification and affected predecessor regressions, with original failures,
+installed scope and remaining gaps recorded against the exact candidate and Job.
+Reuse original observations only within their applicable scope.
+
 ### TASK-195: Actual Validation closeout
 
 - **Files and inputs:** Consume TASK-194, durable-owner inventory, all original whole-Epic criteria, exact final record/deletion proposal and real remaining grants.
@@ -197,6 +316,13 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Compatibility:** Replace website dossier links/downloads with durable outcomes. Remove only approved owned temporary captures after the final native consumer; do not blanket-delete retained bundles or recovery evidence. Resolve the custom-directory ignore rule by an explicit keep/remove decision matching retained consumers. No dossier archive and no member-Task grant for this scope.
 - **No program closeout:** This Task closes EPIC-045 only. Each earlier Epic closes through its installed owner's adequate retained/restored Validation or qualified successor path.
 - **Attribution:** TASK-195 settles EPIC-045 record-only closeout through the installed epic-squad owner. Its closeout commit uses Aquarium-Workflow: aquarium:epic-squad, Aquarium-Epic: EPIC-045 and Aquarium-Task: none, matching the Epic-owned accepted candidate. This states attribution only and grants no commit.
+
+The current [Squad commit and acceptance contract](../../plugins/aquarium/references/epic-squad-execution.md#additional-reviews-and-commits)
+governs closeout. TASK-195 settles only EPIC-045's record changes under actual
+overall acceptance and the matching unused conditional grant. Promote accepted
+ownership and dispose of temporary material at its approved last-consumer
+boundary. Keep original references, exact result and acceptance identity, and
+native recovery evidence through closure.
 
 ## Release work and original policy
 

@@ -36,6 +36,88 @@ The skill entrypoints form four kinds of component:
 
 `task-commit` permits implicit workflow invocation. `herdr-review` may also be selected from an explicit natural-language request that names both the review target and reviewer. `dev-setup` may be selected from an explicit natural-language repository setup request, including Sorage Project registration or binding, and stays within the requested component scope. `version` may be selected for a natural-language request to check Aquarium and tool versions. All other entrypoints require their skill name or an authorized parent-workflow handoff.
 
+## Workflow instruction ownership
+
+The [ordinary v3 contract](../../plugins/aquarium/references/ordinary-agent-orchestration.md)
+owns the machine roles and report formats. The accepted
+[workflow role contract](../../plugins/aquarium/references/workflow-roles.md)
+owns continuing role, independence, Writer, support and settlement instructions
+at initialization once an owning integration activates it.
+[ADR-0011](../architecture-decision-records/0011-staged-role-aware-workflow-adoption.md)
+records the activation conditions. Current entrypoints and admitted sessions keep
+their own role and execution contracts.
+
+| Instruction | Current owner and load point |
+| --- | --- |
+| Purpose, scope, approval, selection, start and resume | The invoked workflow skill owns these instructions at Coordinator entry and recovery. On the adaptive path, [selection and retention](../../plugins/aquarium/references/adaptive-procedures.md#selected-admission-retention-and-recovery) bind the exact source and mapping before execution. |
+| Assigned work, inputs, instructions, deliverables and typed results | The selected Action definition and placement own the current work. The [mapped consumer](../../plugins/aquarium/references/adaptive-execution.md#consume-mapped-current-work) supplies the active definition and selected evidence. The [managed node contract](../../plugins/aquarium/references/procedure-node-contracts.md) describes the existing managed placements. |
+| Judgment, choices, criteria, guards, selected evidence and routes | The current Decision definition and placement supply the decision contract. The Coordinator applies the original authority and records the decision. Recover through the exact retained definition and original operation. |
+| Independent operations with scoped inputs, effects and outputs | Use the due capability on the current Action or through its existing caller. Each capability owns its own admission and result. |
+| Native operations and recovery | Load the installed paired skill for the selected tool before acting. The [tool catalog](../../plugins/aquarium/references/tool-catalog.md) identifies the integration owners. Explicit opt-out routes use their ordinary workflow instructions. |
+
+| Consumer | Current operating owner | Retained or opt-out owner |
+| --- | --- | --- |
+| Epic Handler | The [entrypoint](../../plugins/aquarium/skills/epic-handler/SKILL.md) and [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md) own Goal and Validation handoffs, selected review, integration and closeout. Handler has one logical Evaluator who also covers Task duties. | Retained native or formal sources, original bindings and receipts, or the entrypoint's explicit non-Podway route. Independent cold validation stays with [Epic Validator](../../plugins/aquarium/skills/epic-validator/SKILL.md) and its [Validation contract](../../plugins/aquarium/references/validation-orchestration.md). |
+| Epic Squad | The [Squad instruction boundary](#squad-instruction-boundary) identifies the entrypoint, collaboration, role coordination and exact-composition owners. | The [execution contract](../../plugins/aquarium/references/epic-squad-execution.md#select-an-exact-definition-before-work) distinguishes optional package templates from admitted bundles. Its [ordinary opt-out and design-return contract](../../plugins/aquarium/references/epic-squad-execution.md#design-continuation-and-explicit-opt-out) preserves the original owner and authority. |
+| Release Handler | The [entrypoint](../../plugins/aquarium/skills/release-handler/SKILL.md) uses ordinary v3 with `procedure: null`. The [Release orchestration contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md#four-assessment-boundaries) owns the four assessment boundaries. | In-flight releases finish under their installed entrypoint and original contracts. Retarget-only and next-cycle-only actions use the handler's bounded routes. |
+| Release Squad | The current package has no Release Squad entrypoint or binding. The Release policy and Squad collaboration references each govern their existing callers. | Release Handler remains the owner of its existing runs. |
+
+### Capability and reference consumers
+
+| Obligation | Current consumer and load point | Owner and retention boundary |
+| --- | --- | --- |
+| Exact candidate acceptance, commit handoff and attribution | The current workflow owns acceptance. The Coordinator uses the commit leaf for the separately granted commit. | [Task Commit](../../plugins/aquarium/skills/task-commit/SKILL.md) and [commit attribution](../../plugins/aquarium/references/commit-attribution.md) preserve the actual workflow owner and unused grant. Squad's [composition handoff](../../plugins/aquarium/references/epic-squad-execution.md#additional-reviews-and-commits) retains complete original judgments and grant provenance. |
+| Independent assessment | Goal and Validation callers supply the due criteria and original evidence. The Release caller supplies the original bounded preparation or publication evidence. | [Goal Evaluator](../../plugins/aquarium/skills/goal-evaluator/SKILL.md) and the respective workflow contract own assessment. Squad assignments keep their distinct contributor and permission rules. Current and historical reports retain their original scopes. |
+| Technical review selection, evidence and findings | Handler, Squad, Task and Validator use the applicable review policy at plan and candidate checkpoints. | [Review strategy](../../plugins/aquarium/references/review-strategy-contract.md), [routing](../../plugins/aquarium/references/review-routing-contract.md), [intent](../../plugins/aquarium/references/review-intent-contract.md), [result handoff](../../plugins/aquarium/references/review-result-handoff.md) and [finding disposition](../../plugins/aquarium/references/finding-disposition.md) preserve the selected leaf, original target, operation, ordinals and findings. Handler Mulgae uses the [integration contract](../../plugins/aquarium/references/mulgae-review-contract.md). Standalone [Mulgae Review](../../plugins/aquarium/skills/mulgae-review/SKILL.md), [Herdr Review](../../plugins/aquarium/skills/herdr-review/SKILL.md) and [Subagent Review](../../plugins/aquarium/skills/subagent-review/SKILL.md) retain their own entry and result contracts. |
+| Release preparation and QA admission | Release Handler reads the preparation contract before settlement and before QA dispatch. Goal Evaluator reads the applicable original assessment scope. Release QA uses the preparation handoff for Handler-originated work. | [Preparation and QA handoffs](../../plugins/aquarium/skills/release-handler/references/release-preparation.md) and [Release QA](../../plugins/aquarium/skills/release-qa/SKILL.md) retain clean-candidate binding, original fixtures, fresh scenario independence and confirmation authority. Standalone QA keeps its own entry. |
+| Gate, installed Job and publication evidence | Release Handler loads the policy-due contract before each effect or recovery. Goal Evaluator consumes original publication evidence for readiness and completion. | [Gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md), [manual acceptance](../../plugins/aquarium/skills/release-handler/references/manual-vm-acceptance.md), [publication recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md) and [Haepari integration](../../plugins/aquarium/references/haepari-integration.md) retain original gate/commit order, Job custody and cleanup, and separate publication observations. |
+| Documentation, notes and scoped design return | Task loads its documentation phase when due. Epic delivery applies canonical and guide maintenance directly. Release applies its original note policy. Handler and Squad can hand off an eligible pre-execution design. | [Task Document](../../plugins/aquarium/skills/task-document/SKILL.md), [documentation governance](../../plugins/aquarium/references/documentation-governance.md), [directory guidance](../../plugins/aquarium/references/directory-agent-guidance.md) and [release notes](../../plugins/aquarium/references/release-notes.md) govern their existing scopes. [Epic execution SOT](../../plugins/aquarium/references/epic-execution-sot.md), [plan handoff](../../plugins/aquarium/references/plan-handoff.md) and [New Feature](../../plugins/aquarium/skills/new-feature/SKILL.md) preserve the original caller, approved scope and distinct effects. |
+| Evidence residency, promotion and disposable output | Applicable work and closeout callers use these contracts when creating, retaining, promoting or removing evidence. | [Evidence residency](../../plugins/aquarium/references/evidence-residency.md), [artifact cleanup](../../plugins/aquarium/references/artifact-cleanup.md) and [Procedure preservation](../../plugins/aquarium/references/procedure-promotion.md) retain original provenance, creator and last-consumer duties, and separate promotion authority. |
+
+Handler reads Squad's role mapping for its existing role names. New Feature and
+the Epic SOT use the Squad execution reference for design return. The adaptive
+consumer and Task Commit use that reference for Squad composition and grant
+admission. These links carry only the obligations of the calling path.
+
+#### Direct consumers of workflow references
+
+| Consumer | Current reference and use | Retained owner |
+| --- | --- | --- |
+| [Supervised orchestration](../../plugins/aquarium/references/agent-orchestration.md) | Routes ordinary Epic work to [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md) and Release work to the Release role, preparation, gate and publication contracts above. | Admitted formal workflows keep their original contract. Active ordinary releases use the installed Handler. |
+| [Ordinary v3](../../plugins/aquarium/references/ordinary-agent-orchestration.md#producer-and-consumer-alignment) | The v3 alignment and assessment tables point to Epic orchestration and the Release role, preparation and publication contracts. The invoked workflow supplies the current phase and authority. | The original v3 report and caller remain the authority on retained and ordinary opt-out paths. |
+| [Retained ordinary v2](../../plugins/aquarium/references/ordinary-agent-orchestration-v2.md#producer-and-consumer-alignment) | Its alignment table points to Epic orchestration for grouped work, evidence and recovery. This is a retained contract reference. | The original v2 assignment selects its own validator and retains its role meanings and evidence. |
+| [Managed Goal node contract](../../plugins/aquarium/references/procedure-node-contracts.md#goal-procedure) | Points to Epic orchestration to explain the bundled Goal placements. The admitted source and binding govern execution. | Keep retained managed and formal sources, original bindings and receipts. The ordinary opt-out path follows the Handler. |
+| [Directory guidance](../../plugins/aquarium/references/directory-agent-guidance.md#maintenance-during-delivery) | Points to Epic orchestration for direct guide maintenance during Epic delivery. Task Document still serves its existing Task callers. | The applicable guide, canonical source and invoking workflow retain authority, including ordinary paths. |
+| [Workflow roles](../../plugins/aquarium/references/workflow-roles.md) | After owner-specific activation, continuing instructions point to the Release role and QA boundaries, Squad independent panels and Squad commit handoff when each is due. | Existing and admitted workflows keep their execution and grant contracts. An explicitly approved opt-out under the new contract keeps its role and effect boundaries. |
+| [Agent orchestration specification](../specs/agent-orchestration.md) | Documents the Release assessment and recovery references, the Squad native, collaboration and exact-composition references, and an earlier Epic Goal candidate's orchestration reference. | The source contracts govern current use. The earlier Goal record keeps its original evidence scope. |
+| [Capability catalog](../specs/capabilities.md#task-and-epic-delivery) | The Squad delivery entry links to the exact-composition contract for Goal, Validation, recovery and commit. This is a specification link. | The Squad execution contract and the admitted bundle or ordinary opt-out route still govern actual handoffs. |
+| [Testing and releasing guide](../implementation-tips/testing-and-releasing.md#release-modes) | Links to Release orchestration and preparation for release modes, original readiness evidence and check order. This is maintainer guidance. | The installed Handler and original policy, QA and observation records govern retained releases. |
+| [Deferred feedback DF-004](../deferred-feedback/README.md#df-004-reconcile-descriptive-goal-version-guidance) | Cites Epic Handler, the Goal node contract and Epic orchestration for the separate descriptive-version issue. | DF-004 owns that issue and keeps its source citations, including those for retained Goal versions. |
+| [Installed Squad scenario](../../tests/vm/recipes/scenarios/epic-squad.md) | The scenario points to the installed collaboration contract for role expectations, distinct from the capability catalog's exact-composition link. | The recipe and its case inventory retain original EPIC-027/028 provenance and per-case limits. Installed or ordinary opt-out behavior still belongs to its original invocation owner. |
+
+Specification and historical links describe the applicable owners. A scenario
+uses role instructions within its own test scope. Runtime dispatch follows the
+invoked entrypoint, approved route and, where applicable, exact retained binding.
+
+| Other workflow | Current instruction and retention owner |
+| --- | --- |
+| [Task Handler](../../plugins/aquarium/skills/task-handler/SKILL.md) | [Task orchestration](../../plugins/aquarium/references/task-orchestration.md) and the existing Task phase leaves own Task-family progression, direct phase entry and explicit opt-out. |
+| [Epic Validator](../../plugins/aquarium/skills/epic-validator/SKILL.md) | [Validation orchestration](../../plugins/aquarium/references/validation-orchestration.md) owns the existing independent audit, evidence and correction progression. Preserve the original Validator binding and non-Podway route. |
+| [New Project](../../plugins/aquarium/skills/new-project/SKILL.md) | [Design and diagnosis orchestration](../../plugins/aquarium/references/design-diagnosis-orchestration.md) governs the current design and admission path. Non-Git and explicitly opted-out work use the ordinary route. |
+| [New Feature](../../plugins/aquarium/skills/new-feature/SKILL.md) | The existing design contract and scoped caller-return handoffs govern approval, delivery, recovery and explicit opt-out. |
+| [Refactor](../../plugins/aquarium/skills/refactor/SKILL.md) | The existing design contract governs scoped refactor design, approvals, retained work and explicit opt-out. |
+| [War Room](../../plugins/aquarium/skills/war-room/SKILL.md) | The existing diagnosis contract governs investigation, original evidence and consented recovery, with its own ordinary opt-out. |
+
+The [roadmap](../roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows)
+reserves redesign of these six workflows. The [public overview](../../README.md)
+and its [Korean translation](../../README.ko.md) describe the entrypoints and
+their verification limits. The [documentation index](../README.md),
+[workflow specifications](../specs/workflow-contracts.md),
+[runtime architecture](workflow-runtime.md) and [maintenance guidance](../implementation-tips/changing-skills.md)
+link to the contracts for those paths. The [verification records](../../tests/vm/README.md)
+and completed roadmap outcomes retain the observations and limits for each
+candidate. Preserve those links when updating a caller's references.
+
 ## Squad instruction boundary
 
 The [Squad entrypoint](../../plugins/aquarium/skills/epic-squad/SKILL.md) and

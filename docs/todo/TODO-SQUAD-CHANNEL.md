@@ -107,12 +107,36 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 
 ## Detailed implementation plan
 
+### TASK-199 handoff for Epic Squad
+
+The [component map](../architecture/components.md#workflow-instruction-ownership)
+and [Squad instruction boundary](../architecture/components.md#squad-instruction-boundary)
+identify the current owners. The planned rows below come from commit
+`953d2db32c3c5631f6084d8851612a5fb62b3eb5`,
+`docs/todo/TODO-ROLE-PODWAY-ORCHESTRATION.md`, under **TASK-199: Instruction
+ownership and migration**, **Node-owned instructions and shared capabilities**,
+and **Shared support requests and failure reports** (including **Candidate
+absence and admitted replanning**). The same commit's `docs/roadmap/README.md`,
+**EPIC-042: Establish shared role-aware execution foundations**, maps the draft
+identities to main. EPIC-044 owns Squad-specific work. Consume the accepted
+common Goal and Validation work from EPIC-043.
+
 ### TASK-197: Invocation Channel lifetime
 
 - **Files and inputs:** Extend the Squad transport contract and pure communication-context checks using actual resolved profiles, invocation identity and supported Sorage operations.
 - **Implementation and output:** Create one Channel when the first Herdr role is actually due, including planning. Retain its native returned identity across nodes, successors and resume; map EE/TE/EV to judge and TO/EX/SO to worker. Close only after terminal producers and pending communication settle; resumable stopped work stays open.
 - **Evidence and dependency:** Consume TASK-203. Check native-only omission, first-Herdr creation intent, participant roles, original-ID reuse and successor/resume continuity. Qualify only the necessary released Channel capability/host combination; live operation remains with the owning Epic Validation.
 - **Compatibility:** A display name is not idempotency or Channel identity. A closed Channel name cannot recreate the invocation on resume. No Project registration, new broker protocol, worker inbox loop or Aquarium version-only capability guess.
+
+The [Squad collaboration contract](../../plugins/aquarium/references/epic-squad-collaboration.md#profiles-and-native-readiness)
+and [native coordination instructions](../../plugins/aquarium/references/epic-squad-native.md)
+govern current role setup. The released Sorage capability and its paired skill
+own native Channel operations. TASK-197 owns the planned invocation-layer
+Channel at the first due Herdr assignment, including early EE planning. Verify
+native-only omission, actual participant binding, original-ID recovery and
+continuity through successors and resume. Close only after producer and
+communication settlement. Keep legacy invocation transport and original role
+settings on retained paths.
 
 ### TASK-205: Attributed upstream handling
 
@@ -124,6 +148,16 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Complete original interface:** The optional Channel observation carries unchanged body_readback with actual Channel/from/sequence and ordinary assignment/node/attempt/target/scope correlation. This is consumer data, not a replacement provider report schema or authenticated approval; incomplete bodyPending never settles.
 - **Support and failure handling:** Carry support/failure reports through existing report/question/relay messages and the original invocation Channel, with full body correlation. Create no new message type, Channel or invocation.
 
+The [current assignment consumer](../../plugins/aquarium/references/epic-squad-execution.md#consume-direct-assignments)
+owns native result intake. At a current Action, TASK-205 adds Channel intake to
+the TASK-219 settlement contract. Preserve full body, author and assignment
+correlation, original post/sequence and ack handling, and keep uncertain work
+reserved. Treat support and failure reports as attributed data for the same
+Action. Acknowledgment records handling. Independent judgment and acceptance
+require their own evidence. Verify the optional Channel path of
+[Herdr Review](../../plugins/aquarium/skills/herdr-review/SKILL.md) and preserve
+the standalone path and native descendant synthesis.
+
 ### TASK-215: Integrate Squad planning and approval
 
 - **Binding before plan:** Consume TASK-218/205 (and accepted TASK-207/208 topology). Emit epic-squad-goal.yaml and epic-squad-validation.yaml with native ids aquarium-epic-squad-goal and aquarium-epic-squad-validation, exact Squad bindings/contributor mappings and explicit [epic-squad] known-source records. Preserve standard/elevated first coverage, original EE contribution and permitted not-required policy.
@@ -132,6 +166,17 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Boundary:** TASK-211 consumes these completed definitions and planning outputs; it owns live entrypoint execution integration and installed scenario preparation. No future TASK-211 product behavior is a prerequisite for this Task's source/planning fixture checks.
 - **Review reconciliation:** Compare owner-root manual rework targets as well as complete session controls against Handler; no private fragment target or implicit source-node native guard.
 
+Current [Squad selection](../../plugins/aquarium/references/epic-squad-execution.md#select-an-exact-definition-before-work)
+owns template suitability and retained-bundle admission, and
+[plan handoff](../../plugins/aquarium/references/plan-handoff.md) owns the current
+handoff. TASK-215 consumes the EPIC-043 common fragments and projection, then
+owns the distinct Squad roots, full session controls, exact bindings and known
+records before Squad plan approval. Preserve first-view contributors, selected
+review policy, manual targets, and independent exact-source fit. Verify early
+EE and due Channel startup, provider and graph refusal, and simultaneous
+Handler/Squad retention without ambiguous lookup. Old templates and admitted
+bundles remain under their original contracts.
+
 ### TASK-211: Epic Squad integration
 
 - **Consumer integration:** Consume TASK-215/207/208/205. Thin epic-squad/SKILL.md and wire the completed Squad-native source/binding/admission and plan approval into current-node execution, explicit profiles, retained instances and invocation Channel.
@@ -139,6 +184,32 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Evidence and recipes:** Check mixed/native dispatch, no duplicate panels, proper slot continuity and only due reentry. Prepare tests/vm native/mixed Channel, unknown-post/ack, busy-instance, successor/resume and retained/opt-out upgrade scenarios before EPIC-044 Validation; actual installed observations are separate.
 - **Concurrent owner:** Reconcile tool-catalog.md and docs/specs/tool-integrations.md Channel statements with EPIC-035's accepted native contract without reopening unrelated work. Preserve standalone Herdr Review and the other six workflows.
 - **Support and failure handling:** Integrate current-node native/Herdr support and the CO boundary; reuse the original invocation and preserve pending assignments and only-due evaluation.
+
+The [Squad entrypoint](../../plugins/aquarium/skills/epic-squad/SKILL.md)
+and its [execution contract](../../plugins/aquarium/references/epic-squad-execution.md)
+currently own entry, composition, recovery and exact-grant commit intake.
+TASK-211 connects the completed planning, transport and source owners to current
+Actions and Decisions. Load continuing duties after activation and give the
+assigned instance only the current node, attempt, authority, due capability and
+complete selected evidence. Preserve one Writer, one unsettled assignment,
+independent first panels, EE continuity, original findings and only-due reentry.
+TO owns repair within the Action. SO supplies facts. The Coordinator handles
+assignments and routes without assuming the technical work. Recover the original
+operation before redispatch. The existing blocked and replan dispositions remain
+with the shared node contracts.
+
+TASK-211 removes replaced Squad-path loads and updates affected Squad links.
+The [direct consumer map](../architecture/components.md#direct-consumers-of-workflow-references)
+identifies the Squad links in the role contract and orchestration specification.
+It also records the capability catalog's exact-composition link and the installed
+scenario's collaboration link. Keep the scenario's original case owners and
+evidence limits. Preserve Handler's role-mapping link, New
+Feature's caller return, Task Commit's exact composition intake, standalone
+review, and other live consumers. Retained and opted-out Squad calls keep their
+original source and profile interpretation. Verify native and mixed dispatch,
+complete evidence, due capability loading, panel coverage and resume/opt-out
+compatibility. EPIC-044 Validation owns due installed observations. TASK-213
+receives only remaining shared-link work after this migration.
 
 ## Squad communication and Release execution
 

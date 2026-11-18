@@ -108,10 +108,47 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 
 ## Detailed implementation plan
 
+### TASK-199 handoff for Epic Procedures
+
+The current owners and load points are in the
+[component map](../architecture/components.md#workflow-instruction-ownership).
+The planned obligations below come from commit
+`953d2db32c3c5631f6084d8851612a5fb62b3eb5`,
+`docs/todo/TODO-ROLE-PODWAY-ORCHESTRATION.md`, under **TASK-199: Instruction
+ownership and migration**, **Node-owned instructions and shared capabilities**,
+and **Shared support requests and failure reports** (including **Candidate
+absence and admitted replanning**). The same commit's `docs/roadmap/README.md`,
+**EPIC-042: Establish shared role-aware execution foundations**, maps the draft
+identities to main. Epic Handler receives its rows in EPIC-043. Squad-specific
+admission and execution belong to EPIC-044. Both Release workflows belong to
+EPIC-045.
+
+Use the [EPIC-042 foundation owners](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations)
+for capability mapping (TASK-200), document maintenance (TASK-201), current-node
+context (TASK-202), profiles and duty/Writer assignment (TASK-203/204), original
+assignment settlement (TASK-219), and evidence applicability (TASK-193). These
+dependencies retain their own acceptance. The shared role contract loads at
+initialization only after owner-specific activation. At each dispatch, use the
+actual node, attempt and authority, selected complete original evidence, and
+only the due capability. Keep the current definition in `target.active_operation`.
+Use the retained source and original operation for recovery. Author instruction
+items and decision criteria through `node_definitions` and the existing fragment
+composer. Podway v0.2.17 allows at most 16 instructions per Action and up to
+1,000 characters per instruction. Role slots and profile selection stay in
+Aquarium bindings.
+
 ### TASK-206: Conditional UX/UI review
 
 - **Scope:** Consume TASK-193/204. Define digest-neutral Task/Epic UI applicability, reuse and independent rendered-observation criteria/fragments, plus specialist selection. TASK-207/208 finalize node bytes and register their exact operation contracts.
 - **Evidence:** Check non-UI reasons, affected flows, stale captures, independent unchanged review, missing browser and author/reviewer cases. Prepare due disposable rendered-consumer scenarios for TASK-220. Actual installed observations belong to EPIC-043 Validation; no browser result is invented and no static pass proves unobserved usability.
+
+The planned `task-ui-*` and `epic-ui-*` placements consume
+digest-neutral applicability, reuse and independent rendered-observation rules
+here. The current [review strategy](../../plugins/aquarium/references/review-strategy-contract.md#add-uiux-expertise-where-relevant)
+and selected review route continue to govern current and retained callers. The
+final node owners register the exact contracts. Record an actual reason for an
+inapplicable UI check and preserve an evidence gap when required observation is
+unavailable.
 
 ### TASK-207: Common Epic Task Goal
 
@@ -122,6 +159,13 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Support and failure handling:** Apply the shared support contract to Goal work and existing replan/stop criteria without adding nodes or exception edges. Keep blocked intermediate results distinct from evaluation-ready candidates.
 - **Review reconciliation:** Expose task-plan via fragment public_targets and declare its manual target at each owner root. Qualify every downstream-source reentry, including post-commit states; blocked qualification prevents admission. Implement candidate/no-candidate pass-through and stop-only guards without new nodes/edges.
 
+| Original Goal obligation | Current owner and load point | Planned TASK-207 owner and acceptance | Retained owner |
+| --- | --- | --- | --- |
+| Task and Epic plan judgments, delivery, verification and evidence intake | [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md#goal-checkpoints) and the [managed Goal contract](../../plugins/aquarium/references/procedure-node-contracts.md#goal-procedure), at their current Actions and Decisions | The common Goal fragment owns business work from `task-context` through delivery, including separately attributed TE and EE inputs, Writer transfer, due check design, direct or factual SO execution, TO interpretation, and complete delivery intake. Preserve first-view requirements and use the applicable TASK-200 evidence and grant core. | Existing Handler Goal source and binding, including admitted formal evidence; ordinary Handler route on explicit opt-out. |
+| Selected technical review, cumulative issues and correction | [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md#review-and-effect-authority) and [review routing](../../plugins/aquarium/references/review-routing-contract.md), at current review and rework checkpoints | `task-review-*`, issue classification and the correction placements retain the selected leaf, ordinals, original report and findings, exact target, consumed grants and same-operation recovery. Reuse applicable evidence and reassess invalidated or missing coverage. Handler may use only its own permitted routes. `task-acceptance`, `task-commit` and final Goal placements retain independent assessment and separate effect grants. | Current selected leaf and recovery settings stay with the original caller. Preserve the standalone-only boundary for Mulgae Review. |
+| Support, no candidate and admitted replan | [Workflow roles](../../plugins/aquarium/references/workflow-roles.md#technical-support-and-failure-intake) owns the continuing contract on activation. Current calls follow their original work and rework instructions. | The current Action owns full failure intake and factual support. A settled no-candidate result permits the existing blocked stop when replan is unavailable. For the planned manual `task-plan` target, check original and descendant settlement, source scope and grant, and the live allowed target. Preserve the full failure report, partial work, renewed TE/EE judgments and consumed effects. Check every downstream-source reentry. | Original attempt, binding and pending operation remain the recovery basis. |
+| Source identity and capability qualification | [Adaptive admission](../../plugins/aquarium/references/adaptive-procedures.md#selected-admission-retention-and-recovery) governs current owners at selection and recovery. | The Handler Goal root, exact binding and known record qualify the full expanded source and its own terminal controls. Keep distinct owner mappings and exclude Validator. Register digest-bound contracts only against final native bytes. | Retained sources and formal/native mappings keep their exact identity. |
+
 ### TASK-208: Common Epic Validation
 
 - **Source:** Consume TASK-207. Retain the owner-neutral common-epic-validation.fragment.yaml in assets/adaptive/reusable/, then use adaptive_composition.compose() to expand common Epic Validation topology into assets/adaptive/reusable/epic-handler-validation.yaml with Procedure id aquarium-epic-handler-validation and entrypoints exactly [epic-handler]. Exclude epic-validator; TASK-215 separately admits Squad.
@@ -130,11 +174,26 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 - **Support and failure handling:** Apply the same support contract to Validation work; preserve existing correction/reopen/stop boundaries and due independent assessments without a blanket panel rerun.
 - **Review reconciliation:** Implement no-candidate focused-check and unavailable-assessment pass-through as CO bookkeeping, never an EE report or covered assessment. Guard accepted/more-fix/task-reopen on an actual available assessment; unavailable permits only stop.
 
+| Original Validation obligation | Current owner and load point | Planned TASK-208 owner and acceptance | Retained owner |
+| --- | --- | --- | --- |
+| Compose original evidence, check affected seams and assess the whole Epic | [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md#final-assessment-and-acceptance) and [Validation orchestration](../../plugins/aquarium/references/validation-orchestration.md), at existing integration and audit checkpoints | `epic-evidence`, `epic-scope-*`, `epic-check-*`, `epic-ui-*` and the first integration and technical-review placements keep original Task results, due coverage, interpretation and applicable reuse. Preserve the first independent integration judgment and selected review, including complete findings and recovery. | Existing Handler and independent Validator sources, bindings and ordinary routes. |
+| Correction groups, true Task reopen and finite closeout | Existing [review and effect authority](../../plugins/aquarium/references/epic-orchestration.md#review-and-effect-authority) and final acceptance contract, at affected rework, acceptance and commit boundaries | `epic-correct` and its focused and assessment placements preserve separate correction grants, typed unavailable evidence and stop-only routing when required evidence is absent. `epic-reopen-handoff` settles Validation before separately admitted Task work and qualified successor Validation. Promotion, record-only closeout, actual user acceptance and the conditional commit use their own placements and authority. Keep cleanup with the creator or last consumer. | Original session and attempt own outstanding effects. Preserve the existing closeout and Validator contracts. |
+| Validation source and owner policy | [Adaptive selection and retention](../../plugins/aquarium/references/adaptive-procedures.md#selected-admission-retention-and-recovery) at source admission and recovery | Author the common fragment here. Qualify the distinct Handler root, exact binding, full session controls and final digest contracts. Preserve closed and stopped outcomes and exclude Validator from the new binding. TASK-215 owns Squad expansion and comparison. | Preserve managed sources and all admitted definitions. |
+
 ### TASK-218: Early evaluation and approval projection
 
 - **Inputs:** Consume TASK-202/207/208. Add source-derived inspect --graph projection of actual retained nodes, items, guards, evidence, owner bindings and provenance.
 - **Native planning only:** Reconcile plan-handoff.md with an epic-handler-scoped clause for its native EE read-only plan review. Preserve task-handler and existing Squad permissions until their owning work. TASK-215 owns Squad Herdr/Channel planning and TASK-216 owns Release planning. Do not grant generic shared provider/Channel permission to other workflows in this Task.
 - **Evidence:** Trace native EE critique, actual Handler source/binding projection, digest mismatch, host refusal, no product edits/check execution/delivery session, exact approval and handoff. Projection itself grants no effects; provider permission is never inferred from a diagram.
+
+The [Handler entrypoint](../../plugins/aquarium/skills/epic-handler/SKILL.md)
+and [plan handoff](../../plugins/aquarium/references/plan-handoff.md) currently
+govern Coordinator planning and resume. TASK-218 owns the planned pre-session
+graph and native early EE input for Handler approval. Show actual nodes,
+placements, guards, selected evidence, assignments, authority and provenance.
+Keep original host refusals and the current Task Handler and Squad caller
+permissions. Channel planning remains with TASK-215 and Release planning with
+TASK-216.
 
 ### TASK-220: Epic Handler integration
 
@@ -145,6 +204,24 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 
 - **Installed recipe preparation:** Prepare and helper-check the native Handler TE/EE, plan/Goal/Validation progression, retained/opt-out upgrade and due UI-consumer scenarios in tests/vm before EPIC-043 Validation. Use accepted source receipts and only due installed observations; do not require future Squad or Release execution.
 - **Support and failure handling:** Wire current-node native support and CO non-takeover into Handler dispatch; preserve existing ordinary reports and permitted native routing.
+
+At Handler entry, dispatch and resume, consume the
+TASK-207/208 definitions, TASK-218 plan and available foundation capabilities.
+The entrypoint retains purpose, scope, approval, selection, start and resume.
+Actions, Decisions and due capabilities own the work previously reached through
+broader instructions. TASK-220 removes only the replaced new-path loads and
+checks complete evidence, native role separation, support and stop handling,
+continued grants, and retained and opt-out access. Preserve the original
+single-EE interpretation for retained Handler, the independent Validator path,
+and all other EPIC-046 callers. EPIC-043 Validation owns due installed evidence.
+
+Use the [direct consumer map](../architecture/components.md#direct-consumers-of-workflow-references)
+for Handler-facing links in supervised orchestration, ordinary v3, the managed
+Goal node contract, directory guidance and the agent orchestration specification.
+TASK-220 updates links affected by its Handler replacements. Preserve the
+retained ordinary v2 alignment, the original Goal candidate record and DF-004's
+source citations. Retained and opted-out Handler callers keep their applicable
+instruction owners.
 
 ## Unified Epic DAG revision 2
 
