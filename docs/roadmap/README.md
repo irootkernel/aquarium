@@ -1187,7 +1187,7 @@ The four stages share support-request and failure-report obligations: TO/EX reta
 | --- | --- | --- | --- | --- |
 | TASK-217 | Define role and authority contracts | Define scoped CO/EE/TE/TO/SO and CO/EX/EV/SO responsibilities, independent assessment and effect boundaries. | Completed | EPIC-026; EPIC-027; EPIC-028; EPIC-031 |
 | TASK-199 | Define instruction ownership and migration | Map each TO-BE requirement and reference consumer to a node, shared capability, role contract or retained legacy owner. | Completed | TASK-217 |
-| TASK-200 | Integrate existing shared capability contracts | Reconcile commit, goal assessment, technical review and QA inputs/results without broadening their authority. | Planned | TASK-199 |
+| TASK-200 | Integrate existing shared capability contracts | Reconcile commit, goal assessment, technical review and QA inputs/results without broadening their authority. | Completed | TASK-199 |
 | TASK-201 | Extract Task-independent document maintenance | Provide scoped canonical-document maintenance while preserving task-document and separate lifecycle/deletion grants. | Planned | TASK-199 |
 | TASK-202 | Compose current-node execution context | Compose owner-neutral role/duty/current-node context from completed slot and skill-mapping contracts. | Planned | TASK-200; TASK-201; TASK-204 |
 | TASK-203 | Initialize and identify reusable role instances | Initialize common native/Herdr and Epic profiles and actual reusable handles; Release-specific resolution belongs to TASK-214. | Planned | TASK-217 |

@@ -1,6 +1,7 @@
 """Mapped native consumers; fixture reports never attest actual independent agents."""
 
 import copy
+import json
 import subprocess
 import sys
 import uuid
@@ -14,6 +15,795 @@ import adaptive_execution as execution
 from adaptive_bundles import BundleError, sha256
 from adaptive_suitability import qualify_prepared
 from test_adaptive_suitability_unit import Oracle, prepared, report_for
+
+
+@pytest.mark.parametrize("kind", ["member", "correction", "conditional-closeout"])
+def test_shared_acceptance_rejects_invalid_matching_pool_grants(kind):
+    closeout = kind == "conditional-closeout"
+    scope = {
+        "owner": "aquarium:epic-handler",
+        "epic": "EPIC-042",
+        "task": None if closeout else "TASK-200",
+        "kind": kind,
+    }
+    grant = {**scope, "id": "one-commit", "consumed": False}
+    acceptance = {
+        "decision": "approved",
+        "source": "user" if closeout else "epic-delegation",
+        "authority": "original accepted decision",
+        "target": "candidate",
+    }
+
+    def check(accepted, selected, pool):
+        return execution.require_exact_acceptance_grant(
+            accepted, selected, pool, target="candidate", **scope, closeout=closeout
+        )
+
+    check(acceptance, grant, [copy.deepcopy(grant)])
+    for wrong in (
+        {"owner": "aquarium:epic-squad"},
+        {"kind": "correction" if kind == "member" else "member"},
+        {"consumed": True},
+        {"epic": "EPIC-043"},
+        {"task": "TASK-201"},
+    ):
+        selected = {**grant, **wrong}
+        with pytest.raises(BundleError) as error:
+            check(acceptance, selected, [copy.deepcopy(selected)])
+        assert error.value.code == "authority-required"
+    check(acceptance, grant, [grant, {**grant, "id": "earlier", "consumed": True}])
+    for pool in (
+        [],
+        [grant, copy.deepcopy(grant)],
+        [grant, {**grant, "consumed": True}],
+        [{**grant, "owner": "aquarium:epic-squad"}, grant],
+        [{**grant, "consumed": True}],
+    ):
+        with pytest.raises(BundleError) as error:
+            check(acceptance, grant, pool)
+        assert error.value.code == "authority-required"
+    with pytest.raises(BundleError) as error:
+        check({**acceptance, "target": "stale"}, grant, [copy.deepcopy(grant)])
+    assert error.value.code == "authority-required"
+    if closeout:
+        with pytest.raises(BundleError, match="actual user acceptance"):
+            check(
+                {**acceptance, "source": "epic-delegation"},
+                grant,
+                [copy.deepcopy(grant)],
+            )
+        with pytest.raises(BundleError) as error:
+            check({**acceptance, "authority": ""}, grant, [copy.deepcopy(grant)])
+        assert error.value.code == "authority-required"
+
+
+def handler_case(repository, kind):
+    owner = "aquarium:epic-handler"
+    candidate = sha256(b"exact Handler diff")
+    closeout = kind == "epic-closeout"
+    work = {
+        "repository": str(repository.resolve()),
+        "roadmap": "docs/roadmap/README.md",
+        "epic": "EPIC-042",
+        "task": None if closeout else "TASK-200",
+        "workflow_owner": owner,
+        "requirement_sources": [{"id": "original", "sha256": sha256(b"original")}],
+    }
+    grant = {
+        "id": "one-commit",
+        "owner": owner,
+        "epic": work["epic"],
+        "task": work["task"],
+        "kind": execution.EPIC_COMMIT_GRANT_KINDS[kind],
+        "consumed": False,
+    }
+    assignment = {
+        "schema": "aquarium.assignment/v3",
+        "purpose": "Handler work",
+        "checkpoint": "accept-work",
+        "role": "executor",
+        "work": work,
+        "target": {"procedure_plan": {"entrypoint": "epic-handler"}},
+        "authority": {
+            "allowed": [],
+            "excluded": [],
+            "commit_grants": [copy.deepcopy(grant)],
+        },
+        "procedure": {"session": "handler-session"},
+        "native": {"harness": "Codex"},
+        "instructions": "Carry the approved Handler context.",
+        "deliverables": ["Exact candidate"],
+        "success_criteria": ["Complete current work"],
+        "evidence": [],
+        "gaps": [],
+    }
+    context = {
+        "assignment": assignment,
+        "work_unit_kind": kind,
+        "authors": ["writer", "diagnosis-author"],
+        "candidate": candidate,
+        "paths": ["owned.txt"],
+        "assessment_basis": {
+            "work_unit_kind": kind,
+            "candidate": candidate,
+            "roles": {},
+        },
+        "assessment_assignments": {},
+    }
+    acceptance = {
+        "target": candidate,
+        "source": "user" if closeout else "epic-delegation",
+        "authority": "original current acceptance reference",
+        "decision": "approved",
+    }
+    origin = {key: work[key] for key in ("repository", "roadmap", "epic", "task")}
+    origin.update(
+        {"workflow-owner": owner, "candidate": candidate, "paths": ["owned.txt"]}
+    )
+    reports = {}
+    scopes = (
+        ("affected-result", "affected-epic")
+        if closeout or kind == "validation-remediation"
+        else ("task-result", "epic-contribution")
+    )
+    for role, scope, producer in zip(
+        ("Task Evaluator", "Epic Evaluator"), scopes, ("te", "ee"), strict=True
+    ):
+        original = {
+            **copy.deepcopy(assignment),
+            "role": "evaluator",
+            "work": {**work, "display_role": role, "assignment_scope": scope},
+            "target": {"candidate": candidate},
+            "authority": {"effects": [], "allowed": ["Read"], "excluded": ["Mutate"]},
+            "checkpoint": "assess-" + scope,
+            "procedure": {
+                "session": "handler-session",
+                "attempt": "attempt-" + producer,
+            },
+        }
+        rows = [{"id": "current", "state": "met", "evidence": ["original-check"]}]
+        global_rows = copy.deepcopy(rows)
+        if not closeout:
+            global_rows.append(
+                {
+                    "id": "future",
+                    "state": "unverified",
+                    "reason": "Epic validation is later",
+                }
+            )
+        context["assessment_assignments"][role] = {
+            "assignment": original,
+            "producer": producer,
+        }
+        context["assessment_basis"]["roles"][role] = {
+            "scope": scope,
+            "checkpoint": original["checkpoint"],
+            "criteria": [
+                {
+                    "criterion": "current",
+                    "part": "whole",
+                    "due": [
+                        {"clause": "Verify current work", "basis": "Current result"}
+                    ],
+                }
+            ],
+        }
+        if not closeout:
+            context["assessment_basis"]["roles"][role]["criteria"].append(
+                {
+                    "criterion": "future",
+                    "part": "whole",
+                    "gates": [
+                        {"clause": "Integrate the Epic", "basis": "Later validation"}
+                    ],
+                }
+            )
+        reports[role] = {
+            "schema": "aquarium.evaluator-assessment/v3",
+            "assignment": copy.deepcopy(original),
+            **{
+                key: copy.deepcopy(original[key])
+                for key in ("work", "target", "authority", "procedure", "checkpoint")
+            },
+            "native": {"public_handle": producer, "harness": "Codex"},
+            "applicability": {
+                "status": "current",
+                "target": candidate,
+                "basis": "Exact candidate inputs",
+            },
+            "evidence": ["original-check"],
+            "gaps": [],
+            "criteria": global_rows,
+            "verdict": "pass" if closeout else "evidence-needed",
+            "checkpoint_result": "pass",
+            "checkpoint_assessment": {
+                "phase": scope,
+                "state": "met",
+                "criteria": rows,
+                "basis": "Independent current source and evidence read",
+            },
+        }
+    return context, origin, acceptance, grant, reports
+
+
+def handler_report_references(repository, reports):
+    result = {}
+    for role, report in reports.items():
+        data = json.dumps(report).encode()
+        path = repository / (role + ".json")
+        path.write_bytes(data)
+        result[role] = {"path": path.name, "sha256": sha256(data), "bytes": len(data)}
+    return result
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        None,
+        "referenced-assignment",
+        "without-te",
+        "without-ee",
+        "swapped-scope",
+        "stale-candidate",
+        "moved-attempt",
+        "wrong-source",
+        "wrong-handle",
+        "author",
+        "same-producer",
+        "summary",
+        "omitted-row",
+        "missing-applicability",
+        "stale-applicability-text",
+        "unverified-applicability-list",
+        "implicit-applicability-target",
+        "failed-checkpoint",
+        "negative-row",
+        "open-finding",
+        "missing-assignment",
+        "changed-bytes",
+    ],
+)
+def test_handler_acceptance_requires_complete_attributed_te_ee_receipts(
+    tmp_path, failure
+):
+    context, origin, acceptance, grant, reports = handler_case(tmp_path, "member-task")
+    te, ee = "Task Evaluator", "Epic Evaluator"
+    report = reports[te]
+    if failure == "referenced-assignment":
+        original = tmp_path / "assignment.json"
+        data = json.dumps(report["assignment"]).encode()
+        original.write_bytes(data)
+        report["assignment"] = {
+            "path": original.name,
+            "sha256": sha256(data),
+            "bytes": len(data),
+        }
+    elif failure == "without-te":
+        reports.pop(te)
+    elif failure == "without-ee":
+        reports.pop(ee)
+    elif failure == "swapped-scope":
+        report["work"]["assignment_scope"] = reports[ee]["work"]["assignment_scope"]
+    elif failure == "stale-candidate":
+        report["target"]["candidate"] = "old"
+    elif failure == "moved-attempt":
+        report["procedure"]["attempt"] = "previous-attempt"
+    elif failure == "wrong-source":
+        report["work"]["requirement_sources"] = [{"id": "other"}]
+    elif failure == "wrong-handle":
+        report["native"]["public_handle"] = "unknown"
+    elif failure in {"author", "same-producer"}:
+        producer = "diagnosis-author" if failure == "author" else "ee"
+        report["native"]["public_handle"] = producer
+        context["assessment_assignments"][te]["producer"] = producer
+    elif failure == "summary":
+        reports[te] = {"verdict": "pass"}
+    elif failure == "omitted-row":
+        report["criteria"].pop()
+    elif failure == "missing-applicability":
+        report.pop("applicability")
+    elif failure == "stale-applicability-text":
+        report["applicability"] = "stale for this candidate"
+    elif failure == "unverified-applicability-list":
+        report["applicability"] = [{"status": "unverified", "target": "old"}]
+    elif failure == "implicit-applicability-target":
+        report["applicability"].pop("target")
+    elif failure == "failed-checkpoint":
+        report["checkpoint_result"] = "fail"
+    elif failure == "negative-row":
+        report["criteria"][0]["state"] = "unmet"
+    elif failure == "open-finding":
+        report["findings"] = [{"id": "current-blocker", "blocking": True}]
+    elif failure == "missing-assignment":
+        report.pop("assignment")
+    references = handler_report_references(tmp_path, reports)
+    if failure == "changed-bytes":
+        (tmp_path / references[te]["path"]).write_text("{}")
+
+    def consume():
+        return execution.handler_acceptance(
+            tmp_path,
+            context,
+            change_origin=origin,
+            assessments=references,
+            acceptance=acceptance,
+            grant=grant,
+        )
+
+    if failure not in (None, "referenced-assignment"):
+        with pytest.raises(BundleError):
+            consume()
+    else:
+        before = copy.deepcopy(
+            (context, origin, acceptance, grant, reports, references)
+        )
+        files_before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+        result = consume()
+        assert result["effects"] == []
+        assert result["assessments"] == {
+            role: {"reference": references[role], "report": original}
+            for role, original in reports.items()
+        }
+        assert (context, origin, acceptance, grant, reports, references) == before
+        assert {
+            path.name: path.read_bytes() for path in tmp_path.iterdir()
+        } == files_before
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "other-report",
+        "other-target",
+        "other-producer",
+        "other-scope",
+        "stale-status",
+        "explicit-refusal",
+        "explicit-list-refusal",
+        "stale-original-text",
+        "inapplicable-original-text",
+        "opaque-original-mapping",
+        "opaque-original-list",
+        "incomplete-affirmative-with-note",
+        "incomplete-affirmative",
+        "complete-affirmative-with-note",
+        "affirmative-list-entry",
+        "complete-affirmative",
+    ],
+)
+@pytest.mark.parametrize(
+    "original",
+    [None, "  ", [{"scope": "epic-contribution"}]],
+)
+def test_handler_applicability_requires_attributed_exact_proof(
+    tmp_path, original, fault
+):
+    role = "Epic Evaluator"
+    context, origin, acceptance, grant, reports = handler_case(tmp_path, "member-task")
+    report = reports[role]
+    report["applicability"] = original
+    if fault == "explicit-refusal":
+        report["applicability"] = {"status": "stale", "target": origin["candidate"]}
+    elif fault == "explicit-list-refusal":
+        report["applicability"] = [{"status": "unverified", "target": "old"}]
+    elif fault == "stale-original-text":
+        report["applicability"] = "stale for this candidate"
+    elif fault == "inapplicable-original-text":
+        report["applicability"] = "This assessment does not apply."
+    elif fault == "opaque-original-mapping":
+        report["applicability"] = {"note": "This assessment does not apply."}
+    elif fault == "opaque-original-list":
+        report["applicability"] = ["stale for this candidate"]
+    elif fault == "incomplete-affirmative-with-note":
+        report["applicability"] = {
+            "status": "current",
+            "note": "stale for this candidate",
+        }
+    elif fault == "incomplete-affirmative":
+        report["applicability"] = {"status": "current"}
+    elif fault in {
+        "complete-affirmative-with-note",
+        "affirmative-list-entry",
+        "complete-affirmative",
+    }:
+        complete = {
+            "status": "current",
+            "target": origin["candidate"],
+            "basis": "Exact candidate inputs",
+            "producer": "ee",
+            "scope": "epic-contribution",
+        }
+        if fault == "complete-affirmative-with-note":
+            complete["note"] = "stale for this candidate"
+        report["applicability"] = (
+            [complete] if fault == "affirmative-list-entry" else complete
+        )
+    refs = handler_report_references(tmp_path, reports)
+    proof = {
+        "status": "current",
+        "target": origin["candidate"],
+        "producer": "ee",
+        "scope": "epic-contribution",
+        "report_sha256": refs[role]["sha256"],
+        "basis": "Corroborated exact original candidate and check inputs",
+    }
+    faults = {
+        "other-report": ("report_sha256", sha256(b"unrelated report")),
+        "other-target": ("target", "old"),
+        "other-producer": ("producer", "te"),
+        "other-scope": ("scope", "task-result"),
+        "stale-status": ("status", "unverified"),
+    }
+    if fault in faults:
+        field, incorrect = faults[fault]
+        proof[field] = incorrect
+    refs[role]["applicability_evidence"] = handler_report_references(
+        tmp_path, {"verified applicability": proof}
+    )["verified applicability"]
+
+    def consume():
+        return execution.handler_acceptance(
+            tmp_path,
+            context,
+            change_origin=origin,
+            assessments=refs,
+            acceptance=acceptance,
+            grant=grant,
+        )
+
+    if fault in (None, "complete-affirmative"):
+        assert consume()["assessments"][role] == {
+            "reference": refs[role],
+            "report": report,
+        }
+    else:
+        with pytest.raises(BundleError, match="current applicability"):
+            consume()
+
+
+@pytest.mark.parametrize("kind", ["validation-remediation", "epic-closeout"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "wrong-result-scope",
+        "plan-purpose",
+        "wrong-checkpoint",
+        "missing-basis",
+        "missing-role",
+        "foreign-basis",
+        "stale-basis",
+    ],
+)
+def test_handler_requires_scope_selected_independently_of_seat_and_report(
+    tmp_path, kind, fault
+):
+    role = "Epic Evaluator"
+    context, origin, acceptance, grant, reports = handler_case(tmp_path, kind)
+    basis = context["assessment_basis"]["roles"][role]
+    original = context["assessment_assignments"][role]["assignment"]
+    if fault == "missing-basis":
+        context.pop("assessment_basis")
+    elif fault == "missing-role":
+        context["assessment_basis"]["roles"].pop(role)
+    elif fault == "foreign-basis":
+        context["assessment_basis"]["work_unit_kind"] = "member-task"
+    elif fault == "stale-basis":
+        context["assessment_basis"]["candidate"] = "old"
+    elif fault == "wrong-checkpoint":
+        original["checkpoint"] = reports[role]["checkpoint"] = "old-result-checkpoint"
+    else:
+        wrong = "epic-plan" if fault == "plan-purpose" else "task-result"
+        original["work"]["assignment_scope"] = reports[role]["work"][
+            "assignment_scope"
+        ] = wrong
+        reports[role]["checkpoint_assessment"]["phase"] = wrong
+        if fault == "plan-purpose":
+            basis["scope"] = wrong
+    reports[role]["assignment"] = copy.deepcopy(original)
+    with pytest.raises(BundleError):
+        execution.handler_acceptance(
+            tmp_path,
+            context,
+            change_origin=origin,
+            assessments=handler_report_references(tmp_path, reports),
+            acceptance=acceptance,
+            grant=grant,
+        )
+
+
+@pytest.mark.parametrize("scoped_metadata", [False, True])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "global-negative",
+        "scope-subset",
+        "missing-criterion",
+        "wrong-scope",
+        "non-passing-checkpoint",
+    ],
+)
+def test_handler_closeout_requires_whole_current_pass_with_or_without_checkpoint(
+    tmp_path, scoped_metadata, fault
+):
+    role = "Epic Evaluator"
+    context, origin, acceptance, grant, reports = handler_case(
+        tmp_path, "epic-closeout"
+    )
+    report = reports[role]
+    if not scoped_metadata:
+        report.pop("checkpoint_assessment")
+        report.pop("checkpoint_result")
+    if fault in {"global-negative", "scope-subset", "missing-criterion"}:
+        context["assessment_basis"]["roles"][role]["criteria"].append(
+            {
+                "criterion": "integration",
+                "part": "whole",
+                "gates": [{"clause": "Verify integration", "basis": "Epic gate"}],
+            }
+        )
+        if fault != "missing-criterion":
+            report["criteria"].append(
+                {"id": "integration", "state": "met", "basis": "Qualified integration"}
+            )
+        if fault == "global-negative":
+            report["criteria"][-1].update(
+                state="unverified", reason="Integration is still due"
+            )
+            report["verdict"] = "evidence-needed"
+    elif fault == "wrong-scope":
+        assignment = context["assessment_assignments"][role]["assignment"]
+        assignment["work"]["assignment_scope"] = report["work"]["assignment_scope"] = (
+            "epic-plan"
+        )
+        report["assignment"] = copy.deepcopy(assignment)
+    elif fault == "non-passing-checkpoint":
+        report["checkpoint_result"] = "inconclusive"
+
+    def consume():
+        return execution.handler_acceptance(
+            tmp_path,
+            context,
+            change_origin=origin,
+            assessments=handler_report_references(tmp_path, reports),
+            acceptance=acceptance,
+            grant=grant,
+        )
+
+    if fault is None:
+        assert consume()["acceptance"]["source"] == "user"
+    else:
+        with pytest.raises(BundleError):
+            consume()
+
+
+@pytest.mark.parametrize("state", ["unmet", "unverified"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "missing-designation",
+        "missing-original-reason",
+        "undeclared-gap",
+        "undeclared-finding",
+        "wrong-future-part",
+        "current-gap",
+        "missing-finding",
+        "current-blocker",
+        "global-current-defect",
+        "scoped-defect",
+        "unsupported-scoped-pass",
+        "missing-global-attribution",
+        "global-scope-current",
+        "global-scope-missing",
+        "global-clause-missing",
+        "global-clause-wrong",
+        "global-clause-unselected",
+    ],
+)
+def test_handler_preserves_attributed_future_obligations_on_same_criterion(
+    tmp_path, fault, state
+):
+    role = "Epic Evaluator"
+    context, origin, acceptance, grant, reports = handler_case(tmp_path, "member-task")
+    basis = context["assessment_basis"]["roles"][role]
+    basis["criteria"] = [
+        {
+            **basis["criteria"][0],
+            "later": [
+                {"clause": "Run installed Validation", "basis": "Later Epic gate"},
+                {"clause": "Record Epic acceptance", "basis": "Later user decision"},
+            ],
+            "global_future_clause": "Run installed Validation",
+        }
+    ]
+    basis["future_findings"] = {"installed-validation": ["current", "whole"]}
+    basis["future_gaps"] = {"missing-installation": ["current", "whole"]}
+    report = reports[role]
+    report["criteria"] = [
+        {
+            "id": "current",
+            "state": state,
+            "scope": "future",
+            "global_future_clause": "Run installed Validation",
+            "applicability": "Current work is verified. Installed Validation is still due.",
+            "evidence": ["original-check"],
+        }
+    ]
+    row = {
+        "scope": "future",
+        "basis": "Installed Validation still belongs to the Epic gate",
+    }
+    report["gaps"] = [{"id": "missing-installation", **row}]
+    report["findings"] = [{"id": "installed-validation", **row, "required": True}]
+    report["verdict"] = "rework"
+    if fault == "missing-designation":
+        basis["criteria"][0].pop("later")
+    elif fault == "missing-original-reason":
+        report["criteria"][0].pop("applicability")
+    elif fault == "undeclared-gap":
+        basis["future_gaps"].clear()
+    elif fault == "undeclared-finding":
+        basis["future_findings"].clear()
+    elif fault == "wrong-future-part":
+        basis["future_gaps"]["missing-installation"] = ["unrelated", "whole"]
+    elif fault == "current-gap":
+        report["gaps"][0]["scope"] = "current"
+    elif fault == "missing-finding":
+        report["findings"].clear()
+    elif fault == "current-blocker":
+        report["findings"].append({"id": "current-defect", "blocking": True})
+    elif fault == "global-current-defect":
+        report["criteria"][0].update(
+            scope="current", applicability="A current requirement failed"
+        )
+    elif fault == "missing-global-attribution":
+        basis["criteria"][0].pop("global_future_clause")
+    elif fault == "global-scope-current":
+        report["criteria"][0]["scope"] = "current"
+    elif fault == "global-scope-missing":
+        report["criteria"][0].pop("scope")
+    elif fault == "global-clause-missing":
+        report["criteria"][0].pop("global_future_clause")
+    elif fault == "global-clause-wrong":
+        report["criteria"][0]["global_future_clause"] = "Verify current work"
+    elif fault == "global-clause-unselected":
+        report["criteria"][0]["global_future_clause"] = "Record Epic acceptance"
+    elif fault == "scoped-defect":
+        report["checkpoint_assessment"]["criteria"][0]["state"] = "unmet"
+    elif fault == "unsupported-scoped-pass":
+        report["checkpoint_assessment"]["criteria"][0].pop("evidence")
+
+    def consume():
+        return execution.handler_acceptance(
+            tmp_path,
+            context,
+            change_origin=origin,
+            assessments=handler_report_references(tmp_path, reports),
+            acceptance=acceptance,
+            grant=grant,
+        )
+
+    if fault is None:
+        assert consume()["assessments"][role]["report"] == report
+    else:
+        with pytest.raises(BundleError):
+            consume()
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "member-task",
+        "pre-validation-remediation",
+        "validation-remediation",
+        "epic-closeout",
+    ],
+)
+def test_handler_change_origin_preserves_non_squad_commit_attribution(tmp_path, kind):
+    context, origin, acceptance, grant, reports = handler_case(tmp_path, kind)
+    references = handler_report_references(tmp_path, reports)
+
+    def consume(verified_origin, decision=acceptance, selected=grant):
+        return execution.handler_acceptance(
+            tmp_path,
+            context,
+            change_origin=verified_origin,
+            assessments=references,
+            acceptance=decision,
+            grant=selected,
+        )
+
+    result = consume(origin)
+    assert result["change-origin"] == origin
+    assert result["accepted_target"] == origin["candidate"]
+    assert (
+        result["workflow_owner"] == origin["workflow-owner"] == "aquarium:epic-handler"
+    )
+    assert result["grant"] == grant and result["grant"]["consumed"] is False
+    for wrong in (
+        {"workflow-owner": "aquarium:epic-squad"},
+        {"candidate": "old"},
+        {"paths": ["other"]},
+    ):
+        with pytest.raises(BundleError) as error:
+            consume({**origin, **wrong})
+        assert error.value.code == "incompatible"
+    fake_grant = {**grant, "owner": "aquarium:epic-squad"}
+    context["assignment"]["authority"]["commit_grants"] = [fake_grant]
+    with pytest.raises(BundleError) as error:
+        consume(origin, selected=fake_grant)
+    assert error.value.code == "authority-required"
+    context["assignment"]["authority"]["commit_grants"] = [grant]
+    if kind == "epic-closeout":
+        with pytest.raises(BundleError, match="actual user acceptance"):
+            consume(origin, decision={**acceptance, "source": "epic-delegation"})
+    message = (
+        "[INT] Preserve original workflow attribution\n\n"
+        f"Aquarium-Workflow: {result['change-origin']['workflow-owner']}\n"
+        f"Aquarium-Epic: {result['work']['epic']}\n"
+        f"Aquarium-Task: {result['work']['task'] or 'none'}\n"
+    )
+    parsed = subprocess.run(
+        ["git", "interpret-trailers", "--parse"],
+        cwd=tmp_path,
+        input=message,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert parsed.stdout.splitlines() == [
+        "Aquarium-Workflow: aquarium:epic-handler",
+        "Aquarium-Epic: EPIC-042",
+        "Aquarium-Task: " + ("none" if kind == "epic-closeout" else "TASK-200"),
+    ]
+    assert not (tmp_path / ".git").exists()
+
+
+@pytest.mark.parametrize(
+    "operation,capabilities,route,expected",
+    [
+        ("task-commit", (), None, ["task-commit"]),
+        ("release-qa", (), None, ["release-qa"]),
+        ("goal-evaluator", (), None, ["goal-evaluator"]),
+        (
+            None,
+            ("aquarium.goal.phase-assessment/v2",),
+            "not-required",
+            ["goal-evaluator"],
+        ),
+        ("technical-review", (), "mulgae", ["use-mulgae"]),
+        ("technical-review", (), "herdr", ["herdr-review"]),
+        ("technical-review", (), "subagent-review", ["subagent-review"]),
+        ("technical-review", (), "not-required", []),
+        ("technical-review", (), "waived", []),
+        ("unknown", ("unknown",), None, []),
+    ],
+)
+def test_capability_skill_lookup_is_due_action_and_route_scoped(
+    operation, capabilities, route, expected
+):
+    action = {"type": "action"}
+    options = {
+        "capabilities": [{"signature": signature} for signature in capabilities],
+        "due_operations": [operation] if operation else [],
+        "review_route": route,
+    }
+    assert execution.capability_skills(action, **options) == expected
+    assert execution.capability_skills({"type": "decision"}, **options) == []
+    assert execution.capability_skills(None, **options) == []
+    assert execution.capability_skills(action, review_route=route) == []
+
+
+@pytest.mark.parametrize("route", [None, "", "independent-review", "unknown", []])
+def test_capability_skill_lookup_refuses_due_unavailable_review_route(route):
+    with pytest.raises(BundleError) as error:
+        execution.capability_skills(
+            {"type": "action"}, due_operations=["technical-review"], review_route=route
+        )
+    assert error.value.code == "route-unavailable"
+    assert execution.capability_skills({"type": "action"}, review_route=route) == []
 
 
 @pytest.fixture

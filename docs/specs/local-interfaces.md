@@ -364,6 +364,15 @@ their stop or reassessment route. A handoff boundary uses native selected
 artifact evidence when declared, and otherwise the previously verified ordinary
 checkpoint metadata with current session/attempt and exact-byte checks.
 
+The [shared execution helpers](../../plugins/aquarium/references/adaptive-execution.md#shared-acceptance-and-capability-lookup)
+are Python functions. Give `handler_acceptance()` the approved assessment basis
+and the original assignments for the verified candidate. It checks the reports,
+acceptance and grant, then returns the attributed evidence with an empty effects
+list. `capability_skills()` resolves skill names for the current Action. A due
+technical review requires a supported route or an explicit `waived` or
+`not-required` selection. Each skill still owns its admission. These functions
+add no CLI operation.
+
 Optional `qualification.applied_source_recovery` reconciles already applied,
 exactly approved source edits or deletion before the next due assessment exists.
 It uses pinned capture/Git originals, actual approval and the current ordinary

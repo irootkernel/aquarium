@@ -1449,10 +1449,17 @@ def test_grant_kind_cannot_substitute_member_for_correction(basis):
     value["assignment"]["target"]["squad"]["work_unit_kind"] = (
         "pre-validation-remediation"
     )
-    with pytest.raises(BundleError):
+    value["assignment"]["authority"]["commit_grants"] = [copy.deepcopy(value["grant"])]
+    missing_plan = value["plan_compositions"].pop("epic-plan")
+    with pytest.raises(BundleError) as error:
         commit_handoff(basis[0], value)
+    assert error.value.code == "authority-required"
     value["grant"]["kind"] = "correction"
     value["assignment"]["authority"]["commit_grants"] = [copy.deepcopy(value["grant"])]
+    with pytest.raises(BundleError) as error:
+        commit_handoff(basis[0], value)
+    assert error.value.code == "invalid-input"
+    value["plan_compositions"]["epic-plan"] = missing_plan
     assert commit_handoff(basis[0], value)["grant"]["kind"] == "correction"
 
 

@@ -1700,7 +1700,11 @@ def assignments(assignment, node, role, effects=(), *, reentry=False):
 def commit_handoff(repository, value):
     """Consume exact acceptance and an existing grant without executing a commit."""
     value = object_value(value, "Squad commit input")
-    from adaptive_execution import ordinary
+    from adaptive_execution import (
+        EPIC_COMMIT_GRANT_KINDS,
+        ordinary,
+        require_exact_acceptance_grant,
+    )
 
     assignment = ordinary(object_value(value.get("assignment"), "Squad invocation"))
     if assignment["target"]["procedure_plan"]["entrypoint"] != "epic-squad":
@@ -1742,36 +1746,18 @@ def commit_handoff(repository, value):
         )
     acceptance = object_value(value.get("acceptance"), "Squad exact acceptance")
     grant = object_value(value.get("grant"), "Squad commit grant")
-    grants = assignment["authority"].get("commit_grants", [])
-    kind = {
-        "member-task": "member",
-        "pre-validation-remediation": "correction",
-        "validation-remediation": "correction",
-        "epic-closeout": "conditional-closeout",
-    }.get(assignment["target"]["squad"].get("work_unit_kind"))
-    if (
-        acceptance.get("decision") != "approved"
-        or acceptance.get("source") not in {"user", "epic-delegation"}
-        or not acceptance.get("authority")
-        or acceptance.get("target") != current["target"]
-        or not isinstance(grants, list)
-        or sum(row == grant for row in grants) != 1
-        or grant.get("consumed") is not False
-        or grant.get("owner") != "aquarium:epic-squad"
-        or grant.get("epic") != assignment["work"].get("epic")
-        or grant.get("task") != assignment["work"].get("task")
-        or kind is None
-        or grant.get("kind") != kind
-        or not grant.get("id")
-    ):
-        raise BundleError(
-            "authority-required",
-            "Exact acceptance and distinct unconsumed scoped grant are required",
-        )
-    if assignment["target"]["squad"]["work_unit_kind"] in {
-        "member-task",
-        "pre-validation-remediation",
-    }:
+    require_exact_acceptance_grant(
+        acceptance,
+        grant,
+        assignment["authority"].get("commit_grants", []),
+        target=current["target"],
+        owner="aquarium:epic-squad",
+        epic=assignment["work"].get("epic"),
+        task=assignment["work"].get("task"),
+        kind=EPIC_COMMIT_GRANT_KINDS.get(work_kind),
+        closeout=current["phase"] == "epic-closeout",
+    )
+    if work_kind in {"member-task", "pre-validation-remediation"}:
         plans = object_value(
             value.get("plan_compositions"), "Current independent plan bases"
         )
@@ -1784,17 +1770,6 @@ def commit_handoff(repository, value):
                     "not-established",
                     "Both actual independent plan scopes remain due before commit",
                 )
-    if grant["kind"] == "conditional-closeout" and (
-        acceptance["source"] != "user" or current["phase"] != "epic-closeout"
-    ):
-        raise BundleError(
-            "authority-required", "Final Epic closeout needs actual user acceptance"
-        )
-    if current["phase"] == "epic-closeout" and grant["kind"] != "conditional-closeout":
-        raise BundleError(
-            "authority-required",
-            "A member/correction grant cannot settle final Epic closeout",
-        )
     review = artifact(repository, acceptance.get("product_review"))
     if (
         review.get("target") != current["target"]

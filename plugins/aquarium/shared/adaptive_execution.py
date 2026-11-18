@@ -34,6 +34,13 @@ TASK_SKILLS = {
     "task-review",
     "task-close",
 }
+EPIC_COMMIT_GRANT_KINDS = {
+    "member-task": "member",
+    "pre-validation-remediation": "correction",
+    "validation-remediation": "correction",
+    "epic-closeout": "conditional-closeout",
+}
+HANDLER_FUTURE_SCOPES = ("future", "future-gated", "future (gated)")
 # Exact reference leaf ownership, independent of mutable origin source files.
 REFERENCE_OPERATION_PHASES = {
     "sha256:6f92e3c26ea47b4e2ab99bbb0709df1f3ad4faa048715fa02cf42dedab2d425a": [
@@ -92,6 +99,484 @@ def invocation_assignment(qualification):
     return assignment
 
 
+def require_exact_acceptance_grant(
+    acceptance, grant, grants, *, target, owner, epic, task, kind, closeout=False
+):
+    """Check the acceptance and grant against the owner's established work."""
+    grant_id = grant.get("id")
+    if (
+        acceptance.get("decision") != "approved"
+        or acceptance.get("source") not in {"user", "epic-delegation"}
+        or not acceptance.get("authority")
+        or acceptance.get("target") != target
+        or not isinstance(grants, list)
+        or not isinstance(grant_id, str)
+        or not grant_id.strip()
+        or [
+            row for row in grants if isinstance(row, dict) and row.get("id") == grant_id
+        ]
+        != [grant]
+        or grant.get("consumed") is not False
+        or grant.get("owner") != owner
+        or grant.get("epic") != epic
+        or grant.get("task") != task
+        or kind is None
+        or grant.get("kind") != kind
+    ):
+        raise BundleError(
+            "authority-required",
+            "Exact acceptance and distinct unconsumed scoped grant are required",
+        )
+    if grant["kind"] == "conditional-closeout" and (
+        acceptance["source"] != "user" or not closeout
+    ):
+        raise BundleError(
+            "authority-required", "Final Epic closeout needs actual user acceptance"
+        )
+    if closeout and grant["kind"] != "conditional-closeout":
+        raise BundleError(
+            "authority-required",
+            "A member/correction grant cannot settle final Epic closeout",
+        )
+
+
+def handler_acceptance(
+    repository, context, *, change_origin, assessments, acceptance, grant
+):
+    """Consume selected original Handler evidence before checking acceptance and grant."""
+    from adaptive_squad import artifact, object_value
+
+    invocation = ordinary(context["assignment"])
+    work = invocation["work"]
+    owner = "aquarium:epic-handler"
+    work_kind = context["work_unit_kind"]
+    kind = EPIC_COMMIT_GRANT_KINDS.get(work_kind)
+    candidate = context["candidate"]
+    paths = context["paths"]
+    closeout = work_kind == "epic-closeout"
+    identity = {key: work.get(key) for key in ("repository", "roadmap", "epic", "task")}
+    expected_origin = {
+        **identity,
+        "workflow-owner": owner,
+        "candidate": candidate,
+        "paths": paths,
+    }
+    if (
+        invocation["target"].get("procedure_plan", {}).get("entrypoint")
+        != "epic-handler"
+        or work.get("workflow_owner") != owner
+        or kind is None
+        or not isinstance(candidate, str)
+        or not candidate.strip()
+        or not isinstance(paths, list)
+        or not paths
+        or any(not isinstance(path, str) or not path.strip() for path in paths)
+        or identity["repository"] != str(Path(repository).resolve())
+        or not identity["roadmap"]
+        or not identity["epic"]
+        or "task" not in work
+        or (closeout and identity["task"] is not None)
+        or (
+            work_kind in {"member-task", "pre-validation-remediation"}
+            and not identity["task"]
+        )
+        or not isinstance(change_origin, dict)
+        or any(
+            key not in change_origin or change_origin[key] != expected
+            for key, expected in expected_origin.items()
+        )
+    ):
+        raise BundleError(
+            "incompatible", "Handler work and verified change origin differ"
+        )
+
+    task_scopes = {
+        "Task Evaluator": "task-result",
+        "Epic Evaluator": "epic-contribution",
+    }
+    approved = object_value(
+        context.get("assessment_basis"), "Approved Handler assessment basis"
+    )
+    if (
+        approved.get("work_unit_kind") != work_kind
+        or approved.get("candidate") != candidate
+    ):
+        raise BundleError(
+            "not-established", "Handler assessment basis is for different work"
+        )
+    selected = object_value(approved.get("roles"), "Approved Handler role scopes")
+    seats = object_value(
+        context["assessment_assignments"], "Handler assessment assignments"
+    )
+    references = object_value(assessments, "Handler original assessment references")
+    if any(rows.keys() != task_scopes.keys() for rows in (selected, seats, references)):
+        raise BundleError(
+            "not-established", "Both original Handler assessments are due"
+        )
+    authors = context["authors"]
+    if (
+        not isinstance(authors, list)
+        or not authors
+        or any(
+            not isinstance(author, str) or not author.strip() or author == "unknown"
+            for author in authors
+        )
+    ):
+        raise BundleError(
+            "not-established", "Handler assessment independence needs actual authors"
+        )
+
+    producers = set(authors)
+    reports = {}
+    for role, seat in seats.items():
+        basis = object_value(selected[role], "Approved Handler role scope")
+        assigned = ordinary(seat["assignment"])
+        scope = basis.get("scope")
+        checkpoint = basis.get("checkpoint")
+        producer = seat["producer"]
+        if (
+            not isinstance(producer, str)
+            or not producer.strip()
+            or producer == "unknown"
+            or producer in producers
+            or assigned["role"] != "evaluator"
+            or assigned["authority"].get("effects") != []
+            or assigned["target"].get("candidate") != candidate
+            or not isinstance(scope, str)
+            or not scope.strip()
+            or scope in {"task-plan", "epic-plan"}
+            or not isinstance(checkpoint, str)
+            or not checkpoint.strip()
+            or assigned["checkpoint"] != checkpoint
+            or assigned["work"].get("assignment_scope") != scope
+            or assigned["work"].get("display_role") != role
+            or (
+                work_kind in {"member-task", "pre-validation-remediation"}
+                and scope != task_scopes[role]
+            )
+            or any(
+                key not in assigned["work"] or assigned["work"][key] != value
+                for key, value in identity.items()
+            )
+            or assigned["work"].get("workflow_owner") != owner
+            or not assigned["work"].get("requirement_sources")
+        ):
+            raise BundleError(
+                "not-established",
+                "Handler assessment assignments lack current independent scope",
+            )
+        reference = references[role]
+        report = artifact(repository, reference)
+        _require_handler_assessment(
+            repository, report, reference, assigned, producer, basis, final=closeout
+        )
+        producers.add(producer)
+        reports[role] = {"reference": copy.deepcopy(reference), "report": report}
+
+    acceptance = object_value(acceptance, "Handler exact acceptance")
+    grant = object_value(grant, "Handler commit grant")
+    require_exact_acceptance_grant(
+        acceptance,
+        grant,
+        invocation["authority"].get("commit_grants"),
+        target=candidate,
+        owner=owner,
+        epic=identity["epic"],
+        task=identity["task"],
+        kind=kind,
+        closeout=closeout,
+    )
+    return {
+        "workflow_owner": owner,
+        "work": copy.deepcopy(work),
+        "accepted_target": candidate,
+        "change-origin": copy.deepcopy(change_origin),
+        "assessments": reports,
+        "acceptance": copy.deepcopy(acceptance),
+        "grant": copy.deepcopy(grant),
+        "effects": [],
+    }
+
+
+def _require_handler_assessment(
+    repository, report, reference, assigned, producer, basis, *, final
+):
+    from adaptive_preparation import usable_reason
+    from adaptive_squad import (
+        criterion_rows,
+        finding_states,
+        object_value,
+        original_assignment,
+    )
+
+    report_target = object_value(report.get("target"), "Handler report target")
+    if (
+        report.get("schema") != "aquarium.evaluator-assessment/v3"
+        or report.get("work") != assigned["work"]
+        or object_value(report.get("native"), "Handler report native identity").get(
+            "public_handle"
+        )
+        != producer
+        or original_assignment(repository, report.get("assignment")) != assigned
+        or any(
+            report_target.get(key) != value for key, value in assigned["target"].items()
+        )
+        or report.get("checkpoint") != assigned["checkpoint"]
+        or "procedure" not in report
+        or report["procedure"] != assigned["procedure"]
+        or object_value(report.get("authority"), "Handler report authority").get(
+            "effects"
+        )
+        != []
+    ):
+        raise BundleError(
+            "not-established",
+            "Handler report does not match its original independent assignment",
+        )
+
+    _require_handler_applicability(repository, report, reference, assigned, producer)
+    original_rows = report.get("criteria")
+    original = criterion_rows(original_rows)
+    expected, due, future, mixed_future = _handler_criterion_scope(basis)
+    if (
+        original.keys() != expected
+        or not due
+        or not isinstance(report.get("evidence"), list)
+        or not report["evidence"]
+        or not _handler_criterion_evidence(original_rows)
+    ):
+        raise BundleError(
+            "not-established",
+            "Handler report lacks complete original criterion evidence",
+        )
+
+    gaps = report.get("gaps")
+    findings = report.get("findings", [])
+    _require_handler_future_rows(gaps, basis.get("future_gaps", {}), future, gaps=True)
+    future_findings = _require_handler_future_rows(
+        findings, basis.get("future_findings", {}), future
+    )
+    unresolved_findings = {
+        identifier
+        for identifier, state in finding_states(report, {}).items()
+        if state == "unmet"
+    }
+    if unresolved_findings - future_findings:
+        raise BundleError("not-established", "Handler assessment has current findings")
+
+    negative = {
+        (row["id"], part["id"]): part
+        for row in original_rows
+        for part in row.get("parts") or [{**row, "id": "whole"}]
+        if part["state"] in {"unmet", "unverified"}
+    }
+    verdict = report.get("verdict")
+    checkpoint = report.get("checkpoint_assessment")
+    remaining = bool(negative or gaps or unresolved_findings)
+    if final and (verdict != "pass" or remaining or due != expected):
+        raise BundleError(
+            "not-established", "Handler closeout needs whole original passage"
+        )
+    if (
+        checkpoint is None
+        and final
+        and report.get("checkpoint_result") in (None, "pass")
+    ):
+        return
+    checkpoint = object_value(checkpoint, "Handler scoped checkpoint")
+    scoped_rows = checkpoint.get("criteria")
+    rows = criterion_rows(scoped_rows)
+    if (
+        verdict not in ("pass", "rework", "evidence-needed")
+        or (verdict == "pass") == remaining
+        or any(
+            key not in future
+            or ("scope" in part and part["scope"] not in HANDLER_FUTURE_SCOPES)
+            or (
+                key in due
+                and (
+                    "scope" not in part
+                    or key not in mixed_future
+                    or part.get("global_future_clause") != mixed_future[key]
+                )
+            )
+            or not usable_reason(
+                part.get("applicability") or part.get("reason") or part.get("basis")
+            )
+            for key, part in negative.items()
+        )
+        or report.get("checkpoint_result") != "pass"
+        or checkpoint.get("phase") != basis["scope"]
+        or checkpoint.get("state") != "met"
+        or not usable_reason(checkpoint.get("basis"))
+        or not _handler_criterion_evidence(scoped_rows)
+        or rows.keys() != due
+        or any(state not in {"met", "not-applicable"} for state in rows.values())
+        or any(
+            type(checkpoint.get(field, 0)) is not int or checkpoint.get(field, 0) != 0
+            for field in ("due_unmet", "due_unverified")
+        )
+    ):
+        raise BundleError(
+            "not-established", "Handler assessment has unresolved due judgment"
+        )
+
+
+def _handler_criterion_evidence(rows):
+    return all(
+        part.get("evidence")
+        or part.get("basis")
+        or part.get("reason")
+        or part.get("gap")
+        for row in rows
+        for part in row.get("parts") or [row]
+    )
+
+
+def _require_handler_applicability(repository, report, reference, assigned, producer):
+    from adaptive_preparation import usable_reason
+    from adaptive_squad import artifact
+
+    target = assigned["target"]["candidate"]
+    scope = assigned["work"]["assignment_scope"]
+    applicability = report.get("applicability")
+    affirmative = ("pass", "current", "applicable")
+    identity = {"target": target, "producer": producer, "scope": scope}
+    if isinstance(applicability, dict) and "status" in applicability:
+        if (
+            applicability.keys() <= identity.keys() | {"status", "basis"}
+            and applicability["status"] in affirmative
+            and applicability.get("target") == target
+            and usable_reason(applicability.get("basis"))
+            and all(
+                applicability.get(field, expected) == expected
+                for field, expected in identity.items()
+            )
+        ):
+            return
+        raise BundleError(
+            "not-established",
+            "Handler original does not support current applicability",
+        )
+
+    recorded = applicability if isinstance(applicability, list) else [applicability]
+    for item in recorded:
+        if item is None or (isinstance(item, str) and not item.strip()):
+            continue
+        if (
+            not isinstance(item, dict)
+            or not item.keys() <= identity.keys()
+            or any(value != identity[field] for field, value in item.items())
+        ):
+            raise BundleError(
+                "not-established",
+                "Handler original does not support current applicability",
+            )
+    evidence_ref = reference.get("applicability_evidence")
+    if evidence_ref is not None:
+        evidence = artifact(repository, evidence_ref)
+        if (
+            evidence.get("status") in affirmative
+            and evidence.get("target") == target
+            and evidence.get("producer") == producer
+            and evidence.get("scope") == scope
+            and evidence.get("report_sha256") == reference["sha256"]
+            and usable_reason(evidence.get("basis"))
+        ):
+            return
+    raise BundleError(
+        "not-established", "Handler report lacks exact current applicability"
+    )
+
+
+def _handler_criterion_scope(basis):
+    from adaptive_preparation import object_rows, usable_reason
+
+    original, due, future = set(), set(), set()
+    mixed_future = {}
+    for row in object_rows(basis.get("criteria"), "Approved Handler criterion parts"):
+        key = (row.get("criterion"), row.get("part"))
+        if not all(usable_reason(value) for value in key) or key in original:
+            raise BundleError(
+                "not-established", "Handler scope needs unique original parts"
+            )
+        original.add(key)
+        due_clauses = set()
+        future_clauses = set()
+        for category, parts in (("due", due), ("later", future), ("gates", future)):
+            clauses = object_rows(row.get(category, []), "Approved Handler clauses")
+            if any(
+                not usable_reason(clause.get("clause"))
+                or not usable_reason(clause.get("basis"))
+                for clause in clauses
+            ):
+                raise BundleError(
+                    "not-established", "Handler scope needs original clause and basis"
+                )
+            if clauses:
+                parts.add(key)
+                clause_texts = due_clauses if category == "due" else future_clauses
+                clause_texts.update(clause["clause"] for clause in clauses)
+        if key not in due and key not in future:
+            raise BundleError(
+                "not-established", "Handler criterion part has no approved scope"
+            )
+        if "global_future_clause" in row:
+            clause = row["global_future_clause"]
+            if (
+                not usable_reason(clause)
+                or clause not in future_clauses
+                or clause in due_clauses
+                or key not in due
+            ):
+                raise BundleError(
+                    "not-established",
+                    "Handler global gap lacks its approved later clause",
+                )
+            mixed_future[key] = clause
+    return original, due, future, mixed_future
+
+
+def _require_handler_future_rows(rows, selected, future, *, gaps=False):
+    from adaptive_preparation import object_rows, usable_reason
+
+    if not isinstance(selected, dict):
+        raise BundleError(
+            "invalid-input", "Handler future attribution must map original IDs"
+        )
+    observed = set()
+    for row in object_rows(rows, "Original Handler gaps or findings"):
+        identifier = row.get("id")
+        scope = row.get("scope")
+        part = selected.get(identifier) if isinstance(identifier, str) else None
+        if not gaps and scope not in HANDLER_FUTURE_SCOPES and part is None:
+            continue
+        if (
+            scope not in HANDLER_FUTURE_SCOPES
+            or not isinstance(part, list)
+            or not all(usable_reason(value) for value in part)
+            or tuple(part) not in future
+            or identifier in observed
+            or not usable_reason(
+                row.get("applicability") or row.get("basis") or row.get("reason")
+            )
+            or any(
+                row.get(field, value) != value
+                for field, value in zip(("criterion", "part"), part, strict=True)
+            )
+        ):
+            raise BundleError(
+                "not-established",
+                "Handler gap or finding lacks approved future attribution",
+            )
+        observed.add(identifier)
+    if observed != selected.keys():
+        raise BundleError(
+            "not-established", "Handler future attribution lacks its original rows"
+        )
+    return observed
+
+
 def phase_skills(document, binding, assignment, node):
     """Use approved work-specific phase ownership; keep original leaf contracts."""
     if binding["family"] not in {"task", "design", "diagnosis"}:
@@ -139,6 +624,44 @@ def phase_skills(document, binding, assignment, node):
     )
     original = candidate.get("derivation", {}).get("definition")
     return REFERENCE_OPERATION_PHASES.get(sha256(canonical_json(original)), [])
+
+
+def capability_skills(action, *, capabilities=(), due_operations=(), review_route=None):
+    """Resolve leaves for an owner-selected current Action and its due operations."""
+    if not isinstance(action, dict) or action.get("type") != "action":
+        return []
+    signatures = capability_signatures()
+    assessment = any(
+        signatures.get(cap["signature"], {}).get("guarantee")
+        in {"phase-assessment", "final-assessment"}
+        for cap in capabilities
+    )
+    skills = []
+    if assessment or "goal-evaluator" in due_operations:
+        skills.append("goal-evaluator")
+    if "task-commit" in due_operations:
+        skills.append("task-commit")
+    if "technical-review" in due_operations and review_route not in (
+        "waived",
+        "not-required",
+    ):
+        review = (
+            {
+                "mulgae": "use-mulgae",
+                "herdr": "herdr-review",
+                "subagent-review": "subagent-review",
+            }.get(review_route)
+            if isinstance(review_route, str)
+            else None
+        )
+        if review is None:
+            raise BundleError(
+                "route-unavailable", "A supported selected review route is required"
+            )
+        skills.append(review)
+    if "release-qa" in due_operations:
+        skills.append("release-qa")
+    return skills
 
 
 def design_phase(document, binding, assignment, node):

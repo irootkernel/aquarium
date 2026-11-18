@@ -119,6 +119,65 @@ runtime dispatch. Defaults, valid grouped ownership and inert maps for other
 families keep their existing behavior. Invalid applicable maps stop before
 source authoring or adoption.
 
+## Shared acceptance and capability lookup
+
+`require_exact_acceptance_grant()` checks the exact candidate and the recorded
+acceptance source and authority. The selected grant ID must occur once in the
+pool. That entry must match the submitted unused grant and cover the actual
+workflow owner, Epic, Task and work kind. Final
+Epic closeout requires an actual user decision. Squad runs the check inside its
+[original composition and commit handoff](epic-squad-execution.md#additional-reviews-and-commits),
+which also verifies both plan scopes when due, product review and technical
+review continuity.
+
+`handler_acceptance()` takes the approved ordinary Handler assignment, actual
+work-unit kind, exact candidate and paths, author handles, and the two selected
+assessment assignments with their actual producer handles. Supply
+`assessment_basis` from the approved work context. It fixes each due role's
+scope, checkpoint and complete original criterion parts for the exact
+candidate and work kind. The adapter uses that basis to check the assignments
+and the hash-pinned original [Goal Evaluator](../skills/goal-evaluator/SKILL.md)
+reports. Supply the verified `change-origin` with them.
+
+An original applicability object can establish passage with an affirmative
+`status`, the exact `target` and a readable `basis`. If present, `producer`
+and `scope` must match the assessment. These are the only fields a direct
+applicability record may contain.
+
+Pinned `applicability_evidence` can establish applicability when the original
+field is absent, empty, blank or limited to matching `target`, `producer`
+and `scope` metadata. Every entry in a list must meet that rule. The proof
+binds the report SHA-256, candidate, producer and scope. Incomplete judgments
+and opaque fields block the handoff even when the supplement is affirmative.
+
+The approved basis records due, later and gated clauses. Its `future_gaps`
+and `future_findings` maps link original IDs to criterion and part pairs with
+later or gated clauses. The corresponding report rows explain why the work
+falls outside the current scope. If a due part remains globally `unmet` or
+`unverified` because of later work, the original row must give a future
+`scope` and the same `global_future_clause` as the approved basis for that
+part. The row must explain the remaining work, and the scoped judgment must
+support a pass. Final closeout requires a whole
+original pass across all required parts, even with scoped metadata present.
+
+The adapter returns the full reports, origin, acceptance and grant with an
+empty effects list. The caller
+still owns its other acceptance gates. [Task Commit](../skills/task-commit/SKILL.md)
+owns staging and commit and applies the [commit attribution](commit-attribution.md)
+contract.
+
+`capability_skills()` takes the current Action, its declared assessment
+capabilities and the explicit operations due at that Action. It resolves
+`goal-evaluator`, `task-commit`, the selected technical-review leaf or
+`release-qa`. Mulgae resolves to `use-mulgae`. A due technical review with a
+missing or unsupported route raises `route-unavailable`. The `waived` and
+`not-required` selections omit the technical-review leaf and preserve any due
+goal assessment. The existing [technical-review admission](review-routing-contract.md)
+and [Release QA admission](../skills/release-qa/SKILL.md) still check the
+original target and evidence. Release QA also owns confirmation inventory
+and claim checks. The lookup returns skill names only. Current dispatch
+continues to use the existing `phase_skills()` defaults and overrides.
+
 ## Squad composition and assignments
 
 The real `epic-squad` caller uses its owner-specific qualified Goal/Validation
