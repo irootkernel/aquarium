@@ -1,0 +1,6 @@
+interface:
+  display_name: "Document Update"
+  short_description: "Maintain canonical documents and applicable guides"
+  default_prompt: "Use $aquarium:document-update to maintain canonical documents and guides within my approved scope."
+policy:
+  allow_implicit_invocation: false

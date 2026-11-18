@@ -175,8 +175,11 @@ missing or unsupported route raises `route-unavailable`. The `waived` and
 goal assessment. The existing [technical-review admission](review-routing-contract.md)
 and [Release QA admission](../skills/release-qa/SKILL.md) still check the
 original target and evidence. Release QA also owns confirmation inventory
-and claim checks. The lookup returns skill names only. Current dispatch
-continues to use the existing `phase_skills()` defaults and overrides.
+and claim checks. An Action with an explicit due `document-update` operation
+resolves to [Document Update](../skills/document-update/SKILL.md), which checks
+its own admission and write scope. The lookup returns skill names only.
+Current dispatch continues to use the existing `phase_skills()` defaults and
+overrides.
 
 ## Squad composition and assignments
 

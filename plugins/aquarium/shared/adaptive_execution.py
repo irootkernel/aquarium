@@ -661,6 +661,8 @@ def capability_skills(action, *, capabilities=(), due_operations=(), review_rout
         skills.append(review)
     if "release-qa" in due_operations:
         skills.append("release-qa")
+    if "document-update" in due_operations:
+        skills.append("document-update")
     return skills
 
 

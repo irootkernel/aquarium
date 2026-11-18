@@ -767,6 +767,8 @@ def test_handler_change_origin_preserves_non_squad_commit_attribution(tmp_path, 
         ("task-commit", (), None, ["task-commit"]),
         ("release-qa", (), None, ["release-qa"]),
         ("goal-evaluator", (), None, ["goal-evaluator"]),
+        ("document-update", (), None, ["document-update"]),
+        ("task-document", (), None, []),
         (
             None,
             ("aquarium.goal.phase-assessment/v2",),
