@@ -619,7 +619,6 @@ def _check_fixture_lock(path: Path) -> None:
 
 
 COMBINATION_BINARIES = {
-    "haepari": "official/haepari-v0.1.0/haepari",
     "mulgae": "bin/mulgae",
     "gaori": "bin/gaori",
     "sorage": "official/sorage-v0.1.4/sorage-v0.1.4-darwin-arm64",
@@ -640,10 +639,15 @@ COMBINATION_SKILLS = (
 )
 
 
-OFFICIAL_COMBINATION_URLS = {
-    "haepari": "https://github.com/irootkernel/haepari/releases/download/v0.1.0/haepari-0.1.0-darwin-arm64.tar.gz",
-    "sorage": "https://github.com/irootkernel/sorage/releases/download/v0.1.4/sorage-v0.1.4-darwin-arm64",
-}
+HAEPARI_COMBINATION_VERSIONS = ("0.1.0", "0.1.1")
+SORAGE_COMBINATION_URL = "https://github.com/irootkernel/sorage/releases/download/v0.1.4/sorage-v0.1.4-darwin-arm64"
+
+
+def combination_binary_paths(haepari_version: str) -> dict[str, str]:
+    return {
+        "haepari": f"official/haepari-v{haepari_version}/haepari",
+        **COMBINATION_BINARIES,
+    }
 
 
 def combination_document(path: Path) -> dict:
@@ -656,18 +660,33 @@ def combination_document(path: Path) -> dict:
     return document
 
 
-def combination_delivery(source: Path, components: dict, files: dict) -> dict | None:
+def combination_delivery(
+    source: Path, components: dict, files: dict, haepari_version: str
+) -> dict | None:
     path = source / "delivery.json"
     if not path.exists():
         return None
     delivery = combination_document(path)
-    if not isinstance(delivery, dict) or set(delivery) != set(COMBINATION_BINARIES):
+    if set(delivery) != {"haepari", *COMBINATION_BINARIES}:
         raise BundleError(
             "delivery must name exactly the existing combination executables"
         )
+    haepari_archive = f"haepari-{haepari_version}-darwin-arm64"
+    official = {
+        "haepari": (
+            f"https://github.com/irootkernel/haepari/releases/download/v{haepari_version}/{haepari_archive}.tar.gz",
+            f"{haepari_archive}/haepari",
+            components["haepari"].get("archive_sha256"),
+        ),
+        "sorage": (
+            SORAGE_COMBINATION_URL,
+            None,
+            components["sorage"].get("executable_sha256", "").removeprefix("sha256:"),
+        ),
+    }
     for name, row in delivery.items():
         component = components[name]
-        expected = component["executable_sha256"].removeprefix("sha256:")
+        expected = component.get("executable_sha256", "").removeprefix("sha256:")
         provenance = component.get("provenance", {})
         source_commit = (
             provenance.get("tag_commit")
@@ -676,6 +695,7 @@ def combination_delivery(source: Path, components: dict, files: dict) -> dict | 
         )
         if (
             not isinstance(row, dict)
+            or not expected
             or not source_commit
             or row.get("binary_sha256") != expected
             or row.get("source_commit") != source_commit
@@ -685,7 +705,7 @@ def combination_delivery(source: Path, components: dict, files: dict) -> dict | 
         ):
             raise BundleError(f"delivery executable/source pin differs: {name}")
         mode = row.get("mode")
-        if name in OFFICIAL_COMBINATION_URLS and mode != "official-download":
+        if name in official and mode != "official-download":
             raise BundleError(
                 f"selected official tool requires its pinned download: {name}"
             )
@@ -693,14 +713,10 @@ def combination_delivery(source: Path, components: dict, files: dict) -> dict | 
         if mode == "official-download":
             allowed = common | {"url", "checksum_url", "download_sha256", "member"}
             if (
-                name not in OFFICIAL_COMBINATION_URLS
+                name not in official
                 or set(row) != allowed
-                or row["url"] != OFFICIAL_COMBINATION_URLS[name]
+                or (row["url"], row["member"], row["download_sha256"]) != official[name]
                 or row["checksum_url"] != row["url"] + ".sha256"
-                or row["download_sha256"]
-                != (component.get("archive_sha256") if name == "haepari" else expected)
-                or row["member"]
-                != ("haepari-0.1.0-darwin-arm64/haepari" if name == "haepari" else None)
             ):
                 raise BundleError(f"official delivery pin differs: {name}")
         elif mode == "whole-archive":
@@ -782,10 +798,29 @@ def load_combination(profile_path: Path, source: Path) -> dict[str, Any]:
     required = (
         set(COMBINATION_BINARIES)
         | (set(COMBINATION_SKILLS) - {"use-haepari"})
-        | {"aquarium-plugin", "codex", "guest-python", "podway", "use-podway"}
+        | {
+            "haepari",
+            "aquarium-plugin",
+            "codex",
+            "guest-python",
+            "podway",
+            "use-podway",
+        }
     )
     if not required <= set(components):
         raise BundleError("combination profile lacks complete tool/skill components")
+    haepari = components["haepari"]
+    haepari_version = haepari.get("version", "").removeprefix("v")
+    provenance = haepari.get("provenance", {})
+    if (
+        haepari_version not in HAEPARI_COMBINATION_VERSIONS
+        or provenance.get("release_tag") != f"v{haepari_version}"
+        or not provenance.get("tag_commit")
+        or not haepari.get("archive_sha256")
+        or provenance.get("archive_sha256", haepari["archive_sha256"])
+        != haepari["archive_sha256"]
+    ):
+        raise BundleError("combination profile requires a pinned Haepari release")
     if not source.is_absolute() or source != source.resolve() or not source.is_dir():
         raise BundleError("combination input must be a physical absolute directory")
     files = {}
@@ -796,9 +831,9 @@ def load_combination(profile_path: Path, source: Path) -> dict[str, Any]:
             files[path.relative_to(source).as_posix()] = hashlib.sha256(
                 path.read_bytes()
             ).hexdigest()
-    delivery = combination_delivery(source, components, files)
+    delivery = combination_delivery(source, components, files, haepari_version)
     bindings = {}
-    for name, relative in COMBINATION_BINARIES.items():
+    for name, relative in combination_binary_paths(haepari_version).items():
         if delivery is not None:
             bindings[name] = {"delivery": name}
             continue

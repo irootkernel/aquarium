@@ -10,6 +10,10 @@ This file records concise shipped outcomes and the planned next stable release.
 - Use Make-owned test stages for new projects across languages, preserve existing Bun adapters, discover product workspace candidates, and guard prepared native tests against implicit runtime or dependency installation; check Bun pins and lockfiles for TypeScript at the root, including Make-owned projects; review nested-only modules in their own scope.
 - Add project-local mise toolchain diagnosis and adoption guidance, scoped global mise preparation, and setup-status scope support while preserving project pins and the shared helper Python environment.
 
+### Changed
+
+- Support Haepari v0.1.1 in managed VM verification, including release-service plan v2, same-release skill verification and verified partial exports that retain the original Job verdict. Set an absolute `HAEPARI_HOME` when invoking the host adapter.
+
 ## v0.1.23 - 2026-11-16
 
 ### Added

@@ -608,7 +608,15 @@ def materialize(context: Any, results: Path) -> int:
             write_once(originals / (name + ".download-receipt.json"), receipt)
             shutil.copyfile(checksum, originals / (name + ".sha256"))
             tokens = checksum.read_text().split()
-            if actual != row["download_sha256"] or not tokens or tokens[0] != actual:
+            if (
+                actual != row["download_sha256"]
+                or not tokens
+                or tokens[0] != actual
+                or (
+                    name == "haepari"
+                    and tokens != [actual, row["url"].rsplit("/", 1)[-1]]
+                )
+            ):
                 raise lib.RecipeError(
                     "official download/checksum differs", "incomplete"
                 )
@@ -637,7 +645,8 @@ def materialize(context: Any, results: Path) -> int:
                     {**row, "archive_sha256": row["download_sha256"]},
                     whole=False,
                 )
-                prefix = "haepari-0.1.0-darwin-arm64/skill/use-haepari/"
+                archive_root = row["member"].removesuffix("/haepari")
+                prefix = f"{archive_root}/skill/use-haepari/"
                 with tarfile.open(archive, "r:gz") as handle:
                     archived_skill = {
                         member.name.removeprefix(prefix): (

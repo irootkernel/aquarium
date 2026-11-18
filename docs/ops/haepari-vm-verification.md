@@ -136,10 +136,11 @@ a later candidate, and VM success does not establish host inactivity.
 
 ## Prerequisites and diagnosis
 
-Use the verified Haepari v0.1.0 release and complete same-release `use-haepari`
-skill under the [tool catalog](../../plugins/aquarium/references/tool-catalog.md#haepari).
-Select the shared per-user installation through explicit `HAEPARI_HOME` and its
-registered capacity-one `utm-macos` resource. VM and SSH registration, host-key
+Use a verified Haepari release and complete same-release `use-haepari` skill
+under the [tool catalog](../../plugins/aquarium/references/tool-catalog.md#haepari).
+Use the official v0.1.1 archive for the v0.1.1 combination or its recovery features.
+Set `HAEPARI_HOME` to the absolute path of the shared per-user installation and
+select its registered capacity-one `utm-macos` resource. VM and SSH registration, host-key
 pins and private machine identities belong to native operator configuration.
 This runbook creates no controller or resource.
 
@@ -346,6 +347,14 @@ machine preparation handles its documented abort residues. Neither grants genera
 foreign-state cleanup. Haepari never restores arbitrary guest installations or
 excludes direct callers that bypass its selected installation/resource.
 
+On v0.1.1, check the selected binary for `job-evidence-recovery/v1` before planning
+recollection for one Job and for `persistent-guest-identity/v1` before relying on a
+recorded prepared identity. Preserve the original INCOMPLETE verdict and gap when
+the adapter verifies a partial export. Recollection preserves that original
+snapshot. To retrieve newly collected supplementary files, use native export into
+a fresh private destination and retain both receipts. Other unresolved Jobs can
+still block resource reuse.
+
 The pilot also observed conservative wrapper `UNKNOWN` after
 `OBSERVER_TEARDOWN_INCOMPLETE` reported local observer teardown `EPERM`. Preserve
 that uncertain observation and reconcile the original native Job and owned
@@ -358,6 +367,35 @@ native export; delivered consumer cleanup remains unverified in that case.
 Aquarium's own legacy-enrollment audit and TASK-101 retain the separate retirement
 boundary. This runbook authorizes no `~/.aquarium-dev` mutation, host candidate
 installation, controller replacement, VM power operation or publication.
+
+## Haepari v0.1.1 installed qualification
+
+For the separately authorized VM gate, bind the exact Aquarium candidate and
+official Haepari v0.1.1 binary and complete skill to the selected installation,
+resource and sealed profiles. Run the managed release-acceptance suite under
+its existing one-Job contract. Verify reconnection to that Job, receipt-bound
+export and both native and consumer cleanup. Bind manual completion to the
+observer's actual response for that Job, profile, workspace, revision and original
+deadline. Verify native Mulgae lock acquisition and return for the selected
+installation using the applicable combination scenario and retain its original
+observations. See the [release acceptance](../../tests/vm/recipes/scenarios/release-acceptance.md)
+and [combination](../../tests/vm/recipes/scenarios/haepari-combination.md) scenarios.
+
+## Shared controller relocation
+
+Keep the shared release controller explicitly selected at `~/.haepari-aquarium-dev/`
+through qualification of the official Haepari v0.1.1 and Aquarium v0.1.24
+combination. Haepari development uses its independent `~/.haepari-dev/` controller.
+Only one installation may operate the registered shared VM at a time.
+
+Relocation to `~/.haepari/` requires separate host authority. Follow the native
+[adoption handoff](https://github.com/irootkernel/haepari/blob/v0.1.1/docs/handoffs/v0.1.1-aquarium-adoption.md#release-time-cutover-and-rollback)
+to drain consumers and native work, save the exact service plans, verify the
+backup and reconcile the saved relocation plan and receipt. Verify the same
+installation ID, resources, retained history and evidence before switching
+approved live selectors, including Mulgae's actual CLI and MCP environment.
+Reconnect retained Aquarium runs using the verified current root and their original
+Job bindings. Starting new work crosses the saved plan's rollback boundary.
 
 
 ## Explicit Podway upgrade qualification

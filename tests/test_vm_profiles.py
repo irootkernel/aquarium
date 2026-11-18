@@ -150,8 +150,16 @@ class ProfileValidationTest(unittest.TestCase):
     def test_service_plan_identity_is_validated(self) -> None:
         profile = copy.deepcopy(self.base)
         service = profile["components"][0]["controller_service"]
-        service["plan"]["schema"] = "haepari.development-service-plan/v1"
+        service["plan"]["schema"] = "haepari.release-service-plan/v2"
+        self.assertEqual(self.validator.validate_profile(profile), [])
         service["plan"]["host_macos_guest_limit"] = 3
+        self.assertTrue(
+            any(
+                "host_macos_guest_limit" in error
+                for error in self.validator.validate_profile(profile)
+            )
+        )
+        service["plan"]["schema"] = "haepari.development-service-plan/v1"
         errors = self.validator.validate_profile(profile)
         joined = "\n".join(errors)
         self.assertIn("release-service-plan", joined)

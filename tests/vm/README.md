@@ -682,7 +682,10 @@ that gap and follow the authorized native registration plan after approval.
 TASK-088 adds the separate host wrapper `make test-vm-host HAEPARI=<absolute
 CLI> RESOURCE=<registered id> MODE=auto|manual RUN_DIR=<private physical
 0700 path> SUITE=<suite|all> GUEST_CONTEXT=<private guest-context json>` over
-the installed Haepari release controller (`HAEPARI_HOME`). It is invoked only through explicit
+the installed Haepari release controller. Set `HAEPARI_HOME` to an explicit
+absolute path. The adapter records the selected root and native installation ID
+before submission. Reconnect an existing run only through the same installation
+ID. It is invoked only through explicit
 VM-test or release-handler authority, never from ordinary `make test` or automatic Task/Epic
 checks, and the guest-side `make test-vm` gate above keeps its own contract
 unchanged when invoked directly or inside a held Job. Under the managed policy qualified by TASK-090

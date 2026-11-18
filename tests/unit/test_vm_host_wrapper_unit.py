@@ -191,6 +191,7 @@ for name in queue:
     if scripted.get("match", arguments[0]) == arguments[0]:
         selected = (name, scripted)
         break
+terminal = None
 if selected is not None:
     os.unlink(os.path.join(state, selected[0]))
     payload = selected[1]["stdout"]
@@ -212,13 +213,17 @@ if selected is not None:
                 ),
                 flush=True,
             )
-    for record in payload if isinstance(payload, list) else [payload]:
-        print(json.dumps(record))
-    raise SystemExit(selected[1]["exit"])
-if arguments[0] == "export" and "--to" in arguments:
+    if arguments[0] == "wait" and isinstance(payload, dict) and payload.get("ok"):
+        terminal = payload
+    else:
+        for record in payload if isinstance(payload, list) else [payload]:
+            print(json.dumps(record))
+        raise SystemExit(selected[1]["exit"])
+if terminal is not None or (arguments[0] == "export" and "--to" in arguments):
     import hashlib
-    destination = arguments[arguments.index("--to") + 1]
-    os.makedirs(os.path.join(destination, "artifacts"), exist_ok=True)
+    destination = None if terminal is not None else arguments[arguments.index("--to") + 1]
+    if destination:
+        os.makedirs(os.path.join(destination, "artifacts"), exist_ok=True)
     record_path = os.path.join(run_dir, "run.json")
     suites = []
     if os.path.isfile(record_path):
@@ -246,6 +251,7 @@ if arguments[0] == "export" and "--to" in arguments:
     bad_prefix = os.environ.get("FAKE_EXPORT_BAD_PREFIX")
     symlinked = os.environ.get("FAKE_EXPORT_SYMLINK")
     result_mismatch = os.environ.get("FAKE_EXPORT_RESULT_JOB_MISMATCH")
+    guest_log_gap = os.environ.get("FAKE_EXPORT_GUEST_LOG_GAP")
     for index, suite in enumerate(suites):
         spec_path = os.path.join(run_dir, f"spec-{index}.json")
         spec = json.load(open(spec_path)) if os.path.isfile(spec_path) else {}
@@ -266,9 +272,10 @@ if arguments[0] == "export" and "--to" in arguments:
                 )
             else:
                 content = json.dumps({"synthetic": relative})
-            export_path = os.path.join(destination, "artifacts", relative)
-            os.makedirs(os.path.dirname(export_path), exist_ok=True)
-            open(export_path, "w").write(content)
+            if destination:
+                export_path = os.path.join(destination, "artifacts", relative)
+                os.makedirs(os.path.dirname(export_path), exist_ok=True)
+                open(export_path, "w").write(content)
             digest = hashlib.sha256(content.encode()).hexdigest()
             size_bytes = len(content.encode())
             first = not position and not index
@@ -287,17 +294,19 @@ if arguments[0] == "export" and "--to" in arguments:
                         "sha256": digest,
                     }
                 )
-            if symlinked and first:
+            if destination and symlinked and first:
                 os.unlink(export_path)
                 os.symlink("output.log", export_path)
     log = "synthetic workload log\\n"
-    open(os.path.join(destination, "output.log"), "w").write(log)
     log_digest = hashlib.sha256(log.encode()).hexdigest()
     log_size = len(log.encode())
-    files.append(
-        {"path": "output.log", "sha256": log_digest, "size_bytes": log_size}
-    )
-    if bad_prefix:
+    if not guest_log_gap:
+        if destination:
+            open(os.path.join(destination, "output.log"), "w").write(log)
+        files.append(
+            {"path": "output.log", "sha256": log_digest, "size_bytes": log_size}
+        )
+    if destination and bad_prefix:
         body = "flatly exported file\\n"
         open(os.path.join(destination, "flat-output.txt"), "w").write(body)
         files.append(
@@ -311,7 +320,7 @@ if arguments[0] == "export" and "--to" in arguments:
         "schema": "haepari.result/v2",
         "job_id": "job-someone-else" if result_mismatch else arguments[1],
         "job_state": "finished",
-        "final_verdict": "pass",
+        "final_verdict": "PASS",
         "workload_outcome": "pass",
         "cleanup_outcome": "verified",
         "evidence_completeness": "complete",
@@ -337,6 +346,22 @@ if arguments[0] == "export" and "--to" in arguments:
             ],
         },
     }
+    if guest_log_gap:
+        result["evidence_completeness"] = "partial"
+        if guest_log_gap != "undeclared":
+            result["evidence_gaps"] = [{"path": "output.log", "reason": "guest_log_uncollected"}]
+    if terminal is not None:
+        result.update(terminal["data"])
+        terminal["data"] = result
+        with open(os.path.join(state, "terminal-" + arguments[1] + ".json"), "w") as stream:
+            json.dump(result, stream)
+        print(json.dumps(terminal))
+        raise SystemExit(selected[1]["exit"])
+    saved_terminal = os.path.join(state, "terminal-" + arguments[1] + ".json")
+    if os.path.isfile(saved_terminal):
+        result = json.load(open(saved_terminal))
+    if os.environ.get("FAKE_EXPORT_CHANGED_VERDICT"):
+        result["final_verdict"] = "PASS"
     open(os.path.join(destination, "result.json"), "w").write(json.dumps(result))
     manifest = {
         "schema": "haepari.artifact-manifest/v1",
@@ -579,6 +604,7 @@ class HostWrapperTest(unittest.TestCase):
         environment = {
             **os.environ,
             "HAEPARI": str(self.fake),
+            "HAEPARI_HOME": str(self.work / "controller"),
             "FAKE_HAEPARI_STATE": str(state),
             "AQUARIUM_VM_RESOURCE": "synthetic-resource",
             "AQUARIUM_VM_MODE": "auto",
@@ -1854,6 +1880,7 @@ class HostWrapperTest(unittest.TestCase):
         environment.update(
             {
                 "HAEPARI": str(self.fake),
+                "HAEPARI_HOME": str(self.work / "controller"),
                 "FAKE_HAEPARI_STATE": str(state),
                 "AQUARIUM_VM_RESOURCE": "synthetic-resource",
                 "AQUARIUM_VM_MODE": "auto",
@@ -2041,7 +2068,7 @@ class HostWrapperTest(unittest.TestCase):
             "schema": "haepari.result/v2",
             "job_id": "job-fixture-synthetic",
             "job_state": "finished",
-            "final_verdict": "pass",
+            "final_verdict": "PASS",
             "workload_outcome": "pass",
             "cleanup_outcome": "verified",
             "evidence_completeness": "complete",
@@ -2085,7 +2112,112 @@ class HostWrapperTest(unittest.TestCase):
     def test_c21_real_layout_export_fixture_accepted(self):
         module = self._load_host_wrapper_module("hw_export_verify")
         destination, entry, required, sealed = self._real_layout_export("accept")
-        self.assertTrue(module._verify_export(destination, entry, required, sealed))
+        terminal = json.loads((destination / "result.json").read_text())
+        self.assertIsNotNone(
+            module._verify_export(destination, entry, required, sealed, terminal)
+        )
+
+    def test_native_partial_export_preserves_original_result_and_run(self):
+        run_dir, state = self.scenario("partial-export")
+        self.doctor_ok(state)
+        self.submit_ok(state)
+        detail = {"final_verdict": "INCOMPLETE"}
+        self.respond(state, 3, envelope("wait", detail), match="wait")
+        result = self.invoke_wrapper(run_dir, state, FAKE_EXPORT_GUEST_LOG_GAP="1")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn('"kind": "export"', result.stdout)
+        self.assertIn('"partial": true', result.stdout)
+        before = json.loads((run_dir / "run.json").read_text())
+        observation = before["jobs"][0]["observation"]
+        self.assertEqual(observation["final_verdict"], "INCOMPLETE")
+        self.assertEqual(observation["evidence_completeness"], "partial")
+        self.assertEqual(observation["consumer_cleanup"], "verified")
+        self.assertEqual(
+            observation["evidence_gaps"],
+            [{"path": "output.log", "reason": "guest_log_uncollected"}],
+        )
+        self.respond(state, 3, envelope("wait", detail), match="wait")
+        resumed = self.invoke_wrapper(
+            run_dir,
+            state,
+            FAKE_EXPORT_GUEST_LOG_GAP="1",
+            HAEPARI_HOME=self.work / "relocated-controller",
+        )
+        self.assertEqual(resumed.returncode, 3, resumed.stdout)
+        self.assertIn('"kind": "export-reuse"', resumed.stdout)
+        after = json.loads((run_dir / "run.json").read_text())
+        self.assertEqual(after["controller_home"], before["controller_home"])
+        self.assertEqual(after["installation_id"], before["installation_id"])
+        self.assertEqual(
+            after["jobs"][0]["request_key"], before["jobs"][0]["request_key"]
+        )
+        self.assertEqual(after["jobs"][0]["job_id"], before["jobs"][0]["job_id"])
+        self.assertEqual(
+            sum(row["argv"][0] == "submit" for row in self.log_entries(state)), 1
+        )
+
+    def test_partial_export_refuses_unexplained_loss_and_preserves_missing_outputs(
+        self,
+    ):
+        for fault, overrides, expected_kind in (
+            (
+                "no-gap",
+                {"FAKE_EXPORT_GUEST_LOG_GAP": "undeclared"},
+                "export-unverified",
+            ),
+            (
+                "changed-result",
+                {"FAKE_EXPORT_CHANGED_VERDICT": "1"},
+                "export-unverified",
+            ),
+            ("changed-file", {"FAKE_EXPORT_DIGEST_DRIFT": "1"}, "export-unverified"),
+            ("missing-output", {"FAKE_EXPORT_INCOMPLETE": "1"}, "export"),
+        ):
+            with self.subTest(fault=fault):
+                run_dir, state = self.scenario(fault)
+                self.doctor_ok(state)
+                self.submit_ok(state)
+                self.respond(
+                    state,
+                    3,
+                    envelope("wait", {"final_verdict": "INCOMPLETE"}),
+                    match="wait",
+                )
+                result = self.invoke_wrapper(
+                    run_dir,
+                    state,
+                    **{"FAKE_EXPORT_GUEST_LOG_GAP": "1", **overrides},
+                )
+                self.assertEqual(result.returncode, 3, result.stdout)
+                self.assertIn(f'"kind": "{expected_kind}"', result.stdout)
+                self.assertTrue((run_dir / "export-install/manifest.json").is_file())
+                record = json.loads((run_dir / "run.json").read_text())
+                self.assertEqual(
+                    record["jobs"][0]["observation"]["consumer_cleanup"], "unverified"
+                )
+
+    def test_submission_requires_explicit_root_and_observed_installation(self):
+        for home in ("", "relative-controller"):
+            with self.subTest(home=home):
+                run_dir, state = self.scenario("unselected-controller")
+                result = self.invoke_wrapper(run_dir, state, HAEPARI_HOME=home)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn("HAEPARI_HOME", result.stdout)
+                self.assertFalse((state / "log.jsonl").exists())
+        run_dir, state = self.scenario("unobserved-controller")
+        self.respond(
+            state,
+            0,
+            envelope("doctor", {"schema": "haepari.doctor/v1", "ready": True}),
+            match="doctor",
+        )
+        result = self.invoke_wrapper(run_dir, state)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("installation identity", result.stdout)
+        self.assertEqual(
+            [entry["argv"][0] for entry in self.log_entries(state)], ["doctor"]
+        )
+        self.assertFalse((run_dir / "run.json").exists())
 
     def test_c22_export_manifests_match_haepari_skeleton(self):
         # The committed skeleton is the real v0.1.0 manifest's key shape;
@@ -2148,9 +2280,13 @@ class HostWrapperTest(unittest.TestCase):
     def _verify_fixture(self, name: str, plant=None) -> bool:
         module = self._load_host_wrapper_module(f"hw_reject_{name}")
         destination, entry, required, sealed = self._real_layout_export(name)
+        terminal = json.loads((destination / "result.json").read_text())
         if plant is not None:
             plant(destination)
-        return module._verify_export(destination, entry, required, sealed)
+        return (
+            module._verify_export(destination, entry, required, sealed, terminal)
+            is not None
+        )
 
     def _append_file_entry(self, destination: Path, entry: dict) -> None:
         self._rewrite_manifest(
@@ -2544,7 +2680,15 @@ class HostWrapperTest(unittest.TestCase):
             manifest = json.loads((destination / "manifest.json").read_text())
             (destination / "result.json").write_text(json.dumps(manifest["result"]))
 
-        self.assertTrue(self._verify_fixture("c28-logunderart", plant))
+        module = self._load_host_wrapper_module("hw_export_log_under_artifacts")
+        destination, entry, required, sealed = self._real_layout_export(
+            "c28-logunderart"
+        )
+        plant(destination)
+        terminal = json.loads((destination / "result.json").read_text())
+        self.assertIsNotNone(
+            module._verify_export(destination, entry, required, sealed, terminal)
+        )
 
     def test_c28_malformed_consumer_claim_records_unverified(self):
         # A bound, checksummed suite result with a non-string

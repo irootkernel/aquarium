@@ -112,7 +112,10 @@ INSTALLATION_SCOPES = frozenset(
         "guest-path",
     }
 )
-RELEASE_SERVICE_PLAN_SCHEMA = "haepari.release-service-plan/v1"
+RELEASE_SERVICE_PLAN_SCHEMAS = (
+    "haepari.release-service-plan/v1",
+    "haepari.release-service-plan/v2",
+)
 
 MACHINE_LOCAL_KEYS = frozenset(
     {
@@ -261,8 +264,8 @@ def _validate_service_plan(plan: Any, label: str, errors: list[str]) -> None:
         errors.append(f"{label} must be an object")
         return
     _exact_keys(plan, PLAN_KEYS, label, errors)
-    if plan.get("schema") != RELEASE_SERVICE_PLAN_SCHEMA:
-        errors.append(f"{label}.schema must be {RELEASE_SERVICE_PLAN_SCHEMA}")
+    if plan.get("schema") not in RELEASE_SERVICE_PLAN_SCHEMAS:
+        errors.append(f"{label}.schema must be a release-service-plan v1 or v2")
     instance = plan.get("instance")
     if not isinstance(instance, str) or not SERVICE_INSTANCE_RE.fullmatch(instance):
         errors.append(f"{label}.instance must be a valid service instance id")

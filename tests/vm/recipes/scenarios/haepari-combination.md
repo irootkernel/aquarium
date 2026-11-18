@@ -1,6 +1,6 @@
 # Exact Haepari combination qualification
 
-Run only under explicit EPIC-033 VM authority. This manual suite uses one outer
+Run this manual suite under explicit VM-test authority. It uses one outer
 Haepari Job P on the registered capacity-one macOS resource. It adds no scheduling
 or lock policy. Ordinary tests never submit it. Follow the installed paired skills
 and native release contracts for each tool operation.
@@ -35,9 +35,12 @@ in its host component. Keep source pins for Seongge, decoder and Gaebokchi witho
 inventing release tags. Symlinks and special files are refused.
 
 The finite delivery declaration names only the existing executables and preserves
-their profile hashes/source commits. Sorage v0.1.4 and Haepari v0.1.0 use pinned
-official GitHub URLs and published checksums. The six unpublished executables use
-whole sealed archives or previously verified guest custody. These are complete
+their profile hashes and source commits. Use the official archive, sidecar and
+matching release skill for the Haepari version pinned by the profile, v0.1.0 or
+v0.1.1. The adapter reads both release-service plan v1 and v2 profile projections.
+Sorage v0.1.4 uses its pinned official GitHub URL and published checksum. The six
+unpublished executables use whole sealed archives or previously verified guest
+custody. These are complete
 executables, never file chunks. One separate artifact-preparation Job may extract
 all six whole archives into its disclosed fresh `haepari-artifact-custody/task100-*`
 directory. It installs no baseline tool and retains a native-Job-bound receipt for

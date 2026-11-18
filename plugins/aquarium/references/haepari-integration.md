@@ -2,7 +2,7 @@
 
 Aquarium's host adapter (`make test-vm-host`) submits sealed suites with fixed profiles and recipe-owned guest assertions and cleanup. Its source repository owns `tests/vm/README.md`, the scenario runbooks under `tests/vm/recipes/scenarios/`, and `docs/ops/haepari-vm-verification.md`. TASK-089 supplies the uninterrupted `release-acceptance` transaction; TASK-090 qualifies the installed policy cutover. The existing manual release path stays authoritative until that acceptance. Other repositories use their declared adapters and scenario owners.
 
-The [tool catalog](tool-catalog.md#haepari) owns support and setup policy. The release-matched [v0.1.0 sources](https://github.com/irootkernel/haepari/tree/v0.1.0) own native behavior; this reference owns Aquarium's consumer boundary.
+The [tool catalog](tool-catalog.md#haepari) owns support and setup policy. Haepari's [v0.1.0](https://github.com/irootkernel/haepari/tree/v0.1.0) and [v0.1.1](https://github.com/irootkernel/haepari/tree/v0.1.1) tagged sources own native behavior for their respective releases.
 
 ## Scope
 
@@ -11,6 +11,8 @@ Managed automatic and manual Jobs on `local` and `utm-macos` resources, and advi
 ## Submission
 
 Before the first submission, persist in a private mode-0700 run directory the request key, the exact spec bytes, and the selected installation, resource, and sealed-input identities: controller root, resource ID, and the spec's input inventory digest, plus the installation ID once it is known. Persist the Job ID when it is returned or recovered. Submit once. A lost or uncertain admission reply is recovered by resending the identical key and spec, never a replacement key. Preserve `error.code` and `error.retry`: exit 6 covers both transport and storage uncertainty and does not by itself authorize replay. Act on the native hint: `retry_same_key` resends the identical request, `reconcile` inspects or reconciles the same key, `none` stops.
+
+The host adapter requires an explicit absolute `HAEPARI_HOME` and an observed installation ID before admission. After any authorized relocation, select the verified current root explicitly and reconnect through the original installation ID, Job ID, key and spec. Keep the original root in the saved record for provenance.
 
 Aquarium's adapter builds the plugin from the selected committed source in a clean disposable clone through the source repository's host-only `tests/vm/candidate_artifact.py` builder. The producer returns `aquarium-dev-artifact-manifest/v1` with `git_sha`, `development_version`, and `sha256`; the bundle records its own sealed tree digest separately. Caller interpreter selection follows the source repository's `TESTING.md` and VM guide. A dirty source overlay cannot be represented as a committed plugin artifact.
 
@@ -23,6 +25,10 @@ Aquarium's wrapper accepts `AQUARIUM_VM_WAIT_TIMEOUT` as integer seconds (defaul
 ## Collection ordering
 
 Stage case evidence; finish consumer cleanup and stage its verified inventory; then end the workload, by automatic exit or `manual complete`; native collection and Haepari-owned cleanup follow; export collected results last. Export is never a prerequisite for consumer cleanup.
+
+The host adapter matches the export's embedded result and `result.json` to the native terminal `wait` result. It verifies each delivered file against the export manifest and checks required suite outputs against the saved spec. Haepari v0.1.1 can export verified files before recollection when the original `INCOMPLETE` result records `output.log` as `guest_log_uncollected`. The adapter retains that gap and the original verdict. An absent declared log without this gap, a changed file, or a different embedded result fails export verification. Missing required suite outputs leave consumer cleanup unverified even if the partial native export is intact. See the [artifact contract](https://github.com/irootkernel/haepari/blob/v0.1.1/docs/contracts/artifact-and-profile.md#implemented-delivery-and-retention-task-012).
+
+Use the matching `use-haepari` skill for native recovery. `job-evidence-recovery/v1` advertises selected recollection with `resource recover <resource-id> --plan --action recollect --job-id <job-id> --json`. `persistent-guest-identity/v1` applies only to Jobs prepared with the new identity contracts. Keep the original Job, result, recovery key and deadlines. Apply the exact authorized plan under its native fences. Pending evidence on other Jobs still blocks resource health and reuse. See the [v0.1.1 CLI contract](https://github.com/irootkernel/haepari/blob/v0.1.1/docs/contracts/cli-and-jobs.md).
 
 ## Release transaction
 

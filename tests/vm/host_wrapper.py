@@ -271,11 +271,18 @@ def verify_installation_binding(binary: str, record: dict[str, Any]) -> None:
             "reconnect later with the original run directory"
         )
     projection = envelope.get("data", {})
-    if projection.get("installation_id") != record.get("installation_id"):
+    installation_id = record.get("installation_id")
+    if not observed_installation_id(installation_id):
+        raise Refusal("the saved run has no observed Haepari installation identity")
+    if projection.get("installation_id") != installation_id:
         raise Refusal(
             "the selected Haepari installation changed; do not replay this key "
             "against another installation"
         )
+
+
+def observed_installation_id(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and value != "unobserved"
 
 
 def queue_position(binary: str, resource: str) -> int:
@@ -797,11 +804,6 @@ def wait_for_suite(
     return "PENDING", 5, {}
 
 
-def export_artifact_path(destination: Path | str, relative: str) -> Path:
-    """An exported Job-relative output lives under artifacts/."""
-    return Path(destination) / "artifacts" / relative
-
-
 def _allowed_export_path(path: str) -> bool:
     """Haepari's export files[] paths are exactly output.log, artifacts/<p>
     or recovery-<...>, mirroring the native client's rule."""
@@ -851,8 +853,10 @@ def _valid_listed_entry(item: Any) -> bool:
         isinstance(item, dict)
         and isinstance(item.get("path"), str)
         and isinstance(item.get("sha256"), str)
+        and re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", item["sha256"]) is not None
         and isinstance(item.get("size_bytes"), int)
         and not isinstance(item.get("size_bytes"), bool)
+        and item["size_bytes"] >= 0
     )
 
 
@@ -861,69 +865,68 @@ def _verify_export(
     entry: dict[str, Any],
     required_outputs: list[str],
     sealed_candidate: dict[str, Any],
-) -> bool:
-    """A verified export binds the Job, the suite and the saved spec's
-    complete required-output set in Haepari's real layout: outputs live
-    under artifacts/, the manifest carries the original result, and every
-    listed file exists with its listed digest. Verification fails closed:
-    malformed or unreadable evidence returns False instead of raising."""
+    terminal_result: dict[str, Any],
+) -> tuple[bool, dict[str, Any] | None] | None:
+    """Return the log-gap flag and verified suite result for an intact export."""
     destination = Path(destination)
     try:
         if not _safe_export_file(destination, "manifest.json"):
-            return False
+            return None
         manifest = json.loads((destination / "manifest.json").read_text())
         if not _safe_export_file(destination, "result.json"):
-            return False
+            return None
         exported_result = json.loads((destination / "result.json").read_text())
     except (OSError, ValueError):
-        return False
+        return None
     if not isinstance(manifest, dict):
-        return False
+        return None
     result = manifest.get("result")
     files = manifest.get("files")
     if (
         manifest.get("schema") != "haepari.artifact-manifest/v1"
         or manifest.get("job_id") != entry.get("job_id")
         or not isinstance(result, dict)
+        or result.get("schema") not in ("haepari.result/v1", "haepari.result/v2")
         or result.get("job_id") != entry.get("job_id")
         or not isinstance(files, list)
         or exported_result != result
+        or result != terminal_result
     ):
-        return False
+        return None
     listed: dict[str, dict[str, Any]] = {}
     lowered: set[str] = set()
     for item in files:
         if not _valid_listed_entry(item):
-            return False
+            return None
         path = item["path"]
         if path.casefold() in lowered or not _allowed_export_path(path):
-            return False
+            return None
         lowered.add(path.casefold())
         listed[path] = item
     for path, item in listed.items():
         if not _valid_artifact_path(path):
-            return False
+            return None
         if not _safe_export_file(destination, path):
-            return False
+            return None
         try:
             content = (destination / path).read_bytes()
         except (OSError, ValueError):
-            return False
+            return None
         if len(content) != item["size_bytes"] or hashlib.sha256(
             content
         ).hexdigest() != item["sha256"].removeprefix("sha256:"):
-            return False
-    artifacts = result.get("artifacts")
+            return None
+    artifacts = result.get("artifacts", [])
     if not isinstance(artifacts, list):
-        return False
+        return None
     declared: dict[str, dict[str, Any]] = {}
     declared_lowered: set[str] = set()
     for item in artifacts:
         if not _valid_listed_entry(item):
-            return False
+            return None
         path = item["path"]
         if path.casefold() in declared_lowered or not _valid_artifact_path(path):
-            return False
+            return None
         declared_lowered.add(path.casefold())
         declared[path] = item
     # Every declared artifact must be delivered: files[] carries it under
@@ -931,40 +934,56 @@ def _verify_export(
     for path, item in declared.items():
         listed_item = listed.get(f"artifacts/{path}")
         if listed_item is None:
-            return False
+            return None
         if (
             item["size_bytes"] != listed_item["size_bytes"]
             or item["sha256"] != listed_item["sha256"]
         ):
-            return False
-    logs = result.get("logs")
-    if not isinstance(logs, list):
-        return False
+            return None
+    logs = result.get("logs", [])
+    gaps = result.get("evidence_gaps", [])
+    if not isinstance(logs, list) or not isinstance(gaps, list):
+        return None
+    missing_guest_log = (
+        result.get("final_verdict") == "INCOMPLETE"
+        and result.get("evidence_completeness") == "partial"
+        and "output.log" not in listed
+        and not os.path.lexists(destination / "output.log")
+        and any(
+            isinstance(gap, dict)
+            and gap.get("path") == "output.log"
+            and gap.get("reason") == "guest_log_uncollected"
+            for gap in gaps
+        )
+    )
+    if "output.log" not in listed and not missing_guest_log:
+        return None
     declared_logs: dict[str, dict[str, Any]] = {}
     logs_lowered: set[str] = set()
     for item in logs:
         if not _valid_listed_entry(item):
-            return False
+            return None
         path = item["path"]
         if (
             path.casefold() in logs_lowered
             or not _valid_artifact_path(path)
             or not _allowed_export_path(path)
         ):
-            return False
+            return None
         logs_lowered.add(path.casefold())
         declared_logs[path] = item
-    # Every declared log is delivered by files[] with the same size and
-    # digest.
+    # An explicitly uncollected guest log can retain its native declaration.
     for path, item in declared_logs.items():
         listed_item = listed.get(path)
         if listed_item is None:
-            return False
+            if path == "output.log" and missing_guest_log:
+                continue
+            return None
         if (
             item["size_bytes"] != listed_item["size_bytes"]
             or item["sha256"] != listed_item["sha256"]
         ):
-            return False
+            return None
     # Closed mapping: each delivery is accepted when any membership holds —
     # a declared result.logs path (wherever it lives, even under
     # artifacts/), an artifacts/<p> delivery of a declared artifact, or a
@@ -979,44 +998,34 @@ def _verify_export(
             continue
         if path.startswith("recovery-"):
             continue
-        return False
+        return None
     for required in required_outputs:
         if not _valid_artifact_path(required):
-            return False
-        declared_item = declared.get(required)
-        listed_item = listed.get(f"artifacts/{required}")
-        if declared_item is None or listed_item is None:
-            return False
-        try:
-            size = (destination / listed_item["path"]).stat().st_size
-        except (OSError, ValueError):
-            return False
-        if (
-            declared_item["size_bytes"] != size
-            or listed_item["size_bytes"] != size
-            or declared_item["sha256"] != listed_item["sha256"]
-        ):
-            return False
+            return None
+    if any(required not in declared for required in required_outputs):
+        return (True, None) if missing_guest_log else None
     # The consumed suite result is read only as one of the already-verified
     # listed files.
     consumed_relative = f"artifacts/results/{entry['suite']}/result.json"
     if consumed_relative not in listed:
-        return False
+        return (True, None) if missing_guest_log else None
     try:
         consumed = json.loads((destination / consumed_relative).read_text())
     except (OSError, ValueError):
-        return False
+        return None
     if not isinstance(consumed, dict):
-        return False
+        return None
     if consumed.get("suite") != entry["suite"]:
-        return False
+        return None
     candidate = consumed.get("candidate")
     if not isinstance(candidate, dict):
-        return False
-    return all(
+        return None
+    if not all(
         candidate.get(key) == sealed_candidate.get(key)
         for key in ("git_sha", "development_version", "artifact_tree_sha256")
-    )
+    ):
+        return None
+    return missing_guest_log, consumed
 
 
 def export_results(
@@ -1025,18 +1034,24 @@ def export_results(
     entry: dict[str, Any],
     required_outputs: list[str],
     sealed_candidate: dict[str, Any],
-) -> str:
+    terminal_result: dict[str, Any],
+) -> dict[str, Any] | None:
     base = run / f"export-{entry['suite']}"
     destination = base
     ordinal = 1
     while destination.exists():
-        if _verify_export(destination, entry, required_outputs, sealed_candidate):
+        verified = _verify_export(
+            destination, entry, required_outputs, sealed_candidate, terminal_result
+        )
+        if verified is not None:
+            partial, suite_result = verified
             report(
                 "export-reuse",
                 suite=entry["suite"],
                 destination=str(destination),
+                partial=partial,
             )
-            return str(destination)
+            return suite_result
         ordinal += 1
         destination = run / f"export-{entry['suite']}-r{ordinal}"
     waited, envelope = invoke(
@@ -1054,16 +1069,22 @@ def export_results(
             suite=entry["suite"],
             error=envelope.get("error", {}),
         )
-        return ""
-    if not _verify_export(destination, entry, required_outputs, sealed_candidate):
+        return None
+    verified = _verify_export(
+        destination, entry, required_outputs, sealed_candidate, terminal_result
+    )
+    if verified is None:
         report(
             "export-unverified",
             suite=entry["suite"],
             destination=str(destination),
         )
-        return ""
-    report("export", suite=entry["suite"], destination=str(destination))
-    return str(destination)
+        return None
+    partial, suite_result = verified
+    report(
+        "export", suite=entry["suite"], destination=str(destination), partial=partial
+    )
+    return suite_result
 
 
 def settle_suite_result(
@@ -1087,8 +1108,10 @@ def settle_suite_result(
             else "unobserved"
         ),
     }
+    if isinstance(detail.get("evidence_gaps"), list):
+        entry["observation"]["evidence_gaps"] = detail["evidence_gaps"]
     save(run / "run.json", record)
-    export_destination = ""
+    suite_result = None
     if outcome in VERDICT_EXITS and entry.get("job_id"):
         spec = read_spec(run, entry)
         required_outputs = spec["workload"]["required_outputs"]
@@ -1098,26 +1121,14 @@ def settle_suite_result(
             "development_version": binding.get("development_version"),
             "artifact_tree_sha256": binding.get("artifact_tree_sha256"),
         }
-        export_destination = export_results(
-            binary, run, entry, required_outputs, sealed_candidate
+        suite_result = export_results(
+            binary, run, entry, required_outputs, sealed_candidate, detail
         )
     consumer = "unverified"
-    if export_destination:
-        evidence = export_artifact_path(
-            export_destination, f"results/{entry['suite']}/result.json"
-        )
-        try:
-            document = json.loads(evidence.read_text())
-            if isinstance(document, dict):
-                value = document.get("consumer_cleanup")
-                if isinstance(value, str) and value in {
-                    "verified",
-                    "failed",
-                    "unverified",
-                }:
-                    consumer = value
-        except (OSError, ValueError):
-            consumer = "unverified"
+    if suite_result is not None:
+        value = suite_result.get("consumer_cleanup")
+        if value in ("verified", "failed"):
+            consumer = value
     entry["observation"]["consumer_cleanup"] = consumer
     if consumer != "verified" and outcome == "PASS":
         entry["observation"]["acceptance"] = "blocked"
@@ -1290,6 +1301,9 @@ def main() -> int:
         raise Refusal("the host wrapper cannot enqueue from a managed guest context")
     if not args.haepari or not args.resource or not args.run_dir:
         raise Refusal("HAEPARI, RESOURCE and RUN_DIR are required")
+    controller_home = os.environ.get("HAEPARI_HOME", "")
+    if not Path(controller_home).is_absolute():
+        raise Refusal("HAEPARI_HOME must select an absolute controller root")
     binary = shutil.which(args.haepari)
     if binary is None:
         raise Refusal("PREREQUISITE_UNAVAILABLE: select an installed Haepari CLI")
@@ -1371,10 +1385,10 @@ def main() -> int:
                     str(gap.get("message", "")) for gap in doctor.get("gaps", [])
                 )
                 raise Refusal(f"PREREQUISITE_UNAVAILABLE: {gaps}")
-            installation_id = doctor.get("installation_id", "unobserved")
-            if args.probe == "admit-despite-gap" and not doctor:
+            installation_id = doctor.get("installation_id")
+            if not observed_installation_id(installation_id):
                 raise Refusal(
-                    "the probe path still needs an installation identity to bind"
+                    "the selected controller returned no installation identity"
                 )
             built = host_bundle.build_bundle(
                 run,
@@ -1414,6 +1428,7 @@ def main() -> int:
             record = {
                 "schema": RUN_SCHEMA,
                 "installation_id": installation_id,
+                "controller_home": controller_home,
                 "resource": args.resource,
                 "suite": args.suite,
                 "mode": args.mode,

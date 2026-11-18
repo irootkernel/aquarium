@@ -170,6 +170,86 @@ class CombinationRecipeTest(unittest.TestCase):
                     self.module.extract_executable(path, target, row, whole=True)
         self.assertFalse((self.work.parent / "mulgae").exists())
 
+    def test_guest_materializes_selected_haepari_archive_and_checks_full_skill(self):
+        archive_root = "haepari-0.1.1-darwin-arm64"
+        binary = b"exact executable"
+        skill = b"---\nname: use-haepari\n---\n"
+        for fault in (None, "sidecar", "skill"):
+            with self.subTest(fault=fault):
+                root = self.work / (fault or "match")
+                payload = root / "payload"
+                skill_path = payload / "skills/use-haepari/SKILL.md"
+                skill_path.parent.mkdir(parents=True)
+                skill_path.write_bytes(skill)
+                results = root / "results"
+                results.mkdir()
+                archive = io.BytesIO()
+                member = f"{archive_root}/haepari"
+                with tarfile.open(fileobj=archive, mode="w:gz") as handle:
+                    for name, data, mode in (
+                        (member, binary, 0o755),
+                        (f"{archive_root}/skill/use-haepari/SKILL.md", skill, 0o644),
+                    ):
+                        entry = tarfile.TarInfo(name)
+                        entry.size, entry.mode = len(data), mode
+                        handle.addfile(entry, io.BytesIO(data))
+                    if fault == "skill":
+                        handle.addfile(
+                            tarfile.TarInfo(
+                                f"{archive_root}/skill/use-haepari/extra.md"
+                            )
+                        )
+                filename = f"{archive_root}.tar.gz"
+                url = f"https://github.com/irootkernel/haepari/releases/download/v0.1.1/{filename}"
+                digest = hashlib.sha256(archive.getvalue()).hexdigest()
+                delivery = {
+                    "haepari": {
+                        "mode": "official-download",
+                        "member": member,
+                        "url": url,
+                        "checksum_url": url + ".sha256",
+                        "download_sha256": digest,
+                        "source_commit": "a" * 40,
+                        "binary_bytes": len(binary),
+                        "binary_sha256": hashlib.sha256(binary).hexdigest(),
+                    }
+                }
+                self.context.root = root
+                self.context.inputs["combination"] = {
+                    "payload_root": "payload",
+                    "delivery": delivery,
+                }
+                self.module.lib.write_document(payload / "delivery.json", delivery)
+                self.module.lib.write_document(
+                    results / "baseline.json", self.module.binding(self.context)
+                )
+                downloads = {
+                    url: archive.getvalue(),
+                    url
+                    + ".sha256": f"{digest}  {'wrong.tar.gz' if fault == 'sidecar' else filename}\n".encode(),
+                }
+
+                def download(argv, *, assets=downloads, **_kwargs):
+                    Path(argv[-2]).write_bytes(assets[argv[-1]])
+                    return subprocess.CompletedProcess(argv, 0, "", "")
+
+                with mock.patch.object(self.module.lib, "run", side_effect=download):
+                    if fault:
+                        with self.assertRaises(self.module.lib.RecipeError):
+                            self.module.materialize(self.context, results)
+                    else:
+                        self.assertEqual(
+                            self.module.materialize(self.context, results), 0
+                        )
+                        report = json.loads(
+                            (results / "materialization.json").read_text()
+                        )
+                        self.assertTrue(
+                            report["binaries"]["haepari"][
+                                "archive_skill_matches_sealed"
+                            ]
+                        )
+
     def test_custody_receipt_and_actual_binary_must_both_match(self):
         root = self.context.home / "haepari-artifact-custody/task100-unit"
         (root / "bin").mkdir(parents=True)

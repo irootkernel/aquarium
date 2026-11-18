@@ -230,7 +230,7 @@ class HostBundleTest(unittest.TestCase):
                 }
             )
         source = Path(tempfile.mkdtemp(dir=self.work)).resolve()
-        for name, relative in self.module.COMBINATION_BINARIES.items():
+        for name, relative in self.module.combination_binary_paths("0.1.0").items():
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("synthetic " + name)
@@ -306,7 +306,7 @@ class HostBundleTest(unittest.TestCase):
         custody = "/Users/synthetic/haepari-artifact-custody/task100-unit"
         tools = {}
         delivery = {}
-        for name, relative in self.module.COMBINATION_BINARIES.items():
+        for name, relative in self.module.combination_binary_paths("0.1.0").items():
             component = components[name]
             row = {
                 "binary_sha256": component["executable_sha256"].removeprefix("sha256:"),
@@ -314,8 +314,12 @@ class HostBundleTest(unittest.TestCase):
                 "source_commit": component.get("provenance", {}).get("tag_commit")
                 or component.get("pin", {}).get("commit"),
             }
-            if name in self.module.OFFICIAL_COMBINATION_URLS:
-                url = self.module.OFFICIAL_COMBINATION_URLS[name]
+            if name in {"haepari", "sorage"}:
+                url = (
+                    "https://github.com/irootkernel/haepari/releases/download/v0.1.0/haepari-0.1.0-darwin-arm64.tar.gz"
+                    if name == "haepari"
+                    else self.module.SORAGE_COMBINATION_URL
+                )
                 delivery[name] = {
                     **row,
                     "mode": "official-download",
@@ -351,7 +355,9 @@ class HostBundleTest(unittest.TestCase):
         run, _ = self.build("haepari-combination", mode="manual")
         profile, slim = self.slim_combination(run)
         loaded = self.module.load_combination(profile, slim)
-        self.assertEqual(set(self.module.COMBINATION_BINARIES), set(loaded["delivery"]))
+        self.assertEqual(
+            set(self.module.combination_binary_paths("0.1.0")), set(loaded["delivery"])
+        )
         self.assertFalse(
             any(
                 name.startswith(("bin/", "official/", "containers/"))
@@ -392,6 +398,56 @@ class HostBundleTest(unittest.TestCase):
                 path.write_text(json.dumps(delivery))
                 with self.assertRaises(self.module.BundleError):
                     self.module.load_combination(profile, slim)
+
+    def test_combination_uses_selected_haepari_release(self):
+        run, _ = self.build("haepari-combination", mode="manual")
+        profile, slim = self.slim_combination(run)
+        document = json.loads(profile.read_text())
+        haepari = next(
+            row for row in document["components"] if row["name"] == "haepari"
+        )
+        haepari["version"] = "0.1.1"
+        haepari["provenance"]["release_tag"] = "v0.1.1"
+        haepari["provenance"]["tag_commit"] = "c" * 40
+        haepari["archive_sha256"] = haepari["provenance"]["archive_sha256"] = "d" * 64
+        haepari["controller_service"]["plan"]["schema"] = (
+            "haepari.release-service-plan/v2"
+        )
+        profile.write_text(json.dumps(document))
+        path = slim / "delivery.json"
+        delivery = json.loads(path.read_text())
+        legacy = delivery["haepari"]
+        url = "https://github.com/irootkernel/haepari/releases/download/v0.1.1/haepari-0.1.1-darwin-arm64.tar.gz"
+        selected = {
+            **legacy,
+            "url": url,
+            "checksum_url": url + ".sha256",
+            "download_sha256": "d" * 64,
+            "member": "haepari-0.1.1-darwin-arm64/haepari",
+            "source_commit": "c" * 40,
+        }
+        delivery["haepari"] = selected
+        path.write_text(json.dumps(delivery))
+        self.assertEqual(
+            self.module.load_combination(profile, slim)["delivery"]["haepari"], selected
+        )
+        for field in (
+            "url",
+            "checksum_url",
+            "member",
+            "download_sha256",
+            "source_commit",
+            "binary_sha256",
+        ):
+            with self.subTest(field=field):
+                delivery["haepari"] = {**selected, field: "mismatch"}
+                path.write_text(json.dumps(delivery))
+                with self.assertRaises(self.module.BundleError):
+                    self.module.load_combination(profile, slim)
+        delivery["haepari"] = legacy
+        path.write_text(json.dumps(delivery))
+        with self.assertRaises(self.module.BundleError):
+            self.module.load_combination(profile, slim)
 
     def test_slim_delivery_refuses_malformed_json_and_wrong_object_shapes(self):
         run, _ = self.build("haepari-combination", mode="manual")
