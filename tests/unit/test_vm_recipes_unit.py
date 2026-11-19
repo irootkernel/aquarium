@@ -2038,12 +2038,12 @@ def role_foundations_fixture(tmp_path, monkeypatch):
     return guest_main, context, repository, plugin / "0.1.24-dev.fixture"
 
 
-def test_role_foundations_legacy_inventories_bound_codex_socket(
+def test_role_foundations_legacy_inventories_bound_unix_socket(
     role_foundations_fixture, monkeypatch
 ):
     module, context, repository, _plugin = role_foundations_fixture
     monkeypatch.setattr(module, "_role_fixture_state", mock.Mock(return_value={}))
-    socket_path = context.home / ".codex/ipc/ipc.sock"
+    socket_path = context.home / "application/service.sock"
     socket_path.parent.mkdir(parents=True)
     configuration = context.home / ".codex/config.toml"
     configuration.write_text("value = 1\n")
@@ -2052,7 +2052,7 @@ def test_role_foundations_legacy_inventories_bound_codex_socket(
         # Bind with a short relative address even under macOS's long TMPDIR.
         with monkeypatch.context() as bind:
             bind.chdir(context.home)
-            endpoint.bind(".codex/ipc/ipc.sock")
+            endpoint.bind("application/service.sock")
         endpoint.listen(1)
         original = socket_path.lstat()
         before = module._legacy_fixture_state(repository, context.home, "a" * 40, ())
@@ -2069,28 +2069,66 @@ def test_role_foundations_legacy_inventories_bound_codex_socket(
         endpoint.setblocking(False)
         with pytest.raises(BlockingIOError):
             endpoint.accept()
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as unrelated:
-            with monkeypatch.context() as bind:
-                bind.chdir(context.home)
-                unrelated.bind(".codex/ipc/other.sock")
-            with pytest.raises(module.lib.RecipeError, match="special file"):
-                module._legacy_fixture_state(repository, context.home, "a" * 40, ())
 
 
-def test_role_foundations_codex_socket_metadata_is_scoped_and_unread(
+def test_role_foundations_fifo_metadata_tracks_mode_path_and_type(
+    tmp_path, monkeypatch
+):
+    import tree_digest
+
+    home = tmp_path.resolve()
+    fifo = home / "application/events"
+    fifo.parent.mkdir()
+    os.mkfifo(fifo, 0o640)
+    native_file_entry = tree_digest._file_entry
+
+    def file_entry(path):
+        assert stat.S_ISREG(path.lstat().st_mode)
+        return native_file_entry(path)
+
+    monkeypatch.setattr(tree_digest, "_file_entry", file_entry)
+    label = b"aquarium-special-file/v1\x00fifo\x000640\x001"
+    assert tree_digest.inventory_walk(home, legacy_codex_home=True) == [
+        ("application/events", False, 0, hashlib.sha256(label).digest())
+    ]
+
+    def digest():
+        return tree_digest.inventory_tree_sha256_from_directory(
+            home, legacy_codex_home=True
+        )
+
+    original = digest()
+    assert digest() == original
+    fifo.chmod(0o600)
+    mode_changed = digest()
+    assert mode_changed != original
+    fifo.chmod(0o640)
+    renamed = fifo.rename(fifo.with_name("events-renamed"))
+    assert digest() != original
+    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
+        tree_digest.inventory_walk(home)
+    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
+        tree_digest.tree_sha256_from_directory(home)
+    renamed.unlink()
+    assert digest() != original
+    fifo.write_bytes(label)
+    fifo.chmod(0o640)
+    assert digest() != original
+
+
+def test_role_foundations_socket_metadata_uses_lstat_without_file_read(
     tmp_path, monkeypatch
 ):
     import guest_main
     import tree_digest
 
     home = tmp_path.resolve()
-    endpoint = home / ".codex/ipc/ipc.sock"
-    endpoint.parent.mkdir(parents=True)
+    endpoint = home / "application" / "service.sock"
+    endpoint.parent.mkdir()
     endpoint.touch()
     ordinary = home / "ordinary"
     ordinary.write_bytes(b"ordinary bytes")
     native_lstat = Path.lstat
-    native_isfile = os.path.isfile
     native_file_entry = tree_digest._file_entry
 
     def lstat(path):
@@ -2103,13 +2141,10 @@ def test_role_foundations_codex_socket_metadata_is_scoped_and_unread(
         return native_file_entry(path)
 
     monkeypatch.setattr(Path, "lstat", lstat)
-    monkeypatch.setattr(
-        os.path, "isfile", lambda path: path != endpoint and native_isfile(path)
-    )
     monkeypatch.setattr(tree_digest, "_file_entry", file_entry)
-    label = b"aquarium-unix-socket/v1"
+    label = b"aquarium-special-file/v1\x00unix-socket\x000755\x001"
     assert tree_digest.inventory_walk(home, legacy_codex_home=True) == [
-        (".codex/ipc/ipc.sock", False, len(label), hashlib.sha256(label).digest()),
+        ("application/service.sock", False, 0, hashlib.sha256(label).digest()),
         (
             "ordinary",
             False,
@@ -2126,35 +2161,43 @@ def test_role_foundations_codex_socket_metadata_is_scoped_and_unread(
 
 
 @pytest.mark.parametrize(
-    "fault",
-    ["fifo-elsewhere", "regular-file", "socket-alias", "directory-alias", "hard-link"],
+    "kind, links", [(stat.S_IFCHR, 1), (stat.S_IFIFO, 2), (stat.S_IFSOCK, 2)]
 )
-def test_role_foundations_codex_socket_refuses_lookalikes(tmp_path, monkeypatch, fault):
-    module = load_module("vm_tree_digest_unsafe_ipc", TREE_DIGEST_PATH)
+def test_role_foundations_refuses_unsupported_or_aliased_special_metadata(
+    tmp_path, monkeypatch, kind, links
+):
+    import tree_digest
+
     home = tmp_path.resolve()
-    endpoint = home / ".codex/ipc/ipc.sock"
-    endpoint.parent.mkdir(parents=True)
-    if fault == "fifo-elsewhere":
-        os.mkfifo(endpoint.with_name("other.sock"))
-    elif fault == "regular-file":
-        endpoint.touch()
-    elif fault == "socket-alias":
-        endpoint.symlink_to(home / "missing")
-    elif fault == "directory-alias":
-        endpoint.parent.rmdir()
-        endpoint.parent.symlink_to(home)
-    else:
-        endpoint.touch()
-        native_lstat = Path.lstat
+    endpoint = home / "special"
+    endpoint.touch()
+    native_lstat = Path.lstat
 
-        def lstat(path):
-            if path == endpoint:
-                return mock.Mock(st_mode=stat.S_IFSOCK, st_nlink=2)
-            return native_lstat(path)
+    def lstat(path):
+        if path == endpoint:
+            return mock.Mock(st_mode=kind | 0o600, st_nlink=links)
+        return native_lstat(path)
 
-        monkeypatch.setattr(Path, "lstat", lstat)
-    with pytest.raises(module.TreeDigestError, match="unsafe Codex IPC|special file"):
-        module.inventory_tree_sha256_from_directory(home, legacy_codex_home=True)
+    monkeypatch.setattr(Path, "lstat", lstat)
+    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
+        tree_digest.inventory_tree_sha256_from_directory(home, legacy_codex_home=True)
+
+
+def test_role_foundations_does_not_follow_home_inventory_symlinks(tmp_path):
+    import tree_digest
+
+    home = tmp_path.resolve() / "home"
+    home.mkdir()
+    external = home.parent / "external"
+    external.mkdir()
+    os.mkfifo(external / "fifo")
+    alias = home / "alias"
+    alias.symlink_to("../external")
+    entries = tree_digest.inventory_walk(home, legacy_codex_home=True)
+    assert [row[0] for row in entries] == ["alias"]
+    assert entries == tree_digest.inventory_walk(home)
+    with pytest.raises(tree_digest.TreeDigestError, match="unsafe legacy Codex home"):
+        tree_digest.inventory_walk(alias, legacy_codex_home=True)
 
 
 @pytest.mark.parametrize(

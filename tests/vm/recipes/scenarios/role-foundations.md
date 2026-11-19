@@ -64,6 +64,15 @@ same physical worktree, Git directory and revision for the candidate call.
 Settle any writer affected by the installation under its original writer
 contract before replacing it. The seeded fixture has no native writer.
 
+Each opt-out call inventories the same physical guest home before and after
+execution. Regular files contribute their bytes and executable bit. Symlinks
+contribute their target text, and the walk never follows them. A single-link
+FIFO or Unix socket contributes its relative path, type, mode and link count
+from `lstat`. The inventory opens no FIFO or socket and makes no connection.
+These entries say nothing about endpoint liveness or queued data. The walk
+refuses other special types and unsafe paths. Sealed artifact checks continue
+to reject all special files.
+
 Preserve the starting Aquarium marketplace registration, installed cache,
 configuration and rules before replacement. Use the approved installation
 proposal for the same marketplace name. The native CLI steps below use the

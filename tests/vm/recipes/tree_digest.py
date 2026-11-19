@@ -23,8 +23,7 @@ from typing import Any
 
 TREE_ALGORITHM = "haepari-tree-sha256/v1"
 SYMLINK_INVENTORY_LABEL = "aquarium-symlink/v1"
-CODEX_IPC_SOCKET = ".codex/ipc/ipc.sock"
-SOCKET_INVENTORY_CONTENT = b"aquarium-unix-socket/v1"
+SPECIAL_INVENTORY_TYPES = {stat.S_IFIFO: "fifo", stat.S_IFSOCK: "unix-socket"}
 
 
 class TreeDigestError(RuntimeError):
@@ -109,10 +108,11 @@ def inventory_walk(
     size and digest come from the labeled target encoding (with
     ``executable`` false). The walk itself may resolve a symlinked root
     (``root.is_dir()`` follows it); below the root it never follows a symlink
-    and never descends into a symlinked directory. Special files are refused
-    except for the exact physical Codex IPC socket in the role-foundations
-    legacy home inventory. Entries come back sorted by the path's UTF-8
-    bytes, the same order the strict selected-file digest uses.
+    and never descends into a symlinked directory. The role-foundations
+    legacy home walk also records physical, single-link FIFOs and Unix
+    sockets using type, permission bits and link count from lstat.
+    Other walks refuse special files. Entries are sorted by UTF-8 path bytes,
+    as in the strict selected-file digest.
     """
     root = Path(root)
     if legacy_codex_home and (root.resolve() != root or not root.is_dir()):
@@ -125,32 +125,34 @@ def inventory_walk(
         for name in sorted(os.listdir(directory)):
             child = f"{relative}/{name}" if relative else name
             path = directory / name
-            if legacy_codex_home and child == CODEX_IPC_SOCKET:
-                info = path.lstat()
-                if (
-                    not stat.S_ISSOCK(info.st_mode)
-                    or info.st_nlink != 1
-                    or path.resolve() != path
-                ):
-                    raise TreeDigestError(f"unsafe Codex IPC socket: {path}")
-                content = SOCKET_INVENTORY_CONTENT
-                walked.append(
-                    (child, False, len(content), hashlib.sha256(content).digest())
-                )
-            elif os.path.islink(path):
-                if legacy_codex_home and child in {".codex", ".codex/ipc"}:
-                    raise TreeDigestError(f"unsafe Codex IPC directory: {path}")
+            info = path.lstat()
+            mode = info.st_mode
+            if stat.S_ISLNK(mode):
                 content = _symlink_content(path)
                 digest = hashlib.sha256(content).digest()
                 walked.append((child, False, len(content), digest))
-            elif os.path.isdir(path):
+            elif stat.S_ISDIR(mode):
                 visit(path, child)
-            elif os.path.isfile(path):
-                mode = stat.S_IMODE(os.stat(path).st_mode)
+            elif stat.S_ISREG(mode):
                 size, digest = _file_entry(path)
                 walked.append((child, bool(mode & 0o111), size, digest))
             else:
-                raise TreeDigestError(f"special file inside inventory scope: {path}")
+                kind = SPECIAL_INVENTORY_TYPES.get(stat.S_IFMT(mode))
+                if not legacy_codex_home or kind is None:
+                    raise TreeDigestError(
+                        f"special file inside inventory scope: {path}"
+                    )
+                if info.st_nlink != 1 or path.resolve() != path:
+                    raise TreeDigestError(
+                        f"unsafe special file inside inventory scope: {path}"
+                    )
+                content = (
+                    f"aquarium-special-file/v1\0{kind}\0"
+                    f"{stat.S_IMODE(mode):04o}\0{info.st_nlink}"
+                ).encode("ascii")
+                # This node has no payload bytes. Zero size also separates its
+                # metadata digest from a regular file containing the same text.
+                walked.append((child, False, 0, hashlib.sha256(content).digest()))
 
     visit(root, "")
     walked.sort(key=lambda item: item[0].encode("utf-8"))
