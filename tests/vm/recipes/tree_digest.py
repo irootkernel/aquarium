@@ -23,7 +23,6 @@ from typing import Any
 
 TREE_ALGORITHM = "haepari-tree-sha256/v1"
 SYMLINK_INVENTORY_LABEL = "aquarium-symlink/v1"
-SPECIAL_INVENTORY_TYPES = {stat.S_IFIFO: "fifo", stat.S_IFSOCK: "unix-socket"}
 
 
 class TreeDigestError(RuntimeError):
@@ -97,9 +96,7 @@ def _file_entry(path: Path) -> tuple[int, bytes]:
     return size, digest.digest()
 
 
-def inventory_walk(
-    root: Path, *, legacy_codex_home: bool = False
-) -> list[tuple[str, bool, int, bytes]]:
+def inventory_walk(root: Path) -> list[tuple[str, bool, int, bytes]]:
     """Symlink-aware walk for guest-state inventories and component digests.
 
     Every entry yields its relative path, its executable bit, its content
@@ -108,15 +105,11 @@ def inventory_walk(
     size and digest come from the labeled target encoding (with
     ``executable`` false). The walk itself may resolve a symlinked root
     (``root.is_dir()`` follows it); below the root it never follows a symlink
-    and never descends into a symlinked directory. The role-foundations
-    legacy home walk also records physical, single-link FIFOs and Unix
-    sockets using type, permission bits and link count from lstat.
-    Other walks refuse special files. Entries are sorted by UTF-8 path bytes,
-    as in the strict selected-file digest.
+    and never descends into a symlinked directory, and a special file raises
+    instead of being inventoried. Entries come back sorted by the path's
+    UTF-8 bytes, the same order the strict selected-file digest uses.
     """
     root = Path(root)
-    if legacy_codex_home and (root.resolve() != root or not root.is_dir()):
-        raise TreeDigestError(f"unsafe legacy Codex home: {root}")
     if not root.is_dir():
         return []
     walked: list[tuple[str, bool, int, bytes]] = []
@@ -125,48 +118,28 @@ def inventory_walk(
         for name in sorted(os.listdir(directory)):
             child = f"{relative}/{name}" if relative else name
             path = directory / name
-            info = path.lstat()
-            mode = info.st_mode
-            if stat.S_ISLNK(mode):
+            if os.path.islink(path):
                 content = _symlink_content(path)
                 digest = hashlib.sha256(content).digest()
                 walked.append((child, False, len(content), digest))
-            elif stat.S_ISDIR(mode):
+            elif os.path.isdir(path):
                 visit(path, child)
-            elif stat.S_ISREG(mode):
+            elif os.path.isfile(path):
+                mode = stat.S_IMODE(os.stat(path).st_mode)
                 size, digest = _file_entry(path)
                 walked.append((child, bool(mode & 0o111), size, digest))
             else:
-                kind = SPECIAL_INVENTORY_TYPES.get(stat.S_IFMT(mode))
-                if not legacy_codex_home or kind is None:
-                    raise TreeDigestError(
-                        f"special file inside inventory scope: {path}"
-                    )
-                if info.st_nlink != 1 or path.resolve() != path:
-                    raise TreeDigestError(
-                        f"unsafe special file inside inventory scope: {path}"
-                    )
-                content = (
-                    f"aquarium-special-file/v1\0{kind}\0"
-                    f"{stat.S_IMODE(mode):04o}\0{info.st_nlink}"
-                ).encode("ascii")
-                # This node has no payload bytes. Zero size also separates its
-                # metadata digest from a regular file containing the same text.
-                walked.append((child, False, 0, hashlib.sha256(content).digest()))
+                raise TreeDigestError(f"special file inside inventory scope: {path}")
 
     visit(root, "")
     walked.sort(key=lambda item: item[0].encode("utf-8"))
     return walked
 
 
-def inventory_tree_sha256_from_directory(
-    root: Path, *, legacy_codex_home: bool = False
-) -> str:
+def inventory_tree_sha256_from_directory(root: Path) -> str:
     """Component digest over the symlink-aware inventory walk."""
     digest = hashlib.sha256(TREE_ALGORITHM.encode("utf-8") + b"\x00")
-    for relative, executable, size, content_digest in inventory_walk(
-        root, legacy_codex_home=legacy_codex_home
-    ):
+    for relative, executable, size, content_digest in inventory_walk(root):
         name = relative.encode("utf-8")
         digest.update(
             len(name).to_bytes(8, "big")

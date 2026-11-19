@@ -319,7 +319,9 @@ EPIC-042 foundation cases on the dedicated guest. Use the clean, exact
 committed candidate, the matching released baseline profile and the sealed
 Podway release inputs. One Job holds the resource from the released opt-out
 through candidate discovery, the reserve helper checks and restoration of the
-released installation. The registry and guest dispatch tests run offline.
+released installation. The opt-out keeps the guest account and HOME and
+compares the fixture and scoped managed state around each call. The registry
+and guest dispatch tests run offline.
 Installed results require the three original case receipts, verified consumer
 restoration and the native Haepari result. Follow the
 [operator scenario](tests/vm/recipes/scenarios/role-foundations.md).

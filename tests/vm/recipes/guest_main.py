@@ -10,10 +10,12 @@ never submits a Job and never operates the VM.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import uuid
@@ -467,19 +469,80 @@ def _role_fixture_state(repository, home, revision, protected_files, published):
         raise lib.RecipeError(f"unsafe legacy fixture state: {error}") from error
 
 
-def _legacy_fixture_state(repository, home, revision, legacy_files):
-    from tree_digest import TreeDigestError, inventory_tree_sha256_from_directory
-
+def _legacy_fixture_state(context, repository, revision, legacy_files):
+    """Capture the real account and the opt-out's managed observation paths."""
+    home = context.home
+    uid = os.getuid()
+    if (
+        home.resolve() != home
+        or not home.is_dir()
+        or Path.home() != home
+        or os.geteuid() != uid
+    ):
+        raise lib.RecipeError(
+            "legacy comparison requires the current physical guest home and UID"
+        )
     state = _role_fixture_state(repository, home, revision, legacy_files, repository)
-    try:
-        return {
-            **state,
-            "home_sha256": inventory_tree_sha256_from_directory(
-                home, legacy_codex_home=True
-            ),
-        }
-    except TreeDigestError as error:
-        raise lib.RecipeError(f"unsafe legacy fixture state: {error}") from error
+    cache = Path(".codex/plugins/cache") / context.marketplace / "aquarium"
+    roots = (
+        Path(".aquarium-vm-marketplaces"),
+        Path(".aquarium"),
+        Path(".podway"),
+        cache,
+        Path(".agents/skills"),
+        Path(".codex/skills"),
+        Path(".codex/rules"),
+    )
+    managed = {}
+    for base in roots:
+        path = home / base
+        if not path.is_relative_to(home) or path.resolve() != path:
+            raise lib.RecipeError(f"unsafe legacy managed root: {base}")
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            managed[str(base)] = None
+            continue
+        if not stat.S_ISDIR(mode):
+            raise lib.RecipeError(f"unsafe legacy managed root: {base}")
+        entries = _scope_entries(path, "legacy-managed-home", str(base))
+        if entries is None:
+            raise lib.RecipeError(f"legacy managed root disappeared: {base}")
+        managed[str(base)] = hashlib.sha256(
+            json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+
+    _runtime, launcher = lib.runtime_locations(home)
+    files = {
+        "codex-config": home / ".codex/config.toml",
+        "aquarium-status": launcher,
+        "podway-executable": Path(lib.context_value("AQUARIUM_GUEST_PODWAY")),
+    }
+    tool_files = {}
+    for name, path in files.items():
+        if not path.is_absolute() or path.parent.resolve() != path.parent:
+            raise lib.RecipeError(f"unsafe legacy managed file: {name}")
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            tool_files[name] = None
+            continue
+        if stat.S_ISLNK(mode) and name == "aquarium-status":
+            tool_files[name] = {"symlink": os.readlink(path)}
+        elif stat.S_ISREG(mode):
+            tool_files[name] = {
+                "sha256": lib.sha256_file(path),
+                "mode": stat.S_IMODE(mode),
+            }
+        else:
+            raise lib.RecipeError(f"unsafe legacy managed file: {name}")
+
+    return {
+        **state,
+        "account": {"home": str(home), "uid": uid},
+        "managed": managed,
+        "tool_files": tool_files,
+    }
 
 
 def role_foundations_case(
@@ -582,7 +645,7 @@ def role_foundations_case(
             "--podway-opt-out",
         ]
         before = _legacy_fixture_state(
-            repository, context.home, legacy_revision, legacy_files
+            context, repository, legacy_revision, legacy_files
         )
         baseline = None
         if not released:
@@ -605,16 +668,30 @@ def role_foundations_case(
                 != context.inputs["prior"]["version"]
                 or not isinstance(baseline.get("state_after"), dict)
                 or baseline.get("state_before") != baseline["state_after"]
-                or not isinstance(
-                    home_digest := baseline["state_after"].get("home_sha256"), str
+                or baseline["state_after"].get("account") != before["account"]
+                or not isinstance(baseline["state_after"].get("managed"), dict)
+                or baseline["state_after"]["managed"].keys() != before["managed"].keys()
+                or any(
+                    digest is not None
+                    and (
+                        not isinstance(digest, str)
+                        or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                    )
+                    for digest in baseline["state_after"]["managed"].values()
                 )
-                or not re.fullmatch(r"[0-9a-f]{64}", home_digest)
+                or not isinstance(baseline["state_after"].get("tool_files"), dict)
+                or baseline["state_after"]["tool_files"].keys()
+                != before["tool_files"].keys()
                 or baseline["state_after"].get("fixture") != before["fixture"]
                 or baseline["state_after"].get("protected") != before["protected"]
                 or not isinstance(baseline.get("command"), dict)
                 or baseline["command"].get("home") != str(context.home)
                 or baseline["command"].get("exit_code") != 0
                 or baseline["command"].get("output") != expected_legacy
+                or any(
+                    not isinstance(baseline["command"].get(key), str)
+                    for key in ("stdout", "stderr")
+                )
             ):
                 raise lib.RecipeError(
                     "legacy baseline evidence is missing or mismatched"
@@ -622,11 +699,18 @@ def role_foundations_case(
             document["baseline_sha256"] = lib.sha256_file(baseline_path)
         command = _role_foundations_command(argv, repository, context.home)
         after = _legacy_fixture_state(
-            repository, context.home, legacy_revision, legacy_files
+            context, repository, legacy_revision, legacy_files
         )
         passed = (
             command["exit_code"] == 0
             and command["output"] == expected_legacy
+            and (
+                baseline is None
+                or all(
+                    command[key] == baseline["command"].get(key)
+                    for key in ("stdout", "stderr")
+                )
+            )
             and before == after
         )
         document.update(command=command, state_before=before, state_after=after)

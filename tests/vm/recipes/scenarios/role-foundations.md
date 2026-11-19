@@ -58,20 +58,21 @@ role_phase released-legacy-baseline
 ```
 
 Require a passing `legacy-baseline.json` before any candidate installation.
-The phase runs the released installed Design launcher with `--podway-opt-out`
-and captures its full response, fixture state and guest-home digest. Keep the
-same physical worktree, Git directory and revision for the candidate call.
-Settle any writer affected by the installation under its original writer
-contract before replacing it. The seeded fixture has no native writer.
+The phase runs the installed Design launcher with `--podway-opt-out`.
+The released and candidate calls use the same logged-in UID, physical HOME,
+Git fixture and revision. Each launcher and entrypoint must match its sealed
+installation. The receipts capture the exit, stdout, stderr and full response.
 
-Each opt-out call inventories the same physical guest home before and after
-execution. Regular files contribute their bytes and executable bit. Symlinks
-contribute their target text, and the walk never follows them. A single-link
-FIFO or Unix socket contributes its relative path, type, mode and link count
-from `lstat`. The inventory opens no FIFO or socket and makes no connection.
-These entries say nothing about endpoint liveness or queued data. The walk
-refuses other special types and unsafe paths. Sealed artifact checks continue
-to reject all special files.
+Each call compares its own before and after snapshots. The comparison covers
+the Git fixture and sentinels, Aquarium marketplace and runtime paths, the
+Aquarium plugin cache for the selected marketplace, shared and Codex skills,
+Codex rules and configuration, the home Podway path, and the Podway executable
+and Aquarium status launcher. It hashes regular file bytes in those paths and
+records symlinks without traversing their targets. Unrelated home files
+are outside the observation. Installation can change between the released
+and candidate calls. Keep the fixture and response equal across them. Settle
+any writer affected by replacement under its original contract. The seeded
+fixture has no native writer.
 
 Preserve the starting Aquarium marketplace registration, installed cache,
 configuration and rules before replacement. Use the approved installation
@@ -112,7 +113,7 @@ result even if a later phase fails.
 
 | Manual case | Pass condition | Receipt under `results/role-foundations/` |
 | --- | --- | --- |
-| `legacy-non-regression` | The released and candidate opt-out return the same full response. Each call preserves its fixture and guest-home state. The worktree, Git directory, revision, retained source and sentinel match across the two calls. | `legacy-baseline.json`, `legacy-non-regression.json` |
+| `legacy-non-regression` | The released and candidate opt-out return the same full response. Each call preserves its fixture and observed managed state. The worktree, Git directory, revision, retained source and sentinel match across the two calls. | `legacy-baseline.json`, `legacy-non-regression.json` |
 | `document-update-discovery` | A fresh native `skills/list` request with `forceReload: true` returns exactly one enabled `aquarium:document-update` row at the sealed candidate's installed skill path. | `document-update-discovery.json` |
 | `installed-role-helper` | The first call returns `reserved`. The exact replay returns `recover-original` with the original reservation. A changed request returns `held/conflicting-pending-operation` with the original still pending. With empty pending operations, a lookup-only observation returns `held/current-worker-assignment-unverified` without a reservation. | `installed-role-helper.json` |
 

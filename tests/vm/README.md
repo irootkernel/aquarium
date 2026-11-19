@@ -831,8 +831,9 @@ print the context value in logs or reports.
 The `role-foundations` suite uses the `podway-candidate` profile and
 holds one manual Job. Its preparation records the released installation and
 seeds an owned Git fixture. The operator captures the released Design opt-out
-before upgrading, repeats it on the same fixture after installation, checks
-force-reloaded `aquarium:document-update` discovery, and runs the installed
+before upgrading, then repeats it with the same real account and Git fixture.
+Each call compares the managed paths listed in the scenario. The operator
+checks force-reloaded `aquarium:document-update` discovery, and runs the installed
 role helper's reserve, recovery, conflict and stale-input checks. Restore the
 released installation before manual completion. The
 [operator scenario](recipes/scenarios/role-foundations.md) lists the sealed

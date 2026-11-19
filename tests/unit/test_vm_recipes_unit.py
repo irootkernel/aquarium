@@ -6,8 +6,6 @@ import io
 import json
 import os
 import shutil
-import socket
-import stat
 import subprocess
 import sys
 import tarfile
@@ -2022,6 +2020,11 @@ def role_foundations_fixture(tmp_path, monkeypatch):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(f"{version} {relative}\n")
+    monkeypatch.setenv("HOME", str(context.home))
+    podway = context.home / ".local/bin/podway"
+    podway.parent.mkdir(parents=True)
+    podway.write_bytes(b"fixture podway")
+    monkeypatch.setenv("AQUARIUM_GUEST_PODWAY", str(podway))
     monkeypatch.setattr(guest_main.lib, "job_root", lambda: job_root)
     monkeypatch.setattr(guest_main.lib, "guard", mock.Mock())
     monkeypatch.setattr(guest_main.lib, "verify_sealed_inputs", mock.Mock())
@@ -2038,168 +2041,6 @@ def role_foundations_fixture(tmp_path, monkeypatch):
     return guest_main, context, repository, plugin / "0.1.24-dev.fixture"
 
 
-def test_role_foundations_legacy_inventories_bound_unix_socket(
-    role_foundations_fixture, monkeypatch
-):
-    module, context, repository, _plugin = role_foundations_fixture
-    monkeypatch.setattr(module, "_role_fixture_state", mock.Mock(return_value={}))
-    socket_path = context.home / "application/service.sock"
-    socket_path.parent.mkdir(parents=True)
-    configuration = context.home / ".codex/config.toml"
-    configuration.write_text("value = 1\n")
-    digest = load_module("vm_tree_digest_bound_ipc", TREE_DIGEST_PATH)
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as endpoint:
-        # Bind with a short relative address even under macOS's long TMPDIR.
-        with monkeypatch.context() as bind:
-            bind.chdir(context.home)
-            endpoint.bind("application/service.sock")
-        endpoint.listen(1)
-        original = socket_path.lstat()
-        before = module._legacy_fixture_state(repository, context.home, "a" * 40, ())
-        assert (
-            module._legacy_fixture_state(repository, context.home, "a" * 40, ())
-            == before
-        )
-        configuration.write_text("value = 2\n")
-        after = module._legacy_fixture_state(repository, context.home, "a" * 40, ())
-        assert after["home_sha256"] != before["home_sha256"]
-        with pytest.raises(digest.TreeDigestError, match="special file"):
-            digest.tree_sha256_from_directory(context.home)
-        assert socket_path.lstat() == original
-        endpoint.setblocking(False)
-        with pytest.raises(BlockingIOError):
-            endpoint.accept()
-
-
-def test_role_foundations_fifo_metadata_tracks_mode_path_and_type(
-    tmp_path, monkeypatch
-):
-    import tree_digest
-
-    home = tmp_path.resolve()
-    fifo = home / "application/events"
-    fifo.parent.mkdir()
-    os.mkfifo(fifo, 0o640)
-    native_file_entry = tree_digest._file_entry
-
-    def file_entry(path):
-        assert stat.S_ISREG(path.lstat().st_mode)
-        return native_file_entry(path)
-
-    monkeypatch.setattr(tree_digest, "_file_entry", file_entry)
-    label = b"aquarium-special-file/v1\x00fifo\x000640\x001"
-    assert tree_digest.inventory_walk(home, legacy_codex_home=True) == [
-        ("application/events", False, 0, hashlib.sha256(label).digest())
-    ]
-
-    def digest():
-        return tree_digest.inventory_tree_sha256_from_directory(
-            home, legacy_codex_home=True
-        )
-
-    original = digest()
-    assert digest() == original
-    fifo.chmod(0o600)
-    mode_changed = digest()
-    assert mode_changed != original
-    fifo.chmod(0o640)
-    renamed = fifo.rename(fifo.with_name("events-renamed"))
-    assert digest() != original
-    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
-        tree_digest.inventory_walk(home)
-    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
-        tree_digest.tree_sha256_from_directory(home)
-    renamed.unlink()
-    assert digest() != original
-    fifo.write_bytes(label)
-    fifo.chmod(0o640)
-    assert digest() != original
-
-
-def test_role_foundations_socket_metadata_uses_lstat_without_file_read(
-    tmp_path, monkeypatch
-):
-    import guest_main
-    import tree_digest
-
-    home = tmp_path.resolve()
-    endpoint = home / "application" / "service.sock"
-    endpoint.parent.mkdir()
-    endpoint.touch()
-    ordinary = home / "ordinary"
-    ordinary.write_bytes(b"ordinary bytes")
-    native_lstat = Path.lstat
-    native_file_entry = tree_digest._file_entry
-
-    def lstat(path):
-        if path == endpoint:
-            return mock.Mock(st_mode=stat.S_IFSOCK | 0o755, st_nlink=1)
-        return native_lstat(path)
-
-    def file_entry(path):
-        assert path == ordinary
-        return native_file_entry(path)
-
-    monkeypatch.setattr(Path, "lstat", lstat)
-    monkeypatch.setattr(tree_digest, "_file_entry", file_entry)
-    label = b"aquarium-special-file/v1\x00unix-socket\x000755\x001"
-    assert tree_digest.inventory_walk(home, legacy_codex_home=True) == [
-        ("application/service.sock", False, 0, hashlib.sha256(label).digest()),
-        (
-            "ordinary",
-            False,
-            len(b"ordinary bytes"),
-            hashlib.sha256(b"ordinary bytes").digest(),
-        ),
-    ]
-    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
-        tree_digest.inventory_tree_sha256_from_directory(home)
-    monkeypatch.setattr(guest_main, "_role_fixture_state", mock.Mock(return_value={}))
-    before = guest_main._legacy_fixture_state(home, home, "a" * 40, ())
-    ordinary.write_bytes(b"changed bytes")
-    assert guest_main._legacy_fixture_state(home, home, "a" * 40, ()) != before
-
-
-@pytest.mark.parametrize(
-    "kind, links", [(stat.S_IFCHR, 1), (stat.S_IFIFO, 2), (stat.S_IFSOCK, 2)]
-)
-def test_role_foundations_refuses_unsupported_or_aliased_special_metadata(
-    tmp_path, monkeypatch, kind, links
-):
-    import tree_digest
-
-    home = tmp_path.resolve()
-    endpoint = home / "special"
-    endpoint.touch()
-    native_lstat = Path.lstat
-
-    def lstat(path):
-        if path == endpoint:
-            return mock.Mock(st_mode=kind | 0o600, st_nlink=links)
-        return native_lstat(path)
-
-    monkeypatch.setattr(Path, "lstat", lstat)
-    with pytest.raises(tree_digest.TreeDigestError, match="special file"):
-        tree_digest.inventory_tree_sha256_from_directory(home, legacy_codex_home=True)
-
-
-def test_role_foundations_does_not_follow_home_inventory_symlinks(tmp_path):
-    import tree_digest
-
-    home = tmp_path.resolve() / "home"
-    home.mkdir()
-    external = home.parent / "external"
-    external.mkdir()
-    os.mkfifo(external / "fifo")
-    alias = home / "alias"
-    alias.symlink_to("../external")
-    entries = tree_digest.inventory_walk(home, legacy_codex_home=True)
-    assert [row[0] for row in entries] == ["alias"]
-    assert entries == tree_digest.inventory_walk(home)
-    with pytest.raises(tree_digest.TreeDigestError, match="unsafe legacy Codex home"):
-        tree_digest.inventory_walk(alias, legacy_codex_home=True)
-
-
 @pytest.mark.parametrize(
     "fault",
     [
@@ -2207,20 +2048,45 @@ def test_role_foundations_does_not_follow_home_inventory_symlinks(tmp_path):
         "non-git",
         "replacement",
         "revision",
-        "baseline-home-missing",
-        "baseline-home-invalid",
-        "baseline-home-changed",
+        "baseline-scope-missing",
+        "baseline-scope-invalid",
+        "baseline-scope-changed",
         "baseline-home-wrong-path",
+        "baseline-uid-changed",
+        "installed-helper-changed",
         "managed-write",
         "native-write",
+        "tool-write",
+        "stderr",
         "response",
     ],
 )
 def test_role_foundations_legacy_preserves_released_comparison(
-    role_foundations_fixture, fault
+    role_foundations_fixture, monkeypatch, fault
 ):
     module, context, repository, plugin = role_foundations_fixture
     context.python = sys.executable
+    podway = context.home / ".local/bin/podway"
+    protected_branch = context.home / "unrelated-protected"
+    protected_branch.mkdir()
+    (protected_branch / "foreign.log").write_text("outside observation")
+    native_listdir = os.listdir
+    native_open = Path.open
+
+    def listdir(path):
+        if not isinstance(path, int) and (
+            Path(path) == context.home or Path(path).is_relative_to(protected_branch)
+        ):
+            raise PermissionError("outside the managed observation roots")
+        return native_listdir(path)
+
+    def open_path(path, *args, **kwargs):
+        if path.is_relative_to(protected_branch):
+            raise PermissionError("unrelated file bytes are unreadable")
+        return native_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "listdir", listdir)
+    monkeypatch.setattr(Path, "open", open_path)
     git_env = {
         **{
             key: value
@@ -2298,27 +2164,32 @@ def test_role_foundations_legacy_preserves_released_comparison(
             assert git("rev-parse", "HEAD") == revision
     elif fault == "revision":
         args["legacy_revision"] = "0" * len(revision)
-    elif fault and fault.startswith("baseline-home-"):
+    elif fault and fault.startswith("baseline-"):
         if fault == "baseline-home-wrong-path":
             baseline["command"]["home"] = str(context.root / "other-home")
-        elif fault == "baseline-home-changed":
-            baseline["state_after"]["home_sha256"] = "0" * 64
+        elif fault == "baseline-scope-changed":
+            baseline["state_after"]["managed"][".aquarium"] = "0" * 64
         else:
             for state in ("state_before", "state_after"):
-                if fault == "baseline-home-missing":
-                    del baseline[state]["home_sha256"]
+                if fault == "baseline-scope-missing":
+                    del baseline[state]["managed"][".aquarium"]
+                elif fault == "baseline-scope-invalid":
+                    baseline[state]["managed"][".aquarium"] = "g" * 64
                 else:
-                    baseline[state]["home_sha256"] = "g" * 64
+                    baseline[state]["account"]["uid"] = os.getuid() + 1
         baseline_path = context.root / "results/role-foundations/legacy-baseline.json"
         baseline_path.write_text(json.dumps(baseline))
+    elif fault == "installed-helper-changed":
+        (plugin / "shared/adaptive_entrypoint.py").write_text("unsealed")
     elif fault is None:
-        (context.home / "candidate-marker").write_text("candidate home payload")
+        (plugin / "candidate-marker").write_text("candidate installation payload")
     refusals = {
         "non-git": "physical Git fixture",
         "replacement": "baseline evidence is missing or mismatched",
         "revision": "expected revision differs",
+        "installed-helper-changed": "installed content differs from sealed input",
     }
-    if fault and fault.startswith("baseline-home-"):
+    if fault and fault.startswith("baseline-"):
         refusals[fault] = refusals["replacement"]
     if fault in refusals:
         module.lib.run.reset_mock()
@@ -2332,11 +2203,16 @@ def test_role_foundations_legacy_preserves_released_comparison(
     def observe(argv, **kwargs):
         outcome = run(argv, **kwargs)
         if argv[0] != "git":
+            assert kwargs["env"]["HOME"] == str(context.home)
             if fault in ("managed-write", "native-write"):
                 root = repository if fault == "managed-write" else context.home
                 state = root / ".podway/session.json"
                 state.parent.mkdir()
                 state.write_text("{}")
+            elif fault == "tool-write":
+                podway.write_bytes(b"changed podway")
+            elif fault == "stderr":
+                outcome.stderr = "changed stderr"
             elif fault == "response":
                 output = json.loads(outcome.stdout)
                 output["requirements"] = []
@@ -2365,12 +2241,14 @@ def test_role_foundations_legacy_preserves_released_comparison(
     assert result["state_before"]["protected"] == baseline["state_after"]["protected"]
     assert result["state_after"]["protected"] == baseline["state_after"]["protected"]
     if fault is None:
-        assert (
-            result["state_before"]["home_sha256"]
-            != baseline["state_after"]["home_sha256"]
-        )
+        assert result["state_before"]["managed"] != baseline["state_after"]["managed"]
     assert (result["state_before"] == result["state_after"]) == (
-        fault not in ("managed-write", "native-write")
+        fault not in ("managed-write", "native-write", "tool-write")
+    )
+    assert (
+        result["state_before"]["account"]
+        == baseline["state_after"]["account"]
+        == {"home": str(context.home), "uid": os.getuid()}
     )
     assert (result["command"]["output"] == baseline["command"]["output"]) == (
         fault != "response"
