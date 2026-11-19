@@ -1970,10 +1970,12 @@ class Oracle:
 client=Oracle()
 adaptive_admission.NativeClient=lambda *args,**kwargs:client
 sys.path.remove(shared)
+original_path=sys.path.copy()
 spec=importlib.util.spec_from_file_location("standalone_inspector",inspector_path)
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 module.inspect_podway=lambda *args,**kwargs:{"executable":"synthetic","runtime_readiness":{"state":"ready","session_procedure":None,"session_lifecycle":None},"managed_procedures":[],"readiness_status":"degraded"}
 value=module.inspect_selected_podway(Path(repository),30,source=source,binding_path=binding,roots=["definitions"],entrypoint="task-handler",route="herdr",qualification=json.loads(Path(context_path).read_text()))
+assert sys.path == original_path
 print(json.dumps(value))
 """
     bundle = Path(retained["retention"]["path"])

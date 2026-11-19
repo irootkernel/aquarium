@@ -5469,6 +5469,8 @@ def inspect_selected_podway(
     }
     runtime = tool["runtime_readiness"]
     client = NativeClient(repository, tool.get("executable"), timeout_seconds)
+    # Selected admission can import additional shared helpers during qualification.
+    sys.path.insert(0, str(shared))
     try:
         if runtime["state"] != "ready":
             raise BundleError(
@@ -5567,6 +5569,8 @@ def inspect_selected_podway(
             "interpreter": sys.executable,
             "details": getattr(error, "details", {}),
         }
+    finally:
+        sys.path.remove(str(shared))
     return result
 
 

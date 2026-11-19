@@ -542,11 +542,9 @@ def host_settlement(context, monkeypatch):
         "spec": "spec.json",
         "spec_sha256": hashlib.sha256(spec_path.read_bytes()).hexdigest(),
     }
-    exported = ctx.root / "exported"
-    target = exported / "artifacts/results/project-setup"
-    target.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(results / "result.json", target / "result.json")
-    monkeypatch.setattr(wrapper, "export_results", lambda *args: str(exported))
+    monkeypatch.setattr(
+        wrapper, "export_results", lambda *args: read(results / "result.json")
+    )
     record = {"jobs": [entry]}
     outcome = wrapper.settle_suite_result(
         "never-executed", run, record, entry, "PASS", 0, {"final_verdict": "PASS"}
