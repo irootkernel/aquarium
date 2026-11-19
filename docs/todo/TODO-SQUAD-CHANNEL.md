@@ -156,6 +156,14 @@ require their own evidence. Verify the optional Channel path of
 [Herdr Review](../../plugins/aquarium/skills/herdr-review/SKILL.md) and preserve
 the standalone path and native descendant synthesis.
 
+For a Herdr review, the first completed result includes the required child
+reports or readable references. Match them to the original operation, exact
+target and expected contributors when handling the Channel report. If any are
+missing, keep result intake pending and recover them through the original
+reviewer under the existing delivery contract. Once a gap is established as
+unrecoverable, return it through the common review recovery's existing
+`unavailable` state.
+
 ### TASK-215: Integrate Squad planning and approval
 
 - **Binding before plan:** Consume TASK-218/205 (and accepted TASK-207/208 topology). Emit epic-squad-goal.yaml and epic-squad-validation.yaml with native ids aquarium-epic-squad-goal and aquarium-epic-squad-validation, exact Squad bindings/contributor mappings and explicit [epic-squad] known-source records. Preserve standard/elevated first coverage, original EE contribution and permitted not-required policy.
@@ -174,6 +182,10 @@ review policy, manual targets, and independent exact-source fit. Verify early
 EE and due Channel startup, provider and graph refusal, and simultaneous
 Handler/Squad retention without ambiguous lookup. Old templates and admitted
 bundles remain under their original contracts.
+
+Verify that the expanded Squad roots carry EPIC-043's current-attempt
+citations, candidate evidence references and record-only closeout guards.
+Keep the Squad-specific contributors and route policy in the Squad binding.
 
 ### TASK-211: Epic Squad integration
 
@@ -195,6 +207,17 @@ TO owns repair within the Action. SO supplies facts. The Coordinator handles
 assignments and routes without assuming the technical work. Recover the original
 operation before redispatch. The existing blocked and replan dispositions remain
 with the shared node contracts.
+
+Link the Squad entrypoint to the shared evidence and closeout contracts.
+Verify that native and mixed resume paths read the complete original review
+and applicable receipts for the same candidate without a second review.
+Confirm the required first panel and EE scope. Keep affected coverage open
+when a child report is unreadable or evidence has changed, then recover the
+original or reassess the affected scope.
+Exercise a record-only closeout where the roadmap is both the only changed
+file and an original requirement source. Verify the pin before acceptance and
+after applying the accepted roadmap postimage. Compare the approved review route and
+applicable reports across native and mixed resume.
 
 TASK-211 removes replaced Squad-path loads and updates affected Squad links.
 The [direct consumer map](../architecture/components.md#direct-consumers-of-workflow-references)
@@ -1176,9 +1199,9 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
         "title": "Read the complete original report",
         "owner": "CO",
         "scope": "invocation communication protocol",
-        "input": "Correlated report and expected contributor results",
-        "work": "Read the complete original report",
-        "output": "Actual failures, evidence gaps and findings retained; receiving is not acceptance",
+        "input": "Complete sender-attributed message, original assignment and operation, exact target and expected contributor set.",
+        "work": "Read the complete report and each required Herdr child report or readable native reference. Check operation and target. While recovery is possible, retain pending intake on the original operation. Return an unrecoverable gap through the common review recovery's existing unavailable state.",
+        "output": "Correlated original reports and findings, or the actual pending or unrecoverable intake gap. Handling the message leaves acceptance to its own gate.",
         "judge": "CO consumes the attributed result",
         "routes": [
           {

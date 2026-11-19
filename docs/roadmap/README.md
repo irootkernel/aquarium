@@ -1226,6 +1226,14 @@ Planning identity migration: draft EPIC-037 through EPIC-041 become main EPIC-04
 
 Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
 
+The common Epic Procedures will build assessment citations from the current
+attempt's resolved evidence. Each candidate will carry a record of which
+verification still applies and references to the complete original review
+reports. For an eligible record-only closeout, one independent assessment
+will cover the completed validation's applicability and the checked proposal.
+Handler will adopt these contracts first. User acceptance and commit
+authorization remain separate.
+
 **Detailed SOT:** [Adopt common Epic Procedures and native Handler execution dossier](../todo/TODO-EPIC-PROCEDURES.md)
 
 | Task | Title | Summary | Status | Depends On |
@@ -1246,6 +1254,10 @@ Delivers only this stage of the four-Epic role-aware workflow change. Complete a
 
 Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
 
+The Squad binding will use EPIC-043's evidence and closeout contracts. Native
+and mixed runs will retain the required first panels and Epic Evaluator
+judgments, recovering missing Herdr reports from the original operation.
+
 **Detailed SOT:** [Integrate Channel-backed Epic Squad collaboration dossier](../todo/TODO-SQUAD-CHANNEL.md)
 
 | Task | Title | Summary | Status | Depends On |
@@ -1264,6 +1276,12 @@ Delivers only this stage of the four-Epic role-aware workflow change. Complete a
 **Depends On:** EPIC-044
 
 Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+
+Release will reuse candidate evidence where Release policy permits and obtain
+the required QA, installed verification and distribution identity evidence for
+the final candidate. This Epic's own record-only closeout follows the installed
+Epic Squad owner's admitted definition and its separate acceptance and commit
+gates.
 
 **Detailed SOT:** [Adopt common Release Procedures and Release Squad dossier](../todo/TODO-RELEASE-PROCEDURES.md)
 

@@ -179,6 +179,14 @@ consumer. Document Update accepts scoped work without requiring a Task ID.
 Lifecycle changes and dossier deletion have separate authority, and Task
 Document keeps its existing callers.
 
+TASK-209 authors the preparation and QA evidence flow. `R06` delivers the
+original preparation receipts and `R08` carries them with the committed
+candidate into `R_EVIDENCE` and `R_CHECK_SCOPE`, which TASK-209 authors for QA
+readiness. Bind each receipt to its original candidate and coverage. When the
+report contract supports it, reference verified identical assignment bytes
+from the QA or readiness report. Keep each original scenario assignment,
+attempt, verdict and scope readable.
+
 ### TASK-210: Release gates and publication recovery
 
 - **Files and inputs:** Complete the Release source with gate, installed-Job, distribution-identity and publication/recovery work, consuming TASK-209 and original publication inspectors.
@@ -193,6 +201,14 @@ Document keeps its existing callers.
 | Due checks and exact final gate/commit order | [Gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md) at post-QA delivery and recovery | Release gate Actions and Decisions preserve both repository orders, exact post-hook identity, policy-allowed reuse and approval. The evidence and check-scope placements select only missing, invalidated or mandatory checks. Keep EX interpretation of SO results. `R21` preserves original failure and routes no-candidate work to the existing blocked option. | Original policy and gate evidence stay with the originating Release. |
 | Installed acceptance and distribution identity | [Manual acceptance](../../plugins/aquarium/skills/release-handler/references/manual-vm-acceptance.md) and [Haepari integration](../../plugins/aquarium/references/haepari-integration.md#final-distribution-identity), when policy requires them | The installed-Job work and evidence intake preserve one original authorized Job, resource custody, revision-fenced completion, verified consumer cleanup and native collection. Compare the exact distribution payload to the tested candidate. | Reconnect the original Job and retain its scoped observations and cleanup contract. |
 | Publication readiness, forward recovery and completion | [Publication recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md) at readiness, each remote observation, and completion | Publication work retains separate original observations of main, annotated tag and hosted release, EV readiness and completion, and exact authority for the next missing effect. Recover uncertain operations without replay. Keep the next-cycle proposal after terminal finalization with separate authority. | Existing release and its original external effects remain with the installed Handler. |
+
+Consume TASK-209's `R_EVIDENCE` and `R_CHECK_SCOPE` results at later gates.
+Recheck applicability against the current candidate and Release policy. QA,
+installed verification and distribution identity retain their exact candidate
+bindings. Readiness consumes
+the original evidence and the applicability decision for the actual post-hook
+candidate. A changed gate input or unverified identity keeps the affected gate
+due. Retain the original EV assessment scopes.
 
 ### TASK-196: Release family and exact admission
 
@@ -307,6 +323,11 @@ qualification and affected predecessor regressions, with original failures,
 installed scope and remaining gaps recorded against the exact candidate and Job.
 Reuse original observations only within their applicable scope.
 
+Record the exact target, original receipt and applicability basis for reused
+results in the due-evidence ledger. Cover both reuse allowed by Release policy
+and a candidate change that leaves QA, installed verification or distribution
+identity evidence due. Execute only the installed observations still due.
+
 ### TASK-195: Actual Validation closeout
 
 - **Files and inputs:** Consume TASK-194, durable-owner inventory, all original whole-Epic criteria, exact final record/deletion proposal and real remaining grants.
@@ -322,6 +343,13 @@ overall acceptance and the matching unused conditional grant. Promote accepted
 ownership and dispose of temporary material at its approved last-consumer
 boundary. Keep original references, exact result and acceptance identity, and
 native recovery evidence through closure.
+
+For this Epic's record-only closeout, use the installed Squad owner's
+admitted closeout path. Carry the approved review route, successful
+integration basis, pinned requirements and focused checks on the exact
+proposal within that definition. Reuse the closeout EE report only where its
+scope, current applicability and the installed definition permit. Master's
+actual acceptance and the conditional commit grant remain separate.
 
 ## Release work and original policy
 
@@ -783,9 +811,9 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
         "title": "Settle the candidate commit",
         "owner": "CO",
         "scope": "release",
-        "input": "Exact accepted preparation and actual commit authority",
+        "input": "Exact accepted preparation and actual commit authority. Carry original preparation receipt references and their scope.",
         "work": "Settle the candidate commit",
-        "output": "Clean committed candidate and post-hook identity",
+        "output": "Clean committed candidate and post-hook identity. Include those references for the committed candidate's applicability review.",
         "judge": "CO",
         "routes": [
           {
@@ -837,9 +865,9 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
         "title": "Compose existing verification evidence",
         "owner": "EX.verify",
         "scope": "release",
-        "input": "Original commands, candidate/artifact identities, coverage, environment and policy",
-        "work": "Compose existing verification evidence",
-        "output": "Applicable originals, invalidated scope, missing evidence and mandatory exact-final obligations",
+        "input": "Exact release candidate and changed paths, original receipt and artifact references, coverage, dependencies, environment and Release policy. Read the retained candidate evidence index when present and the preparation receipt references from R08.",
+        "work": "Assemble applicable receipts from the verified candidate evidence and original preparation results under Release policy. Keep each receipt bound to the target and scope it actually covered.",
+        "output": "Applicable original receipt references with coverage and limits, invalidated scope, missing evidence and mandatory exact-final obligations.",
         "judge": "CO consumes the attributed result",
         "routes": [
           {
@@ -867,7 +895,7 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
         "owner": "EX.verify",
         "scope": "release",
         "input": "Original evidence applicability and actual release policy",
-        "work": "Define only due additional checks",
+        "work": "Select missing, invalidated and policy-mandatory checks from the current candidate evidence. Respect exact candidate requirements for QA, installed verification and distribution identity.",
         "output": "Bounded due checks or a supported original-results basis; unchanged code alone is insufficient",
         "judge": "CO consumes the attributed result",
         "routes": [
@@ -1032,7 +1060,7 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
         "title": "Assess exact QA readiness",
         "owner": "EV.qa",
         "scope": "release",
-        "input": "Candidate, notes, remote relationships and due check results",
+        "input": "Candidate, notes, remote relationships and due check results. Consume the applicable original receipt references from R_EVIDENCE and any newly due check results.",
         "work": "Assess exact QA readiness",
         "output": "Independent QA readiness assessment",
         "judge": "EV.qa",
@@ -1815,7 +1843,7 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
         "title": "Assess whole-release publication readiness",
         "owner": "EV.release",
         "scope": "release",
-        "input": "Actual commit, QA/gate bindings and policy-due VM results",
+        "input": "Exact post-hook candidate, applicable original QA and gate receipts, policy-due installed result and distribution identity evidence.",
         "work": "Assess the original QA, policy-due installed result, exact gates, post-hook candidate and distribution identity once against all due release criteria.",
         "output": "One publication-readiness assessment with original criteria, applicability and gaps",
         "judge": "EV.publish",
