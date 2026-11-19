@@ -472,7 +472,12 @@ def _legacy_fixture_state(repository, home, revision, legacy_files):
 
     state = _role_fixture_state(repository, home, revision, legacy_files, repository)
     try:
-        return {**state, "home_sha256": inventory_tree_sha256_from_directory(home)}
+        return {
+            **state,
+            "home_sha256": inventory_tree_sha256_from_directory(
+                home, legacy_codex_home=True
+            ),
+        }
     except TreeDigestError as error:
         raise lib.RecipeError(f"unsafe legacy fixture state: {error}") from error
 

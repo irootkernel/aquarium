@@ -652,6 +652,15 @@ ID must identify the same issued criterion and part.
 Intake retains the complete attributed report. Criterion settlement, Task or
 Epic closeout, and acceptance each follow their own workflow decisions.
 
+Squad Validation accepts an optional, source-pinned
+[`procedure_plan.validation_scope`](../../plugins/aquarium/references/epic-squad-execution.md#validation-phase-scope).
+Preparation retains the exact scope with the original requirements. An
+affirmative mapped part needs the same issued scope and due clause evidence
+from the independent checkpoint, including when the global part is already met.
+Pre-acceptance closeout readiness leaves actual user acceptance pending. The
+final commit handoff requires the exact user decision and the matching
+unconsumed conditional-closeout grant.
+
 A `candidate-state: no-candidate` result must name the reserved request's
 `reference` in `original_operation`.
 

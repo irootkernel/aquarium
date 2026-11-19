@@ -18,7 +18,7 @@ from adaptive_admission import reference_mapping, selection_contract
 from adaptive_bundles import BundleError, sha256
 from adaptive_definitions import ASSETS, canonical_json, validate_definition
 from adaptive_design import context as design_context
-from adaptive_preparation import prepare
+from adaptive_preparation import prepare, requirements
 from adaptive_qualification import qualify
 from adaptive_squad import (
     assignments,
@@ -6419,6 +6419,527 @@ def test_member_reason_requires_actual_assessed_future_applicability(
     assert error.value.code == "not-established"
     install(True)
     assert composition(*basis)["status"] == "ready"
+
+
+@pytest.fixture
+def validation_basis(basis):
+    repo, assignment, current = basis
+    handoff = commit_input(basis)
+    source = repo / "original.json"
+    body = json.loads(source.read_bytes())
+    text = "Verify installed integration. Review the final records. Obtain user acceptance."
+    body["criteria"][0]["parts"][0]["text"] = text
+    source.write_text(json.dumps(body))
+    source_pin = sha256(source.read_bytes())
+    assignment["work"].pop("task")
+    assignment["work"]["requirement_sources"][0]["sha256"] = source_pin
+    phases = {
+        "installed": ("Verify installed integration.", "integration"),
+        "records": ("Review the final records.", "epic-closeout"),
+        "user": ("Obtain user acceptance.", "acceptance"),
+    }
+    clauses = {
+        key: {"id": key, "clause": clause, "stage": stage, "basis": "Fixture schedule"}
+        for key, (clause, stage) in phases.items()
+    }
+    validation = {
+        "epic": "EPIC-001",
+        "criteria": [
+            {
+                "criterion": "original:behavior",
+                "part": "success",
+                "source": "original.json",
+                "source_sha256": source_pin,
+                "due": [clauses["installed"], clauses["records"]],
+                "later": [clauses["user"]],
+            }
+        ],
+    }
+    assignment["target"]["procedure_plan"].update(
+        family="validation", validation_scope=validation
+    )
+    assignment["target"]["prepared_definition"] = {
+        "coverage_plan": {
+            "criteria": requirements(repo, assignment),
+            "validation_scope": copy.deepcopy(validation),
+        }
+    }
+    closeout_case(basis)
+    for ref in current["assessments"]:
+        report = json.loads(Path(ref["path"]).read_bytes())
+        closeout = ref["scope"] == "affected-epic"
+        report["work"].update(
+            epic="EPIC-001", repository=str(repo), assignment_scope=ref["scope"]
+        )
+        report["target"]["validation_scope"] = copy.deepcopy(validation)
+        assigned = copy.deepcopy(assignment)
+        assigned["role"] = (
+            "evaluator" if ref["role"] == "Epic Evaluator" else "executor"
+        )
+        assigned["work"].update(report["work"])
+        assigned["target"]["validation_scope"] = copy.deepcopy(validation)
+        assigned["target"]["squad"]["work_unit_kind"] = (
+            "epic-closeout" if closeout else "integration"
+        )
+        report["assignment"] = write_artifact(repo, ref["id"] + "-scope", assigned)
+        report["criteria"][0]["parts"][0].update(
+            state="unmet",
+            applicability="Only the named later fixture decisions remain",
+            later_obligations=["user"] if closeout else ["records", "user"],
+        )
+        evidence = {"installed": "Fixture installed receipt"}
+        if closeout:
+            evidence["records"] = "Fixture record review"
+        scoped = report_rows()
+        scoped[0]["parts"][0]["clause_evidence"] = evidence
+        report.update(
+            verdict="rework",
+            checkpoint_result="pass",
+            checkpoint_assessment={
+                "phase": ref["scope"],
+                "state": "met",
+                "criteria": scoped,
+                "basis": "Independent scoped fixture",
+            },
+        )
+        ref.update(write_artifact(repo, ref["id"] + "-phase-report", report))
+    handoff.pop("plan_compositions")
+    handoff["grant"].update(id="closeout-1", kind="conditional-closeout", task=None)
+    handoff["acceptance"].update(source="user", lifecycle_decision="Epic Completed")
+    assignment["target"]["squad"]["work_unit_kind"] = "epic-closeout"
+    assignment["authority"]["commit_grants"] = [copy.deepcopy(handoff["grant"])]
+    return basis, handoff
+
+
+def test_validation_phase_readiness_keeps_the_original_negative(validation_basis):
+    (repo, assignment, current), _ = validation_basis
+    integration = {
+        **current,
+        "phase": "integration",
+        "assessments": current["assessments"][:-1],
+    }
+    for value in (integration, current):
+        result = composition(repo, assignment, value)
+        assert result["status"] == "ready"
+        assert result["whole_epic_confirmation"] == "pending"
+        assert result["native_values"]["composition-current"] == {"outcome": "pass"}
+        assert result["assessments"] == value["assessments"]
+        assert result["checks"] == value["checks"]
+        assert set(result["original_verdicts"].values()) == {"rework"}
+        assert result["pending_validation_clauses"][0]["later_obligations"] == (
+            ["user"] if value["phase"] == "epic-closeout" else ["records", "user"]
+        )
+        for ref in value["assessments"]:
+            original = json.loads(Path(ref["path"]).read_bytes())
+            assert result["original_criteria"][ref["id"]] == original["criteria"]
+            assert result["later_obligations"][ref["id"]][0]["part"] == "success"
+
+
+@pytest.mark.parametrize("scope", ["integration", "affected-epic", "affected-result"])
+@pytest.mark.parametrize(
+    "fault", ["missing-scope", "wrong-scope", "missing-checkpoint", "missing-clause"]
+)
+def test_validation_mapped_global_met_needs_issued_scope_and_clause_evidence(
+    validation_basis, scope, fault
+):
+    (repo, assignment, current), _ = validation_basis
+    ref = current["assessments"][-1 if scope == "affected-epic" else 0]
+    report = json.loads(Path(ref["path"]).read_bytes())
+    if scope == "integration":
+        current.update(phase="integration", assessments=current["assessments"][:-1])
+    elif scope == "affected-result":
+        ref = {**ref, "id": "affected-result-review", "scope": scope}
+        current["assessments"].append(ref)
+        report["work"]["assignment_scope"] = scope
+        assigned = json.loads(Path(report["assignment"]["path"]).read_bytes())
+        assigned["work"]["assignment_scope"] = scope
+        report["assignment"] = write_artifact(
+            repo, "affected-result-assignment", assigned
+        )
+        report["checkpoint_assessment"]["phase"] = scope
+    part = report["criteria"][0]["parts"][0]
+    part["state"] = "met"
+    part.pop("later_obligations")
+    report["verdict"] = "pass"
+    ref.update(write_artifact(repo, "global-met-control", report))
+    assert composition(repo, assignment, current)["status"] == "ready"
+    if fault == "missing-scope":
+        report["target"].pop("validation_scope")
+    elif fault == "wrong-scope":
+        assigned = json.loads(Path(report["assignment"]["path"]).read_bytes())
+        assigned["target"]["validation_scope"]["criteria"][0]["due"][0]["basis"] = (
+            "Wrong issued plan"
+        )
+        report["assignment"] = write_artifact(repo, "wrong-issued-validation", assigned)
+    elif fault == "missing-checkpoint":
+        report.pop("checkpoint_assessment")
+    else:
+        report["checkpoint_assessment"]["criteria"][0]["parts"][0].pop(
+            "clause_evidence"
+        )
+    ref.update(write_artifact(repo, "global-met-missing-proof", report))
+    result = composition(repo, assignment, current)
+    assert result["status"] == "unresolved"
+    assert result["original_verdicts"][ref["id"]] == "pass"
+    assert {
+        "assessment": ref["id"],
+        "criterion": "original:behavior",
+        "part": "success",
+        "reason": "missing-validation-clause-evidence",
+    } in result["gaps"]
+
+
+@pytest.mark.parametrize("missing", [None, "scope", "checkpoint"])
+def test_validation_closeout_closure_cannot_supply_first_ee_coverage(
+    validation_basis, missing
+):
+    (repo, assignment, current), _ = validation_basis
+    ref = current["assessments"][-1]
+    report = json.loads(Path(ref["path"]).read_bytes())
+    checkpoint = report["checkpoint_assessment"]
+    checkpoint["criteria"][0]["parts"][0]["state"] = "unmet"
+    checkpoint["state"] = "unmet"
+    report["checkpoint_result"] = "fail"
+    report["criteria"][0]["parts"][0].pop("later_obligations")
+    if missing == "scope":
+        report["target"].pop("validation_scope")
+    elif missing == "checkpoint":
+        report.pop("checkpoint_assessment")
+    ref.update(write_artifact(repo, "negative-first-ee", report))
+    original_gap = {
+        "assessment": ref["id"],
+        "criterion": "original:behavior",
+        "part": "success",
+    }
+    report_only = composition(repo, assignment, current)
+    assert report_only["status"] == "unresolved"
+    assert original_gap in report_only["gaps"]
+    assert report_only["original_criteria"][ref["id"]] == report["criteria"]
+    target = current["target"]
+    current["closures"] = [
+        {
+            **original_gap,
+            "before": target,
+            "after": target,
+            "disposition": "local-verified-fix",
+            "basis": "Fixture repair",
+            "owner": "Coordinator",
+            "verification": write_artifact(
+                repo,
+                "verified-closeout-repair",
+                {
+                    "outcome": "pass",
+                    "before": target,
+                    "after": target,
+                    "local_eligible": True,
+                    "unresolved_judgment": False,
+                    "delta": ["fixture delta"],
+                    "checks": ["behavior"],
+                },
+            ),
+        }
+    ]
+    settled = composition(repo, assignment, current)
+    assert original_gap not in settled["gaps"]
+    assert settled["original_verdicts"][ref["id"]] == "rework"
+    if missing is None:
+        assert settled["status"] == "ready"
+    else:
+        assert settled["status"] == "unresolved"
+        assert {"reason": "missing-first-closeout-validation-coverage"} in settled[
+            "gaps"
+        ]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [None, "wrong-part", "unissued", "missing-proof", "subset", "duplicate-negative"],
+)
+def test_validation_global_remaining_uses_exact_issued_part(validation_basis, fault):
+    (repo, assignment, current), _ = validation_basis
+    current.update(phase="integration", assessments=current["assessments"][:-1])
+    ref = current["assessments"][0]
+    report = json.loads(Path(ref["path"]).read_bytes())
+    part = report["criteria"][0]["parts"][0]
+    remaining = copy.deepcopy(part)
+    part.pop("later_obligations")
+    if fault != "duplicate-negative":
+        part["state"] = "met"
+    extra = {
+        "id": "global-remaining::original:behavior",
+        "parts": [remaining],
+    }
+    report["criteria"].append(extra)
+    if fault == "wrong-part":
+        remaining["id"] = "failure"
+    elif fault == "unissued":
+        extra["id"] = "global-remaining::unissued"
+    elif fault == "missing-proof":
+        report["checkpoint_assessment"]["criteria"][0]["parts"][0].pop(
+            "clause_evidence"
+        )
+    elif fault == "subset":
+        remaining["later_obligations"] = ["user"]
+    if fault:
+        ref["future_criteria"] = [extra["id"]]
+    ref.update(write_artifact(repo, "global-remaining-validation", report))
+    if fault:
+        with pytest.raises(BundleError, match="verified later attribution"):
+            composition(repo, assignment, current)
+        return
+    result = composition(repo, assignment, current)
+    assert result["status"] == "ready"
+    assert result["original_criteria"][ref["id"]] == report["criteria"]
+    assert result["original_verdicts"][ref["id"]] == "rework"
+    assert result["later_obligations"][ref["id"]] == [
+        {
+            "criterion": "original:behavior",
+            "part": "success",
+            "later_obligations": ["records", "user"],
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing-evidence",
+        "wrong-part",
+        "forged-later",
+        "omitted-later",
+        "current-installation",
+        "missing-check",
+        "negative-check",
+        "forged-finding",
+        "missing-assignment",
+        "report-plan-drift",
+        "missing-original",
+        "checkpoint-negative",
+        "scope-drift",
+        "wrong-source",
+        "overlapping-clauses",
+        "no-prepared-basis",
+    ],
+)
+def test_validation_phase_projection_preserves_due_failures(validation_basis, fault):
+    (repo, assignment, current), _ = validation_basis
+    current.update(phase="integration", assessments=current["assessments"][:-1])
+    ref = current["assessments"][0]
+    report = json.loads(Path(ref["path"]).read_bytes())
+    row = report["criteria"][0]["parts"][0]
+    scoped = report["checkpoint_assessment"]["criteria"][0]["parts"]
+    if fault == "missing-evidence":
+        scoped[0].pop("clause_evidence")
+    elif fault == "wrong-part":
+        scoped[1]["clause_evidence"] = scoped[0].pop("clause_evidence")
+    elif fault == "forged-later":
+        row["later_obligations"] = ["installed"]
+    elif fault == "omitted-later":
+        row["later_obligations"] = ["user"]
+    elif fault == "current-installation":
+        report["criteria"][0]["parts"][1].update(
+            state="unverified", reason="Due installation failed"
+        )
+        scoped[1]["state"] = "unverified"
+        report["checkpoint_result"] = "inconclusive"
+        report["checkpoint_assessment"]["state"] = "unverified"
+    elif fault == "missing-check":
+        current["checks"] = []
+    elif fault == "negative-check":
+        current["checks"][0].update(
+            write_artifact(
+                repo,
+                "negative-install",
+                {
+                    "target": "candidate1",
+                    "outcome": "fail",
+                    "command": "existing-test",
+                },
+            )
+        )
+    elif fault == "forged-finding":
+        ref["future_findings"] = ["installed-finding"]
+        report["findings"] = [
+            {
+                "id": "installed-finding",
+                "state": "unmet",
+                "criterion": "original:behavior",
+                "part": "failure",
+                "later_obligations": ["user"],
+                "applicability": "Claimed later",
+            }
+        ]
+    elif fault == "missing-assignment":
+        report.pop("assignment")
+    elif fault == "report-plan-drift":
+        report["target"]["validation_scope"]["criteria"][0]["later"][0]["basis"] = (
+            "Wrong plan"
+        )
+    elif fault == "missing-original":
+        report["criteria"][0]["parts"].pop()
+    elif fault == "checkpoint-negative":
+        scoped[0]["state"] = "unmet"
+        report["checkpoint_result"] = "fail"
+        report["checkpoint_assessment"]["state"] = "unmet"
+    else:
+        target = assignment["target"]
+        plan = target["procedure_plan"]["validation_scope"]
+        if fault == "no-prepared-basis":
+            target.pop("prepared_definition")
+        elif fault == "scope-drift":
+            plan["criteria"][0]["later"][0]["basis"] = "Post-preparation drift"
+        else:
+            if fault == "wrong-source":
+                plan["criteria"][0]["source_sha256"] = "sha256:wrong"
+            else:
+                plan["criteria"][0]["later"][0]["clause"] = plan["criteria"][0]["due"][
+                    0
+                ]["clause"]
+            target["prepared_definition"]["coverage_plan"]["validation_scope"] = (
+                copy.deepcopy(plan)
+            )
+    ref.update(write_artifact(repo, "phase-rejection", report))
+    result = composition_record(repo, assignment, current)
+    if "composition" in result:
+        assert result["composition"]["status"] == "unresolved"
+        assert result["composition"]["native_values"]["composition-current"] == {
+            "outcome": "fail"
+        }
+    else:
+        assert result["composition_error"]["code"] in {
+            "not-established",
+            "source-drift",
+        }
+        assert result["composition_error"]["criterion_counts"] is None
+
+
+def test_validation_group_keeps_audit_and_needs_due_correction(validation_basis):
+    (repo, assignment, current), handoff = validation_basis
+    current.update(phase="correction-group", assessments=[current["assessments"][1]])
+    ref = current["assessments"][0]
+    assert ref["role"] == "Epic Evaluator"
+    with pytest.raises(BundleError, match="original integration audit"):
+        composition(repo, assignment, current)
+    report = json.loads(Path(ref["path"]).read_bytes())
+    report["findings"] = [
+        {
+            "id": "actual-correction",
+            "state": "unmet",
+            "basis": "Fixture blocking finding",
+        },
+        {
+            "id": "later-user",
+            "state": "unmet",
+            "applicability": "Later decision",
+            "criterion": "original:behavior",
+            "part": "success",
+            "later_obligations": ["user"],
+        },
+    ]
+    ref["future_findings"] = ["later-user"]
+    ref.update(write_artifact(repo, "validation-audit", report))
+    assert composition(repo, assignment, current)["status"] == "unresolved"
+    target = current["target"]
+    current["closures"] = [
+        {
+            "assessment": ref["id"],
+            "finding": "actual-correction",
+            "before": target,
+            "after": target,
+            "disposition": "local-verified-fix",
+            "basis": "Fixture repair",
+            "owner": "Coordinator",
+            "verification": write_artifact(
+                repo,
+                "phase-repair",
+                {
+                    "outcome": "pass",
+                    "before": target,
+                    "after": target,
+                    "local_eligible": True,
+                    "unresolved_judgment": False,
+                    "delta": ["fixture repair"],
+                    "checks": ["behavior"],
+                },
+            ),
+        }
+    ]
+    assignment["target"]["squad"]["work_unit_kind"] = "validation-remediation"
+    handoff["acceptance"]["source"] = "epic-delegation"
+    handoff["grant"].update(id="correction-1", kind="correction")
+    assignment["authority"]["commit_grants"].append(copy.deepcopy(handoff["grant"]))
+    result = commit_handoff(repo, handoff)["current_composition"]
+    assert result["whole_epic_confirmation"] == "pending"
+    assert result["native_values"]["composition-goal-outcome"] == "not-achieved"
+    assert result["original_findings"][ref["id"]] == report["findings"]
+    assert result["assessments"] == [ref]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "missing-acceptance",
+        "delegated",
+        "stale-acceptance",
+        "missing-grant",
+        "consumed",
+        "wrong-kind",
+        "nonmatching",
+        "missing-first-ee",
+        "missing-record-proof",
+        "stale-product-review",
+    ],
+)
+def test_validation_preacceptance_readiness_is_separate_from_commit(
+    validation_basis, fault
+):
+    (repo, assignment, current), handoff = validation_basis
+    assert composition(repo, assignment, current)["status"] == "ready"
+    if fault is None:
+        result = commit_handoff(repo, handoff)
+        assert result["acceptance"]["source"] == "user"
+        assert result["grant"]["kind"] == "conditional-closeout"
+        assert result["effects"] == []
+        return
+    if fault == "missing-acceptance":
+        handoff.pop("acceptance")
+    elif fault == "delegated":
+        handoff["acceptance"]["source"] = "epic-delegation"
+    elif fault == "stale-acceptance":
+        handoff["acceptance"]["target"] = "old-candidate"
+    elif fault == "missing-grant":
+        handoff.pop("grant")
+    elif fault in {"consumed", "wrong-kind"}:
+        if fault == "consumed":
+            handoff["grant"]["consumed"] = True
+        else:
+            handoff["grant"]["kind"] = "correction"
+        assignment["authority"]["commit_grants"] = [copy.deepcopy(handoff["grant"])]
+    elif fault == "nonmatching":
+        handoff["grant"]["id"] = "different"
+    elif fault == "missing-first-ee":
+        current["assessments"].pop()
+    elif fault == "missing-record-proof":
+        ref = current["assessments"][-1]
+        report = json.loads(Path(ref["path"]).read_bytes())
+        report["checkpoint_assessment"]["criteria"][0]["parts"][0][
+            "clause_evidence"
+        ].pop("records")
+        ref.update(write_artifact(repo, "no-record-proof", report))
+    else:
+        handoff["acceptance"]["product_review"] = write_artifact(
+            repo,
+            "old-product-review",
+            {
+                "target": "old-candidate",
+                "actor": "Coordinator",
+                "verdict": "pass",
+                "basis": "Old review",
+            },
+        )
+    with pytest.raises(BundleError):
+        commit_handoff(repo, handoff)
 
 
 @pytest.mark.parametrize(

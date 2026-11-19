@@ -23,6 +23,8 @@ from typing import Any
 
 TREE_ALGORITHM = "haepari-tree-sha256/v1"
 SYMLINK_INVENTORY_LABEL = "aquarium-symlink/v1"
+CODEX_IPC_SOCKET = ".codex/ipc/ipc.sock"
+SOCKET_INVENTORY_CONTENT = b"aquarium-unix-socket/v1"
 
 
 class TreeDigestError(RuntimeError):
@@ -96,7 +98,9 @@ def _file_entry(path: Path) -> tuple[int, bytes]:
     return size, digest.digest()
 
 
-def inventory_walk(root: Path) -> list[tuple[str, bool, int, bytes]]:
+def inventory_walk(
+    root: Path, *, legacy_codex_home: bool = False
+) -> list[tuple[str, bool, int, bytes]]:
     """Symlink-aware walk for guest-state inventories and component digests.
 
     Every entry yields its relative path, its executable bit, its content
@@ -105,11 +109,14 @@ def inventory_walk(root: Path) -> list[tuple[str, bool, int, bytes]]:
     size and digest come from the labeled target encoding (with
     ``executable`` false). The walk itself may resolve a symlinked root
     (``root.is_dir()`` follows it); below the root it never follows a symlink
-    and never descends into a symlinked directory, and a special file raises
-    instead of being inventoried. Entries come back sorted by the path's
-    UTF-8 bytes, the same order the strict selected-file digest uses.
+    and never descends into a symlinked directory. Special files are refused
+    except for the exact physical Codex IPC socket in the role-foundations
+    legacy home inventory. Entries come back sorted by the path's UTF-8
+    bytes, the same order the strict selected-file digest uses.
     """
     root = Path(root)
+    if legacy_codex_home and (root.resolve() != root or not root.is_dir()):
+        raise TreeDigestError(f"unsafe legacy Codex home: {root}")
     if not root.is_dir():
         return []
     walked: list[tuple[str, bool, int, bytes]] = []
@@ -118,7 +125,21 @@ def inventory_walk(root: Path) -> list[tuple[str, bool, int, bytes]]:
         for name in sorted(os.listdir(directory)):
             child = f"{relative}/{name}" if relative else name
             path = directory / name
-            if os.path.islink(path):
+            if legacy_codex_home and child == CODEX_IPC_SOCKET:
+                info = path.lstat()
+                if (
+                    not stat.S_ISSOCK(info.st_mode)
+                    or info.st_nlink != 1
+                    or path.resolve() != path
+                ):
+                    raise TreeDigestError(f"unsafe Codex IPC socket: {path}")
+                content = SOCKET_INVENTORY_CONTENT
+                walked.append(
+                    (child, False, len(content), hashlib.sha256(content).digest())
+                )
+            elif os.path.islink(path):
+                if legacy_codex_home and child in {".codex", ".codex/ipc"}:
+                    raise TreeDigestError(f"unsafe Codex IPC directory: {path}")
                 content = _symlink_content(path)
                 digest = hashlib.sha256(content).digest()
                 walked.append((child, False, len(content), digest))
@@ -136,10 +157,14 @@ def inventory_walk(root: Path) -> list[tuple[str, bool, int, bytes]]:
     return walked
 
 
-def inventory_tree_sha256_from_directory(root: Path) -> str:
+def inventory_tree_sha256_from_directory(
+    root: Path, *, legacy_codex_home: bool = False
+) -> str:
     """Component digest over the symlink-aware inventory walk."""
     digest = hashlib.sha256(TREE_ALGORITHM.encode("utf-8") + b"\x00")
-    for relative, executable, size, content_digest in inventory_walk(root):
+    for relative, executable, size, content_digest in inventory_walk(
+        root, legacy_codex_home=legacy_codex_home
+    ):
         name = relative.encode("utf-8")
         digest.update(
             len(name).to_bytes(8, "big")

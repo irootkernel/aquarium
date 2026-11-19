@@ -5,7 +5,12 @@ import json
 from pathlib import Path
 
 from adaptive_bundles import BundleError, sha256
-from adaptive_preparation import member_scope, requirements
+from adaptive_preparation import (
+    VALIDATION_STAGES,
+    member_scope,
+    requirements,
+    validation_scope,
+)
 
 ASSESSMENT_PHASES = {
     "assess-task-plan": "task-plan",
@@ -14,6 +19,7 @@ ASSESSMENT_PHASES = {
     "assess-integration": "integration",
     "assess-affected": "affected-result",
 }
+GLOBAL_REMAINING = "global-remaining::"
 
 
 def resolve_profiles(profiles):
@@ -484,7 +490,7 @@ def owns_original(current, original, originals):
         current = previous
 
 
-def finding_states(report, reference):
+def finding_states(report, reference, *, projected=None):
     findings = report.get("findings", [])
     if not isinstance(findings, list):
         raise BundleError(
@@ -510,7 +516,9 @@ def finding_states(report, reference):
             raise BundleError(
                 "invalid-input", "Original finding state must be a string"
             )
-        if identifier in future:
+        if identifier in future and (
+            projected is None or finding_later_obligations(finding, projected)
+        ):
             applicability = finding.get("applicability")
             if not (
                 isinstance(applicability, str)
@@ -608,7 +616,7 @@ def criterion_rows(rows):
     return result
 
 
-def assessment_rows(report, scope, expected, *, member=None):
+def assessment_rows(report, scope, expected, *, member=None, validation=False):
     """Retain global states while consuming an actual scoped per-part judgment."""
     original = criterion_rows(report.get("criteria"))
     rows = {key: state for key, state in original.items() if key in expected}
@@ -648,8 +656,10 @@ def assessment_rows(report, scope, expected, *, member=None):
         raise BundleError(
             "not-established", "Scoped assessment omits original due criterion parts"
         )
-    if scope in {"task-result", "integration"} or (
-        member is not None and scope == "epic-contribution"
+    if (
+        validation
+        or scope in {"task-result", "integration"}
+        or (member is not None and scope == "epic-contribution")
     ):
         counts = {
             "due_unmet": sum(state == "unmet" for state in checkpoint_rows.values()),
@@ -669,6 +679,11 @@ def assessment_rows(report, scope, expected, *, member=None):
             or (
                 report["checkpoint_result"] == "inconclusive"
                 and "unverified" not in negative_states
+            )
+            or (
+                validation
+                and report["checkpoint_result"] == "fail"
+                and "unmet" not in negative_states
             )
             or any(
                 status in {"unmet", "unverified"} and rows[key] != status
@@ -738,6 +753,121 @@ def assessment_rows(report, scope, expected, *, member=None):
             "not-established", "Scoped checkpoint judgment remains unresolved"
         )
     return original, rows
+
+
+def later_obligations(value, allowed):
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and item in allowed for item in value)
+        and len(set(value)) == len(value)
+    )
+
+
+def finding_later_obligations(finding, projected):
+    criterion, part = finding.get("criterion"), finding.get("part")
+    return (
+        isinstance(criterion, str)
+        and isinstance(part, str)
+        and later_obligations(
+            finding.get("later_obligations"), projected.get((criterion, part), ())
+        )
+    )
+
+
+def validation_report_basis(repository, assignment, report, ref, validation):
+    assigned = original_assignment(repository, report.get("assignment"))
+    if (
+        not isinstance(assigned, dict)
+        or assigned.get("schema") != "aquarium.assignment/v3"
+        or report["target"].get("validation_scope") != validation
+    ):
+        return False
+    work = object_value(assigned.get("work"), "Original scoped work")
+    target = object_value(assigned.get("target"), "Original scoped target")
+    plan = object_value(target.get("procedure_plan"), "Original scoped plan")
+    squad = object_value(target.get("squad"), "Original scoped Squad target")
+    return (
+        assigned.get("role")
+        == ("executor" if ref["role"] == "Task Operator" else "evaluator")
+        and work.get("epic") == validation["epic"] == report["work"].get("epic")
+        and work.get("repository")
+        == assignment["work"].get("repository")
+        == report["work"].get("repository")
+        and work.get("display_role") == ref["role"]
+        and work.get("assignment_scope")
+        == report["work"].get("assignment_scope")
+        == ref["scope"]
+        and plan.get("entrypoint") == "epic-squad"
+        and plan.get("family") == "validation"
+        and plan.get("validation_scope") == validation
+        and target.get("validation_scope") == validation
+        and target.get("candidate", squad.get("candidate")) == ref["target"]
+        and squad.get("candidate", ref["target"]) == ref["target"]
+    )
+
+
+def project_validation_rows(report, stage, validation, rows):
+    """Use a scoped judgment only for an explicitly identified later obligation."""
+    checkpoint = report.get("checkpoint_assessment")
+    if checkpoint is None:
+        return {}, set()
+    scoped = {
+        (row["id"], part["id"] if row.get("parts") else "whole"): part
+        for row in checkpoint["criteria"]
+        for part in row.get("parts") or [row]
+    }
+    stages = VALIDATION_STAGES[: VALIDATION_STAGES.index(stage) + 1]
+    original = {
+        (row["id"], part["id"] if row.get("parts") else "whole"): part
+        for row in report["criteria"]
+        for part in row.get("parts") or [row]
+    }
+    projected = {}
+    covered = set()
+    for row in validation["criteria"]:
+        key = (row["criterion"], row["part"])
+        if scoped[key]["state"] in {"unmet", "unverified"}:
+            covered.add(key)
+            continue
+        due, allowed = validation_clause_ids(row, stages)
+        evidence = scoped[key].get("clause_evidence")
+        if (
+            scoped[key]["state"] != "met"
+            or not isinstance(evidence, dict)
+            or set(evidence) != due
+            or not all(
+                isinstance(item, str) and item.strip() for item in evidence.values()
+            )
+        ):
+            continue
+        covered.add(key)
+        remainder = original.get((GLOBAL_REMAINING + key[0], key[1]))
+        if remainder is not None and (
+            rows[key] != "met" or remainder["state"] not in {"unmet", "unverified"}
+        ):
+            continue
+        part = original[key] if remainder is None else remainder
+        reason = part.get("applicability") or part.get("reason")
+        obligations = part.get("later_obligations")
+        if (
+            part["state"] in {"unmet", "unverified"}
+            and report["verdict"] != "pass"
+            and later_obligations(obligations, allowed)
+            and set(obligations) == allowed
+            and isinstance(reason, str)
+            and reason.strip()
+        ):
+            rows[key] = "met"
+            projected[key] = obligations
+    return projected, covered
+
+
+def validation_clause_ids(row, stages):
+    due, later = set(), set()
+    for item in row["due"] + row["later"]:
+        (due if item["stage"] in stages else later).add(item["id"])
+    return due, later
 
 
 def original_assignment(repository, assigned):
@@ -982,6 +1112,17 @@ def composition(
         )
     sources, producers, gaps = {}, {}, []
     execution_records = {}
+    validation = validation_scope(assignment, original)
+    if validation is not None and prepared is None:
+        raise BundleError(
+            "not-established", "Validation scope needs its prepared original basis"
+        )
+    validation_parts = (
+        {(row["criterion"], row["part"]) for row in validation["criteria"]}
+        if validation is not None
+        else set()
+    )
+    later_by_assessment = {}
     for ref in refs:
         ref = object_value(ref, "Squad assessment")
         identity = ref.get("id")
@@ -1061,7 +1202,49 @@ def composition(
             raise BundleError(
                 "source-drift", "Assessment does not cover the current member basis"
             )
-        all_rows, rows = assessment_rows(report, scope, expected, member=member)
+        validation_report = validation is not None and scope in {
+            "integration",
+            "affected-epic",
+            "affected-result",
+        }
+        first_closeout = (
+            phase == "epic-closeout"
+            and role == "Epic Evaluator"
+            and scope == "affected-epic"
+        )
+        original_scope = (
+            closeout_scope(repository, report, moved=source_target != target)
+            if first_closeout
+            else None
+        )
+        all_rows, rows = assessment_rows(
+            report, scope, expected, member=member, validation=validation_report
+        )
+        projected, covered_clauses = {}, set()
+        if validation_report and validation_report_basis(
+            repository, assignment, report, ref, validation
+        ):
+            stage = "epic-closeout" if original_scope is True else "integration"
+            projected, covered_clauses = project_validation_rows(
+                report, stage, validation, rows
+            )
+        if validation_report:
+            gaps.extend(
+                {
+                    "assessment": identity,
+                    "criterion": key[0],
+                    "part": key[1],
+                    "reason": "missing-validation-clause-evidence",
+                }
+                for key in rows
+                if key in validation_parts - covered_clauses
+                and rows[key] in {"met", "not-applicable"}
+            )
+        if projected:
+            later_by_assessment[identity] = [
+                {"criterion": key[0], "part": key[1], "later_obligations": obligations}
+                for key, obligations in projected.items()
+            ]
         future_rows = ref.get("future_criteria", [])
         if not isinstance(future_rows, list) or any(
             not isinstance(identifier, str) for identifier in future_rows
@@ -1070,7 +1253,15 @@ def composition(
                 "invalid-input", "Future criteria must retain their original IDs"
             )
         future = set(future_rows)
-        if any(key[0] not in future for key in set(all_rows) - expected):
+        extra = set(all_rows) - expected
+        if validation_report:
+            supported = {(GLOBAL_REMAINING + key[0], key[1]) for key in projected}
+            if extra - supported:
+                raise BundleError(
+                    "not-established",
+                    "Extra Validation rows need verified later attribution on an issued part",
+                )
+        elif any(key[0] not in future for key in extra):
             raise BundleError(
                 "incompatible",
                 "Unassigned criterion rows need explicit future-scope attribution",
@@ -1078,15 +1269,24 @@ def composition(
         negative = [
             key for key, state in rows.items() if state in {"unmet", "unverified"}
         ]
-        findings = finding_states(report, ref)
+        findings = finding_states(
+            report, ref, projected=projected if validation else None
+        )
         due_findings = {key for key, state in findings.items() if state == "unmet"}
         scoped_future = (
-            any(
-                state in {"unmet", "unverified"}
-                and (key not in expected or rows.get(key) in {"met", "not-applicable"})
-                for key, state in all_rows.items()
-            )
+            bool(projected)
             or "future" in findings.values()
+            or (
+                not validation
+                and any(
+                    state in {"unmet", "unverified"}
+                    and (
+                        key not in expected
+                        or rows.get(key) in {"met", "not-applicable"}
+                    )
+                    for key, state in all_rows.items()
+                )
+            )
         )
         if (
             verdict != "pass"
@@ -1125,15 +1325,14 @@ def composition(
                     "Changed assessment basis lacks current preserved-scope proof",
                 )
         closeout_applicable = source_target == target
-        if (
-            phase == "epic-closeout"
-            and role == "Epic Evaluator"
-            and scope == "affected-epic"
-        ):
-            original_scope = closeout_scope(
-                repository, report, moved=source_target != target
-            )
-            if original_scope is False:
+        if first_closeout:
+            if original_scope is False or (
+                validation is not None
+                and (
+                    original_scope is not True
+                    or not validation_parts <= covered_clauses
+                )
+            ):
                 closeout_applicable = False
             elif source_target != target:
                 closeout_applicable = (
@@ -1226,10 +1425,12 @@ def composition(
                 and set(source["rows"]) == expected
                 for source in sources.values()
             ):
-                raise BundleError(
-                    "not-established",
-                    "Final closeout needs an actual applicable Epic assessment",
-                )
+                if validation is None:
+                    raise BundleError(
+                        "not-established",
+                        "Final closeout needs an actual applicable Epic assessment",
+                    )
+                gaps.append({"reason": "missing-first-closeout-validation-coverage"})
             # Only the same logical EE lane may coincide with the integration EE.
             # Fresh independent EEs remain distinct from all integration TOs.
             required_producers.extend(
@@ -1580,6 +1781,21 @@ def composition(
         if state in {"unmet", "unverified"}
     ]
     ready = not gaps and not any(pending.values())
+    pending_clauses = []
+    if validation is not None:
+        stages = (
+            VALIDATION_STAGES[:2] if phase == "epic-closeout" else VALIDATION_STAGES[:1]
+        )
+        for row in validation["criteria"]:
+            _, later = validation_clause_ids(row, stages)
+            if later:
+                pending_clauses.append(
+                    {
+                        "criterion": row["criterion"],
+                        "part": row["part"],
+                        "later_obligations": sorted(later),
+                    }
+                )
     return {
         "status": "ready" if ready else "unresolved",
         "phase": phase,
@@ -1594,7 +1810,19 @@ def composition(
         "original_findings": {
             key: source["original_findings"] for key, source in sources.items()
         },
-        "whole_epic_confirmation": "pending" if phase == "correction-group" else None,
+        "whole_epic_confirmation": "pending"
+        if phase == "correction-group" or pending_clauses
+        else None,
+        **(
+            {"pending_validation_clauses": pending_clauses}
+            if validation is not None
+            else {}
+        ),
+        **(
+            {"later_obligations": copy.deepcopy(later_by_assessment)}
+            if later_by_assessment
+            else {}
+        ),
         "assessments": copy.deepcopy(refs),
         "closures": copy.deepcopy(closures),
         "checks": copy.deepcopy(checks),

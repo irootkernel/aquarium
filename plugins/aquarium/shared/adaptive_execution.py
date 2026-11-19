@@ -3213,6 +3213,16 @@ def execution_context(
                 scoped["instructions"] += (
                     "\nReconcile the full original sources and exact member_scope with the actual plan. Preserve this member basis in the assessment target, all global future states and every current due negative. A core milestone is not member completion."
                 )
+            validation = plan.get("validation_scope")
+            if validation is not None and scope in {
+                "integration",
+                "affected-epic",
+                "affected-result",
+            }:
+                scoped["target"]["validation_scope"] = copy.deepcopy(validation)
+                scoped["instructions"] += (
+                    "\nUse the exact approved validation_scope. Preserve it in the assessment target and retain the originating assignment. Keep all issued original rows and their actual states. For each mapped checkpoint part, supply clause_evidence keyed by each clause due in this stage. Attribute an original negative to later_obligations only when every remaining clause is mapped to a later stage. See the Squad execution reference for the scoped report contract."
+                )
             scoped["authority"]["effects"] = (
                 []
                 if display_role != "Task Operator" or declaration["role"] == "evaluator"

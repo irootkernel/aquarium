@@ -276,6 +276,106 @@ def member_scope(assignment, criteria):
     return copy.deepcopy(scope)
 
 
+VALIDATION_STAGES = (
+    "integration",
+    "epic-closeout",
+    "acceptance",
+    "conditional-closeout",
+)
+
+
+def validation_scope(assignment, criteria):
+    """Validate the approved Squad phase mapping against the issued requirement parts."""
+    target = assignment["target"]
+    plan = target["procedure_plan"]
+    scope = plan.get("validation_scope")
+    prepared = target.get("prepared_definition")
+    if (
+        prepared is not None
+        and prepared.get("coverage_plan", {}).get("validation_scope") != scope
+    ):
+        raise BundleError("source-drift", "Validation scope changed after preparation")
+    if "validation_scope" not in plan:
+        return None
+    scope = object_value(scope, "validation_scope")
+    if (
+        set(scope) != {"epic", "criteria"}
+        or plan["entrypoint"] != "epic-squad"
+        or plan["family"] != "validation"
+        or not usable_reason(scope.get("epic"))
+        or scope["epic"] != assignment["work"].get("epic")
+    ):
+        raise BundleError(
+            "incompatible", "Validation scope must identify its actual Squad Epic"
+        )
+    expected = {
+        (criterion, part["id"]): (row, part.get("text"))
+        for criterion, row in criteria.items()
+        for part in row["parts"]
+    }
+    rows = object_rows(scope["criteria"], "Validation scope criteria")
+    seen = set()
+    for row in rows:
+        key = (row.get("criterion"), row.get("part"))
+        if (
+            set(row) != {"criterion", "part", "source", "source_sha256", "due", "later"}
+            or not all(usable_reason(item) for item in key)
+            or key not in expected
+            or key in seen
+        ):
+            raise BundleError(
+                "not-established", "Validation scope needs unique original parts"
+            )
+        seen.add(key)
+        original, text = expected[key]
+        if (
+            row["source"] != original["source"]
+            or row["source_sha256"] != original["source_sha256"]
+        ):
+            raise BundleError(
+                "source-drift", "Validation scope original source identity changed"
+            )
+        clauses, identifiers = set(), set()
+        for category in ("due", "later"):
+            entries = object_rows(row[category], "Validation " + category + " clauses")
+            fields = {"id", "clause", "stage", "basis"}
+            stages = (
+                VALIDATION_STAGES[:2] if category == "due" else VALIDATION_STAGES[1:]
+            )
+            if not entries:
+                raise BundleError(
+                    "not-established",
+                    "Validation projection needs due and later clauses",
+                )
+            for entry in entries:
+                clause = entry.get("clause")
+                identifier = entry.get("id")
+                if (
+                    set(entry) != fields
+                    or not usable_reason(identifier)
+                    or identifier in identifiers
+                    or not usable_reason(clause)
+                    or not usable_reason(text)
+                    or clause not in text
+                    or any(clause in other or other in clause for other in clauses)
+                    or entry["stage"] not in stages
+                    or not usable_reason(entry["basis"])
+                ):
+                    raise BundleError(
+                        "not-established",
+                        "Validation scope needs distinct original clauses and their stages",
+                    )
+                clauses.add(clause)
+                identifiers.add(identifier)
+        if not any(entry["stage"] == "integration" for entry in row["due"]):
+            raise BundleError(
+                "not-established", "A projected part needs a due integration clause"
+            )
+    if not rows:
+        raise BundleError("not-established", "Validation scope needs original criteria")
+    return copy.deepcopy(scope)
+
+
 def requirements(repository, assignment, *, verify_sources=True, source_reader=None):
     if source_reader is not None and verify_sources:
         raise BundleError(
@@ -368,6 +468,7 @@ def requirements(repository, assignment, *, verify_sources=True, source_reader=N
                 {"criterion": criterion},
             )
     member_scope(assignment, result)
+    validation_scope(assignment, result)
     return result
 
 
@@ -633,6 +734,9 @@ def fit(assignment, criteria, document, mapping, coverage):
     scope = member_scope(assignment, criteria)
     if scope is not None:
         result["member_scope"] = scope
+    validation = validation_scope(assignment, criteria)
+    if validation is not None:
+        result["validation_scope"] = validation
     return result
 
 

@@ -311,6 +311,45 @@ pending obligations. The returned `new_evaluator_verdict` stays null. Its curren
 verified composition, never a fictional fresh TE/EE pass. Plan readiness remains
 separate from Goal achievement.
 
+### Validation phase scope
+
+Use `target.procedure_plan.validation_scope` when an issued requirement part
+contains work due at integration and obligations due in later stages. Include
+the scope in the approved preparation plan and have the independent suitability
+assessment cover that exact plan. The scope names the Epic in `epic` and lists
+the parts to project in `criteria`. Each entry specifies `criterion`, `part`,
+`source`, `source_sha256`, `due` and `later`. Each clause in `due` or `later`
+has an `id`, an exact excerpt in `clause`, a `stage` and a `basis` for its timing.
+Use `integration` or `epic-closeout` for `due`. Use `epic-closeout`, `acceptance`
+or `conditional-closeout` for `later`. Each mapped part needs an integration
+clause in `due`. Keep every issued criterion and part in the original inventory.
+
+The independent report retains its originating assignment, copies the exact
+scope into `target.validation_scope` and keeps the original part state and
+verdict. On a negative original part, `later_obligations` must list all clause
+IDs scheduled after the current stage across `due` and `later`. Include a
+readable `applicability` or `reason` on that part. When the issued part is
+`met`, a separate `global-remaining::<issued criterion ID>` row can carry the
+negative state and the same attribution for that exact part ID.
+To count as met, the same part in `checkpoint_assessment.criteria` must be
+`met` and carry `clause_evidence`, an object mapping every due clause ID to
+its evidence citation. This also applies when the original part is already
+`met`. Use these fields on the criterion row when the issued part is implicit
+`whole`. For any named future finding, retain its original applicability and
+identify the same `criterion`, `part` and the subset of `later_obligations`
+that the finding concerns.
+
+Integration and correction-group judgments use integration-stage obligations.
+The affected Epic Evaluator at exact closeout also covers clauses due at
+`epic-closeout` on that candidate. The first closeout EE must provide the exact
+issued scope and a coherent staged checkpoint even when the assessment is
+negative. Verified repairs can settle its due findings while any missing first
+coverage stays open. Composition reports the full remaining schedule in
+`pending_validation_clauses` and lists each actual report projection by
+assessment ID. Whole-Epic confirmation stays pending while later clauses remain.
+The due check inventory, original audit and eligible closure requirements apply.
+Omit the scope to use the existing report and readiness contract.
+
 A `correction-group` composition retains the originating integration EE audit
 and its exact negative group obligations, current checks and eligible closures.
 It follows the owning validation-remediation Task/Epic route. Local closure
