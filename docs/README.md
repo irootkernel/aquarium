@@ -205,7 +205,13 @@ agent guides and records no functional acceptance.
 
 ## Role and Podway orchestration plan
 
-The v0.1.24 plan has four Planned stages: [shared foundations (EPIC-042)](roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations), [native Epic Procedures (EPIC-043)](roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution), [Channel-backed Epic Squad (EPIC-044)](roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration) and [Release Procedures and Squad (EPIC-045)](roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad). Each owns its due verification and accepted closeout. EPIC-046 reserves the six later workflows without a release commitment. These dossiers describe future behavior against the released v0.1.23 baseline; they do not change current skill behavior or renew historical reviews.
+[Shared foundations (EPIC-042)](roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations)
+completed the shared foundation for v0.1.24. The remaining planned stages
+are [native Epic Procedures (EPIC-043)](roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
+[Channel-backed Epic Squad (EPIC-044)](roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
+and [Release Procedures and Squad (EPIC-045)](roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
+Each owns its verification and closeout. EPIC-046 reserves six later workflows
+without a release commitment.
 
 ## Project setup unification
 

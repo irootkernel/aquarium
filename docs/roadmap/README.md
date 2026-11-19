@@ -93,7 +93,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-035 | Adopt Sorage v0.1.4 | In Progress |
 | EPIC-036 | Adopt Mulgae v0.1.26 | Completed |
 | EPIC-037 | Adopt Podway v0.2.17 | Completed |
-| EPIC-042 | Establish shared role-aware execution foundations | In Progress |
+| EPIC-042 | Establish shared role-aware execution foundations | Completed |
 | EPIC-043 | Adopt common Epic Procedures and native Handler execution | Planned |
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
@@ -1171,17 +1171,36 @@ technical assessment retain the coverage limits recorded there.
 
 ## EPIC-042: Establish shared role-aware execution foundations
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** v0.1.24
 
 **Depends On:** EPIC-026; EPIC-027; EPIC-028; EPIC-031
 
-Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+EPIC-042 delivered shared role and authority contracts, current Action context,
+role slots and instance assignment, and evidence applicability. Existing
+entrypoints and retained bindings remain usable under their original contracts.
+TO/EX own technical diagnosis and correction. CO assigns support within the
+current Action and decides scope, authority and routing. Replanning uses the
+admitted Procedure routes.
 
-The four stages share support-request and failure-report obligations: TO/EX retain technical diagnosis and repair, while CO assigns support and decides scope, authority and routing without taking over debugging. Support stays within the current node; only actual replanning uses admitted DAG routes. This planning amendment adds no Tasks, nodes or exception edges.
+**Canonical Outcomes:** [Workflow instruction ownership](../architecture/components.md#workflow-instruction-ownership), [role and support contracts](../../plugins/aquarium/references/workflow-roles.md), [mapped execution and capability lookup](../../plugins/aquarium/references/adaptive-execution.md), [standalone role commands](../specs/local-interfaces.md#standalone-role-commands), [scoped document maintenance](../../plugins/aquarium/skills/document-update/SKILL.md), and [role-foundations qualification](../../tests/vm/README.md#role-foundations-qualification).
 
-**Detailed SOT:** [Establish shared role-aware execution foundations dossier](../todo/TODO-ROLE-PODWAY-ORCHESTRATION.md)
+Foundation verification applies to commit
+`680dab16ea885d273cd27c7987168d9f186ccca6`. Internal Squad integration passed
+with the released Aquarium v0.1.23 owner and the candidate helper limited to
+the approved integration judgment. The dedicated UTM qualification covers
+the installed foundation cases. EPIC-033's
+[accepted retirement boundary](#epic-033-qualify-the-combined-environment-and-retire-the-development-channel)
+remains the released baseline. Each successor owns admission, activation,
+affected installed checks and acceptance for its new route.
+
+The successor dossiers retain TASK-199's pending instruction replacements
+and their acceptance obligations for [EPIC-043](#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
+[EPIC-044](#epic-044-integrate-channel-backed-epic-squad-collaboration) and
+[EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad).
+TASK-201's capability contract is linked above. TASK-209 owns its Release
+preparation integration and evidence.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |

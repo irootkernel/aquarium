@@ -2,13 +2,13 @@
 
 ## Main integration and release target
 
-Delivery target: Aquarium v0.1.24. EPIC-042 through EPIC-045 retain 28 Planned Tasks in stages of 9, 5, 4 and 10. EPIC-046 reserves later work; it has no v0.1.24 delivery promise.
+Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks. EPIC-043 through EPIC-045 have 19 Planned Tasks across stages of 5, 4 and 10. EPIC-046 has no v0.1.24 delivery commitment.
 
 The worktree draft identifiers map to main as follows: draft EPIC-037/038/039/040/041 become EPIC-042/043/044/045/046; draft TASK-189/190/191/192 become TASK-217/218/219/220. TASK-193 through TASK-216 keep their identities. Main's existing EPIC-037 and TASK-189 through TASK-192 still own Podway v0.2.17 adoption. Historical review reports keep their original source identities and scope; the mapping does not renew their approval.
 
 ## v0.1.23 baseline and implementation compatibility
 
-Use the released v0.1.23 repository contracts as the implementation baseline. The inspected Codex plugin cache contains v0.1.22; this planning migration neither installs v0.1.23 nor establishes an installed v0.1.23 runtime pass. Before each explicitly invoked Epic, verify the actual released bootstrap owner, exact retained source, criteria fit and execution envelope. Do not execute a new role or source merely because its design appears here. The plugin manifest remains at the released version while CHANGELOG opens v0.1.24.
+Use the released v0.1.23 contracts as the implementation baseline. Before each explicitly invoked Epic, verify the actual released bootstrap owner, exact retained source, criteria fit and execution envelope. The plugin manifest records the released version and CHANGELOG tracks v0.1.24 development.
 
 Consume the current [Podway integration](../../plugins/aquarium/references/podway-integration.md) and [tool catalog](../../plugins/aquarium/references/tool-catalog.md), including stable Podway >=v0.2.17 and contract generation 2. Prefer atomic goal assess-criteria --stdin for 1..16 ready criteria at one attempt, with at most four unique citations per criterion across evidence/items; not_applicable has none. Preserve original request bytes, keys and revision fences. Use --with-observation only for the six supported mutations: plain start, begin, record --stdin, complete, decide and goal assess-criteria --stdin. Consume the embedded successor only after a verified first successful submission with sufficient next-operation facts. After replay, lookup, uncertain output/submission, contention or conflict, obtain fresh observe; never calculate revisions or treat historical observations as current. These APIs do not replace independent judgments or grant transitions. Existing Podway Store history is not migrated: settle under the original writer and require separately approved reset when needed.
 
@@ -18,15 +18,15 @@ Reuse current [Haepari routing](../../plugins/aquarium/references/haepari-integr
 
 Use current native Mulgae capacity-one mulgae-review occupancy in the selected HAEPARI_HOME and the read-only inherited HAEPARI_LOCK_GRANT where applicable. Do not add an Aquarium outer lock or restore retired answer_omitted workarounds; preserve original requirements assessments and complete native reports. Consume current supported tool contracts (Mulgae >=v0.1.27, Sorage v0.1.4 through v0.1.x, Gaori v0.1.20 through v0.1.x and Sanho v0.2.10 through v0.2.x) from the catalog rather than creating a second version policy. Authorized Sorage communication is available in Plan mode through MCP first; CLI is an unavailable-transport fallback, never a permission-denial bypass. Squad owns Channel lifecycle and role communication; global HERDR.md is outside this change.
 
-EPIC-033's accepted retirement outcomes are part of the v0.1.23 baseline; retain their historical release evidence without reopening retirement or removed dossiers. Existing EPIC-035 and main EPIC-037 lifecycle remains unchanged. Before dependent implementation, resolve the actual accepted/current contract and exact installed readiness; this migration supplies no missing producer or installed qualification. Prior Claude agreement applies only to its pinned worktree draft. This main-baseline revision has not received a fresh independent review or installed qualification.
+[EPIC-033's accepted retirement outcomes](../roadmap/README.md#epic-033-qualify-the-combined-environment-and-retire-the-development-channel) are part of the v0.1.23 baseline. Retain their original release evidence. Resolve accepted prerequisites and verify installed readiness for this Epic before implementation. Prior review of the worktree draft stays bound to its original bytes.
 
 ## Scope and ownership
 
 Sole consumer: EPIC-045. All member Tasks remain Planned; no product implementation is claimed. The canonical roadmap alone owns identity, dependencies and lifecycle. This dossier owns only the scope below.
 
-| Delivery Epic | Accepted outcome | Tasks |
+| Delivery Epic | Stage outcome | Tasks |
 | --- | --- | --- |
-| EPIC-042 | Establish shared role-aware execution foundations | 9 |
+| [EPIC-042](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations) | Completed shared role-aware execution foundations | 9 |
 | EPIC-043 | Adopt common Epic Procedures and native Handler execution | 5 |
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | 4 |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | 10 |
@@ -116,15 +116,12 @@ Qualification scenarios cover local repair without CO takeover, investigation wi
 ### TASK-199 handoff for Release Procedures
 
 The [component map](../architecture/components.md#workflow-instruction-ownership)
-identifies current owners and load points. The planned rows below come from
-commit `953d2db32c3c5631f6084d8851612a5fb62b3eb5`,
-`docs/todo/TODO-ROLE-PODWAY-ORCHESTRATION.md`, under **TASK-199: Instruction
-ownership and migration**, **Node-owned instructions and shared capabilities**,
-and **Shared support requests and failure reports** (including **Candidate
-absence and admitted replanning**). The same commit's `docs/roadmap/README.md`,
-**EPIC-042: Establish shared role-aware execution foundations**, maps the draft
-identities to main. EPIC-045 receives both Release workflows. EPIC-043 and
-EPIC-044 own their own instruction replacements and installed Validation.
+records the current owners and load points. TASK-199 transferred the future
+instruction, support and failure-recovery obligations below in commit
+`51d2640b18cd87370f699ddfddc1fa69d51aa40a`. Git retains the original
+requirements and planning identity map at `953d2db32c3c5631f6084d8851612a5fb62b3eb5`.
+EPIC-045 owns both Release workflows. EPIC-043 and EPIC-044 own their
+instruction replacements and installed Validation.
 
 Use the [EPIC-042 foundation owners](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations)
 for capability mapping, scoped document maintenance, current-node context,
@@ -170,15 +167,17 @@ mismatch. Active ordinary releases retain their original role interpretation.
 | Original preparation and QA obligation | Current owner and load point | Planned TASK-209 owner and acceptance | Retained owner |
 | --- | --- | --- | --- |
 | Discovery, note settlement, exact plan and QA readiness | [Release preparation](../../plugins/aquarium/skills/release-handler/references/release-preparation.md) and [Release assessments](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md#four-assessment-boundaries), before their dependent effects | Common preparation Actions and Decisions bind actual proposals, scope, evidence and clean candidate. Separate scoped EX delivery from independent EV judgments. | Original ordinary Handler preparation and its clean-candidate contract. |
-| Scoped document maintenance during preparation | [Documentation governance](../../plugins/aquarium/references/documentation-governance.md), [directory guidance](../../plugins/aquarium/references/directory-agent-guidance.md) and [release notes](../../plugins/aquarium/references/release-notes.md) govern their current callers. | When maintenance is due, the preparation Action consumes TASK-201's planned `document-update` capability. Pass the approved scope, affected paths, original sources and language. Return changes to affected canonical documents and applicable guides, the exact release-note decision or proposal, the required prose-pass result and any coverage gaps. Verify the scoped handoff and the excluded effects. Lifecycle mutation and dossier deletion each require separate authority. | Retained and opted-out Release routes use the applicable preparation contract. [Task Document](../../plugins/aquarium/skills/task-document/SKILL.md) keeps its public entrypoint and Task callers. |
+| Scoped document maintenance during preparation | [Documentation governance](../../plugins/aquarium/references/documentation-governance.md), [directory guidance](../../plugins/aquarium/references/directory-agent-guidance.md) and [release notes](../../plugins/aquarium/references/release-notes.md) govern their current callers. | When maintenance is due, the preparation Action consumes the [`document-update` capability](../../plugins/aquarium/skills/document-update/SKILL.md). Pass the approved scope, affected paths, original sources and language. Return changes to affected canonical documents and applicable guides, the exact release-note decision or proposal, the required prose-pass result and any coverage gaps. Verify the scoped handoff and the excluded effects. Lifecycle mutation and dossier deletion each require separate authority. | Retained and opted-out Release routes use the applicable preparation contract. [Task Document](../../plugins/aquarium/skills/task-document/SKILL.md) keeps its public entrypoint and Task callers. |
 | QA work, remediation, confirmation and original coverage | [Release QA](../../plugins/aquarium/skills/release-qa/SKILL.md), at scenario admission, result intake and confirmation, with the [Handler preparation handoff](../../plugins/aquarium/skills/release-handler/references/release-preparation.md#call-qa-and-delegate-bounded-remediation) | Common QA and correction placements keep fresh independent scenario EXs, fixture-only briefs, withheld peer findings, Design Gate, original verdicts, exact attempt and permitted confirmation. A no-candidate result at `R06` or `R15` passes original failure evidence to the existing blocked option without EV dispatch. | Standalone QA and active ordinary releases preserve the existing leaf and original attempt rules. |
 
-The capability handoff comes from commit `953d2db32c3c5631f6084d8851612a5fb62b3eb5`,
-`docs/todo/TODO-ROLE-PODWAY-ORCHESTRATION.md`, **TASK-201: Task-independent
-document maintenance** and **Node-owned instructions and shared capabilities**.
-TASK-201 owns extraction, package discovery and the capability's scoped source,
-metadata and link checks. TASK-209 owns the planned preparation handoff and
-checks its use. Installed verification stays with the owning Validation.
+TASK-201 delivered [Document Update](../../plugins/aquarium/skills/document-update/SKILL.md)
+in commit `dfc776014c4d7f55db655f5246404488d96a31bc`. The
+[capability lookup](../../plugins/aquarium/references/adaptive-execution.md#shared-acceptance-and-capability-lookup)
+owns its declaration and selection. TASK-209 owns the Release preparation
+handoff and its scoped checks. EPIC-045 owns installed verification of that
+consumer. Document Update accepts scoped work without requiring a Task ID.
+Lifecycle changes and dossier deletion have separate authority, and Task
+Document keeps its existing callers.
 
 ### TASK-210: Release gates and publication recovery
 

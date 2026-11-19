@@ -828,17 +828,6 @@ a declared output). Stage the evidence, then run `haepari manual complete
 <job-id> --input <completion-json> --expected-revision <n> --json`. Never
 print the context value in logs or reports.
 
-The `role-foundations` suite uses the `podway-candidate` profile and
-holds one manual Job. Its preparation records the released installation and
-seeds an owned Git fixture. The operator captures the released Design opt-out
-before upgrading, then repeats it with the same real account and Git fixture.
-Each call compares the managed paths listed in the scenario. The operator
-checks force-reloaded `aquarium:document-update` discovery, and runs the installed
-role helper's reserve, recovery, conflict and stale-input checks. Restore the
-released installation before manual completion. The
-[operator scenario](recipes/scenarios/role-foundations.md) lists the sealed
-inputs, commands and required exports.
-
 The `release-acceptance` suite (J-RA) is the one uninterrupted
 release-acceptance transaction: its `machine-prepare` phase runs inside
 `prepare_seconds` (sealed-input verification, declared abort-residue
@@ -915,6 +904,28 @@ and inventory identity without a controller, VM, network or LLM. Live
 results apply only to their recorded candidate, bundle and installed
 combination, and remain separate from the release-QA contract and the
 EPIC-024 historical manual results.
+
+## Role-foundations qualification
+
+The `role-foundations` suite uses the `podway-candidate` profile and
+holds one manual Job. Its preparation records the released installation and
+seeds an owned Git fixture. The operator captures the released Design opt-out
+before upgrading, then repeats it with the same real account and Git fixture.
+Each call compares the managed paths listed in the scenario. The operator
+checks force-reloaded `aquarium:document-update` discovery, and runs the installed
+role helper's reserve, recovery, conflict and stale-input checks. Restore the
+released installation before manual completion. The
+[operator scenario](recipes/scenarios/role-foundations.md) lists the sealed
+inputs, commands and required exports.
+
+The dedicated Haepari UTM suite passed on Aquarium commit
+`680dab16ea885d273cd27c7987168d9f186ccca6`. Its scope covers the released
+Design opt-out baseline and candidate non-regression under the same guest
+account and HOME, installed Document Update discovery, and the installed
+role helper cases in the [operator scenario](recipes/scenarios/role-foundations.md).
+The Job verified consumer restoration. Reuse this result where the candidate,
+suite and installed determinants still apply. Successor native bindings, Channel and Release consumers
+require their own due verification.
 
 ## Directory guidance development verification
 
