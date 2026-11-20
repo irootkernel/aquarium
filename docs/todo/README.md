@@ -37,6 +37,11 @@ planning identity map and baseline compatibility requirements.
 
 ## Unadopted TODO Candidates
 
+- [Herdr TUI and Core support](TODO-HERDR-RUNTIMES.md) pilots runtime selection
+  in Herdr Review, then applies it to Epic Squad and Release Squad.
+- [Stop and resume Aquarium work across projects](TODO-HERDR-STOP-RESUME.md)
+  follows Herdr TUI and Core support and adds host-wide maintenance commands.
+
 ### Dolgorae and Gul adoption
 
 Master deferred EPIC-032's TASK-096 and TASK-097 until Dolgorae and Gul are ready
