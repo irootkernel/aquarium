@@ -2518,3 +2518,53 @@ def test_reentry_renewal_covers_every_applicable_original_scope(
             row["property"] == "native-reentry-retained-gate"
             for row in result["issues"]
         )
+
+
+@pytest.mark.parametrize("route", ["mulgae", "herdr", "subagent-review", "waived"])
+@pytest.mark.parametrize("kind", ["member-task", "pre-validation-remediation"])
+def test_packaged_handler_qualifies_exact_bound_graph(route, kind):
+    from adaptive_definitions import parse_definition
+
+    package = ASSETS / "adaptive/reusable/epic-handler-goal.yaml"
+    raw = package.read_bytes()
+    binding = parse_definition(package.with_suffix(".binding.json").read_bytes())
+    assert binding["procedure"]["source_sha256"] == sha256(raw)
+    assert binding["entrypoints"] == ["epic-handler"]
+    result = qualify(
+        yaml.safe_load(raw),
+        binding,
+        context={
+            "goal_kind": kind,
+            "review": {"route": route},
+            "required_obligations": list(binding["obligations"]),
+        },
+    )
+    assert result["status"] == "compatible", result["issues"]
+
+
+def test_handler_checked_control_proof_requires_exact_registered_operation():
+    from adaptive_definitions import parse_definition
+
+    package = ASSETS / "adaptive/reusable/epic-handler-goal.yaml"
+    document = yaml.safe_load(package.read_bytes())
+    binding = parse_definition(package.with_suffix(".binding.json").read_bytes())
+    control = document["node_definitions"]["task-current-issues"]
+    field = next(
+        row for row in control["items"] if row["id"] == "review-control-current"
+    )
+    field["operation_digest"] = sha256(b"arbitrary operation")
+    result = qualify(
+        document,
+        binding,
+        context={
+            "goal_kind": "member-task",
+            "review": {"route": "herdr"},
+            "required_obligations": list(binding["obligations"]),
+        },
+    )
+    assert result["status"] != "compatible"
+    assert any(
+        issue["location"]
+        in {"task-current-issues", "review-evidence", "task-goal-outcome"}
+        for issue in result["issues"]
+    )

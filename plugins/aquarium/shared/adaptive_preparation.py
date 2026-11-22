@@ -13,10 +13,13 @@ from pathlib import Path
 
 import yaml
 from adaptive_admission import (
+    explicit_binding,
     known_source,
     qualify_known,
+    read_package,
     reference_binding,
     reference_mapping,
+    source_records,
 )
 from adaptive_bundles import (
     BundleError,
@@ -472,18 +475,37 @@ def requirements(repository, assignment, *, verify_sources=True, source_reader=N
     return result
 
 
+def installed_package(name):
+    matches = [
+        (version, record)
+        for version, record in source_records()
+        if isinstance(record.get("package"), dict)
+        and record["package"].get("source") == name
+    ]
+    if len(matches) != 1:
+        raise BundleError(
+            "ambiguous" if matches else "incompatible",
+            "Installed package must name one explicit known source",
+        )
+    version, record = matches[0]
+    explicit_binding(version, record)
+    return record
+
+
 def document(repository, entry):
     entry = object_value(entry, "Procedure source reference")
     if entry.get("installed"):
         name = entry["installed"]
-        if name not in {
-            path.name for path in (ASSETS / "podway/procedures").glob("*.yaml")
-        }:
-            raise BundleError("incompatible", "Unknown installed default")
-        path = ASSETS / "podway/procedures" / name
-        if path.is_symlink():
-            raise BundleError("unsafe", "Installed source is symlinked")
-        raw = path.read_bytes()
+        if not isinstance(name, str):
+            raise BundleError("incompatible", "Invalid installed source")
+        if "/" in name:
+            raw = read_package(installed_package(name))
+        else:
+            if name not in {
+                path.name for path in (ASSETS / "podway/procedures").glob("*.yaml")
+            }:
+                raise BundleError("incompatible", "Unknown installed default")
+            raw = read_regular(ASSETS, Path("podway/procedures") / name)
         if entry.get("sha256") is not None and sha256(raw) != entry["sha256"]:
             raise BundleError("source-drift", "Installed source changed")
     else:
@@ -564,6 +586,25 @@ def discover(repository, plan):
                 "sha256": sha256(raw),
                 "id": value["id"],
                 "version": value["version"],
+            }
+        )
+    for version, record in source_records():
+        if "binding" not in record and "package" not in record:
+            continue
+        if plan.get("family") is not None and record["family"] != plan["family"]:
+            continue
+        binding = explicit_binding(version, record)
+        if (
+            plan.get("entrypoint") is not None
+            and plan["entrypoint"] not in binding["entrypoints"]
+        ):
+            continue
+        entries.append(
+            {
+                "installed": record["package"]["source"],
+                "sha256": record["source_sha256"],
+                "id": record["id"],
+                "version": record["version"],
             }
         )
     return entries, diagnostics
@@ -781,6 +822,8 @@ def select(repository, assignment, *, client=None):
             raw, _ = document(repository, source)
             record, _ = known_source(raw)
         except BundleError as error:
+            if isinstance(source.get("installed"), str) and "/" in source["installed"]:
+                raise
             considered.append(
                 {
                     "source": source.get("path", source.get("installed")),
@@ -789,7 +832,10 @@ def select(repository, assignment, *, client=None):
                 }
             )
             continue
-        if record["family"] == plan["family"]:
+        if (
+            record["family"] == plan["family"]
+            and plan["entrypoint"] in reference_mapping(raw)["entrypoints"]
+        ):
             known_discovered.append(source)
     declared = {
         entry.get("path", entry.get("installed"))
@@ -807,12 +853,35 @@ def select(repository, assignment, *, client=None):
     )
     for entry in plan.get("candidates", []):
         try:
+            if isinstance(entry.get("installed"), str) and "/" in entry["installed"]:
+                package = installed_package(entry["installed"])
+                if plan["entrypoint"] not in package["binding"]["entrypoints"]:
+                    raise BundleError(
+                        "authority-required",
+                        "Installed package belongs to a different entrypoint",
+                    )
             raw, native = document(repository, entry)
             mapping = (
                 parse_definition(read_basis(repository, entry["binding"]))
                 if entry.get("binding")
                 else reference_mapping(raw)
             )
+            record = None
+            try:
+                record, _ = known_source(raw)
+            except BundleError as error:
+                if error.code != "not-established":
+                    raise
+            if record is not None and "package" in record:
+                expected = record["binding"]
+                if (entry.get("binding") and mapping != expected) or plan[
+                    "entrypoint"
+                ] not in expected["entrypoints"]:
+                    raise BundleError(
+                        "authority-required",
+                        "Explicit package requires its exact entrypoint and binding",
+                    )
+                mapping = expected
             if mapping.get("procedure", {}).get("source_sha256", sha256(raw)) != sha256(
                 raw
             ):

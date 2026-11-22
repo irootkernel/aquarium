@@ -6,12 +6,14 @@ import json
 import os
 import re
 import stat
+import subprocess
 import uuid
 from contextlib import ExitStack, contextmanager
+from itertools import pairwise
 from pathlib import Path, PurePosixPath
 
 import yaml
-from adaptive_admission import resume_selected, selection_contract
+from adaptive_admission import handler_goal_binding, resume_selected, selection_contract
 from adaptive_bundles import BundleError, contained, directory, read_regular, sha256
 from adaptive_definitions import (
     canonical_json,
@@ -583,7 +585,17 @@ def _evidence_context_known(field, record):
 
 
 def require_exact_acceptance_grant(
-    acceptance, grant, grants, *, target, owner, epic, task, kind, closeout=False
+    acceptance,
+    grant,
+    grants,
+    *,
+    target,
+    owner,
+    epic,
+    task,
+    kind,
+    closeout=False,
+    verified_existing=False,
 ):
     """Check the acceptance and grant against the owner's established work."""
     grant_id = grant.get("id")
@@ -599,7 +611,7 @@ def require_exact_acceptance_grant(
             row for row in grants if isinstance(row, dict) and row.get("id") == grant_id
         ]
         != [grant]
-        or grant.get("consumed") is not False
+        or grant.get("consumed") is not verified_existing
         or grant.get("owner") != owner
         or grant.get("epic") != epic
         or grant.get("task") != task
@@ -624,7 +636,14 @@ def require_exact_acceptance_grant(
 
 
 def handler_acceptance(
-    repository, context, *, change_origin, assessments, acceptance, grant
+    repository,
+    context,
+    *,
+    change_origin,
+    assessments,
+    acceptance,
+    grant,
+    verified_existing=False,
 ):
     """Consume selected original Handler evidence before checking acceptance and grant."""
     from adaptive_squad import artifact, object_value
@@ -768,6 +787,7 @@ def handler_acceptance(
         task=identity["task"],
         kind=kind,
         closeout=closeout,
+        verified_existing=verified_existing,
     )
     return {
         "workflow_owner": owner,
@@ -1426,9 +1446,14 @@ def current_checkpoint(qualification):
                 "support_for",
                 "assignment",
                 "applicability",
+                "native_completion",
             }
             or not source_identity(original.get("source"))
             or not artifact_identity(original.get("artifact"))
+            or (
+                "native_completion" in original
+                and not artifact_identity(original["native_completion"])
+            )
             or (
                 "support_for" in original
                 and not exact_fields(original["support_for"], CONSUMER_IDENTITY)
@@ -1615,7 +1640,7 @@ def same_evidence_readback(observation, prior):
     )
 
 
-def native_value_digest(kind, value):
+def native_recorded_value(kind, value):
     typed = {"kind": kind}
     if kind == "artifact":
         typed.update(
@@ -1631,7 +1656,11 @@ def native_value_digest(kind, value):
         typed = {**value, "kind": "check_result"}
     elif kind != "confirm":
         typed["value"] = value
-    return sha256(canonical_json(typed))
+    return typed
+
+
+def native_value_digest(kind, value):
+    return sha256(canonical_json(native_recorded_value(kind, value)))
 
 
 def read_selected_value(client, observation, reference, item):
@@ -2654,7 +2683,16 @@ def manual_rework_context(
     }
 
 
-def current_failure(values, reports, observation, assignment, *, live_failure=None):
+def current_failure(
+    values,
+    reports,
+    observation,
+    assignment,
+    *,
+    live_failure=None,
+    available_candidate="available",
+    verified_candidate=None,
+):
     """Carry typed negatives only when the selected original supports them."""
     state_items = {"candidate-state", "assessment-state"}
     observed = [
@@ -2688,6 +2726,8 @@ def current_failure(values, reports, observation, assignment, *, live_failure=No
         return None
     current_target = approved_work_target(assignment, "affected-epic")
     candidates = [(live_failure, "no-candidate")] if live_failure is not None else []
+    if verified_candidate is not None:
+        candidates.append((verified_candidate, "available"))
     for original, report in originals:
         source = original["source"]
         if report.get("schema") != "aquarium.executor-handoff/v3":
@@ -2701,7 +2741,8 @@ def current_failure(values, reports, observation, assignment, *, live_failure=No
             complete_executor_original(original, report)
             candidates.append((source, "no-candidate"))
         elif (
-            known(current_target)
+            verified_candidate is None
+            and known(current_target)
             and report["target"].get("candidate") == source["target"] == current_target
         ):
             complete_executor_original(original, report)
@@ -2727,7 +2768,8 @@ def current_failure(values, reports, observation, assignment, *, live_failure=No
     for name, value, node in (*observed, *active):
         if name == "candidate-state":
             supported = any(
-                value == actual and (node is None or source["placement"] == node)
+                value == (available_candidate if actual == "available" else actual)
+                and (node is None or source["placement"] == node)
                 for source, actual in candidates
             )
         else:
@@ -2859,6 +2901,7 @@ def compose_current_action(
     values,
     *,
     scope=None,
+    retained_candidate=None,
 ):
     consumer = current_consumer(assignment, observation, scope)
     originals, reports = [], []
@@ -2878,6 +2921,55 @@ def compose_current_action(
             originals.append(selected)
             reports.append((original, report))
     evidence = {"values": values, "originals": originals}
+    verified_candidate = None
+    current_values = values
+    if retained_candidate is not None:
+        verified_candidate = retained_candidate["original"]["source"]
+        if verified_candidate["target"] != approved_work_target(
+            assignment, consumer["scope"]
+        ):
+            raise BundleError(
+                "source-drift",
+                "Retained candidate differs from the approved verification target",
+            )
+        evidence["retained_candidate"] = retained_candidate
+        if verified_candidate["placement"] != "task-implement":
+            # Keep the required native implementation port intact in evidence.
+            # Its choice belongs to the original attempt, outside the current verdict.
+            prior = [
+                (original, report)
+                for original, report in reports
+                if original["source"]["placement"] == "task-implement"
+                and original["source"]["item_id"] == "original-evidence"
+            ]
+            if len(prior) != 1:
+                raise BundleError(
+                    "not-established",
+                    "Verification needs its historical implementation original",
+                )
+            historical, report = prior[0]
+            complete_executor_original(historical, report)
+            historical_choices = [
+                row
+                for row in values
+                if row["placement"] == "task-implement"
+                and row["item_id"] == "candidate-state"
+            ]
+            if (
+                len(historical_choices) != 1
+                or historical_choices[0]["attempt_id"]
+                != historical["source"]["attempt_id"]
+                or historical_choices[0]["value"] != "candidate"
+            ):
+                raise BundleError(
+                    "source-drift",
+                    "Historical implementation choice differs from its original",
+                )
+            handler_check_candidate_state(report, "candidate")
+            current_values = [row for row in values if row != historical_choices[0]]
+            reports = [
+                (original, body) for original, body in reports if original != historical
+            ]
     if checkpoint.get("rework") is not None:
         evidence["rework"] = manual_rework_context(
             repository,
@@ -2894,7 +2986,19 @@ def compose_current_action(
         rework["original"]["source"] if rework.get("status") == "eligible" else None
     )
     failure = current_failure(
-        values, reports, observation, assignment, live_failure=live_failure
+        current_values,
+        reports,
+        observation,
+        assignment,
+        live_failure=live_failure,
+        verified_candidate=verified_candidate,
+        available_candidate=(
+            "candidate"
+            if consumer["placement"]
+            in {"task-verification-basis", "task-focused-check"}
+            and handler_goal_binding(binding)
+            else "available"
+        ),
     )
     if failure:
         evidence["failure"] = failure
@@ -2907,6 +3011,3297 @@ def compose_current_action(
         if factual:
             evidence["factual_originals"] = factual
     return evidence
+
+
+def handler_object(value, label):
+    if not isinstance(value, dict):
+        raise BundleError("not-established", f"Handler Goal needs {label}")
+    return value
+
+
+def handler_original(originals, source, item="original-evidence"):
+    return handler_object(
+        originals.get((source, item)), f"the exact original {source}/{item}"
+    )
+
+
+def handler_user_record(assignment, proposal):
+    """Resolve one exact original user record in the approved invocation."""
+    if not isinstance(proposal, dict) or not known(proposal.get("reference")):
+        raise BundleError(
+            "authority-required", "An exact original user decision is required"
+        )
+    rows = assignment["authority"].get("user_directions", [])
+    if not isinstance(rows, list) or [
+        row
+        for row in rows
+        if isinstance(row, dict) and row.get("reference") == proposal["reference"]
+    ] != [proposal]:
+        raise BundleError(
+            "authority-required",
+            "Original user authority differs from the approved invocation",
+        )
+    return proposal
+
+
+def handler_review_authority(direction, exact, *, used, operation=None):
+    """Separate an unused exact direction from its historically lawful use."""
+    if (
+        not isinstance(direction, dict)
+        or direction.get("source") != "user"
+        or direction.get("decision") != "fix-and-review"
+        or not known(direction.get("reference"))
+        or direction.get("scope") != exact
+        or direction.get("consumed") is not used
+    ):
+        raise BundleError(
+            "authority-required", "Exact user confirmation authority is missing"
+        )
+    if used:
+        consumption = handler_object(
+            direction.get("consumption"), "original authority consumption"
+        )
+        if (
+            consumption.get("authority") != direction["reference"]
+            or consumption.get("operation") != operation
+            or consumption.get("scope") != exact
+            or not known(consumption.get("reservation"))
+            or not known(operation)
+        ):
+            raise BundleError(
+                "authority-required",
+                "Confirmation consumption belongs to different work",
+            )
+    elif direction.get("consumption") is not None:
+        raise BundleError(
+            "authority-required", "Spent confirmation authority cannot be admitted"
+        )
+    return direction["reference"]
+
+
+def handler_native_receipt(response, wrapped):
+    """Unwrap the released response form chosen by the original request."""
+    if not isinstance(response, dict):
+        return None
+    result = response.get("result")
+    if not isinstance(result, dict):
+        return None
+    envelope = result.get("schema") == "podway.mutation-observation-result/v1"
+    if envelope != wrapped:
+        return None
+    if not envelope:
+        return result
+    observation = result.get("observation")
+    mutation = result.get("mutation_result")
+    session = response.get("session", {})
+    sequence = result.get("workspace_sequence")
+    if (
+        not isinstance(observation, dict)
+        or observation.get("schema") != "podway.observation-result/v6"
+        or not isinstance(mutation, dict)
+        or type(sequence) is not int
+        or sequence != response.get("workspace", {}).get("latest_workspace_sequence")
+    ):
+        return None
+    observed = observation.get("status")
+    if not isinstance(observed, dict):
+        return None
+    observed_session = observed.get("session", {})
+    current = observed.get("current") or {}
+    if mutation.get("schema") == "podway.stage-transition-result/v3":
+        node, attempt = mutation.get("to_graph_node_id"), mutation.get("to_attempt_id")
+    else:
+        node = mutation.get("target_graph_node_id", mutation.get("graph_node_id"))
+        attempt = mutation.get("target_attempt_id", mutation.get("attempt_id"))
+    if (
+        observed_session.get("id") != session.get("id")
+        or observed_session.get("revision") != session.get("revision_after")
+        or current.get("node", {}).get("graph_node_id") != node
+        or current.get("attempt", {}).get("attempt_id") != attempt
+    ):
+        return None
+    return mutation
+
+
+def handler_confirmation_owner(
+    repository, checkpoint, session, reservation, reference, transition
+):
+    """A user decision and a native authorizing attempt each belong to one operation."""
+
+    def transition_identity(request):
+        return tuple(request.get(key) for key in ("session_id", "attempt_id"))
+
+    expected = transition_identity(transition)
+    rows = checkpoint.get("handler_operations", [])
+    if not isinstance(rows, list):
+        raise BundleError(
+            "authority-required", "Confirmation consumption inventory is unavailable"
+        )
+    matches = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise BundleError(
+                "authority-required", "Confirmation consumption inventory is malformed"
+            )
+        if row.get("kind") != "review" or row.get("session_id") != session:
+            continue
+        original = row.get("authorizing_request")
+        direction = row.get("direction")
+        if original is not None and not artifact_identity(original):
+            raise BundleError(
+                "authority-required", "Authorizing transition pin is malformed"
+            )
+        owns_transition = (
+            original is not None
+            and transition_identity(handler_pinned_body(repository, original))
+            == expected
+        )
+        owns_direction = row.get("authority") == reference or (
+            isinstance(direction, dict) and direction.get("reference") == reference
+        )
+        if (
+            owns_transition
+            or owns_direction
+            or row.get("reference") == reservation.get("reference")
+            or row.get("operation") == reservation.get("operation")
+            or row.get("subject") == reservation.get("operation")
+        ):
+            matches.append(row)
+    if matches != [reservation] or reservation.get("subject") != reservation.get(
+        "operation"
+    ):
+        raise BundleError(
+            "authority-required",
+            "Confirmation consumption must belong to one exact operation",
+        )
+
+
+def handler_confirmation(
+    repository, client, assignment, status, reservation, direction, exact, checkpoint
+):
+    """Read the one-use user decision and its original native authorizing transition."""
+    reference = handler_review_authority(
+        direction, exact, used=True, operation=reservation.get("operation")
+    )
+    original = handler_pinned_body(repository, reservation.get("user_direction"))
+    handler_user_record(assignment, original)
+    handler_review_authority(original, exact, used=False)
+    if (
+        original["reference"] != reference
+        or reservation.get("reference") != direction["consumption"]["reservation"]
+        or reservation.get("authority") != reference
+        or reservation.get("scope") != exact
+        or reservation.get("direction") != direction
+        or client is None
+    ):
+        raise BundleError(
+            "authority-required",
+            "Original confirmation direction and consumption differ",
+        )
+    transition = handler_pinned_body(repository, reservation.get("authorizing_request"))
+    key, workspace = transition.get("idempotency_key"), transition.get("workspace_uuid")
+    if (
+        not known(key)
+        or not known(workspace)
+        or transition.get("session_id") != status["session"]["id"]
+        or transition.get("goal_revision") != exact["goal_revision"]
+        or transition.get("option_id") != "owned-correction"
+        or not known(transition.get("attempt_id"))
+        or type(transition.get("session_revision")) is not int
+        or not known(transition.get("reason"))
+    ):
+        raise BundleError(
+            "authority-required", "Exact authorizing native request is unavailable"
+        )
+    handler_confirmation_owner(
+        repository,
+        checkpoint,
+        status["session"]["id"],
+        reservation,
+        reference,
+        transition,
+    )
+    requested_mode = reservation.get("authorizing_with_observation")
+    if (
+        "authorizing_with_observation" in reservation
+        and type(requested_mode) is not bool
+    ):
+        raise BundleError(
+            "authority-required", "Original Decision request mode is invalid"
+        )
+    identity = {
+        "command": "session.decide",
+        "protocol_major": 1,
+        "workspace_id": workspace,
+        "preconditions": {
+            key: transition[key]
+            for key in ("session_id", "session_revision", "attempt_id", "goal_revision")
+        },
+        "payload": {
+            key: transition.get(key) for key in ("actor", "reason", "option_id")
+        },
+    }
+    reply = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            workspace,
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    entry = reply.get("outcome") or {}
+    response = entry.get("response", {})
+    modes = [
+        wrapped
+        for wrapped in (False, True)
+        if entry.get("request_digest")
+        == sha256(
+            canonical_json(
+                {
+                    **identity,
+                    **({"return_observation": True} if wrapped else {}),
+                }
+            )
+        )
+    ]
+    result = handler_native_receipt(response, modes[0]) if len(modes) == 1 else None
+    record = result.get("record", {}) if result else {}
+    if (
+        reply.get("found") is not True
+        or reply.get("idempotency_key") != key
+        or entry.get("scope") != "session"
+        or result is None
+        or requested_mode is not None
+        and modes != [requested_mode]
+        or response.get("schema") != "podway.output/v4"
+        or response.get("command") != "session.decide"
+        or response.get("workspace", {}).get("uuid") != workspace
+        or response.get("session", {}).get("id") != transition["session_id"]
+        or response.get("session", {}).get("revision_before")
+        != transition["session_revision"]
+        or response.get("session", {}).get("revision_after")
+        != transition["session_revision"] + 1
+        or response["session"]["revision_after"] > status["session"]["revision"]
+        or result.get("schema") != "podway.decision-result/v2"
+        or result.get("revision") != response["session"]["revision_after"]
+        or result.get("graph_node_id") != "task-issues-decision"
+        or result.get("attempt_id") != transition["attempt_id"]
+        or result.get("option_id") != "owned-correction"
+        or result.get("effect") != "advance"
+        or result.get("target_graph_node_id") != "task-correction-writer"
+        or result.get("target_attempt_id")
+        != reservation.get("authorizing_target_attempt")
+        or not known(result.get("target_attempt_id"))
+        or record.get("procedure_digest") != status["procedure"]["digest"]
+        or record.get("goal_revision") != exact["goal_revision"]
+        or record.get("session_id") != transition["session_id"]
+        or record.get("session_revision") != result["revision"]
+        or record.get("attempt_id") != transition["attempt_id"]
+        or record.get("graph_node_id") != result["graph_node_id"]
+        or record.get("option_id") != result["option_id"]
+        or record.get("effect") != result["effect"]
+        or record.get("target_graph_node_id") != result["target_graph_node_id"]
+        or record.get("reason") != transition["reason"]
+        or record.get("actor") != transition.get("actor")
+    ):
+        raise BundleError(
+            "authority-required",
+            "The original confirmation transition was not verified",
+        )
+    return reference
+
+
+def handler_finding_closed(
+    repository, authority, control, finding, resolution, hardening, *, inventory=None
+):
+    if not isinstance(resolution, dict):
+        return False
+    disposition = resolution.get("status")
+    digest = sha256(canonical_json(finding))
+    if resolution.get("finding_sha256") != digest:
+        return False
+    if disposition == "authorized-deferral":
+        return hardening is not None and finding["id"] in hardening["finding_ids"]
+    if disposition not in {"resolved", "verified-duplicate"}:
+        return False
+    try:
+        proof = handler_pinned_body(repository, resolution.get("original"))
+        verification = handler_pinned_body(repository, proof.get("verification"))
+        check = handler_pinned_body(repository, verification.get("original_check"))
+    except BundleError:
+        return False
+    receipt = control["receipt"]
+    expected = {
+        "finding": finding["id"],
+        "finding_sha256": digest,
+        "review_operation": receipt["operation"],
+        "target": control["candidate"],
+    }
+    verified = (
+        proof.get("decision") == disposition
+        and proof.get("authority") in authority.get("finding_dispositions", [])
+        and known(proof.get("authority"))
+        and all(
+            proof.get(k) == value and verification.get(k) == value
+            for k, value in expected.items()
+        )
+        and verification.get("outcome") == "pass"
+        and known(verification.get("producer"))
+        and check.get("outcome") == "pass"
+        and check.get("exit_code") == 0
+        and check.get("target") == control["candidate"]
+        and check.get("producer") == verification["producer"]
+        and isinstance(check.get("command"), list)
+        and bool(check["command"])
+    )
+    if not verified or disposition == "resolved":
+        return verified
+    target = proof.get("duplicate_of")
+    if not known(target) or target == finding["id"] or inventory is None:
+        return False
+    canonical, original_resolution = inventory.get(target, (None, None))
+    if canonical is None or not isinstance(original_resolution, dict):
+        return False
+    original_status = original_resolution.get("status")
+    return (
+        verification.get("duplicate_of") == target
+        and verification.get("duplicate_finding_sha256")
+        == sha256(canonical_json(canonical))
+        and (
+            original_status == "resolved"
+            or original_status == "authorized-deferral"
+            and finding["severity"] == canonical["severity"] == "low"
+        )
+        and handler_finding_closed(
+            repository, authority, control, canonical, original_resolution, hardening
+        )
+    )
+
+
+def handler_mulgae_read(repository, reference, command):
+    envelope = handler_pinned_body(repository, reference)
+    body = envelope.get("result")
+    if (
+        envelope.get("command") != command
+        or not isinstance(envelope.get("exit"), dict)
+        or envelope["exit"].get("code") != 0
+        or envelope["exit"].get("kind") != "success"
+        or not isinstance(body, dict)
+    ):
+        raise BundleError("not-established", "Original Mulgae read did not succeed")
+    return body
+
+
+def handler_manifest(repository, reference, work, preflight, inspected, finding_ids):
+    from adaptive_definitions import ASSETS
+    from jsonschema import ValidationError, validate
+
+    manifest = handler_pinned_body(repository, reference)
+    schema = json.loads(
+        (ASSETS / "schemas/promoted-evidence-v2.schema.json").read_bytes()
+    )
+    try:
+        validate(manifest, schema)
+    except ValidationError as error:
+        raise BundleError(
+            "not-established", "Published Low manifest is invalid"
+        ) from error
+    identity = manifest["target"]["identity"]
+    spec = importlib.util.spec_from_file_location(
+        "aquarium_native_source_identity",
+        ASSETS.parent / "skills/task-commit/scripts/source_identity_digest.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    digest = module.source_identity_digest(identity)
+    consistency = (
+        "caller_maintained"
+        if identity["scope"] in {"workspace", "stage"}
+        else "resolved_git_objects"
+    )
+    if (
+        manifest["purpose"] != "hardening-deferral"
+        or manifest["work_unit"] != {"kind": "task", "id": work["task"]}
+        or identity != preflight.get("target")
+        or any(
+            value != digest
+            for value in (
+                preflight.get("source_identity_sha256"),
+                inspected.get("source_identity_sha256"),
+                manifest["target"]["source_identity_sha256"],
+            )
+        )
+        or manifest["target"]["consistency"] != consistency
+    ):
+        raise BundleError(
+            "source-drift", "Low manifest does not bind the inspected preflight source"
+        )
+    paths = set()
+    promoted = set()
+    parent = Path(reference["path"]).parent
+    if parent.name != reference["sha256"].removeprefix("sha256:"):
+        raise BundleError(
+            "source-drift", "Low manifest path differs from its byte identity"
+        )
+    for payload in manifest["payloads"]:
+        name = payload["path"]
+        if name in paths or Path(name).name != name:
+            raise BundleError("not-established", "Low manifest payload is ambiguous")
+        paths.add(name)
+        raw = read_regular(repository, parent / name)
+        if sha256(raw) != payload["sha256"]:
+            raise BundleError("source-drift", "Low manifest payload bytes differ")
+        try:
+            projection = json.loads(raw)
+        except ValueError as error:
+            raise BundleError(
+                "not-established", "Low payload is not readable JSON"
+            ) from error
+        findings = (
+            projection.get("findings", []) if isinstance(projection, dict) else []
+        )
+        if not isinstance(findings, list):
+            raise BundleError(
+                "not-established", "Low payload finding inventory is invalid"
+            )
+        for finding in findings:
+            if (
+                not isinstance(finding, dict)
+                or not known(finding.get("id"))
+                or finding["id"] in promoted
+                or finding.get("severity") != "low"
+            ):
+                raise BundleError(
+                    "not-established", "Low payload finding projection is ambiguous"
+                )
+            promoted.add(finding["id"])
+    if promoted != set(finding_ids):
+        raise BundleError(
+            "source-drift", "Low manifest payload differs from the approved finding set"
+        )
+    return manifest
+
+
+def handler_verified_low(repository, assignment, decision, selected, control):
+    original = handler_object(
+        selected.get("low_originals"), "original Low publication and query"
+    )
+    publication = handler_mulgae_read(repository, original.get("inspection"), "inspect")
+    preflight = handler_pinned_body(repository, original.get("preflight"))
+    observation = handler_pinned_body(repository, original.get("source_consistency"))
+    receipt = decision["published_receipt"]
+    run = decision["run"]
+    if (
+        decision["owner"] != "aquarium:epic-handler"
+        or assignment["work"].get("workflow_owner") != decision["owner"]
+        or publication.get("run_id") != run
+        or publication.get("publication_receipt") != receipt
+        or publication.get("publication_state") != "committed"
+        or publication.get("coverage_status") != "complete"
+        or publication.get("ci_decision") != "pass"
+        or observation.get("status") != "unchanged"
+        or observation.get("target") != control["candidate"]
+        or observation.get("run_id") != run
+        or observation.get("publication_receipt") != receipt
+        or original.get("manifest", {}).get("sha256") != decision["manifest"]
+    ):
+        raise BundleError(
+            "not-established", "Original exact complete Low publication is unavailable"
+        )
+    pages = original.get("findings_pages")
+    if (
+        not isinstance(pages, list)
+        or not pages
+        or sha256(canonical_json(pages)) != decision["findings_query"]
+    ):
+        raise BundleError(
+            "not-established", "Complete original Low findings query is required"
+        )
+    cursor = ""
+    total = None
+    members = {}
+    for index, page in enumerate(pages):
+        body = handler_mulgae_read(repository, page.get("response"), "findings")
+        findings = body.get("findings")
+        if (
+            page.get("cursor") != cursor
+            or (index and not cursor)
+            or body.get("run_id") != run
+            or body.get("publication_receipt") != receipt
+            or body.get("minimum_severity") != "low"
+            or not isinstance(findings, list)
+            or body.get("returned_count") != len(findings)
+            or type(body.get("finding_count")) is not int
+            or (total is not None and total != body["finding_count"])
+            or not isinstance(body.get("next_cursor"), str)
+        ):
+            raise BundleError(
+                "not-established",
+                "Low query does not cover one complete original publication",
+            )
+        total, cursor = body["finding_count"], body["next_cursor"]
+        for row in findings:
+            identifier = row.get("id") if isinstance(row, dict) else None
+            if not known(identifier) or identifier in members:
+                raise BundleError(
+                    "not-established", "Low query membership is ambiguous"
+                )
+            members[identifier] = row.get("severity")
+    if (
+        cursor
+        or total != len(members)
+        or any(members.get(key) != "low" for key in decision["finding_ids"])
+    ):
+        raise BundleError(
+            "not-established", "Original Low finding membership is not complete"
+        )
+    handler_manifest(
+        repository,
+        original["manifest"],
+        assignment["work"],
+        preflight,
+        publication,
+        decision["finding_ids"],
+    )
+
+
+def handler_review_facts(basis, selected, route, path, *, confirmation=None):
+    """Read original selected review evidence and check its independent primitive facts."""
+    receipt = handler_object(
+        selected.get("technical_review"), "a technical review receipt"
+    )
+    scope = handler_object(basis.get("review_scope"), "the current review scope")
+    required_scope = {
+        "work",
+        "goal_revision",
+        "candidate",
+        "finding_digest",
+        "permitted_delta",
+    }
+    ordinal, previous = receipt.get("ordinal"), basis.get("prior_ordinal")
+    operation = receipt.get("operation")
+    outcome = "waived" if route == "waived" else "complete"
+    valid_number = (
+        type(ordinal) is int
+        and type(previous) is int
+        and ordinal >= 1
+        and previous >= 0
+    )
+    is_confirmation = valid_number and ordinal >= 4
+    kind = "remediation-confirmation" if is_confirmation else "work-unit"
+    mode = "confirmation-only" if is_confirmation else "remediation-eligible"
+    terminal = handler_object(
+        receipt.get("terminal_receipt"), "the original terminal review readback"
+    )
+    directions = {
+        "planned",
+        "resume-current",
+        "continue-current",
+        "new-review-current-route",
+        "switch-route",
+        "waive",
+    }
+    if (
+        not required_scope <= scope.keys()
+        or not digest_value(scope["finding_digest"])
+        or not known(scope["candidate"])
+        or path not in {"fresh", "prior"}
+        or basis.get("effective_route") != route
+        or receipt.get("route") != route
+        or receipt.get("state") != outcome
+        or not known(operation)
+        or not known(receipt.get("producer"))
+        or not known(receipt.get("checked_target"))
+        or receipt.get("direction") not in directions
+        or receipt.get("direction") == "waive"
+        and route != "waived"
+        or terminal.get("operation") != operation
+        or terminal.get("state") != outcome
+        or terminal.get("settled") is not True
+        or terminal.get("checked_target") != receipt["checked_target"]
+        or not valid_number
+        or ordinal != previous + (path == "fresh")
+        or receipt.get("kind") != kind
+        or receipt.get("mode") != mode
+        or receipt.get("goal_revision") != scope["goal_revision"]
+        or receipt.get("work") != scope["work"]
+    ):
+        raise BundleError(
+            "incompatible",
+            "Selected technical review branch or original control facts differ",
+        )
+    if route == "waived" and (
+        receipt.get("provenance") != "coordinator-waiver"
+        or receipt.get("checked_target") != scope["candidate"]
+        or receipt.get("authority") != basis.get("waiver_authority")
+        or not known(receipt.get("authority"))
+    ):
+        raise BundleError(
+            "authority-required", "Exact current authorized waiver is required"
+        )
+    direction = receipt["direction"]
+    if direction != "planned":
+        previous_receipt = handler_object(
+            selected.get("previous_review"), "the original route lineage"
+        )
+        if (
+            previous_receipt.get("goal_revision") != scope["goal_revision"]
+            or previous_receipt.get("work") != scope["work"]
+            or previous_receipt.get("ordinal") != ordinal - 1
+            or (
+                direction
+                in {"resume-current", "continue-current", "new-review-current-route"}
+                and previous_receipt.get("route") != route
+            )
+            or (
+                direction in {"switch-route", "waive"}
+                and (
+                    previous_receipt.get("settled") is not True
+                    or not known(receipt.get("route_authority"))
+                )
+            )
+        ):
+            raise BundleError(
+                "not-established", "Original review direction and route lineage differ"
+            )
+    receipt_digest = sha256(canonical_json(receipt))
+    if receipt["checked_target"] != scope["candidate"] and not coherent_applicability(
+        handler_object(
+            selected.get("applicability"), "a current review applicability bridge"
+        ),
+        {
+            "original_target": receipt["checked_target"],
+            "current_target": scope["candidate"],
+            "receipt_sha256": receipt_digest,
+            "work": scope["work"],
+        },
+    ):
+        raise BundleError(
+            "not-established", "Retained review does not cover the current target"
+        )
+    authority = None
+    if ordinal > 4:
+        original_scope = {
+            **scope,
+            "candidate": receipt["checked_target"],
+            "route": route,
+            "ordinal": ordinal,
+            "kind": kind,
+            "mode": mode,
+        }
+        if confirmation is None:
+            raise BundleError(
+                "authority-required",
+                "The historical confirmation original is unavailable",
+            )
+        authority = confirmation(
+            selected.get("confirmation_authority"), original_scope, operation
+        )
+    return {
+        "review-proof-path": path,
+        "review-evidence-kind": "native-review",
+        "review-route": route,
+        "review-operation": outcome,
+        "route-direction": receipt["direction"],
+        "prior-assessment-ordinal": previous,
+        "assessment-ordinal": ordinal,
+        "assessment-kind": kind,
+        "review-mode": mode,
+        "extra-assessment-authority-reference": authority,
+        "receipt": receipt,
+        "receipt_sha256": receipt_digest,
+        "candidate": scope["candidate"],
+    }
+
+
+def handler_findings(repository, assignment, selected, control, *, hardening=None):
+    receipt = control["receipt"]
+    rows = selected.get("findings")
+    counts = receipt.get("counts")
+    severities = {"critical", "high", "medium", "low", "info"}
+    if (
+        not isinstance(rows, list)
+        or not all(
+            isinstance(row, dict)
+            and known(row.get("id"))
+            and row.get("severity") in severities
+            for row in rows
+        )
+        or len({row["id"] for row in rows}) != len(rows)
+        or not exact_fields(counts, severities)
+        or any(
+            type(counts[k]) is not int
+            or counts[k] != sum(row["severity"] == k for row in rows)
+            for k in severities
+        )
+        or receipt.get("findings_sha256") != sha256(canonical_json(rows))
+    ):
+        raise BundleError(
+            "not-established", "Original review finding set and counts disagree"
+        )
+    dispositions = handler_object(
+        selected.get("dispositions"), "attributed finding dispositions"
+    )
+    expected_backend = (
+        "verified" if control["review-route"] == "mulgae" else "not-provided"
+    )
+    clear = (
+        receipt.get("backend") == expected_backend
+        and selected.get("verification") == "pass"
+    )
+    inventory = {row["id"]: (row, dispositions.get(row["id"])) for row in rows}
+    for row in rows:
+        if not handler_finding_closed(
+            repository,
+            assignment["authority"],
+            control,
+            row,
+            dispositions.get(row["id"]),
+            hardening,
+            inventory=inventory,
+        ):
+            clear = False
+    return rows, clear
+
+
+def handler_low_handoff(repository, assignment, control, selected, rows):
+    decision = selected.get("low_hardening")
+    if decision is None:
+        return None
+    receipt = control["receipt"]
+    required = {
+        "run",
+        "scope",
+        "published_receipt",
+        "findings_query",
+        "manifest",
+        "owner",
+        "finding_ids",
+    }
+    if (
+        control["review-route"] != "mulgae"
+        or control["assessment-ordinal"] != 2
+        or control["assessment-kind"] != "work-unit"
+        or receipt.get("independent_ordinal_two") is not True
+        or not exact_fields(decision, required)
+        or not isinstance(decision["finding_ids"], list)
+        or not decision["finding_ids"]
+        or len(set(decision["finding_ids"])) != len(decision["finding_ids"])
+        or not set(decision["finding_ids"])
+        <= {row["id"] for row in rows if row["severity"] == "low"}
+        or any(
+            not known(decision[key]) or decision[key] != receipt.get(key)
+            for key in required - {"finding_ids"}
+        )
+        or not digest_value(decision["manifest"])
+        or not digest_value(decision["published_receipt"])
+    ):
+        raise BundleError(
+            "incompatible", "Low hardening lacks the exact applicable Mulgae handoff"
+        )
+    handler_verified_low(repository, assignment, decision, selected, control)
+    return decision
+
+
+def handler_work_author_records(assignment, delivery, control, selected):
+    """Keep the author inventory pinned by ordinary delivery and actual review."""
+    from adaptive_roles import _actor_identity, actor_keys, original_author_keys
+
+    work = assignment["work"]
+    authored = handler_object(
+        delivery.get("work_authors"), "the original candidate author inventory"
+    )
+    handles = authored.get("authors")
+    references = authored.get("reports")
+    if authored.get("target") != control["candidate"] or handles != assignment[
+        "target"
+    ].get("authors"):
+        raise BundleError(
+            "source-drift",
+            "Original candidate author inventory differs from the approved target",
+        )
+    keys = original_author_keys(work, handles, references)
+    actors = selected.get("authors")
+    reviewer = _actor_identity(
+        control["receipt"].get("terminal_receipt", {}).get("instance", {})
+    )
+    if (
+        not isinstance(actors, list)
+        or reviewer is None
+        or reviewer["public_handle"] != control["receipt"]["producer"]
+        or not all(isinstance(row, dict) for row in actors)
+    ):
+        raise BundleError(
+            "not-established",
+            "Verified review and work producer attribution is required",
+        )
+    identities = [_actor_identity(row) for row in actors]
+    if (
+        None in identities
+        or len({row["public_handle"] for row in identities}) != len(identities)
+        or {row["public_handle"] for row in identities}
+        != set(handles) | {reviewer["public_handle"]}
+        or set().union(*(actor_keys(row) for row in identities))
+        != keys | actor_keys(reviewer)
+    ):
+        raise BundleError(
+            "not-established",
+            "The submitted author list omits or changes an actual original author",
+        )
+    return identities
+
+
+def handler_review_dispatch(
+    assignment, status, definition, binding, control, selected, checkpoint, delivery
+):
+    """Project the ordinary EE duty hosted by the current CO Action."""
+    from adaptive_roles import (
+        _actor_identity,
+        actor_keys,
+        actual_slot_instance,
+        intake,
+        role_slot_profile,
+        settle,
+        slot_assignment,
+    )
+
+    scope = "review-evidence"
+    node = "task-current-issues"
+    current = status["current"]
+    target = selected["review_scope"]["candidate"]
+    frame = {
+        "procedure": binding["procedure"],
+        "session": status["session"]["id"],
+        "goal_revision": status["goal_revision"],
+        "placement": node,
+        "definition": sha256(canonical_json(definition)),
+        "attempt": current["attempt"]["attempt_id"],
+        "target": target,
+        "review_operation": control["receipt"]["operation"],
+        "receipt_sha256": control["receipt_sha256"],
+        "scope": scope,
+    }
+    hosted = handler_object(
+        checkpoint.get("hosted_review", {}), "hosted review evidence"
+    )
+    scoped = copy.deepcopy(assignment)
+    for key in ("external_evidence", "plan_change", "review"):
+        scoped["authority"].pop(key, None)
+    for key in ("prepared_definition", "handler_goal", "role_evidence"):
+        scoped["target"].pop(key, None)
+    scoped["target"]["procedure_plan"]["due_operations"] = {node: ["goal-evaluator"]}
+    scoped.update(
+        role="evaluator",
+        checkpoint=node,
+        procedure={
+            "native": copy.deepcopy(status),
+            "node": node,
+            "binding": binding["procedure"],
+        },
+        native={
+            "harness": assignment["native"]["harness"],
+            "status": "not-dispatched",
+            "public_handle": "unknown",
+        },
+        purpose="Independently assess fidelity and completeness of the selected technical review evidence.",
+        instructions="Read the exact selected original receipt and findings. Assess only their completeness, fidelity and current applicability. Return the original ordinary report.",
+        success_criteria=["review-evidence"],
+        deliverables=["Original independent review-evidence assessment"],
+        evidence=[],
+        gaps=[],
+    )
+    slot_assignment(
+        scoped,
+        {"role": "Epic Evaluator", "scope": scope, "duty": "verification"},
+        role_slot_profile(assignment, "Epic Evaluator", scope),
+    )
+    scoped["authority"]["excluded"].extend(
+        ["Check execution", "Nested dispatch", "Review provider execution"]
+    )
+    scoped["target"].update(
+        candidate=target,
+        original_review=frame,
+        active_operation=definition,
+        review_input={
+            "receipt": control["receipt"],
+            "findings": selected["findings"],
+            "applicability": selected.get("applicability"),
+        },
+    )
+    author_actors = handler_work_author_records(assignment, delivery, control, selected)
+    actor = actual_slot_instance(scoped, hosted.get("instance"))
+    if actor is None:
+        return {"status": "instance-required", "frame": frame}
+    actor = _actor_identity(actor)
+    if actor is None or any(
+        actor_keys(actor) & actor_keys(author) for author in author_actors
+    ):
+        raise BundleError("incompatible", "Hosted EE is not independent")
+    scoped["native"].update(actor)
+    scoped["target"]["authors"] = [row["public_handle"] for row in author_actors]
+    pending = hosted.get("reservation")
+    operations = checkpoint.get("pending_operations", [])
+    if not isinstance(operations, list) or any(
+        not isinstance(row, dict) for row in operations
+    ):
+        raise BundleError(
+            "invalid-input", "Pending hosted operations need exact reservation records"
+        )
+    matching = [
+        row
+        for row in operations
+        if row.get("instance") == actor
+        or row.get("assignment", {}).get("target", {}).get("original_review") == frame
+    ]
+    if len(matching) > 1 or (
+        matching and pending is not None and matching != [pending]
+    ):
+        raise BundleError(
+            "not-established", "Conflicting original hosted operations remain unsettled"
+        )
+    if matching:
+        pending = matching[0]
+    if pending is None:
+        if "original" in hosted or "settlement" in hosted:
+            raise BundleError(
+                "not-established", "Hosted original lacks its reservation"
+            )
+        if hosted.get("operation_state") != "not-submitted":
+            return {"status": "readback-required", "frame": frame}
+        return {
+            "status": "dispatch-ready",
+            "frame": frame,
+            "dispatch": scoped,
+            "authors": author_actors,
+        }
+    pending = handler_object(pending, "the original hosted reservation")
+    issued = handler_object(pending.get("assignment"), "the issued hosted assignment")
+    old_frame = handler_object(
+        issued.get("target", {}).get("original_review"), "the original hosted target"
+    )
+    if pending.get("instance") != actor:
+        raise BundleError("not-established", "Hosted reservation producer differs")
+    original = hosted.get("original")
+    if original is not None and (
+        not isinstance(original, dict) or not known(original.get("body"))
+    ):
+        raise BundleError(
+            "not-established", "Hosted EE original receipt body is unavailable"
+        )
+    if old_frame != frame:
+        if (
+            control["review-proof-path"] != "prior"
+            or original is None
+            or any(old_frame.get(k) != frame[k] for k in frame.keys() - {"attempt"})
+            or not coherent_applicability(
+                handler_object(
+                    hosted.get("applicability"), "the hosted EE applicability record"
+                ),
+                {
+                    "issued": old_frame,
+                    "current": frame,
+                    "report_sha256": sha256(original["body"].encode()),
+                },
+                frozen=True,
+            )
+        ):
+            raise BundleError(
+                "not-established", "Hosted review attempt or original operation differs"
+            )
+    elif issued != scoped:
+        # Session revisions may move while the original operation settles.
+        for packet in (issued, scoped):
+            if (
+                packet.get("procedure", {})
+                .get("native", {})
+                .get("current", {})
+                .get("attempt", {})
+                .get("attempt_id")
+                != frame["attempt"]
+            ):
+                raise BundleError(
+                    "not-established", "Hosted assignment attempt differs"
+                )
+        if any(
+            issued.get(key) != scoped[key]
+            for key in ("work", "target", "checkpoint", "role", "authority")
+        ):
+            raise BundleError("not-established", "Hosted assignment changed")
+    if original is None or hosted.get("settlement") is None:
+        return {"status": "recover-original", "frame": frame, "reservation": pending}
+    ingested = intake(pending, original, hosted.get("selection"))
+    if ingested["status"] != "intaken":
+        return {**ingested, "frame": frame}
+    settlement = settle(ingested["reservation"], hosted["settlement"])
+    if settlement["status"] != "settled":
+        return {**settlement, "frame": frame}
+    report = json.loads(original["body"])
+    return {
+        "status": "supported"
+        if report.get("verdict") == "pass"
+        else "assessed-negative",
+        "frame": frame,
+        "producer": actor["public_handle"],
+        "report_sha256": sha256(original["body"].encode()),
+        "original": settlement["reservation"],
+    }
+
+
+def handler_git(repository, *args):
+    try:
+        result = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(repository), *args],
+            capture_output=True,
+            check=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise BundleError(
+            "not-established", "Exact Handler Git readback failed"
+        ) from error
+    return result.stdout
+
+
+def handler_tree_identity(repository, path, tree=None):
+    if tree is None:
+        if not (repository / path).exists() and not (repository / path).is_symlink():
+            return None
+        return sha256(read_regular(repository, Path(path)))
+    entries = handler_git(
+        repository, "--literal-pathspecs", "ls-tree", "-z", tree, "--", path
+    )
+    if not entries:
+        return None
+    if entries.count(b"\0") != 1:
+        raise BundleError(
+            "not-established", "Handler decision covers an ambiguous tree entry"
+        )
+    metadata, name = entries[:-1].split(b"\t", 1)
+    mode, kind, oid = metadata.decode().split()
+    if kind != "blob" or mode not in ("100644", "100755") or os.fsdecode(name) != path:
+        raise BundleError(
+            "not-established", "Handler decision needs an exact regular file"
+        )
+    return sha256(handler_git(repository, "cat-file", "blob", oid))
+
+
+def handler_file_mode(repository, path, tree):
+    if tree is None:
+        try:
+            mode = (repository / path).lstat().st_mode
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(mode):
+            raise BundleError(
+                "not-established", "Approval requires a regular candidate file"
+            )
+        return "100755" if mode & stat.S_IXUSR else "100644"
+    entry = handler_git(
+        repository, "--literal-pathspecs", "ls-tree", "-z", tree, "--", path
+    )
+    return entry.decode().split(" ", 1)[0] if entry else None
+
+
+def handler_candidate(repository, snapshot, paths, mode, *, historical=False):
+    snapshot = handler_object(snapshot, "the approved exact candidate")
+    changes = snapshot.get("changes")
+    base = snapshot.get("base")
+    if (
+        not isinstance(changes, dict)
+        or not isinstance(paths, list)
+        or len(paths) != len(changes)
+        or any(not canonical_path(path) or Path(path).is_absolute() for path in paths)
+        or changes.keys() != set(paths)
+        or not isinstance(base, str)
+        or not re.fullmatch("[0-9a-f]{40}", base)
+    ):
+        raise BundleError("incompatible", "Exact candidate scope is invalid")
+    head = handler_git(repository, "rev-parse", "--verify", "HEAD").decode().strip()
+    status = handler_git(
+        repository,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--no-renames",
+    )
+    cached = mode == "verified-existing"
+    if cached:
+        commit = snapshot.get("commit")
+        if historical:
+            if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+                raise BundleError(
+                    "not-established",
+                    "Historical commit requires its immutable full ID",
+                )
+            handler_git(repository, "merge-base", "--is-ancestor", commit, head)
+            head = commit
+        tree = snapshot.get("tree")
+        facts = (
+            handler_git(repository, "rev-list", "--parents", "-n", "1", head)
+            .decode()
+            .split()
+        )
+        if (
+            commit != head
+            or facts != [commit, base]
+            or handler_git(repository, "rev-parse", head + "^{tree}").decode().strip()
+            != tree
+            or (not historical and snapshot.get("residue_sha256") != sha256(status))
+        ):
+            raise BundleError(
+                "source-drift", "Verified commit, parent, tree or residue changed"
+            )
+        names = handler_git(
+            repository,
+            "diff-tree",
+            "-r",
+            "--no-commit-id",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            base,
+            head,
+        )
+        actual_paths = {os.fsdecode(value) for value in names.split(b"\0") if value}
+    else:
+        if head != base or snapshot.get("commit") is not None:
+            raise BundleError(
+                "source-drift", "New commit basis is stale or already committed"
+            )
+        actual_paths = {
+            os.fsdecode(value[3:]) for value in status.split(b"\0") if value
+        }
+    if set(paths) != actual_paths:
+        raise BundleError(
+            "source-drift", "Actual candidate differs from the approved path set"
+        )
+    for path, changed in changes.items():
+        if (
+            not exact_fields(changed, {"before", "after", "before_mode", "after_mode"})
+            or changed["before_mode"] != handler_file_mode(repository, path, base)
+            or changed["after_mode"]
+            != handler_file_mode(repository, path, head if cached else None)
+            or changed["before"] != handler_tree_identity(repository, path, base)
+            or changed["after"]
+            != handler_tree_identity(repository, path, head if cached else None)
+        ):
+            raise BundleError(
+                "source-drift", f"Exact approved candidate bytes changed for {path}"
+            )
+    return base, head
+
+
+def handler_decisions(repository, decisions, snapshot, base, head, *, existing):
+    if not exact_fields(decisions, {"lifecycle", "record", "release_note"}):
+        raise BundleError(
+            "not-established", "Three exact Handler acceptance decisions are required"
+        )
+    changes = snapshot["changes"]
+    for name, decision in decisions.items():
+        allowed = (
+            {"exact-edit", "no-edit"}
+            if name != "release_note"
+            else {
+                "entry",
+                "intentional-no-note",
+                "not-enrolled",
+            }
+        )
+        if (
+            not isinstance(decision, dict)
+            or decision.get("decision") not in allowed
+            or not known(decision.get("authority"))
+            or not known(decision.get("reason"))
+        ):
+            raise BundleError(
+                "authority-required", f"Actual {name} authority is required"
+            )
+        path, option = decision.get("path"), decision["decision"]
+        if option == "not-enrolled":
+            if (
+                decision.get("enrollment") != "absent"
+                or "CHANGELOG.md" in changes
+                or path != "CHANGELOG.md"
+                or handler_tree_identity(repository, path, base) is not None
+            ):
+                raise BundleError(
+                    "source-drift", "Release-note enrollment has not been shown absent"
+                )
+            continue
+        if not canonical_path(path) or Path(path).is_absolute():
+            raise BundleError("incompatible", f"Exact {name} decision path is required")
+        before = handler_tree_identity(repository, path, base)
+        after = handler_tree_identity(repository, path, head if existing else None)
+        if before != decision.get("before") or after != decision.get("after"):
+            raise BundleError(
+                "source-drift", f"Actual state differs from the {name} decision"
+            )
+        if option in {"exact-edit", "entry"}:
+            if (
+                path not in changes
+                or before == after
+                or not known(decision.get("text"))
+                or after is None
+            ):
+                raise BundleError("source-drift", f"Approved {name} edit is absent")
+            content = (
+                handler_git(repository, "show", f"{head}:{path}")
+                if existing
+                else read_regular(repository, Path(path))
+            ).decode("utf-8")
+            if decision["text"] not in content:
+                raise BundleError("source-drift", f"Exact {name} bytes changed")
+        elif before != after or path in changes:
+            raise BundleError(
+                "source-drift",
+                f"Current candidate contradicts the {name} no-edit decision",
+            )
+        if name == "release_note":
+            target = decision.get("open_target")
+            if not known(target) or after is None:
+                raise BundleError(
+                    "not-established", "The exact open release-note target is missing"
+                )
+            content = (
+                handler_git(repository, "show", f"{head}:{path}")
+                if existing
+                else read_regular(repository, Path(path))
+            ).decode("utf-8")
+            sections = re.split(r"(?m)^(?=## )", content)
+            opened = [
+                section
+                for section in sections
+                if section.splitlines() and section.splitlines()[0] == target
+            ]
+            if len(opened) != 1 or (
+                option == "entry" and decision["text"] not in opened[0]
+            ):
+                raise BundleError(
+                    "source-drift", "Exact open release-note content differs"
+                )
+
+
+def handler_commit_resolution(
+    repository, assignment, packet, mode, *, historical=False
+):
+    """Recheck exact approved acceptance before offering any commit-tool lookup."""
+    packet = handler_object(packet, "the exact commit-resolution packet")
+    context = handler_object(packet.get("context"), "the acceptance context")
+    acceptance = handler_object(packet.get("acceptance"), "the approved acceptance")
+    grant = handler_object(packet.get("grant"), "the scoped commit grant")
+    snapshot = handler_object(packet.get("snapshot"), "the exact candidate snapshot")
+    existing = mode == "verified-existing"
+    if mode not in {"new-commit", "verified-existing"}:
+        raise BundleError("authority-required", "Commit mode is blocked or absent")
+    if (
+        context.get("work_unit_kind")
+        not in {"member-task", "pre-validation-remediation"}
+        or context.get("candidate") != snapshot.get("target")
+        or not known(context.get("candidate"))
+        or grant.get("target") != context["candidate"]
+        or grant.get("paths") != context.get("paths")
+        or packet.get("submission_state")
+        != ("settled-verified" if existing else "not-submitted")
+        or packet.get("decisions") != acceptance.get("decisions")
+        or acceptance.get("change_sha256")
+        != sha256(canonical_json(snapshot.get("changes")))
+    ):
+        raise BundleError(
+            "authority-required",
+            "Exact target, scope, decisions and original submission must agree",
+        )
+    base, head = handler_candidate(
+        repository, snapshot, context.get("paths"), mode, historical=historical
+    )
+    handler_decisions(
+        repository, packet.get("decisions"), snapshot, base, head, existing=existing
+    )
+    approval = handler_acceptance(
+        repository,
+        {**context, "assignment": assignment},
+        change_origin=handler_object(
+            packet.get("change_origin"), "the original change origin"
+        ),
+        assessments=handler_object(
+            packet.get("assessments"), "both independent original assessments"
+        ),
+        acceptance=acceptance,
+        grant=grant,
+        verified_existing=existing,
+    )
+    if existing:
+        receipt = handler_object(
+            packet.get("original_commit"), "the verified historical commit receipt"
+        )
+        if (
+            receipt.get("grant") != grant["id"]
+            or receipt.get("commit") != head
+            or receipt.get("parent") != base
+            or receipt.get("tree") != snapshot["tree"]
+            or receipt.get("paths") != context["paths"]
+            or receipt.get("acceptance_sha256") != sha256(canonical_json(acceptance))
+            or receipt.get("effect_verified") is not True
+            or grant.get("consumed_by") != receipt.get("operation")
+            or not known(receipt.get("operation"))
+        ):
+            raise BundleError(
+                "authority-required",
+                "Historical consumed grant and commit receipt differ",
+            )
+        approval["verified_commit"] = receipt
+    return approval
+
+
+HANDLER_REVIEW_LEAVES = {
+    "task-review-mulgae": "mulgae",
+    "task-review-herdr": "herdr",
+    "task-review-subagent": "subagent-review",
+    "task-review-waiver": "waived",
+}
+HANDLER_CRITERIA = {
+    "plan-authority",
+    "candidate-verification",
+    "independent-judgments",
+    "technical-review-disposition",
+    "exact-acceptance-commit",
+    "terminal-boundary",
+}
+
+
+def handler_control_inputs(
+    repository, assignment, observation, evidence_context, values, scope
+):
+    checkpoint, supplied = evidence_context
+    consumer = current_consumer(assignment, observation, scope)
+    facts = {(value["placement"], value["item_id"]): value["value"] for value in values}
+    originals = {}
+    for row in values:
+        if row["type"] != "artifact":
+            continue
+        original = original_for_item(
+            assignment, checkpoint, observation["status"]["session"], row
+        )
+        _, report = materialize_original(
+            repository,
+            original,
+            consumer,
+            assignment["authority"].get("external_evidence", []),
+            checkpoint,
+            supplied,
+        )
+        if (
+            row["placement"] == "task-goal-assessment"
+            and row["item_id"] == "evaluator-assessment"
+        ):
+            from adaptive_roles import _complete_assessment
+
+            issued = complete_original_assignment(original, report)
+            if issued["role"] != "evaluator" or not _complete_assessment(
+                report, issued
+            ):
+                raise BundleError(
+                    "not-established", "Final EE original assessment is incomplete"
+                )
+        originals[row["placement"], row["item_id"]] = report
+    return facts, originals
+
+
+def handler_pinned_body(repository, reference):
+    if (
+        not artifact_identity(reference)
+        or reference["media_type"] != "application/json"
+    ):
+        raise BundleError(
+            "not-established", "Exact original JSON evidence pin is required"
+        )
+    raw = read_regular(repository, Path(reference["path"]))
+    if len(raw) != reference["bytes"] or sha256(raw) != reference["sha256"]:
+        raise BundleError("source-drift", "Handler original evidence bytes differ")
+    try:
+        value = json.loads(raw)
+    except ValueError as error:
+        raise BundleError(
+            "not-established", "Handler original evidence is unreadable"
+        ) from error
+    return handler_object(value, "an exact original object")
+
+
+def handler_operation(checkpoint, status, kind, subject, *, historical=False):
+    """Resolve caller-observed operations separately from immutable planning records."""
+    rows = checkpoint.get("handler_operations", [])
+    session, placement, attempt = (
+        status["session"],
+        status["current"]["node"],
+        status["current"]["attempt"],
+    )
+    if not isinstance(rows, list):
+        raise BundleError("not-established", "Current operation ledger is unavailable")
+    matches = [
+        row
+        for row in rows
+        if isinstance(row, dict)
+        and row.get("kind") == kind
+        and row.get("subject") == subject
+        and row.get("session_id") == session["id"]
+        and row.get("goal_revision") == status["goal_revision"]
+    ]
+    if not historical:
+        # An older unsettled operation still blocks a newer apparent first submit.
+        if any(
+            row.get("state") not in {"not-submitted", "settled-verified"}
+            and row.get("attempt_id") != attempt["attempt_id"]
+            for row in matches
+        ):
+            raise BundleError(
+                "not-established", "An original operation remains unsettled"
+            )
+        matches = [
+            row
+            for row in matches
+            if row.get("placement") == placement["graph_node_id"]
+            and row.get("attempt_id") == attempt["attempt_id"]
+            and row.get("observed_revision") == session["revision"]
+        ]
+    if len(matches) != 1 or matches[0].get("state") not in {
+        "not-submitted",
+        "pending",
+        "uncertain",
+        "unknown",
+        "failed",
+        "settled-verified",
+    }:
+        raise BundleError(
+            "not-established", "One exact observed operation record is required"
+        )
+    return matches[0]
+
+
+def handler_original_operation_result(repository, operation, item):
+    request = handler_pinned_body(repository, operation.get("request"))
+    result = handler_pinned_body(repository, operation.get("result"))
+    identity = operation.get("operation")
+    if (
+        not known(identity)
+        or request.get("reference") != identity
+        or result.get("reference") != identity
+        or result.get("request_sha256") != operation["request"]["sha256"]
+        or result.get("settled") is not True
+    ):
+        raise BundleError(
+            "not-established", "Original request and terminal receipt do not correlate"
+        )
+    return handler_object(
+        result.get(item), "the settled result for the exact original operation"
+    )
+
+
+def handler_history(status, kind, client):
+    """Walk one native history window with its own exclusive descending cursor."""
+    page = status
+    cursor = None
+    while True:
+        window = page.get(kind)
+        rows = window.get("entries") if isinstance(window, dict) else None
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise BundleError("not-established", "Exact native history is unavailable")
+        sequences = [row.get("trace_sequence") for row in rows]
+        if (
+            any(type(value) is not int or value < 1 for value in sequences)
+            or any(newer <= older for newer, older in pairwise(sequences))
+            or (cursor is not None and any(value >= cursor for value in sequences))
+        ):
+            raise BundleError(
+                "source-drift", "Native history cursor and trace order disagree"
+            )
+        bounds = (
+            {"first_sequence": sequences[-1], "last_sequence": sequences[0]}
+            if sequences
+            else None
+        )
+        truncated = window.get("trace_truncated")
+        if (
+            type(truncated) is not bool
+            or window.get("trace_window") != bounds
+            or (truncated and not sequences)
+        ):
+            raise BundleError(
+                "not-established", "Native history page bounds are incomplete"
+            )
+        yield from rows
+        if not truncated:
+            return
+        if client is None:
+            raise BundleError(
+                "not-established", "Native history continuation is unavailable"
+            )
+        cursor = sequences[-1]
+        page = client.read(
+            [
+                "status",
+                "--verbose",
+                "--history-before",
+                str(cursor),
+                "--if-session-id",
+                status["session"]["id"],
+            ],
+            "session.status",
+            {"podway.status-result/v5"},
+        )
+        if page.get("tier") != "verbose" or any(
+            page.get(key) != status.get(key)
+            for key in (
+                "session",
+                "current",
+                "procedure",
+                "goal_revision",
+                "trace_length",
+            )
+        ):
+            raise BundleError(
+                "reassessment-required", "Native history fence changed during recovery"
+            )
+
+
+def handler_prior_attempt(status, client, placements, before, *, include_current):
+    windows = (
+        ("stale_attempt_history", "current_trace_history")
+        if include_current
+        else ("stale_attempt_history",)
+    )
+    candidates = [
+        row
+        for kind in windows
+        if (
+            row := next(
+                (
+                    row
+                    for row in handler_history(status, kind, client)
+                    if row["trace_sequence"] < before
+                    and row.get("graph_node_id") in placements
+                    and row.get("goal_revision") == status["goal_revision"]
+                ),
+                None,
+            )
+        )
+        is not None
+    ]
+    chosen = max(candidates, key=lambda row: row["trace_sequence"], default=None)
+    if (
+        chosen is None
+        or chosen.get("lifecycle") != "completed"
+        or chosen.get("validity")
+        not in ({"valid", "stale"} if include_current else {"stale"})
+        or not known(chosen.get("attempt_id"))
+    ):
+        raise BundleError(
+            "not-established",
+            "The latest applicable producer is not a completed native attempt",
+        )
+    return chosen
+
+
+def handler_completed_artifact(repository, status, attempt, original, client):
+    """Join the retained native item values to the original wrapped completion."""
+    if client is None or "native_completion" not in original:
+        raise BundleError(
+            "not-established", "Full native completion evidence is required"
+        )
+    capture = handler_pinned_body(repository, original["native_completion"])
+    request = handler_object(
+        capture.get("request"), "original native completion request"
+    )
+    workspace, key = request.get("workspace_uuid"), request.get("idempotency_key")
+    session, revision = status["session"], request.get("session_revision")
+    if (
+        not known(workspace)
+        or not known(key)
+        or request.get("session_id") != session["id"]
+        or request.get("attempt_id") != attempt["attempt_id"]
+        or type(revision) is not int
+        or revision >= session["revision"]
+    ):
+        raise BundleError(
+            "source-drift", "Original completion request differs from the stale Action"
+        )
+    identity = {
+        "command": "session.complete",
+        "protocol_major": 1,
+        "workspace_id": workspace,
+        "preconditions": {
+            "session_id": session["id"],
+            "session_revision": revision,
+            "attempt_id": attempt["attempt_id"],
+        },
+        "payload": {},
+        "return_observation": True,
+    }
+    found = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            workspace,
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    entry = found.get("outcome") or {}
+    response = entry.get("response", {})
+    completion = handler_native_receipt(response, True)
+    if (
+        found.get("found") is not True
+        or found.get("idempotency_key") != key
+        or entry.get("scope") != "session"
+        or entry.get("request_digest") != sha256(canonical_json(identity))
+        or completion is None
+        or response.get("schema") != "podway.output/v4"
+        or response.get("command") != "session.complete"
+        or response.get("workspace", {}).get("uuid") != workspace
+        or response.get("session", {}).get("id") != session["id"]
+        or response["session"].get("revision_before") != revision
+        or response["session"].get("revision_after") != revision + 1
+        or completion.get("schema") != "podway.stage-transition-result/v3"
+        or completion.get("transition") != "complete"
+        or completion.get("session_state") != "running"
+        or completion.get("revision") != revision + 1
+        or completion.get("from_graph_node_id") != attempt["graph_node_id"]
+        or completion.get("from_attempt_id") != attempt["attempt_id"]
+        or not known(completion.get("to_attempt_id"))
+    ):
+        raise BundleError(
+            "not-established", "The original native completion was not verified"
+        )
+    observation = response["result"]["observation"]
+    guidance = observation.get("guidance") or {}
+    readback = guidance.get("readback")
+    references = (
+        [
+            record
+            for record in readback
+            if record.get("source_graph_node_id") == attempt["graph_node_id"]
+        ]
+        if isinstance(readback, list)
+        else []
+    )
+    if (
+        observation["status"].get("goal_revision") != status["goal_revision"]
+        or guidance.get("procedure_digest") != status["procedure"]["digest"]
+        or guidance.get("revision") != revision + 1
+        or len(references) != 1
+        or references[0].get("state") != "resolved"
+        or references[0].get("source_attempt_id") != attempt["attempt_id"]
+        or references[0].get("source_attempt_number") != attempt["attempt_number"]
+        or not digest_value(references[0].get("items_digest"))
+    ):
+        raise BundleError(
+            "source-drift", "Completion lacks the stale Action's native item snapshot"
+        )
+
+    # Podway digests the complete recorded set in author order, even if the
+    # successor selects only a choice item and the artifact display is clipped.
+    items = capture.get("items")
+    if (
+        not isinstance(items, list)
+        or len(items) != attempt.get("items_total")
+        or not all(
+            exact_fields(row, {"item_id", "type", "value"})
+            and known(row["item_id"])
+            and row["type"]
+            in {
+                "artifact",
+                "check_result",
+                "choice",
+                "confirm",
+                "integer",
+                "list",
+                "text",
+            }
+            and (
+                row["type"] not in {"artifact", "check_result"}
+                or isinstance(row["value"], dict)
+            )
+            for row in items
+        )
+        or len({row["item_id"] for row in items}) != len(items)
+        or sha256(
+            canonical_json(
+                [
+                    {
+                        "id": row["item_id"],
+                        "value": native_recorded_value(row["type"], row["value"]),
+                    }
+                    for row in items
+                ]
+            )
+        )
+        != references[0]["items_digest"]
+    ):
+        raise BundleError(
+            "source-drift",
+            "Full retained items differ from the native completion snapshot",
+        )
+    return next(
+        (
+            row["value"]
+            for row in items
+            if row["item_id"] == original["source"]["item_id"]
+            and row["type"] == "artifact"
+        ),
+        None,
+    )
+
+
+def handler_original_artifact(repository, status, attempt, original, values, client):
+    source = original["source"]
+    if attempt["validity"] == "valid":
+        matches = [
+            row
+            for row in values
+            if row["placement"] == attempt["graph_node_id"]
+            and row["item_id"] == source["item_id"]
+        ]
+        if (
+            len(matches) != 1
+            or matches[0]["type"] != "artifact"
+            or matches[0]["attempt_id"] != attempt["attempt_id"]
+            or matches[0]["attempt_number"] != attempt["attempt_number"]
+            or matches[0]["value_digest"] != source["value_digest"]
+        ):
+            raise BundleError(
+                "source-drift",
+                "The retained original is not the selected native artifact",
+            )
+        value = matches[0]["value"]
+    else:
+        value = handler_stale_artifact(repository, status, attempt, original, client)
+    if (
+        recorded_artifact(value) != original["artifact"]
+        or native_value_digest("artifact", value) != source["value_digest"]
+    ):
+        raise BundleError(
+            "source-drift", "Native artifact differs from the retained original"
+        )
+
+
+def handler_stale_artifact(repository, status, attempt, original, client):
+    items = attempt.get("items", [])
+    matches = [
+        item for item in items if item.get("item_id") == original["source"]["item_id"]
+    ]
+    if len(matches) != 1:
+        raise BundleError(
+            "not-established", "Stale attempt lacks its original artifact"
+        )
+    item = matches[0]
+    if item.get("value_truncated") is True:
+        return handler_completed_artifact(repository, status, attempt, original, client)
+    try:
+        if item.get("value_truncated") is False:
+            return json.loads(item.get("value"))
+    except (TypeError, ValueError):
+        pass
+    raise BundleError("source-drift", "Stale attempt artifact readback is malformed")
+
+
+def handler_recovered_candidate(
+    repository,
+    assignment,
+    observation,
+    evidence_context,
+    rework,
+    attempt,
+    original,
+    values,
+    client,
+):
+    """Bind the recovered-evidence Action to the same native recovered Decision."""
+    status = observation["status"]
+    checkpoint, supplied = evidence_context
+    decision = next(
+        (
+            row
+            for row in handler_history(status, "decision_history", client)
+            if row["trace_sequence"] < rework["trace_sequence"]
+        ),
+        {},
+    )
+    if (
+        decision.get("session_id") != status["session"]["id"]
+        or decision.get("procedure_digest") != status["procedure"]["digest"]
+        or decision.get("goal_revision") != status["goal_revision"]
+        or decision.get("graph_node_id") != rework["from_graph_node_id"]
+        or decision.get("option_id") != "recovered"
+        or decision.get("effect") != "rework"
+        or decision.get("target_graph_node_id") != rework["to_graph_node_id"]
+        or not known(rework.get("recorded_at"))
+        or decision.get("recorded_at") != rework["recorded_at"]
+        or decision.get("reason") != rework.get("reason")
+        or decision.get("actor") != rework.get("actor")
+        or not known(decision.get("attempt_id"))
+        or type(decision.get("session_revision")) is not int
+        or decision["session_revision"] > status["session"]["revision"]
+    ):
+        raise BundleError(
+            "not-established",
+            "The original recovered Decision does not match this rework",
+        )
+    reference = [
+        row
+        for row in decision.get("references", [])
+        if row.get("state") == "resolved"
+        and row.get("source_graph_node_id") == "task-recover-evidence"
+    ]
+    if len(reference) != 1:
+        raise BundleError(
+            "not-established", "Recovered Decision lacks its actual Action reference"
+        )
+    recovery_attempt = handler_prior_attempt(
+        status,
+        client,
+        {"task-recover-evidence"},
+        decision["trace_sequence"],
+        include_current=True,
+    )
+    if (
+        recovery_attempt["attempt_id"] != reference[0].get("source_attempt_id")
+        or recovery_attempt.get("attempt_number")
+        != reference[0].get("source_attempt_number")
+        or not digest_value(reference[0].get("items_digest"))
+        or attempt["trace_sequence"] >= recovery_attempt["trace_sequence"]
+    ):
+        raise BundleError(
+            "source-drift", "Recovered Decision references a different Action attempt"
+        )
+    consumer = current_consumer(assignment, observation, "task-verification-basis")
+    matches = [
+        row
+        for row in checkpoint.get("originals", [])
+        if row["source"]["placement"] == "task-recover-evidence"
+        and row["source"]["attempt_id"] == recovery_attempt["attempt_id"]
+        and row["source"]["item_id"] == "original-evidence"
+        and row["source"]["session_id"] == consumer["session_id"]
+        and row["source"]["work"] == work_identity(assignment)
+        and row.get("support_for") == consumer
+    ]
+    if len(matches) != 1:
+        raise BundleError(
+            "not-established", "Recovered Action original evidence is unavailable"
+        )
+    handler_original_artifact(
+        repository, status, recovery_attempt, matches[0], values, client
+    )
+    _, report = materialize_original(
+        repository,
+        matches[0],
+        consumer,
+        assignment["authority"].get("external_evidence", []),
+        checkpoint,
+        supplied,
+    )
+    if (
+        not isinstance(report, dict)
+        or matches[0]["source"]["target"] != original["source"]["target"]
+        or report.get("candidate")
+        != {"source": original["source"], "artifact": original["artifact"]}
+    ):
+        raise BundleError(
+            "source-drift",
+            "Recovered Action does not name the settled candidate original",
+        )
+
+
+def handler_retained_candidate(
+    repository, assignment, observation, evidence_context, rework, values, client
+):
+    checkpoint, supplied = evidence_context
+    status = observation["status"]
+    consumer = current_consumer(assignment, observation, "task-verification-basis")
+    origins = {
+        "task-correction-decision": {"task-correct"},
+        "task-postcommit-decision": {"task-postcommit"},
+        "task-recovery-decision": {"task-implement", "task-correct", "task-postcommit"},
+    }
+    origin = rework.get("from_graph_node_id")
+    if (
+        origin not in origins
+        or rework.get("kind") != "declared"
+        or rework.get("reactivated") is not False
+    ):
+        raise BundleError(
+            "not-established", "Verification reentry lacks its selected prior effect"
+        )
+    attempt = handler_prior_attempt(
+        status,
+        client,
+        origins[origin],
+        rework["trace_sequence"],
+        include_current=origin == "task-recovery-decision",
+    )
+    placement = attempt["graph_node_id"]
+    originals = [
+        original
+        for original in checkpoint.get("originals", [])
+        if original["source"]["placement"] == placement
+        and original["source"]["attempt_id"] == attempt["attempt_id"]
+        and original["source"]["item_id"] == "original-evidence"
+        and original.get("support_for") == consumer
+        and original["source"]["work"] == work_identity(assignment)
+        and original["source"]["session_id"] == consumer["session_id"]
+    ]
+    if len(originals) != 1:
+        raise BundleError(
+            "not-established", "Reentry requires the exact retained original candidate"
+        )
+    original = originals[0]
+    source = original["source"]
+    handler_original_artifact(repository, status, attempt, original, values, client)
+    expected = {
+        "source": source,
+        "consumer": consumer,
+        "artifact_sha256": original["artifact"]["sha256"],
+        "target": source["target"],
+        "rework_trace": rework["trace_sequence"],
+    }
+    proof = handler_object(
+        original.get("applicability"), "retained candidate applicability"
+    )
+    if not coherent_applicability(proof, expected):
+        raise BundleError(
+            "not-established", "The retained candidate does not apply to this reentry"
+        )
+    if origin == "task-recovery-decision":
+        handler_recovered_candidate(
+            repository,
+            assignment,
+            observation,
+            evidence_context,
+            rework,
+            attempt,
+            original,
+            values,
+            client,
+        )
+    selected, body = materialize_original(
+        repository,
+        original,
+        consumer,
+        assignment["authority"].get("external_evidence", []),
+        checkpoint,
+        supplied,
+    )
+    if placement != "task-postcommit":
+        complete_executor_original(original, body)
+        settlement = body["settlement"]
+        if (
+            settlement.get("execution_settled") is not True
+            or settlement.get("descendants_settled") is not True
+            or not known(settlement.get("original_operation"))
+        ):
+            raise BundleError(
+                "not-established", "The original candidate work is not settled"
+            )
+    else:
+        approval = handler_commit_resolution(
+            repository, assignment, body, "verified-existing", historical=True
+        )
+        if approval["accepted_target"] != source["target"]:
+            raise BundleError(
+                "source-drift", "Retained postcommit original covers another target"
+            )
+        body = {
+            "results": [{"candidate-state": "candidate"}],
+            "verified_commit": approval["verified_commit"],
+        }
+    return selected, proof, body
+
+
+def handler_retained_commit(repository, assignment, status, checkpoint):
+    grants = assignment["authority"].get("commit_grants", [])
+    consumed = [
+        row
+        for row in grants
+        if isinstance(row, dict)
+        and row.get("consumed") is True
+        and row.get("task") == assignment["work"]["task"]
+        and row.get("epic") == assignment["work"]["epic"]
+        and row.get("owner") == assignment["work"]["workflow_owner"]
+    ]
+    receipts = []
+    for grant in consumed:
+        operation = handler_operation(
+            checkpoint, status, "commit", grant["id"], historical=True
+        )
+        if operation["state"] != "settled-verified":
+            raise BundleError(
+                "not-established",
+                "Consumed commit must retain its actual settled operation",
+            )
+        packet = handler_original_operation_result(
+            repository, operation, "commit_resolution"
+        )
+        approval = handler_commit_resolution(
+            repository, assignment, packet, "verified-existing", historical=True
+        )
+        if approval["grant"] != grant or operation.get("operation") != grant.get(
+            "consumed_by"
+        ):
+            raise BundleError(
+                "source-drift",
+                "Retained commit consumption differs from the exact grant",
+            )
+        receipts.append({**approval["verified_commit"], "snapshot": packet["snapshot"]})
+    if not receipts:
+        return None
+    if len({row["commit"] for row in receipts}) != len(receipts):
+        raise BundleError("not-established", "Retained commit identities are ambiguous")
+    if len(receipts) == 1:
+        return receipts[0]
+    chain = (
+        handler_git(repository, "rev-list", "--first-parent", "HEAD").decode().split()
+    )
+    by_commit = {row["commit"]: row for row in receipts}
+    if not by_commit.keys() <= set(chain):
+        raise BundleError(
+            "not-established",
+            "Retained commits are outside the verified first-parent history",
+        )
+    return next(by_commit[commit] for commit in chain if commit in by_commit)
+
+
+def handler_ui_delivery(
+    repository, assignment, observation, values, basis, route, reviewed, source
+):
+    """Use the resolved native attempts and receipt bytes for the rendered branch."""
+    from adaptive_roles import current_role_evidence, original_author_keys
+
+    if (
+        not isinstance(basis, dict)
+        or basis.get("route") != route
+        or route not in {"reuse", "not-applicable", "review"}
+    ):
+        raise BundleError(
+            "not-established", "Delivery lacks the applicable current UI basis"
+        )
+    if route != "review":
+        return basis
+    index = {(row["placement"], row["item_id"]): row for row in values}
+    review_row = index.get(("task-ui-review", "ui-review"))
+    baseline = index.get(("task-ui-basis", "ui-basis"))
+    inputs = basis.get("inputs", {})
+    result_inputs = reviewed if isinstance(reviewed, dict) else {}
+    receipt = result_inputs.get("receipt")
+    missing = {
+        "route": "blocked",
+        "gaps": [
+            {"state": "unverified", "reason": "current-rendered-receipt-unavailable"}
+        ],
+    }
+    if (
+        not review_row
+        or not baseline
+        or not artifact_identity(receipt)
+        or not source_identity(source)
+    ):
+        return missing
+    try:
+        report = handler_pinned_body(repository, receipt)
+        identity = report.get("receipt_id")
+        if not known(identity) or identity != result_inputs.get("receipt_id"):
+            return missing
+        context = handler_object(
+            result_inputs.get("review_context"), "the native UI review context"
+        )
+        if (
+            context.get("placement") != review_row["placement"]
+            or context.get("session_id") != observation["status"]["session"]["id"]
+            or context.get("work") != work_identity(assignment)
+            or context.get("attempt_id") != review_row["attempt_id"]
+            or inputs.get("basis_attempt") != baseline["attempt_id"]
+            or any(
+                source.get(field) != context.get(field)
+                for field in CONSUMER_IDENTITY | {"work", "producer"}
+            )
+            or source["target"] != inputs.get("target")
+        ):
+            return missing
+        resolved = result_inputs.get("resolved_evidence", [])
+        if not isinstance(resolved, list):
+            return missing
+        for entry in resolved:
+            artifact = entry.get("artifact") if isinstance(entry, dict) else None
+            if not artifact_identity(artifact):
+                return missing
+            raw = read_regular(repository, Path(artifact["path"]))
+            if sha256(raw) != artifact["sha256"] or len(raw) != artifact["bytes"]:
+                return missing
+        replay = {
+            key: inputs[key]
+            for key in (
+                "target",
+                "basis_attempt",
+                "slices",
+                "no_impact_reason",
+                "browser_available",
+            )
+            if key in inputs
+        }
+        reviewer = result_inputs.get("reviewer")
+        target = approved_work_target(assignment, "task-delivery")
+        if (
+            not isinstance(reviewer, dict)
+            or not known(target)
+            or target != inputs.get("target")
+        ):
+            return missing
+        references = current_role_evidence(assignment, "task-delivery").get(
+            "original_authors"
+        )
+        author_keys = original_author_keys(
+            assignment["work"], assignment["target"].get("authors"), references
+        )
+        reviewer = {**reviewer, "author_keys": author_keys}
+        return conditional_ui_review(
+            **replay,
+            review_selected=True,
+            review_attempt=review_row["attempt_id"],
+            review={**report, "receipt": {"id": identity, "sha256": receipt["sha256"]}},
+            reviewer=reviewer,
+            review_context=context,
+            resolved_evidence=resolved,
+        )
+    except (BundleError, TypeError):
+        return missing
+
+
+def handler_pass(facts, node, *items):
+    return all(
+        isinstance(facts.get((node, item)), dict)
+        and facts[node, item].get("outcome") == "pass"
+        for item in items
+    )
+
+
+def handler_review_leaf(
+    repository, client, assignment, status, route, basis, checkpoint
+):
+    scope = handler_object(basis.get("review_scope"), "exact leaf scope")
+    ordinal = basis.get("next_ordinal")
+    if (
+        basis.get("effective_route") != route
+        or assignment["authority"]["review"].get("route") != route
+        or type(ordinal) is not int
+        or ordinal < 1
+        or type(basis.get("prior_ordinal")) is not int
+        or ordinal != basis["prior_ordinal"] + 1
+        or scope.get("work") != work_identity(assignment)
+        or scope.get("goal_revision") != status["goal_revision"]
+        or (route == "waived" and not known(basis.get("waiver_authority")))
+    ):
+        raise BundleError(
+            "authority-required",
+            "Review leaf does not match the exact due route and ordinal",
+        )
+    operation = basis.get("operation")
+    if not known(operation):
+        raise BundleError(
+            "not-established", "The selected leaf lacks its original operation"
+        )
+    reservation = handler_operation(checkpoint, status, "review", operation)
+    if (
+        reservation.get("operation") != operation
+        or reservation.get("route") != route
+        or reservation.get("target") != scope["candidate"]
+    ):
+        raise BundleError("not-established", "The leaf and actual reservation differ")
+    if ordinal > 4:
+        exact = {
+            **scope,
+            "route": route,
+            "ordinal": ordinal,
+            "kind": "remediation-confirmation",
+            "mode": "confirmation-only",
+        }
+        handler_confirmation(
+            repository,
+            client,
+            assignment,
+            status,
+            reservation,
+            basis.get("confirmation_authority"),
+            exact,
+            checkpoint,
+        )
+    if (
+        reservation["state"] != "not-submitted"
+        or reservation.get("request") is not None
+    ):
+        return {"status": "recover-original", "reservation": reservation}
+    if route != "waived" and (
+        basis.get("review_authority") != assignment["authority"]["review"]
+        or not known(basis.get("operation"))
+    ):
+        raise BundleError(
+            "authority-required",
+            "Fresh technical review lacks the selected operation authority",
+        )
+    return {"status": "ready", "route": route, "ordinal": ordinal}
+
+
+def handler_assessment_boundary(
+    assignment,
+    observation,
+    basis,
+    report,
+    facts,
+    node,
+    authority=None,
+    *,
+    artifact_pins=None,
+):
+    from adaptive_roles import _criterion_citations, _criterion_states
+
+    basis = handler_object(basis, "the terminal candidate basis")
+    report = handler_object(report, "the final EE original")
+    status = observation["status"]
+    assessor = "task-goal-assessment"
+    outcome = facts.get((assessor, "evaluator-goal-outcome"))
+    goal_revision = status["goal_revision"]
+    basis_sha, report_sha = artifact_pins or (
+        sha256(canonical_json(basis)),
+        sha256(canonical_json(report)),
+    )
+    stopped = basis.get("boundary") == "stopped"
+    if (
+        report.get("schema") != "aquarium.evaluator-assessment/v3"
+        or report.get("work", {}).get("display_role") != "Epic Evaluator"
+        or report.get("authority", {}).get("effects") != []
+        or report.get("target", {}).get("candidate") != basis.get("target")
+        or basis.get("work") != work_identity(assignment)
+        or not known(basis.get("target"))
+        or basis.get("goal_revision") != goal_revision
+        or basis.get("boundary")
+        != facts.get(("task-goal-basis", "completion-boundary"))
+        or basis.get("boundary") not in {"completed", "stopped"}
+        or report.get("verdict") != facts.get((assessor, "evaluator-verdict"))
+        or not handler_pass(
+            facts, assessor, "evaluator-applicability", "native-criterion-projection"
+        )
+        or outcome not in {"achieved", "not-achieved"}
+    ):
+        raise BundleError(
+            "not-established",
+            "Exact current final EE facts and terminal basis disagree",
+        )
+    projected = handler_object(
+        report.get("criterion_projection"), "an attributed native criterion projection"
+    )
+    if (
+        projected.get("goal_revision") != goal_revision
+        or projected.get("basis_sha256") != basis_sha
+        or projected.get("outcome") not in {"achieved", "not-achieved", "superseded"}
+        or (projected["outcome"] == "achieved") != (outcome == "achieved")
+    ):
+        raise BundleError(
+            "not-established", "Final EE projection is stale or contradicts its outcome"
+        )
+    disposition = projected["outcome"]
+    achieved, superseded = disposition == "achieved", disposition == "superseded"
+    commit = basis.get("commit")
+    if (not stopped or commit is not None) and (
+        not isinstance(commit, dict)
+        or commit.get("effect_verified") is not True
+        or not known(commit.get("commit"))
+    ):
+        raise BundleError(
+            "not-established",
+            "The terminal basis must preserve the exact committed effect",
+        )
+    if achieved and (
+        stopped
+        or report.get("verdict") != "pass"
+        or facts.get((assessor, "evaluator-unmet-criteria")) != 0
+        or facts.get((assessor, "evaluator-unverified-criteria")) != 0
+    ):
+        raise BundleError(
+            "incompatible",
+            "Achieved requires completed basis and all five independent facts",
+        )
+    if not achieved:
+        authority = handler_object(authority, "the original user disposition")
+        if (
+            authority.get("source") != "user"
+            or authority.get("recorded_by") != "coordinator"
+            or authority.get("decision")
+            != ("superseded" if superseded else "assessed-stop-and-handoff")
+            or not known(authority.get("reference"))
+            or authority.get("basis_sha256") != projected["basis_sha256"]
+            or authority.get("report_sha256") != report_sha
+            or authority.get("goal_revision") != goal_revision
+            or authority.get("work") != basis["work"]
+            or authority.get("preserved_commit") != commit
+        ):
+            raise BundleError(
+                "authority-required",
+                "Final disposition lacks the matching actual user direction",
+            )
+    rows = projected.get("rows")
+    if (
+        not isinstance(rows, list)
+        or len(rows) != len(HANDLER_CRITERIA)
+        or any(
+            not isinstance(row, dict) or not known(row.get("criterion_id"))
+            for row in rows
+        )
+        or {row["criterion_id"] for row in rows} != HANDLER_CRITERIA
+        or any(
+            not known(row.get("reason"))
+            or row.get("status")
+            not in (
+                {"not_applicable"}
+                if superseded
+                else {"satisfied"}
+                if achieved
+                else {"satisfied", "unsatisfied"}
+            )
+            for row in rows
+        )
+        or (
+            not achieved
+            and not superseded
+            and not any(row["status"] == "unsatisfied" for row in rows)
+        )
+        or (
+            stopped
+            and not superseded
+            and not any(
+                row["criterion_id"] == "terminal-boundary"
+                and row["status"] == "unsatisfied"
+                for row in rows
+            )
+        )
+    ):
+        raise BundleError(
+            "not-established",
+            "A complete homogeneous final criterion projection is required",
+        )
+    groups = basis.get("criterion_groups")
+    assessment = report.get("checkpoint_assessment", {})
+    assessed = _criterion_states(assessment.get("criteria", report.get("criteria")))
+    if (
+        not exact_fields(groups, HANDLER_CRITERIA)
+        or assessed is None
+        or any(
+            not isinstance(parts, list)
+            or not parts
+            or not all(
+                isinstance(part, list) and len(part) == 2 and all(map(known, part))
+                for part in parts
+            )
+            for parts in groups.values()
+        )
+        or {tuple(part) for parts in groups.values() for part in parts}
+        != assessed.keys()
+    ):
+        raise BundleError(
+            "not-established",
+            "The six groups must cover the original due criterion parts",
+        )
+    if not superseded and any(
+        (row["status"] == "satisfied")
+        != all(
+            assessed[tuple(part)][0] in {"met", "not-applicable"}
+            for part in groups[row["criterion_id"]]
+        )
+        for row in rows
+    ):
+        raise BundleError(
+            "not-established",
+            "Native projection changes an actual current EE criterion state",
+        )
+    if node == "task-goal-outcome":
+        guidance = observation["guidance"]
+        if any(
+            (not superseded and not (row.get("evidence") or row.get("items")))
+            or not _criterion_citations(row, guidance, observation)
+            for row in rows
+        ):
+            raise BundleError(
+                "not-established",
+                "Projected criteria lack exact current native citations",
+            )
+    return {
+        "outcome": disposition,
+        "criteria": rows,
+        "basis_sha256": projected["basis_sha256"],
+        "report_sha256": report_sha,
+        "preserved_commit": commit,
+    }
+
+
+def handler_criterion_rows(rows):
+    """Compare the released request and result spellings without losing citations."""
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        return None
+    normalized = {}
+    for row in rows:
+        key = row.get("criterion_id")
+        if not known(key) or key in normalized or not known(row.get("reason")):
+            return None
+        references, items = row.get("evidence", []), row.get("items", [])
+        if not all(
+            isinstance(values, list) and all(map(known, values))
+            for values in (references, items)
+        ):
+            return None
+        normalized[key] = {
+            "criterion_id": key,
+            "status": row.get("status"),
+            "reason": row["reason"],
+            "evidence": references,
+            "items": items,
+        }
+    return normalized
+
+
+def handler_criterion_request_digest(request, rows, *, wrapped=False):
+    # Podway v0.2.17 canonical_goal_assess_criteria_identity_v1. The
+    # idempotency key locates the receipt and is outside this digest.
+    return sha256(
+        canonical_json(
+            {
+                "protocol_major": 1,
+                "command": "goal.assess_criteria",
+                **({"return_observation": True} if wrapped else {}),
+                "workspace_id": request["workspace_uuid"],
+                "preconditions": {
+                    field: request[field]
+                    for field in (
+                        "session_id",
+                        "session_revision",
+                        "attempt_id",
+                        "goal_revision",
+                    )
+                },
+                "payload": {
+                    "actor": request.get("actor"),
+                    "assessments": list(rows.values()),
+                },
+            }
+        )
+    )
+
+
+def handler_criterion_receipt(repository, client, observation, original, actual):
+    if not isinstance(original, dict) or client is None:
+        return None
+    request = handler_pinned_body(repository, original.get("request"))
+    session, node, attempt = native_frame(observation)
+    revision = observation["status"]["goal_revision"]
+    rows = handler_criterion_rows(request.get("assessments"))
+    key, workspace = request.get("idempotency_key"), request.get("workspace_uuid")
+    prior_revision = request.get("session_revision")
+    if (
+        request.get("schema") != "podway.criterion-assessment-many-input/v1"
+        or not known(key)
+        or not known(workspace)
+        or request.get("session_id") != session["id"]
+        or request.get("attempt_id") != attempt["attempt_id"]
+        or request.get("goal_revision") != revision
+        or type(prior_revision) is not int
+        or prior_revision >= session["revision"]
+        or rows is None
+        or rows.keys() != actual.keys()
+        or any(row["status"] != actual[name] for name, row in rows.items())
+    ):
+        return None
+    lookup = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            workspace,
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    entry = lookup.get("outcome")
+    if (
+        lookup.get("found") is not True
+        or lookup.get("idempotency_key") != key
+        or not isinstance(entry, dict)
+        or entry.get("scope") != "session"
+    ):
+        return None
+    # A retained native digest also establishes the original mode for older
+    # request captures that preserved only the stdin body.
+    modes = [
+        wrapped
+        for wrapped in (False, True)
+        if entry.get("request_digest")
+        == handler_criterion_request_digest(request, rows, wrapped=wrapped)
+    ]
+    if len(modes) != 1:
+        return None
+    wrapped = modes[0]
+    if "with_observation" in original and original["with_observation"] is not wrapped:
+        return None
+    response = entry.get("response", {})
+    readback = handler_native_receipt(response, wrapped)
+    if readback is None:
+        return None
+    native_session = response.get("session", {})
+    expected_results = {
+        name: {
+            "criterion_id": name,
+            "status": row["status"],
+            "reason": row["reason"],
+            "citations": [
+                *({"reference_graph_node_id": value} for value in row["evidence"]),
+                *({"local_item_id": value} for value in row["items"]),
+            ],
+        }
+        for name, row in rows.items()
+    }
+    results = readback.get("results")
+    if (
+        response.get("schema") != "podway.output/v4"
+        or response.get("command") != "goal.assess_criteria"
+        or response.get("workspace", {}).get("uuid") != workspace
+        or native_session.get("id") != session["id"]
+        or native_session.get("revision_before") != prior_revision
+        or native_session.get("revision_after") != prior_revision + 1
+        or readback.get("revision") != prior_revision + 1
+        or readback.get("schema") != "podway.criterion-assessment-many-result/v1"
+        or readback.get("graph_node_id") != node["graph_node_id"]
+        or readback.get("attempt_id") != attempt["attempt_id"]
+        or readback.get("goal_revision") != revision
+        or readback.get("complete") is not True
+        or readback.get("mode")
+        != (
+            "applicability"
+            if all(row["status"] == "not_applicable" for row in rows.values())
+            else "assessment"
+        )
+        or not isinstance(results, list)
+        or len(results) != len(expected_results)
+        or any(
+            not isinstance(row, dict)
+            or expected_results.get(row.get("criterion_id")) != row
+            for row in results
+        )
+        or len({row["criterion_id"] for row in results}) != len(expected_results)
+        or readback.get("determined_outcome")
+        != observation["guidance"]["goal"].get("determined_outcome")
+    ):
+        return None
+    return rows
+
+
+def handler_root_retry(repository, client, observation, control, original):
+    """Require exact original request and native settlement before outcome or retry."""
+    _, node, attempt = native_frame(observation)
+    goal = observation["guidance"].get("goal", {})
+    recorded = goal.get("criteria", [])
+    projected = handler_criterion_rows(control["criteria"])
+    if (
+        not isinstance(recorded, list)
+        or any(not isinstance(row, dict) for row in recorded)
+        or projected is None
+    ):
+        raise BundleError(
+            "not-established", "Exact native criterion readback is required"
+        )
+    actual = {row.get("criterion_id"): row.get("status") for row in recorded}
+    if (
+        len(actual) != len(recorded)
+        or actual.keys() != projected.keys()
+        or goal.get("criteria_truncated", False) is not False
+        or goal.get("revision") != observation["status"]["goal_revision"]
+    ):
+        raise BundleError(
+            "not-established", "Exact native criterion readback is required"
+        )
+    if all(value == "unassessed" for value in actual.values()) and original is None:
+        return {"status": "criteria-ready"}
+    settled = handler_criterion_receipt(
+        repository, client, observation, original, actual
+    )
+    if settled is None:
+        return {"status": "recover-original", "original": original}
+    if settled == projected:
+        command = {
+            "achieved": "achieved",
+            "not-achieved": "not_achieved",
+            "superseded": "superseded",
+        }[control["outcome"]]
+        if goal.get("determined_outcome") != command:
+            raise BundleError(
+                "not-established",
+                "Native determined outcome differs from the exact batch",
+            )
+        return {"status": "outcome-ready", "option": control["outcome"]}
+    if not known(original.get("authority")):
+        return {"status": "retry-fence-required", "original": original}
+    session = observation["status"]["session"]
+    templates = [
+        row
+        for row in observation.get("mutation_templates", [])
+        if row.get("command") == "session.retry"
+        and row.get("preconditions", {}).get("session_id") == session["id"]
+        and row["preconditions"].get("session_revision") == session["revision"]
+        and row["preconditions"].get("attempt_id") == attempt["attempt_id"]
+        and node["graph_node_id"] == "task-goal-outcome"
+    ]
+    if len(templates) != 1:
+        return {"status": "retry-fence-required", "original": original}
+    return {"status": "same-node-retry", "template": templates[0], "original": original}
+
+
+def handler_check_candidate_state(report, state):
+    rows = report.get("results")
+    if (
+        state not in {"candidate", "no-candidate"}
+        or not isinstance(rows, list)
+        or {
+            row.get("candidate-state")
+            for row in rows
+            if isinstance(row, dict) and "candidate-state" in row
+        }
+        != {state}
+    ):
+        raise BundleError(
+            "not-established", "Candidate state conflicts with its exact producer"
+        )
+
+
+def handler_control(
+    repository,
+    assignment,
+    binding,
+    definition,
+    observation,
+    evidence_context,
+    values,
+    client=None,
+):
+    status = observation["status"]
+    node = status["current"]["node"]["graph_node_id"]
+    checkpoint, _ = evidence_context
+    slots = binding["nodes"][node].get("role_slots", [])
+    facts, originals = handler_control_inputs(
+        repository,
+        assignment,
+        observation,
+        evidence_context,
+        values,
+        slots[0]["scope"] if slots else "coordinator",
+    )
+    if node in HANDLER_REVIEW_LEAVES:
+        basis = handler_original(originals, "task-review-basis")
+        return handler_review_leaf(
+            repository,
+            client,
+            assignment,
+            status,
+            HANDLER_REVIEW_LEAVES[node],
+            basis,
+            checkpoint,
+        )
+    if node in {"task-verification-basis", "task-focused-check"}:
+        # Verification can revisit after a correction. Use the exact original
+        # selected for this checkpoint and keep the historical implement record.
+        producer = (
+            "task-correct"
+            if (
+                node == "task-focused-check"
+                or ("task-correct", "candidate-state") in facts
+            )
+            else "task-implement"
+        )
+        rework = None
+        if node == "task-verification-basis":
+            active = next(handler_history(status, "current_trace_history", client), {})
+            attempt = status["current"]["attempt"]["attempt_id"]
+            if (
+                active.get("attempt_id") != attempt
+                or active.get("graph_node_id") != node
+                or active.get("goal_revision") != status["goal_revision"]
+                or active.get("lifecycle") != "active"
+                or active.get("validity") != "valid"
+            ):
+                raise BundleError(
+                    "not-established", "Current verification trace is unavailable"
+                )
+            latest = next(handler_history(status, "rework_history", client), {})
+            if latest and (
+                latest["trace_sequence"] >= active["trace_sequence"]
+                or latest.get("target_attempt_id") == attempt
+            ):
+                if (
+                    latest["trace_sequence"] != active["trace_sequence"]
+                    or latest.get("target_attempt_id") != attempt
+                    or latest.get("to_graph_node_id") != node
+                ):
+                    raise BundleError(
+                        "source-drift",
+                        "The rework and its actual verification attempt differ",
+                    )
+                rework = latest
+        if rework:
+            selected, applicability, original = handler_retained_candidate(
+                repository,
+                assignment,
+                observation,
+                evidence_context,
+                rework,
+                values,
+                client,
+            )
+            producer = selected["source"]["placement"]
+            if facts.get((producer, "candidate-state"), "candidate") != "candidate":
+                raise BundleError(
+                    "source-drift", "Live candidate contradicts retained correction"
+                )
+            state = "candidate"
+        else:
+            state = facts.get((producer, "candidate-state"))
+            original = handler_original(originals, producer)
+        handler_check_candidate_state(original, state)
+        if state == "no-candidate":
+            return {
+                "status": "no-candidate",
+                "candidate-state": state,
+                "check-state": "not-designed-not-run",
+                "producer": producer,
+            }
+        return {
+            "status": "candidate-current",
+            "candidate-state": state,
+            "producer": producer,
+            **(
+                {
+                    "target": selected["source"]["target"],
+                    "retained_candidate": {
+                        "original": selected,
+                        "applicability": applicability,
+                    },
+                }
+                if rework
+                else {}
+            ),
+        }
+    if node == "task-delivery":
+        review_item = next(
+            (
+                row
+                for row in values
+                if row["placement"] == "task-ui-review"
+                and row["item_id"] == "ui-review"
+            ),
+            None,
+        )
+        review_source = (
+            original_for_item(assignment, checkpoint, status["session"], review_item)[
+                "source"
+            ]
+            if review_item
+            else None
+        )
+        return handler_ui_delivery(
+            repository,
+            assignment,
+            observation,
+            values,
+            originals.get(("task-ui-basis", "ui-basis")),
+            facts.get(("task-ui-basis", "ui-route")),
+            originals.get(("task-ui-review", "ui-review")),
+            review_source,
+        )
+    if node in {"task-ui-basis", "task-ui-route", "task-ui-review"}:
+        if node == "task-ui-basis":
+            interpretation = handler_original(originals, "task-verification-interpret")
+            packet = handler_object(
+                interpretation.get("conditional_ui"), "the exact UI basis"
+            )
+            if packet.get("target") != interpretation.get("target"):
+                raise BundleError(
+                    "source-drift", "UI basis target differs from current verification"
+                )
+            return {**conditional_ui_review(**packet), "inputs": packet}
+        packet = handler_original(originals, "task-ui-basis", "ui-basis")
+        if packet.get("route") != facts.get(("task-ui-basis", "ui-route")):
+            raise BundleError(
+                "source-drift", "UI route differs from its exact original basis"
+            )
+        if node == "task-ui-review" and packet["route"] != "review":
+            raise BundleError("not-established", "Rendered review was not selected")
+        return packet
+    if node == "task-goal-basis":
+        proposed = checkpoint.get("terminal_basis")
+        if proposed is None:
+            return None
+        proposed = handler_object(proposed, "the exact proposed terminal basis")
+        if (
+            proposed.get("work") != work_identity(assignment)
+            or proposed.get("goal_revision") != status["goal_revision"]
+            or not known(proposed.get("target"))
+        ):
+            raise BundleError(
+                "not-established",
+                "The proposed terminal candidate or original work differs",
+            )
+        postcommit = originals.get(("task-postcommit", "verified-commit-reference"))
+        if proposed.get("boundary") == "completed":
+            if (
+                facts.get(("task-postcommit", "postcommit-state")) != "applicable"
+                or not handler_pass(
+                    facts, "task-postcommit", "postcommit-basis-current"
+                )
+                or postcommit is None
+                or postcommit != proposed.get("commit")
+            ):
+                raise BundleError(
+                    "not-established",
+                    "Completed basis needs the applicable postcommit readback",
+                )
+        elif proposed.get("boundary") == "stopped":
+            direction = originals.get(
+                ("task-stopped-basis", "stop-direction"), proposed.get("stop_direction")
+            )
+            handler_user_record(assignment, direction)
+            retained = (
+                postcommit
+                if postcommit is not None
+                else handler_retained_commit(repository, assignment, status, checkpoint)
+            )
+            if (
+                direction.get("source") != "user"
+                or direction.get("decision") != "stop"
+                or direction.get("recorded_by") != "coordinator"
+                or direction.get("work") != proposed["work"]
+                or direction.get("target") != proposed["target"]
+                or direction.get("goal_revision") != proposed["goal_revision"]
+                or proposed.get("commit") != retained
+            ):
+                raise BundleError(
+                    "authority-required",
+                    "Stopped basis must preserve the actual direction and commit",
+                )
+        else:
+            raise BundleError("not-established", "Unknown terminal basis boundary")
+        return {"status": "verified", "basis": proposed}
+    if node == "task-current-issues":
+        basis = handler_original(originals, "task-review-basis")
+        path = (
+            "prior"
+            if facts["task-review-basis", "review-route"] == "prior-applies"
+            else "fresh"
+        )
+        selected = (
+            basis
+            if path == "prior"
+            else handler_original(originals, "task-review-findings")
+        )
+        route = assignment["authority"]["review"]["route"]
+        if (
+            route not in HANDLER_REVIEW_LEAVES.values()
+            or path == "fresh"
+            and facts["task-review-basis", "review-route"] != route
+            or basis.get("review_scope", {}).get("goal_revision")
+            != status["goal_revision"]
+            or basis.get("review_scope", {}).get("work") != work_identity(assignment)
+        ):
+            raise BundleError(
+                "incompatible", "Actual native review route or current work differs"
+            )
+        receipt = handler_object(
+            selected.get("technical_review"), "the selected original technical review"
+        )
+        ledger = handler_operation(
+            checkpoint, status, "review", receipt.get("operation"), historical=True
+        )
+        if (
+            ledger.get("state") != "settled-verified"
+            or handler_original_operation_result(repository, ledger, "technical_review")
+            != receipt
+        ):
+            raise BundleError(
+                "not-established",
+                "Selected technical review lacks its matching settled original",
+            )
+
+        def confirmation(direction, exact, operation):
+            if ledger.get("operation") != operation:
+                raise BundleError(
+                    "source-drift", "Historical confirmation operation differs"
+                )
+            return handler_confirmation(
+                repository,
+                client,
+                assignment,
+                status,
+                ledger,
+                direction,
+                exact,
+                checkpoint,
+            )
+
+        control = handler_review_facts(
+            basis, selected, route, path, confirmation=confirmation
+        )
+        rows, clear = handler_findings(repository, assignment, selected, control)
+        hardening = handler_low_handoff(repository, assignment, control, selected, rows)
+        if hardening is not None:
+            _, clear = handler_findings(
+                repository, assignment, selected, control, hardening=hardening
+            )
+        hosted = handler_review_dispatch(
+            assignment,
+            status,
+            definition,
+            binding,
+            control,
+            {**selected, "review_scope": basis["review_scope"]},
+            checkpoint,
+            handler_original(originals, "task-delivery"),
+        )
+        if hosted["status"] != "supported":
+            return hosted
+        correction = selected.get("correction")
+        can_correct = False
+        fresh = False
+        if isinstance(correction, dict) and rows and not clear:
+            direction = correction.get("authority")
+            scope = correction.get("scope")
+            if (
+                isinstance(scope, dict)
+                and scope.get("work") == work_identity(assignment)
+                and scope.get("target") == basis["review_scope"]["candidate"]
+                and scope.get("goal_revision") == status["goal_revision"]
+                and scope.get("findings_sha256")
+                == control["receipt"]["findings_sha256"]
+                and scope.get("paths") == basis["review_scope"]["permitted_delta"]
+                and isinstance(direction, dict)
+                and direction.get("scope") == scope
+                and direction.get("consumed") is False
+                and direction.get("decision") == "fix-and-review"
+                and known(direction.get("reference"))
+            ):
+                fresh = direction.get("source") == "user"
+                if fresh:
+                    handler_user_record(assignment, direction)
+                    if control["assessment-ordinal"] >= 4 and (
+                        scope.get("route") != route
+                        or scope.get("ordinal") != control["assessment-ordinal"] + 1
+                        or scope.get("kind") != "remediation-confirmation"
+                        or scope.get("mode") != "confirmation-only"
+                        or not known(scope.get("corrected_target"))
+                    ):
+                        raise BundleError(
+                            "authority-required",
+                            "A later correction needs the exact unused next confirmation grant",
+                        )
+                can_correct = fresh or (
+                    control["review-mode"] == "remediation-eligible"
+                    and direction.get("source") == "epic-delegation"
+                    and correction.get("whole_set_verified") is True
+                )
+        return {
+            **hosted,
+            "review": control,
+            "findings": rows,
+            "low_hardening": hardening,
+            "review-control-current": "pass",
+            "review-fidelity-current": "pass",
+            "route-binding-result": "pass",
+            "assessment-ordinal-continuity": "pass",
+            "finding-set-current": "pass" if clear else "fail",
+            "fresh-product-direction": "pass" if fresh else "fail",
+            "correction-authority-current": "pass" if can_correct else "fail",
+            "issue-route": "accept"
+            if clear
+            else "owned-correction"
+            if can_correct
+            else "blocked",
+        }
+    if node == "task-acceptance":
+        if not handler_pass(
+            facts,
+            "task-current-issues",
+            "review-control-current",
+            "review-fidelity-current",
+            "finding-set-current",
+        ):
+            raise BundleError(
+                "not-established",
+                "Acceptance requires verified current review and finding disposition",
+            )
+        proposed = checkpoint.get("commit_resolution")
+        if proposed is None:
+            return None
+        proposed = handler_object(proposed, "the proposed exact resolution")
+        mode = proposed.get("mode")
+        verified = handler_commit_resolution(repository, assignment, proposed, mode)
+        return {"status": "verified", "mode": mode, "approval": verified}
+    if node in {"task-commit-decision", "task-commit", "task-postcommit"}:
+        source = "task-commit" if node == "task-postcommit" else "task-acceptance"
+        packet = handler_original(originals, source)
+        mode = (
+            "verified-existing"
+            if node == "task-postcommit"
+            else facts.get(("task-acceptance", "commit-resolution-mode"))
+        )
+        if node != "task-postcommit" and not handler_pass(
+            facts,
+            "task-acceptance",
+            "acceptance-basis-current",
+            "commit-resolution-current",
+        ):
+            raise BundleError(
+                "authority-required",
+                "Required current acceptance or commit check did not pass",
+            )
+        original_mode = mode
+        approved_packet = packet
+        if node == "task-commit":
+            current = handler_operation(
+                checkpoint, status, "commit", packet["grant"]["id"]
+            )
+            if current["state"] not in {"not-submitted", "settled-verified"} or (
+                mode == "verified-existing" and current["state"] != "settled-verified"
+            ):
+                return {"status": "recover-original", "operation": current}
+            if current["state"] == "settled-verified":
+                packet = handler_original_operation_result(
+                    repository, current, "commit_resolution"
+                )
+                if packet.get("acceptance") != approved_packet[
+                    "acceptance"
+                ] or packet.get("original_commit", {}).get("operation") != current.get(
+                    "operation"
+                ):
+                    raise BundleError(
+                        "source-drift",
+                        "Settled operation differs from its exact accepted commit",
+                    )
+                mode = "verified-existing"
+            elif current.get("request") is not None:
+                return {"status": "recover-original", "operation": current}
+        verified = handler_commit_resolution(repository, assignment, packet, mode)
+        if node != "task-postcommit":
+            acceptance = verified["acceptance"]
+            for name, value in {
+                "acceptance-source": acceptance["source"],
+                "accepted-target": acceptance["target"],
+                "acceptance-authority": acceptance["authority"],
+                "grant-kind": verified["grant"]["kind"],
+                "grant-status": "verified-consumed"
+                if original_mode == "verified-existing"
+                else "unused-applicable",
+                **{
+                    f"{name.replace('_', '-')}-decision": body["decision"]
+                    for name, body in packet["decisions"].items()
+                },
+            }.items():
+                key = ("task-acceptance", name)
+                if key not in facts or facts[key] != value:
+                    raise BundleError(
+                        "source-drift",
+                        "Native acceptance choice and original resolution differ",
+                    )
+        return {
+            "status": "verified",
+            "mode": mode,
+            "approval": verified,
+            **(
+                {
+                    "verified-commit-reference": {
+                        **verified["verified_commit"],
+                        "snapshot": packet["snapshot"],
+                    }
+                }
+                if mode == "verified-existing"
+                else {}
+            ),
+        }
+    if node == "task-review-basis":
+        proposed = checkpoint.get("next_confirmation")
+        if proposed is None:
+            return None
+        proposed = handler_object(proposed, "the proposed next review")
+        exact = handler_object(proposed.get("scope"), "exact next confirmation scope")
+        if (
+            exact.get("work") != work_identity(assignment)
+            or exact.get("goal_revision") != status["goal_revision"]
+            or exact.get("route") != assignment["authority"]["review"]["route"]
+            or type(exact.get("ordinal")) is not int
+            or exact["ordinal"] < 5
+            or exact.get("kind") != "remediation-confirmation"
+            or exact.get("mode") != "confirmation-only"
+            or not known(exact.get("candidate"))
+            or not digest_value(exact.get("finding_digest"))
+            or not isinstance(exact.get("permitted_delta"), list)
+            or not exact["permitted_delta"]
+        ):
+            raise BundleError("incompatible", "Next confirmation scope is not exact")
+        reference = handler_review_authority(
+            handler_user_record(assignment, proposed.get("authority")),
+            exact,
+            used=False,
+        )
+        return {
+            "status": "unused-confirmation-verified",
+            "authority": reference,
+            "scope": exact,
+        }
+    if node in {
+        "task-goal-proof-decision",
+        "task-goal-commit-proof",
+        "task-goal-outcome",
+    }:
+        basis = handler_original(
+            originals, "task-goal-basis", "terminal-candidate-basis"
+        )
+        report = handler_original(
+            originals, "task-goal-assessment", "evaluator-assessment"
+        )
+        proof_node = "task-goal-proof-decision"
+        cleared = handler_pass(facts, proof_node, "root-proof-current")
+        authority = None
+        if node == proof_node:
+            # Actual local user original can be recorded now. It only supports
+            # the host's checked continuation, never a native self-guard.
+            authority = checkpoint.get("root_user_authority")
+        elif node == "task-goal-outcome":
+            if not cleared:
+                raise BundleError(
+                    "not-established", "Current earlier root proof did not pass"
+                )
+            if (
+                facts.get(("task-goal-assessment", "evaluator-goal-outcome"))
+                != "achieved"
+            ):
+                kind = facts.get((proof_node, "disposition-kind"))
+                if kind not in {"not-achieved", "superseded"} or not handler_pass(
+                    facts, proof_node, "disposition-authority"
+                ):
+                    raise BundleError(
+                        "authority-required",
+                        "The actual settled CO disposition is not applicable",
+                    )
+                authority = handler_original(
+                    originals,
+                    proof_node,
+                    (
+                        "stop-authorization"
+                        if kind == "not-achieved"
+                        else "supersession-authorization"
+                    ),
+                )
+                handler_user_record(assignment, authority)
+        try:
+            if authority is not None and node == proof_node:
+                handler_user_record(assignment, authority)
+            pins = tuple(
+                recorded_artifact(facts[key])["sha256"]
+                for key in (
+                    ("task-goal-basis", "terminal-candidate-basis"),
+                    ("task-goal-assessment", "evaluator-assessment"),
+                )
+            )
+            verified = handler_assessment_boundary(
+                assignment,
+                observation,
+                basis,
+                report,
+                facts,
+                node,
+                authority,
+                artifact_pins=pins,
+            )
+        except BundleError as error:
+            if node == proof_node:
+                return {
+                    "status": "boundary-conflict",
+                    "option": "boundary-conflict",
+                    "reason": str(error),
+                    "retained_value_digests": [row["value_digest"] for row in values],
+                }
+            raise
+        if (
+            node == "task-goal-outcome"
+            and verified["outcome"] != "achieved"
+            and kind != verified["outcome"]
+        ):
+            raise BundleError(
+                "incompatible",
+                "Recorded disposition kind differs from the original projection",
+            )
+        if node == "task-goal-commit-proof" and not cleared:
+            raise BundleError(
+                "not-established", "Earlier root proof is no longer current"
+            )
+        if verified["preserved_commit"] is not None:
+            commit = verified["preserved_commit"]
+            snapshot = handler_object(
+                commit.get("snapshot"), "the actual verified Git snapshot"
+            )
+            if (
+                verified["outcome"] == "achieved"
+                and snapshot.get("target") != basis["target"]
+            ):
+                raise BundleError(
+                    "source-drift",
+                    "Verified commit target differs from the terminal basis",
+                )
+            handler_candidate(
+                repository,
+                snapshot,
+                commit.get("paths"),
+                "verified-existing",
+                historical=verified["outcome"] != "achieved",
+            )
+        if node == proof_node:
+            return {
+                **verified,
+                "status": "verified",
+                "option": "verify-achieved"
+                if verified["outcome"] == "achieved"
+                else "record-nonachievement",
+            }
+        if node == "task-goal-commit-proof" or verified["outcome"] == "achieved":
+            if node == "task-goal-commit-proof":
+                return {**verified, "status": "verified"}
+            proof = handler_original(
+                originals, "task-goal-commit-proof", "verified-commit-proof"
+            )
+            if any(
+                proof.get(key) != verified[key]
+                for key in ("basis_sha256", "report_sha256", "preserved_commit")
+            ):
+                raise BundleError(
+                    "source-drift", "Retained commit-proof attachment differs"
+                )
+        return {
+            **verified,
+            **handler_root_retry(
+                repository,
+                client,
+                observation,
+                verified,
+                checkpoint.get("native_record_original"),
+            ),
+        }
+    return None
 
 
 def execution_context(
@@ -2923,6 +6318,7 @@ def execution_context(
 ):
     """Resolve before begin/work and expose exact current native ownership/evidence."""
     from adaptive_entrypoint import EntryPointError, branch
+    from adaptive_finalization import finalization_observation
 
     try:
         skipped = branch(repository, entrypoint, opt_out=opt_out)
@@ -2972,7 +6368,7 @@ def execution_context(
     source_reader = None
     source_context = None
     if continuation is not None:
-        from adaptive_finalization import approved_sources, finalization_observation
+        from adaptive_finalization import approved_sources
 
         recovery_observation = finalization_observation(client, observation)
         source_reader, source_context = approved_sources(
@@ -2983,7 +6379,7 @@ def execution_context(
             continuation=True,
         )
     if recovery is not None:
-        from adaptive_finalization import finalization_observation, finalization_sources
+        from adaptive_finalization import finalization_sources
 
         recovery_observation = finalization_observation(client, observation)
         source_reader, affected_assessment = finalization_sources(
@@ -3327,10 +6723,19 @@ def execution_context(
         return checked(result)
     operations = plan.get("due_operations", {}).get(node)
     definition = document["node_definitions"][placement["use"]]
+    handler_goal = handler_goal_binding(binding)
+    if (
+        handler_goal
+        and declaration["role"] != "coordinator"
+        and declaration["kind"] == "action"
+    ):
+        operations = ["goal-evaluator"] if declaration["role"] == "evaluator" else []
 
     def disallow_worker_grants():
         for grant in ("writer_grant", "writer_grants"):
             result["authority"].pop(grant, None)
+
+    retained_candidate = None
 
     def attach_current(scoped=None, *, scope=None):
         evidence = compose_current_action(
@@ -3342,6 +6747,7 @@ def execution_context(
             *evidence_context,
             values,
             scope=scope,
+            retained_candidate=retained_candidate,
         )
         rework = evidence.get("rework") or {}
         if evidence.get("failure") or rework.get("status") in {"eligible", "blocked"}:
@@ -3356,6 +6762,66 @@ def execution_context(
             scoped["target"]["current_evidence"] = evidence
         return True
 
+    if handler_goal and node in (
+        *HANDLER_REVIEW_LEAVES,
+        "task-review-basis",
+        "task-current-issues",
+        "task-acceptance",
+        "task-commit-decision",
+        "task-commit",
+        "task-postcommit",
+        "task-goal-basis",
+        "task-goal-proof-decision",
+        "task-goal-commit-proof",
+        "task-goal-outcome",
+        "task-ui-route",
+    ):
+        disallow_worker_grants()
+        result["phase_skills"] = []
+        values = read_current_values(document, placement, observation, client)
+        current_action_checked = True
+        control = handler_control(
+            repository,
+            assignment,
+            binding,
+            definition,
+            finalization_observation(client, observation)
+            if node == "task-goal-basis"
+            else observation,
+            evidence_context,
+            values,
+            client,
+        )
+        result.update(
+            status="coordinator-owned",
+            handler_goal=control,
+            active_operation=definition,
+        )
+        if node != "task-commit" or not control or control.get("mode") != "new-commit":
+            result["authority"].pop("commit_grants", None)
+        if control is not None:
+            if node == "task-commit" and control.get("mode") == "new-commit":
+                result["phase_skills"] = capability_skills(
+                    definition, due_operations=["task-commit"]
+                )
+            elif node in HANDLER_REVIEW_LEAVES and control["status"] == "ready":
+                result["phase_skills"] = capability_skills(
+                    definition,
+                    due_operations=["technical-review"],
+                    review_route=approved_route,
+                )
+            elif node == "task-current-issues":
+                result["pending_operations"] = evidence_context[0].get(
+                    "pending_operations", []
+                )
+                if control["status"] == "dispatch-ready":
+                    result.update(
+                        status="dispatch-ready",
+                        dispatch=control["dispatch"],
+                        original_authors=control["authors"],
+                        phase_skills=["goal-evaluator"],
+                    )
+        return checked(result)
     if operations is not None:
         _, observed_node, _ = native_frame(observation)
         if (
@@ -3381,6 +6847,28 @@ def execution_context(
         )
         values = read_current_values(document, placement, observation, client)
         current_action_checked = True
+        if handler_goal and node in {
+            "task-ui-basis",
+            "task-ui-review",
+            "task-delivery",
+            "task-verification-basis",
+            "task-focused-check",
+        }:
+            control = handler_control(
+                repository,
+                assignment,
+                binding,
+                definition,
+                finalization_observation(client, observation)
+                if node == "task-verification-basis"
+                else observation,
+                evidence_context,
+                values,
+                client,
+            )
+            if node == "task-verification-basis":
+                retained_candidate = control.pop("retained_candidate", None)
+            result["handler_goal"] = control
         if declaration["role"] == "coordinator":
             disallow_worker_grants()
             result["active_operation"] = definition
@@ -3427,6 +6915,8 @@ def execution_context(
         dispatched["instructions"] += (
             "\nRead the original pinned requirement bytes through target.applied_source_context capture/Git references. The approved current images are deliverables; preserve every original criterion and all due checks."
         )
+    if handler_goal and "handler_goal" in result:
+        dispatched["target"]["handler_goal"] = copy.deepcopy(result["handler_goal"])
     dispatched["checkpoint"] = node
     dispatched["instructions"] += (
         "\nRead the complete selected native evidence and original sources. Follow this exact active operation and load each named installed leaf skill completely. Return actual evidence; do not advance Podway or grant approval."

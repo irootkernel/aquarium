@@ -226,6 +226,44 @@ Opted-in Actions combine this lookup with existing `phase_skills()` defaults
 and overrides. A custom capability that needs the `goal-evaluator` leaf
 requires an explicit approved operation.
 
+### Packaged Handler review and commit resolution
+
+At `task-current-issues`, the Coordinator reads either the original settled
+receipt from fresh intake and findings or the exact retained receipt selected
+by `prior-applies`. The checked relay binds the route, operation, ordinal,
+kind, mode, target and applicable authority. Ordinals one through three are
+work-unit assessments. Ordinal four onward is confirmation-only. For a later
+confirmation, verify the unused exact user direction before admitting the new
+effect. At the review join, verify its historical consumption and original
+settled operation. Recovered or reused evidence consumes no new authority.
+
+Keep the Coordinator's current operation ledger separate from the immutable
+review basis and acceptance proofs. Each current leaf record identifies its
+active attempt, observed revision and original operation. Recovery reads that
+operation's pinned request and result. Later confirmation also checks the
+approved user decision and the original native authorizing transition through
+read-only outcome lookup. A pending or uncertain entry returns its original
+operation for recovery.
+
+The same Action can host the due read-only Epic Evaluator `review-evidence`
+assignment. Bind the assignment to the current Action attempt and original
+review operation and receipt. Use the actual independent role instance and
+the ordinary reservation, intake and settlement checks. A pending request
+retains its reservation. A reusable original needs current applicability
+and its actual producer. The Coordinator records verified findings and their
+disposition, including any eligible Low-only Mulgae handoff from an
+independently reached second work-unit assessment.
+
+The acceptance gate checks the approved lifecycle, record and release-note
+decisions against the exact candidate, original assessments and grant.
+`task-commit` selects the commit skill only in verified `new-commit` mode.
+In `verified-existing` mode the same Action returns the original commit,
+tree, parent, paths and consumed grant by readback. Both modes verify the same
+path inventory, file bytes and Git modes, including additions and deletions,
+then continue through `task-postcommit` for residue checks. Reentry uses the
+applicable original correction or postcommit evidence and preserves a verified
+historical commit when its current selector has been invalidated.
+
 ### Reuse verification evidence
 
 Call `evidence_applicability()` from the owning Action, Decision or fragment
@@ -366,6 +404,19 @@ observations or gaps. The TASK-220 recipe owns fixture and browser cleanup.
 
 TASK-220 registers and helper-checks the recipe. EPIC-043 Validation owns the
 actual installed browser observations.
+
+## Packaged Handler UI lowering
+
+The Handler Task Goal lowers the three Task UI definitions under `task`. The
+native Decision adds its required objective and sends reuse and no impact to
+delivery through `deliver-with-basis`, preserving the original route values.
+Rendered review goes to delivery after receipt verification. A blocked basis
+goes to the existing stopped path.
+
+For Epic Validation, import the fragment under `epic`. Wire `reuse` and
+`not-applicable` to delivery, `blocked` to the stopped basis, and `reviewed`
+to delivery after rendered review. TASK-208 owns the Epic source, binding and
+digests.
 
 ## Squad composition and assignments
 

@@ -2085,6 +2085,1737 @@
           "capabilities": []
         }
       }
+    },
+    {
+      "id": "aquarium-epic-handler-goal",
+      "version": "1",
+      "family": "goal",
+      "source_sha256": "sha256:0af8a8fce96c0c1c95841117f86eade1e0022657e74305584f40b6af7bd50bad",
+      "package": {
+        "source": "adaptive/reusable/epic-handler-goal.yaml",
+        "binding": "adaptive/reusable/epic-handler-goal.binding.json",
+        "binding_sha256": "sha256:bb8c4f3bb802c208798a49fd14da1c0bc102d33495f807e7b19ffe9ae3ed3a8b"
+      },
+      "binding": {
+        "closeout": [
+          {
+            "kind": "shared",
+            "node": "task-completed",
+            "requires": [
+              "task-goal-outcome",
+              "task-acceptance",
+              "task-postcommit",
+              "task-goal-commit-proof"
+            ]
+          },
+          {
+            "kind": "shared",
+            "node": "task-not-achieved",
+            "requires": [
+              "task-goal-outcome"
+            ]
+          },
+          {
+            "kind": "shared",
+            "node": "task-superseded",
+            "requires": [
+              "task-goal-outcome"
+            ]
+          }
+        ],
+        "compatibility": "aquarium.adaptive/v2",
+        "entrypoints": [
+          "epic-handler"
+        ],
+        "family": "goal",
+        "goal_assessments": [
+          {
+            "node": "task-goal-outcome",
+            "outcomes": {
+              "achieved": "achieved",
+              "not-achieved": "not_achieved",
+              "superseded": "superseded"
+            }
+          }
+        ],
+        "nodes": {
+          "task-acceptance": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.acceptance/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-commit": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-commit-decision": {
+            "capabilities": [
+              {
+                "fields": {
+                  "approved": "resolve-commit",
+                  "changes-requested": "blocked"
+                },
+                "signature": "aquarium.goal.approval/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-completed": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.closeout/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-context": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-correct": {
+            "capabilities": [],
+            "effects": [
+              "work"
+            ],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "delivery",
+                "role": "Task Operator",
+                "scope": "task-correction",
+                "selector": "correct"
+              }
+            ]
+          },
+          "task-correction-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-correction-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-correction-writer": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-current-issues": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.review-control/v2"
+              },
+              {
+                "fields": {},
+                "signature": "aquarium.goal.review-routing/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-delivery": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-delivery",
+                "selector": "delivery"
+              }
+            ]
+          },
+          "task-epic-contribution": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.phase-assessment/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "evaluator",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Epic Evaluator",
+                "scope": "epic-contribution",
+                "selector": "epic-contribution"
+              }
+            ]
+          },
+          "task-epic-plan-assessment": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.phase-assessment/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "evaluator",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Epic Evaluator",
+                "scope": "epic-plan",
+                "selector": "epic-plan-assessment"
+              }
+            ]
+          },
+          "task-epic-plan-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-first-view-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-first-view-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-focused-check": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-correction-verification",
+                "selector": "focused-check"
+              }
+            ]
+          },
+          "task-goal-assessment": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.final-assessment/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "evaluator",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Epic Evaluator",
+                "scope": "task-goal",
+                "selector": "goal-assessment"
+              }
+            ]
+          },
+          "task-goal-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-goal-commit-proof": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-goal-outcome": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-goal-proof-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-implement": {
+            "capabilities": [],
+            "effects": [
+              "work"
+            ],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "delivery",
+                "role": "Task Operator",
+                "scope": "task-implementation",
+                "selector": "implement"
+              }
+            ]
+          },
+          "task-investigate": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "investigation",
+                "role": "Task Operator",
+                "scope": "task-investigation",
+                "selector": "investigate"
+              }
+            ]
+          },
+          "task-issues-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-not-achieved": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.closeout/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-plan": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "investigation",
+                "role": "Task Operator",
+                "scope": "task-plan",
+                "selector": "plan"
+              }
+            ]
+          },
+          "task-plan-assessment": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.phase-assessment/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "evaluator",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Evaluator",
+                "scope": "task-plan",
+                "selector": "plan-assessment"
+              }
+            ]
+          },
+          "task-plan-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-postcommit": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-postcommit-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-record-task-gaps": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-recover-evidence": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-recovery-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-result-assessment": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.phase-assessment/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "evaluator",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Evaluator",
+                "scope": "task-result",
+                "selector": "result-assessment"
+              }
+            ]
+          },
+          "task-result-decision": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-review-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-findings": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-herdr": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-intake": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-mulgae": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-recover": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-recovery-state": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-review-route": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-review-state": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-review-subagent": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-review-waiver": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-stopped-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-superseded": {
+            "capabilities": [
+              {
+                "fields": {},
+                "signature": "aquarium.goal.closeout/v2"
+              }
+            ],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-team": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          },
+          "task-ui-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-ui-basis",
+                "selector": "ui-basis"
+              }
+            ]
+          },
+          "task-ui-review": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-ui-review",
+                "selector": "ui-review"
+              }
+            ]
+          },
+          "task-ui-route": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-verification-basis": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-verification-basis",
+                "selector": "verification-basis"
+              }
+            ]
+          },
+          "task-verification-interpret": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-verification-interpretation",
+                "selector": "verification-interpret"
+              }
+            ]
+          },
+          "task-verification-route": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "decision",
+            "role": "coordinator"
+          },
+          "task-verify-direct": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "verification",
+                "role": "Task Operator",
+                "scope": "task-verification",
+                "selector": "verify-direct"
+              }
+            ]
+          },
+          "task-verify-support": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "executor",
+            "role_slots": [
+              {
+                "duty": "factual-support",
+                "role": "Support Operator",
+                "scope": "task-verification",
+                "selector": "verify-support"
+              }
+            ]
+          },
+          "task-writer": {
+            "capabilities": [],
+            "effects": [],
+            "kind": "action",
+            "role": "coordinator"
+          }
+        },
+        "obligations": {
+          "final-goal": {
+            "applicability": "Require independently attributed current evidence for the work and its affected scope.",
+            "assessor": "task-goal-assessment",
+            "decision": "task-goal-outcome",
+            "effects": [
+              "covered-work"
+            ],
+            "evidence": [
+              {
+                "item": "evaluator-assessment",
+                "node": "task-goal-assessment"
+              }
+            ],
+            "producers": [
+              {
+                "item": "terminal-candidate-basis",
+                "node": "task-goal-basis"
+              }
+            ],
+            "source": "Epic Goal original plan, review, and completion obligations in the invocation"
+          },
+          "review-evidence": {
+            "applicability": "Require the independently attributed native EE report for fresh or reused review evidence.",
+            "assessor": "task-current-issues",
+            "decision": "task-issues-decision",
+            "effects": [],
+            "evidence": [
+              {
+                "item": "review-fidelity-current",
+                "node": "task-current-issues"
+              }
+            ],
+            "producers": [
+              {
+                "item": "original-evidence",
+                "node": "task-review-basis"
+              }
+            ],
+            "source": "Epic Handler review-evidence judgment of fidelity and completeness before disposition"
+          },
+          "task-epic-contribution": {
+            "applicability": "Require independently attributed current evidence for the work and its affected scope.",
+            "assessor": "task-epic-contribution",
+            "decision": "task-first-view-decision",
+            "effects": [
+              "covered-work"
+            ],
+            "evidence": [
+              {
+                "item": "evaluator-assessment",
+                "node": "task-epic-contribution"
+              }
+            ],
+            "producers": [
+              {
+                "item": "original-evidence",
+                "node": "task-delivery"
+              },
+              {
+                "item": "evaluator-assessment",
+                "node": "task-result-assessment"
+              }
+            ],
+            "source": "Epic Goal original plan, review, and completion obligations in the invocation"
+          },
+          "task-epic-plan": {
+            "applicability": "Require independently attributed current evidence for the work and its affected scope.",
+            "assessor": "task-epic-plan-assessment",
+            "decision": "task-epic-plan-decision",
+            "effects": [
+              "covered-work"
+            ],
+            "evidence": [
+              {
+                "item": "evaluator-assessment",
+                "node": "task-epic-plan-assessment"
+              }
+            ],
+            "producers": [
+              {
+                "item": "original-evidence",
+                "node": "task-plan"
+              },
+              {
+                "item": "evaluator-assessment",
+                "node": "task-plan-assessment"
+              }
+            ],
+            "source": "Epic Goal original plan, review, and completion obligations in the invocation"
+          },
+          "task-plan": {
+            "applicability": "Require independently attributed current evidence for the work and its affected scope.",
+            "assessor": "task-plan-assessment",
+            "decision": "task-plan-decision",
+            "effects": [
+              "covered-work"
+            ],
+            "evidence": [
+              {
+                "item": "evaluator-assessment",
+                "node": "task-plan-assessment"
+              }
+            ],
+            "producers": [
+              {
+                "item": "original-evidence",
+                "node": "task-plan"
+              }
+            ],
+            "source": "Epic Goal original plan, review, and completion obligations in the invocation"
+          },
+          "task-result": {
+            "applicability": "Require independently attributed current evidence for the work and its affected scope.",
+            "assessor": "task-result-assessment",
+            "decision": "task-result-decision",
+            "effects": [
+              "covered-work"
+            ],
+            "evidence": [
+              {
+                "item": "evaluator-assessment",
+                "node": "task-result-assessment"
+              }
+            ],
+            "producers": [
+              {
+                "item": "original-evidence",
+                "node": "task-delivery"
+              }
+            ],
+            "source": "Epic Goal original plan, review, and completion obligations in the invocation"
+          }
+        },
+        "origins": [
+          {
+            "id": "conditional-ui",
+            "sha256": "sha256:279c859f0902d7157fd13dfb0aa70724ef7b6a99338b027fac5ffe803ec72b39",
+            "source": "asset:adaptive/reusable/conditional-ui.fragment.json",
+            "version": "1"
+          },
+          {
+            "id": "common-epic-goal",
+            "sha256": "sha256:79eecc9dc28c6fda506eb08df9886a5f712264e295e5b52b66dc920e0990981c",
+            "source": "asset:adaptive/reusable/common-epic-goal.fragment.yaml",
+            "version": "1"
+          }
+        ],
+        "parameters": {},
+        "schema": "aquarium.procedure-binding/v2",
+        "procedure": {
+          "id": "aquarium-epic-handler-goal",
+          "version": "1",
+          "digest": "sha256:3f5ee2e127a80b4e4fc62316170ac5797e37c5f93e735147a765fd9d2b434868",
+          "source_sha256": "sha256:0af8a8fce96c0c1c95841117f86eade1e0022657e74305584f40b6af7bd50bad"
+        },
+        "semantic_contracts": {
+          "sha256:65ade571185ad8251fff79148de6ca35cfd632594e406fefc777e1731aa34e48": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-goal-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence",
+              "terminal-candidate-basis"
+            ]
+          },
+          "sha256:70bce8d2c960269c06bdd2ceda06208cc8348456f1596c86e9bcc43ef4d03294": {
+            "roles": [
+              "evaluator"
+            ],
+            "effect": "assessment",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-goal-assessment",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:a3b89ed877efb8ab324f9734d98753c1f841eb56f01d7e328d6d9a30f36a4715": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-goal-outcome",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:539d2c98540e92646dd2662624298ae2c9c079f22c8b43bf667558ed2a60df4e": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "finalization",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-completed",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:eb4aafa2eba5b4a4e20142f4122bd3d1086371d6a1b565689d5ce5caea989800": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "finalization",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-not-achieved",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:129e19c77530f0d985d7a8a42608424dea04f2cefa5b3f08552f7a7dbcc101a2": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "finalization",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-superseded",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:276e51e231f5e96a0fac96c4e701889c49b5e16711dab5dede8417f2858f2ff5": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-goal-proof-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:56ad79546e155678bea234c42239017c10264ab5a3bf54e47feef85c1bf7de39": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-goal-commit-proof",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [],
+            "relay_outputs": [
+              "verified-commit-proof"
+            ]
+          },
+          "sha256:121e76f1689a15f25ee63ca2887b9703a8659b10debb6218d58eae4e63297cb7": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-context",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "discriminators": {
+              "goal-kind": "goal_kind"
+            }
+          },
+          "sha256:af909589b87b941ccf4b0539aa23dc4c8ce472a52db9e4bae6febe5273e13237": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-investigate",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:8cf3ec07ebbe96b16cfaafbcc63368e08e449e81565a3c240ce7fbf996e4e9f3": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-team",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:afe28debd5050bd28442759705cbb54aaaa00cbf9f66fb87dcc9be17b812d1f9": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-plan",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "output_scopes": {
+              "original-evidence": "task-plan"
+            }
+          },
+          "sha256:f15291f7872f8028ee8d66dba1db07409a742ae2a21e2b9672b35fb7927a22c7": {
+            "roles": [
+              "evaluator"
+            ],
+            "effect": "assessment",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-plan-assessment",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ],
+            "checkpoint_scopes": [
+              "task-plan"
+            ]
+          },
+          "sha256:afcb693ca2d24e50d1ee17fd234b67a27cf2d980a89b41873cc74db4669b453e": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-plan-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:cd6feb00d2a83b2356b3d42258dfda634e58284d7229a7cd04543d096428ccc2": {
+            "roles": [
+              "evaluator"
+            ],
+            "effect": "assessment",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-epic-plan-assessment",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:ec9639dd1fca466f7ba49c8cca85b0936bc24801774cf1e21689e90aececcdb7": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-epic-plan-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:0a1cd0571f519c5c2a8faf9401852e5f1d6ec55edaf844d2f55f4b92747733fa": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-writer",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:733bb9ef5c19336bc83cfb2b3359a1ae7144ae785494fe6b97279171e680151a": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "work",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-implement",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ]
+          },
+          "sha256:cffe6f911db26fe97e953f3122cd9bac3dc82457849c63c1e8f7540be753d88a": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-verification-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:57205cfb42e14abd5ec88cca18750e51f076994c7ddabe948089b29f84acb055": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-verification-route",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:8071338249e11580cb3d229e85501a00d3e9dc7d2de4874fad920988989a6935": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-verify-direct",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:a453952804f31358b9d458042d1ebb926ab0ed5e40e21bbe476b384ee5686e83": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-verify-support",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:0eef73474044294538eaaccf2e389253a67843e9e768b2b01f7dea19e2029d58": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-verification-interpret",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:7eca5ade29680805c7b7c59fad82e841a7e95ca281b57b16352cc55be37f1837": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-ui-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [],
+            "relay_outputs": []
+          },
+          "sha256:2cd22abae91cd0514fbee6ea24faaf8ec3cc6342596590fd08ca5301019316fc": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-ui-route",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:844e69878bb6d91c811df0f7f23c0cf5ba773d2e2372ed7cba19ced8b3d51b90": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-ui-review",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [],
+            "relay_outputs": []
+          },
+          "sha256:d9f5236e77bb9a4204766776feb4a030f1370ff7cf69beccb3ce1c20fd2b0b18": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-delivery",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:362450fec4fa311e0ef2a98afe74ca8b7c2e074dc36e04aa584ec52152f05abe": {
+            "roles": [
+              "evaluator"
+            ],
+            "effect": "assessment",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-result-assessment",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:4820ffd4bfedfab87996309570fdccd6953004f07d0467425a7a37119183fe3c": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-result-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:372d18ca260849326870796e9a1f6c5aa27806af24a0f008325a9631bc24cc12": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-record-task-gaps",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:01f97fddaa078b2f2910bf8fc91dc49f867c6260cd96c7d179830ba72c5290fe": {
+            "roles": [
+              "evaluator"
+            ],
+            "effect": "assessment",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-epic-contribution",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:cbd2d96acd2c9175ce5d56bcb83cd7e5d803bc731986d929b491d3fd79d3ec05": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-first-view-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:25b8ac19309c3f7696fee421b0d6d7bd617be919fdfa508d2a8bd6d4230690c6": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-first-view-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:830277dbd2807360d2675bdefb72c371f24e440fec9d6da3b0d3e9dbde524701": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:9b35a03cb06920fe402eac09dd0a7156b4e685b19e6751b156af631704916f4e": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-route",
+              "authority": "Handler owner policy removes only the not-required value, option, guard and route from the composed common Goal."
+            }
+          },
+          "sha256:eb60b33ec33e7ddb38ce0d123f89139549778a01b78167193337a62152c43e04": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-waiver",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:723d6c448128214d1aba497dc2c7851509b9fbd62c3c1095635cec52c56efee5": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-mulgae",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:0744224d01799bda15528df8e6a56695dd24e611d0f05d5872d9878c573c7c04": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-herdr",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:b244f087195fb4a14bea24a3213ee54a281f597edeaf6f99459c1c878cc5263c": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-subagent",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:1108350278dee62015e753b1566659296dfdf867d565efbd34abd84634b96637": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-intake",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:b1b6abe530c8ccad6e7ce4801cc7441dba1882e0fc682e48e2a69d238bba0590": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-state",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:b623344ebbc319c01b3e405ed9a68be297fe3ad2f64910fb70e39781cf959d64": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-findings",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:a3e1995d2c48abe0e9b43b28b542af0edc0cdfee5cf77abfc6ec244e3385437b": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-recover",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:570e824e5d7a8a2ca265d9f9144a8f1ccfb8b2d7379b64b5feb0b147a625dd35": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-current-issues",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ],
+            "review_recovery": [
+              "same-operation-recovery",
+              "review-route-change"
+            ]
+          },
+          "sha256:6950ad9252300df87764f492701e734176fb26fa5cbd41a5b6cf9c7583828621": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-review-recovery-state",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:0bcbb724d2ea635421fbc05e96cab164e7f5dc3aa6fc9f8cf5be9227828159d9": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-issues-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:9f960a41d0af37e193a9d121bb1f2d65ca6516c7dc95e23b31c3c398aa826389": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-acceptance",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:68f496a21d33eed6133ddaca6d350ced7de5e2fe185f941ecab884c25b2200dd": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-correction-writer",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:4b270d43f91e1a49fe508da601714aa63c8fb58624acf19adb087a7044d45259": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-recover-evidence",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:c9bdeae4b269199bb49a0878729859667a8b74f0b81fb674eea3cf58b74b5fa0": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-commit-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:389623aa3498b294478e398e2e46b5f5c49c91d9ae6e117b25a5f7aba52d37ef": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "work",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-correct",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ]
+          },
+          "sha256:e2165af02da55f00de899bc337212ed50f866f201a3d68b03f7b5737a998fd8a": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-recovery-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:b54e706ea9cb4049f1967b39da956441d3260db54b8df419b3f562c2ff2515ae": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "finalization",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-commit",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence",
+              "verified-commit-reference"
+            ]
+          },
+          "sha256:05ce46262d8bbc1ba6b7c738d35bcb8f34d260c42a315518a0e380b2a27f5366": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-focused-check",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:edff2e4712a708570ad4b194b18f771c7e0ce2bc81aba12c81b62090540bddec": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-postcommit",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence",
+              "verified-commit-reference"
+            ]
+          },
+          "sha256:44a35ca536687c1739ff198a215cd0ca73a1ac628056809104c884a8636b87ac": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-correction-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ]
+          },
+          "sha256:d69b51e774139c044925a680fe4d2475f76374724c95f624f0d70f48cfd3155c": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-postcommit-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:5921a41e54993c524664e15546dc3ac5cbeac81b261a48e31f2b95578ce306a1": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-correction-decision",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            }
+          },
+          "sha256:5303124fed7a7fde2a6468053a69cacec67942fd5b670e70a9e9b71a0cd19065": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-epic-handler-goal",
+              "native_version": "1",
+              "definition": "task-stopped-basis",
+              "authority": "Canonical Epic Goal requirements and the exact Handler Action contract"
+            },
+            "delivery_items": [
+              "original-evidence"
+            ],
+            "relay_outputs": [
+              "original-evidence"
+            ],
+            "acceptance_policy": "user-only-boundary"
+          }
+        }
+      }
     }
   ]
 }

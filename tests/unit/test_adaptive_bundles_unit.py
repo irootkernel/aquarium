@@ -1796,3 +1796,125 @@ def test_generation2_client_does_not_retry_observation_v5(repository, monkeypatc
         )
     assert error.value.code == "unsupported-runtime"
     assert run.call_count == 1
+
+
+def test_packaged_handler_admits_only_exact_native_tuple_and_entrypoint():
+    source = (
+        admission.ASSETS / "adaptive/reusable/epic-handler-goal.yaml"
+    ).read_bytes()
+    record, _ = admission.known_source(source)
+    binding = record["binding"]
+    procedure = binding["procedure"]
+    preview = {
+        "procedure_id": procedure["id"],
+        "procedure_version": procedure["version"],
+        "procedure_digest": procedure["digest"],
+    }
+    assert admission.reference_binding(source, preview) == binding
+    assert admission.qualify_known(source, binding, preview) == binding
+    assert (
+        admission.selection_contract(source, binding, "epic-handler", "herdr", None)
+        is None
+    )
+    for owner, route in (
+        ("epic-handler", "not-required"),
+        ("epic-squad", "herdr"),
+        ("epic-validator", "waived"),
+    ):
+        with pytest.raises(bundles.BundleError):
+            admission.selection_contract(source, binding, owner, route, None)
+    with pytest.raises(bundles.BundleError) as drift:
+        admission.reference_binding(
+            source,
+            {**preview, "procedure_digest": bundles.sha256(b"an inferred digest")},
+        )
+    assert drift.value.code == "source-drift"
+
+
+def test_packaged_handler_explicit_duplicate_and_future_owner_isolation(
+    repository, monkeypatch
+):
+    import adaptive_preparation as preparation
+
+    source_root = admission.ASSETS
+    raw = (source_root / "adaptive/reusable/epic-handler-goal.yaml").read_bytes()
+    records = list(admission.source_records())
+    original, _ = admission.known_source(raw)
+    binding = original["binding"]
+    native = definitions.native_key(binding)
+
+    def identity(path):
+        assert path.read_bytes() == raw
+        return native
+
+    retained = bundles.publish_bundle(
+        repository,
+        ["flows"],
+        "flows",
+        raw,
+        binding,
+        qualify=lambda *_: None,
+        native_identity=identity,
+    )
+    package_assets = repository / "package"
+    reusable = package_assets / "adaptive/reusable"
+    reusable.mkdir(parents=True)
+    for name in (
+        "squad-goal.yaml",
+        "squad-goal.binding.json",
+        "epic-handler-goal.yaml",
+        "epic-handler-goal.binding.json",
+    ):
+        (reusable / name).write_bytes(
+            (source_root / "adaptive/reusable" / name).read_bytes()
+        )
+    future_raw = (reusable / "squad-goal.yaml").read_bytes()
+    future_binding_raw = (reusable / "squad-goal.binding.json").read_bytes()
+    future_binding = definitions.parse_definition(future_binding_raw)
+    assert future_binding["entrypoints"] == ["epic-squad"]
+    assert definitions.native_key(future_binding) != native
+    future = {
+        "id": future_binding["procedure"]["id"],
+        "version": future_binding["procedure"]["version"],
+        "family": "goal",
+        "source_sha256": bundles.sha256(future_raw),
+        "package": {
+            "source": "adaptive/reusable/squad-goal.yaml",
+            "binding": "adaptive/reusable/squad-goal.binding.json",
+            "binding_sha256": bundles.sha256(future_binding_raw),
+        },
+        "binding": future_binding,
+    }
+    monkeypatch.setattr(admission, "ASSETS", package_assets)
+    monkeypatch.setattr(
+        admission, "source_records", lambda: iter([*records, (2, future)])
+    )
+    monkeypatch.setattr(preparation, "source_records", admission.source_records)
+    assert admission.read_package(future) == future_raw
+    assert admission.known_source(future_raw)[0] == future
+    assert admission.known_source(raw)[0] == original
+    for owner, expected in (("epic-handler", original), ("epic-squad", future)):
+        candidates, _ = preparation.discover(
+            repository,
+            {"family": "goal", "entrypoint": owner, "discovery_roots": ["flows"]},
+        )
+        packaged = [
+            row
+            for row in candidates
+            if row.get("installed", "").startswith("adaptive/")
+        ]
+        assert [row["installed"] for row in packaged] == [expected["package"]["source"]]
+    result = bundles.resolve_bundle(
+        repository, ["flows"], native, native_identity=identity
+    )
+    assert (
+        result["status"] == "resolved" and result["bundle_id"] == retained["bundle_id"]
+    )
+    assert result["binding"] == binding
+
+    monkeypatch.setattr(
+        admission, "source_records", lambda: iter([*records, (2, original)])
+    )
+    with pytest.raises(bundles.BundleError) as conflict:
+        admission.known_source(raw)
+    assert conflict.value.code == "ambiguous"

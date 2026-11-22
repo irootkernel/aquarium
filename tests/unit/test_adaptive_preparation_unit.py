@@ -2033,3 +2033,119 @@ def test_member_fit_is_in_existing_exact_independent_suitability_target(reposito
     )
     with pytest.raises(bundles.BundleError):
         assess_current(report, changed)
+
+
+def test_handler_package_reads_actual_sibling_and_filters_entrypoint(repository):
+    locator = "adaptive/reusable/epic-handler-goal.yaml"
+    package = prep.installed_package(locator)
+    handler, _ = prep.discover(
+        repository,
+        {
+            "entrypoint": "epic-handler",
+            "family": "goal",
+            "discovery_roots": ["definitions"],
+        },
+    )
+    squad, _ = prep.discover(
+        repository,
+        {
+            "entrypoint": "epic-squad",
+            "family": "goal",
+            "discovery_roots": ["definitions"],
+        },
+    )
+    assert any(row.get("installed") == locator for row in handler)
+    assert all(row.get("installed") != locator for row in squad)
+    raw, native = prep.document(repository, {"installed": locator})
+    assert package["binding"]["procedure"]["source_sha256"] == bundles.sha256(raw)
+    assert native["id"] == package["binding"]["procedure"]["id"]
+
+
+def test_handler_package_binding_drift_is_not_a_legacy_fallback(
+    repository, monkeypatch
+):
+    locator = "adaptive/reusable/epic-handler-goal.yaml"
+    package = prep.installed_package(locator)
+    source = admission.ASSETS / package["package"]["source"]
+    binding = admission.ASSETS / package["package"]["binding"]
+    for released in (source, binding):
+        kept = repository / released.relative_to(admission.ASSETS)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(released.read_bytes())
+    (repository / binding.relative_to(admission.ASSETS)).write_bytes(
+        binding.read_bytes() + b" "
+    )
+    monkeypatch.setattr(admission, "ASSETS", repository)
+    with pytest.raises(bundles.BundleError) as caught:
+        admission.read_package(package)
+    assert caught.value.code == "source-drift"
+
+
+def test_exact_packaged_handler_selected_for_ordinary_preparation(repository):
+    value = assignment(repository)
+    plan = value["target"]["procedure_plan"]
+    locator = "adaptive/reusable/epic-handler-goal.yaml"
+    assert plan["candidates"] == []
+    review = {"route": "herdr", "team": [], "transmission": []}
+    plan.update(family="goal", entrypoint="epic-handler", review=review)
+    value["authority"]["review"] = review
+    coverage = copy.deepcopy(plan["drafts"][0]["coverage"])
+    for row in coverage:
+        row["obligation"] = "task-result"
+    plan["candidates"] = [
+        {
+            "installed": locator,
+            "coverage": coverage,
+            "reason": "The original member Task needs the shipped Handler evidence and exact current scope.",
+        }
+    ]
+    choice = prep.select(repository, value)
+    assert choice["kind"] == "reuse"
+    assert choice["mapping"] == prep.installed_package(locator)["binding"]
+    plan["entrypoint"] = "epic-squad"
+    with pytest.raises(bundles.BundleError) as error:
+        prep.select(repository, value)
+    assert error.value.code == "authority-required"
+
+
+def test_packaged_handler_stages_in_disposable_consumer_with_native_preview(repository):
+    import os
+
+    binary = os.environ.get("AQUARIUM_AUTHORING_PODWAY")
+    if not binary:
+        pytest.skip("requires the explicitly selected released native authoring binary")
+    locator = "adaptive/reusable/epic-handler-goal.yaml"
+    value = assignment(repository, mode="prepare")
+    plan = value["target"]["procedure_plan"]
+    review = {"route": "herdr", "team": [], "transmission": []}
+    plan.update(family="goal", entrypoint="epic-handler", review=review)
+    value["authority"]["review"] = review
+    coverage = copy.deepcopy(plan["drafts"][0]["coverage"])
+    for row in coverage:
+        row["obligation"] = "task-result"
+    plan["candidates"] = [
+        {
+            "installed": locator,
+            "coverage": coverage,
+            "reason": "The ordinary member Task uses the exact existing Handler package.",
+        }
+    ]
+    package = prep.installed_package(locator)
+    client = admission.NativeClient(repository, binary)
+    identity = client.read(
+        ["version", "--identity"], "version", {"podway.version-result/v2"}
+    )
+    assert identity["source_commit"] == "31cbd110573271ea3376cb07eb961f3dc257a05d"
+    prepared = prep.prepare(repository, value, client=client)
+    assert prepared["status"] == "prepared"
+    retained = prepared["assignment"]["target"]["prepared_definition"]
+    staged = Path(retained["source_path"])
+    assert staged.is_relative_to(repository)
+    assert staged.read_bytes() == admission.read_package(package)
+    assert Path(retained["binding_path"]).read_bytes() == canonical_json(
+        package["binding"]
+    )
+    preview = client.preview(staged)
+    assert preview["procedure_digest"] == package["binding"]["procedure"]["digest"]
+    assert preview["admissible"] is True
+    assert not (repository / ".podway").exists()

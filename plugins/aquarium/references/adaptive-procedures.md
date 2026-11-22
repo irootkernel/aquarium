@@ -868,3 +868,25 @@ assessments. Its ordinary selection checkpoint distinguishes those claims from
 a new Evaluator result. Unexpected running-session replacement uses the [separately consented native atomic transition](adaptive-execution.md#consented-atomic-supersede).
 The legacy launcher/setup selected-known path remains available under its
 original contract. Task, Goal, Validation, Design and Diagnosis use the mapped execution consumer.
+
+### Packaged Epic Handler Task Goal
+
+The packaged [Epic Handler Task Goal](../assets/adaptive/reusable/epic-handler-goal.yaml)
+uses the [exact sibling binding](../assets/adaptive/reusable/epic-handler-goal.binding.json).
+The installed package reader resolves both files under
+`plugins/aquarium/assets/adaptive/reusable/`. The explicit v2 registry entry pins
+the raw source and binding bytes, the full binding, and the native ID, version
+and digest returned by preview. It admits only `epic-handler` with selected
+Mulgae, Herdr, Subagent Review or an actual waiver. Discovery filters by family
+and entrypoint before requiring a source disposition. The legacy registry rows
+keep their reference mappings. Retained sessions still resolve their
+self-contained source and binding by the native tuple.
+
+[Common Epic Goal](../assets/adaptive/reusable/common-epic-goal.fragment.yaml)
+uses the canonical YAML filename and contains strict JSON for the v2 fragment
+parser. Compose it once under `task`, connect its postcommit and stopped exits
+to the owner root, and expose `task-plan` as the sole manual rework target.
+The Handler lowering removes the `not-required` choice, its guarded option
+and its edge. The native source carries 59 placements and the binding records
+their final roles, obligations and exact operation digests. This package
+provides an authoring and qualification input for later installed activation.

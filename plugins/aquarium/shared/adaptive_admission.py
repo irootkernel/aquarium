@@ -17,6 +17,7 @@ from adaptive_bundles import (
 )
 from adaptive_definitions import (
     ASSETS,
+    DefinitionError,
     canonical_json,
     capability_signatures,
     definition_id,
@@ -292,7 +293,7 @@ class NativeClient:
         )
 
 
-def known_source(source):
+def source_records():
     for version in (2, 1):
         path = ASSETS / f"adaptive/known-sources-v{version}.json"
         if not path.exists():
@@ -307,8 +308,112 @@ def known_source(source):
                 "unsupported", "Known-source mapping contract is unsupported"
             )
         for record in contract["sources"]:
-            if sha256(source) == record["source_sha256"]:
-                return record, yaml.safe_load(source)
+            yield version, record
+
+
+def explicit_binding(version, record):
+    """Validate an explicit package record without borrowing legacy owner policy."""
+    if version != 2 or record.keys() != {
+        "id",
+        "version",
+        "family",
+        "source_sha256",
+        "package",
+        "binding",
+    }:
+        raise BundleError("incompatible", "Invalid explicit known-source record")
+    binding = record["binding"]
+    try:
+        validate_definition(binding)
+    except DefinitionError as error:
+        raise BundleError(
+            "incompatible", "Invalid explicit Procedure binding"
+        ) from error
+    native = binding.get("procedure", {})
+    if (
+        binding.get("schema") != "aquarium.procedure-binding/v2"
+        or binding["family"] != record["family"]
+        or any(
+            native.get(key) != record[key] for key in ("id", "version", "source_sha256")
+        )
+    ):
+        raise BundleError("source-drift", "Explicit known source and binding differ")
+    package = record["package"]
+    if (
+        not isinstance(package, dict)
+        or package.keys() != {"source", "binding", "binding_sha256"}
+        or not isinstance(package["source"], str)
+        or not re.fullmatch(r"adaptive/reusable/[a-z0-9-]+\.yaml", package["source"])
+        or package["binding"]
+        != package["source"].removesuffix(".yaml") + ".binding.json"
+        or not isinstance(package["binding_sha256"], str)
+        or not re.fullmatch(r"sha256:[a-f0-9]{64}", package["binding_sha256"])
+    ):
+        raise BundleError("incompatible", "Invalid known-source package locators")
+    return binding
+
+
+def read_package(record):
+    expected = explicit_binding(2, record)
+    package = record["package"]
+    raw = read_regular(ASSETS, Path(package["source"]))
+    binding_raw = read_regular(ASSETS, Path(package["binding"]))
+    if (
+        sha256(raw) != record["source_sha256"]
+        or sha256(binding_raw) != package["binding_sha256"]
+    ):
+        raise BundleError("source-drift", "Known-source package changed")
+    try:
+        actual = parse_definition(binding_raw)
+    except DefinitionError as error:
+        raise BundleError(
+            "incompatible", "Invalid installed Procedure binding"
+        ) from error
+    if actual != expected:
+        raise BundleError("source-drift", "Known-source package binding changed")
+    return raw
+
+
+def handler_goal_binding(binding):
+    """Recognize only the installed, closed Handler Goal contract."""
+    procedure = binding.get("procedure", {})
+    if procedure.get("id") != "aquarium-epic-handler-goal" or binding.get(
+        "entrypoints"
+    ) != ["epic-handler"]:
+        return False
+    matching = [
+        record
+        for version, record in source_records()
+        if version == 2
+        and record.get("package")
+        and record["source_sha256"] == procedure.get("source_sha256")
+    ]
+    return len(matching) == 1 and explicit_binding(2, matching[0]) == binding
+
+
+def known_source(source):
+    digest = sha256(source)
+    matches = [
+        (version, row)
+        for version, row in source_records()
+        if row["source_sha256"] == digest
+    ]
+    if matches:
+        version, record = matches[0]
+        if any("binding" in row or "package" in row for _, row in matches):
+            if len(matches) != 1:
+                raise BundleError(
+                    "ambiguous", "Explicit known-source digest is duplicated"
+                )
+            explicit_binding(version, record)
+        document = yaml.safe_load(source)
+        if "binding" in record and (
+            not isinstance(document, dict)
+            or document.get("id") != record["id"]
+            or document.get("version") != record["version"]
+        ):
+            raise BundleError("source-drift", "Known-source native identity changed")
+        return record, document
     raise BundleError(
         "not-established",
         "New adaptive sources require exact structural qualification and suitability; existing legacy/custom/formal contracts remain separate",
@@ -318,6 +423,10 @@ def known_source(source):
 def reference_mapping(source):
     """Return the supported definition mapping without inventing a native digest."""
     record, document = known_source(source)
+    if "binding" in record:
+        return {
+            key: value for key, value in record["binding"].items() if key != "procedure"
+        }
     family = record["family"]
     retained = any(
         value["role"] in {"worker", "judge", "orchestrator"}
@@ -380,7 +489,7 @@ def reference_mapping(source):
 
 
 def reference_binding(source, preview):
-    _, document = known_source(source)
+    record, document = known_source(source)
     if (
         preview.get("procedure_id") != document["id"]
         or preview.get("procedure_version") != document["version"]
@@ -388,6 +497,10 @@ def reference_binding(source, preview):
         raise BundleError(
             "incompatible", "Native preview identity differs from the known source"
         )
+    if "binding" in record:
+        if preview.get("procedure_digest") != record["binding"]["procedure"]["digest"]:
+            raise BundleError("source-drift", "Known-source native digest changed")
+        return record["binding"]
     binding = reference_mapping(source)
     binding["procedure"] = {
         "id": document["id"],

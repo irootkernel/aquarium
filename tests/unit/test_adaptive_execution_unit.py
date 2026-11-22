@@ -5750,6 +5750,7 @@ def current_action(tmp_path, monkeypatch):
     qualification = {"assignment": assignment}
     calls = []
     pages = {}
+    native_reads = {}
 
     def placement(node):
         return next(row for row in document["graph"]["nodes"] if row["id"] == node)
@@ -5808,6 +5809,10 @@ def current_action(tmp_path, monkeypatch):
 
     def read(args, command, schemas):
         calls.append(tuple(args))
+        if tuple(args) in native_reads:
+            schema, observed = native_reads[tuple(args)]
+            assert schema in schemas and observed["schema"] == schema
+            return copy.deepcopy(observed)
         assert command == "evidence.read"
         assert schemas == {"podway.evidence-read-result/v1"}
         token = args[args.index("--page-token") + 1] if "--page-token" in args else None
@@ -5902,6 +5907,7 @@ def current_action(tmp_path, monkeypatch):
 
     monkeypatch.setattr(execution, "resume_selected", retained)
     fixture.select, fixture.slot, fixture.consume = select, slot, consume
+    fixture.native_reads = native_reads
     return fixture
 
 
@@ -7629,3 +7635,2806 @@ def test_current_context_keeps_factual_support_on_original_action(
         "open" if case == "open" else "settled"
     )
     assert delivery_context["support"]["support"]["report"] == report
+
+
+def handler_review_case(path, ordinal, route="herdr"):
+    scope = {
+        "work": {"task": "TASK-200"},
+        "goal_revision": 1,
+        "candidate": "tree-a",
+        "finding_digest": sha256(b"findings"),
+        "permitted_delta": ["owned.txt"],
+    }
+    basis = {
+        "review_scope": scope,
+        "effective_route": route,
+        "prior_ordinal": ordinal - (path == "fresh"),
+    }
+    state = "waived" if route == "waived" else "complete"
+    findings = [{"id": "L1", "severity": "low"}]
+    receipt = {
+        "route": route,
+        "state": state,
+        "operation": "op-one",
+        "producer": "provider",
+        "checked_target": "tree-a",
+        "direction": "planned",
+        "ordinal": ordinal,
+        "kind": "work-unit" if ordinal < 4 else "remediation-confirmation",
+        "mode": "remediation-eligible" if ordinal < 4 else "confirmation-only",
+        "goal_revision": 1,
+        "work": scope["work"],
+        "backend": "verified" if route == "mulgae" else "not-provided",
+        "counts": {"critical": 0, "high": 0, "medium": 0, "low": 1, "info": 0},
+        "findings_sha256": sha256(execution.canonical_json(findings)),
+        "terminal_receipt": {
+            "operation": "op-one",
+            "state": state,
+            "settled": True,
+            "checked_target": "tree-a",
+        },
+    }
+    if route == "waived":
+        basis["waiver_authority"] = "user-approved-waiver"
+        receipt.update(
+            provenance="coordinator-waiver", authority=basis["waiver_authority"]
+        )
+    selected = {
+        "technical_review": receipt,
+        "findings": findings,
+        "verification": "pass",
+        "dispositions": {
+            "L1": {
+                "status": "resolved",
+                "reference": "resolution-original",
+                "authority": "owner",
+                "finding_sha256": sha256(execution.canonical_json(findings[0])),
+            }
+        },
+    }
+    exact = {
+        **scope,
+        "route": route,
+        "ordinal": ordinal,
+        "kind": receipt["kind"],
+        "mode": receipt["mode"],
+    }
+    selected["confirmation_authority"] = {
+        "source": "user",
+        "decision": "fix-and-review",
+        "reference": "auth-one",
+        "scope": exact,
+        "consumed": True,
+        "consumption": {
+            "scope": exact,
+            "authority": "auth-one",
+            "reservation": "reserved-one",
+            "operation": "op-one",
+        },
+    }
+    return basis, selected, exact
+
+
+def a6_original(repository, name, data):
+    raw = json.dumps(data).encode()
+    (repository / name).write_bytes(raw)
+    return {
+        "path": name,
+        "bytes": len(raw),
+        "sha256": sha256(raw),
+        "media_type": "application/json",
+    }
+
+
+@pytest.mark.parametrize("path", ["fresh", "prior"])
+@pytest.mark.parametrize("ordinal", [1, 4, 5])
+@pytest.mark.parametrize("route", ["mulgae", "herdr", "subagent-review", "waived"])
+def test_handler_joins_exact_settled_review_and_preserves_historical_authority(
+    tmp_path, path, ordinal, route
+):
+    basis, selected, _ = handler_review_case(path, ordinal, route)
+    if ordinal == 5:
+        with pytest.raises(BundleError, match="historical confirmation original"):
+            execution.handler_review_facts(basis, selected, route, path)
+        return
+    control = execution.handler_review_facts(basis, selected, route, path)
+    assert control["assessment-ordinal"] == ordinal
+    assignment = {"authority": {"finding_dispositions": ["owner"]}}
+    rows, clear = execution.handler_findings(tmp_path, assignment, selected, control)
+    assert rows == selected["findings"] and not clear
+    finding = rows[0]
+    scope = {
+        "finding": finding["id"],
+        "finding_sha256": sha256(execution.canonical_json(finding)),
+        "review_operation": "op-one",
+        "target": "tree-a",
+    }
+    check = a6_original(
+        tmp_path,
+        "check.json",
+        {
+            "outcome": "pass",
+            "exit_code": 0,
+            "target": "tree-a",
+            "producer": "verifier",
+            "command": ["focused-test"],
+        },
+    )
+    verification = a6_original(
+        tmp_path,
+        "verify.json",
+        {
+            **scope,
+            "outcome": "pass",
+            "producer": "verifier",
+            "original_check": check,
+        },
+    )
+    selected["dispositions"]["L1"]["original"] = a6_original(
+        tmp_path,
+        "closure.json",
+        {
+            **scope,
+            "decision": "resolved",
+            "authority": "owner",
+            "verification": verification,
+        },
+    )
+    assert execution.handler_findings(tmp_path, assignment, selected, control)[1]
+    (tmp_path / "verify.json").write_text("{}")
+    assert not execution.handler_findings(tmp_path, assignment, selected, control)[1]
+    if ordinal == 4:
+        selected["technical_review"]["kind"] = "work-unit"
+        with pytest.raises(BundleError):
+            execution.handler_review_facts(basis, selected, route, path)
+
+
+@pytest.mark.parametrize(
+    "case", ["canonical", "self", "missing", "cycle", "unresolved", "wrong-digest"]
+)
+def test_a7_handler_duplicate_finding_requires_an_independently_closed_canonical(
+    tmp_path, case
+):
+    basis, selected, _ = handler_review_case("fresh", 1, "herdr")
+    control = execution.handler_review_facts(basis, selected, "herdr", "fresh")
+    assignment = {"authority": {"finding_dispositions": ["owner"]}}
+    first = {"id": "first", "severity": "medium"}
+    second = {"id": "second", "severity": "medium"}
+    rows = selected["findings"] = [first, second]
+    receipt = control["receipt"]
+    receipt["findings_sha256"] = sha256(execution.canonical_json(rows))
+    receipt["counts"] = dict.fromkeys(receipt["counts"], 0)
+    receipt["counts"]["medium"] = 2
+    check = a6_original(
+        tmp_path,
+        "duplicate-check.json",
+        {
+            "outcome": "pass",
+            "exit_code": 0,
+            "target": control["candidate"],
+            "producer": "verifier",
+            "command": ["focused-check"],
+        },
+    )
+
+    def closure(finding, status, duplicate=None):
+        exact = {
+            "finding": finding["id"],
+            "finding_sha256": sha256(execution.canonical_json(finding)),
+            "review_operation": receipt["operation"],
+            "target": control["candidate"],
+        }
+        proof = {"duplicate_of": duplicate["id"]} if duplicate else {}
+        full_proof = {
+            **proof,
+            "duplicate_finding_sha256": sha256(execution.canonical_json(duplicate)),
+        }
+        if case == "wrong-digest":
+            full_proof["duplicate_finding_sha256"] = sha256(b"previous review")
+        verification = a6_original(
+            tmp_path,
+            finding["id"] + "-verification.json",
+            {
+                **exact,
+                **full_proof,
+                "outcome": "pass",
+                "producer": "verifier",
+                "original_check": check,
+            },
+        )
+        return {
+            "status": status,
+            "finding_sha256": exact["finding_sha256"],
+            "original": a6_original(
+                tmp_path,
+                finding["id"] + "-closure.json",
+                {
+                    **exact,
+                    **proof,
+                    "decision": status,
+                    "authority": "owner",
+                    "verification": verification,
+                },
+            ),
+        }
+
+    destination = {
+        "self": first,
+        "missing": {"id": "absent", "severity": "medium"},
+    }.get(case, second)
+    selected["dispositions"] = {
+        "first": closure(first, "verified-duplicate", destination),
+        "second": closure(second, "verified-duplicate", first)
+        if case == "cycle"
+        else closure(second, "resolved"),
+    }
+    if case == "unresolved":
+        selected["dispositions"].pop("second")
+    assert execution.handler_findings(tmp_path, assignment, selected, control)[1] is (
+        case == "canonical"
+    )
+
+
+def handler_snapshot_case(repository, kind, *, additions=False, read_only_base=None):
+    def git(*arguments):
+        return subprocess.run(
+            ["git", "-C", str(repository), *arguments], capture_output=True, check=True
+        ).stdout
+
+    if read_only_base is None:
+        git("init", "-q")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+    context, origin, acceptance, grant, reports = handler_case(repository, kind)
+    references = handler_report_references(repository, reports)
+    before, after = b"Contents before\n", b"Approved update\n"
+    (repository / "owned.txt").write_bytes(before)
+    (repository / "README.md").write_text("Unchanged record\n")
+    (repository / "CHANGELOG.md").write_text("## Unreleased\n")
+    if additions:
+        (repository / "removed.txt").write_bytes(b"Remove me\n")
+    base = read_only_base
+    if base is None:
+        git("add", ".")
+        git("commit", "-qm", "Fixture base")
+        base = git("rev-parse", "HEAD").decode().strip()
+    (repository / "owned.txt").write_bytes(after)
+    changes = {
+        "owned.txt": {
+            "before": sha256(before),
+            "after": sha256(after),
+            "before_mode": "100644",
+            "after_mode": "100644",
+        }
+    }
+    if additions:
+        new = b"Untracked before commit\n"
+        (repository / "new.txt").write_bytes(new)
+        (repository / "removed.txt").unlink()
+        extra = {
+            "new.txt": {
+                "before": None,
+                "after": sha256(new),
+                "before_mode": None,
+                "after_mode": "100644",
+            },
+            "removed.txt": {
+                "before": sha256(b"Remove me\n"),
+                "after": None,
+                "before_mode": "100644",
+                "after_mode": None,
+            },
+        }
+        changes.update(extra)
+        context["paths"] = list(changes)
+        origin["paths"] = context["paths"]
+    grant.update(target=context["candidate"], paths=context["paths"])
+    context["assignment"]["authority"]["commit_grants"] = [copy.deepcopy(grant)]
+    decisions = {
+        "lifecycle": {
+            "decision": "exact-edit",
+            "path": "owned.txt",
+            "before": sha256(before),
+            "after": sha256(after),
+            "text": "Approved update",
+            "authority": "lifecycle",
+            "reason": "Approved transition",
+        },
+        "record": {
+            "decision": "no-edit",
+            "path": "README.md",
+            "before": sha256(b"Unchanged record\n"),
+            "after": sha256(b"Unchanged record\n"),
+            "authority": "record",
+            "reason": "Existing record applies",
+        },
+        "release_note": {
+            "decision": "intentional-no-note",
+            "path": "CHANGELOG.md",
+            "before": sha256(b"## Unreleased\n"),
+            "after": sha256(b"## Unreleased\n"),
+            "open_target": "## Unreleased",
+            "authority": "release decision",
+            "reason": "Existing release rules apply",
+        },
+    }
+    acceptance.update(
+        decisions=copy.deepcopy(decisions),
+        change_sha256=sha256(execution.canonical_json(changes)),
+    )
+    packet = {
+        "context": context,
+        "change_origin": origin,
+        "assessments": references,
+        "grant": grant,
+        "acceptance": acceptance,
+        "decisions": decisions,
+        "snapshot": {
+            "base": base,
+            "target": context["candidate"],
+            "changes": changes,
+        },
+        "submission_state": "not-submitted",
+    }
+    return git, context["assignment"], packet
+
+
+@pytest.mark.parametrize("kind", ["member-task", "pre-validation-remediation"])
+@pytest.mark.parametrize("additions", [False, True])
+def test_handler_checks_exact_acceptance_then_recovers_original_commit(
+    tmp_path, kind, additions
+):
+    git, assignment, packet = handler_snapshot_case(tmp_path, kind, additions=additions)
+    accepted = execution.handler_commit_resolution(
+        tmp_path, assignment, packet, "new-commit"
+    )
+    assert accepted["effects"] == []
+    for field in ("lifecycle", "record", "release_note"):
+        wrong = copy.deepcopy(packet)
+        wrong["decisions"][field]["after"] = sha256(b"wrong bytes")
+        wrong["acceptance"]["decisions"] = wrong["decisions"]
+        with pytest.raises(BundleError, match="Actual state differs"):
+            execution.handler_commit_resolution(
+                tmp_path, assignment, wrong, "new-commit"
+            )
+    git("add", "--", *packet["context"]["paths"])
+    git("commit", "-qm", "Apply exact fixture")
+    commit = git("rev-parse", "HEAD").decode().strip()
+    tree = git("rev-parse", "HEAD^{tree}").decode().strip()
+    snapshot = packet["snapshot"]
+    snapshot.update(commit=commit, tree=tree, residue_sha256=sha256(b""))
+    grant = packet["grant"]
+    grant.update(consumed=True, consumed_by="commit-op")
+    assignment["authority"]["commit_grants"] = [copy.deepcopy(grant)]
+    actual = {
+        "grant": grant["id"],
+        "commit": commit,
+        "parent": snapshot["base"],
+        "tree": tree,
+        "paths": packet["context"]["paths"],
+        "operation": "commit-op",
+        "effect_verified": True,
+        "acceptance_sha256": sha256(execution.canonical_json(packet["acceptance"])),
+    }
+    packet.update(original_commit=actual, submission_state="settled-verified")
+    verified = execution.handler_commit_resolution(
+        tmp_path, assignment, packet, "verified-existing"
+    )
+    assert verified["verified_commit"] == actual
+    assert verified["effects"] == []
+    with pytest.raises(BundleError):
+        execution.handler_commit_resolution(tmp_path, assignment, packet, "new-commit")
+    (tmp_path / "owned.txt").write_text("Unexpected hook residue")
+    with pytest.raises(BundleError, match="residue"):
+        execution.handler_commit_resolution(
+            tmp_path, assignment, packet, "verified-existing"
+        )
+    session = {
+        "session": {"id": "workflow"},
+        "goal_revision": 1,
+        "current": {
+            "node": {"graph_node_id": "task-goal-basis"},
+            "attempt": {"attempt_id": "later"},
+        },
+    }
+    request = a6_original(tmp_path, "commit.request.json", {"reference": "commit-op"})
+    result = a6_original(
+        tmp_path,
+        "commit.result.json",
+        {
+            "reference": "commit-op",
+            "request_sha256": request["sha256"],
+            "settled": True,
+            "commit_resolution": packet,
+        },
+    )
+    history = {
+        "handler_operations": [
+            {
+                "kind": "commit",
+                "subject": grant["id"],
+                "session_id": "workflow",
+                "goal_revision": 1,
+                "state": "settled-verified",
+                "operation": "commit-op",
+                "request": request,
+                "result": result,
+            }
+        ]
+    }
+    with pytest.raises(BundleError):
+        execution.handler_retained_commit(tmp_path, assignment, session, {})
+    assert (
+        execution.handler_retained_commit(tmp_path, assignment, session, history)[
+            "commit"
+        ]
+        == commit
+    )
+
+
+@pytest.mark.parametrize("disposition", ["not-achieved", "superseded"])
+def test_handler_completed_negative_keeps_commit_and_requires_actual_authority(
+    tmp_path, disposition
+):
+    context, _, _, _, _ = handler_case(tmp_path, "member-task")
+    assignment = context["assignment"]
+    work = execution.work_identity(assignment)
+    commit = {"commit": "exact-commit", "effect_verified": True}
+    basis = {
+        "target": "candidate",
+        "boundary": "completed",
+        "work": work,
+        "goal_revision": 1,
+        "commit": commit,
+        "criterion_groups": {
+            key: [[key, "whole"]] for key in execution.HANDLER_CRITERIA
+        },
+    }
+    basis_sha = sha256(execution.canonical_json(basis))
+    rows = [
+        {
+            "criterion_id": key,
+            "status": "not_applicable"
+            if disposition == "superseded"
+            else "unsatisfied",
+            "reason": "Exact retained assessment",
+        }
+        for key in execution.HANDLER_CRITERIA
+    ]
+    report = {
+        "schema": "aquarium.evaluator-assessment/v3",
+        "work": {"display_role": "Epic Evaluator"},
+        "authority": {"effects": []},
+        "target": {"candidate": "candidate"},
+        "verdict": "evidence-needed",
+        "criteria": [
+            {"id": key, "state": "unverified"} for key in execution.HANDLER_CRITERIA
+        ],
+        "criterion_projection": {
+            "goal_revision": 1,
+            "basis_sha256": basis_sha,
+            "outcome": disposition,
+            "rows": rows,
+        },
+    }
+    facts = {
+        ("task-goal-basis", "completion-boundary"): "completed",
+        ("task-goal-assessment", "evaluator-goal-outcome"): "not-achieved",
+        ("task-goal-assessment", "evaluator-verdict"): report["verdict"],
+        ("task-goal-assessment", "evaluator-applicability"): {"outcome": "pass"},
+        ("task-goal-assessment", "native-criterion-projection"): {"outcome": "pass"},
+    }
+    observation = {"status": {"goal_revision": 1}}
+    authority = {
+        "source": "user",
+        "recorded_by": "coordinator",
+        "reference": "actual-original",
+        "decision": "superseded"
+        if disposition == "superseded"
+        else "assessed-stop-and-handoff",
+        "basis_sha256": basis_sha,
+        "report_sha256": sha256(execution.canonical_json(report)),
+        "goal_revision": 1,
+        "work": work,
+        "preserved_commit": commit,
+    }
+    accepted = execution.handler_assessment_boundary(
+        assignment,
+        observation,
+        basis,
+        report,
+        facts,
+        "task-goal-proof-decision",
+        authority,
+    )
+    assert accepted["outcome"] == disposition
+    assert accepted["preserved_commit"] == commit
+    for invalid in (
+        None,
+        {**authority, "recorded_by": "operator"},
+        {**authority, "preserved_commit": None},
+    ):
+        with pytest.raises(BundleError):
+            execution.handler_assessment_boundary(
+                assignment,
+                observation,
+                basis,
+                report,
+                facts,
+                "task-goal-proof-decision",
+                invalid,
+            )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "dispatch",
+        "unknown",
+        "author",
+        "pending",
+        "stale-attempt",
+        "fresh-original",
+        "retained-original",
+        "wrong-operation",
+        "omitted-author",
+    ],
+)
+def test_handler_hosts_scoped_ee_with_actual_role_and_operation(tmp_path, case):
+    from adaptive_definitions import ASSETS
+    from test_adaptive_roles_unit import slot_claim
+
+    package = ASSETS / "adaptive/reusable/epic-handler-goal.binding.json"
+    binding = execution.parse_definition(package.read_bytes())
+    context, _, _, _, _ = handler_case(tmp_path, "member-task")
+    assignment = context["assignment"]
+    assignment["target"]["procedure_plan"]["family"] = "goal"
+    assignment["authority"].update(writer_grant={"id": "unrelated"}, effects=["work"])
+    node = "task-current-issues"
+    status = {
+        "session": {"id": "workflow", "revision": 19, "lifecycle": "running"},
+        "procedure": binding["procedure"],
+        "goal_revision": 1,
+        "current": {
+            "node": {
+                "graph_node_id": node,
+                "node_type": "action",
+                "node_definition_id": node,
+            },
+            "attempt": {"attempt_id": "fresh-attempt", "attempt_number": 1},
+        },
+    }
+    proof_path = "prior" if case == "retained-original" else "fresh"
+    basis, selected, _ = handler_review_case(proof_path, 1)
+    control = execution.handler_review_facts(basis, selected, "herdr", proof_path)
+    selected.update(
+        review_scope=basis["review_scope"],
+        authors=[
+            {
+                "route": "native",
+                "public_handle": "provider",
+                "runtime_session": "runtime-provider",
+            },
+            {
+                "route": "native",
+                "public_handle": "writer",
+                "runtime_session": "runtime-writer",
+            },
+        ],
+    )
+    control["receipt"]["terminal_receipt"]["instance"] = selected["authors"][0]
+    author = a6_original(
+        tmp_path,
+        "author.json",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": assignment["work"],
+            "native": selected["authors"][1],
+        },
+    )
+    assignment["target"]["authors"] = ["writer"]
+    delivery = {
+        "work_authors": {
+            "authors": ["writer"],
+            "target": "tree-a",
+            "reports": {"writer": author},
+        }
+    }
+    if case == "omitted-author":
+        selected["authors"].pop()
+    slot = {
+        "role": "Epic Evaluator",
+        "scope": "review-evidence",
+        "duty": "verification",
+    }
+    claim = slot_claim(assignment, slot, "writer" if case == "author" else "ee")
+    if case == "unknown":
+        claim["observation"]["ready"] = False
+    definition = {"type": "action", "title": "Exact current review"}
+    hosted = {"instance": claim, "operation_state": "not-submitted"}
+
+    def current():
+        return execution.handler_review_dispatch(
+            assignment,
+            status,
+            definition,
+            binding,
+            control,
+            selected,
+            {"hosted_review": hosted},
+            delivery,
+        )
+
+    if case == "omitted-author":
+        with pytest.raises(BundleError, match="omits or changes"):
+            current()
+        return
+    if case == "author":
+        with pytest.raises(BundleError, match="not independent"):
+            current()
+        return
+    result = current()
+    if case == "unknown":
+        assert result["status"] == "instance-required"
+        return
+    assert result["status"] == "dispatch-ready"
+    brief = result["dispatch"]
+    assert brief["checkpoint"] == node and brief["role"] == "evaluator"
+    assert brief["work"]["assignment_scope"] == "review-evidence"
+    assert brief["authority"]["effects"] == []
+    assert not {"writer_grant", "commit_grants"} & brief["authority"].keys()
+    assert result["frame"]["review_operation"] == "op-one"
+    if case == "dispatch":
+        return
+    hosted["reservation"] = {
+        "assignment": copy.deepcopy(brief),
+        "instance": {
+            key: brief["native"][key]
+            for key in ("route", "public_handle", "runtime_session")
+        },
+        "request": {"reference": "issued-once", "bytes": "exact original request"},
+    }
+    if case == "stale-attempt":
+        hosted["reservation"]["assignment"]["target"]["original_review"]["attempt"] = (
+            "past"
+        )
+        with pytest.raises(BundleError, match="attempt or original operation"):
+            current()
+    elif case == "pending":
+        pending = current()
+        assert pending["status"] == "recover-original"
+        assert pending["reservation"]["request"]["reference"] == "issued-once"
+    else:
+        reservation = hosted["reservation"]
+        actor, request = reservation["instance"], reservation["request"]
+        report = {
+            "schema": "aquarium.evaluator-assessment/v3",
+            "assignment": reservation["assignment"],
+            "native": actor,
+            **{key: brief[key] for key in ("work", "procedure", "authority", "target")},
+            "evidence": ["Attributable exact settled review"],
+            "gaps": [],
+            "findings": [],
+            "verdict": "pass",
+            "checkpoint_result": "pass",
+            "criteria": [{"id": "review-evidence", "state": "met"}],
+        }
+        original = {
+            "status": "complete",
+            "mode": "body",
+            "media_type": "application/json",
+            "body": json.dumps(report),
+            "instance": actor,
+            "request": request,
+            "receipt": {"reference": request["reference"]},
+        }
+        settlement = {
+            "basis": "current-observation",
+            "instance": actor,
+            "request": request,
+            "operation": {
+                "reference": request["reference"],
+                "status": "completed",
+                "settled": True,
+            },
+            "ready": True,
+            "modifying_descendants": [],
+            "outputs": [],
+        }
+        hosted.update(original=original, settlement=settlement)
+        if case == "retained-original":
+            status["current"]["attempt"].update(
+                attempt_id="newer-attempt", attempt_number=2
+            )
+            hosted["applicability"] = {
+                "issued": result["frame"],
+                "current": {**result["frame"], "attempt": "newer-attempt"},
+                "report_sha256": sha256(original["body"].encode()),
+                "status": "applicable",
+                "basis": "Same original receipt, work and current target",
+            }
+        elif case == "wrong-operation":
+            original["receipt"]["reference"] = "wrong-operation"
+            assert current()["reason"] == "original-operation-mismatch"
+            return
+        reused = current()
+        assert reused["status"] == "supported"
+        assert reused["producer"] == "ee"
+        assert reused["report_sha256"] == sha256(original["body"].encode())
+        assert "dispatch" not in reused
+
+
+@pytest.mark.parametrize("mode", ["new-commit", "verified-existing", "blocked"])
+def test_packaged_handler_commit_discovery_is_after_a_checked_new_resolution(
+    current_action, monkeypatch, mode
+):
+    import yaml
+    from adaptive_definitions import ASSETS
+
+    f = current_action
+    reusable = ASSETS / "adaptive/reusable"
+    f.binding.clear()
+    f.binding.update(
+        execution.parse_definition(
+            (reusable / "epic-handler-goal.binding.json").read_bytes()
+        )
+    )
+    f.document.clear()
+    f.document.update(
+        yaml.safe_load((reusable / "epic-handler-goal.yaml").read_bytes())
+    )
+    plan = f.assignment["target"]["procedure_plan"]
+    plan["due_operations"] = {"task-commit": ["task-commit"]}
+    f.observation = f.observe("task-commit")
+    monkeypatch.setattr(execution, "read_current_values", lambda *args: [])
+    monkeypatch.setattr(
+        execution, "handler_control", lambda *args: {"status": "verified", "mode": mode}
+    )
+    calls = []
+
+    def discover(*args, **kwargs):
+        calls.append(kwargs)
+        return ["task-commit"]
+
+    monkeypatch.setattr(execution, "capability_skills", discover)
+    result = f.consume()
+    assert result["status"] == "coordinator-owned"
+    if mode == "new-commit":
+        assert calls == [{"due_operations": ["task-commit"]}]
+        assert result["phase_skills"] == ["task-commit"]
+    else:
+        assert calls == []
+        assert result["phase_skills"] == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "exact",
+        "missing",
+        "uncertain",
+        "copied",
+        "wrong-citation",
+        "wrong-reason",
+        "stale-fence",
+        "envelope-mismatch",
+        "mode-mismatch",
+        "observation-fence",
+    ],
+)
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_handler_root_retry_preserves_actual_settled_rows_and_same_attempt(
+    tmp_path, case, wrapped
+):
+    from types import SimpleNamespace
+
+    session = "00000000-0000-4000-8000-000000000002"
+    workspace = "00000000-0000-4000-8000-000000000001"
+    node = {"graph_node_id": "task-goal-outcome"}
+    attempt = {
+        "attempt_id": "00000000-0000-4000-8000-000000000003",
+        "attempt_number": 1,
+    }
+    criteria = [
+        {
+            "criterion_id": key,
+            "status": "satisfied",
+            "reason": "Current fact",
+            "evidence": ["task-goal-assessment"],
+        }
+        for key in sorted(execution.HANDLER_CRITERIA)
+    ]
+    submitted = copy.deepcopy(criteria)
+    if case in ("wrong-reason", "stale-fence"):
+        submitted[0]["reason"] = "Different original reason"
+    if case == "wrong-citation":
+        submitted[0]["evidence"] = ["task-goal-basis"]
+    # Released v0.2.17 guidance deliberately omits reason and citations.
+    recorded = [
+        {
+            "criterion_id": row["criterion_id"],
+            "statement": "Read the original",
+            "status": row["status"],
+        }
+        for row in submitted
+    ]
+    request = {
+        "schema": "podway.criterion-assessment-many-input/v1",
+        "workspace_uuid": workspace,
+        "session_id": session,
+        "session_revision": 8,
+        "attempt_id": attempt["attempt_id"],
+        "goal_revision": 2,
+        "idempotency_key": "original-key",
+        "assessments": submitted,
+    }
+    digest_input = {
+        "protocol_major": 1,
+        "command": "goal.assess_criteria",
+        "workspace_id": workspace,
+        "preconditions": {
+            "attempt_id": attempt["attempt_id"],
+            "goal_revision": 2,
+            "session_id": session,
+            "session_revision": 8,
+        },
+        "payload": {
+            "actor": None,
+            "assessments": [{**row, "items": []} for row in submitted],
+        },
+    }
+    if wrapped:
+        digest_input["return_observation"] = True
+    digest = sha256(
+        json.dumps(digest_input, sort_keys=True, separators=(",", ":")).encode()
+    )
+    results = [
+        {
+            "criterion_id": row["criterion_id"],
+            "status": row["status"],
+            "reason": row["reason"],
+            "citations": [{"reference_graph_node_id": key} for key in row["evidence"]],
+        }
+        for row in submitted
+    ]
+    native = {
+        "schema": "podway.outcome-lookup-result/v1",
+        "idempotency_key": request["idempotency_key"],
+        "found": case != "uncertain",
+        "outcome": {
+            "recorded_at": "2026-01-01T00:00:00.000Z",
+            "scope": "session",
+            "request_digest": digest,
+            "response": {
+                "schema": "podway.output/v4",
+                "command": "goal.assess_criteria",
+                "workspace": {"uuid": workspace},
+                "session": {"id": session, "revision_before": 8, "revision_after": 9},
+                "result": {
+                    "schema": "podway.criterion-assessment-many-result/v1",
+                    **node,
+                    "attempt_id": attempt["attempt_id"],
+                    "goal_revision": 2,
+                    "revision": 9,
+                    "mode": "assessment",
+                    "results": results,
+                    "complete": True,
+                    "determined_outcome": "achieved",
+                },
+            },
+        },
+    }
+    if case == "copied":
+        native["outcome"]["request_digest"] = sha256(b"earlier operation")
+    if wrapped != (case == "envelope-mismatch"):
+        response = native["outcome"]["response"]
+        wrap_a7_native_receipt(response)
+        if case == "observation-fence":
+            response["result"]["observation"]["status"]["session"]["revision"] = 17
+    if case == "uncertain":
+        native["outcome"] = None
+    observation = {
+        "status": {
+            "session": {"id": session, "revision": 9},
+            "current": {"node": node, "attempt": attempt},
+            "goal_revision": 2,
+            "procedure": {"digest": "native-pin"},
+        },
+        "guidance": {
+            "node": node,
+            "attempt": attempt,
+            "revision": 9,
+            "procedure_digest": "native-pin",
+            "goal": {
+                "revision": 2,
+                "criteria": recorded,
+                "determined_outcome": "achieved",
+            },
+        },
+        "mutation_templates": [
+            {
+                "command": "session.retry",
+                "preconditions": {
+                    "session_id": session,
+                    "session_revision": 9,
+                    "attempt_id": attempt["attempt_id"]
+                    if case != "stale-fence"
+                    else "stale",
+                },
+            }
+        ],
+    }
+
+    def lookup(arguments, command, schemas):
+        assert arguments == [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            "original-key",
+            "--if-workspace-uuid",
+            workspace,
+        ]
+        assert command == "outcome.lookup" and schemas == {
+            "podway.outcome-lookup-result/v1"
+        }
+        return native
+
+    original = (
+        None
+        if case == "missing"
+        else {
+            "request": a6_original(tmp_path, "native.json", request),
+            "authority": "recovery-authority",
+        }
+    )
+    if case == "mode-mismatch":
+        original["with_observation"] = not wrapped
+    result = execution.handler_root_retry(
+        tmp_path,
+        SimpleNamespace(read=lookup),
+        observation,
+        {"criteria": criteria, "outcome": "achieved"},
+        original,
+    )
+    expected = {
+        "exact": "outcome-ready",
+        "wrong-citation": "same-node-retry",
+        "wrong-reason": "same-node-retry",
+        "stale-fence": "retry-fence-required",
+    }
+    if case == "observation-fence" and not wrapped:
+        expected[case] = "outcome-ready"
+    assert result["status"] == expected.get(case, "recover-original")
+    if case == "uncertain":
+        assert result["original"] == original
+
+
+def wrap_a7_native_receipt(response):
+    session = response["session"]
+    mutation = response["result"]
+    response["workspace"]["latest_workspace_sequence"] = 27
+    response["result"] = {
+        "schema": "podway.mutation-observation-result/v1",
+        "workspace_sequence": 27,
+        "mutation_result": mutation,
+        "observation": {
+            "schema": "podway.observation-result/v6",
+            "status": {
+                "session": {"id": session["id"], "revision": session["revision_after"]},
+                "current": {
+                    "node": {
+                        "graph_node_id": mutation.get(
+                            "target_graph_node_id", mutation["graph_node_id"]
+                        )
+                    },
+                    "attempt": {
+                        "attempt_id": mutation.get(
+                            "target_attempt_id", mutation["attempt_id"]
+                        )
+                    },
+                },
+            },
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "unused",
+        "pending",
+        "uncertain",
+        "unknown",
+        "copy",
+        "foreign-operation",
+        "stale-operation",
+        "wrong-transition",
+        "wrong-record",
+        "duplicate-direction",
+        "duplicate-transition",
+        "mode-mismatch",
+        "envelope-mismatch",
+        "digest-mismatch",
+    ],
+)
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_a6_handler_confirmation_uses_current_reservation_and_original_native_transition(
+    tmp_path, case, wrapped
+):
+    from types import SimpleNamespace
+
+    context, _, _, _, _ = handler_case(tmp_path, "member-task")
+    assignment = context["assignment"]
+    assignment["authority"]["review"] = {"route": "herdr"}
+    basis, selected, exact = handler_review_case("fresh", 5)
+    work = execution.work_identity(assignment)
+    basis["review_scope"]["work"] = work
+    exact["work"] = work
+    direction = selected["confirmation_authority"]
+    original = {k: v for k, v in direction.items() if k != "consumption"}
+    original["consumed"] = False
+    assignment["authority"]["user_directions"] = [original]
+    session = "00000000-0000-4000-8000-000000000002"
+    workspace = "00000000-0000-4000-8000-000000000001"
+    earlier = "00000000-0000-4000-8000-000000000004"
+    target = "00000000-0000-4000-8000-000000000005"
+    current = "00000000-0000-4000-8000-000000000006"
+    status = {
+        "session": {"id": session, "revision": 21},
+        "goal_revision": 1,
+        "procedure": {"digest": sha256(b"exact native source")},
+        "current": {
+            "node": {"graph_node_id": "task-review-herdr"},
+            "attempt": {"attempt_id": current},
+        },
+    }
+    request = {
+        "workspace_uuid": workspace,
+        "session_id": session,
+        "session_revision": 10,
+        "attempt_id": earlier,
+        "goal_revision": 1,
+        "idempotency_key": "authorizing-original",
+        "actor": "coordinator",
+        "reason": "Actual original confirmation direction",
+        "option_id": "owned-correction",
+    }
+    digest = sha256(
+        json.dumps(
+            {
+                "protocol_major": 1,
+                "command": "session.decide",
+                **({"return_observation": True} if wrapped else {}),
+                "workspace_id": workspace,
+                "preconditions": {
+                    key: request[key]
+                    for key in (
+                        "session_id",
+                        "session_revision",
+                        "attempt_id",
+                        "goal_revision",
+                    )
+                },
+                "payload": {
+                    key: request[key] for key in ("actor", "reason", "option_id")
+                },
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    )
+    reply = {
+        "schema": "podway.outcome-lookup-result/v1",
+        "found": True,
+        "idempotency_key": request["idempotency_key"],
+        "outcome": {
+            "scope": "session",
+            "request_digest": digest,
+            "response": {
+                "schema": "podway.output/v4",
+                "command": "session.decide",
+                "workspace": {"uuid": workspace},
+                "session": {"id": session, "revision_before": 10, "revision_after": 11},
+                "result": {
+                    "schema": "podway.decision-result/v2",
+                    "graph_node_id": "task-issues-decision",
+                    "attempt_id": earlier,
+                    "attempt_number": 4,
+                    "option_id": "owned-correction",
+                    "effect": "advance",
+                    "target_graph_node_id": "task-correction-writer",
+                    "target_attempt_id": target,
+                    "revision": 11,
+                    "session_state": "running",
+                    "record": {
+                        "procedure_digest": status["procedure"]["digest"],
+                        "goal_revision": 1,
+                        "session_id": session,
+                        "session_revision": 11,
+                        "attempt_id": earlier,
+                        "graph_node_id": "task-issues-decision",
+                        "option_id": "owned-correction",
+                        "effect": "advance",
+                        "target_graph_node_id": "task-correction-writer",
+                        "reason": request["reason"],
+                        "actor": request["actor"],
+                    },
+                },
+            },
+        },
+    }
+    if case == "wrong-transition":
+        reply["outcome"]["response"]["result"]["target_attempt_id"] = "copied"
+    if case == "wrong-record":
+        reply["outcome"]["response"]["result"]["record"]["actor"] = "another-actor"
+    if case == "digest-mismatch":
+        reply["outcome"]["request_digest"] = sha256(b"unverified authorizing request")
+    if wrapped != (case == "envelope-mismatch"):
+        wrap_a7_native_receipt(reply["outcome"]["response"])
+    reservation = {
+        "kind": "review",
+        "subject": "op-one",
+        "session_id": session,
+        "goal_revision": 1,
+        "placement": "task-review-herdr",
+        "attempt_id": earlier if case == "stale-operation" else current,
+        "observed_revision": 21,
+        "operation": "different-operation" if case == "foreign-operation" else "op-one",
+        "route": "herdr",
+        "target": "tree-a",
+        "reference": "reserved-one",
+        "authority": "auth-one",
+        "scope": exact,
+        "direction": direction,
+        "user_direction": a6_original(tmp_path, "user.json", original),
+        "authorizing_request": a6_original(tmp_path, "transition.json", request),
+        "authorizing_target_attempt": target,
+        "state": case
+        if case in {"pending", "uncertain", "unknown"}
+        else "not-submitted",
+    }
+    if case == "mode-mismatch":
+        reservation["authorizing_with_observation"] = not wrapped
+    basis.update(
+        next_ordinal=5,
+        operation="op-one",
+        review_authority=assignment["authority"]["review"],
+        confirmation_authority=direction,
+    )
+    checkpoint = {"handler_operations": [] if case == "copy" else [reservation]}
+    if case in {"duplicate-direction", "duplicate-transition"}:
+        second = {
+            **reservation,
+            "subject": "op-two",
+            "operation": "op-two",
+            "reference": "reserved-two",
+        }
+        if case == "duplicate-direction":
+            second["authorizing_request"] = a6_original(
+                tmp_path,
+                "another-transition.json",
+                {**request, "attempt_id": "another-decision"},
+            )
+        else:
+            second["authority"] = "different-user-direction"
+            second["direction"] = {**direction, "reference": second["authority"]}
+        checkpoint["handler_operations"].append(second)
+
+    reads = []
+
+    def lookup(arguments, command, schemas):
+        reads.append(arguments)
+        assert (
+            arguments
+            == [
+                "outcome",
+                "lookup",
+                "--idempotency-key",
+                "authorizing-original",
+                "--if-workspace-uuid",
+                workspace,
+            ]
+            and command == "outcome.lookup"
+        )
+        assert schemas == {"podway.outcome-lookup-result/v1"}
+        return reply
+
+    client = SimpleNamespace(read=lookup)
+    if case not in {"unused", "pending", "uncertain", "unknown"}:
+        with pytest.raises(BundleError):
+            execution.handler_review_leaf(
+                tmp_path, client, assignment, status, "herdr", basis, checkpoint
+            )
+    else:
+        result = execution.handler_review_leaf(
+            tmp_path, client, assignment, status, "herdr", basis, checkpoint
+        )
+        assert result["status"] == ("ready" if case == "unused" else "recover-original")
+        if case != "unused":
+            assert result["reservation"] == reservation
+        reservation["state"] = "settled-verified"
+        assert (
+            execution.handler_confirmation(
+                tmp_path,
+                client,
+                assignment,
+                status,
+                reservation,
+                direction,
+                exact,
+                checkpoint,
+            )
+            == original["reference"]
+        )
+    if case in {
+        "copy",
+        "foreign-operation",
+        "stale-operation",
+        "duplicate-direction",
+        "duplicate-transition",
+    }:
+        assert not reads
+
+
+@pytest.mark.parametrize(
+    "case", ["absent", "pending", "unknown", "wrong-attempt", "clear"]
+)
+def test_a6_handler_commit_uses_current_ledger_instead_of_earlier_acceptance(
+    tmp_path, monkeypatch, case
+):
+    context, _, accepted, grant, _ = handler_case(tmp_path, "member-task")
+    assignment = context["assignment"]
+    node = "task-commit"
+    status = {
+        "session": {"id": "live-session", "revision": 14},
+        "goal_revision": 1,
+        "current": {
+            "node": {"graph_node_id": node},
+            "attempt": {"attempt_id": "commit-attempt"},
+        },
+    }
+    packet = {
+        "grant": grant,
+        "acceptance": accepted,
+        "decisions": {},
+        "submission_state": "not-submitted",
+    }
+    facts = {
+        ("task-acceptance", field): {"outcome": "pass"}
+        for field in (
+            "acceptance-basis-current",
+            "commit-resolution-current",
+        )
+    }
+    facts.update(
+        {
+            ("task-acceptance", key): value
+            for key, value in {
+                "commit-resolution-mode": "new-commit",
+                "acceptance-source": accepted["source"],
+                "accepted-target": accepted["target"],
+                "acceptance-authority": accepted["authority"],
+                "grant-kind": grant["kind"],
+                "grant-status": "unused-applicable",
+            }.items()
+        }
+    )
+    monkeypatch.setattr(
+        execution,
+        "handler_control_inputs",
+        lambda *args: (facts, {("task-acceptance", "original-evidence"): packet}),
+    )
+    invoked = []
+
+    def verify(*args, **kwargs):
+        invoked.append(args[-1])
+        return {"acceptance": accepted, "grant": grant}
+
+    monkeypatch.setattr(execution, "handler_commit_resolution", verify)
+    operation = {
+        "kind": "commit",
+        "subject": grant["id"],
+        "session_id": "live-session",
+        "goal_revision": 1,
+        "placement": node,
+        "observed_revision": 14,
+        "attempt_id": "other-attempt" if case == "wrong-attempt" else "commit-attempt",
+        "state": case if case in {"pending", "unknown"} else "not-submitted",
+    }
+    options = ({"handler_operations": [] if case == "absent" else [operation]}, [])
+    args = (
+        tmp_path,
+        assignment,
+        {"nodes": {node: {}}},
+        {},
+        {"status": status},
+        options,
+        [],
+    )
+    if case in {"absent", "wrong-attempt"}:
+        with pytest.raises(BundleError):
+            execution.handler_control(*args)
+    else:
+        got = execution.handler_control(*args)
+        assert got["status"] == ("verified" if case == "clear" else "recover-original")
+    assert invoked == (["new-commit"] if case == "clear" else [])
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "review",
+        "reuse",
+        "not-applicable",
+        "missing",
+        "stale",
+        "failed",
+        "omitted-author",
+        "missing-authors",
+        "wrong-candidate",
+    ],
+)
+def test_a6_handler_rendered_delivery_consumes_resolved_native_receipt(tmp_path, case):
+    context = ui_context("task-ui-review", "review-current", task="TASK-207")
+    context["work"]["repository"] = str(tmp_path)
+    reviewer = ui_reviewer("assign", context)
+    reviewer["assignment"]["work"]["repository"] = str(tmp_path)
+    for identity in ("expected", "observation"):
+        reviewer["claim"][identity]["work_scope"]["repository"] = str(tmp_path)
+    actor = reviewer["claim"]["observation"]
+    context["producer"] = reviewer["claim"]["observation"]["public_handle"]
+    observation = {"status": {"session": {"id": context["session_id"]}}}
+    native_author = {
+        "route": "native",
+        "public_handle": "original-author",
+        "runtime_session": "original-runtime",
+    }
+    if case == "omitted-author":
+        native_author["runtime_session"] = actor["runtime_session"]
+    original_author = a6_original(
+        tmp_path,
+        "ui-author.json",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": context["work"],
+            "target": {"candidate": "candidate-b"},
+            "native": native_author,
+        },
+    )
+    work = {
+        "work": context["work"],
+        "target": {
+            "candidate": "candidate-old"
+            if case == "wrong-candidate"
+            else "candidate-b",
+            "authors": ["original-author"],
+            "role_evidence": {
+                "task-delivery": {
+                    "original_authors": (
+                        {}
+                        if case == "missing-authors"
+                        else {"original-author": original_author}
+                    )
+                }
+            },
+        },
+    }
+    route = case if case in {"reuse", "not-applicable"} else "review"
+    slice_row = {**ui_slice(), "impact": "changed"}
+    identity = {field: slice_row[field] for field in execution.UI_SLICE_FIELDS}
+    raw = b"fixture rendered artifact"
+    (tmp_path / "capture.png").write_bytes(raw)
+    capture = {
+        "path": "capture.png",
+        "media_type": "image/png",
+        "sha256": sha256(raw),
+        "bytes": len(raw),
+    }
+    receipt = a6_original(
+        tmp_path,
+        "rendered.json",
+        {
+            "receipt_id": "rendered",
+            "target": "candidate-b",
+            "basis_attempt": "ui-basis-attempt",
+            "attempt": "prior-review" if case == "stale" else "review-current",
+            "producer": context["producer"],
+            "verified": True,
+            "outcome": "fail" if case == "failed" else "pass",
+            "slices": [
+                {
+                    **identity,
+                    "outcome": "fail" if case == "failed" else "pass",
+                    "evidence": [capture],
+                }
+            ],
+        },
+    )
+    report = {
+        "receipt": receipt,
+        "receipt_id": "rendered",
+        "review_context": context,
+        "reviewer": reviewer,
+        "resolved_evidence": [
+            {
+                "state": "resolved",
+                "slice": identity,
+                "artifact": capture,
+                "source": {
+                    **context,
+                    "target": "candidate-b",
+                    "item_id": "capture",
+                    "value_digest": sha256(b"native record"),
+                },
+            }
+        ],
+    }
+    basis = {
+        "route": route,
+        "inputs": {
+            "target": "candidate-b",
+            "basis_attempt": "ui-basis-attempt",
+            "slices": [slice_row],
+            "browser_available": True,
+        },
+    }
+    values = [
+        {
+            "placement": "task-ui-basis",
+            "item_id": "ui-basis",
+            "attempt_id": "ui-basis-attempt",
+        }
+    ]
+    if case != "missing":
+        values.append(
+            {
+                "placement": "task-ui-review",
+                "item_id": "ui-review",
+                "attempt_id": "review-current",
+            }
+        )
+    source = {
+        **context,
+        "item_id": "ui-review",
+        "value_digest": sha256(b"exact native artifact"),
+        "target": "candidate-b",
+    }
+    result = execution.handler_ui_delivery(
+        tmp_path, work, observation, values, basis, route, report, source
+    )
+    assert result["route"] == (
+        "blocked"
+        if case
+        in {
+            "missing",
+            "stale",
+            "failed",
+            "omitted-author",
+            "missing-authors",
+            "wrong-candidate",
+        }
+        else route
+    ), result
+    if case == "review":
+        assert not result["gaps"] and result["covered"][0]["source"] == "review"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "exact",
+        "missing",
+        "wrong-stale-attempt",
+        "wrong-stale-original",
+        "wrong-applicability",
+        "recover-before",
+        "recover-before-copy",
+        "recover-after",
+        "recover-copied",
+        "recover-missing",
+        "wrong-decision",
+        "repeat-page",
+        "changed-fence",
+        "wrong-bounds",
+        "stale-full-original",
+        "stale-missing-full",
+        "stale-wrong-operation",
+        "stale-swapped-original",
+    ],
+)
+def test_a6_handler_reentry_requires_retained_correction_without_fallback(
+    tmp_path, case
+):
+    from types import SimpleNamespace
+
+    context, _, _, _, _ = handler_case(tmp_path, "member-task")
+    assignment = context["assignment"]
+    recovery = case.startswith("recover-") or case == "wrong-decision"
+    consumer = {
+        "session_id": "workflow",
+        "placement": "task-verification-basis",
+        "attempt_id": "verification-reentry",
+        "scope": "task-verification-basis",
+    }
+    work = execution.work_identity(assignment)
+    valid_producer = case in {"recover-before", "recover-before-copy"}
+    clipped = case.startswith("stale-")
+    placed = "task-implement" if valid_producer else "task-correct"
+    source = {
+        "session_id": "workflow",
+        "placement": placed,
+        "attempt_id": "completed-producer",
+        "item_id": "original-evidence",
+        "work": work,
+        "target": "corrected-target",
+        "scope": "task-implementation"
+        if placed == "task-implement"
+        else "task-correction",
+        "producer": "to",
+        "value_digest": sha256(b"original native item"),
+    }
+
+    def retained(source, report, filename):
+        raw = json.dumps(report).encode()
+        path = Path(filename)
+        with execution.directory(tmp_path, path.parent, create=True) as parent:
+            descriptor = os.open(
+                path.name, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600, dir_fd=parent
+            )
+            with os.fdopen(descriptor, "wb") as output:
+                output.write(raw)
+        artifact = {
+            "path": filename,
+            "sha256": sha256(raw),
+            "bytes": len(raw),
+            "media_type": "application/json",
+        }
+        source["value_digest"] = execution.native_value_digest(
+            "artifact", typed(artifact)
+        )
+        return {
+            "source": source,
+            "artifact": artifact,
+            "support_for": consumer,
+            "assignment": report["assignment"],
+            "applicability": {
+                "source": source,
+                "consumer": consumer,
+                "target": source["target"],
+                "status": "applicable",
+                "basis": "Original target is the subject of this rework",
+                "artifact_sha256": artifact["sha256"],
+                "rework_trace": 12 if case == "wrong-applicability" else 13,
+            },
+        }
+
+    def typed(artifact):
+        return {
+            "location_type": "path",
+            "location": artifact["path"],
+            "sha256_digest": artifact["sha256"],
+            "media_type": artifact["media_type"],
+            "size_bytes": artifact["bytes"],
+        }
+
+    def native_item(artifact):
+        return {
+            "item_id": "original-evidence",
+            "value": json.dumps(typed(artifact)),
+            "value_truncated": False,
+        }
+
+    report = ordinary_original(source)
+    report["results"] = [{"candidate-state": "candidate", "outcome": "pass"}]
+    report["settlement"].update(
+        execution_settled=True, descendants_settled=True, original_operation="work-op"
+    )
+    prefix = ("evidence-" + "a" * 199 + "/") * 11 if clipped else ""
+    native_original = retained(source, report, prefix + "candidate.json")
+    original = native_original
+    if case in {"recover-before-copy", "stale-swapped-original"}:
+        original = retained(
+            {**source},
+            {**report, "evidence": ["Different report"]},
+            prefix + "substitute.json",
+        )
+    originals = [] if case == "missing" else [original]
+    origin = "task-recovery-decision" if recovery else "task-correction-decision"
+    rework = {
+        "trace_sequence": 13,
+        "kind": "declared",
+        "from_graph_node_id": origin,
+        "to_graph_node_id": consumer["placement"],
+        "target_attempt_id": consumer["attempt_id"],
+        "reactivated": False,
+        "reason": "Verify the settled candidate",
+        "recorded_at": "2026-11-22T12:00:00.000Z",
+    }
+
+    def attempt(seq, node, attempt_id, validity="stale", lifecycle="completed"):
+        return {
+            "trace_sequence": seq,
+            "graph_node_id": node,
+            "node_definition_id": node,
+            "attempt_id": attempt_id,
+            "attempt_number": 1,
+            "validity": validity,
+            "lifecycle": lifecycle,
+            "goal_revision": 1,
+        }
+
+    decisions = []
+    stale = [
+        attempt(12, origin, "rework-decision"),
+        attempt(10, "task-result-assessment", "later-result"),
+    ]
+    valid = [
+        attempt(13, consumer["placement"], consumer["attempt_id"], "valid", "active")
+    ]
+    if recovery:
+        stale.insert(1, attempt(11, "task-recover-evidence", "recovered-action"))
+        decisions.append(
+            {
+                "trace_sequence": 12,
+                "graph_node_id": origin,
+                "attempt_id": "rework-decision",
+                "session_id": "workflow",
+                "session_revision": 40,
+                "procedure_digest": "native-pin",
+                "goal_revision": 1,
+                "option_id": "unavailable" if case == "wrong-decision" else "recovered",
+                "effect": "rework",
+                "target_graph_node_id": consumer["placement"],
+                "reason": rework["reason"],
+                "recorded_at": rework["recorded_at"],
+                "references": [
+                    {
+                        "state": "resolved",
+                        "source_graph_node_id": "task-recover-evidence",
+                        "source_attempt_id": "recovered-action",
+                        "source_attempt_number": 1,
+                        "items_digest": sha256(b"native recovery-state snapshot"),
+                    }
+                ],
+            }
+        )
+        recovery_source = {
+            **source,
+            "placement": "task-recover-evidence",
+            "attempt_id": "recovered-action",
+            "scope": "coordinator",
+            "producer": "coordinator",
+        }
+        recovered = ordinary_original(recovery_source)
+        recovered["candidate"] = {
+            "source": original["source"],
+            "artifact": original["artifact"]
+            if case != "recover-copied"
+            else {
+                **original["artifact"],
+                "path": "another-candidate.json",
+            },
+        }
+        if case != "recover-missing":
+            recovery_original = retained(recovery_source, recovered, "recovery.json")
+            originals.append(recovery_original)
+            stale[1]["items"] = [
+                native_item(recovery_original["artifact"]),
+                {
+                    "item_id": "recovery-state",
+                    "value": "recovered",
+                    "value_truncated": False,
+                },
+            ]
+    producer = attempt(
+        7,
+        placed,
+        "different-producer" if case == "wrong-stale-attempt" else source["attempt_id"],
+    )
+    producer["items"] = [
+        native_item(
+            {**native_original["artifact"], "path": "copied.json"}
+            if case == "wrong-stale-original"
+            else native_original["artifact"]
+        )
+    ]
+    if clipped:
+        producer["items"][0]["value"] = producer["items"][0]["value"][:2048]
+        producer["items"][0]["value_truncated"] = True
+        producer["items"].append(
+            {
+                "item_id": "candidate-state",
+                "value": "candidate",
+                "value_truncated": False,
+            }
+        )
+        producer["items_total"] = 2
+    if valid_producer:
+        valid.append({**producer, "validity": "valid"})
+        if original is not native_original:
+            originals.append(
+                {
+                    key: value
+                    for key, value in native_original.items()
+                    if key != "support_for"
+                }
+            )
+    else:
+        stale.append(producer)
+        # A previous implementation is present but cannot replace a settled correction.
+        valid.append(attempt(3, "task-implement", "old-implementation", "valid"))
+
+    current = {
+        "node": {"graph_node_id": consumer["placement"]},
+        "attempt": {"attempt_id": consumer["attempt_id"], "attempt_number": 2},
+    }
+    frame = {
+        "schema": "podway.status-result/v5",
+        "tier": "verbose",
+        "session": {"id": "workflow", "revision": 41},
+        "goal_revision": 1,
+        "procedure": {"digest": "native-pin"},
+        "current": current,
+        "trace_length": 13,
+    }
+
+    def window(stream, limit, cursor):
+        filtered = [row for row in stream if row["trace_sequence"] < cursor]
+        entries = filtered[:limit]
+        return {
+            "entries": entries,
+            "trace_truncated": len(filtered) > limit,
+            "trace_window": {
+                "first_sequence": entries[-1]["trace_sequence"],
+                "last_sequence": entries[0]["trace_sequence"],
+            }
+            if entries
+            else None,
+        }
+
+    def page(cursor):
+        return {
+            **frame,
+            "current_trace_history": window(valid, 32, cursor),
+            "stale_attempt_history": window(stale, 1, cursor),
+            "decision_history": window(decisions, 1, cursor),
+            "rework_history": window([rework], 6, cursor),
+        }
+
+    requested = []
+
+    lookup = None
+    if clipped and case != "stale-missing-full":
+        request = {
+            "workspace_uuid": "workspace",
+            "session_id": "workflow",
+            "session_revision": 24,
+            "attempt_id": producer["attempt_id"],
+            "idempotency_key": "complete-before-rework",
+        }
+        items = [
+            {
+                "item_id": "original-evidence",
+                "type": "artifact",
+                "value": typed(original["artifact"]),
+            },
+            {"item_id": "candidate-state", "type": "choice", "value": "candidate"},
+        ]
+        original["native_completion"] = a6_original(
+            tmp_path, "complete.json", {"request": request, "items": items}
+        )
+        native_artifact = native_original["artifact"]
+        # Independent spelling of the released recorded-items author-order digest.
+        native_items = [
+            {
+                "id": "original-evidence",
+                "value": {
+                    "kind": "artifact",
+                    "location_kind": "local_path",
+                    "location": native_artifact["path"],
+                    "digest": native_artifact["sha256"],
+                    "size_bytes": native_artifact["bytes"],
+                    "media_type": "application/json",
+                },
+            },
+            {
+                "id": "candidate-state",
+                "value": {"kind": "choice", "value": "candidate"},
+            },
+        ]
+
+        def digest(value):
+            return sha256(
+                json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+            )
+
+        identity = {
+            "protocol_major": 1,
+            "command": "session.complete",
+            "workspace_id": "workspace",
+            "preconditions": {
+                key: request[key]
+                for key in ("session_id", "session_revision", "attempt_id")
+            },
+            "payload": {},
+            "return_observation": True,
+        }
+        successor = {
+            "node": {"graph_node_id": "task-focused-check"},
+            "attempt": {"attempt_id": "original-focused"},
+        }
+        response = {
+            "schema": "podway.output/v4",
+            "command": "session.complete",
+            "workspace": {"uuid": "workspace", "latest_workspace_sequence": 44},
+            "session": {"id": "workflow", "revision_before": 24, "revision_after": 25},
+            "result": {
+                "schema": "podway.mutation-observation-result/v1",
+                "workspace_sequence": 44,
+                "mutation_result": {
+                    "schema": "podway.stage-transition-result/v3",
+                    "transition": "complete",
+                    "session_state": "running",
+                    "revision": 25,
+                    "from_graph_node_id": placed,
+                    "from_attempt_id": producer["attempt_id"],
+                    "to_graph_node_id": "task-focused-check",
+                    "to_attempt_id": "original-focused",
+                },
+                "observation": {
+                    "schema": "podway.observation-result/v6",
+                    "status": {
+                        "session": {"id": "workflow", "revision": 25},
+                        "current": successor,
+                        "goal_revision": 1,
+                    },
+                    "guidance": {
+                        **successor,
+                        "procedure_digest": "native-pin",
+                        "revision": 25,
+                        "readback": [
+                            {
+                                "state": "resolved",
+                                "source_graph_node_id": placed,
+                                "source_attempt_id": producer["attempt_id"],
+                                "source_attempt_number": 1,
+                                "items_digest": digest(native_items),
+                            }
+                        ],
+                    },
+                },
+            },
+        }
+        lookup = {
+            "schema": "podway.outcome-lookup-result/v1",
+            "found": True,
+            "idempotency_key": request["idempotency_key"],
+            "outcome": {
+                "scope": "session",
+                "request_digest": digest(identity)
+                if case != "stale-wrong-operation"
+                else sha256(b"unrelated completion"),
+                "response": response,
+            },
+        }
+
+    def read(args, command, schemas):
+        if command == "outcome.lookup":
+            assert args == [
+                "outcome",
+                "lookup",
+                "--idempotency-key",
+                "complete-before-rework",
+                "--if-workspace-uuid",
+                "workspace",
+            ]
+            assert schemas == {"podway.outcome-lookup-result/v1"} and lookup is not None
+            return lookup
+        assert command == "session.status" and schemas == {"podway.status-result/v5"}
+        cursor = int(args[3])
+        assert args == [
+            "status",
+            "--verbose",
+            "--history-before",
+            str(cursor),
+            "--if-session-id",
+            "workflow",
+        ]
+        requested.append(cursor)
+        output = page(14 if case == "repeat-page" else cursor)
+        if case == "changed-fence":
+            output["session"] = {**frame["session"], "revision": 42}
+        if case == "wrong-bounds":
+            output["stale_attempt_history"]["trace_window"] = None
+        if case != "repeat-page":
+            assert not output["rework_history"]["entries"]
+        return output
+
+    observation = {
+        "status": page(14),
+        "guidance": {**current, "revision": 41, "procedure_digest": "native-pin"},
+    }
+    data = {"nodes": {consumer["placement"]: {}}}
+    truth = {
+        "placement": "task-implement",
+        "item_id": "candidate-state",
+        "type": "choice",
+        "value": "candidate",
+    }
+    values = [truth]
+    if valid_producer:
+        values.append(
+            {
+                "placement": placed,
+                "attempt_id": producer["attempt_id"],
+                "attempt_number": 1,
+                "item_id": "original-evidence",
+                "type": "artifact",
+                "value_digest": native_original["source"]["value_digest"],
+                "value": typed(native_original["artifact"]),
+            }
+        )
+    args = (
+        tmp_path,
+        assignment,
+        data,
+        {},
+        observation,
+        ({"originals": originals}, []),
+        values,
+    )
+    client = SimpleNamespace(read=read)
+    if case in {"exact", "recover-before", "recover-after", "stale-full-original"}:
+        result = execution.handler_control(*args, client)
+        assert result["target"] == source["target"] and result["producer"] == placed
+        assert requested[:2] == ([12, 10] if not recovery else [12, 11])
+    else:
+        errors = {
+            "recover-before-copy": "not the selected native artifact",
+            "stale-missing-full": "Full native completion evidence is required",
+            "stale-wrong-operation": "original native completion was not verified",
+            "stale-swapped-original": "Full retained items differ",
+        }
+        with pytest.raises(BundleError, match=errors.get(case)):
+            execution.handler_control(*args, client)
+
+
+@pytest.fixture
+def packaged_verification_basis(current_action):
+    import yaml
+    from adaptive_definitions import ASSETS
+
+    fixture = current_action
+    package = ASSETS / "adaptive/reusable"
+    fixture.binding.clear()
+    fixture.binding.update(
+        execution.parse_definition(
+            (package / "epic-handler-goal.binding.json").read_bytes()
+        )
+    )
+    fixture.document.clear()
+    fixture.document.update(
+        yaml.safe_load((package / "epic-handler-goal.yaml").read_bytes())
+    )
+    return fixture
+
+
+def verification_trace(
+    sequence, node, attempt, *, validity="valid", lifecycle="completed", number=1
+):
+    return {
+        "trace_sequence": sequence,
+        "graph_node_id": node,
+        "node_definition_id": node,
+        "attempt_id": attempt,
+        "attempt_number": number,
+        "goal_revision": 1,
+        "lifecycle": lifecycle,
+        "validity": validity,
+    }
+
+
+def verification_window(*entries, truncated=False):
+    return {
+        "entries": list(entries),
+        "trace_truncated": truncated,
+        "trace_window": {
+            "first_sequence": entries[-1]["trace_sequence"],
+            "last_sequence": entries[0]["trace_sequence"],
+        }
+        if entries
+        else None,
+    }
+
+
+def select_packaged_candidate_original(
+    fixture, target, *, approved_target=None, producer="task-implement", failed=False
+):
+    from test_adaptive_roles_unit import slot_claim
+
+    node = fixture.observation["status"]["current"]["node"]["graph_node_id"]
+    slot = fixture.binding["nodes"][node]["role_slots"][0]
+    author = a6_original(
+        fixture.repository,
+        "writer-identity.json",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": execution.work_identity(fixture.assignment),
+            "native": {
+                "route": "native",
+                "public_handle": "writer",
+                "runtime_session": "original-writer",
+            },
+        },
+    )
+    fixture.assignment["target"].update(
+        candidate=approved_target or target,
+        authors=["writer"],
+        role_evidence={
+            node: {
+                "instances": {
+                    slot["selector"]: [slot_claim(fixture.assignment, slot, "to")]
+                },
+                "original_authors": {"writer": author},
+                "peer_views_withheld": True,
+            }
+        },
+    )
+    source = {
+        "session_id": "workflow",
+        "placement": producer,
+        "attempt_id": f"{producer}-attempt",
+        "item_id": "original-evidence",
+        "scope": fixture.binding["nodes"][producer]["role_slots"][0]["scope"],
+        "producer": "writer",
+        "work": execution.work_identity(fixture.assignment),
+        "target": target,
+    }
+    state = "no-candidate" if failed else "candidate"
+    report = ordinary_original(source, failed=failed)
+    if not failed:
+        report["results"] = [{"candidate-state": state}]
+    artifact = a6_original(fixture.repository, f"{producer}.json", report)
+    value = {
+        "location_type": "path",
+        "location": artifact["path"],
+        "media_type": artifact["media_type"],
+        "sha256_digest": artifact["sha256"],
+        "size_bytes": artifact["bytes"],
+    }
+    source["value_digest"] = fixture.select(
+        producer, "original-evidence", "artifact", value
+    )
+    fixture.select(producer, "candidate-state", "choice", state)
+    original = {
+        "source": source,
+        "artifact": artifact,
+        "assignment": report["assignment"],
+    }
+    fixture.qualification["current_action_checkpoint"] = {"originals": [original]}
+    return original
+
+
+@pytest.mark.parametrize("case", ["current", "missing", "truncated", "wrong-attempt"])
+def test_a8_packaged_handler_first_verification_basis_uses_native_trace(
+    packaged_verification_basis, case
+):
+    f = packaged_verification_basis
+    node = "task-verification-basis"
+    f.observation = f.observe(node)
+    select_packaged_candidate_original(f, "exact-candidate")
+    active = verification_trace(
+        4,
+        node,
+        "different" if case == "wrong-attempt" else "current",
+        lifecycle="active",
+    )
+    current = (
+        verification_window(truncated=case == "truncated")
+        if case in {"missing", "truncated"}
+        else verification_window(active)
+    )
+    f.native_reads["status", "--verbose"] = (
+        "podway.status-result/v5",
+        {
+            **f.observation["status"],
+            "schema": "podway.status-result/v5",
+            "tier": "verbose",
+            "trace_length": 4,
+            "current_trace_history": current,
+            "rework_history": verification_window(),
+        },
+    )
+    if case != "current":
+        with pytest.raises(
+            BundleError, match="Current verification trace|Native history page bounds"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["status"] == "dispatch-ready"
+    assert result["dispatch"]["target"]["handler_goal"] == {
+        "status": "candidate-current",
+        "candidate-state": "candidate",
+        "producer": "task-implement",
+    }
+    assert result["dispatch"]["authority"]["effects"] == []
+    assert not result["dispatch"]["procedure"]["phase_skills"]
+
+
+@pytest.mark.parametrize("case", ["matching", "copied-artifact", "wrong-attempt"])
+def test_a8_packaged_handler_affected_postcommit_reentry_pages_native_producer(
+    packaged_verification_basis, monkeypatch, case
+):
+    f = packaged_verification_basis
+    node, producer = "task-verification-basis", "task-postcommit"
+    base, commit, tree = "a" * 40, "b" * 40, "c" * 40
+    _, previous, packet = handler_snapshot_case(
+        f.repository, "member-task", read_only_base=base
+    )
+    f.assignment["work"].update(previous["work"])
+    acceptance, grant = packet["acceptance"], packet["grant"]
+    grant.update(consumed=True, consumed_by="original-commit")
+    f.assignment["authority"]["commit_grants"] = [copy.deepcopy(grant)]
+    packet["context"]["assignment"]["authority"]["commit_grants"] = [
+        copy.deepcopy(grant)
+    ]
+    packet["snapshot"].update(commit=commit, tree=tree)
+    packet["submission_state"] = "settled-verified"
+    packet["original_commit"] = {
+        "grant": grant["id"],
+        "commit": commit,
+        "parent": base,
+        "tree": tree,
+        "paths": packet["context"]["paths"],
+        "operation": "original-commit",
+        "effect_verified": True,
+        "acceptance_sha256": sha256(execution.canonical_json(acceptance)),
+    }
+
+    read_calls = []
+    reads = {
+        ("rev-parse", "--verify", "HEAD"): commit.encode(),
+        (
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--no-renames",
+        ): b"",
+        ("merge-base", "--is-ancestor", commit, commit): b"",
+        ("rev-list", "--parents", "-n", "1", commit): f"{commit} {base}".encode(),
+        ("rev-parse", commit + "^{tree}"): tree.encode(),
+        (
+            "diff-tree",
+            "-r",
+            "--no-commit-id",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            base,
+            commit,
+        ): b"owned.txt\0",
+    }
+    for index, (path, before, after) in enumerate(
+        [
+            ("owned.txt", b"Contents before\n", b"Approved update\n"),
+            ("README.md", b"Unchanged record\n", b"Unchanged record\n"),
+            ("CHANGELOG.md", b"## Unreleased\n", b"## Unreleased\n"),
+        ]
+    ):
+        for offset, (revision, raw) in enumerate([(base, before), (commit, after)]):
+            oid = str(index * 2 + offset + 1) * 40
+            reads["--literal-pathspecs", "ls-tree", "-z", revision, "--", path] = (
+                f"100644 blob {oid}\t{path}\0".encode()
+            )
+            reads["cat-file", "blob", oid] = raw
+            reads["show", f"{revision}:{path}"] = raw
+
+    def git_readback(repository, *arguments):
+        assert repository == f.repository
+        read_calls.append(arguments)
+        return reads[arguments]
+
+    monkeypatch.setattr(execution, "handler_git", git_readback)
+    f.observation = f.observe(node, revision=30, attempt="after-postcommit", number=2)
+    select_packaged_candidate_original(f, packet["context"]["candidate"])
+    consumer = execution.current_consumer(f.assignment, f.observation, node)
+    artifact = a6_original(f.repository, "postcommit.json", packet)
+    value = {
+        "location_type": "path",
+        "location": artifact["path"],
+        "media_type": artifact["media_type"],
+        "sha256_digest": artifact["sha256"],
+        "size_bytes": artifact["bytes"],
+    }
+    source = {
+        "session_id": "workflow",
+        "placement": producer,
+        "attempt_id": "postcommit-original",
+        "item_id": "original-evidence",
+        "scope": "coordinator",
+        "producer": "co",
+        "work": execution.work_identity(f.assignment),
+        "target": packet["context"]["candidate"],
+        "value_digest": execution.native_value_digest("artifact", value),
+    }
+    originals = f.qualification["current_action_checkpoint"]["originals"]
+    originals.append(
+        {
+            "source": source,
+            "artifact": artifact,
+            "support_for": consumer,
+            "applicability": {
+                "source": source,
+                "consumer": consumer,
+                "target": source["target"],
+                "artifact_sha256": artifact["sha256"],
+                "rework_trace": 13,
+                "status": "applicable",
+                "basis": "Historical commit still applies",
+            },
+        }
+    )
+    origin = "task-postcommit-decision"
+    current = verification_window(
+        verification_trace(
+            13, node, consumer["attempt_id"], lifecycle="active", number=2
+        )
+    )
+    rework = {
+        "trace_sequence": 13,
+        "kind": "declared",
+        "from_graph_node_id": origin,
+        "to_graph_node_id": node,
+        "target_attempt_id": consumer["attempt_id"],
+        "reactivated": False,
+        "reason": "Affected postcommit verification",
+    }
+    first = {
+        **f.observation["status"],
+        "schema": "podway.status-result/v5",
+        "tier": "verbose",
+        "trace_length": 13,
+        "current_trace_history": current,
+        "rework_history": verification_window(rework),
+        "stale_attempt_history": verification_window(
+            verification_trace(12, origin, "postcommit-decision", validity="stale"),
+            truncated=True,
+        ),
+    }
+    old = {
+        **verification_trace(
+            11,
+            producer,
+            "other-attempt" if case == "wrong-attempt" else source["attempt_id"],
+            validity="stale",
+        ),
+        "items": [
+            {
+                "item_id": "original-evidence",
+                "value_truncated": False,
+                "value": json.dumps(
+                    {**value, "location": "different.json"}
+                    if case == "copied-artifact"
+                    else value
+                ),
+            }
+        ],
+    }
+    f.native_reads["status", "--verbose"] = "podway.status-result/v5", first
+    page = (
+        "status",
+        "--verbose",
+        "--history-before",
+        "12",
+        "--if-session-id",
+        "workflow",
+    )
+    f.native_reads[page] = (
+        "podway.status-result/v5",
+        {
+            **first,
+            "current_trace_history": verification_window(),
+            "rework_history": verification_window(),
+            "stale_attempt_history": verification_window(old),
+        },
+    )
+    if case == "matching":
+        result = f.consume()
+        assert result["status"] == "dispatch-ready"
+        assert result["dispatch"]["target"]["handler_goal"] == {
+            "status": "candidate-current",
+            "candidate-state": "candidate",
+            "producer": producer,
+            "target": source["target"],
+        }
+        assert result["dispatch"]["authority"]["effects"] == []
+        assert "task-commit" not in result["dispatch"]["procedure"]["phase_skills"]
+        assert ("merge-base", "--is-ancestor", commit, commit) in read_calls
+        assert ("rev-parse", commit + "^{tree}") in read_calls
+    else:
+        with pytest.raises(
+            BundleError,
+            match="Native artifact differs|exact retained original candidate",
+        ):
+            f.consume()
+        assert not read_calls
+    assert page in f.calls
+
+
+@pytest.mark.parametrize(
+    "origin", ["task-correction-decision", "task-recovery-decision"]
+)
+@pytest.mark.parametrize("case", ["exact", "wrong-target", "substituted-artifact"])
+def test_a9_packaged_verification_uses_the_exact_corrected_original(
+    packaged_verification_basis, origin, case
+):
+    f = packaged_verification_basis
+    node, producer = "task-verification-basis", "task-correct"
+    target_a, target_b = (
+        sha256(b"initial implementation A"),
+        sha256(b"corrected candidate B"),
+    )
+    approved = (
+        sha256(b"different approved target") if case == "wrong-target" else target_b
+    )
+    f.observation = f.observe(
+        node, revision=41, attempt="verification-reentry", number=2
+    )
+    initial = select_packaged_candidate_original(f, target_a, approved_target=approved)
+    consumer = execution.current_consumer(f.assignment, f.observation, node)
+    originals = f.qualification["current_action_checkpoint"]["originals"]
+    stamp = "2026-11-22T12:00:00.000Z"
+    reason = "Verify the settled corrected candidate"
+
+    def retain(source_node, target, data=None):
+        source = {
+            "session_id": "workflow",
+            "placement": source_node,
+            "attempt_id": f"{source_node}-settled",
+            "item_id": "original-evidence",
+            "scope": "task-correction" if source_node == producer else "coordinator",
+            "producer": "writer" if source_node == producer else "co",
+            "work": execution.work_identity(f.assignment),
+            "target": target,
+        }
+        body = ordinary_original(source)
+        body["results"] = [{"candidate-state": "candidate"}]
+        body["settlement"].update(
+            execution_settled=True,
+            descendants_settled=True,
+            original_operation="exact-correction",
+        )
+        if data is not None:
+            body["candidate"] = data
+        artifact = a6_original(f.repository, f"{source_node}-settled.json", body)
+        value = {
+            "location_type": "path",
+            "location": artifact["path"],
+            "media_type": artifact["media_type"],
+            "sha256_digest": artifact["sha256"],
+            "size_bytes": artifact["bytes"],
+        }
+        source["value_digest"] = execution.native_value_digest("artifact", value)
+        proof = {
+            "source": source,
+            "consumer": consumer,
+            "target": target,
+            "artifact_sha256": artifact["sha256"],
+            "rework_trace": 13,
+            "status": "applicable",
+            "basis": "Applies to this exact verification attempt",
+        }
+        original = {
+            "source": source,
+            "artifact": artifact,
+            "assignment": body["assignment"],
+            "support_for": consumer,
+            "applicability": proof,
+        }
+        originals.append(original)
+        return original, value
+
+    corrected, native = retain(producer, target_b)
+    if case == "substituted-artifact":
+        native = {**native, "location": initial["artifact"]["path"]}
+
+    def stale_artifact(sequence, original, value):
+        source = original["source"]
+        return {
+            **verification_trace(
+                sequence, source["placement"], source["attempt_id"], validity="stale"
+            ),
+            "items": [
+                {
+                    "item_id": "original-evidence",
+                    "value": json.dumps(value),
+                    "value_truncated": False,
+                }
+            ],
+        }
+
+    stale = [
+        verification_trace(12, origin, "rework-decision", validity="stale"),
+        stale_artifact(7, corrected, native),
+    ]
+    decisions = []
+    if origin == "task-recovery-decision":
+        action, action_value = retain(
+            "task-recover-evidence",
+            target_b,
+            {key: corrected[key] for key in ("source", "artifact")},
+        )
+        stale.insert(1, stale_artifact(11, action, action_value))
+        items = [
+            {
+                "id": "original-evidence",
+                "value": execution.native_recorded_value("artifact", action_value),
+            },
+            {"id": "recovery-state", "value": {"kind": "choice", "value": "recovered"}},
+        ]
+        decisions.append(
+            {
+                "trace_sequence": 12,
+                "session_id": "workflow",
+                "procedure_digest": f.binding["procedure"]["digest"],
+                "goal_revision": 1,
+                "graph_node_id": origin,
+                "attempt_id": "rework-decision",
+                "session_revision": 40,
+                "option_id": "recovered",
+                "effect": "rework",
+                "target_graph_node_id": node,
+                "recorded_at": stamp,
+                "reason": reason,
+                "references": [
+                    {
+                        "state": "resolved",
+                        "source_graph_node_id": "task-recover-evidence",
+                        "source_attempt_id": action["source"]["attempt_id"],
+                        "source_attempt_number": 1,
+                        "items_digest": sha256(execution.canonical_json(items)),
+                    }
+                ],
+            }
+        )
+    rework = {
+        "trace_sequence": 13,
+        "kind": "declared",
+        "from_graph_node_id": origin,
+        "to_graph_node_id": node,
+        "target_attempt_id": consumer["attempt_id"],
+        "reason": reason,
+        "recorded_at": stamp,
+        "reactivated": False,
+    }
+    trace = [
+        verification_trace(
+            13, node, consumer["attempt_id"], lifecycle="active", number=2
+        ),
+        verification_trace(3, "task-implement", initial["source"]["attempt_id"]),
+    ]
+    frame = {
+        **f.observation["status"],
+        "schema": "podway.status-result/v5",
+        "tier": "verbose",
+        "trace_length": 13,
+    }
+
+    def page(before):
+        stale_entries = [row for row in stale if row["trace_sequence"] < before]
+        return {
+            **frame,
+            "current_trace_history": verification_window(
+                *(row for row in trace if row["trace_sequence"] < before)
+            ),
+            "decision_history": verification_window(
+                *(row for row in decisions if row["trace_sequence"] < before)
+            ),
+            "rework_history": verification_window(*([rework] if before > 13 else [])),
+            "stale_attempt_history": verification_window(
+                *stale_entries[:1], truncated=len(stale_entries) > 1
+            ),
+        }
+
+    f.native_reads["status", "--verbose"] = ("podway.status-result/v5", page(14))
+    for row in stale[:-1]:
+        boundary = row["trace_sequence"]
+        f.native_reads[
+            "status",
+            "--verbose",
+            "--history-before",
+            str(boundary),
+            "--if-session-id",
+            "workflow",
+        ] = ("podway.status-result/v5", page(boundary))
+
+    if case != "exact":
+        errors = {
+            "wrong-target": "Retained candidate differs from the approved verification target",
+            "substituted-artifact": "Native artifact differs from the retained original",
+        }
+        with pytest.raises(BundleError, match=errors[case]):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["status"] == "dispatch-ready"
+    dispatch = result["dispatch"]
+    assert dispatch["authority"]["effects"] == []
+    assert dispatch["target"]["handler_goal"] == {
+        "status": "candidate-current",
+        "candidate-state": "candidate",
+        "producer": producer,
+        "target": target_b,
+    }
+    evidence = dispatch["target"]["current_evidence"]
+    [historical] = evidence["originals"]
+    assert (
+        historical["source"] == initial["source"]
+        and historical["artifact"] == initial["artifact"]
+    )
+    assert json.loads(historical["body"])["target"]["candidate"] == target_a
+    retained = evidence["retained_candidate"]
+    assert retained["original"]["source"] == corrected["source"]
+    assert retained["original"]["artifact"] == corrected["artifact"]
+    assert json.loads(retained["original"]["body"])["target"]["candidate"] == target_b
+    assert retained["applicability"] == corrected["applicability"]
+    assert (
+        "status",
+        "--verbose",
+        "--history-before",
+        "12",
+        "--if-session-id",
+        "workflow",
+    ) in f.calls
+
+
+@pytest.mark.parametrize("case", ["candidate", "no-candidate", "wrong-producer"])
+def test_a9_packaged_focused_check_obeys_the_native_correction_choice(
+    packaged_verification_basis, case
+):
+    f = packaged_verification_basis
+    node, producer = "task-focused-check", "task-correct"
+    f.observation = f.observe(node, attempt="focused-verification")
+    original = select_packaged_candidate_original(
+        f,
+        sha256(b"corrected candidate"),
+        producer=producer,
+        failed=case == "no-candidate",
+    )
+    if case == "wrong-producer":
+        original["source"]["attempt_id"] = "other-correction"
+        with pytest.raises(
+            BundleError, match="Selected artifact lacks one attributed original"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    if case == "candidate":
+        assert result["status"] == "dispatch-ready"
+        dispatch = result["dispatch"]
+        assert dispatch["target"]["handler_goal"] == {
+            "status": "candidate-current",
+            "candidate-state": "candidate",
+            "producer": producer,
+        }
+        evidence = dispatch["target"]["current_evidence"]
+        assert "failure" not in evidence
+        assert dispatch["authority"]["effects"] == []
+    else:
+        assert result["status"] == "coordinator-owned"
+        assert result["dispatch"] is None and not result["phase_skills"]
+        assert result["handler_goal"] == {
+            "status": "no-candidate",
+            "candidate-state": "no-candidate",
+            "check-state": "not-designed-not-run",
+            "producer": producer,
+        }
+        evidence = result["current_evidence"]
+        assert evidence["failure"]["check-state"] == "not-designed-not-run"
+        assert evidence["failure"]["candidate-state"] == "no-candidate"
+        assert execution.failure_details(json.loads(evidence["originals"][0]["body"]))
+    [selected] = evidence["originals"]
+    assert (
+        selected["source"] == original["source"]
+        and selected["artifact"] == original["artifact"]
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "complete",
+        "failed",
+        "partial",
+        "foreign-run",
+        "missing-membership",
+        "wrong-manifest",
+        "wrong-projection",
+    ],
+)
+def test_a6_handler_low_uses_successful_receipt_bound_findings_and_real_manifest(
+    tmp_path, case
+):
+    identity = {
+        "schema_version": "mulgae-live-source.v1",
+        "scope": "head",
+        "operand": "",
+        "base_oid": "",
+        "head_oid": "a" * 40,
+        "empty_base": False,
+    }
+    source_digest = sha256(json.dumps(identity, separators=(",", ":")).encode())
+    promoted = "other" if case == "wrong-projection" else "L1"
+    scoped_payload = json.dumps(
+        {"findings": [{"id": promoted, "severity": "low"}]}
+    ).encode()
+    manifest = {
+        "schema": "aquarium.promoted-evidence/v2",
+        "work_unit": {"kind": "task", "id": "TASK-207"},
+        "purpose": "hardening-deferral",
+        "target": {
+            "identity": identity,
+            "source_identity_sha256": source_digest,
+            "consistency": "resolved_git_objects",
+        },
+        "source": {"tool": "mulgae"},
+        "payloads": [
+            {
+                "path": "findings.json",
+                "media_type": "application/json",
+                "sha256": sha256(scoped_payload),
+            },
+        ],
+    }
+    manifest_sha = sha256(json.dumps(manifest).encode())
+    package = tmp_path / manifest_sha.removeprefix("sha256:")
+    package.mkdir()
+    (package / "findings.json").write_bytes(scoped_payload)
+    ref = a6_original(
+        tmp_path, str(package.relative_to(tmp_path) / "manifest.json"), manifest
+    )
+    assert ref["sha256"] == manifest_sha
+    receipt = sha256(b"native-publication")
+    native = {
+        "run_id": "run-1",
+        "publication_receipt": receipt,
+        "publication_state": "committed",
+        "coverage_status": "complete",
+        "ci_decision": "pass",
+        "source_identity_sha256": source_digest,
+    }
+    publication = a6_original(
+        tmp_path,
+        "published.json",
+        {
+            "command": "inspect",
+            "exit": {"code": 0, "kind": "success"},
+            "result": native,
+        },
+    )
+    query = a6_original(
+        tmp_path,
+        "query.json",
+        {
+            "command": "findings",
+            "exit": {"code": 3, "kind": "error"}
+            if case == "failed"
+            else {"code": 0, "kind": "success"},
+            "result": {
+                **native,
+                "run_id": "other" if case == "foreign-run" else native["run_id"],
+                "next_cursor": "another-page" if case == "partial" else "",
+                "minimum_severity": "low",
+                "finding_count": 1,
+                "returned_count": 1,
+                "findings": [
+                    {
+                        "id": "foreign" if case == "missing-membership" else "L1",
+                        "severity": "low",
+                    },
+                ],
+            },
+        },
+    )
+    pages = [{"cursor": "", "response": query}]
+    owner = "aquarium:epic-handler"
+    assignment = {"work": {"task": "TASK-207", "workflow_owner": owner}}
+    decision = {
+        "run": "run-1",
+        "scope": "current",
+        "owner": owner,
+        "published_receipt": receipt,
+        "manifest": manifest_sha,
+        "findings_query": sha256(execution.canonical_json(pages)),
+        "finding_ids": ["L1"],
+    }
+    selected = {
+        "low_hardening": decision,
+        "low_originals": {
+            "inspection": publication,
+            "preflight": a6_original(
+                tmp_path,
+                "preflight.json",
+                {"target": identity, "source_identity_sha256": source_digest},
+            ),
+            "source_consistency": a6_original(
+                tmp_path,
+                "source-consistency.json",
+                {
+                    "status": "unchanged",
+                    "target": "current-candidate",
+                    "run_id": "run-1",
+                    "publication_receipt": receipt,
+                },
+            ),
+            "findings_pages": pages,
+            "manifest": ref,
+        },
+    }
+    if case == "wrong-manifest":
+        (package / "manifest.json").write_text("{}")
+    control = {
+        "review-route": "mulgae",
+        "assessment-ordinal": 2,
+        "assessment-kind": "work-unit",
+        "candidate": "current-candidate",
+        "receipt": {**decision, "independent_ordinal_two": True},
+    }
+    args = (tmp_path, assignment, control, selected, [{"id": "L1", "severity": "low"}])
+    if case == "complete":
+        assert execution.handler_low_handoff(*args) == decision
+    else:
+        with pytest.raises(BundleError):
+            execution.handler_low_handoff(*args)
+
+
+def test_a6_handler_copied_disposition_kind_cannot_reach_goal_outcome(
+    tmp_path, monkeypatch
+):
+    context, _, _, _, _ = handler_case(tmp_path, "member-task")
+    assignment = context["assignment"]
+    sha = sha256(b"exact native object")
+    node = "task-goal-outcome"
+    proof = "task-goal-proof-decision"
+    parent = "task-goal-assessment"
+    authority = {
+        "reference": "the user decision",
+        "source": "user",
+        "decision": "assessed-stop-and-handoff",
+    }
+    assignment["authority"]["user_directions"] = [authority]
+    artifact = {
+        "location_type": "path",
+        "location": "basis.json",
+        "media_type": "application/json",
+        "sha256_digest": sha,
+        "size_bytes": 10,
+    }
+    facts = {
+        (proof, "root-proof-current"): {"outcome": "pass"},
+        (proof, "disposition-authority"): {"outcome": "pass"},
+        (proof, "disposition-kind"): "superseded",
+        (parent, "evaluator-goal-outcome"): "not-achieved",
+        (parent, "evaluator-assessment"): artifact,
+        ("task-goal-basis", "terminal-candidate-basis"): artifact,
+    }
+    originals = {
+        (proof, "supersession-authorization"): authority,
+        (parent, "evaluator-assessment"): {},
+        ("task-goal-basis", "terminal-candidate-basis"): {},
+    }
+    monkeypatch.setattr(
+        execution, "handler_control_inputs", lambda *args: (facts, originals)
+    )
+    monkeypatch.setattr(
+        execution,
+        "handler_assessment_boundary",
+        lambda *args, **kwargs: {"outcome": "not-achieved"},
+    )
+    observed = {"status": {"current": {"node": {"graph_node_id": node}}}}
+    with pytest.raises(BundleError, match="Recorded disposition kind"):
+        execution.handler_control(
+            tmp_path, assignment, {"nodes": {node: {}}}, {}, observed, ({}, []), []
+        )

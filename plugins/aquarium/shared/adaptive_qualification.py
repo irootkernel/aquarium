@@ -4,6 +4,7 @@ import copy
 import json
 from collections import defaultdict, deque
 
+from adaptive_admission import handler_goal_binding
 from adaptive_bundles import BundleError, sha256
 from adaptive_composition import check_graph, check_shapes
 from adaptive_definitions import (
@@ -206,6 +207,7 @@ class Qualification:
         self.issues = []
         self.current_property = ("declarations", "nodes")
         self.operations = operation_contracts
+        self.handler_goal = handler_goal_binding(binding)
         self.verified_operation_contracts = verified_operation_contracts or {}
         self.established_operations = json.loads(
             (ASSETS / "adaptive/operation-contracts-v2.json").read_text()
@@ -255,6 +257,8 @@ class Qualification:
                 "extra-assessment-authority-reference",
                 "local-correction-eligibility",
                 "coverage-relationship",
+                "fresh-product-direction",
+                "completion-boundary",
             }:
                 needed.add(key)
         pending = list(needed)
@@ -472,6 +476,90 @@ class Qualification:
             if signature.get("guarantee") == "review-control"
             for logical, specification in signature.get("fields", {}).items()
             if logical == "assessment-ordinal-continuity"
+        )
+
+    def handler_operation(self, node):
+        if not self.handler_goal or not self.established_nodes.get(node):
+            return False
+        digest = sha256(canonical_json(self.definitions[node]))
+        contract = self.operation_cache.get(node, {})
+        basis = contract.get("basis", {})
+        return (
+            self.established_operations.get(digest) == contract
+            and basis.get("native_id") == self.binding["procedure"]["id"]
+            and basis.get("native_version") == self.binding["procedure"]["version"]
+            and basis.get("definition") == self.nodes[node]["use"]
+        )
+
+    def handler_goal_condition(self, node, condition):
+        if node not in {
+            "task-current-issues",
+            "task-goal-basis",
+        } or not self.handler_operation(node):
+            return condition
+        logic = self.logic
+        eq = lambda field, value: self.predicate(node, field, equals=value)
+        if node == "task-goal-basis":
+            # Completed is the verified postcommit continuation. A stopped
+            # continuation can retain an actual commit without claiming completion.
+            return logic.all(
+                condition,
+                logic.any(
+                    logic.negate(eq("completion-boundary", "completed")),
+                    self.routes.get(("task-postcommit-decision", "applicable"), 0),
+                ),
+            )
+
+        ordinal = "assessment-ordinal"
+        route = self.context.get("review", {}).get("route")
+        complete = logic.any(
+            logic.all(
+                eq("review-operation", "complete"),
+                logic.negate(eq("review-route", "waived")),
+            ),
+            logic.all(eq("review-operation", "waived"), eq("review-route", "waived")),
+        )
+        primitive = logic.all(
+            eq("review-evidence-kind", "native-review"),
+            logic.any(
+                eq("review-proof-path", "fresh"), eq("review-proof-path", "prior")
+            ),
+            eq("assessment-ordinal-continuity", "pass"),
+            eq("route-binding-result", "pass"),
+            eq("review-route", route)
+            if route in {"mulgae", "herdr", "subagent-review", "waived"}
+            else 1,
+            complete,
+            logic.any(
+                logic.all(
+                    self.predicate(node, ordinal, at_least=1),
+                    self.predicate(node, ordinal, at_most=3),
+                    eq("assessment-kind", "work-unit"),
+                    eq("review-mode", "remediation-eligible"),
+                ),
+                logic.all(
+                    self.predicate(node, ordinal, at_least=4),
+                    eq("assessment-kind", "remediation-confirmation"),
+                    eq("review-mode", "confirmation-only"),
+                ),
+            ),
+            logic.any(
+                self.predicate(node, ordinal, at_most=4),
+                self.predicate(
+                    node, "extra-assessment-authority-reference", non_empty=True
+                ),
+            ),
+        )
+        correction = logic.any(
+            logic.negate(eq("review-mode", "confirmation-only")),
+            eq("fresh-product-direction", "pass"),
+        )
+        return logic.all(
+            condition,
+            logic.any(logic.negate(eq("review-control-current", "pass")), primitive),
+            logic.any(
+                logic.negate(eq("correction-authority-current", "pass")), correction
+            ),
         )
 
     def topological_order(self):
@@ -707,6 +795,7 @@ class Qualification:
                             logic.any(*prior_candidates),
                         ),
                     )
+            condition = self.handler_goal_condition(identifier, condition)
             self.conditions[identifier] = condition
             self.last_goals[identifier] = goals[identifier]
             choices = (
@@ -1158,7 +1247,16 @@ class Qualification:
         contract = self.operation_cache.get(node, {})
         if contract:
             if declaration["role"] == "executor" and contract["effect"] != "work":
-                return "unknown"
+                slots = declaration.get("role_slots", [])
+                if not (
+                    self.handler_operation(node)
+                    and contract["effect"] == "evidence"
+                    and not declaration["effects"]
+                    and len(slots) == 1
+                    and slots[0]["duty"]
+                    in {"investigation", "verification", "factual-support"}
+                ):
+                    return "unknown"
             return contract["effect"]
         return (
             "work"
@@ -1598,15 +1696,24 @@ class Qualification:
         for identifier, obligation in self.binding["obligations"].items():
             self.current_property = ("original-obligation-evidence", identifier)
             assessor = obligation["assessor"]
-            if assessor is None or not any(
-                assessor == row[0]
-                for kind, values in self.capabilities.items()
-                if "assessment" in kind
-                or (
-                    kind == "current-composition"
-                    and self.binding["entrypoints"] == ["epic-squad"]
+            hosted = (
+                identifier == "review-evidence"
+                and assessor == "task-current-issues"
+                and self.handler_operation(assessor)
+                and obligation["decision"] == "task-issues-decision"
+            )
+            if not hosted and (
+                assessor is None
+                or not any(
+                    assessor == row[0]
+                    for kind, values in self.capabilities.items()
+                    if "assessment" in kind
+                    or (
+                        kind == "current-composition"
+                        and self.binding["entrypoints"] == ["epic-squad"]
+                    )
+                    for row in values
                 )
-                for row in values
             ):
                 self.issues.append(
                     issue("not-established", "original-obligation-assessor", identifier)
@@ -1708,13 +1815,17 @@ class Qualification:
                 reachable.add(current)
                 if self.effect(current) in {"control", "evidence"}:
                     pending.extend(self.forward[current])
+            fields = (
+                [row["item"] for row in obligation["evidence"]] if hosted else [None]
+            )
             self.require(
                 self.logic.all(self.conditions[assessor], self.achieved),
                 self.logic.any(
                     *(
-                        self.evidence_reaches(assessor, node)
+                        self.evidence_reaches(assessor, node, field)
                         for node in consuming
                         if node in reachable
+                        for field in fields
                     )
                 ),
                 "assessment-decision-evidence",
@@ -2134,6 +2245,17 @@ class Qualification:
                             ),
                         )
                     permitted = logic.any(fresh_before(node), owned)
+                    if (
+                        review == "task-current-issues"
+                        and node == "task-correct"
+                        and self.handler_operation(review)
+                    ):
+                        permitted = logic.any(
+                            permitted,
+                            self.predicate(
+                                review, "fresh-product-direction", equals="pass"
+                            ),
+                        )
                     applicable = self.logic.all(
                         self.conditions[node],
                         self.conditions[review],

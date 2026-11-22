@@ -108,6 +108,35 @@ no recorded authorization survives the pass or context restoration. The narrow
 ordinal-two hardening handoff remains available when independently reached, but
 no caller starts that assessment merely to qualify for it.
 
+## Packaged Task Goal in Epic Handler
+
+The packaged Task Goal covers a member Task or authorized pre-validation
+correction. Epic-level closeout continues on its retained Goal. The native
+root uses an ordinary proof Decision after the final Epic Evaluator report.
+The achieved option first requires a completed basis, applicable achieved
+report and valid criterion projection. It then requires the read-only
+`task-goal-commit-proof` Action. At the outcome Decision, achievement also
+requires the achieved value, passing verdict, zero unmet criteria and zero
+unverified criteria.
+
+A current applicable nonachievement report can reach the outcome Decision
+from a stopped or completed basis. Not-achieved requires the Coordinator's
+record of the actual user's assessed-stop and handoff decision. Superseded
+requires separate applicable user authority. Both retain any verified
+commit. Stopped plus achieved is a conflict. The ordinary
+`task-goal-proof-decision:boundary-conflict` edge reworks to
+`task-goal-basis`. It realizes the catalog's logical boundary-conflict edge
+before the native outcome Decision records an outcome.
+
+The Coordinator records one complete homogeneous batch with the six declared
+native criteria and current citations. Status summaries omit the recorded
+reasons and citations. Match the original request and the native outcome
+lookup result to this same attempt before treating the batch as settled.
+If that settled batch conflicts with the current projection and the earlier
+proof still applies, use a freshly fenced retry of the outcome Decision.
+Preserve the prior rows, request and effects. The only manual rework target
+remains `task-plan`.
+
 ## Validation Procedure
 
 The bundled version-34 source follows [Validation orchestration](validation-orchestration.md).

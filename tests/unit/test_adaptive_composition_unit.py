@@ -2110,3 +2110,167 @@ def test_root_evidence_requires_an_actual_producer(repository, producer):
         assert outcome["evidence_from"] == [
             {"node": producer, "items": ["assessment"], "required": True}
         ]
+
+
+def test_packaged_handler_exact_lowering_and_task206_origin(repository):
+    from adaptive_definitions import ASSETS
+
+    reusable = ASSETS / "adaptive/reusable"
+    source = yaml.safe_load((reusable / "epic-handler-goal.yaml").read_bytes())
+    fragment_raw = (reusable / "common-epic-goal.fragment.yaml").read_bytes()
+    fragment = parse_definition(fragment_raw)
+    binding = parse_definition(
+        (reusable / "epic-handler-goal.binding.json").read_bytes()
+    )
+    ui_raw = (reusable / "conditional-ui.fragment.json").read_bytes()
+    ui = parse_definition(ui_raw)
+    assert binding["origins"][0] == {
+        "id": ui["id"],
+        "version": ui["version"],
+        "sha256": bundles.sha256(ui_raw),
+        "source": "asset:adaptive/reusable/conditional-ui.fragment.json",
+    }
+    assert set(fragment["node_definitions"]) >= set(ui["node_definitions"])
+    for name in ("ui-basis", "ui-review"):
+        assert fragment["node_definitions"][name] == ui["node_definitions"][name]
+    review = next(
+        option
+        for option in fragment["node_definitions"]["ui-route"]["options"]
+        if option["id"] == "review"
+    )
+    assert review == ui["node_definitions"]["ui-route"]["options"][0]
+
+    common = {"task-" + name for name in fragment["node_definitions"]}
+    root = copy.deepcopy(source)
+    root["graph"]["entry"] = "task-goal-basis"
+    root["graph"]["nodes"] = [
+        row for row in root["graph"]["nodes"] if row["id"] not in common
+    ]
+    root["node_definitions"] = {
+        name: value
+        for name, value in root["node_definitions"].items()
+        if name not in common
+    }
+    # Exercise ordinary composition with the final explicit owner-root definitions.
+    inherited = {name.removeprefix("task-"): binding["nodes"][name] for name in common}
+    mapping = {
+        key: binding[key]
+        for key in ("schema", "compatibility", "family", "entrypoints", "parameters")
+    }
+    mapping.update(
+        nodes={name: binding["nodes"][name] for name in root["node_definitions"]},
+        origins=[binding["origins"][0]],
+        obligations={},
+        goal_assessments=[],
+        closeout=[],
+    )
+    draft = {
+        "document": root,
+        "mapping": mapping,
+        "composition": {
+            "components": [
+                {
+                    "kind": "fragment",
+                    "namespace": "task",
+                    "source": {
+                        "asset": "adaptive/reusable/common-epic-goal.fragment.yaml",
+                        "sha256": bundles.sha256(fragment_raw),
+                    },
+                    "mapping": {
+                        "nodes": inherited,
+                        "obligations": {},
+                        "goal_assessments": [],
+                        "closeout": [],
+                    },
+                    "public_targets": {"plan": "plan"},
+                }
+            ],
+            "entry": {"component": "task"},
+            "control": [
+                {
+                    "from": {
+                        "component": "task",
+                        "exit": "postcommit",
+                        "option": "applicable",
+                    },
+                    "to": {"component": "root", "node": "task-goal-basis"},
+                },
+                {
+                    "from": {"component": "task", "exit": "stopped"},
+                    "to": {"component": "root", "node": "task-goal-basis"},
+                },
+            ],
+        },
+    }
+    recomposed = composition.compose(repository, draft)["document"]
+    definitions = recomposed["node_definitions"]
+    choices = next(
+        row["choices"]
+        for row in definitions["task-review-basis"]["items"]
+        if row["id"] == "review-route"
+    )
+    choices.remove("not-required")
+    options = definitions["task-review-route"]["options"]
+    (removed,) = [row for row in options if row["id"] == "not-required"]
+    assert removed["guards"] == [
+        {
+            "evidence": {"node": "task-review-basis", "item": "review-route"},
+            "equals": "not-required",
+        }
+    ]
+    options.remove(removed)
+    placements = {row["id"]: row for row in recomposed["graph"]["nodes"]}
+    assert placements["task-review-route"]["routes"].pop("not-required") == {
+        "to": "task-current-issues",
+        "effect": "advance",
+    }
+    composition.check_graph(recomposed)
+    assert recomposed == source
+    assert len(placements) == 59
+    assert sum(row["type"] == "action" for row in definitions.values()) == 43
+    assert len(placements) - 43 == 16
+    assert source["manual_rework"]["allowed_targets"] == ["task-plan"]
+    assert (
+        placements["task-review-route"]["routes"]["prior-applies"]["to"]
+        == "task-current-issues"
+    )
+    for node in ("task-ui-route", "task-ui-review", "task-delivery"):
+        selected_ui = next(
+            row
+            for row in placements[node]["evidence_from"]
+            if row["node"] == "task-ui-basis"
+        )
+        assert selected_ui["required"] is True
+        assert set(selected_ui["items"]) == {"ui-basis", "ui-route"}
+    assert any(
+        row == {"node": "task-ui-review", "items": ["ui-review"], "required": False}
+        for row in placements["task-delivery"]["evidence_from"]
+    )
+    assert placements["task-commit"]["next"] == "task-postcommit"
+    proof = placements["task-goal-proof-decision"]["routes"]
+    assert proof == {
+        "verify-achieved": {"to": "task-goal-commit-proof", "effect": "advance"},
+        "record-nonachievement": {"to": "task-goal-outcome", "effect": "advance"},
+        "boundary-conflict": {"to": "task-goal-basis", "effect": "rework"},
+    }
+    options = {
+        row["id"]: row for row in definitions["task-goal-proof-decision"]["options"]
+    }
+    assert [
+        (guard["evidence"]["item"], guard["equals"])
+        for guard in options["verify-achieved"]["guards"]
+    ] == [
+        ("completion-boundary", "completed"),
+        ("evaluator-goal-outcome", "achieved"),
+        ("evaluator-applicability", "pass"),
+        ("native-criterion-projection", "pass"),
+    ]
+    assert [
+        (guard["evidence"]["item"], guard["equals"])
+        for guard in options["record-nonachievement"]["guards"]
+    ] == [
+        ("evaluator-goal-outcome", "not-achieved"),
+        ("evaluator-applicability", "pass"),
+        ("native-criterion-projection", "pass"),
+    ]
+    assert placements["task-goal-commit-proof"]["next"] == "task-goal-outcome"
