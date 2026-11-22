@@ -816,6 +816,153 @@ def test_product_review_fragment_and_whole_control_flatten(repository):
     assert "procedure" not in result["mapping"]
 
 
+def conditional_ui_draft(repository, namespace, defect):
+    value, _ = product_plan(repository)
+    draft = value["target"]["procedure_plan"]["drafts"][0]
+    name = "adaptive/reusable/conditional-ui.fragment.json"
+    raw = (prep.ASSETS / name).read_bytes()
+    fragment = parse_definition(raw)
+    item = fragment["node_definitions"]["ui-basis"]["items"][0]
+    endpoint = {"node": "intake", "item": "evidence"}
+    consumer = {
+        **fragment,
+        "id": "ui-evidence-consumer",
+        "entry": "intake",
+        "exits": {"recorded": "intake"},
+        "inputs": {
+            "ui-basis": {"type": "artifact", "required": True, "endpoint": endpoint},
+            "ui-review": {
+                "type": "artifact",
+                "required": defect == "required-review",
+                "endpoint": endpoint,
+            },
+        },
+        "outputs": {},
+        "node_definitions": {
+            "intake": {
+                "type": "action",
+                "title": "Consume UI evidence",
+                "intent": "Read the evidence selected on this route.",
+                "items": [{**item, "id": "evidence"}],
+            },
+        },
+        "placements": [{"id": "intake", "use": "intake", "terminal": True}],
+    }
+    sink = reference(repository, "definitions/ui-intake.fragment.json", consumer)
+
+    def mapping(definitions):
+        return {
+            "nodes": {
+                node: {
+                    "kind": definition["type"],
+                    "role": "coordinator"
+                    if definition["type"] == "decision"
+                    else "executor",
+                    "effects": [],
+                    "capabilities": [],
+                }
+                for node, definition in definitions.items()
+            },
+            "obligations": {},
+        }
+
+    draft["composition"] = {
+        "components": [
+            {
+                "kind": "fragment",
+                "namespace": namespace,
+                "source": {"asset": name, "sha256": bundles.sha256(raw)},
+                "mapping": mapping(fragment["node_definitions"]),
+            },
+            *[
+                {
+                    "kind": "fragment",
+                    "namespace": target,
+                    "source": sink,
+                    "mapping": mapping(consumer["node_definitions"]),
+                }
+                for target in ("delivery", "stopped")
+            ],
+        ],
+        "entry": {"component": namespace},
+        "control": [
+            {
+                "from": {"component": namespace, "exit": "route", "option": option},
+                "to": {"component": target},
+            }
+            for option, target in (
+                ("reuse", "delivery"),
+                ("not-applicable", "delivery"),
+                ("blocked", "stopped"),
+            )
+        ]
+        + [
+            {
+                "from": {"component": namespace, "exit": "reviewed"},
+                "to": {"component": "delivery"},
+            }
+        ],
+        "evidence": [
+            {
+                "from": {"component": namespace, "port": port},
+                "to": {"component": target, "port": port},
+            }
+            for target, port in (
+                ("delivery", "ui-basis"),
+                ("delivery", "ui-review"),
+                ("stopped", "ui-basis"),
+            )
+            if defect != "missing-basis" or (target, port) != ("delivery", "ui-basis")
+        ],
+    }
+    return draft
+
+
+@pytest.mark.parametrize("namespace", ["task", "epic"])
+@pytest.mark.parametrize("defect", [None, "required-review", "missing-basis"])
+def test_conditional_ui_fragment_keeps_current_basis_and_conditional_review(
+    repository, namespace, defect
+):
+    draft = conditional_ui_draft(repository, namespace, defect)
+    if defect:
+        assert_error("not-established", lambda: composition.compose(repository, draft))
+        return
+    document = composition.compose(repository, draft)["document"]
+    nodes = {node["id"]: node for node in document["graph"]["nodes"]}
+    basis, route, review = (
+        f"{namespace}-ui-{name}" for name in ("basis", "route", "review")
+    )
+    assert document["graph"]["entry"] == basis
+    assert nodes[basis]["next"] == route
+    assert nodes[review]["next"] == "delivery-intake"
+    for destination in (route, review, "delivery-intake", "stopped-intake"):
+        assert any(
+            row["node"] == basis and row["required"] and "ui-basis" in row["items"]
+            for row in nodes[destination]["evidence_from"]
+        )
+    assert {key: value["to"] for key, value in nodes[route]["routes"].items()} == {
+        "review": review,
+        "reuse": "delivery-intake",
+        "not-applicable": "delivery-intake",
+        "blocked": "stopped-intake",
+    }
+    for option in document["node_definitions"][route]["options"]:
+        assert option["guards"] == [
+            {"evidence": {"node": basis, "item": "ui-route"}, "equals": option["id"]}
+        ]
+    assert nodes["delivery-intake"]["evidence_from"] == [
+        {"node": basis, "required": True, "items": ["ui-basis"]},
+        {"node": review, "required": False, "items": ["ui-review"]},
+    ]
+    assert nodes["stopped-intake"]["evidence_from"] == [
+        {"node": basis, "required": True, "items": ["ui-basis"]}
+    ]
+    for action in (basis, review):
+        instructions = document["node_definitions"][action]["instructions"]
+        assert 1 <= len(instructions) <= 16
+        assert all(1 <= len(instruction) <= 1000 for instruction in instructions)
+
+
 @pytest.mark.parametrize(
     "case",
     [

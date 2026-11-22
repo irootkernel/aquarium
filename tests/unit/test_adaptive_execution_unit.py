@@ -44,6 +44,448 @@ def evidence_case():
     return original, obligation
 
 
+def ui_context(placement="task-ui-basis", attempt="basis-1", task="TASK-206"):
+    return {
+        "session_id": "ui-workflow",
+        "placement": placement,
+        "attempt_id": attempt,
+        "scope": "ui-review",
+        "producer": None,
+        "work": {
+            "repository": "/repository",
+            "workflow_owner": "aquarium:epic-squad",
+            "epic": "EPIC-043",
+            "task": task,
+        },
+    }
+
+
+def ui_reviewer(selection, context):
+    from test_adaptive_roles_unit import HERDR, OPERATION, brief_for, observations
+    from test_adaptive_roles_unit import assignment as role_assignment
+
+    scoped = role_assignment(
+        profiles={"Task Operator": HERDR},
+        task=context["work"]["task"] or "TASK-206",
+        epic=context["work"]["epic"],
+        scope=context["scope"],
+    )
+    scoped["work"]["workflow_owner"] = context["work"]["workflow_owner"]
+    scoped["target"].update(
+        candidate="candidate-b",
+        role_duty="verification",
+        procedure_plan={"entrypoint": "epic-squad"},
+    )
+    brief = brief_for(scoped, context["session_id"])
+    scoped["target"]["role_execution"] = brief["profile"]
+    scoped["procedure"] = {
+        "node": context["placement"],
+        "native": {
+            "session": {"id": brief["workflow_session"]},
+            "current": {
+                "node": {"graph_node_id": context["placement"], "node_type": "action"},
+                "attempt": {"attempt_id": context["attempt_id"]},
+            },
+        },
+    }
+    expected, observed = observations(brief)
+    if context["work"]["task"] is None:
+        scoped["work"]["task"] = None
+        for identity in (expected, observed):
+            del identity["work_scope"]["task"]
+            identity["work_scope"]["assignment_scope"] = context["scope"]
+    basis = {
+        "selection": selection,
+        "trigger": "The navigation flow changed.",
+        "qualification": "Interaction and accessibility review",
+        "expected_output": "Independent rendered observations",
+        "permission": "read-only",
+    }
+    claim = {
+        "expected": expected,
+        "observation": observed,
+        "original_operation": OPERATION["reference"],
+    }
+    if selection == "reuse":
+        basis["independent"] = True
+        claim["specialist"] = basis
+    else:
+        basis.update(source="coordinator", scope="Navigation of the changed segment")
+    return {
+        "assignment": scoped,
+        "claim": claim,
+        "basis": basis,
+        "qualification_verified": True,
+        "author_keys": {("runtime", "author-runtime")},
+    }
+
+
+def ui_slice():
+    original, comparison = evidence_case()
+    original.update(criterion="task-navigation", coverage="list-to-details")
+    original["policy"]["reuse"] = "slice"
+    comparison.update(
+        criterion=original["criterion"],
+        coverage=original["coverage"],
+        target="candidate-b",
+        policy=copy.deepcopy(original["policy"]),
+    )
+    proof = {
+        **{key: original[key] for key in execution.UI_SLICE_FIELDS},
+        "before": original["target"],
+        "after": comparison["target"],
+        "receipt": original["receipt"],
+        "verified": True,
+        "basis": "The original navigation segment, rendered behavior and environment are unchanged.",
+    }
+    return {
+        "criterion": "epic-navigation",
+        "part": "whole",
+        "coverage": original["coverage"],
+        "impact": "unchanged",
+        "prior": {
+            "original": original,
+            "comparison": comparison,
+            "unchanged": proof,
+            "independent": True,
+            "association": {
+                "verified": True,
+                "basis": "The Epic navigation criterion covers the same transition.",
+                "current": {
+                    "criterion": "epic-navigation",
+                    "part": "whole",
+                    "coverage": original["coverage"],
+                },
+                "original": {
+                    field: original[field] for field in execution.UI_SLICE_FIELDS
+                },
+                "target": comparison["target"],
+                "receipt": copy.deepcopy(original["receipt"]),
+            },
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "reason", [None, "", "unknown", "Only the release note changed."]
+)
+def test_conditional_ui_no_impact_needs_a_concrete_reason(reason):
+    result = execution.conditional_ui_review(
+        target="candidate-b",
+        basis_attempt="basis-1",
+        slices=[],
+        no_impact_reason=reason,
+    )
+    if reason == "Only the release note changed.":
+        assert result["route"] == "not-applicable" and result["reason"] == reason
+        assert result["gaps"] == []
+    else:
+        assert (
+            result["route"] == "blocked" and result["gaps"][0]["state"] == "unverified"
+        )
+
+
+@pytest.mark.parametrize(
+    "defect, comparison_reason",
+    [
+        ("unknown-impact", "unknown-impact"),
+        ("changed-impact", "changed-impact"),
+        ("stale-proof", "scope-proof-conflict"),
+        ("unreadable-capture", "original-unverified"),
+        ("non-independent", "original-ui-evidence-unestablished"),
+        ("original-fail", "verified-unchanged-slice"),
+        ("wrong-original-criterion", "coverage-mismatch"),
+        ("wrong-flow", "original-ui-evidence-unestablished"),
+        ("same-flow-different-requirement", "ui-slice-association-unverified"),
+        ("missing-association", "ui-slice-association-unverified"),
+        ("wrong-associated-receipt", "ui-slice-association-unverified"),
+    ],
+)
+def test_conditional_ui_reuse_leaves_unsupported_slices_due(defect, comparison_reason):
+    row = ui_slice()
+    prior = row["prior"]
+    if defect.endswith("-impact"):
+        row["impact"] = defect.removesuffix("-impact")
+    elif defect == "stale-proof":
+        prior["unchanged"]["after"] = "previous"
+    elif defect == "unreadable-capture":
+        prior["original"]["verified"] = False
+    elif defect == "non-independent":
+        prior["independent"] = False
+    elif defect == "original-fail":
+        prior["original"].update(outcome="fail", exit_code=1)
+    elif defect == "wrong-original-criterion":
+        prior["comparison"]["criterion"] = row["criterion"]
+    elif defect == "same-flow-different-requirement":
+        row["criterion"] = "epic-accessibility"
+    elif defect == "missing-association":
+        del prior["association"]
+    elif defect == "wrong-associated-receipt":
+        prior["association"]["receipt"]["id"] = "other-observation"
+    else:
+        prior["comparison"]["coverage"] = "different-flow"
+    result = execution.conditional_ui_review(
+        target="candidate-b", basis_attempt="basis-1", slices=[row]
+    )
+    assert result["route"] == "blocked" and result["covered"] == []
+    [gap] = result["gaps"]
+    assert gap["state"] == "unverified"
+    assert gap["reuse"]["reason"] == comparison_reason
+    assert gap["reuse"]["original"] == prior["original"]
+
+
+@pytest.mark.parametrize(
+    "selection, problem",
+    [
+        ("reuse", None),
+        ("assign", None),
+        ("assign", "missing"),
+        ("assign", "missing-assignment"),
+        ("assign", "malformed-assignment"),
+        ("assign", "not-ready"),
+        ("assign", "unqualified"),
+        ("assign", "reuse-claim"),
+        ("assign", "author-alias"),
+        ("reuse", "duplicate"),
+        ("reuse", "foreign-work"),
+        ("reuse", "foreign-session"),
+        ("reuse", "earlier-action"),
+        ("reuse", "stale-assignment-attempt"),
+        ("reuse", "stale-assignment-target"),
+    ],
+)
+def test_conditional_ui_uses_ready_independent_specialists(selection, problem):
+    context = ui_context()
+    reviewer = ui_reviewer(selection, context)
+    observation = reviewer["claim"]["observation"]
+    supplied = reviewer["assignment"]
+    if problem == "missing":
+        reviewer["claim"] = None
+    elif problem == "missing-assignment":
+        del reviewer["assignment"]
+    elif problem == "malformed-assignment":
+        supplied["procedure"]["native"]["current"] = None
+    elif problem == "not-ready":
+        observation["ready"] = False
+    elif problem == "unqualified":
+        reviewer["qualification_verified"] = False
+    elif problem == "reuse-claim":
+        reviewer["claim"]["specialist"] = {"selection": "reuse"}
+    elif problem == "author-alias":
+        reviewer["author_keys"] = {("runtime", observation["runtime_session"])}
+    elif problem == "duplicate":
+        reviewer["other_actors"] = [observation]
+    elif problem == "foreign-work":
+        supplied["work"]["task"] = "OTHER-TASK"
+        for key in ("expected", "observation"):
+            reviewer["claim"][key]["work_scope"]["task"] = "OTHER-TASK"
+    elif problem == "foreign-session":
+        supplied["procedure"]["native"]["session"]["id"] = "other-workflow"
+        reviewer["claim"]["expected"]["workflow_session"] = "other-workflow"
+    elif problem == "earlier-action":
+        supplied["procedure"]["node"] = "earlier-ui-basis"
+        supplied["procedure"]["native"]["current"]["node"]["graph_node_id"] = (
+            "earlier-ui-basis"
+        )
+    elif problem == "stale-assignment-attempt":
+        supplied["procedure"]["native"]["current"]["attempt"]["attempt_id"] = (
+            "old-basis"
+        )
+    elif problem == "stale-assignment-target":
+        supplied["target"]["candidate"] = "previous-target"
+    result = execution.conditional_ui_review(
+        target="candidate-b",
+        basis_attempt="basis-1",
+        slices=[
+            {
+                "criterion": "backend-visible-empty-state",
+                "part": "whole",
+                "coverage": "empty-list",
+                "impact": "changed",
+            }
+        ],
+        reviewer=reviewer,
+        review_context=context,
+        browser_available=True,
+    )
+    assert result["route"] == ("review" if problem is None else "blocked")
+    assert result["gaps"][0]["reason"] == (
+        "rendered-observation-due"
+        if problem is None
+        else "independent-ui-reviewer-unavailable"
+    )
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        "pass",
+        "missing",
+        "failed",
+        "failed-slice",
+        "mixed-fresh",
+        "stale-basis",
+        "stale-attempt",
+        "partial",
+        "unresolved",
+        "wrong-evidence-slice",
+        "stale-evidence-target",
+        "stale-evidence-attempt",
+        "wrong-evidence-producer",
+        "wrong-recorded-producer",
+        "stale-review-assignment",
+        "failed-no-browser",
+        "no-browser",
+    ],
+)
+def test_conditional_ui_reuses_original_task_slice_and_requires_current_epic_observation(
+    observation,
+):
+    context = ui_context("epic-ui-review", "review-1", task=None)
+    reviewer = ui_reviewer("reuse", context)
+    reused = ui_slice()
+    changed = {**reused, "coverage": "details-to-confirmation", "impact": "changed"}
+    identity = {key: changed[key] for key in execution.UI_SLICE_FIELDS}
+    capture = {
+        "path": "captures/current-interaction.png",
+        "media_type": "image/png",
+        "sha256": "sha256:" + "c" * 64,
+        "bytes": 42,
+    }
+    producer = reviewer["claim"]["observation"]["public_handle"]
+    context["producer"] = producer
+    resolved = {
+        "state": "resolved",
+        "slice": identity,
+        "source": {
+            **context,
+            "producer": producer,
+            "target": "candidate-b",
+            "item_id": "capture",
+            "value_digest": "sha256:" + "d" * 64,
+        },
+        "artifact": capture,
+    }
+    actual = {
+        "target": "candidate-b",
+        "basis_attempt": "basis-1",
+        "attempt": "review-1",
+        "producer": producer,
+        "verified": True,
+        "outcome": "pass",
+        "receipt": {"id": "rendered-review", "sha256": "sha256:" + "b" * 64},
+        "slices": [
+            {
+                **identity,
+                "outcome": "pass",
+                "evidence": [capture],
+            }
+        ],
+    }
+    slices = [reused, changed]
+    if observation == "missing":
+        actual = None
+    elif observation in ("failed", "failed-no-browser"):
+        actual["outcome"] = "fail"
+        actual["slices"][0]["outcome"] = "fail"
+    elif observation == "failed-slice":
+        actual["slices"][0]["outcome"] = "fail"
+    elif observation == "mixed-fresh":
+        actual["outcome"] = "fail"
+        failed = {**identity, "coverage": "payment-error"}
+        missing = {**identity, "coverage": "payment-cancel"}
+        unresolved = {**identity, "coverage": "payment-retry"}
+        slices.extend(
+            {**row, "impact": "changed"} for row in (failed, missing, unresolved)
+        )
+        actual["slices"].extend(
+            [
+                {**failed, "outcome": "fail"},
+                {**unresolved, "outcome": "pass", "evidence": [capture]},
+            ]
+        )
+    elif observation == "stale-basis":
+        actual["basis_attempt"] = "prior-basis"
+    elif observation == "stale-attempt":
+        actual["attempt"] = "prior-review"
+    elif observation == "partial":
+        actual["slices"][0]["evidence"] = []
+    elif observation == "unresolved":
+        resolved["state"] = "missing"
+    elif observation == "wrong-evidence-slice":
+        resolved["slice"] = {**identity, "criterion": "epic-accessibility"}
+    elif observation == "stale-evidence-target":
+        resolved["source"]["target"] = "previous-target"
+    elif observation == "stale-evidence-attempt":
+        resolved["source"]["attempt_id"] = "previous-review"
+    elif observation == "wrong-evidence-producer":
+        resolved["source"]["producer"] = "other-reviewer"
+    elif observation == "wrong-recorded-producer":
+        context["producer"] = "other-reviewer"
+    elif observation == "stale-review-assignment":
+        reviewer["assignment"]["procedure"]["native"]["current"]["attempt"] = {
+            "attempt_id": "earlier-review"
+        }
+    request = {"target": "candidate-b", "basis_attempt": "basis-1"}
+    bypass = execution.conditional_ui_review(**request, slices=[reused])
+    assert bypass["route"] == "reuse" and bypass["gaps"] == []
+    result = execution.conditional_ui_review(
+        **request,
+        slices=slices,
+        reviewer=reviewer,
+        review_context=context,
+        browser_available=observation not in {"no-browser", "failed-no-browser"},
+        review_selected=True,
+        review_attempt="review-1",
+        review=actual,
+        resolved_evidence=[resolved],
+    )
+    [entry] = [row for row in result["covered"] if row["source"] == "reuse"]
+    assert entry["criterion"] == "epic-navigation"
+    assert entry["reuse"]["original"] == reused["prior"]["original"]
+    assert entry["reuse"]["covered"]["criterion"] == "task-navigation"
+    assert entry["reuse"]["unchanged"] == reused["prior"]["unchanged"]
+    assert entry["reuse"]["association"] == reused["prior"]["association"]
+    assert result["review"] == actual
+    if observation == "pass":
+        assert result["route"] == "review" and not result["gaps"]
+        assert result["covered"][1]["coverage"] == "details-to-confirmation"
+        assert result["covered"][1]["source"] == "review"
+    elif observation == "mixed-fresh":
+        assert result["route"] == "blocked"
+        assert [(row["coverage"], row["source"]) for row in result["covered"]] == [
+            (reused["coverage"], "reuse"),
+            (changed["coverage"], "review"),
+        ]
+        assert [
+            (row["coverage"], row["state"], row["reason"]) for row in result["gaps"]
+        ] == [
+            ("payment-error", "unverified", "rendered-observation-failed"),
+            (
+                "payment-cancel",
+                "unverified",
+                "current-rendered-observation-unestablished",
+            ),
+            ("payment-retry", "unverified", "rendered-evidence-unresolved"),
+        ]
+    else:
+        assert result["route"] == "blocked" and len(result["covered"]) == 1
+        [gap] = result["gaps"]
+        assert gap["coverage"] == "details-to-confirmation"
+        assert gap["state"] == "unverified"
+        assert gap["reason"] == (
+            "rendered-observation-failed"
+            if observation in {"failed", "failed-slice", "failed-no-browser"}
+            else "rendered-browser-unavailable"
+            if observation == "no-browser"
+            else "independent-ui-reviewer-unavailable"
+            if observation in {"wrong-recorded-producer", "stale-review-assignment"}
+            else "current-rendered-observation-unestablished"
+            if observation in {"missing", "stale-basis", "stale-attempt"}
+            else "rendered-evidence-unresolved"
+        )
+
+
 @pytest.mark.parametrize(
     "outcome, exit_code", [("pass", 0), ("fail", 1), ("unverified", None)]
 )

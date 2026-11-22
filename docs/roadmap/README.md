@@ -94,7 +94,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-036 | Adopt Mulgae v0.1.26 | Completed |
 | EPIC-037 | Adopt Podway v0.2.17 | Completed |
 | EPIC-042 | Establish shared role-aware execution foundations | Completed |
-| EPIC-043 | Adopt common Epic Procedures and native Handler execution | Planned |
+| EPIC-043 | Adopt common Epic Procedures and native Handler execution | In Progress |
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
@@ -1218,7 +1218,7 @@ Planning identity migration: draft EPIC-037 through EPIC-041 become main EPIC-04
 
 ## EPIC-043: Adopt common Epic Procedures and native Handler execution
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** v0.1.24
 
@@ -1238,7 +1238,7 @@ authorization remain separate.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-206 | Integrate conditional UX and UI review | Select due Task/Epic UI review and qualified independent reviewers; preserve observations and reuse applicability. | Planned | TASK-193; TASK-204 |
+| TASK-206 | Integrate conditional UX and UI review | Select due Task/Epic UI review and qualified independent reviewers; preserve observations and reuse applicability. | Completed | TASK-193; TASK-204 |
 | TASK-207 | Implement the common Epic Task Goal Procedure | Package common Goal work, evidence and recovery with the native Handler binding; TASK-215 owns Squad source/binding/admission. | Planned | TASK-219; TASK-202; TASK-193; TASK-206 |
 | TASK-208 | Implement the common Epic Validation Procedure | Package common Validation with native Handler admission and retained compatibility; TASK-215 owns Squad source/binding/admission. | Planned | TASK-207 |
 | TASK-218 | Integrate early evaluation and plan approval | Implement shared graph projection and native Epic early EE/plan approval, without a Release or Channel dependency. | Planned | TASK-202; TASK-207; TASK-208 |

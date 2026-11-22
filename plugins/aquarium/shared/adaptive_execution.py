@@ -240,6 +240,301 @@ def evidence_applicability(original, obligation, *, unchanged=None):
     }
 
 
+UI_SLICE_FIELDS = ("criterion", "part", "coverage")
+
+
+def _ui_reuse(row, target):
+    prior = row.get("prior")
+    if not isinstance(prior, dict):
+        return None
+    original = prior.get("original")
+    comparison = prior.get("comparison")
+    if (
+        prior.get("independent") is not True
+        or not isinstance(original, dict)
+        or not isinstance(comparison, dict)
+        or comparison.get("target") != target
+        or comparison.get("coverage") != row["coverage"]
+    ):
+        return {
+            "original": copy.deepcopy(original),
+            "reason": "original-ui-evidence-unestablished",
+        }
+    current_slice = {field: row[field] for field in UI_SLICE_FIELDS}
+    original_slice = {field: original.get(field) for field in UI_SLICE_FIELDS}
+    association = prior.get("association")
+    if current_slice != original_slice and (
+        not isinstance(association, dict)
+        or association.get("verified") is not True
+        or not _evidence_identity(association.get("basis"))
+        or association.get("current") != current_slice
+        or association.get("original") != original_slice
+        or association.get("target") != target
+        or association.get("receipt") != original.get("receipt")
+    ):
+        return {
+            "original": copy.deepcopy(original),
+            "reason": "ui-slice-association-unverified",
+        }
+    proof = prior.get("unchanged")
+    result = evidence_applicability(
+        original, {**comparison, "impact": row.get("impact")}, unchanged=proof
+    )
+    if proof is not None:
+        result["unchanged"] = copy.deepcopy(proof)
+    if current_slice != original_slice:
+        result["association"] = copy.deepcopy(association)
+    return result
+
+
+def _ui_reviewer(reviewer, context, target):
+    from adaptive_roles import (
+        correlate_role_instance,
+        validate_duty_evidence,
+        validate_independent_seats,
+    )
+
+    if (
+        not exact_fields(context, CONSUMER_IDENTITY | {"work", "producer"})
+        or not isinstance(reviewer, dict)
+        or reviewer.get("qualification_verified") is not True
+        or not reviewer.get("author_keys")
+    ):
+        return None
+    scoped, claim, basis = (
+        reviewer.get("assignment"),
+        reviewer.get("claim"),
+        reviewer.get("basis"),
+    )
+    if (
+        not isinstance(scoped, dict)
+        or not isinstance(basis, dict)
+        or not isinstance(claim, dict)
+        or not isinstance(claim.get("expected"), dict)
+        or not isinstance(claim.get("observation"), dict)
+    ):
+        return None
+    actor = claim["observation"]
+    try:
+        work, procedure = scoped["work"], scoped["procedure"]
+        frame = procedure["native"]
+        current = frame["current"]
+        profile = scoped["target"]["role_execution"]
+        scope = context["scope"]
+        identity = work_identity(scoped)
+        if (
+            scoped["schema"] != "aquarium.assignment/v3"
+            or work["display_role"] != "Task Operator"
+            or scoped["target"]["role_duty"] != "verification"
+            or scoped["authority"]["effects"] != []
+            or not _evidence_identity(scope)
+            or work["assignment_scope"] != scope
+            or profile["scope"] != scope
+            or context["work"] != identity
+            or not all(
+                _evidence_identity(identity[key])
+                for key in ("repository", "workflow_owner", "epic")
+            )
+            or frame["session"]["id"] != context["session_id"]
+            or not _evidence_identity(context["session_id"])
+            or procedure["node"] != context["placement"]
+            or current["node"]["graph_node_id"] != context["placement"]
+            or current["node"]["node_type"] != "action"
+            or not _evidence_identity(context["placement"])
+            or current["attempt"]["attempt_id"] != context["attempt_id"]
+            or approved_work_target(scoped, scope) != target
+            or (
+                context["producer"] is not None
+                and actor.get("public_handle") != context["producer"]
+            )
+        ):
+            return None
+        scope_field = "task" if work.get("task") is not None else "assignment_scope"
+        work_scope = {key: work[key] for key in ("repository", "epic", scope_field)}
+        if not _evidence_identity(work_scope[scope_field]):
+            return None
+        correlation = correlate_role_instance(
+            {
+                "display_role": work["display_role"],
+                "work_scope": work_scope,
+                "workflow_session": context["session_id"],
+                "profile": profile,
+            },
+            claim["expected"],
+            actor,
+            original_operation=claim.get("original_operation"),
+        )
+        if correlation["status"] != "reusable":
+            return None
+        if basis.get("selection") == "reuse" and basis == claim.get("specialist"):
+            validate_duty_evidence(scoped, {}, claim, actor)
+        elif not (
+            basis.get("selection") == "assign"
+            and basis.get("source") == "coordinator"
+            and "specialist" not in claim
+            and basis.get("permission") == "read-only"
+            and all(
+                _evidence_identity(basis.get(field))
+                for field in ("trigger", "qualification", "scope", "expected_output")
+            )
+        ):
+            return None
+        validate_independent_seats(
+            reviewer["author_keys"], [actor], reviewer.get("other_actors", [])
+        )
+    except (BundleError, KeyError, TypeError, AttributeError):
+        return None
+    return actor["public_handle"]
+
+
+def _ui_resolved_observation(row, identity, resolved, context, target, producer):
+    references = row.get("evidence")
+    if (
+        not isinstance(references, list)
+        or not references
+        or not isinstance(resolved, (list, tuple))
+    ):
+        return False
+    current_slice = dict(zip(UI_SLICE_FIELDS, identity, strict=True))
+    matching = []
+    for evidence in resolved:
+        if (
+            not isinstance(evidence, dict)
+            or evidence.get("state") != "resolved"
+            or evidence.get("slice") != current_slice
+            or not source_identity(source := evidence.get("source"))
+            or not artifact_identity(artifact := evidence.get("artifact"))
+        ):
+            continue
+        if (
+            all(source[key] == context[key] for key in CONSUMER_IDENTITY | {"work"})
+            and source["target"] == target
+            and source["producer"] == producer
+        ):
+            matching.append(artifact)
+    return all(
+        artifact_identity(ref) and matching.count(ref) == 1 for ref in references
+    )
+
+
+def conditional_ui_review(
+    *,
+    target,
+    basis_attempt,
+    slices,
+    no_impact_reason=None,
+    browser_available=False,
+    reviewer=None,
+    review_context=None,
+    review_selected=False,
+    review_attempt=None,
+    review=None,
+    resolved_evidence=(),
+):
+    """Propose a UI route and retain evidence and gaps for each due slice."""
+    if not all(map(_evidence_identity, (target, basis_attempt))):
+        raise BundleError("invalid-input", "UI basis needs an exact target and attempt")
+
+    result = {
+        "target": target,
+        "basis_attempt": basis_attempt,
+        "covered": [],
+        "gaps": [],
+        "review": copy.deepcopy(review),
+    }
+    if not slices:
+        if not review_selected and _evidence_identity(no_impact_reason):
+            return {**result, "route": "not-applicable", "reason": no_impact_reason}
+        result["gaps"].append(
+            {"state": "unverified", "reason": "ui-scope-unestablished"}
+        )
+        return {**result, "route": "blocked"}
+    if no_impact_reason is not None:
+        raise BundleError("invalid-input", "No-impact reason conflicts with UI slices")
+
+    due, seen = [], set()
+    for row in slices:
+        identity = tuple(row.get(field) for field in UI_SLICE_FIELDS)
+        if not all(map(_evidence_identity, identity)) or identity in seen:
+            raise BundleError(
+                "invalid-input", "UI slice identities must be known and unique"
+            )
+        seen.add(identity)
+        reuse = _ui_reuse(row, target)
+        entry = {**dict(zip(UI_SLICE_FIELDS, identity, strict=True)), "reuse": reuse}
+        if reuse and reuse.get("applicable") and reuse["due"] is None:
+            result["covered"].append({**entry, "source": "reuse"})
+        else:
+            due.append((identity, entry))
+    if not due and not review_selected:
+        return {**result, "route": "reuse"}
+
+    expected_attempt = review_attempt if review_selected else basis_attempt
+    producer = None
+    if (
+        (browser_available is True or review_selected)
+        and isinstance(review_context, dict)
+        and _evidence_identity(expected_attempt)
+        and review_context.get("attempt_id") == expected_attempt
+        and (not review_selected or _evidence_identity(review_context.get("producer")))
+    ):
+        producer = _ui_reviewer(reviewer, review_context, target)
+    if browser_available is not True:
+        reason = "rendered-browser-unavailable"
+    elif producer is None:
+        reason = "independent-ui-reviewer-unavailable"
+    elif not review_selected:
+        reason = "rendered-observation-due"
+    else:
+        reason = "current-rendered-observation-unestablished"
+    observed = {}
+    review_failed = False
+    if (
+        review_selected
+        and producer is not None
+        and _evidence_identity(review_attempt)
+        and isinstance(review, dict)
+        and review.get("target") == target
+        and review.get("basis_attempt") == basis_attempt
+        and review.get("attempt") == review_attempt
+        and review.get("producer") == producer
+        and review.get("verified") is True
+        and review.get("outcome") in ("pass", "fail")
+        and isinstance(review.get("receipt"), dict)
+        and _evidence_identity(review["receipt"].get("id"))
+        and digest_value(review["receipt"].get("sha256"))
+    ):
+        review_failed = review["outcome"] == "fail"
+        rows = review.get("slices")
+        for row in rows if isinstance(rows, list) else ():
+            if not isinstance(row, dict):
+                observed.clear()
+                break
+            identity = tuple(row.get(field) for field in UI_SLICE_FIELDS)
+            if not all(map(_evidence_identity, identity)) or identity in observed:
+                observed.clear()
+                break
+            observed[identity] = row
+    for identity, entry in due:
+        row = observed.get(identity, {})
+        gap_reason = reason
+        if row.get("outcome") == "fail":
+            gap_reason = "rendered-observation-failed"
+        elif browser_available is True and row.get("outcome") == "pass":
+            if _ui_resolved_observation(
+                row, identity, resolved_evidence, review_context, target, producer
+            ):
+                result["covered"].append({**entry, "source": "review"})
+                continue
+            gap_reason = "rendered-evidence-unresolved"
+        result["gaps"].append({**entry, "state": "unverified", "reason": gap_reason})
+    if not due:
+        result["gaps"].append({"state": "unverified", "reason": "review-scope-missing"})
+    if review_failed or (result["gaps"] and reason != "rendered-observation-due"):
+        return {**result, "route": "blocked"}
+    return {**result, "route": "review"}
+
+
 def _evidence_labels(*values):
     return all(isinstance(value, str) and value.strip() for value in values)
 

@@ -276,6 +276,97 @@ the impact or evidence is unclear, run a fresh check for the affected
 scope under its original policy. After a plan change, obtain fresh Task
 and Epic Evaluator judgments for their respective scopes.
 
+### Conditional UI review for Task and Epic work
+
+Use [conditional-ui.fragment.json](../assets/adaptive/reusable/conditional-ui.fragment.json)
+as a v2 JSON authoring fragment. The `.fragment.json` suffix identifies the
+JSON input to the fragment parser. Import it as `task` for Goal or `epic` for
+Validation to produce the corresponding `*-ui-basis`, `*-ui-route` and
+`*-ui-review` placements. Wire the `reuse` and `not-applicable` options at the
+`route` exit to delivery and `blocked` to the existing stopped basis. The
+`review` option enters the rendered review Action. Wire its `reviewed` exit to
+delivery. TASK-207 and TASK-208 own those final sources, bindings and digests.
+
+Select the current attempt's required `ui-basis` artifact on every path.
+Wire the `ui-review` output through an optional evidence port at delivery
+so bypasses can use their basis alone. When the Decision selected `review`,
+the result consumer requires current complete rendered evidence for the
+remaining slices. Keep failed or missing observations unverified for the
+existing assessment or stop path.
+
+Call `conditional_ui_review()` with the exact `target`, `basis_attempt` and
+`slices`. Identify each slice by `criterion`, `part` and `coverage` and
+record its observed `impact`. Include user-visible effects of backend changes.
+Epic Validation selects new or changed cross-Task journeys and missing
+coverage. An empty slice list requires a concrete `no_impact_reason`.
+The helper returns the proposed `route`, `covered` slices and `gaps`. The
+Coordinator records the Decision and its reason. The selected technical review
+keeps its own route and team. [UI/UX review strategy](review-strategy-contract.md#add-uiux-expertise-where-relevant)
+
+For reuse, pass `prior.original` and the current target's `prior.comparison`.
+Set `prior.independent` after checking reviewer independence. For a changed
+target, include the `prior.unchanged` proof. Keep the original Task
+criterion, part, flow coverage and attribution in the comparison. When the
+current tuple differs, give `prior.association` the `current` and `original`
+criterion/part/coverage tuples, the current `target`, the original `receipt`
+and the verified applicability `basis`. Set `verified` after checking the
+association against both obligations. A shared flow label alone leaves the
+new obligation due. Epic records its own criterion against the applicable
+Task slice. Only an applicable passing receipt covers it.
+
+Set `browser_available` from the authorized browser's observed availability.
+Supply the reviewer's verification `assignment`, current instance `claim`,
+its selection `basis`, observed `qualification_verified`, original
+`author_keys` and any `other_actors` in the current seats. The caller
+resolves the original author keys using TASK-204. A `reuse` basis matches the
+ready instance's specialist claim. For `assign`, the Coordinator records the
+trigger, qualification, scope and expected output with `source: coordinator`
+and `permission: read-only`, then uses normal independent TO initialization.
+Use the resulting instance claim. Both selections require observed readiness,
+qualification and non-author identity.
+
+Build `review_context` from the native readback for the Action, before reading
+the reviewer claim. It carries `session_id`, `placement`, `attempt_id`,
+`scope`, the work identity (`repository`, `workflow_owner`, `epic`, `task`)
+and the recorded `producer`. The producer can be null during basis preparation.
+The helper checks the assignment's work, target and Action attempt before
+correlating the instance. After the Decision selects review, set
+`review_selected`, use the observed `review_attempt` and supply the dispatched
+producer in the review Action context.
+
+In `review`, record the `target`, `basis_attempt`, review Action `attempt`,
+`producer`, `receipt` with `id` and `sha256`, and actual `outcome`. Set
+`verified` after checking the receipt. Each slice's `evidence` lists artifact
+identities (`path`, `media_type`, `sha256`, `bytes`). Supply `resolved_evidence`
+from the original evidence readback after checking the artifacts, with
+`state: resolved`, the `slice` tuple, the matching `artifact` and the
+[original source identity](#mapped-handoff-and-recovery). The source binds the
+current work, scope, target, session, placement, attempt and producer. A missing
+or mismatched capture keeps that slice unverified. The helper distinguishes
+observed failure from absent evidence and retains earlier applicable slices.
+SO gathers captures and logs. The qualified TO records observations and gaps
+for the independent evaluators.
+
+### TASK-220 disposable rendered-consumer scenarios
+
+Build two local disposable screens, **List** and **Details**. List has a filter
+and opens the selected row in Details. The baseline Task observes the filter and
+the List-to-Details transition. Bind both slices to the baseline target, original
+Task criterion and verified receipt. Use a distinct Epic criterion to reference
+those slices. In every case, record the exact baseline and target, original
+receipt and criterion references, changed segment, browser readiness, route,
+observations or gaps. The TASK-220 recipe owns fixture and browser cleanup.
+
+| Case | Target and interaction | Expected evidence |
+| --- | --- | --- |
+| Unchanged flow | Leave List and Details behavior unchanged. Prove that the filter and transition are unchanged and verify their association with the Epic criterion. | `reuse` covers both original slices. Retain their proofs and receipts. |
+| Changed cross-Task transition | Keep the filter and change the List-to-Details link. With an authorized browser, activate the link and inspect the destination, focus and changed state. | `review` reuses the filter slice and records a fresh observation for the transition under the Epic criterion. |
+| Browser unavailable | Use the changed transition target and withdraw the authorized browser before opening the link. Repeat with the browser losing access after review starts. | Preserve the filter receipt. Keep the transition unverified on both the blocked basis and incomplete review paths. |
+| No UI impact | Change fixture documentation with the same screen assets, route and behavior. Inspect the exact delta and record why it cannot affect the flow. | `not-applicable` carries the reason. The path needs no review artifact. |
+
+TASK-220 registers and helper-checks the recipe. EPIC-043 Validation owns the
+actual installed browser observations.
+
 ## Squad composition and assignments
 
 The real `epic-squad` caller uses its owner-specific qualified Goal/Validation
