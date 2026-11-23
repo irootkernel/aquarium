@@ -47,7 +47,8 @@ states that the review predates changed bytes.
 
 ## Goal Procedure
 
-The bundled version-35 source follows [Epic orchestration](epic-orchestration.md).
+The managed `aquarium-goal-v2` source at version `37` follows the
+[retained Handler contract](epic-orchestration.md#retained-and-opted-out-handler-execution).
 Ordinary Executor delivery and independent Evaluator assessment cover current work and
 completion after admitted review; final integration includes applicable Epic seams.
 The Coordinator owns bookkeeping and Decisions without an extra assessment cycle.
@@ -111,8 +112,11 @@ no caller starts that assessment merely to qualify for it.
 ## Packaged Task Goal in Epic Handler
 
 The packaged Task Goal covers a member Task or authorized pre-validation
-correction. Epic-level closeout continues on its retained Goal. The native
-root uses an ordinary proof Decision after the final Epic Evaluator report.
+correction. The packaged Handler runs Epic integration and closeout in
+`aquarium-epic-handler-validation`. The retained native Handler uses its
+Epic closeout Goal, and the opted-out route uses no Podway session. The
+packaged Task Goal root uses an ordinary proof Decision after the final Epic
+Evaluator report.
 The achieved option first requires a completed basis, applicable achieved
 report and valid criterion projection. It then requires the read-only
 `task-goal-commit-proof` Action. At the outcome Decision, achievement also

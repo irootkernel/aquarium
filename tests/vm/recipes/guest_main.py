@@ -4851,6 +4851,22 @@ def main() -> int:
     )
 
     def finish_error(outcome: str, problem: str) -> int:
+        if arguments.suite == "epic-role-procedures":
+            # The recipe owns final receipts. Phase errors are reported through stdout.
+            print(
+                json.dumps(
+                    {
+                        "schema": lib.RESULT_SCHEMA,
+                        "suite": arguments.suite,
+                        "outcome": outcome,
+                        "consumer_cleanup": "unverified",
+                        "candidate": context.inputs["candidate"],
+                        "problem": problem,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            return lib.OUTCOME_EXITS[outcome]
         if arguments.suite == "role-foundations":
             try:
                 return _finish_role_foundations(

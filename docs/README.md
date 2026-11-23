@@ -69,9 +69,11 @@ boundaries through recovery. Original assignments retain their selected profiles
 and requested/applied/observed/unconfirmed settings across directed team changes.
 No new native telemetry gate or host configuration audit is added.
 
-Existing Handler/Validator behavior, machine report identities and retained
-bindings remain intact. Handler keeps one logical Epic Evaluator and Task
-Operator wording without a separate TE or mandatory support pool. The
+The [packaged Handler](../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence)
+uses independent Task and Epic Evaluators and assigns Support Operators to
+selected factual work. Retained and opted-out Handler execution uses one logical
+Epic Evaluator. Retained bindings, machine report identities and the independent
+Validator follow their original contracts. The
 [roadmap](roadmap/README.md) owns delivery status. The
 [installed native observations](../tests/vm/README.md#task-151-candidate-observations)
 retain their exact scope; source checks and the

@@ -74,14 +74,27 @@ A completed Task review records its optional backend check separately from revie
 
 On an `execute` entry, `epic-handler` checks the execution SOT before creating an Epic session. When an ordinary feature epic needs a dossier or has an unresolved semantic owner, it continues into `new-feature` in the same conversation for the same roadmap epic. That design uses its own Podway Design session and separate provider authority, scoped document writes, final content acceptance and commit authority. An explicit dossier-waiver request follows the existing composite-SOT flow only when the semantic requirements are complete. After design delivery, start `epic-handler` in a new conversation against the current roadmap and approved, applied documents; require a commit only when repository policy requires one. Plan-only and plan-handoff entries report the design continuation without starting it.
 
-`epic-handler` uses Task Operators for its existing Worker/Executor assignments
-and one continuous Epic Evaluator for its existing logical Evaluator. It adds no
-Task Evaluator, Squad panel or required Support Operator; machine roles, report
-IDs, permissions and admitted snapshots remain unchanged.
+The [packaged Handler](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence)
+assigns roles at the admitted Action. A Task Evaluator judges Task scope
+independently of the continuous Epic Evaluator. Task Operators own delivery,
+and Support Operators handle selected factual work. Squad panels belong to Epic
+Squad. Retained and explicitly opted-out Handler execution uses the existing
+Worker/Executor as Task Operator and one logical Epic Evaluator for Task and
+Epic duties. Retained definitions keep their admitted snapshots, machine roles,
+report IDs and permissions.
 
 `epic-handler` builds a dependency DAG from the canonical roadmap, resolves pre-epic and external prerequisites by exact revision, and completes Tasks in dependency and roadmap order. One approved execution envelope delegates exact member-Task and owned-correction acceptance, with distinct grants for member completion commits, verified correction groups, and a final closeout commit conditional on actual user acceptance. Each Task proceeds through implementation, verification, review, delegated candidate acceptance, and one isolated `task-commit` handoff without a user-review pause. Acceptance covers lifecycle, record, and exact release-note decisions. Changed candidates need fresh acceptance and affected evidence; consumed grants cannot authorize another commit.
 
-Each member task uses one `aquarium-goal-v2` session, decides whether the current evidence is clean, blocking, Low-only, or inconsistent, and records any durable hardening deferral only on the supported Low-only route before goal assessment. After all member tasks are terminal, the handler replaces the disposed final task session with `aquarium-validation-v2`, audits the latest committed epic from scratch, remediates gaps by canonical owner, and converges under the same three-work-unit plus one-remediation-confirmation boundary.
+The packaged Handler uses `aquarium-epic-handler-goal` for member work and
+replaces the disposed final Goal with `aquarium-epic-handler-validation` after
+all substantive members settle. The retained managed path uses
+`aquarium-goal-v2` and `aquarium-validation-v2`; other retained paths keep their
+admitted definitions. Explicit opt-out skips Podway. The Handler classifies
+member evidence as clean, blocking, Low-only, or inconsistent and records
+durable hardening deferral only on the supported Low-only route before goal
+assessment. Its internal audit starts from the latest committed Epic,
+remediates gaps by canonical owner and keeps the three-work-unit plus
+one-remediation-confirmation boundary.
 
 Goal and validation review checkpoints use the same selectable routing contract as Task delivery. The strategy contract recommends a route for the actual work; the approved selection or waiver remains effective. Recovery and follow-up record the immediately preceding review route and operation, including a completed waiver, plus current transition authority. Therefore `resume-current` cannot return to the originally planned provider after an authorized switch. No route change resets ordinals, findings, dispositions, or remaining authority.
 
@@ -89,8 +102,9 @@ Task-owned gaps reopen the owning task when the roadmap defines that path. Cross
 
 Validation remediation stays in the current Validation session. Each owned correction commit uses the invoking envelope's explicit correction grant and acceptance of its exact verified diff, with lifecycle, record, and release-note decisions. The normal member-Task grant alone never authorizes correction. Source audit or review findings establish the correction set; the next whole-Epic assessment covers the committed correction. A pre-review direct audit marks provider evidence inapplicable, and a correction commit does not imply successful validation. No per-group provider review is required.
 
-Internal validation records `workflow-owner=epic-handler` and delegated acceptance,
-then hands off to the final Epic closeout Goal. After preparing the closeout diff,
+Internal validation records `workflow-owner=epic-handler` and delegated acceptance.
+The packaged Handler continues closeout in its Validation session. The retained
+native path hands off to its Epic closeout Goal. After preparing the closeout diff,
 the handler asks the user once to verify the whole result and accept that exact
 candidate. Acceptance enables the conditional closeout commit without another
 permission question. Requested changes return to the owning work and affected

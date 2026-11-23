@@ -88,18 +88,24 @@ establish Epic completion. Task-owned remediation uses its separate correction
 grant; integration and Validation correction groups retain their whole original
 assessment scope.
 
-For `epic-handler`, Task Operator names its existing Worker/Executor and Epic
-Evaluator names its existing single logical Evaluator. Mapped ordinary assignments
-carry that display role in `work.display_role`; `executor`/`evaluator`, report IDs,
-checkpoint topology and permissions remain unchanged. Handler gains no separate
-Task Evaluator, Squad panel or required Support Operator. Other callers and
-historical reports retain their original interpretation.
+On the [packaged native Handler path](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence),
+the admitted Action selects the role. A native Task Evaluator judges Task scope
+independently of the Epic Evaluator. Task Operators own delivery and Support
+Operators handle selected factual work. The Handler keeps its selected technical
+review route. Squad panel composition stays with Epic Squad.
+
+Retained and explicitly opted-out Handler execution uses the existing Worker/Executor
+and one logical Evaluator, displayed as Task Operator and Epic Evaluator. Ordinary
+assignments carry the display role in `work.display_role` and use the `executor`
+and `evaluator` machine roles. Retained topology, permissions and report IDs
+follow the original contract. Other callers and historical reports retain their
+original interpretation.
 
 Current Handler, Squad, Release Handler and Validator entrypoints follow their
 existing role and execution contracts. A
 [shared workflow role reference](../../plugins/aquarium/references/workflow-roles.md)
-is available. The roadmap tracks activation under
-[TASK-220](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
+is available. [TASK-220](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution)
+delivers the packaged Handler path. The roadmap tracks later activation under
 [TASK-211](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
 and [TASK-212/TASK-198](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
 

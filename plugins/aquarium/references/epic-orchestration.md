@@ -4,7 +4,11 @@ The [adaptive execution contract](adaptive-execution.md) now selects adequate de
 
 ## Ordinary execution and Handler roles
 
-Goal version `37` uses ordinary Actions under the [v3 contract](ordinary-agent-orchestration.md).
+The packaged Handler uses the [shared role contract](workflow-roles.md) at its
+[mapped Actions](#mapped-handler-roles-and-evidence). The roles below apply to
+retained and explicitly opted-out Handler execution. The managed
+`aquarium-goal-v2` source at version `37` uses ordinary Actions under the
+[v3 contract](ordinary-agent-orchestration.md).
 Task phase skills do not govern goal-centered Epic work. Supply original criteria,
 current candidate, evidence, checks, exact authority and available public handles.
 For `epic-handler`, call the existing Worker/Executor a Task Operator and its
@@ -16,10 +20,6 @@ Settle a mutating Task Operator before replacement. No Task Evaluator, Squad
 panel or required Support Operator is added. Other callers retain their existing
 role contracts; independent cold validation uses a fresh Evaluator. Machine
 roles, ordinary report IDs and admitted snapshots remain unchanged.
-
-The owning Handler integration controls activation of the
-[shared role contract](workflow-roles.md). Current Handler and Validator
-invocations follow the role and assessment contracts above.
 
 Admitted formal snapshots keep the [v1 contract](formal-agent-orchestration-v1.md)
 and genuine receipts. Ordinary execution cannot reinterpret them.
@@ -183,7 +183,11 @@ Classify the complete current issue set first. Local settlement is available onl
 
 Use the shared [role mapping](epic-squad-collaboration.md#roles-and-assignment-scope): Task Operator names the existing Worker/Executor, and Epic Evaluator names the existing single logical Evaluator. No separate Task Evaluator, Squad review panel, profile interface or required Support Operator is introduced. Machine roles, report identifiers, node IDs and admitted snapshots keep their existing meaning.
 
-Read [epic-orchestration.md](epic-orchestration.md) for ordinary native v3 roles, original evidence, grouped assessments, recovery and final integration. Current Goal version 35 uses ordinary Actions without qualification prerequisites. Admitted formal snapshots retain their original v1 integration and receipts.
+The [ordinary role contract above](#ordinary-execution-and-handler-roles) covers
+original evidence, grouped assessments, recovery and final integration. Managed
+Goal version `37` uses ordinary Actions without qualification prerequisites.
+Admitted snapshots keep their original versions and bindings. Admitted formal
+snapshots retain their original v1 integration and receipts.
 
 Read [directory agent guidance](directory-agent-guidance.md)
 for affected-path discovery, declared coverage and maintenance. During Epic and

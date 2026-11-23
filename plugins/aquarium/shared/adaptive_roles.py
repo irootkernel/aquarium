@@ -613,7 +613,7 @@ def retained_assessment_actor_keys(native, expected_route):
     return actor_keys({**native, "route": route})
 
 
-def original_author_keys(work, authors, references):
+def original_author_keys(work, authors, references, *, member_reports=None):
     """Bind the original author set to its ordinary reports and observed identities."""
     if (
         not isinstance(authors, list)
@@ -621,15 +621,23 @@ def original_author_keys(work, authors, references):
         or not all(map(_known, authors))
         or not isinstance(references, dict)
         or references.keys() != set(authors)
+        or (
+            member_reports is not None
+            and (
+                work.get("task") is not None
+                or not member_reports.keys() <= references.keys()
+            )
+        )
     ):
         raise BundleError(
             "not-established",
             "Independent seats need complete original author evidence",
         )
-    keys = set()
-    for handle, reference in references.items():
+
+    def checked(handle, reference, member_task=None):
         report = artifact(work["repository"], reference)
         native, original = report.get("native"), report.get("work")
+        task = original.get("task") if isinstance(original, dict) else None
         if (
             report.get("schema") != "aquarium.executor-handoff/v3"
             or not isinstance(original, dict)
@@ -637,7 +645,15 @@ def original_author_keys(work, authors, references):
                 original.get(field) != work.get(field)
                 for field in ("repository", "epic")
             )
-            or original.get("task") not in (None, work.get("task"))
+            or (
+                task != member_task
+                if member_task is not None
+                else task not in (None, work.get("task"))
+            )
+            or (
+                member_task is not None
+                and original.get("workflow_owner") != work.get("workflow_owner")
+            )
             or not isinstance(native, dict)
             or native.get("public_handle") != handle
             or not _known(native.get("runtime_session"))
@@ -654,7 +670,21 @@ def original_author_keys(work, authors, references):
                 "not-established",
                 "Original author report lacks its scoped actual identity",
             )
-        keys.update(actor_keys(native))
+        return actor_keys(native)
+
+    keys = set()
+    for handle, reference in references.items():
+        origins = (member_reports or {}).get(handle)
+        if origins is None:
+            keys.update(checked(handle, reference))
+            continue
+        if not any(ref == reference for _, ref in origins):
+            raise BundleError(
+                "not-established",
+                "Original author report lacks its scoped actual identity",
+            )
+        for task, ref in origins:
+            keys.update(checked(handle, ref, task))
     return keys
 
 

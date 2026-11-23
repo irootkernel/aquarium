@@ -2821,7 +2821,16 @@ def current_failure(
     return None
 
 
-def current_factual_originals(repository, assignment, checkpoint, supplied, consumer):
+def current_factual_originals(
+    repository,
+    assignment,
+    checkpoint,
+    supplied,
+    consumer,
+    *,
+    handler_validation,
+    client,
+):
     """Join an attributed non-author TO/EX fact report from this Action only."""
     from adaptive_roles import (
         SUPPORT_DECISIONS,
@@ -2899,12 +2908,18 @@ def current_factual_originals(repository, assignment, checkpoint, supplied, cons
                 "Factual support needs scoped original authority and output settlement",
             )
         node_evidence = current_role_evidence(assignment, consumer["placement"])
-        target = assignment["target"]
-        author_keys = original_author_keys(
-            assignment["work"],
-            target.get("squad", {}).get("authors", target.get("authors")),
-            node_evidence.get("original_authors"),
-        )
+        references = node_evidence.get("original_authors")
+        if handler_validation and assignment["work"].get("task") is None:
+            author_keys = validation_author_keys(
+                repository, assignment, checkpoint, references, client
+            )
+        else:
+            target = assignment["target"]
+            author_keys = original_author_keys(
+                assignment["work"],
+                target.get("squad", {}).get("authors", target.get("authors")),
+                references,
+            )
         native = report["native"]
         if author_keys & retained_assessment_actor_keys(native, native.get("route")):
             raise BundleError(
@@ -2926,6 +2941,7 @@ def compose_current_action(
     *,
     scope=None,
     retained_candidate=None,
+    client,
 ):
     consumer = current_consumer(assignment, observation, scope)
     originals, reports = [], []
@@ -3041,7 +3057,13 @@ def compose_current_action(
             rework.update(status="blocked", reason=failure["reason"])
     if binding["nodes"][consumer["placement"]]["role"] == "evaluator":
         factual = current_factual_originals(
-            repository, assignment, checkpoint, supplied, consumer
+            repository,
+            assignment,
+            checkpoint,
+            supplied,
+            consumer,
+            handler_validation=handler_validation_binding(binding),
+            client=client,
         )
         if factual:
             evidence["factual_originals"] = factual
@@ -3862,7 +3884,9 @@ def handler_low_handoff(repository, assignment, control, selected, rows):
     return decision
 
 
-def handler_work_author_records(assignment, delivery, control, selected):
+def handler_work_author_records(
+    assignment, delivery, control, selected, *, validation_checkpoint=None, client=None
+):
     """Keep the author inventory pinned by ordinary delivery and actual review."""
     from adaptive_roles import _actor_identity, actor_keys, original_author_keys
 
@@ -3879,7 +3903,13 @@ def handler_work_author_records(assignment, delivery, control, selected):
             "source-drift",
             "Original candidate author inventory differs from the approved target",
         )
-    keys = original_author_keys(work, handles, references)
+    keys = (
+        validation_author_keys(
+            work["repository"], assignment, validation_checkpoint, references, client
+        )
+        if validation_checkpoint is not None
+        else original_author_keys(work, handles, references)
+    )
     actors = selected.get("authors")
     reviewer = _actor_identity(
         control["receipt"].get("terminal_receipt", {}).get("instance", {})
@@ -3921,6 +3951,7 @@ def handler_review_dispatch(
     delivery,
     *,
     node="task-current-issues",
+    client=None,
 ):
     """Project the ordinary EE duty hosted by the current CO Action."""
     from adaptive_roles import (
@@ -3995,7 +4026,14 @@ def handler_review_dispatch(
             "applicability": selected.get("applicability"),
         },
     )
-    author_actors = handler_work_author_records(assignment, delivery, control, selected)
+    author_actors = handler_work_author_records(
+        assignment,
+        delivery,
+        control,
+        selected,
+        validation_checkpoint=checkpoint if node == "epic-current-issues" else None,
+        client=client,
+    )
     actor = actual_slot_instance(scoped, hosted.get("instance"))
     if actor is None:
         return {"status": "instance-required", "frame": frame}
@@ -4114,10 +4152,11 @@ def handler_review_dispatch(
     }
 
 
-def handler_git(repository, *args):
+def handler_git(repository, *args, input=None):
     try:
         result = subprocess.run(
             ["git", "--no-optional-locks", "-C", str(repository), *args],
+            input=input,
             capture_output=True,
             check=True,
             timeout=15,
@@ -5181,6 +5220,8 @@ def handler_ui_delivery(
     source,
     *,
     namespace="task",
+    validation_checkpoint=None,
+    client=None,
 ):
     """Use the resolved native attempts and receipt bytes for the rendered branch."""
     from adaptive_roles import current_role_evidence, original_author_keys
@@ -5193,12 +5234,28 @@ def handler_ui_delivery(
         raise BundleError(
             "not-established", "Delivery lacks the applicable current UI basis"
         )
-    if route != "review":
+    if route == "not-applicable" or (route == "reuse" and namespace != "task"):
         return basis
     index = {(row["placement"], row["item_id"]): row for row in values}
     review_row = index.get((f"{namespace}-ui-review", "ui-review"))
     baseline = index.get((f"{namespace}-ui-basis", "ui-basis"))
     inputs = basis.get("inputs", {})
+    if route == "reuse":
+        validation_require(
+            baseline is not None, "Task UI reuse lacks the exact native UI basis"
+        )
+        proof = validation_ui_basis(
+            repository,
+            assignment,
+            inputs,
+            baseline["attempt_id"],
+            namespace="task",
+        )
+        validation_require(
+            proof["route"] == "reuse",
+            "Task UI reuse lacks the verified original rendered evidence",
+        )
+        return proof
     result_inputs = reviewed if isinstance(reviewed, dict) else {}
     receipt = result_inputs.get("receipt")
     missing = {
@@ -5266,8 +5323,14 @@ def handler_ui_delivery(
         ):
             return missing
         references = current_role_evidence(assignment, scope).get("original_authors")
-        author_keys = original_author_keys(
-            assignment["work"], assignment["target"].get("authors"), references
+        author_keys = (
+            validation_author_keys(
+                repository, assignment, validation_checkpoint, references, client
+            )
+            if validation_checkpoint is not None
+            else original_author_keys(
+                assignment["work"], assignment["target"].get("authors"), references
+            )
         )
         reviewer = {**reviewer, "author_keys": author_keys}
         return conditional_ui_review(
@@ -6046,7 +6109,23 @@ def handler_control(
                 raise BundleError(
                     "source-drift", "UI basis target differs from current verification"
                 )
-            return {**conditional_ui_review(**packet), "inputs": packet}
+            attempt = status["current"]["attempt"]["attempt_id"]
+            prior = {
+                row["attempt_id"]
+                for row in values
+                if row["placement"] == "task-verification-interpret"
+            }
+            validation_require(
+                packet.get("basis_attempt") in {None, attempt, *prior},
+                "the interpreted Task UI basis is for another native attempt",
+            )
+            return validation_ui_basis(
+                repository,
+                assignment,
+                {**packet, "basis_attempt": attempt},
+                attempt,
+                namespace="task",
+            )
         packet = handler_original(originals, "task-ui-basis", "ui-basis")
         if packet.get("route") != facts.get(("task-ui-basis", "ui-route")):
             raise BundleError(
@@ -8284,8 +8363,6 @@ def validation_predecessor(repository, predecessor, procedure, source):
 
 
 def validation_record_only(repository, assignment, observation, context, client, scope):
-    from adaptive_roles import original_author_keys
-
     checkpoint, supplied = context
     status = observation["status"]
     target = approved_work_target(assignment, "epic-closeout")
@@ -8421,9 +8498,7 @@ def validation_record_only(repository, assignment, observation, context, client,
     authors = handler_object(
         scope.get("integration_authors"), "the original integration author evidence"
     )
-    keys = original_author_keys(
-        assignment["work"], assignment["target"].get("authors"), authors
-    )
+    keys = validation_author_keys(repository, assignment, checkpoint, authors, client)
     coverage = handler_object(
         report.get("integration_coverage"), "the assessed original integration coverage"
     )
@@ -8604,7 +8679,7 @@ def validation_reuse_original(
     source_observation=None,
 ):
     """Authenticate the early Validation producers and settled, record-only effects."""
-    from adaptive_roles import actor_keys, original_author_keys, settle
+    from adaptive_roles import actor_keys, settle
 
     checkpoint, _ = context
     route = "epic-scope-decision"
@@ -8744,10 +8819,8 @@ def validation_reuse_original(
         == "settled",
         "independent closeout report lacks the original settled EE operation",
     )
-    authors = original_author_keys(
-        assignment["work"],
-        assignment["target"].get("authors"),
-        checkpoint.get("original_authors"),
+    authors = validation_author_keys(
+        repository, assignment, checkpoint, checkpoint.get("original_authors"), client
     )
     authors |= actor_keys(assignment["target"]["coordinator_identity"])
     validation_require(
@@ -10705,12 +10778,23 @@ def validation_due_checks(
     return observed
 
 
-def validation_ui_basis(repository, assignment, inputs, attempt):
+def validation_ui_basis(
+    repository,
+    assignment,
+    inputs,
+    attempt,
+    *,
+    namespace="epic",
+    validation_checkpoint=None,
+    client=None,
+):
     from adaptive_roles import actor_keys, current_role_evidence, original_author_keys
 
-    target = approved_work_target(assignment, "epic-delivery")
+    scope = f"{namespace}-delivery"
+    target = approved_work_target(assignment, scope)
     validation_require(
-        inputs.get("target") == target
+        isinstance(inputs, dict)
+        and inputs.get("target") == target
         and known(target)
         and inputs.get("basis_attempt") == attempt
         and isinstance(inputs.get("slices"), list)
@@ -10733,11 +10817,15 @@ def validation_ui_basis(repository, assignment, inputs, attempt):
     )
     author_keys = set()
     if inputs.get("reviewer") or any(row.get("prior") for row in inputs["slices"]):
-        references = current_role_evidence(assignment, "epic-delivery").get(
-            "original_authors"
-        )
-        author_keys = original_author_keys(
-            assignment["work"], assignment["target"].get("authors"), references
+        references = current_role_evidence(assignment, scope).get("original_authors")
+        author_keys = (
+            validation_author_keys(
+                repository, assignment, validation_checkpoint, references, client
+            )
+            if validation_checkpoint is not None
+            else original_author_keys(
+                assignment["work"], assignment["target"].get("authors"), references
+            )
         )
     for row in inputs["slices"]:
         prior = row.get("prior")
@@ -10763,6 +10851,11 @@ def validation_ui_basis(repository, assignment, inputs, attempt):
                 )
             )
             and not (actor_keys(native) & author_keys)
+            and (
+                namespace != "task"
+                or known(assignment["work"].get("task"))
+                and receipt.get("work") == work_identity(assignment)
+            )
             and receipt.get("verified") is True
             and receipt.get("outcome") == "pass"
             and receipt.get("target") == original.get("target")
@@ -10921,8 +11014,191 @@ def validation_project_block(observation, reason):
     return recipes[0] if len(recipes) == 1 else None
 
 
+def handler_envelope_members(approval, work, plan):
+    """Check the approved ordered scope, independently of later execution facts."""
+    members = approval.get("members")
+    validation_require(
+        approval.get("source") == "user"
+        and approval.get("decision") == "approved"
+        and approval.get("plan") == plan
+        and approval.get("work") == {**work, "task": None}
+        and isinstance(members, list)
+        and bool(members)
+        and all(
+            isinstance(row, dict)
+            and set(row) == {"task", "scope"}
+            and known(row["task"])
+            and row["scope"] in {"substantive", "mixed", "record-only-closeout"}
+            for row in members
+        )
+        and len({row["task"] for row in members}) == len(members),
+        "the original approved Epic plan lacks its exact ordered member scope",
+    )
+    return members
+
+
+def handler_member_git_identity(repository, receipt, work, task):
+    commit = receipt["commit"]
+    validation_require(
+        handler_git(repository, "rev-parse", f"{commit}^", f"{commit}^{{tree}}")
+        .decode()
+        .splitlines()
+        == [receipt["parent"], receipt["tree"]],
+        "substantive member handoff differs from the exact Git commit",
+    )
+    message = handler_git(repository, "show", "-s", "--format=%B", commit)
+    trailers = (
+        handler_git(repository, "interpret-trailers", "--parse", input=message)
+        .decode()
+        .splitlines()
+    )
+    for name, expected in (
+        ("Aquarium-Workflow", work["workflow_owner"]),
+        ("Aquarium-Epic", work["epic"]),
+        ("Aquarium-Task", task),
+    ):
+        validation_require(
+            [row for row in trailers if row.partition(":")[0].lower() == name.lower()]
+            == [f"{name}: {expected}"],
+            "substantive member Git trailers differ from the exact Task, Epic or workflow",
+        )
+
+
+def handler_member_author_origin(repository, member, work, terminal, receipt, client):
+    """Read the complete accepted Task inventory from its settled native producers."""
+    validation_require(
+        client is not None, "member author origin needs native outcome lookup"
+    )
+    origin = handler_object(
+        member.get("author_origin"), "the member's original author evidence"
+    )
+    status = terminal["result"]["status"]
+    validation_require(
+        status["procedure"]["id"] == "aquarium-epic-handler-goal",
+        "member author origin is not a packaged Handler Task Goal",
+    )
+    fences = validation_start_predecessor(
+        repository,
+        terminal["result"],
+        member,
+        origin.get("disposition_request"),
+        client,
+    )
+
+    def completed(node, successor):
+        entry = handler_object(origin.get(node), "the completed Task producer")
+        attempt = entry.get("attempt_id")
+        number = entry.get("attempt_number")
+        ref = entry.get("native_completion")
+        capture = handler_pinned_body(repository, ref)
+        request = handler_object(
+            capture.get("request"), "the original completion request"
+        )
+        validation_require(
+            known(attempt)
+            and type(number) is int
+            and number >= 1
+            and request.get("workspace_uuid") == fences["workspace_uuid"],
+            "member author producer has a foreign native origin",
+        )
+        value = handler_completed_artifact(
+            repository,
+            status,
+            {"graph_node_id": node, "attempt_id": attempt, "attempt_number": number},
+            {"source": {"item_id": "original-evidence"}, "native_completion": ref},
+            client,
+            successor=(successor, None),
+        )
+        return handler_pinned_body(repository, recorded_artifact(value))
+
+    delivery = completed("task-delivery", "task-result-assessment")
+    committed = completed("task-commit", "task-postcommit")
+    context = handler_object(committed.get("context"), "the accepted member context")
+    acceptance = handler_object(
+        committed.get("acceptance"), "the original Task acceptance"
+    )
+    snapshot = handler_object(committed.get("snapshot"), "the accepted Task snapshot")
+    verified = handler_object(
+        committed.get("original_commit"), "the original committed effect"
+    )
+    grant = handler_object(committed.get("grant"), "the original consumed Task grant")
+    change = handler_object(
+        committed.get("change_origin"), "the original accepted Task work"
+    )
+    authors = handler_object(
+        delivery.get("work_authors"), "the original Task delivery authors"
+    )
+    handles, reports = authors.get("authors"), authors.get("reports")
+    accepted_handles = context.get("authors")
+    task = member["task"]
+    validation_require(
+        known(context.get("candidate"))
+        and authors.get("target")
+        == context["candidate"]
+        == acceptance.get("target")
+        == snapshot.get("target")
+        and acceptance.get("decision") == "approved"
+        and context.get("work_unit_kind")
+        in {"member-task", "pre-validation-remediation"}
+        and change.get("repository") == work["repository"]
+        and change.get("epic") == work["epic"]
+        and change.get("task") == task
+        and change.get("workflow-owner") == work["workflow_owner"]
+        and change.get("candidate") == context["candidate"]
+        and all(
+            verified.get(key) == receipt[key] for key in ("commit", "parent", "tree")
+        )
+        and verified.get("effect_verified") is True
+        and verified.get("acceptance_sha256") == sha256(canonical_json(acceptance))
+        and known(verified.get("operation"))
+        and known(grant.get("id"))
+        and verified.get("grant") == grant["id"]
+        and grant.get("consumed_by") == verified["operation"]
+        and isinstance(handles, list)
+        and bool(handles)
+        and all(known(handle) for handle in handles)
+        and len(set(handles)) == len(handles)
+        and isinstance(accepted_handles, list)
+        and all(known(handle) for handle in accepted_handles)
+        and len(accepted_handles) == len(handles)
+        and set(accepted_handles) == set(handles)
+        and isinstance(reports, dict)
+        and reports.keys() == set(handles)
+        and all(artifact_identity(ref) for ref in reports.values()),
+        "member author inventory differs from its original accepted Task delivery or commit",
+    )
+    return reports
+
+
+def validation_author_keys(repository, assignment, checkpoint, references, client=None):
+    from adaptive_roles import original_author_keys
+
+    authors = assignment["target"].get("authors")
+    reports = None
+    if assignment["work"].get("task") is None:
+        reports = {}
+        validation_member_roster(
+            repository,
+            assignment,
+            checkpoint,
+            author_reports=reports,
+            client=client,
+        )
+    return original_author_keys(
+        assignment["work"], authors, references, member_reports=reports
+    )
+
+
 def validation_member_roster(
-    repository, assignment, checkpoint, *, predecessor=None, start_approval=None
+    repository,
+    assignment,
+    checkpoint,
+    *,
+    predecessor=None,
+    start_approval=None,
+    base=None,
+    author_reports=None,
+    client=None,
 ):
     """Verify substantive member handoffs against the approved order."""
     work = work_identity(assignment)
@@ -10957,6 +11233,12 @@ def validation_member_roster(
     )
     predecessor_matches = 0
     last = None
+    commits = set()
+    ancestry = (
+        base
+        if base is not None
+        else handler_git(repository, "rev-parse", "HEAD").decode().strip()
+    )
     for member in members:
         if member["scope"] == "record-only-closeout":
             continue
@@ -10995,30 +11277,32 @@ def validation_member_roster(
         )
         commit = receipt["commit"]
         validation_require(
-            handler_git(repository, "rev-parse", f"{commit}^", f"{commit}^{{tree}}")
-            .decode()
-            .splitlines()
-            == [receipt["parent"], receipt["tree"]],
-            "substantive member handoff differs from the exact Git commit",
+            commit not in commits, "substantive members need distinct Git commits"
         )
-        if start_approval is not None:
-            handler_git(
-                repository,
-                "merge-base",
-                "--is-ancestor",
-                commit,
-                start_approval["base"],
+        commits.add(commit)
+        handler_member_git_identity(repository, receipt, work, member["task"])
+        handler_git(repository, "merge-base", "--is-ancestor", commit, ancestry)
+        last = member
+        if author_reports is not None:
+            reports = handler_member_author_origin(
+                repository, member, work, terminal, receipt, client
             )
-            last = member
+            if "original_authors" in member:
+                validation_require(
+                    member["original_authors"] == reports,
+                    "member author projection omits or changes its original accepted inventory",
+                )
+            for handle, pin in reports.items():
+                author_reports.setdefault(handle, []).append((member["task"], pin))
     validation_require(
         predecessor is None or predecessor_matches == 1,
         "Validation cannot archive a predecessor outside the terminal member roster",
     )
-    if start_approval is not None:
+    if base is not None:
         validation_require(
             last is not None
-            and last["disposition"] == start_approval.get("predecessor_disposition"),
-            "Validation start needs the last substantive member's approved disposition",
+            and (predecessor is None or last["disposition"] == predecessor[1]),
+            "Validation start needs the last substantive member's disposition",
         )
         return last
     return {"status": "verified-member-roster"}
@@ -11125,19 +11409,18 @@ def handler_validation_start(
     approval = handler_user_record(
         assignment, handler_pinned_body(repository, start.get("approval"))
     )
-    base = approval.get("base")
+    work = work_identity(assignment)
+    plan = approved_work_target(assignment, "epic-plan")
+    handler_envelope_members(approval, work, plan)
+    base = assignment["target"].get("base")
+    subject_pin = start.get("handler_subject", approval.get("handler_subject"))
     validation_require(
-        approval.get("source") == "user"
-        and approval.get("decision") == "approved"
-        and known(approval.get("plan"))
-        and approval.get("plan") == approved_work_target(assignment, "epic-plan")
-        and approval.get("work") == work_identity(assignment)
-        and approval.get("member_roster") == checkpoint.get("handler_member_roster")
-        and approval.get("member_roster") is not None
-        and assignment["work"].get("task") is None
-        and known(base)
-        and base == assignment["target"].get("base"),
-        "Validation start needs the exact approved Epic plan, Git base and scope",
+        work["task"] is None
+        and known(plan)
+        and isinstance(base, str)
+        and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", base)
+        and ("base" not in start or start.get("base") == base),
+        "Validation start needs the exact current Git base and approved Epic plan",
     )
 
     def checked_git_basis():
@@ -11151,12 +11434,25 @@ def handler_validation_start(
 
     checked_git_basis()
     member = validation_member_roster(
-        repository, assignment, checkpoint, start_approval=approval
+        repository, assignment, checkpoint, start_approval=approval, base=base
     )
+    if "member_roster" in approval or "predecessor_disposition" in approval:
+        validation_require(
+            approval.get("member_roster") == checkpoint.get("handler_member_roster")
+            and approval.get("predecessor_disposition") == member["disposition"]
+            and approval.get("base") == base
+            and approval.get("handler_subject") == subject_pin,
+            "Validation start last substantive member or subject differs from the separate exact user approval",
+        )
+    else:
+        validation_require(
+            handler_pinned_body(repository, member["commit"])["commit"] == base,
+            "Validation start has unexplained Git movement after the last approved member",
+        )
     fences = validation_start_predecessor(
         repository, observation, member, start.get("disposition_request"), client
     )
-    subject = handler_pinned_body(repository, approval.get("handler_subject"))
+    subject = handler_pinned_body(repository, subject_pin)
     validation_require(
         known(subject.get("root")), "Validation needs its approved retained root"
     )
@@ -11184,8 +11480,8 @@ def handler_validation_start(
         and retained["status"] == "resolved"
         and retained["bundle_id"] == subject.get("bundle_id")
         and subject.get("entrypoint") == "epic-handler"
-        and subject.get("work") == approval["work"]
-        and subject.get("plan") == approval["plan"]
+        and subject.get("work") == work
+        and subject.get("plan") == plan
         and known(subject.get("task_title"))
         and subject.get("native")
         == {
@@ -11298,6 +11594,11 @@ def handler_validation_start(
             "commit": member["commit"],
         },
         "approval": start["approval"],
+        "execution_binding": {
+            "base": base,
+            "subject": subject_pin,
+            "member_roster": checkpoint["handler_member_roster"],
+        },
         "mutation_templates": [{**templates[0], "argv": argv}],
         "dispatch": None,
         "phase_skills": [],
@@ -11473,6 +11774,7 @@ def validation_control(
             checkpoint,
             work,
             node=node,
+            client=client,
         )
         return {
             **hosted,
@@ -12292,7 +12594,12 @@ def validation_control(
             "the interpreted UI basis is for another native attempt",
         )
         return validation_ui_basis(
-            repository, assignment, {**inputs, "basis_attempt": attempt_id}, attempt_id
+            repository,
+            assignment,
+            {**inputs, "basis_attempt": attempt_id},
+            attempt_id,
+            validation_checkpoint=checkpoint,
+            client=client,
         )
     if node in {"epic-ui-route", "epic-ui-review", "epic-delivery"}:
         if node == "epic-ui-route":
@@ -12319,7 +12626,12 @@ def validation_control(
         validation_require(len(attempts) == 1, "UI basis has no exact native producer")
         inputs = handler_object(basis.get("inputs"), "the original checked UI inputs")
         proof = validation_ui_basis(
-            repository, assignment, inputs, next(iter(attempts))
+            repository,
+            assignment,
+            inputs,
+            next(iter(attempts)),
+            validation_checkpoint=checkpoint,
+            client=client,
         )
         validation_require(
             proof["route"] == route,
@@ -12372,6 +12684,8 @@ def validation_control(
             originals.get(("epic-ui-review", "ui-review")),
             source,
             namespace="epic",
+            validation_checkpoint=checkpoint,
+            client=client,
         )
     if node in VALIDATION_ROOT:
         active = next(handler_history(status, "current_trace_history", client), {})
@@ -13247,6 +13561,7 @@ def execution_context(
             values,
             scope=scope,
             retained_candidate=retained_candidate,
+            client=client,
         )
         rework = evidence.get("rework") or {}
         if evidence.get("failure") or rework.get("status") in {"eligible", "blocked"}:
@@ -13800,6 +14115,10 @@ def execution_context(
                     slots,
                     declaration,
                     retained_keys=retained_keys,
+                    validation_checkpoint=evidence_context[0]
+                    if handler_validation
+                    else None,
+                    client=client,
                 )
             )
             if "role_initializations" in result:
@@ -13887,7 +14206,16 @@ def execution_context(
         ):
             return checked(result)
         result.update(
-            apply_current_role_slots(assignment, [dispatched], slots, declaration)
+            apply_current_role_slots(
+                assignment,
+                [dispatched],
+                slots,
+                declaration,
+                validation_checkpoint=evidence_context[0]
+                if handler_validation
+                else None,
+                client=client,
+            )
         )
         if "role_initializations" in result:
             result["next_owner"] = "Coordinator role initialization"
@@ -14385,15 +14713,6 @@ def handler_early_ee(
             and disposition.get("command") == "session.terminal_disposition"
             and disposition["result"].get("schema")
             == "podway.terminal-disposition-result/v2"
-            and any(
-                row.get("source") == "user"
-                and row.get("decision") == "approved"
-                and row.get("work") == subject["work"]
-                and row.get("plan") == authority["plan"]
-                and row.get("handler_subject") == link.get("subject")
-                and row.get("predecessor_disposition") == link.get("disposition")
-                for row in assignment["authority"].get("user_directions", [])
-            )
             and replaced
             == {
                 "action": "archive",
@@ -14408,6 +14727,60 @@ def handler_early_ee(
             in {"handed_off", "not_required"},
             "the early EE successor is not the exact disposed Handler lineage",
         )
+        start_kind = following["procedure"]["id"]
+        prior_task = last_subject["work"]["task"]
+        next_task = subject["work"]["task"]
+        separate = any(
+            row.get("source") == "user"
+            and row.get("decision") == "approved"
+            and row.get("work") == subject["work"]
+            and row.get("plan") == authority["plan"]
+            and row.get("handler_subject") == link.get("subject")
+            and row.get("predecessor_disposition") == link.get("disposition")
+            for row in assignment["authority"].get("user_directions", [])
+        )
+        if not separate:
+            from adaptive_suitability import retention_scope
+
+            retention_scope(repository, assignment, client, write_root=subject["root"])
+            ordered = [
+                row["task"]
+                for row in handler_envelope_members(authority, work, authority["plan"])
+                if row["scope"] != "record-only-closeout"
+            ]
+            validation_require(
+                previous.get("latest_goal_outcome") == "achieved"
+                and disposition["result"]["disposition"]["kind"] == "handed_off"
+                and last["procedure"]["id"] == "aquarium-epic-handler-goal"
+                and prior_task in ordered
+                and (
+                    start_kind == "aquarium-epic-handler-goal"
+                    and next_task in ordered
+                    and ordered.index(next_task) == ordered.index(prior_task) + 1
+                    and following["procedure"] == last["procedure"]
+                    and subject["root"] == last_subject["root"]
+                    or start_kind == "aquarium-epic-handler-validation"
+                    and next_task is None
+                    and prior_task == ordered[-1]
+                    and handler_validation_binding(
+                        parse_definition(
+                            canonical_json(
+                                handler_pinned_body(repository, subject["binding"])
+                            )
+                        )
+                    )
+                    and subject["root"] == last_subject["root"]
+                ),
+                "the early EE successor falls outside the original approved execution envelope",
+            )
+        if not separate:
+            validation_start_predecessor(
+                repository,
+                final["result"],
+                link,
+                link.get("disposition_request"),
+                client,
+            )
         if (
             following["procedure"]["id"] == "aquarium-epic-handler-validation"
             and last["procedure"]["id"] == "aquarium-epic-handler-goal"
@@ -14417,6 +14790,8 @@ def handler_early_ee(
                 assignment,
                 checkpoint,
                 predecessor=(previous["session"]["id"], link["disposition"]),
+                start_approval=None if separate else authority,
+                base=handler_git(repository, "rev-parse", "HEAD").decode().strip(),
             )
         last = following
         last_subject = subject
@@ -14664,7 +15039,14 @@ def current_role_seats(invocation, node, slots, scopes, *, required_selector=Non
 
 
 def apply_current_role_slots(
-    invocation, dispatches, slots, declaration, *, retained_keys=frozenset()
+    invocation,
+    dispatches,
+    slots,
+    declaration,
+    *,
+    retained_keys=frozenset(),
+    validation_checkpoint=None,
+    client=None,
 ):
     """Bind current roles or return initialization briefs before any node work."""
     from adaptive_roles import (
@@ -14755,13 +15137,21 @@ def apply_current_role_slots(
                 )
             handoffs[selector] = factual_support_handoff(original, actor, report)
         writer_assignment(invocation, scoped, slot, declaration, evidence, actor)
-    author_keys = (
-        original_author_keys(
-            invocation["work"], authors, evidence.get("original_authors")
+    author_keys = set()
+    if verification_due:
+        references = evidence.get("original_authors")
+        work = invocation["work"]
+        author_keys = (
+            validation_author_keys(
+                work["repository"],
+                invocation,
+                validation_checkpoint,
+                references,
+                client,
+            )
+            if validation_checkpoint is not None
+            else original_author_keys(work, authors, references)
         )
-        if verification_due
-        else set()
-    )
     if independent and evidence.get("peer_views_withheld") is not True:
         raise BundleError(
             "not-established", "Preserve independent first-view conditions"

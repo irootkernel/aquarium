@@ -352,6 +352,14 @@ association against both obligations. A shared flow label alone leaves the
 new obligation due. Epic records its own criterion against the applicable
 Task slice. Only an applicable passing receipt covers it.
 
+Pin that receipt as `prior.receipt`. It carries `receipt_id`, `target`,
+`producer`, the producer's observed `native` identity, `verified: true`,
+`outcome: pass` and a passing slice with the original criterion, part and
+coverage. Its ID and hash must match `prior.original.receipt`. The producer
+must be independent of the original authors. A Task receipt also carries
+the exact Task `work` identity. Task basis and delivery reuse both check
+this pinned receipt through the same verifier as Epic Validation.
+
 Set `browser_available` from the authorized browser's observed availability.
 Supply the reviewer's verification `assignment`, current instance `claim`,
 its selection `basis`, observed `qualification_verified`, original
@@ -865,16 +873,28 @@ changed bytes. Recover uncertain retention by resolving the same bundle identity
 Before starting a separate Validation session, pass the admitted Epic
 assignment to `manage_adaptive_procedure.py context` in `--qualification`.
 Set `current_action_checkpoint.handler_validation_start` with the pinned
-approval and original native disposition request, an unused idempotency key
-and state `not-submitted`. The approval identifies the plan, clean Git base,
-the pinned ordered roster, the predecessor's disposition and the Validation
-subject in the approved retention root.
+user approval of the Epic plan in `approval`, the `handler_subject` pin for
+the approved retention root, the original native `disposition_request`, an
+unused `idempotency_key` and `state: not-submitted`. The approval binds the
+plan, Epic work and exact ordered `members`. Each member has only `task` and
+`scope`, classified as `substantive`, `mixed` or `record-only-closeout`.
+
+The assignment target's clean Git base and pinned `handler_member_roster`
+supply the execution evidence. Any base supplied in the start checkpoint
+must equal the target base. If the start approval pins `member_roster` or
+`predecessor_disposition`, it must match the roster, the last substantive
+member's disposition, the current `base` and the `handler_subject`. Otherwise
+the last substantive member's commit must equal the current base.
 
 An unfinished substantive part of a mixed Task blocks entry. The context
-verifies the terminal handoffs and commits for all substantive non-closeout
-members, then looks up the original disposition of the last member and
-checks it against the current terminal session. The `validation-start-ready`
-result supplies the fenced plain start that archives that predecessor.
+verifies each substantive non-closeout member's terminal handoff, disposition
+and commit receipt. The commit must be distinct, match its recorded parent
+and tree, be an ancestor of the current base, and carry exactly one
+`Aquarium-Workflow`, `Aquarium-Epic` and `Aquarium-Task` trailer matching the
+Epic workflow and that member. The context looks up the last member's
+original disposition and checks it against the current terminal session. The
+`validation-start-ready` result supplies the fenced plain start that archives
+that predecessor.
 Ordinary packaged context withholds generic start templates. If submission is
 uncertain, look up the original key and observe the current session before
 continuing.
@@ -921,17 +941,34 @@ Action. Keep these receipts in the existing evidence custody.
   the original start and begin request identities, results and separate
   running observation. Its `subject` points to the approved work, plan,
   retained source and canonical binding, native tuple and initial goal. Each
-  successor has its own approved subject and the predecessor's terminal
-  observation and disposition. A Goal-to-Validation archive must match a
-  substantive member in the approved terminal roster. Current role evidence
-  supplies the fresh `early_ee_observation` and the observed Coordinator
-  identity for independence. Preserve the original handle on readback gaps.
+  successor carries its subject and the predecessor's terminal observation
+  and disposition. Without separate exact successor approval, the predecessor
+  must have achieved its Goal and handed it off. Follow the approved order.
+  Start the next substantive Goal member from the same retained root and
+  Procedure, or enter Validation from that root after the last substantive
+  member.
+  For this route, include `disposition_request` with the original disposition
+  and entry receipts so the context can verify the original outcome lookup.
+  A Goal-to-Validation archive must match a substantive member in the approved
+  terminal roster. Current role evidence supplies the fresh
+  `early_ee_observation` and the observed Coordinator identity for independence.
+  Preserve the original handle on readback gaps.
 - The Handler Validation `epic-context` checkpoint uses
   `handler_member_roster` to verify the approved plan's member list and
   each substantive member's terminal, disposition and verified commit
   references. Record-only closeout classification is part of the approved
-  roster. Keep unfinished or stopped work visible before selecting the next
-  session.
+  roster. For Task-null packaged Validation, each substantive row carries
+  `author_origin` with the original `disposition_request` and the settled
+  `task-delivery` and `task-commit` captures. Each capture identifies the native
+  attempt ID and number and carries its pinned `native_completion`. The
+  context looks up the original native outcomes and checks the delivery's
+  `work_authors` against the same Task's accepted author inventory, candidate
+  and verified commit. An `original_authors` projection on the member row
+  must match that inventory if supplied. Current independent seats, rendered
+  review, selected technical-review evidence, and record-only and historical
+  proof must account for every original member author. Missing or foreign
+  originals block those checks. Keep unfinished or stopped work visible
+  before selecting the next session.
 - The existing per-Action role evidence can carry `auxiliary_support` with
   the exact Coordinator scope, primary operation and currently observed
   SO instance. Keep the primary reservation in the pending-operation ledger.

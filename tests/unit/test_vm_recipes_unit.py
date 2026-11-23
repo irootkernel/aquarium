@@ -5108,6 +5108,8 @@ def test_epic_role_procedures_rejects_foreign_case_evidence(tmp_path):
         ("none", "verified", "pass"),
         ("failed-case", "verified", "fail"),
         ("unobserved-case", "verified", "incomplete"),
+        ("dispatch-before-cleanup", "verified", "pass"),
+        ("dispatch-after-cleanup", "verified", "pass"),
         ("receipt-before-cleanup", "verified", "pass"),
         ("stage-before-cleanup", "verified", "pass"),
         ("receipt-after-cleanup", "verified", "pass"),
@@ -5117,7 +5119,7 @@ def test_epic_role_procedures_rejects_foreign_case_evidence(tmp_path):
     ],
 )
 def test_epic_role_procedures_collects_originals_and_checks_restoration(
-    epic_role_procedures_fixture, monkeypatch, fault, cleanup, outcome
+    epic_role_procedures_fixture, monkeypatch, capsys, fault, cleanup, outcome
 ):
     recipe, context, manifest, binary, skill, tool_argv = epic_role_procedures_fixture
     assert recipe.run(context, "prepare") == 0
@@ -5158,12 +5160,50 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
         }
         write_original(f"{case}.json", (json.dumps(row, indent=4) + "\n").encode())
 
+    def refuse_capture(case, problem):
+        import guest_main
+
+        harness = context.root / "harness"
+        harness.mkdir()
+        (harness / "inputs.json").write_text(
+            json.dumps({"schema": recipe.lib.INPUTS_SCHEMA, **context.inputs})
+        )
+        with monkeypatch.context() as patch:
+            patch.chdir(harness)
+            patch.setenv("HAEPARI_PARENT_CONTEXT", "[{}]")
+            patch.setattr(guest_main, "Context", lambda: context)
+            patch.setattr(
+                sys,
+                "argv",
+                [
+                    "guest_main.py",
+                    "--suite",
+                    recipe.SUITE,
+                    "--phase",
+                    "capture",
+                    "--fixture",
+                    case,
+                ],
+            )
+            assert guest_main.main() == 1
+
+        diagnostic = json.loads(capsys.readouterr().out)
+        assert diagnostic["schema"] == recipe.lib.RESULT_SCHEMA
+        assert diagnostic["suite"] == recipe.SUITE
+        assert diagnostic["outcome"] == "fail"
+        assert diagnostic["consumer_cleanup"] == "unverified"
+        assert diagnostic["candidate"] == binding["candidate"]
+        assert diagnostic["problem"] == problem
+
     receipt("released-baseline", ["released-retained-and-opt-out"])
     assert recipe.run(context, "released-baseline") == 0
     context.installed_version = context.dev_version.removeprefix("v")
     binary.write_bytes(b"fixture CLI v0.2.17")
     skill.write_bytes(b"fixture paired skill v0.2.17")
     assert recipe.run(context, "candidate") == 0
+    if fault == "dispatch-before-cleanup":
+        case = recipe.CASE_IDS[0]
+        refuse_capture(case, f"Missing or foreign original receipt: {case}.json")
     for case, checks in json.loads(manifest.read_bytes())["cases"].items():
         if fault == "unobserved-case" and case == recipe.CASE_IDS[0]:
             continue
@@ -5274,6 +5314,14 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
         }
         raw_receipt = f"results/{recipe.SUITE}/originals/{target.name}"
         assert raw_receipt not in export["required"]
+
+    if fault == "dispatch-after-cleanup":
+        outputs = [context.root / name for name in declared]
+        before = {path: path.read_bytes() for path in outputs}
+        refuse_capture("unknown-case", "Select one declared Epic Handler manual case")
+        assert [
+            path.name for path, data in before.items() if path.read_bytes() != data
+        ] == []
 
     if fault in {"receipt-after-cleanup", "stage-after-cleanup"}:
         substitute_receipt()
