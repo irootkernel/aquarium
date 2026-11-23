@@ -5420,12 +5420,18 @@ def inspect_selected_podway(
     executable=None,
     binding_path=None,
     qualification=None,
+    graph=False,
 ):
     """Inspect only selected Podway capabilities; keep broad library diagnostics."""
     shared = Path(__file__).resolve().parents[3] / "shared"
     sys.path.insert(0, str(shared))
     try:
-        from adaptive_admission import NativeClient, selected_session, selected_source
+        from adaptive_admission import (
+            NativeClient,
+            selected_session,
+            selected_source,
+            session_context,
+        )
         from adaptive_bundles import BundleError
 
         if qualification is not None:
@@ -5488,6 +5494,11 @@ def inspect_selected_podway(
                     "platform": tool.get("platform"),
                 },
             )
+        if graph and resume:
+            raise BundleError(
+                "invalid-arguments", "Graph projection requires source inspection"
+            )
+        observed = client.health() if graph else None
         if resume:
             if runtime.get("session_procedure") is None:
                 raise BundleError(
@@ -5515,6 +5526,7 @@ def inspect_selected_podway(
                 client=client,
                 binding_path=binding_path,
                 qualification=qualification,
+                **({"graph": True} if graph else {}),
             )
         family = admission["binding"]["family"]
         adopted = [
@@ -5562,6 +5574,38 @@ def inspect_selected_podway(
             "work_identity_reconciliation_required": procedure is not None,
             "interpreter": sys.executable,
         }
+        if graph:
+            session = session_context(observed, admission["binding"])
+            if observed is not None:
+                session.update(observed["status"]["session"])
+            result["selected_procedure"].update(
+                status="session-conflict"
+                if session.get("definition_conflict")
+                else admission["status"],
+                session=session,
+                work_identity_reconciliation_required=observed is not None,
+                qualification_status=admission["qualification_status"],
+                graph=admission["graph"],
+                preview={
+                    key: val
+                    for key, val in admission["preview"].items()
+                    if key
+                    in {
+                        "schema",
+                        "file",
+                        "admissible",
+                        "checks",
+                        "procedure_id",
+                        "procedure_version",
+                        "procedure_digest",
+                    }
+                },
+                **(
+                    {"assessment": admission["assessment"]}
+                    if "assessment" in admission
+                    else {}
+                ),
+            )
     except (BundleError, ValueError) as error:
         result["selected_procedure"] = {
             "status": getattr(error, "code", "corrupt"),

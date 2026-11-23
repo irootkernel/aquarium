@@ -624,6 +624,20 @@ def test_selected_inspector_is_independent_of_aggregate_library_and_provider_hea
     )
     assert result["selected_procedure"]["status"] == "ready"
     assert result["tools"]["podway"]["readiness_status"] == "degraded"
+    assert set(result["selected_procedure"]) == {
+        "status",
+        "source",
+        "binding",
+        "retention_status",
+        "retention",
+        "session",
+        "session_mode",
+        "adopted_customizations",
+        "customization_basis",
+        "provider_readiness",
+        "work_identity_reconciliation_required",
+        "interpreter",
+    }
     assert set(result["tools"]) == {"podway"}
     tool["runtime_readiness"]["session_procedure"] = {
         "id": "another-source",
@@ -1608,14 +1622,16 @@ def launcher(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(
-        module.importlib.util,
-        "spec_from_file_location",
-        lambda *args: SimpleNamespace(
-            loader=SimpleNamespace(exec_module=lambda value: None)
+        module,
+        "importlib",
+        SimpleNamespace(
+            util=SimpleNamespace(
+                spec_from_file_location=lambda *args: SimpleNamespace(
+                    loader=SimpleNamespace(exec_module=lambda value: None)
+                ),
+                module_from_spec=lambda spec: inspector,
+            )
         ),
-    )
-    monkeypatch.setattr(
-        module.importlib.util, "module_from_spec", lambda spec: inspector
     )
     return module
 
@@ -1653,6 +1669,15 @@ def test_launcher_success_paths_use_selected_runtime_and_expose_recovery(
     assert launch(launcher, repository, known, monkeypatch, action) == 0
     value = json.loads(capsys.readouterr().out)
     assert value["status"] == ("retained" if action == "retain" else "ready")
+    if action == "inspect":
+        assert set(value) == {
+            "binding",
+            "preview",
+            "retention",
+            "session",
+            "source",
+            "status",
+        }
     assert value["session"]["state"] == "none"
     retention = value if action == "retain" else value["retention"]
     assert any(
@@ -1948,3 +1973,572 @@ def test_packaged_handler_validation_admission_rejects_copy_and_other_owners():
     ):
         with pytest.raises(bundles.BundleError):
             admission.selection_contract(source, binding, entrypoint, route, None)
+
+
+class GraphPreview(admission.NativeClient):
+    """Controlled Gen2 readbacks for byte-exact fixture subjects."""
+
+    def __init__(self, repository, source, binding):
+        super().__init__(repository, "/synthetic/podway")
+        self.source = source
+        self.key = definitions.native_key(binding)
+        self.commands = []
+        self.observation = None
+        self.preview_changes = {}
+        self.check_valid = True
+        self.after_preview = None
+
+    def health(self):
+        return self.observation
+
+    def read(self, arguments, command, schemas):
+        self.commands.append(command)
+        assert command in {"procedure.check", "procedure.preview"}
+        assert (self.repository / arguments[-1]).read_bytes() == self.source
+        if command == "procedure.check":
+            assert "--warnings-as-errors" in arguments
+            return {
+                "schema": "podway.procedure-diagnostics-result/v1",
+                "valid": self.check_valid,
+            }
+        result = {
+            "schema": "podway.procedure-preview-result/v2",
+            "procedure_id": self.key[0],
+            "procedure_version": self.key[1],
+            "procedure_digest": self.key[2],
+            "file": arguments[-1],
+            "admissible": True,
+            "checks": {"validate": True, "vet": True, "lint": True},
+            **self.preview_changes,
+        }
+        if self.after_preview:
+            self.after_preview()
+        return result
+
+
+def inspect_graph_cli(
+    launcher,
+    repository,
+    monkeypatch,
+    capsys,
+    client,
+    source,
+    *,
+    binding=None,
+    qualification=None,
+    assessment=None,
+    entrypoint="task-handler",
+    root="flows",
+    extra=(),
+):
+    args = [
+        "manage_adaptive_procedure",
+        "inspect",
+        "--graph",
+        "--repository",
+        str(repository),
+        "--source",
+        str(source),
+        "--root",
+        root,
+        "--entrypoint",
+        entrypoint,
+        "--review-route",
+        "herdr",
+        "--podway",
+        client.executable,
+        *extra,
+    ]
+    if binding is not None:
+        args += ["--binding", str(binding)]
+    if qualification is not None:
+        input_path = repository / "qualification.json"
+        context = {"assignment": qualification}
+        if assessment is not None:
+            context["assessment"] = assessment
+        input_path.write_text(json.dumps(context))
+        args += ["--qualification", str(input_path)]
+    monkeypatch.setattr(admission, "NativeClient", lambda *args: client)
+    monkeypatch.setattr(sys, "argv", args)
+    code = launcher.main()
+    return code, json.loads(capsys.readouterr().out)
+
+
+def retain_graph_fixture(repository, root, source, binding):
+    """Place exact source/binding bytes in an explicitly disposable retained location."""
+    local = repository / root / ".local"
+    local.mkdir(parents=True, exist_ok=True)
+    (local / ".gitignore").write_text("*\n")
+    path = local / definitions.definition_id(binding)
+    path.mkdir()
+    (path / "procedure.yaml").write_bytes(source)
+    (path / "binding.json").write_bytes(definitions.canonical_json(binding))
+    return path
+
+
+@pytest.mark.parametrize(
+    "subject,placements,edges",
+    [("epic-handler-goal", 59, 91), ("epic-handler-validation", 63, 100)],
+)
+def test_graph_inspects_packaged_handler_and_original_retained_provenance(
+    repository,
+    runtime_probes,
+    launcher,
+    monkeypatch,
+    capsys,
+    subject,
+    placements,
+    edges,
+):
+    package = admission.ASSETS / "adaptive/reusable"
+    source = (package / f"{subject}.yaml").read_bytes()
+    binding_raw = (package / f"{subject}.binding.json").read_bytes()
+    binding = definitions.parse_definition(binding_raw)
+    alias = retain_graph_fixture(repository, "flows", source, binding)
+    source_path, binding_path = alias / "procedure.yaml", alias / "binding.json"
+    client = GraphPreview(repository, source, binding)
+
+    code, value = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        source_path,
+        binding=binding_path,
+        entrypoint="epic-handler",
+    )
+    assert (code, value["status"], value["qualification_status"]) == (
+        0,
+        "ready",
+        "qualified-known",
+    )
+    assert (
+        client.commands == ["procedure.check", "procedure.preview"] * 2
+    )  # selected + retained identity
+    graph = value["graph"]
+    raw = yaml.safe_load(source)
+    assert graph["entry"] == raw["graph"]["entry"]
+    assert len(graph["placements"]) == placements and len(graph["edges"]) == edges
+    assert [row["id"] for row in graph["placements"]] == [
+        row["id"] for row in raw["graph"]["nodes"]
+    ]
+    assert graph["entrypoints"] == ["epic-handler"]
+    assert graph["manual_rework"] == raw["manual_rework"]
+    assert graph["goal_assessments"] == binding["goal_assessments"]
+    assert graph["closeout"] == binding["closeout"]
+    assert {"advance", "rework"} == {edge["effect"] for edge in graph["edges"]}
+    assert any(row.get("terminal") for row in graph["placements"])
+    assert any(
+        not evidence["required"]
+        for row in graph["placements"]
+        for evidence in row["evidence"]
+    )
+    assert "start_suggestion" not in value["preview"] and "dispatch" not in value
+    provenance = graph["provenance"]
+    assert provenance["source"] == {
+        "path": str(source_path),
+        "byte_size": len(source),
+        "sha256": bundles.sha256(source),
+    }
+    assert provenance["binding"]["sha256"] == bundles.sha256(binding_raw)
+    assert provenance["binding"]["path"] == str(binding_path)
+    assert provenance["binding"]["byte_size"] == len(binding_raw)
+    assert provenance["binding"]["bundle_id"] == definitions.definition_id(binding)
+    assert provenance["native"] == binding["procedure"]
+    assert provenance["retention"] == {
+        "status": "resolved",
+        "bundle_id": definitions.definition_id(binding),
+        "aliases": [str(alias)],
+    }
+    assert provenance["origins"] == binding["origins"]
+    by_id = {row["id"]: row for row in graph["placements"]}
+    if subject == "epic-handler-goal":
+        assert (
+            by_id["task-plan"]["binding"]["role_slots"]
+            == binding["nodes"]["task-plan"]["role_slots"]
+        )
+    else:
+        decision = by_id["epic-master-decision"]
+        (accepted,) = [
+            edge
+            for edge in graph["edges"]
+            if edge.get("option_id") == "accepted" and edge["from"] == decision["id"]
+        ]
+        assert (
+            accepted["to"] == "epic-apply-records" and accepted["effect"] == "advance"
+        )
+        assert accepted["guards"] == [
+            {
+                "evidence": {"node": "epic-master-acceptance", "item": "master-state"},
+                "equals": "accepted",
+            },
+            {
+                "evidence": {
+                    "node": "epic-master-acceptance",
+                    "item": "accepted-closeout-readiness",
+                },
+                "field": "outcome",
+                "equals": "pass",
+            },
+        ]
+        (group_item,) = [
+            item
+            for item in by_id["epic-correction-assessment"]["definition"]["items"]
+            if item["id"] == "evaluator-group-result"
+        ]
+        assert group_item["required_when"] == [
+            {"item": "assessment-state", "equals": "available"}
+        ]
+
+
+def test_graph_inspects_retained_managed_reference_without_invented_binding_file(
+    repository, known, runtime_probes, launcher, monkeypatch, capsys
+):
+    source, path, _, binding = known
+    alias = retain_graph_fixture(repository, "flows", source, binding)
+    client = GraphPreview(repository, source, binding)
+    code, value = inspect_graph_cli(
+        launcher, repository, monkeypatch, capsys, client, path
+    )
+    assert code == 0 and value["status"] == "ready"
+    graph = value["graph"]
+    assert graph["provenance"]["binding"] == {
+        "basis": "known-source-reference",
+        "schema": binding["schema"],
+        "bundle_id": definitions.definition_id(binding),
+    }
+    assert graph["provenance"]["retention"]["aliases"] == [str(alias)]
+    raw = yaml.safe_load(source)
+    by_id = {node["id"]: node for node in graph["placements"]}
+    for placement in raw["graph"]["nodes"]:
+        for selector in by_id[placement["id"]]["evidence"]:
+            definition = by_id[selector["node"]]["definition"]
+            assert selector["selected_items"] == selector.get(
+                "items", [x["id"] for x in definition.get("items", [])]
+            )
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("pending", "assessment-required"),
+        ("conflict", "session-conflict"),
+        ("wrong-binding", "source-drift"),
+        ("collision", "ambiguous"),
+        ("wrong-preview", "source-drift"),
+        ("qualification-refusal", "not-established"),
+    ],
+)
+def test_graph_pending_proof_and_retained_identity(
+    repository, runtime_probes, launcher, monkeypatch, capsys, case, expected
+):
+    from test_adaptive_suitability_unit import prepared
+
+    assignment = prepared(repository)
+    exact = assignment["target"]["prepared_definition"]
+    source_path, binding_path = Path(exact["source_path"]), Path(exact["binding_path"])
+    source = source_path.read_bytes()
+    binding = definitions.parse_definition(binding_path.read_bytes())
+    client = GraphPreview(repository, source, binding)
+    if case in {"wrong-binding", "collision"}:
+        other_binding = copy.deepcopy(binding)
+        other_binding["origins"] = [
+            {
+                "id": "other-origin",
+                "version": "1",
+                "source": "retained-library",
+                "sha256": "sha256:" + "8" * 64,
+            }
+        ]
+        retain_graph_fixture(repository, "definitions", source, other_binding)
+    if case == "collision":
+        retain_graph_fixture(repository, "definitions", source, binding)
+    if case == "conflict":
+        foreign = {
+            "id": "another-procedure",
+            "version": "2",
+            "digest": "sha256:" + "7" * 64,
+        }
+        client.observation = {
+            "status": {
+                "procedure": foreign,
+                "session": {
+                    "id": "00000000-0000-4000-8000-000000000017",
+                    "lifecycle": "running",
+                    "revision": 7,
+                },
+            }
+        }
+    if case == "wrong-preview":
+        client.preview_changes["procedure_digest"] = "sha256:" + "6" * 64
+    if case == "qualification-refusal":
+        exact["coverage_plan"]["coverage"].clear()
+    code, result = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        source_path,
+        binding=binding_path,
+        qualification=assignment,
+        root="definitions",
+    )
+    assert code == 2 and result["status"] == expected
+    assert client.commands and all(
+        command.startswith("procedure.") for command in client.commands
+    )
+    if case in {"pending", "conflict"}:
+        assert result["qualification_status"] == "assessment-required"
+        assert result["assessment"]["target"]["candidate"] == {
+            "bundle_id": definitions.definition_id(binding),
+            "procedure": binding["procedure"],
+        }
+        assert result["assessment"]["target"]["timing"] == "pre-start"
+        assert result["graph"]["provenance"]["retention"] == {"status": "missing"}
+        if case == "conflict":
+            assert result["session"]["definition_conflict"] is True
+            assert result["session"]["revision"] == 7
+            assert result["session"]["id"] == "00000000-0000-4000-8000-000000000017"
+    else:
+        assert "graph" not in result
+        assert "provenance" not in result and "graph" not in result.get("details", {})
+
+
+@pytest.mark.parametrize(
+    "known_source", [False, True], ids=["qualified", "qualified-known"]
+)
+@pytest.mark.parametrize("swap", [False, True], ids=["same-binding", "A-B-A"])
+def test_graph_authenticates_the_successful_qualified_binding(
+    repository, runtime_probes, launcher, monkeypatch, capsys, known_source, swap
+):
+    import adaptive_suitability as suitability
+    from adaptive_preparation import prepare
+    from test_adaptive_suitability_unit import Oracle as PreparationPreview
+    from test_adaptive_suitability_unit import (
+        assignment,
+        known_candidate,
+        prepared,
+        prove_operations,
+        report_for,
+    )
+
+    if known_source:
+        work = assignment(repository, mode="prepare")
+        known_candidate(repository, work)
+        work = prepare(
+            repository, work, client=PreparationPreview(repository), bootstrap=True
+        )["assignment"]
+    else:
+        work = prepared(repository)
+    exact = work["target"]["prepared_definition"]
+    source_path = Path(exact["source_path"])
+    binding_path = Path(exact["binding_path"])
+    qualified_bytes = binding_path.read_bytes()
+    qualified_binding = definitions.parse_definition(qualified_bytes)
+    client = GraphPreview(repository, source_path.read_bytes(), qualified_binding)
+    assessment = None
+    qualify = suitability.qualify_prepared
+    if not known_source:
+        pending = qualify(repository, work, client=client)
+        assert pending["status"] == "assessment-required"
+        assessment = prove_operations(report_for(pending["target"]), qualified_binding)
+
+    inspected_binding = copy.deepcopy(qualified_binding)
+    if swap:
+        inspected_binding["origins"].append(
+            {
+                "id": "different-inspected-binding",
+                "source": "fixture-origin",
+                "version": "1",
+                "sha256": "sha256:" + "8" * 64,
+            }
+        )
+    inspected_bytes = definitions.canonical_json(inspected_binding)
+    binding_path.write_bytes(inspected_bytes)
+    assert definitions.native_key(inspected_binding) == definitions.native_key(
+        qualified_binding
+    )
+    assert (
+        definitions.definition_id(inspected_binding)
+        != definitions.definition_id(qualified_binding)
+    ) is swap
+
+    original_results = []
+
+    def swap_after_snapshot():
+        assert binding_path.read_bytes() == inspected_bytes
+        binding_path.write_bytes(qualified_bytes)
+        client.after_preview = None
+
+    if swap:
+        client.after_preview = swap_after_snapshot
+
+    def restore_after_real_qualification(*args, **kwargs):
+        assert binding_path.read_bytes() == qualified_bytes
+        answer = qualify(*args, **kwargs)
+        original_results.append(answer)
+        if swap:
+            binding_path.write_bytes(inspected_bytes)
+        return answer
+
+    monkeypatch.setattr(
+        suitability, "qualify_prepared", restore_after_real_qualification
+    )
+    exit_code, projected = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        source_path,
+        binding=binding_path,
+        qualification=work,
+        assessment=assessment,
+        root="definitions",
+    )
+    (original,) = original_results
+    expected = "qualified-known" if known_source else "qualified"
+    assert original["status"] == expected and original["binding"] == qualified_binding
+    assert binding_path.read_bytes() == inspected_bytes
+    if swap:
+        assert (exit_code, projected["status"]) == (2, "source-drift")
+        assert "graph" not in projected and "graph" not in projected["details"]
+    else:
+        assert (exit_code, projected["status"], projected["qualification_status"]) == (
+            0,
+            "ready",
+            expected,
+        )
+        assert projected["graph"]["provenance"]["binding"][
+            "bundle_id"
+        ] == definitions.definition_id(qualified_binding)
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("source-race", "corrupt"),
+        ("binding-race", "source-drift"),
+        ("bad-binding", "invalid-definition"),
+        ("missing-binding", "missing"),
+        ("bad-preview", "native-invalid"),
+        ("bad-check", "native-invalid"),
+        ("bad-source", "native-invalid"),
+        ("missing-source", "missing"),
+        ("unsafe-source", "unsafe"),
+        ("foreign-preview-file", "source-drift"),
+        ("wrong-owner", "incompatible"),
+        ("unavailable-runtime", "runtime-unavailable"),
+        ("foreign-session", "session-conflict"),
+        ("retained-race", "source-drift"),
+    ],
+)
+def test_graph_inspect_fails_closed_on_identity_errors_and_preserves_conflict(
+    repository, known, runtime_probes, launcher, monkeypatch, capsys, case, expected
+):
+    source, path, _, binding = known
+    binding_path = path.with_suffix(".json")
+    binding_path.write_bytes(definitions.canonical_json(binding))
+    if case == "bad-source":
+        source = b"invalid: ["
+        path.write_bytes(source)
+    client = GraphPreview(repository, source, binding)
+    if case == "missing-source":
+        path.unlink()
+    if case == "unsafe-source":
+        link = path.with_name("unsafe-source.yaml")
+        link.symlink_to(path)
+        path = link
+    if case == "foreign-preview-file":
+        client.preview_changes["file"] = "sources/not-the-selected-file.yaml"
+    if case == "unavailable-runtime":
+        runtime_probes["doctor_error"] = "WORKSPACE_CONTRACT_MISMATCH"
+    if case == "source-race":
+        client.after_preview = lambda: path.write_bytes(source + b"\n# changed")
+    if case == "binding-race":
+        client.after_preview = lambda: binding_path.write_bytes(
+            binding_path.read_bytes() + b"\n"
+        )
+    if case == "bad-binding":
+        binding_path.write_text('{"broken":')
+    if case == "missing-binding":
+        binding_path.unlink()
+    if case == "bad-preview":
+        client.preview_changes["checks"] = {
+            "validate": True,
+            "vet": True,
+            "lint": False,
+        }
+    if case == "bad-check":
+        client.check_valid = False
+    if case == "foreign-session":
+        client.observation = {
+            "status": {
+                "procedure": {
+                    "id": "another-procedure",
+                    "version": "2",
+                    "digest": "sha256:" + "7" * 64,
+                },
+                "session": {
+                    "id": "00000000-0000-4000-8000-000000000019",
+                    "lifecycle": "running",
+                    "revision": 5,
+                },
+            }
+        }
+    if case == "retained-race":
+        alias = retain_graph_fixture(repository, "flows", source, binding)
+        previews = iter((False, True))
+
+        def change_retained():
+            if next(previews):
+                (alias / "binding.json").write_bytes(
+                    definitions.canonical_json(binding) + b"\n"
+                )
+
+        client.after_preview = change_retained
+    code, result = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        path,
+        binding=binding_path,
+        entrypoint="epic-handler" if case == "wrong-owner" else "task-handler",
+    )
+    assert code == 2 and result["status"] == expected
+    if case == "foreign-session":
+        assert result["qualification_status"] == "qualified-known" and "graph" in result
+        assert result["session"]["revision"] == 5
+    else:
+        assert "graph" not in result and "graph" not in result.get("details", {})
+
+
+def test_graph_opt_out_and_mutating_mode_never_inspect(
+    repository, launcher, monkeypatch, capsys
+):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Invalid graph mode or explicit opt-out must avoid inspection")
+
+    monkeypatch.setattr(inspector, "inspect_selected_podway", unexpected)
+    args = [
+        "manage_adaptive_procedure",
+        "inspect",
+        "--graph",
+        "--repository",
+        str(repository),
+        "--entrypoint",
+        "epic-squad",
+        "--podway-opt-out",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    assert launcher.main() == 0
+    skipped = json.loads(capsys.readouterr().out)
+    assert skipped["status"] == "podway-inapplicable" and "graph" not in skipped
+    args[1] = "retain"
+    assert launcher.main() == 2
+    invalid = json.loads(capsys.readouterr().out)
+    assert invalid["status"] == "invalid-arguments" and "graph" not in invalid

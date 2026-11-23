@@ -645,6 +645,7 @@ def selected_source(
     client=None,
     binding_path=None,
     qualification=None,
+    graph=False,
 ):
     if qualification is not None:
         from adaptive_suitability import resolver_scope
@@ -663,9 +664,23 @@ def selected_source(
             "runtime-unavailable",
             "Selected admission requires healthy compatible native runtime/workspace state",
         )
-    source = read_regular(repository, Path(source_path))
+    source_path = (
+        contained(repository, Path(source_path)) if graph else Path(source_path)
+    )
+    source = read_regular(repository, source_path)
+    binding_bytes = (
+        read_regular(repository, Path(binding_path))
+        if graph and binding_path is not None
+        else None
+    )
     preview = client.preview(source_path)
+    document = None
+    if graph:
+        from adaptive_composition import graph_document
+
+        document = graph_document(source)
     adaptive = qualification is not None
+    qualification_status = "qualified-known"
     if adaptive:
         if binding_path is None or not isinstance(qualification, dict):
             raise BundleError(
@@ -674,8 +689,12 @@ def selected_source(
             )
         from adaptive_suitability import qualify_prepared
 
-        binding = parse_definition(read_regular(repository, Path(binding_path)))
-        selection_contract(source, binding, entrypoint, route, qualification)
+        binding = parse_definition(
+            binding_bytes if graph else read_regular(repository, Path(binding_path))
+        )
+        selection_contract(
+            source, binding, entrypoint, route, qualification, document=document
+        )
         result = qualify_prepared(
             repository,
             qualification["assignment"],
@@ -685,19 +704,46 @@ def selected_source(
             source_path=source_path,
             binding_path=binding_path,
         )
-        if result["status"] not in {"qualified", "qualified-known"}:
+        qualification_status = result["status"]
+        if qualification_status not in {"qualified", "qualified-known"} and not (
+            graph and qualification_status == "assessment-required"
+        ):
             raise BundleError(
                 "not-established",
                 "Actual pre-start independent suitability remains due",
                 result,
             )
+        if graph and qualification_status in {"qualified", "qualified-known"}:
+            qualified_binding = result.get("binding")
+            # The qualifier reads the files independently. Equal native tuples
+            # do not establish equal Aquarium bindings or source bytes.
+            if (
+                not isinstance(qualified_binding, dict)
+                or definition_id(qualified_binding) != definition_id(binding)
+                or (
+                    qualification_status == "qualified"
+                    and result.get("target", {}).get("candidate")
+                    != {
+                        "bundle_id": definition_id(binding),
+                        "procedure": binding["procedure"],
+                    }
+                )
+            ):
+                raise BundleError(
+                    "source-drift",
+                    "Successful qualification names a different inspected binding or source",
+                )
     else:
         binding = reference_binding(source, preview)
         if binding_path is not None:
-            binding = parse_definition(read_regular(repository, Path(binding_path)))
+            binding = parse_definition(
+                binding_bytes if graph else read_regular(repository, Path(binding_path))
+            )
             qualify_known(source, binding, preview)
     if not adaptive:
-        selection_contract(source, binding, entrypoint, route, qualification)
+        selection_contract(
+            source, binding, entrypoint, route, qualification, document=document
+        )
     if read_regular(repository, Path(source_path)) != source:
         raise BundleError("corrupt", "Selected source changed during admission")
     resolved = resolve_bundle(
@@ -711,9 +757,9 @@ def selected_source(
         raise BundleError(
             resolved["status"], "Existing selected-key bundle needs recovery", resolved
         )
-    if resolved["status"] == "resolved" and not adaptive:
+    if resolved["status"] == "resolved" and not adaptive and not graph:
         qualify_known(resolved["source"], resolved["binding"], preview)
-    return {
+    selected = {
         "status": "ready",
         "binding": binding,
         "source": source,
@@ -721,6 +767,134 @@ def selected_source(
         "retention": resolved,
         "session": session_context(observation, binding),
     }
+    if graph:
+        selected["qualification_status"] = qualification_status
+        if qualification_status == "assessment-required":
+            if result["target"]["candidate"] != {
+                "bundle_id": definition_id(binding),
+                "procedure": binding["procedure"],
+            }:
+                raise BundleError(
+                    "source-drift",
+                    "Pending suitability has a different inspected subject",
+                )
+            selected.update(
+                status=qualification_status,
+                assessment={
+                    "status": result["status"],
+                    "target": {
+                        key: result["target"][key]
+                        for key in ("candidate", "timing", "scopes")
+                    },
+                    "structural": result["structural"],
+                    "capacity_proof_due": result["capacity_proof_due"],
+                },
+            )
+        selected["graph"] = selected_graph(
+            repository,
+            source_path,
+            binding_path,
+            binding_bytes,
+            selected,
+            document,
+        )
+    return selected
+
+
+def selected_graph(
+    repository, source_path, binding_path, binding_bytes, selected, document
+):
+    from adaptive_composition import project_graph
+
+    source, binding, preview = (
+        selected[key] for key in ("source", "binding", "preview")
+    )
+
+    def artifact(path, raw):
+        return {"path": str(path), "byte_size": len(raw), "sha256": sha256(raw)}
+
+    bundle_id = definition_id(binding)
+    native = binding["procedure"]
+    key = tuple(
+        preview.get(field)
+        for field in ("procedure_id", "procedure_version", "procedure_digest")
+    )
+    if (
+        sha256(source) != native["source_sha256"]
+        or key != native_key(binding)
+        or document.get("schema") != "podway.procedure/v2"
+        or (document.get("id"), document.get("version")) != key[:2]
+    ):
+        raise BundleError(
+            "source-drift",
+            "Selected source, binding and native preview identities differ",
+        )
+    if preview.get("admissible") is not True or (
+        "checks" in preview
+        and (
+            not isinstance(preview["checks"], dict)
+            or any(
+                preview["checks"].get(name) is not True
+                for name in ("validate", "vet", "lint")
+            )
+        )
+    ):
+        raise BundleError(
+            "native-invalid",
+            "Selected Procedure preview did not verify admission checks",
+        )
+    if "file" in preview and preview["file"] != str(
+        source_path.relative_to(Path(repository).resolve())
+    ):
+        raise BundleError(
+            "source-drift", "Native preview names a different source file"
+        )
+
+    resolved = selected["retention"]
+    retention = {"status": resolved["status"]}
+    if resolved["status"] == "resolved":
+        if (
+            bundle_id != resolved["bundle_id"]
+            or binding != resolved["binding"]
+            or source != resolved["source"]
+        ):
+            raise BundleError(
+                "source-drift",
+                "Selected canonical binding differs from the resolved retained bundle",
+            )
+        for alias in resolved["aliases"]:
+            directory = Path(alias)
+            if read_regular(
+                repository, directory / "procedure.yaml"
+            ) != source or read_regular(
+                repository, directory / "binding.json"
+            ) != canonical_json(binding):
+                raise BundleError(
+                    "source-drift", "Resolved retained bundle changed during inspection"
+                )
+        retention.update(bundle_id=bundle_id, aliases=resolved["aliases"])
+
+    graph = project_graph(document, binding)
+    binding_identity = {"bundle_id": bundle_id, "schema": binding["schema"]}
+    if binding_path is None:
+        binding_identity["basis"] = "known-source-reference"
+    else:
+        path = contained(repository, Path(binding_path))
+        if read_regular(repository, path) != binding_bytes:
+            raise BundleError(
+                "source-drift", "Selected binding changed during inspection"
+            )
+        binding_identity.update(artifact(path, binding_bytes))
+    if read_regular(repository, source_path) != source:
+        raise BundleError("source-drift", "Selected source changed during inspection")
+    graph["provenance"] = {
+        "source": artifact(source_path, source),
+        "binding": binding_identity,
+        "native": dict(native),
+        "retention": retention,
+        "origins": binding.get("origins", []),
+    }
+    return graph
 
 
 def session_context(observation, binding):

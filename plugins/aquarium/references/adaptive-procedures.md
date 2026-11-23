@@ -680,6 +680,16 @@ post-finalization application interface is owned by
 
 ## Selected admission, retention and recovery
 
+### Inspect a selected graph
+
+Use `manage_adaptive_procedure.py inspect --graph` with the same repository, source, roots, entrypoint, review route and applicable exact binding and qualification inputs as selected `inspect`. The graph uses the verified source bytes, the native check and preview, and the parsed binding. It reports the source and explicit binding path, byte size and SHA-256, the canonical bundle ID, the native tuple, and the origins declared by that binding. For a reference binding generated from a known source, the output names the mapping basis. A resolved retained bundle contributes aliases only when its canonical ID equals the selected binding's ID. The inspector refuses a different binding on the same native tuple even when it is the sole retained match. Missing retention contributes no alias. Origin records describe the composition recorded in the selected binding. Inspection uses the selected source bytes even if a library has changed.
+
+The graph keeps the native placement order, IDs and definition links. It shows control edges separately from selected evidence, preserves complete item conditions and option predicates, and lists manual rework targets outside the edge list. Role slots, capabilities, effects and owner entrypoints are declarations. The graph does not choose an option, dispatch work or grant authority.
+
+An identity-checked source awaiting independent suitability returns `assessment-required` with the graph and pending assessment scope. A conflicting session returns `session-conflict` with the graph, observed session and separate qualification status. Both return exit 2. Qualified non-conflicting inspection returns `ready` and exit 0. Hard source, binding, preview, policy or retained-identity failures return no graph. Only `inspect` accepts this flag. Ordinary inspection, adoption, recovery and resume keep their existing admission gates.
+
+### Admit or recover a selection
+
 [manage_adaptive_procedure.py](../shared/manage_adaptive_procedure.py) exposes
 `inspect`, `retain`, `resume` and mapped `context`. Supply the owning `--repository`, every approved
 searched `--root` on the native path, the invoking `--entrypoint` and applicable `--review-route`. Design `--podway-opt-out` and non-Git `new-project` instead return exit 0 / `podway-inapplicable` before native imports, discovery or source work, without roots, source, qualification, binary or session. Missing or unsupported entrypoints with the Design-only flag fail as `invalid-arguments` JSON / exit 2. Native arguments remain required after that early branch.

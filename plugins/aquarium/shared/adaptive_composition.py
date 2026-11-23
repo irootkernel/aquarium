@@ -99,6 +99,150 @@ def check_shapes(document, mapping):
     rows(mapping.get("closeout", []), "Closeout boundaries")
 
 
+def graph_document(source):
+    import yaml
+
+    # Podway reads YAML 1.2 scalars. PyYAML's defaults also coerce YAML 1.1
+    # words, sexagesimal numbers and dates, which can change predicate values.
+    class NativeLoader(yaml.SafeLoader):
+        pass
+
+    NativeLoader.yaml_implicit_resolvers = {
+        key: [
+            (tag, pattern)
+            for tag, pattern in resolvers
+            if tag.rsplit(":", 1)[-1] not in {"bool", "int", "float", "timestamp"}
+        ]
+        for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+
+    for kind, pattern, initial in (
+        ("bool", r"^(?:true|True|TRUE|false|False|FALSE)$", "tTfF"),
+        (
+            "int",
+            r"^[-+]?(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+|0o[0-7]+|0b[01]+)$",
+            "-+0123456789",
+        ),
+        (
+            "float",
+            r"^[-+]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][-+]?[0-9]+|[0-9]+\.[0-9]*|\.[0-9]+)$",
+            "-+.0123456789",
+        ),
+    ):
+        NativeLoader.add_implicit_resolver(
+            f"tag:yaml.org,2002:{kind}", re.compile(pattern), initial
+        )
+    try:
+        document = yaml.load(source, Loader=NativeLoader)
+        canonical_json(document)
+    except (yaml.YAMLError, TypeError, ValueError, RecursionError) as error:
+        raise BundleError(
+            "native-invalid", "Cannot project the native source as JSON data"
+        ) from error
+    return obj(document, "Native Procedure")
+
+
+def project_graph(document, binding):
+    """Join a verified native source and its declarations without assessing it."""
+    graph = obj(document["graph"], "Native graph")
+    definitions = obj(document["node_definitions"], "Native node definitions")
+    ordered = rows(graph["nodes"], "Native placements")
+    placements = {node["id"]: node for node in ordered}
+    entry = graph["entry"]
+    if len(placements) != len(ordered) or entry not in placements:
+        fail("Native placement identities or entry are unresolved")
+    items = {
+        name: {
+            item["id"]: item
+            for item in rows(definition.get("items", []), "Native items")
+        }
+        for name, definition in definitions.items()
+    }
+    projected, edges = [], []
+    for node in ordered:
+        identifier, definition_id = node["id"], node["use"]
+        if definition_id not in definitions:
+            fail("Placement names an unresolved native definition")
+        definition = definitions[definition_id]
+        for item in items[definition_id].values():
+            for condition in rows(
+                item.get("required_when", []), "Native item conditions"
+            ):
+                if condition.get("item") not in items[definition_id]:
+                    fail("Item condition names an unresolved local item")
+        selectors = []
+        for selector in rows(
+            node.get("evidence_from", []), "Native evidence selectors"
+        ):
+            producer = placements.get(selector["node"])
+            if producer is None or producer["use"] not in items:
+                fail("Evidence selector names an unresolved placement")
+            declared = items[producer["use"]]
+            selected = selector.get("items", list(declared))
+            if not isinstance(selected, list) or any(
+                name not in declared for name in selected
+            ):
+                fail("Evidence selector names an unresolved item")
+            selectors.append(
+                {
+                    **selector,
+                    "required": selector.get("required", True),
+                    "selected_items": selected,
+                }
+            )
+        routes = obj(node.get("routes", {}), "Native routes")
+        options = {
+            option["id"]: option
+            for option in rows(definition.get("options", []), "Native options")
+        }
+        if routes.keys() != options.keys():
+            fail("Decision routes and native options do not match")
+        for option, route in routes.items():
+            guards = rows(options[option].get("guards", []), "Native guards")
+            for guard in guards:
+                endpoint = guard.get("evidence")
+                if endpoint is not None:
+                    producer = placements.get(endpoint["node"])
+                    if producer is None or endpoint["item"] not in items.get(
+                        producer["use"], {}
+                    ):
+                        fail("Option guard names unresolved evidence")
+            edges.append(
+                {
+                    "from": identifier,
+                    **route,
+                    "option_id": option,
+                    "guards": guards,
+                }
+            )
+        if "next" in node:
+            edges.append({"from": identifier, "to": node["next"], "effect": "advance"})
+        projected.append(
+            {
+                **node,
+                "definition": definition,
+                "evidence": selectors,
+                "binding": binding["nodes"].get(identifier),
+            }
+        )
+    if any(edge["to"] not in placements for edge in edges):
+        fail("Native route names an unresolved placement")
+    manual = document.get("manual_rework", {})
+    if any(target not in placements for target in manual.get("allowed_targets", [])):
+        fail("Manual rework names an unresolved placement")
+    return {
+        "entry": entry,
+        "placements": projected,
+        "edges": edges,
+        "manual_rework": manual,
+        "goal_tracking": document.get("goal_tracking"),
+        "goal_assessments": binding.get("goal_assessments", []),
+        "closeout": binding.get("closeout", []),
+        "family": binding["family"],
+        "entrypoints": binding["entrypoints"],
+    }
+
+
 def expand(document, mapping, namespace, fields):
     """Rewrite only grammar-owned references, never narrative/operation identities."""
     check_shapes(document, mapping)

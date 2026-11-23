@@ -1,19 +1,37 @@
 # Plan Handoff
 
-Read this reference only when `task-handler`, `epic-handler` or `epic-squad` selects `plan-handoff` or resumes a session that carries a plan handoff. Other Aquarium workflows do not own this mode.
+Read this reference when `task-handler`, `epic-handler` or `epic-squad` selects `plan-handoff` or resumes a session with a plan handoff. For pre-approval `epic-handler` planning, read only [Native Epic Handler planning](#native-epic-handler-planning).
 
 ## Select the Mode Explicitly
 
 The handlers support four entry modes:
 
 - `execute` is the default and continues with the approving agent without persisting the complete plan.
-- `plan-only` returns the plan without creating a file, goal, or Podway session and without changing repository or external state.
+- `plan-only` returns the plan without creating a file, goal, or Podway session or changing repository or external state. The scoped native EE request below is available only to `epic-handler` with actual permission.
 - `plan-handoff` prepares an approved plan for another agent, then stops before implementation.
 - `resume` continues the exact matching handler session.
 
 Treat an unqualified request to "plan only" as `plan-only`. Select `plan-handoff` only when the user explicitly says that another AI or agent will continue, asks to prepare a handoff, or supplies `mode=plan-handoff`. Select `resume` for an explicit continuation request. If an explicit mode conflicts with the user's prose, stop and resolve the conflict before mutation.
 
 `plan-handoff` requires the default Podway path. An explicit Podway opt-out selects `plan-only` instead or requires the user to choose another continuation mechanism; never create a detached Aquarium handoff file without its owning Podway session.
+
+## Native Epic Handler planning
+
+This clause applies before approval of the `epic-handler` execution envelope. Disclose the current host's native, read-only Epic Evaluator (EE) request and the sources it would send. At P02, require actual user and host permission for that request in the current mode. Record the original EE operation and its public handle as soon as the host reports it. Follow the host's prompts and restrictions. Missing permission or prerequisites go through P02D to PCONTINUE. Preserve the request, scope, owner of any cleanup, remaining authority and exact continuation. Keep an unsettled request with its original operation until the host provides a definitive result. A timeout, idle state or missing readback grants no dispatch or retry. Keep the caller's current mode and provider.
+
+At P04, bind the report-only ordinary v3 assignment to the exact plan, original criteria, permitted reads and selected mode. Include the native graph and source pins on the Podway path. On opt-out, use the canonical planning inputs for the non-Podway path. Leave delivery-session and attempt fields inapplicable in either case. The EE returns its complete attributed original report with the due judgment, findings on missing or duplicated work, role and routing issues and remaining evidence gaps. CO records P04D from `EE.global` without another dispatch. Review advice leaves authorship with CO and the detailed Task plans with TO. An EE who authors the guiding plan or implementation loses independence for the affected judgment. Use independent coverage under the actual remaining authority. Keep the same logical EE and preserve the original operation and settled report through handoff.
+
+Permission covers the disclosed EE request and its host effect. It excludes repository writes, tests, builds, linters, goals, delivery sessions, nested dispatch, technical review transport and Channel activity. `task-handler`, `epic-squad` and other owners retain their existing permissions. If the caller stays in `plan-only`, return the plan and any exact continuation and stop there.
+
+### Verify the Epic execution handoff
+
+Record actual approval against the exact reviewed plan bytes (path when applicable, size and SHA-256), the original EE report and dispositions, selected mode, source and binding, roles and distinct effect grants. A change in verified source semantics returns to actual approval with the due affected judgment. Before a fresh start, check the approved Git base and required cleanliness, current source, workspace/session fences and predecessor disposition. On matching resume, verify native identity, the approved plan, original grants and staged, unstaged and untracked state against the accepted work record. Preserve authorized residue and stop before work on unexplained drift.
+
+Keep plain start and begin as separate operations. Before start, preserve the approval, exact request/key and original native EE operation. Reconcile an uncertain start by original outcome lookup and fresh observation before continuing. A successful start establishes a specific prepared revision-zero session with no active attempt and, where applicable, archives the disposed predecessor. Retain its exact request, receipt and observed identity. Use the wrapped successor on a verified first submission. After a replay, conflict or uncertain submission, obtain fresh native observation.
+
+For the separate fenced begin, use the actual current prepared session and remaining authority. A refused, stale or uncertain begin keeps the original start receipt, prepared-session identity and EE operation. Do not start again. Hold attachment, first dispatch and Writer work until begin is settled. On uncertainty, look up the original key. Match the successful outcome's request digest, scope and `session.begin` result to the retained request, including its workspace, session, revision fences and response mode. Re-observe separately and verify the returned running session, goal revision and attempt against current state before proceeding. Keep the outcome unresolved if lookup is missing or belongs to another request. For a proven unaccepted request on a still-matching prepared session, follow the current begin template and applicable approval. Identical replay requires the native same-request rule and unchanged fences.
+
+Before first dispatch, verify the running session, goal revision, active attempt and current node from the actual begin successor or matching resume. For a requested Markdown `plan-handoff`, first establish a supported attachment item and first-work evidence path. If the selected source lacks that topology, stop before mutation and report the missing endpoint or connection. Keep the existing managed and already admitted mapped endpoints at their own source identities.
 
 ## Prepare the Handoff After Approval
 

@@ -37,6 +37,11 @@ def main():
     parser.add_argument("--repository", required=True)
     parser.add_argument("--root", action="append", default=[])
     parser.add_argument("--source")
+    parser.add_argument(
+        "--graph",
+        action="store_true",
+        help="Project selected source declarations with inspect",
+    )
     parser.add_argument("--write-root")
     parser.add_argument("--entrypoint")
     parser.add_argument("--review-route")
@@ -69,6 +74,8 @@ def main():
     from adaptive_entrypoint import EntryPointError, branch
 
     try:
+        if arguments.graph and arguments.action != "inspect":
+            raise EntryPointError("--graph requires inspect")
         skipped = branch(
             arguments.repository, arguments.entrypoint, opt_out=arguments.podway_opt_out
         )
@@ -249,12 +256,21 @@ def main():
                 executable=arguments.podway,
                 binding_path=arguments.binding,
                 qualification=qualification,
+                **({"graph": True} if arguments.graph else {}),
             )
         except inspector.InspectionError as error:
             raise BundleError(
                 error.code, str(error), {"inspection_exit_code": error.exit_code}
             ) from error
         selected = diagnostic["selected_procedure"]
+        if arguments.graph:
+            if "graph" in selected:
+                print(json.dumps(selected, sort_keys=True))
+                return 0 if selected["status"] == "ready" else 2
+            if selected["status"] == "ready":
+                raise BundleError(
+                    "not-established", "Verified graph readback is unavailable"
+                )
         if selected["status"] != "ready" and not (
             arguments.action == "retain" and selected["status"] == "session-conflict"
         ):
