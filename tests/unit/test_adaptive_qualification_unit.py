@@ -2568,3 +2568,145 @@ def test_handler_checked_control_proof_requires_exact_registered_operation():
         in {"task-current-issues", "review-evidence", "task-goal-outcome"}
         for issue in result["issues"]
     )
+
+
+@pytest.mark.parametrize("route", ["mulgae", "herdr", "subagent-review", "waived"])
+@pytest.mark.parametrize("outcome", ["achieved", "not_achieved", "superseded"])
+def test_packaged_handler_validation_qualifies_actual_projection(route, outcome):
+    reusable = ASSETS / "adaptive/reusable"
+    native = yaml.safe_load((reusable / "epic-handler-validation.yaml").read_bytes())
+    binding = json.loads(
+        (reusable / "epic-handler-validation.binding.json").read_bytes()
+    )
+    context = {
+        "workflow_owner": "epic-handler",
+        "review": {"route": route},
+        "expected_outcome": outcome,
+    }
+    assert qualify(native, binding, context=context)["status"] == "compatible"
+    native["manual_rework"]["allowed_targets"] = ["epic-evidence"]
+    assert qualify(native, binding, context=context)["status"] == "incompatible"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (
+            "epic-scope-decision",
+            "epic-scope-basis",
+            "scope-route",
+            ["record-only-closeout"],
+            "record-only-basis-current",
+            "blocked",
+        ),
+        (
+            "epic-review-route",
+            "epic-review-basis",
+            "review-route",
+            ["prior-applies", "waived", "mulgae", "herdr", "subagent-review"],
+            "review-admission-current",
+            "blocked",
+        ),
+        (
+            "epic-issues-decision",
+            "epic-current-issues",
+            "issue-route",
+            ["closeout"],
+            "review-findings-current",
+            "blocked",
+        ),
+        (
+            "epic-master-decision",
+            "epic-master-acceptance",
+            "master-state",
+            ["accepted"],
+            "accepted-closeout-readiness",
+            "grant-blocked",
+        ),
+        (
+            "epic-record-decision",
+            "epic-record-check",
+            "record-state",
+            ["current"],
+            "current-closeout-readiness",
+            "blocked",
+        ),
+        (
+            "epic-correction-decision",
+            "epic-correction-basis",
+            "assessment-state",
+            ["accepted"],
+            "epic-correction-group-current",
+            "blocked",
+        ),
+    ],
+)
+def test_a5_validation_native_grouped_guard_fallbacks(case):
+    from adaptive_qualification import Qualification
+
+    node, producer, choice, continuations, check, stop = case
+    reusable = ASSETS / "adaptive/reusable"
+    native = yaml.safe_load((reusable / "epic-handler-validation.yaml").read_bytes())
+    binding = json.loads(
+        (reusable / "epic-handler-validation.binding.json").read_bytes()
+    )
+    model = Qualification(
+        native,
+        binding,
+        {"workflow_owner": "epic-handler", "review": {"route": "herdr"}},
+        capability_signatures(),
+        json.loads((ASSETS / "adaptive/operation-contracts-v2.json").read_bytes()),
+        50000,
+    )
+    rules = {
+        option["id"]: model.guards(option.get("guards", []))
+        for option in model.definitions[node]["options"]
+    }
+    for option in continuations:
+        actual_choice = "available" if choice == "assessment-state" else option
+        for outcome in ("pass", "fail", "inconclusive"):
+            facts = model.logic.all(
+                model.predicate(producer, choice, equals=actual_choice),
+                model.predicate(producer, check, field="outcome", equals=outcome),
+            )
+            assert bool(model.logic.all(rules[option], facts)) == (outcome == "pass")
+            assert model.logic.all(rules[stop], facts)
+
+
+def test_a5_validation_mapped_obligations_preserve_retained_goal_evidence_kind():
+    package = ASSETS / "adaptive/reusable"
+    source = yaml.safe_load((package / "epic-handler-validation.yaml").read_bytes())
+    binding = json.loads(
+        (package / "epic-handler-validation.binding.json").read_bytes()
+    )
+    goal = yaml.safe_load(
+        (ASSETS / "podway/procedures/aquarium-goal-v2.yaml").read_bytes()
+    )
+
+    def evidence_kinds(document):
+        return {
+            value
+            for definition in document["node_definitions"].values()
+            for item in definition.get("items", [])
+            if item["id"].endswith("review-evidence-kind")
+            for value in item.get("choices", [])
+        }
+
+    assert "validated-closeout" in evidence_kinds(goal)
+    assert "validated-closeout" not in evidence_kinds(source)
+    assert "validated-closeout" not in binding["obligations"]
+    assert (
+        binding["obligations"]["validation-terminal-outcome"]["decision"]
+        == "epic-goal-outcome"
+    )
+    required = set(binding["obligations"]) - {"validation-correction"}
+    result = qualify(
+        source,
+        binding,
+        context={
+            "workflow_owner": "epic-handler",
+            "review": {"route": "herdr"},
+            "required_obligations": sorted(required),
+        },
+    )
+    assert result["status"] == "compatible", result["issues"]

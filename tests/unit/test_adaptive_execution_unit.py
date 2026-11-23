@@ -5831,8 +5831,16 @@ def current_action(tmp_path, monkeypatch):
             f"{source}-attempt",
             execution.native_value_digest(kind, value),
         )
-        unit = {"text": "scalars", "list": "entries"}.get(kind, "value")
-        total = len(value) if unit != "value" else 1
+        unit = {"text": "scalars", "list": "entries", "check_result": "bytes"}.get(
+            kind, "value"
+        )
+        total = (
+            len(execution.canonical_json(value))
+            if unit == "bytes"
+            else len(value)
+            if unit != "value"
+            else 1
+        )
         rows = observation["guidance"]["readback"]
         row = next((row for row in rows if row["source_graph_node_id"] == source), None)
         if row is None:
@@ -5860,7 +5868,13 @@ def current_action(tmp_path, monkeypatch):
         offset = 0
         token = None
         for index, part in enumerate(pieces if pieces is not None else [value]):
-            size = len(part) if unit != "value" else 1
+            size = (
+                len(execution.canonical_json(part))
+                if unit == "bytes"
+                else len(part)
+                if unit != "value"
+                else 1
+            )
             more = offset + size < total
             next_token = f"page-{index + 1}" if more else None
             pages[source, item_id, token] = {
@@ -10438,3 +10452,5731 @@ def test_a6_handler_copied_disposition_kind_cannot_reach_goal_outcome(
         execution.handler_control(
             tmp_path, assignment, {"nodes": {node: {}}}, {}, observed, ({}, []), []
         )
+
+
+@pytest.fixture
+def packaged_handler_validation(current_action):
+    import yaml
+    from adaptive_definitions import ASSETS
+
+    f = current_action
+    package = ASSETS / "adaptive/reusable"
+    f.binding.clear()
+    f.binding.update(
+        json.loads((package / "epic-handler-validation.binding.json").read_bytes())
+    )
+    f.document.clear()
+    f.document.update(
+        yaml.safe_load((package / "epic-handler-validation.yaml").read_bytes())
+    )
+    f.assignment["target"]["procedure_plan"]["family"] = "validation"
+    f.assignment["target"]["candidate"] = "current-validation-candidate"
+    return f
+
+
+def validation_observe(
+    f, node, *history, reworks=(), stale=(), decisions=(), goal_revision=1, revision=30
+):
+    f.observation = f.observe(node, revision=revision)
+    f.observation["status"]["goal_revision"] = goal_revision
+    f.observation["mutation_templates"] = [
+        {"command": "session.rework"},
+        {"command": "goal.revise"},
+    ]
+    active = verification_trace(7, node, "current", lifecycle="active")
+    f.native_reads["status", "--verbose"] = (
+        "podway.status-result/v5",
+        {
+            **f.observation["status"],
+            "schema": "podway.status-result/v5",
+            "tier": "verbose",
+            "trace_length": 7,
+            "current_trace_history": verification_window(active, *history),
+            "rework_history": verification_window(*reworks),
+            "stale_attempt_history": verification_window(*stale),
+            "decision_history": verification_window(*decisions),
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "case", ["first", "changed-goal", "direct-manual", "reactivated"]
+)
+def test_packaged_handler_validation_initial_context_and_direct_bypass(
+    packaged_handler_validation, case
+):
+    f = packaged_handler_validation
+    entry = {
+        "trace_sequence": 7,
+        "kind": "manual",
+        "from_graph_node_id": "epic-goal-outcome",
+        "to_graph_node_id": "epic-goal-basis",
+        "target_attempt_id": "current",
+        "reactivated": case == "reactivated",
+    }
+    validation_observe(
+        f,
+        "epic-context" if case in {"first", "changed-goal"} else "epic-goal-basis",
+        reworks=() if case in {"first", "changed-goal"} else (entry,),
+        goal_revision=2 if case == "changed-goal" else 1,
+    )
+    if case != "first":
+        with pytest.raises(
+            BundleError, match="native goal revision|direct native rework"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["status"] == "coordinator-owned"
+    assert result["mutation_templates"] == []
+    assert result["dispatch"] is None
+
+
+@pytest.mark.parametrize("source", ["epic-goal-commit-proof", "epic-goal-outcome"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "wrong-candidate",
+        "wrong-source",
+        "unvisited",
+        "uncertain",
+        "ready",
+        "intact",
+        "wrong-original",
+        "wrapped",
+        "completed-parent",
+        "receipt",
+        "wrong-parent",
+    ],
+)
+def test_packaged_handler_validation_manual_proof_reentry(
+    packaged_handler_validation, source, fault
+):
+    f = packaged_handler_validation
+    session = "workflow"
+    workspace = "workspace"
+    attempt = "before-manual"
+    reason = "The original selected proof needs recovery"
+    prior = f.observe(source, revision=29, attempt=attempt)
+    prior["guidance"].update(
+        allowed_manual_rework_targets=["epic-goal-basis"],
+        allowed_actions=["session.rework"],
+    )
+    proof_items = {
+        "epic-goal-basis": [
+            {"item_id": "completion-boundary", "type": "choice", "value": "stopped"},
+            {"item_id": "terminal-candidate-basis", "type": "artifact", "value": {}},
+        ],
+        "epic-goal-assessment": [
+            {"item_id": "goal-outcome", "type": "choice", "value": "not_achieved"},
+            {"item_id": "evaluator-assessment", "type": "artifact", "value": {}},
+            *(
+                {"item_id": name, "type": "check_result", "value": {"outcome": "pass"}}
+                for name in (
+                    "native-criterion-projection",
+                    "boundary-authority-current",
+                    "evaluator-applicability",
+                )
+            ),
+        ],
+        "epic-goal-proof-decision": [
+            {
+                "item_id": "root-proof-current",
+                "type": "check_result",
+                "value": {"outcome": "pass" if fault == "intact" else "fail"},
+            },
+        ],
+    }
+    for placement, items in proof_items.items():
+        digest = sha256(
+            execution.canonical_json(
+                [
+                    {
+                        "id": row["item_id"],
+                        "value": execution.native_recorded_value(
+                            row["type"], row["value"]
+                        ),
+                    }
+                    for row in items
+                ]
+            )
+        )
+        prior["guidance"]["readback"].append(
+            {
+                "source_graph_node_id": placement,
+                "source_attempt_id": f"{placement}-attempt",
+                "source_attempt_number": 1,
+                "state": "resolved",
+                "items_digest": digest,
+                "items_total": len(items),
+                "items_truncated": False,
+                "items": [],
+            }
+        )
+    if fault == "wrapped":
+        prior["guidance"]["allowed_actions"].append("goal.assess_criterion")
+    identity = {
+        "protocol_major": 1,
+        "command": "session.rework",
+        "workspace_id": workspace,
+        "preconditions": {
+            "session_id": session,
+            "session_revision": 29,
+            "attempt_id": attempt,
+        },
+        "payload": {
+            "target_graph_node_id": "epic-goal-basis",
+            "reason": reason,
+            "actor": None,
+        },
+        **({"return_observation": True} if fault == "wrapped" else {}),
+    }
+    request = a6_original(
+        f.repository,
+        "validation-rework-request",
+        {
+            **identity["preconditions"],
+            **identity["payload"],
+            "workspace_uuid": workspace,
+            "idempotency_key": "same-operation",
+        },
+    )
+    approval = {
+        "source": "coordinator",
+        "decision": "approved",
+        "work": execution.work_identity(f.assignment),
+        "candidate": "different"
+        if fault == "wrong-candidate"
+        else f.assignment["target"]["candidate"],
+        "procedure": f.binding["procedure"],
+        "goal_revision": 1,
+        "source_node": "epic-check-plan" if fault == "wrong-source" else source,
+        "execution_settled": True,
+        "descendants_settled": True,
+        "request_sha256": request["sha256"],
+        "earlier_proof_sha256": sha256(
+            execution.canonical_json(prior["guidance"]["readback"])
+        ),
+        "defect": "earlier-proof-invalid",
+    }
+    f.assignment["authority"]["validation_recoveries"] = [approval]
+    f.qualification["current_action_checkpoint"] = {
+        "validation_recoveries": [
+            {
+                "request": request,
+                "authority": a6_original(
+                    f.repository, "validation-authority", approval
+                ),
+                "observation": prior,
+                "proof_items": a6_original(
+                    f.repository, "manual-proof-items.json", proof_items
+                ),
+                "with_observation": fault == "wrapped",
+                "state": "uncertain" if fault == "uncertain" else "not-submitted",
+            }
+        ]
+    }
+    completed = fault == "completed-parent"
+    parent_node = "epic-postcommit-decision" if completed else "epic-stopped-basis"
+    parent = verification_trace(2, parent_node, "parent-original")
+    parent_decision = (
+        (
+            {
+                "graph_node_id": parent_node,
+                "attempt_id": "parent-original",
+                "trace_sequence": 2,
+                "goal_revision": 1,
+                "option_id": "applicable",
+                "effect": "advance",
+                "target_graph_node_id": "epic-goal-basis",
+                "references": [
+                    {
+                        "source_graph_node_id": "epic-postcommit",
+                        "source_attempt_id": "postcommit-exact",
+                        "state": "resolved",
+                    }
+                ],
+            },
+        )
+        if completed
+        else ()
+    )
+    original_basis = verification_trace(4, "epic-goal-basis", "basis-original")
+    response = {
+        "schema": "podway.output/v4",
+        "command": "session.rework",
+        "workspace": {"uuid": workspace},
+        "session": {"id": session, "revision_before": 29, "revision_after": 30},
+        "result": {
+            "schema": "podway.rework-result/v2",
+            "revision": 30,
+            "reactivated": False,
+            "from_graph_node_id": source,
+            "to_graph_node_id": "epic-goal-basis",
+            "target_attempt_id": "bad" if fault == "receipt" else "current",
+            "reason": reason,
+        },
+    }
+    if fault == "wrapped":
+        mutation = response["result"]
+        response["workspace"]["latest_workspace_sequence"] = 51
+        response["result"] = {
+            "schema": "podway.mutation-observation-result/v1",
+            "workspace_sequence": 51,
+            "mutation_result": mutation,
+            "observation": {
+                "schema": "podway.observation-result/v6",
+                "status": {
+                    "session": {"id": session, "revision": 30},
+                    "current": {
+                        "node": {"graph_node_id": "epic-goal-basis"},
+                        "attempt": {"attempt_id": "current"},
+                    },
+                },
+            },
+        }
+    has_result = fault not in {"uncertain", "unvisited", "ready"}
+    lookup = {
+        "schema": "podway.outcome-lookup-result/v1",
+        "idempotency_key": "same-operation",
+        "found": has_result,
+    }
+    if has_result:
+        lookup["outcome"] = {
+            "scope": "session",
+            "request_digest": sha256(execution.canonical_json(identity)),
+            "response": response,
+        }
+    f.native_reads[
+        "outcome",
+        "lookup",
+        "--idempotency-key",
+        "same-operation",
+        "--if-workspace-uuid",
+        workspace,
+    ] = (lookup["schema"], lookup)
+    if has_result:
+        stale = verification_trace(6, source, attempt, validity="stale")
+        stale["references"] = [
+            {**row, "state": "stale"} for row in prior["guidance"]["readback"]
+        ]
+        if fault == "wrong-original":
+            stale["references"][-1]["items_digest"] = sha256(b"another original")
+        rework = {
+            "trace_sequence": 7,
+            "kind": "manual",
+            "from_graph_node_id": source,
+            "to_graph_node_id": "epic-goal-basis",
+            "target_attempt_id": "current",
+            "reactivated": False,
+            "reason": reason,
+        }
+        validation_observe(
+            f,
+            "epic-goal-basis",
+            *(() if fault == "wrong-parent" else (parent,)),
+            reworks=(rework,),
+            stale=(stale,),
+            decisions=parent_decision,
+        )
+    else:
+        validation_observe(
+            f,
+            source,
+            *(
+                (original_basis, parent)
+                if fault in {"uncertain", "ready"}
+                else (parent,)
+            ),
+            revision=29,
+        )
+        f.observation = prior
+        traced = f.native_reads["status", "--verbose"][1]
+        traced["current"] = prior["status"]["current"]
+        traced["current_trace_history"]["entries"][0]["attempt_id"] = attempt
+        a5_native_recipes(f, "achieved", "not-achieved")
+        prior["guidance"]["allowed_manual_rework_targets"] = ["epic-goal-basis"]
+    if fault not in {None, "uncertain", "ready", "wrapped", "completed-parent"}:
+        with pytest.raises(
+            BundleError,
+            match="earlier exact CO|one native transition|original parent|not visited|verified earlier proof defect|stale native references",
+        ):
+            f.consume()
+        return
+    current = f.consume()
+    assert current["dispatch"] is None and current["phase_skills"] == []
+    assert current["handler_validation"]["status"] == (
+        {"uncertain": "recover-original", "ready": "manual-rework-ready"}.get(
+            fault, "basis-required"
+        )
+    )
+    assert current["mutation_templates"] == []
+    if completed:
+        assert current["handler_validation"]["boundary"] == "completed"
+
+
+@pytest.mark.parametrize(
+    "cause,accepted",
+    [("proof-blocked", True), ("no-grant", False), ("not-applicable", False)],
+)
+def test_packaged_handler_validation_uses_typed_stop_cause(
+    packaged_handler_validation, cause, accepted
+):
+    f = packaged_handler_validation
+    node = "epic-master-decision"
+    source = "epic-master-acceptance"
+    validation_observe(f, node, verification_trace(4, source, f"{source}-attempt"))
+    for name, value in {
+        "master-state": "declined",
+        "grant-kind": "none",
+        "grant-status": "not-due",
+        "closeout-effect": "no-change",
+    }.items():
+        f.select("epic-master-acceptance", name, "choice", value)
+    proof = next(
+        item
+        for item in f.document["node_definitions"]["epic-master-acceptance"]["items"]
+        if item["id"] == "accepted-closeout-readiness"
+    )
+    f.select(
+        "epic-master-acceptance",
+        "accepted-closeout-readiness",
+        "check_result",
+        {
+            "outcome": "fail",
+            "operation_id": proof["operation_id"],
+            "operation_digest": proof["operation_digest"],
+        },
+    )
+    f.qualification["current_action_checkpoint"] = {
+        "validation_decision": {
+            "option": "grant-blocked",
+            "stop-kind": cause,
+            "reason": "Master declined this proposal",
+        }
+    }
+    a5_validation_completed(f, source, {"proposal": {"closeout-effect": "no-change"}})
+    if not accepted:
+        with pytest.raises(BundleError, match="typed stop cause"):
+            f.consume()
+        return
+    assert f.consume()["handler_validation"]["stop-kind"] == "proof-blocked"
+
+
+def select_validation_original(
+    f,
+    source,
+    body,
+    item="original-evidence",
+    *,
+    producer="coordinator",
+    scope="coordinator",
+    attempt_id=None,
+):
+    original = a6_original(f.repository, f"{attempt_id or source}.{item}.json", body)
+    value = {
+        "location_type": "path",
+        "location": original["path"],
+        "media_type": "application/json",
+        "sha256_digest": original["sha256"],
+        "size_bytes": original["bytes"],
+    }
+    digest = f.select(source, item, "artifact", value)
+    if attempt_id is not None:
+        readback = next(
+            row
+            for row in f.observation["guidance"]["readback"]
+            if row["source_graph_node_id"] == source
+        )
+        readback["source_attempt_id"] = attempt_id
+        for selected in readback["items"]:
+            f.pages[source, selected["item_id"], None]["source"]["attempt_id"] = (
+                attempt_id
+            )
+    checkpoint = {
+        "source": {
+            "session_id": "workflow",
+            "placement": source,
+            "attempt_id": attempt_id or f"{source}-attempt",
+            "item_id": item,
+            "value_digest": digest,
+            "scope": scope,
+            "producer": producer,
+            "work": execution.work_identity(f.assignment),
+            "target": f.assignment["target"]["candidate"],
+        },
+        "artifact": original,
+    }
+    if "assignment" in body:
+        checkpoint["assignment"] = body["assignment"]
+    f.qualification.setdefault("current_action_checkpoint", {}).setdefault(
+        "originals", []
+    ).append(checkpoint)
+    return original
+
+
+def select_validation_check(f, source, identifier, outcome="pass"):
+    item = next(
+        row
+        for row in f.document["node_definitions"][source]["items"]
+        if row["id"] == identifier
+    )
+    f.select(
+        source,
+        identifier,
+        "check_result",
+        {
+            "operation_id": item["operation_id"],
+            "operation_digest": item["operation_digest"],
+            "outcome": outcome,
+        },
+    )
+
+
+def validation_native_receipt(
+    f, command, request, payload, result, name, *, wrap=False
+):
+    workspace, revision = request["workspace_uuid"], request["session_revision"]
+    key = request["idempotency_key"]
+    preconditions = {
+        key: request[key]
+        for key in ("session_id", "session_revision", "attempt_id", "goal_revision")
+        if key in request
+    }
+    digest = sha256(
+        execution.canonical_json(
+            {
+                "protocol_major": 1,
+                "command": command,
+                "workspace_id": workspace,
+                "preconditions": preconditions,
+                "payload": payload,
+                **({"return_observation": True} if wrap else {}),
+            }
+        )
+    )
+    response = {
+        "schema": "podway.output/v4",
+        "command": command,
+        "workspace": {"uuid": workspace},
+        "session": {
+            "id": request["session_id"],
+            "revision_before": revision,
+            "revision_after": revision + 1,
+        },
+        "result": result,
+    }
+    if wrap:
+        response["workspace"]["latest_workspace_sequence"] = 70
+        if result["schema"] == "podway.stage-transition-result/v3":
+            target, attempt = result["to_graph_node_id"], result["to_attempt_id"]
+        else:
+            target = result.get("target_graph_node_id", result["graph_node_id"])
+            attempt = result.get("target_attempt_id", result["attempt_id"])
+        response["result"] = {
+            "schema": "podway.mutation-observation-result/v1",
+            "mutation_result": result,
+            "workspace_sequence": 70,
+            "observation": {
+                "schema": "podway.observation-result/v6",
+                "status": {
+                    "session": {"id": request["session_id"], "revision": revision + 1},
+                    "current": {
+                        "node": {"graph_node_id": target},
+                        "attempt": {"attempt_id": attempt},
+                    },
+                },
+            },
+        }
+    schema = "podway.outcome-lookup-result/v1"
+    f.native_reads[
+        "outcome", "lookup", "--idempotency-key", key, "--if-workspace-uuid", workspace
+    ] = (
+        schema,
+        {
+            "schema": schema,
+            "idempotency_key": key,
+            "found": True,
+            "outcome": {
+                "scope": "session",
+                "request_digest": digest,
+                "response": response,
+            },
+        },
+    )
+    return {
+        "request": a6_original(f.repository, name, request),
+        "with_observation": wrap,
+    }
+
+
+def validation_forward(
+    f,
+    node,
+    option,
+    target,
+    *,
+    cause="not-applicable",
+    wrapped=False,
+    item=True,
+    next_attempt="current",
+    revision=29,
+    effect="advance",
+    session_id="workflow",
+    attempt_id=None,
+    sequence=None,
+    recorded_at=None,
+    references=(),
+):
+    attempt = attempt_id or f"{node}-attempt"
+    decision_request = {
+        "workspace_uuid": "workspace",
+        "session_id": session_id,
+        "session_revision": revision,
+        "attempt_id": attempt,
+        "goal_revision": 1,
+        "idempotency_key": attempt,
+        "reason": "Exact checked choice",
+        "option_id": option,
+    }
+    record = {
+        "session_id": session_id,
+        "session_revision": revision + 1,
+        "procedure_digest": f.binding["procedure"]["digest"],
+        "goal_revision": 1,
+        "graph_node_id": node,
+        "attempt_id": attempt,
+        "actor": None,
+        "reason": decision_request["reason"],
+        "option_id": option,
+        "effect": effect,
+        "target_graph_node_id": target,
+        "trace_sequence": sequence if sequence is not None else revision - 20,
+    }
+    if recorded_at is not None:
+        record["recorded_at"] = recorded_at
+    if references:
+        record["references"] = list(references)
+    result = {
+        **record,
+        "schema": "podway.decision-result/v2",
+        "revision": revision + 1,
+        "target_attempt_id": next_attempt,
+        "record": record,
+    }
+    reservation = validation_native_receipt(
+        f,
+        "session.decide",
+        decision_request,
+        {key: decision_request.get(key) for key in ("actor", "reason", "option_id")},
+        result,
+        attempt,
+        wrap=wrapped,
+    )
+    if item:
+        chosen = {
+            "item_id": "stop-kind",
+            "expected_item_revision": 0,
+            "record": {"type": "choice", "value": cause},
+        }
+        item_request = {
+            "schema": "podway.item-record-many-input/v1",
+            "workspace_uuid": "workspace",
+            "session_id": session_id,
+            "session_revision": revision - 1,
+            "attempt_id": attempt,
+            "idempotency_key": f"{attempt}-record",
+            "operations": [chosen],
+        }
+        item_result = {
+            "schema": "podway.item-record-many-result/v2",
+            "changed": True,
+            "graph_node_id": node,
+            "attempt_id": attempt,
+            "attempt_number": 1,
+            "revision": revision,
+            "items": [
+                {
+                    "item_id": "stop-kind",
+                    "expected_item_revision": 0,
+                    "changed": True,
+                    "item_revision": 1,
+                    "value_digest": execution.native_value_digest("choice", cause),
+                }
+            ],
+        }
+        reservation["items"] = validation_native_receipt(
+            f,
+            "item.record_many",
+            item_request,
+            {"operations": [chosen]},
+            item_result,
+            item_request["idempotency_key"],
+            wrap=wrapped,
+        )
+    f.qualification.setdefault("current_action_checkpoint", {}).setdefault(
+        "validation_decisions", {}
+    )[next_attempt] = reservation
+    return record
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "pending-record",
+        "wrong-kind",
+        "wrong-acceptance",
+        "dirty",
+        "bypass",
+        "wrong-cause",
+    ],
+)
+def test_packaged_handler_validation_clean_closeout_exposes_no_commit(
+    packaged_handler_validation, monkeypatch, fault
+):
+    f = packaged_handler_validation
+    target = f.assignment["target"]["candidate"]
+    base, tree = "a" * 40, "b" * 40
+    proposal = {
+        "closeout-effect": "no-change",
+        "target": target,
+        "base": base,
+        "paths": [],
+        "changes": {},
+        "due_records": ["record"] if fault == "pending-record" else [],
+        "pending_effects": [],
+    }
+    approval = {
+        "source": "user",
+        "decision": "accepted",
+        "reference": "actual-user-decision",
+        "work": execution.work_identity(f.assignment),
+        "target": target,
+        "proposal_sha256": sha256(execution.canonical_json(proposal)),
+    }
+    if fault == "wrong-acceptance":
+        approval["proposal_sha256"] = "sha256:" + "f" * 64
+    f.assignment["authority"]["user_directions"] = [approval]
+    packet = {
+        "proposal": proposal,
+        "acceptance": approval,
+        "snapshot": {"target": target, "base": base, "changes": {}},
+        "retained_commit": base,
+        "retained_tree": tree,
+        "grant": {"id": "copied-grant"} if fault == "wrong-kind" else None,
+    }
+    decision = validation_forward(
+        f,
+        "epic-record-decision",
+        "current",
+        "epic-closeout-commit",
+        wrapped=True,
+        cause="proof-blocked" if fault == "wrong-cause" else "not-applicable",
+    )
+    validation_observe(f, "epic-closeout-commit", decisions=(decision,))
+    if fault == "bypass":
+        del f.qualification["current_action_checkpoint"]["validation_decisions"]
+    select_validation_original(f, "epic-record-check", packet)
+    select_validation_original(f, "epic-master-acceptance", packet)
+    f.select("epic-record-check", "closeout-effect", "choice", "no-change")
+    f.select("epic-record-check", "grant-kind", "choice", "none")
+    f.select("epic-record-check", "grant-status", "choice", "not-due")
+    select_validation_check(f, "epic-record-check", "current-closeout-readiness")
+
+    def readonly_git(repository, *args):
+        assert repository == f.repository
+        if args[:2] == ("rev-parse", "--verify"):
+            return base.encode()
+        if args[0] == "rev-parse":
+            return tree.encode()
+        assert args[0] == "status"
+        return b"?? extra\0" if fault == "dirty" else b""
+
+    monkeypatch.setattr(execution, "handler_git", readonly_git)
+    if fault is not None:
+        with pytest.raises(BundleError):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["mode"] == "no-change"
+    assert result["dispatch"] is None and result["phase_skills"] == []
+    assert "commit_grants" not in result["authority"]
+
+
+@pytest.mark.parametrize(
+    "mode", ["new", "settled", "uncertain", "wrong-hook", "wrong-grant", "changed-mode"]
+)
+def test_packaged_handler_validation_applied_claim_and_commit_consumption(
+    packaged_handler_validation, monkeypatch, mode
+):
+    f = packaged_handler_validation
+    target, path = f.assignment["target"]["candidate"], "record.md"
+    base, commit, tree = "a" * 40, "c" * 40, "b" * 40
+    before, after = sha256(b"Old record\n"), sha256(b"New record\n")
+    changes = {
+        path: {
+            "before": before,
+            "after": after,
+            "before_mode": "100644",
+            "after_mode": "100644",
+        }
+    }
+    proposal = {
+        "closeout-effect": "records-due",
+        "target": target,
+        "base": base,
+        "paths": [path],
+        "changes": changes,
+    }
+    acceptance = {
+        "source": "user",
+        "decision": "accepted",
+        "reference": "actual-user-decision",
+        "work": execution.work_identity(f.assignment),
+        "target": target,
+        "proposal_sha256": sha256(execution.canonical_json(proposal)),
+    }
+    grant = {
+        "id": "conditional",
+        "kind": "conditional-closeout",
+        "target": target,
+        "paths": [path],
+        "consumed": False,
+        "epic": f.assignment["work"]["epic"],
+        "owner": f.assignment["work"]["workflow_owner"],
+    }
+    snapshot = {"target": target, "base": base, "changes": changes}
+    packet = {
+        "proposal": proposal,
+        "acceptance": acceptance,
+        "snapshot": snapshot,
+        "grant": grant,
+    }
+    settled = mode in {"settled", "wrong-hook"}
+    f.assignment["authority"]["user_directions"] = [acceptance]
+    consumed = {**grant, "consumed": True, "consumed_by": "commit-operation"}
+    f.assignment["authority"]["commit_grants"] = [
+        consumed if settled or mode == "wrong-grant" else grant
+    ]
+    node = "epic-closeout-commit"
+    decision = validation_forward(f, "epic-record-decision", "current", node)
+    validation_observe(f, node, decisions=(decision,))
+    select_validation_original(f, "epic-record-check", packet)
+    select_validation_original(f, "epic-master-acceptance", packet)
+    select_validation_original(f, "epic-record-check", grant, "grant-reference")
+    for name, value in {
+        "closeout-effect": "records-due",
+        "grant-kind": "conditional-closeout",
+        "grant-status": "unused-applicable",
+    }.items():
+        f.select("epic-record-check", name, "choice", value)
+    select_validation_check(f, "epic-record-check", "current-closeout-readiness")
+    row = {
+        "kind": "commit",
+        "subject": grant["id"],
+        "session_id": "workflow",
+        "goal_revision": 1,
+        "placement": node,
+        "attempt_id": "current",
+        "observed_revision": 30,
+        "state": "uncertain"
+        if mode == "uncertain"
+        else "settled-verified"
+        if settled
+        else "not-submitted",
+    }
+    if settled:
+        receipt = {
+            "grant": grant["id"],
+            "commit": commit,
+            "parent": base,
+            "tree": tree,
+            "paths": [path],
+            "operation": "commit-operation",
+            "effect_verified": True,
+            "acceptance_sha256": sha256(execution.canonical_json(acceptance)),
+        }
+        original = {
+            **packet,
+            "grant": consumed,
+            "original_commit": receipt,
+            "snapshot": {
+                **snapshot,
+                "commit": commit,
+                "tree": tree,
+                "residue_sha256": sha256(b""),
+            },
+        }
+        request = a6_original(
+            f.repository, "validation-commit-request", {"reference": "commit-operation"}
+        )
+        row.update(
+            operation="commit-operation",
+            request=request,
+            result=a6_original(
+                f.repository,
+                "validation-commit-result",
+                {
+                    "reference": "commit-operation",
+                    "request_sha256": request["sha256"],
+                    "settled": True,
+                    "commit_resolution": original,
+                },
+            ),
+        )
+    f.qualification["current_action_checkpoint"]["handler_operations"] = [row]
+    (f.repository / path).write_bytes(b"New record\n")
+    if mode == "changed-mode":
+        (f.repository / path).chmod(0o755)
+
+    def readonly_git(repository, *args):
+        assert repository == f.repository
+        match args[0]:
+            case "rev-parse":
+                if args[-1].endswith("^{tree}"):
+                    return ("d" * 40 if mode == "wrong-hook" else tree).encode()
+                return (commit if settled else base).encode()
+            case "status":
+                return b"" if settled else b" M record.md\0"
+            case "rev-list":
+                return f"{commit} {base}".encode()
+            case "diff-tree":
+                return b"record.md\0"
+            case "--literal-pathspecs":
+                return f"100644 blob {'before' if args[3] == base else 'after'}\trecord.md\0".encode()
+            case "cat-file":
+                return b"Old record\n" if args[-1] == "before" else b"New record\n"
+            case _:
+                pytest.fail(f"unexpected Git operation {args}")
+
+    monkeypatch.setattr(execution, "handler_git", readonly_git)
+    if mode in {"wrong-hook", "wrong-grant", "changed-mode"}:
+        with pytest.raises(BundleError):
+            f.consume()
+        return
+    result = f.consume()
+    assert (
+        result["handler_validation"]["status"]
+        == {
+            "new": "new-commit",
+            "settled": "verified-existing",
+            "uncertain": "recover-original",
+        }[mode]
+    )
+    assert result["phase_skills"] == (["task-commit"] if mode == "new" else [])
+    assert ("commit_grants" in result["authority"]) == (mode == "new")
+    assert result["dispatch"] is None
+
+
+@pytest.mark.parametrize(
+    "node,owner",
+    [
+        ("epic-focused-check", "epic-correct"),
+        ("epic-correction-assessment", "epic-focused-check"),
+        ("epic-correction-basis", "epic-correction-assessment"),
+    ],
+)
+def test_packaged_handler_validation_no_candidate_uses_original_choice_port(
+    packaged_handler_validation, node, owner
+):
+    f = packaged_handler_validation
+    validation_observe(f, node)
+    select_validation_original(
+        f,
+        "epic-correct",
+        {
+            "results": [{"candidate-state": "no-candidate"}],
+            "settlement": {"execution_settled": True, "descendants_settled": True},
+        },
+    )
+    f.select(owner, "candidate-state", "choice", "no-candidate")
+    if node != "epic-focused-check":
+        select_validation_original(
+            f, "epic-focused-check", {"check_state": "not-designed-not-run"}
+        )
+    if node == "epic-correction-assessment":
+        f.select("epic-focused-check", "check-state", "choice", "not-designed-not-run")
+    if node == "epic-correction-basis":
+        select_validation_original(
+            f, "epic-correction-assessment", {"assessment_state": "unavailable"}
+        )
+        f.select(
+            "epic-correction-assessment", "assessment-state", "choice", "unavailable"
+        )
+    result = f.consume()
+    assert result["handler_validation"]["status"] == "no-candidate"
+    assert result["handler_validation"]["check-state"] == "not-designed-not-run"
+    assert result["dispatch"] is None and result["phase_skills"] == []
+
+
+@pytest.mark.parametrize(
+    "outcome,fault,settlement",
+    [
+        ("not_achieved", None, "proof"),
+        ("superseded", None, "proof"),
+        ("superseded", "wrong-authority", "proof"),
+        ("not_achieved", "wrong-count", "proof"),
+        ("achieved", "stopped", "proof"),
+        ("achieved", None, "proof"),
+        ("achieved", None, "companion"),
+        ("achieved", None, "fresh"),
+        ("achieved", "attachment", "fresh"),
+        ("achieved", "attachment", "manual-ready"),
+        ("achieved", "attachment", "manual-settled"),
+        ("achieved", "intact-attachment", "manual-settled"),
+        ("achieved", "wrong-count", "proof"),
+        ("superseded", "wrong-producer", "proof"),
+        ("not_achieved", None, "criteria-bare"),
+        ("not_achieved", None, "criteria-wrapped"),
+        ("superseded", None, "criteria-bare"),
+        ("superseded", None, "criteria-wrapped"),
+        ("not_achieved", None, "partial"),
+        ("not_achieved", None, "multi-complete"),
+        ("not_achieved", None, "fresh"),
+        ("not_achieved", "stale-batch-fence", "fresh"),
+        ("superseded", None, "partial"),
+        ("not_achieved", "uncertain", "partial"),
+        ("not_achieved", "mixed-mode", "partial"),
+        ("not_achieved", "retry", "criteria-wrapped"),
+    ],
+)
+def test_packaged_handler_validation_proof_decision_checks_lawful_disposition(
+    packaged_handler_validation,
+    monkeypatch,
+    outcome,
+    fault,
+    settlement,
+):
+    f = packaged_handler_validation
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    proof = "epic-goal-proof-decision"
+    node = (
+        proof
+        if settlement == "proof"
+        else "epic-goal-commit-proof"
+        if settlement == "companion"
+        else "epic-goal-outcome"
+    )
+    origin = "epic-goal-assessment"
+    boundary = "stopped" if fault == "stopped" else "completed"
+    before = (
+        "epic-stopped-basis" if boundary == "stopped" else "epic-postcommit-decision"
+    )
+    history = verification_trace(5, before, "boundary-attempt")
+    decision = {
+        "graph_node_id": before,
+        "attempt_id": "boundary-attempt",
+        "option_id": "applicable",
+        "effect": "advance",
+        "goal_revision": 1,
+        "trace_sequence": 5,
+        "target_graph_node_id": "epic-goal-basis",
+        "references": [
+            {
+                "source_graph_node_id": "epic-postcommit",
+                "state": "resolved",
+                "source_attempt_id": "postcommit-original",
+            }
+        ],
+    }
+    decisions = (decision,) if boundary == "completed" else ()
+    if node != proof:
+        decisions = (
+            validation_forward(
+                f,
+                proof,
+                "verify-achieved" if outcome == "achieved" else "record-nonachievement",
+                node,
+                item=False,
+                revision=26,
+            ),
+            *decisions,
+        )
+    validation_observe(f, node, history, decisions=decisions)
+    base, tree = "a" * 40, "b" * 40
+    proposal = {
+        "closeout-effect": "no-change",
+        "target": target,
+        "base": base,
+        "paths": [],
+        "changes": {},
+        "due_records": [],
+        "pending_effects": [],
+    }
+    acceptance = {
+        "source": "user",
+        "decision": "accepted",
+        "reference": "accepted-proposal",
+        "work": work,
+        "target": target,
+        "proposal_sha256": sha256(execution.canonical_json(proposal)),
+    }
+    closeout = {
+        "proposal": proposal,
+        "acceptance": acceptance,
+        "snapshot": {"target": target, "base": base, "changes": {}},
+        "retained_commit": base,
+        "retained_tree": tree,
+    }
+    basis = {
+        "target": target,
+        "boundary": boundary,
+        "work": work,
+        "goal_revision": 1,
+        "closeout": closeout,
+        "commit": None,
+        "criterion_groups": {"current": [["affected", "whole"]]},
+    }
+    multi = settlement in {"partial", "multi-complete"}
+    names = [f"criterion-{i:02}" for i in range(1, 18)] if multi else ["current"]
+    if multi:
+        basis["criterion_groups"] = {name: [[name, "whole"]] for name in names}
+    basis_pin = select_validation_original(
+        f, "epic-goal-basis", basis, "terminal-candidate-basis"
+    )
+    select_validation_original(f, "epic-goal-basis", basis)
+    f.select("epic-goal-basis", "completion-boundary", "choice", boundary)
+    producer = "unrelated" if fault == "wrong-producer" else "independent-ee"
+    scope = "epic-goal-assessment"
+    report = ordinary_original(
+        {
+            "placement": origin,
+            "scope": scope,
+            "producer": "independent-ee",
+            "session_id": "workflow",
+            "attempt_id": f"{origin}-attempt",
+            "work": work,
+            "target": target,
+        },
+        evaluator=True,
+    )
+    achieved = outcome == "achieved"
+    report["findings"] = []
+    report.update(
+        verdict="pass" if achieved else "rework",
+        checkpoint_result="pass" if achieved else "fail",
+        criteria=[
+            {
+                "id": "affected",
+                "state": "met" if achieved else "unmet",
+                "basis": "Actual criterion result",
+            }
+        ],
+        criterion_projection={
+            "goal_revision": 1,
+            "basis_sha256": basis_pin["sha256"],
+            "outcome": outcome,
+            "rows": [
+                {
+                    "criterion_id": "current",
+                    "status": "not_applicable"
+                    if outcome == "superseded"
+                    else "satisfied"
+                    if achieved
+                    else "unsatisfied",
+                    "reason": "Current independent judgment",
+                    "evidence": [] if outcome == "superseded" else [origin],
+                }
+            ],
+        },
+    )
+    if multi:
+        model = report["criterion_projection"]["rows"][0]
+        report["criterion_projection"]["rows"] = [
+            {**model, "criterion_id": name} for name in names
+        ]
+        report["criteria"] = [
+            {"id": name, "state": "unmet", "basis": "Actual retained assessment"}
+            for name in names
+        ]
+        report["assignment"]["success_criteria"] = [name + ":whole" for name in names]
+    report_pin = select_validation_original(
+        f, origin, report, "evaluator-assessment", producer=producer, scope=scope
+    )
+    select_validation_original(
+        f, origin, report, producer="independent-ee", scope=scope
+    )
+    f.select(origin, "goal-outcome", "choice", outcome)
+    f.select(origin, "evaluator-verdict", "choice", report["verdict"])
+    f.select(
+        origin,
+        "evaluator-unmet-criteria",
+        "integer",
+        (1 if achieved else 0)
+        if fault == "wrong-count"
+        else (0 if achieved else len(names)),
+    )
+    f.select(origin, "evaluator-unverified-criteria", "integer", 0)
+    for field in (
+        "native-criterion-projection",
+        "boundary-authority-current",
+        "evaluator-applicability",
+    ):
+        select_validation_check(f, origin, field)
+    authority = {
+        "source": "user",
+        "recorded_by": "coordinator",
+        "reference": "actual-disposition",
+        "decision": "superseded"
+        if outcome == "superseded"
+        else "assessed-stop-and-handoff",
+        "target": target,
+        "work": work,
+        "goal_revision": 1,
+        "basis_sha256": basis_pin["sha256"],
+        "report_sha256": report_pin["sha256"],
+        "preserved_commit": None,
+    }
+    f.assignment["authority"]["user_directions"] = [acceptance, authority]
+    f.qualification["current_action_checkpoint"]["root_user_authority"] = (
+        {**authority, "reference": "copied-disposition"}
+        if fault == "wrong-authority"
+        else authority
+    )
+    if node != proof:
+        f.select(
+            proof,
+            "disposition-kind",
+            "choice",
+            "not-applicable" if achieved else outcome.replace("_", "-"),
+        )
+        select_validation_check(f, proof, "disposition-authority")
+        select_validation_check(f, proof, "root-proof-current")
+        select_validation_original(
+            f, proof, authority, "disposition-authority-reference"
+        )
+    if node == "epic-goal-outcome":
+        if achieved:
+            select_validation_original(
+                f,
+                "epic-goal-commit-proof",
+                {
+                    "basis_sha256": basis_pin["sha256"],
+                    "report_sha256": sha256(b"another assessed report")
+                    if fault == "attachment"
+                    else report_pin["sha256"],
+                    "preserved_commit": basis["commit"],
+                },
+                "verified-commit-proof",
+            )
+        projected = report["criterion_projection"]["rows"]
+        recorded = copy.deepcopy(projected)
+        if fault == "retry":
+            recorded[0]["reason"] = "A genuinely settled bad copy of the reason"
+        partition = (
+            []
+            if settlement in {"fresh", "manual-ready", "manual-settled"}
+            else [recorded[:16], recorded[16:]]
+            if settlement == "multi-complete"
+            else [recorded[:16]]
+        )
+        assessed = {
+            row["criterion_id"]: row["status"] for rows in partition for row in rows
+        }
+        f.observation["guidance"]["references"] = [
+            {"state": "resolved", "source_graph_node_id": origin}
+        ]
+        f.observation["guidance"]["goal"] = {
+            "revision": 1,
+            "criteria": [
+                {"criterion_id": name, "status": assessed.get(name, "unassessed")}
+                for name in names
+            ],
+            **({"determined_outcome": outcome} if settlement != "partial" else {}),
+        }
+        f.observation["mutation_templates"].append(
+            {
+                "command": "goal.assess_criterion",
+                "argv": [
+                    "podway",
+                    "goal",
+                    "assess-criterion",
+                    names[-1],
+                    "--status",
+                    "<status>",
+                    "--reason",
+                    "<reason>",
+                ],
+                "preconditions": {
+                    "workspace_uuid": "workspace",
+                    "session_id": "workflow",
+                    "session_revision": 29 if fault == "stale-batch-fence" else 30,
+                    "attempt_id": "current",
+                    "goal_revision": 1,
+                },
+                "authority": "optimistic_concurrency_only",
+                "idempotency_key_required": True,
+                "requires_explicit_authorization": False,
+            }
+        )
+        f.observation["guidance"].update(
+            allowed_actions=[
+                "goal.assess_criterion",
+                "session.decide",
+                "session.retry",
+            ],
+            suggestions=[
+                {
+                    "command": "goal.assess_criterion",
+                    "argv": ["podway", "goal", "assess-criterion"],
+                }
+            ],
+        )
+        originals = []
+        for index, rows in enumerate(partition):
+            key = f"exact-assess-{index}"
+            prior = 30 - len(partition) + index
+            done = settlement != "partial" and index == len(partition) - 1
+            request = {
+                "schema": "podway.criterion-assessment-many-input/v1",
+                "workspace_uuid": "workspace",
+                "idempotency_key": key,
+                "session_id": "workflow",
+                "session_revision": prior,
+                "attempt_id": "current",
+                "goal_revision": 1,
+                "actor": None,
+                "assessments": rows,
+            }
+            expected = []
+            for row in rows:
+                expected.append(
+                    {
+                        **{
+                            name: value
+                            for name, value in row.items()
+                            if name != "evidence"
+                        },
+                        "citations": [
+                            {"reference_graph_node_id": name}
+                            for name in row["evidence"]
+                        ],
+                    }
+                )
+            result = {
+                "schema": "podway.criterion-assessment-many-result/v1",
+                "graph_node_id": node,
+                "attempt_id": "current",
+                "goal_revision": 1,
+                "revision": prior + 1,
+                "mode": "applicability"
+                if outcome == "superseded" or fault == "mixed-mode"
+                else "assessment",
+                "results": expected,
+                "complete": done,
+                **({"determined_outcome": outcome} if done else {}),
+            }
+            payload = {
+                "actor": None,
+                "assessments": [{**row, "items": []} for row in rows],
+            }
+            originals.append(
+                validation_native_receipt(
+                    f,
+                    "goal.assess_criteria",
+                    request,
+                    payload,
+                    result,
+                    key,
+                    wrap=settlement != "criteria-bare",
+                )
+            )
+            if fault == "uncertain":
+                lookup = f.native_reads[
+                    "outcome",
+                    "lookup",
+                    "--idempotency-key",
+                    key,
+                    "--if-workspace-uuid",
+                    "workspace",
+                ][1]
+                lookup.update(found=False, outcome=None)
+        original = (
+            ({"batches": originals} if multi else originals[0]) if originals else None
+        )
+        if fault == "retry":
+            original["authority"] = "exact original governed retry"
+            f.observation["mutation_templates"].append(
+                {
+                    "command": "session.retry",
+                    "preconditions": {
+                        "session_id": "workflow",
+                        "session_revision": 30,
+                        "attempt_id": "current",
+                    },
+                }
+            )
+        f.qualification["current_action_checkpoint"]["native_record_original"] = (
+            original
+        )
+
+    def readonly_git(repository, *args):
+        assert repository == f.repository
+        if args[:2] == ("rev-parse", "--verify"):
+            return base.encode()
+        if args[0] == "rev-parse":
+            return tree.encode()
+        assert args[0] == "status"
+        return b""
+
+    monkeypatch.setattr(execution, "handler_git", readonly_git)
+    if settlement.startswith("manual"):
+        assert node == "epic-goal-outcome"
+        a6_manual_attachment_case(
+            f, history, decision, submitted=settlement == "manual-settled"
+        )
+        if fault == "intact-attachment":
+            with pytest.raises(BundleError, match="no verified earlier proof defect"):
+                f.consume()
+        else:
+            recovery = f.consume()
+            assert recovery["handler_validation"]["status"] == (
+                "manual-rework-ready"
+                if settlement == "manual-ready"
+                else "basis-required"
+            )
+            assert recovery["dispatch"] is None
+            assert recovery["phase_skills"] == []
+            assert not any(
+                row["command"] in {"goal.assess_criteria", "session.decide"}
+                for row in recovery["mutation_templates"]
+            )
+        return
+    if fault == "attachment":
+        with pytest.raises(
+            BundleError, match="earlier read-only verified closeout proof differs"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    control = result["handler_validation"]
+    if node == proof:
+        assert control.get("option") == (
+            "boundary-conflict"
+            if fault
+            else "verify-achieved"
+            if achieved
+            else "record-nonachievement"
+        )
+    elif settlement == "companion":
+        assert control["status"] == "verified" and control["outcome"] == "achieved"
+    elif settlement == "fresh":
+        assert control["status"] == (
+            "criteria-fence-required"
+            if fault == "stale-batch-fence"
+            else "criteria-ready"
+        )
+    elif settlement == "partial":
+        if fault:
+            assert control["status"] == "recover-original"
+        else:
+            assert control["status"] == "criteria-ready"
+            assert [row["criterion_id"] for row in control["next_batch"]] == names[16:]
+    elif fault == "retry":
+        assert control["status"] == "same-node-retry"
+    else:
+        assert control["option"] == outcome.replace("_", "-")
+    if node == "epic-goal-outcome":
+        commands = {row["command"] for row in result["mutation_templates"]}
+        actions = result["guidance"]["allowed_actions"]
+        suggestions = {row["command"] for row in result["guidance"]["suggestions"]}
+        assert all(
+            "goal.assess_criterion" not in rows
+            for rows in (commands, actions, suggestions)
+        )
+        if control["status"] == "criteria-ready" and fault != "stale-batch-fence":
+            [batch] = result["mutation_templates"]
+            assert commands == set(actions) == suggestions == {"goal.assess_criteria"}
+            assert batch["argv"] == [
+                "podway",
+                "goal",
+                "assess-criteria",
+                "--stdin",
+                "--with-observation",
+            ]
+            assert json.loads(batch["stdin_template"]) == {
+                "schema": "podway.criterion-assessment-many-input/v1",
+                "workspace_uuid": "workspace",
+                "session_id": "workflow",
+                "session_revision": 30,
+                "attempt_id": "current",
+                "goal_revision": 1,
+                "idempotency_key": "<idempotency-key>",
+                "assessments": control["next_batch"],
+            }
+        else:
+            assert all(
+                "goal.assess_criteria" not in rows
+                for rows in (commands, actions, suggestions)
+            )
+    assert result["dispatch"] is None and result["phase_skills"] == []
+
+
+def a6_manual_attachment_case(f, parent, parent_decision, *, submitted):
+    original = f.observation
+    status = original["status"]
+    source = "epic-goal-outcome"
+    original["guidance"]["allowed_manual_rework_targets"] = ["epic-goal-basis"]
+    original["guidance"]["allowed_actions"].append("session.rework")
+    capture = {}
+    for readback in original["guidance"]["readback"]:
+        place = readback["source_graph_node_id"]
+        order = {
+            row["id"]: index
+            for index, row in enumerate(f.document["node_definitions"][place]["items"])
+        }
+        items = [
+            {
+                "item_id": item["item_id"],
+                "type": item["type"],
+                "value": f.pages[place, item["item_id"], None]["page"]["data"],
+            }
+            for item in sorted(
+                readback["items"], key=lambda item: order[item["item_id"]]
+            )
+        ]
+        capture[place] = items
+        readback["items_digest"] = sha256(
+            execution.canonical_json(
+                [
+                    {
+                        "id": row["item_id"],
+                        "value": execution.native_recorded_value(
+                            row["type"], row["value"]
+                        ),
+                    }
+                    for row in items
+                ]
+            )
+        )
+        for item in items:
+            f.pages[place, item["item_id"], None]["source"]["items_digest"] = readback[
+                "items_digest"
+            ]
+    reason = "Repair the exact selected mismatched closeout attachment"
+    request = {
+        "session_id": "workflow",
+        "workspace_uuid": "workspace",
+        "attempt_id": "current",
+        "session_revision": 30,
+        "target_graph_node_id": "epic-goal-basis",
+        "idempotency_key": "attachment-recovery",
+        "reason": reason,
+    }
+    request_pin = a6_original(f.repository, "attachment-rework-request.json", request)
+    approval = {
+        "source": "coordinator",
+        "decision": "approved",
+        "work": execution.work_identity(f.assignment),
+        "candidate": f.assignment["target"]["candidate"],
+        "procedure": status["procedure"],
+        "goal_revision": 1,
+        "source_node": source,
+        "execution_settled": True,
+        "descendants_settled": True,
+        "request_sha256": request_pin["sha256"],
+        "earlier_proof_sha256": sha256(
+            execution.canonical_json(original["guidance"]["readback"])
+        ),
+        "defect": "earlier-proof-invalid",
+    }
+    f.assignment["authority"]["validation_recoveries"] = [approval]
+    f.qualification["current_action_checkpoint"]["validation_recoveries"] = [
+        {
+            "request": request_pin,
+            "authority": a6_original(
+                f.repository, "attachment-approved.json", approval
+            ),
+            "observation": original,
+            "proof_items": a6_original(f.repository, "attachment-items.json", capture),
+            "with_observation": False,
+            "state": "uncertain" if submitted else "not-submitted",
+        }
+    ]
+    prior_basis = verification_trace(6, "epic-goal-basis", "basis-before-fault")
+    if not submitted:
+        head = f.native_reads["status", "--verbose"][1]
+        current = head["current_trace_history"]["entries"][0]
+        head["current_trace_history"] = verification_window(
+            current, prior_basis, parent
+        )
+        f.native_reads[
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            request["idempotency_key"],
+            "--if-workspace-uuid",
+            "workspace",
+        ] = (
+            "podway.outcome-lookup-result/v1",
+            {
+                "schema": "podway.outcome-lookup-result/v1",
+                "idempotency_key": request["idempotency_key"],
+                "found": False,
+            },
+        )
+        return
+    # The old and re-entered attempts have distinct native identities.
+    target = "reentered-basis"
+    response = {
+        "schema": "podway.rework-result/v2",
+        "revision": 31,
+        "reactivated": False,
+        "from_graph_node_id": source,
+        "to_graph_node_id": "epic-goal-basis",
+        "target_attempt_id": target,
+        "reason": reason,
+    }
+    validation_native_receipt(
+        f,
+        "session.rework",
+        request,
+        {
+            "target_graph_node_id": "epic-goal-basis",
+            "reason": reason,
+            "actor": None,
+        },
+        response,
+        "recorded-attachment-recovery",
+    )
+    stale = verification_trace(7, source, "current", validity="stale")
+    stale["references"] = [
+        {**row, "state": "stale"} for row in original["guidance"]["readback"]
+    ]
+    recovery = {
+        "trace_sequence": 8,
+        "kind": "manual",
+        "from_graph_node_id": source,
+        "to_graph_node_id": "epic-goal-basis",
+        "target_attempt_id": target,
+        "reason": reason,
+        "reactivated": False,
+    }
+    validation_observe(
+        f,
+        "epic-goal-basis",
+        parent,
+        revision=31,
+        reworks=(recovery,),
+        stale=(stale,),
+        decisions=(parent_decision,),
+    )
+    current = f.observation["status"]["current"]["attempt"]
+    current.update(attempt_id=target, attempt_number=2)
+    f.observation["guidance"]["attempt"] = current
+    read = f.native_reads["status", "--verbose"][1]
+    read["trace_length"] = 8
+    read["current_trace_history"] = verification_window(
+        verification_trace(8, "epic-goal-basis", target, lifecycle="active", number=2),
+        parent,
+    )
+
+
+@pytest.mark.parametrize(
+    "path,fault",
+    [
+        ("prior", None),
+        ("fresh", None),
+        ("prior", "wrong-basis"),
+        ("fresh", "different-operation"),
+    ],
+)
+def test_packaged_handler_validation_joins_selected_native_review_path(
+    packaged_handler_validation, path, fault
+):
+    f = packaged_handler_validation
+    work = execution.work_identity(f.assignment)
+    target = f.assignment["target"]["candidate"]
+    node = "epic-current-issues"
+    basis, selected, _ = handler_review_case(path, 1)
+    basis["review_scope"].update(work=work, candidate=target)
+    receipt = selected["technical_review"]
+    receipt.update(work=work, checked_target=target)
+    provider = {
+        "route": "native",
+        "public_handle": "provider",
+        "runtime_session": "native-provider",
+    }
+    author = {
+        "route": "native",
+        "public_handle": "writer",
+        "runtime_session": "native-writer",
+    }
+    receipt["terminal_receipt"].update(checked_target=target, instance=provider)
+    selected["authors"] = [provider, author]
+    f.assignment["target"]["authors"] = ["writer"]
+    author_pin = a6_original(
+        f.repository,
+        "author-original.json",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": f.assignment["work"],
+            "native": author,
+        },
+    )
+    if path == "prior":
+        basis["prior_review"] = selected
+    reference_attempt = (
+        "different" if fault == "wrong-basis" else "epic-review-basis-attempt"
+    )
+    decision = {
+        "graph_node_id": "epic-review-route",
+        "attempt_id": "review-route-attempt",
+        "trace_sequence": 5,
+        "goal_revision": 1,
+        "option_id": "prior-applies" if path == "prior" else "herdr",
+        "target_graph_node_id": node if path == "prior" else "epic-review-herdr",
+        "effect": "advance",
+        "references": [
+            {
+                "source_graph_node_id": "epic-review-basis",
+                "state": "resolved",
+                "source_attempt_id": reference_attempt,
+            }
+        ],
+    }
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, "epic-review-route", "review-route-attempt"),
+        decisions=(decision,),
+    )
+    select_validation_original(f, "epic-review-basis", basis)
+    select_validation_original(
+        f,
+        "epic-first-view-basis",
+        {
+            "work_authors": {
+                "authors": ["writer"],
+                "target": target,
+                "reports": {"writer": author_pin},
+            }
+        },
+    )
+    if path == "fresh":
+        select_validation_original(f, "epic-review-findings", selected)
+    request = a6_original(f.repository, "review-request.json", {"reference": "op-one"})
+    result = a6_original(
+        f.repository,
+        "review-result.json",
+        {
+            "reference": "op-one",
+            "request_sha256": request["sha256"],
+            "settled": True,
+            "technical_review": dict(receipt, producer="elsewhere")
+            if fault == "different-operation"
+            else receipt,
+        },
+    )
+    f.qualification["current_action_checkpoint"]["handler_operations"] = [
+        {
+            "kind": "review",
+            "subject": "op-one",
+            "operation": "op-one",
+            "session_id": "workflow",
+            "goal_revision": 1,
+            "state": "settled-verified",
+            "request": request,
+            "result": result,
+        }
+    ]
+    if fault:
+        with pytest.raises(
+            BundleError, match="different review basis|exact original operation"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["status"] == "instance-required"
+    assert result["handler_validation"]["frame"]["review_operation"] == "op-one"
+    assert result["dispatch"] is None and result["phase_skills"] == []
+
+
+@pytest.mark.parametrize(
+    "route,fault", [("direct", None), ("support", None), ("support", "copied-route")]
+)
+def test_packaged_handler_validation_actual_due_check_route(
+    packaged_handler_validation, route, fault
+):
+    f = packaged_handler_validation
+    node = f"epic-check-{route}"
+    decision = validation_forward(f, "epic-check-route", route, node, item=False)
+    validation_observe(f, node, decisions=(decision,))
+    f.assignment["target"]["authors"] = ["first-work-author"]
+    f.assignment["target"].setdefault("role_evidence", {})[node] = {
+        "original_authors": {
+            "first-work-author": a6_original(
+                f.repository,
+                "check-route-author.json",
+                {
+                    "schema": "aquarium.executor-handoff/v3",
+                    "work": f.assignment["work"],
+                    "native": {
+                        "route": "native",
+                        "public_handle": "first-work-author",
+                        "runtime_session": "original-work",
+                    },
+                },
+            )
+        }
+    }
+    due = [
+        {
+            "id": "one",
+            "argv": ["make", "check-log"],
+            "coverage": ["record receipts"],
+            "input_sha256": sha256(b"input bytes"),
+        }
+    ]
+    select_validation_original(
+        f,
+        "epic-check-plan",
+        {
+            "route": "direct" if fault else route,
+            "due_checks": due,
+            "target": f.assignment["target"]["candidate"],
+            "work": execution.work_identity(f.assignment),
+        },
+    )
+    if fault:
+        with pytest.raises(BundleError, match="check role differs"):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["checks"] == due
+    role = "Task Operator" if route == "direct" else "Support Operator"
+    assert f.binding["nodes"][node]["role_slots"][0]["role"] == role
+
+
+def a5_validation_completed(
+    f,
+    source,
+    body,
+    item="original-evidence",
+    *,
+    copied=False,
+    revision=20,
+    successor=None,
+    producer="coordinator",
+    scope="coordinator",
+    extra=(),
+    session_id="workflow",
+    attempt_id=None,
+    successor_attempt=None,
+    attempt_number=1,
+):
+    """Use the released wrapped completion and its full author-order item digest."""
+    select_validation_original(
+        f,
+        source,
+        body,
+        item,
+        producer=producer,
+        scope=scope,
+        attempt_id=attempt_id,
+    )
+    original = f.qualification["current_action_checkpoint"]["originals"][-1]
+    original["source"]["session_id"] = session_id
+    attempt = original["source"]["attempt_id"]
+    items = []
+    readback = next(
+        row
+        for row in f.observation["guidance"]["readback"]
+        if row["source_graph_node_id"] == source
+    )
+    for row in readback["items"]:
+        name = row["item_id"]
+        value = f.pages[source, name, None]["page"]["data"]
+        items.append({"item_id": name, "type": row["type"], "value": value})
+    items.extend(extra)
+    request = {
+        "workspace_uuid": "workspace",
+        "session_id": session_id,
+        "session_revision": revision,
+        "attempt_id": attempt,
+        "idempotency_key": f"completed-{attempt_id or source}",
+    }
+    original["native_completion"] = a6_original(
+        f.repository,
+        f"{attempt_id or source}-completion.json",
+        {"request": request, "items": items},
+    )
+    if copied:
+        record = next(row for row in items if row["item_id"] == item)
+        record["value"] = {
+            **record["value"],
+            "sha256_digest": sha256(b"other artifact"),
+        }
+    native_items = [
+        {
+            "id": row["item_id"],
+            "value": execution.native_recorded_value(row["type"], row["value"]),
+        }
+        for row in items
+    ]
+    node = successor or f.observation["status"]["current"]["node"]["graph_node_id"]
+    next_attempt = successor_attempt or (
+        "current" if successor is None else f"{node}-attempt"
+    )
+    payload = {
+        "schema": "podway.stage-transition-result/v3",
+        "transition": "complete",
+        "session_state": "running",
+        "from_graph_node_id": source,
+        "from_attempt_id": attempt,
+        "to_graph_node_id": node,
+        "to_attempt_id": next_attempt,
+        "revision": revision + 1,
+    }
+    validation_native_receipt(
+        f,
+        "session.complete",
+        request,
+        {},
+        payload,
+        f"{attempt_id or source}-request",
+        wrap=True,
+    )
+    key = (
+        "outcome",
+        "lookup",
+        "--idempotency-key",
+        request["idempotency_key"],
+        "--if-workspace-uuid",
+        "workspace",
+    )
+    wrapped = f.native_reads[key][1]["outcome"]["response"]["result"]["observation"]
+    wrapped["status"]["goal_revision"] = 1
+    wrapped["guidance"] = {
+        "procedure_digest": f.binding["procedure"]["digest"],
+        "revision": revision + 1,
+        "readback": [
+            {
+                "source_graph_node_id": source,
+                "source_attempt_id": attempt,
+                "state": "resolved",
+                "source_attempt_number": attempt_number,
+                "items_digest": sha256(execution.canonical_json(native_items)),
+            }
+        ],
+    }
+    return original
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        "epic-evidence-decision",
+        "epic-scope-decision",
+        "epic-recovery-decision",
+        "epic-check-route",
+        "epic-first-view-decision",
+        "epic-review-route",
+        "epic-review-state",
+        "epic-review-recovery-state",
+        "epic-issues-decision",
+        "epic-project-decision",
+        "epic-correction-postcommit-decision",
+        "epic-postcommit-decision",
+    ],
+)
+def test_a5_packaged_handler_validation_ordinary_decisions(
+    packaged_handler_validation, node
+):
+    f = packaged_handler_validation
+    validation_observe(f, node)
+    f.assignment["authority"]["commit_grants"] = [{"id": "unrelated"}]
+    if node == "epic-scope-decision":
+        f.select("epic-scope-basis", "scope-route", "choice", "integration-due")
+        select_validation_check(
+            f, "epic-scope-basis", "record-only-basis-current", "inconclusive"
+        )
+    if node == "epic-project-decision":
+        relay, assessment, promotion = (
+            "epic-project-review",
+            "epic-closeout-assessment",
+            "epic-promotion-plan",
+        )
+        validation_observe(
+            f,
+            node,
+            verification_trace(5, relay, f"{relay}-attempt"),
+            verification_trace(4, assessment, f"{assessment}-attempt"),
+            verification_trace(3, promotion, f"{promotion}-attempt"),
+        )
+        _, report, verdict = a7_project_originals(f, "failed")
+        f.select(relay, "project-state", "choice", "blocked")
+        a5_validation_completed(f, relay, {"assessment": report, "verdict": verdict})
+    if node == "epic-correction-postcommit-decision":
+        f.select("epic-correction-postcommit", "postcommit-state", "choice", "blocked")
+    if node == "epic-review-route":
+        f.select("epic-review-basis", "review-route", "choice", "blocked")
+        select_validation_check(
+            f, "epic-review-basis", "review-admission-current", "inconclusive"
+        )
+    if node == "epic-issues-decision":
+        f.select("epic-current-issues", "issue-route", "choice", "blocked")
+        select_validation_check(
+            f, "epic-current-issues", "review-findings-current", "inconclusive"
+        )
+    result = f.consume()
+    assert result["status"] == "coordinator-owned" and result["dispatch"] is None
+    assert "commit_grants" not in result["authority"]
+    assert result["mutation_templates"] == []
+
+
+def a5_native_recipes(f, *options):
+    def recipe(option):
+        return {
+            "command": "session.decide",
+            "argv": [
+                "podway",
+                "decide",
+                "--option",
+                option,
+                "--reason",
+                "<reason>",
+                "--if-session-id",
+                "workflow",
+                "--if-revision",
+                "30",
+                "--if-attempt",
+                "current",
+                "--if-goal-revision",
+                "1",
+            ],
+        }
+
+    recipes = [
+        *(recipe(option) for option in options),
+        {
+            "command": "goal.assess_criterion",
+            "argv": [
+                "podway",
+                "goal",
+                "assess-criterion",
+                "current",
+                "--status",
+                "<status>",
+            ],
+        },
+        {"command": "session.rework"},
+        {"command": "goal.revise"},
+    ]
+    f.observation["mutation_templates"] = recipes
+    f.observation["guidance"].update(
+        suggestions=recipes,
+        allowed_option_ids=list(options),
+        allowed_actions=[
+            "session.decide",
+            "goal.assess_criterion",
+            "session.rework",
+            "goal.revise",
+        ],
+    )
+
+
+def a5_authors(f, *nodes):
+    author = "original-ui-author"
+    f.assignment["target"]["authors"] = [author]
+    pin = a6_original(
+        f.repository,
+        "original-ui-author.json",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": f.assignment["work"],
+            "native": {
+                "public_handle": author,
+                "runtime_session": "original-author-runtime",
+                "route": "native",
+            },
+        },
+    )
+    for node in nodes:
+        f.assignment["target"].setdefault("role_evidence", {})[node] = {
+            "original_authors": {author: pin}
+        }
+    return {author: pin}
+
+
+def test_a5_packaged_handler_validation_missing_proof_limits_native_option(
+    packaged_handler_validation,
+):
+    f = packaged_handler_validation
+    validation_observe(f, "epic-goal-proof-decision")
+    a5_native_recipes(
+        f, "verify-achieved", "record-nonachievement", "boundary-conflict"
+    )
+    actual = f.consume()
+    assert actual["handler_validation"]["option"] == "boundary-conflict"
+    assert actual["guidance"]["allowed_option_ids"] == ["boundary-conflict"]
+    assert [row["argv"][3] for row in actual["mutation_templates"]] == [
+        "boundary-conflict"
+    ]
+    assert actual["guidance"]["allowed_actions"] == ["session.decide"]
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["basis", "decision", "no-review", "delivery", "copied-artifact", "wrong-target"],
+)
+def test_a5_packaged_handler_validation_exact_ui_no_impact(
+    packaged_handler_validation, mode
+):
+    f = packaged_handler_validation
+    source = "epic-ui-basis"
+    node = {
+        "basis": source,
+        "decision": "epic-ui-route",
+        "no-review": "epic-ui-review",
+        "delivery": "epic-delivery",
+        "copied-artifact": "epic-ui-route",
+        "wrong-target": source,
+    }[mode]
+    target = f.assignment["target"]["candidate"]
+    validation_observe(f, node, verification_trace(5, source, f"{source}-attempt"))
+    a5_authors(f, node)
+    inputs = {
+        "target": "unrelated" if mode == "wrong-target" else target,
+        "basis_attempt": "current" if node == source else f"{source}-attempt",
+        "slices": [],
+        "no_impact_reason": "Exact scoped record changes have no covered UI interaction",
+    }
+    if node == source:
+        select_validation_original(
+            f, "epic-check-interpret", {"target": target, "conditional_ui": inputs}
+        )
+    else:
+        f.select(source, "ui-route", "choice", "not-applicable")
+        if node == "epic-ui-route":
+            a5_validation_completed(
+                f,
+                source,
+                {"route": "not-applicable", "inputs": inputs},
+                "ui-basis",
+                copied=mode == "copied-artifact",
+            )
+            a5_native_recipes(f, "review", "deliver-with-basis")
+        else:
+            select_validation_original(
+                f, source, {"route": "not-applicable", "inputs": inputs}, "ui-basis"
+            )
+        if mode == "delivery":
+            select_validation_original(f, "epic-check-interpret", {"target": target})
+    if mode in {"copied-artifact", "wrong-target", "no-review"}:
+        with pytest.raises(
+            BundleError,
+            match="native completion snapshot|different candidate|review was not selected",
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["route"] == "not-applicable"
+    if node == "epic-ui-route":
+        assert result["handler_validation"]["option"] == "deliver-with-basis"
+        assert [row["argv"][3] for row in result["mutation_templates"]] == [
+            "deliver-with-basis"
+        ]
+
+
+def a5_ui_or_closeout_git(repository, base, tree):
+    def inspect(current, *args):
+        assert current == repository
+        if args[:2] == ("rev-parse", "--verify"):
+            return base.encode()
+        if args[0] == "rev-parse":
+            return tree.encode()
+        assert args[0] == "status"
+        return b""
+
+    return inspect
+
+
+def a5_clean_closeout(f, *, decision="accepted"):
+    work = execution.work_identity(f.assignment)
+    target = f.assignment["target"]["candidate"]
+    base, tree = "a" * 40, "b" * 40
+    proposal = {
+        "closeout-effect": "no-change",
+        "target": target,
+        "base": base,
+        "paths": [],
+        "changes": {},
+        "due_records": [],
+        "pending_effects": [],
+    }
+    acceptance = {
+        "source": "user",
+        "decision": decision,
+        "reference": "exact-master",
+        "work": work,
+        "target": target,
+        "proposal_sha256": sha256(execution.canonical_json(proposal)),
+    }
+    f.assignment["authority"]["user_directions"] = [acceptance]
+    return {
+        "proposal": proposal,
+        "acceptance": acceptance,
+        "snapshot": {"target": target, "base": base, "changes": {}},
+        "grant": None,
+        "retained_commit": base,
+        "retained_tree": tree,
+    }
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["accepted", "current", "declined", "forged-stop", "stopped", "different-original"],
+)
+def test_a5_packaged_handler_validation_exact_wrapped_closeout_producer(
+    packaged_handler_validation, monkeypatch, mode
+):
+    f = packaged_handler_validation
+    source = "epic-record-check" if mode == "current" else "epic-master-acceptance"
+    decision_node = (
+        "epic-record-decision" if mode == "current" else "epic-master-decision"
+    )
+    node = "epic-stopped-basis" if mode == "stopped" else decision_node
+    option = {
+        "accepted": "accepted",
+        "current": "current",
+        "different-original": "accepted",
+    }.get(mode, "grant-blocked")
+    cause = (
+        "declined"
+        if mode in {"declined", "stopped"}
+        else "proof-blocked"
+        if mode == "forged-stop"
+        else "not-applicable"
+    )
+    reason = (
+        "Master declined the exact proposal"
+        if cause == "declined"
+        else "Selected actual scoped evidence"
+    )
+    decision_attempt = f"{decision_node}-attempt"
+    decision_row = {
+        "graph_node_id": decision_node,
+        "attempt_id": decision_attempt,
+        "trace_sequence": 6,
+        "option_id": option,
+        "target_graph_node_id": node,
+        "goal_revision": 1,
+        "effect": "advance",
+        "reason": reason,
+        "references": [
+            {
+                "source_graph_node_id": source,
+                "source_attempt_id": f"{source}-attempt",
+                "state": "resolved",
+            }
+        ],
+    }
+    history = [verification_trace(5, source, f"{source}-attempt")]
+    if node != decision_node:
+        history.insert(0, verification_trace(6, decision_node, decision_attempt))
+    validation_observe(
+        f, node, *history, decisions=(decision_row,) if node != decision_node else ()
+    )
+    packet = a5_clean_closeout(
+        f, decision="declined" if cause == "declined" else "accepted"
+    )
+    selected = [
+        (
+            "record-state" if mode == "current" else "master-state",
+            "current"
+            if mode == "current"
+            else "declined"
+            if cause == "declined"
+            else "accepted",
+        ),
+        ("grant-kind", "none"),
+        ("grant-status", "not-due"),
+        ("closeout-effect", "no-change"),
+    ]
+    check = (
+        "current-closeout-readiness"
+        if mode == "current"
+        else "accepted-closeout-readiness"
+    )
+    if node == decision_node:
+        for item, value in selected:
+            f.select(source, item, "choice", value)
+        select_validation_check(
+            f, source, check, "fail" if cause != "not-applicable" else "pass"
+        )
+        f.qualification["current_action_checkpoint"] = {
+            "validation_decision": {
+                "option": option,
+                "stop-kind": cause,
+                "reason": reason,
+            }
+        }
+        extra = []
+    else:
+        f.select(decision_node, "stop-kind", "choice", cause)
+        extra = [
+            {"item_id": item, "type": "choice", "value": value}
+            for item, value in selected
+        ]
+    a5_validation_completed(
+        f,
+        source,
+        packet,
+        copied=mode == "different-original",
+        successor=decision_node if node != decision_node else None,
+        extra=extra,
+    )
+    monkeypatch.setattr(
+        execution,
+        "handler_git",
+        a5_ui_or_closeout_git(
+            f.repository, packet["retained_commit"], packet["retained_tree"]
+        ),
+    )
+    if mode in {"different-original", "forged-stop"}:
+        with pytest.raises(
+            BundleError,
+            match="native completion snapshot|already establishes current closeout",
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["status"] == (
+        "verified-stop-cause" if node != decision_node else "checked-selection"
+    )
+
+
+def a6_check_records(f, target, name, *, fault=None):
+    check = {
+        "id": name,
+        "argv": ["python3", "-m", "pytest", "test_affected.py::test_behavior"],
+        "coverage": ["affected:whole"],
+        "input_sha256": sha256(b"exact original input"),
+    }
+    stdout = a6_original(f.repository, f"{name}-stdout.json", {"actual": "test result"})
+    receipt = a6_original(
+        f.repository,
+        f"{name}-receipt.json",
+        {
+            **check,
+            "target": "foreign-candidate" if fault == "foreign-receipt" else target,
+            "exit": 1 if fault == "failed-receipt" else 0,
+            "stdout": stdout,
+        },
+    )
+    return (
+        {
+            "work": execution.work_identity(f.assignment),
+            "target": target,
+            "due_checks": [check],
+        },
+        {} if fault == "missing-receipt" else {name: receipt},
+    )
+
+
+def a5_group_originals(f, target, fault=None):
+    work = execution.work_identity(f.assignment)
+    source = "epic-correction-assessment"
+    due = [{"id": "precise-due", "outcome": "pass"}]
+    scope = {"scope": "group-one", "target": target, "due_checks": due}
+    plan, receipts = a6_check_records(f, target, "precise-due", fault=fault)
+    if fault == "failed-receipt":
+        # A passing independent result cannot borrow a genuinely failed check.
+        assert receipts
+    focused = {
+        "target": {"candidate": target},
+        "correction_group": scope,
+        "check_plan": plan,
+        "receipts": receipts,
+    }
+    golden = a5_validation_completed(
+        f, "epic-focused-check", focused, revision=17, successor=source
+    )
+    check_evidence = {
+        "focused_original": golden["artifact"],
+        "check_plan_sha256": sha256(execution.canonical_json(plan)),
+        "receipts": receipts,
+    }
+    if fault in {"different-command", "different-input", "different-receipt"}:
+        # The same ID is kept and both the plan and replacement receipt validate
+        # independently. Only the original issued check evidence distinguishes them.
+        name = "precise-due"
+        new_check = dict(plan["due_checks"][0])
+        if fault == "different-command":
+            new_check["argv"] = ["python3", "-m", "pytest", "replacement.py"]
+        if fault == "different-input":
+            new_check["input_sha256"] = sha256(b"different checked input")
+        replacement = a6_original(
+            f.repository,
+            "replacement-receipt.json",
+            {
+                **new_check,
+                "target": target,
+                "exit": 0,
+                "stdout": a6_original(
+                    f.repository,
+                    "replacement-stdout.json",
+                    {"actual": "replacement passed"},
+                ),
+            },
+        )
+        checkpoint = f.qualification["current_action_checkpoint"]
+        checkpoint["originals"].remove(golden)
+        f.observation["guidance"]["readback"] = [
+            row
+            for row in f.observation["guidance"]["readback"]
+            if row["source_graph_node_id"] != "epic-focused-check"
+        ]
+        a5_validation_completed(
+            f,
+            "epic-focused-check",
+            {
+                **focused,
+                "check_plan": {**plan, "due_checks": [new_check]},
+                "receipts": {name: replacement},
+            },
+            revision=17,
+            successor=source,
+        )
+    issued = {**scope, "check_evidence": check_evidence}
+    report = ordinary_original(
+        {
+            "placement": source,
+            "scope": source,
+            "producer": "independent-ee",
+            "session_id": "workflow",
+            "attempt_id": f"{source}-attempt",
+            "work": work,
+            "target": target,
+        },
+        evaluator=True,
+    )
+    report["native"].update(route="native", runtime_session="ee-original-session")
+    report["findings"] = []
+    report["criteria"].append(
+        {
+            "id": "unrelated",
+            "state": "unmet",
+            "basis": "Original unrelated due negative remains",
+        }
+    )
+    report["assignment"]["success_criteria"].append("unrelated:whole")
+    report.update(verdict="rework", checkpoint_result="fail")
+    report["target"]["correction_group"] = issued
+    report["assignment"]["target"]["correction_group"] = issued
+    group = {
+        "work": work,
+        "scope": "group-one",
+        "candidate": target,
+        "outcome": "pass",
+        "due_checks": due,
+        "check_evidence": check_evidence,
+    }
+    report["group_result"] = {**group}
+    if fault == "no-due-checks":
+        report["group_result"]["due_checks"] = []
+    if fault == "different-group":
+        report["group_result"]["scope"] = "same-target-other-group"
+    operation = next(
+        row
+        for row in f.document["node_definitions"][source]["items"]
+        if row["id"] == "evaluator-group-result"
+    )
+    a5_validation_completed(
+        f,
+        source,
+        report,
+        "evaluator-assessment",
+        producer="independent-ee",
+        scope=source,
+        revision=19,
+        successor="epic-correction-basis",
+        extra=[
+            {
+                "item_id": "evaluator-group-result",
+                "type": "check_result",
+                "value": {
+                    "operation_id": operation["operation_id"],
+                    "operation_digest": operation["operation_digest"],
+                    "outcome": "pass",
+                },
+            }
+        ],
+    )
+    return group
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "new",
+        "uncertain",
+        "settled",
+        "postcommit",
+        "accepted-decision",
+        "different-group",
+        "no-due-checks",
+        "different-grant",
+        "missing-receipt",
+        "failed-receipt",
+        "foreign-receipt",
+        "accepted-decision-missing-receipt",
+        "accepted-decision-different-input",
+        "different-command",
+        "settled-different-receipt",
+        "postcommit-different-receipt",
+        "restore-decision",
+        "restore-decision-copied",
+    ],
+)
+def test_a5_packaged_handler_validation_correction_commit_single_use(
+    packaged_handler_validation, monkeypatch, mode
+):
+    f = packaged_handler_validation
+    restore = mode.startswith("restore-decision")
+    postcommit = mode.startswith("postcommit")
+    consumed = mode.startswith(("settled", "postcommit", "restore-decision"))
+    accepted_decision = mode.startswith("accepted-decision")
+    node = (
+        "epic-correction-postcommit-decision"
+        if restore
+        else "epic-correction-postcommit"
+        if postcommit
+        else "epic-correction-decision"
+        if accepted_decision
+        else "epic-correction-commit"
+    )
+    owner = "epic-correction-basis"
+    path = "record.md"
+    base, commit, tree = "a" * 40, "c" * 40, "b" * 40
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    decision = validation_forward(
+        f, "epic-correction-decision", "accepted", node, wrapped=True
+    )
+    validation_observe(
+        f,
+        node,
+        verification_trace(
+            6, "epic-correction-postcommit", "epic-correction-postcommit-attempt"
+        )
+        if restore
+        else verification_trace(
+            6, "epic-correction-decision", "epic-correction-decision-attempt"
+        ),
+        verification_trace(5, owner, f"{owner}-attempt"),
+        verification_trace(
+            4, "epic-correction-assessment", "epic-correction-assessment-attempt"
+        ),
+        verification_trace(3, "epic-focused-check", "epic-focused-check-attempt"),
+        decisions=(decision,),
+    )
+    group = a5_group_originals(
+        f,
+        target,
+        mode.removeprefix("accepted-decision-")
+        .removeprefix("settled-")
+        .removeprefix("postcommit-"),
+    )
+    changes = {
+        path: {
+            "before": sha256(b"old"),
+            "after": sha256(b"new"),
+            "before_mode": "100644",
+            "after_mode": "100644",
+        }
+    }
+    snap = {"target": target, "base": base, "changes": changes}
+    accept = {
+        "source": "epic-delegation",
+        "work": work,
+        "target": target,
+        "group_result_sha256": sha256(execution.canonical_json(group)),
+        "change_sha256": sha256(execution.canonical_json(changes)),
+    }
+    grant = {
+        "id": "group-grant",
+        "kind": "correction",
+        "owner": work["workflow_owner"],
+        "epic": work["epic"],
+        "target": target,
+        "paths": [path],
+        "consumed": False,
+    }
+    used = {**grant, "consumed": True, "consumed_by": "commit-original"}
+    f.assignment["authority"]["commit_grants"] = [
+        used
+        if consumed
+        else {**grant, "paths": ["wrong.md"]}
+        if mode == "different-grant"
+        else grant
+    ]
+    f.assignment["authority"]["correction_acceptances"] = [accept]
+    packet = {
+        "snapshot": snap,
+        "acceptance": accept,
+        "grant": grant,
+        "group_result": group,
+    }
+    grant_pin = select_validation_original(f, owner, grant, "grant-reference")
+    if not accepted_decision:
+        select_validation_original(f, owner, packet)
+    f.select(owner, "assessment-state", "choice", "available")
+    f.select(owner, "grant-kind", "choice", "correction")
+    f.select(owner, "grant-status", "choice", "unused-applicable")
+    select_validation_check(f, owner, "epic-correction-group-current")
+    if accepted_decision:
+        f.select(owner, "group-state", "choice", "accepted")
+        f.select(owner, "candidate-state", "choice", "candidate")
+        a5_validation_completed(f, owner, packet, revision=24)
+        f.qualification["current_action_checkpoint"]["validation_decision"] = {
+            "option": "accepted",
+            "stop-kind": "not-applicable",
+            "reason": "Current independent group passes",
+        }
+        assert (
+            grant_pin["sha256"]
+            == f.pages[owner, "grant-reference", None]["page"]["data"]["sha256_digest"]
+        )
+
+    state = (
+        "settled-verified"
+        if consumed
+        else "uncertain"
+        if mode == "uncertain"
+        else "not-submitted"
+    )
+    operation = {
+        "kind": "commit",
+        "subject": grant["id"],
+        "placement": "epic-correction-commit" if postcommit or restore else node,
+        "attempt_id": "earlier-commit" if postcommit or restore else "current",
+        "observed_revision": 30,
+        "session_id": "workflow",
+        "goal_revision": 1,
+        "state": state,
+    }
+    if consumed:
+        request = a6_original(
+            f.repository, "commit-request.json", {"reference": "commit-original"}
+        )
+        settled = {
+            "grant": grant["id"],
+            "operation": "commit-original",
+            "commit": commit,
+            "parent": base,
+            "tree": tree,
+            "paths": [path],
+            "effect_verified": True,
+            "acceptance_sha256": sha256(execution.canonical_json(accept)),
+        }
+        result = {
+            **packet,
+            "grant": used,
+            "original_commit": settled,
+            "snapshot": {
+                **snap,
+                "commit": commit,
+                "tree": tree,
+                "residue_sha256": sha256(b""),
+            },
+        }
+        operation.update(
+            operation="commit-original",
+            request=request,
+            result=a6_original(
+                f.repository,
+                "commit-original.json",
+                {
+                    "reference": "commit-original",
+                    "request_sha256": request["sha256"],
+                    "settled": True,
+                    "commit_resolution": result,
+                },
+            ),
+        )
+    if postcommit:
+        select_validation_original(f, "epic-correction-commit", result)
+    f.qualification["current_action_checkpoint"]["handler_operations"] = [operation]
+    if restore:
+        source = "epic-correction-postcommit"
+        f.select(source, "postcommit-state", "choice", "restore")
+        if mode == "restore-decision-copied":
+            result = {**result, "original_commit": {**settled, "commit": "f" * 40}}
+        a5_validation_completed(f, source, result, revision=27)
+        a5_native_recipes(f, "restore", "blocked")
+    (f.repository / path).write_bytes(b"new")
+
+    def inspect(repository, *args):
+        assert repository == f.repository
+        match args[0]:
+            case "rev-parse":
+                if args[-1].endswith("^{tree}"):
+                    return tree.encode()
+                return (commit if consumed else base).encode()
+            case "status":
+                return b"" if consumed else b" M record.md\0"
+            case "rev-list":
+                return f"{commit} {base}".encode()
+            case "diff-tree":
+                return b"record.md\0"
+            case "--literal-pathspecs":
+                return f"100644 blob {'old' if args[3] == base else 'new'}\trecord.md\0".encode()
+            case "cat-file":
+                return args[-1].encode()
+            case _:
+                pytest.fail(f"unexpected Git operation: {args}")
+
+    monkeypatch.setattr(execution, "handler_git", inspect)
+    if mode == "restore-decision-copied":
+        with pytest.raises(BundleError, match="actual settled correction commit"):
+            f.consume()
+        return
+    if mode == "restore-decision":
+        response = f.consume()
+        assert response["handler_validation"]["option"] == "restore"
+        assert response["guidance"]["allowed_option_ids"] == ["restore"]
+        assert response["phase_skills"] == []
+        return
+    if mode in {
+        "different-group",
+        "no-due-checks",
+        "different-grant",
+        "missing-receipt",
+        "failed-receipt",
+        "foreign-receipt",
+        "accepted-decision-missing-receipt",
+        "accepted-decision-different-input",
+        "different-command",
+        "settled-different-receipt",
+        "postcommit-different-receipt",
+    }:
+        with pytest.raises(
+            BundleError,
+            match="substituted|omitted|immutable approval|exactly the due|original passing|different candidate|issued check plan|exact due-check scope",
+        ):
+            f.consume()
+        return
+    response = f.consume()
+    assert (
+        response["handler_validation"]["status"]
+        == {
+            "new": "new-commit",
+            "uncertain": "recover-original",
+            "settled": "verified-existing",
+            "postcommit": "verified-existing",
+            "accepted-decision": "checked-selection",
+        }[mode]
+    )
+    assert response["phase_skills"] == (["task-commit"] if mode == "new" else [])
+
+
+def a6_validation_predecessor(f, target, session, mode):
+    repo = f.repository
+    commit, parent, tree = "a" * 40, "b" * 40, "c" * 40
+    terminal_session = {
+        "id": session,
+        "revision_before": 24,
+        "revision_after": 25,
+        "lifecycle": "completed",
+        "title": "Actual predecessor",
+    }
+    workspace = {"uuid": "workspace", "latest_workspace_sequence": 80}
+    terminal = a6_original(
+        repo,
+        "predecessor-terminal.json",
+        {
+            "schema": "podway.output/v4",
+            "command": "session.complete",
+            "session": terminal_session,
+            "workspace": workspace,
+            "result": {
+                "schema": "podway.mutation-observation-result/v1",
+                "workspace_sequence": 80,
+                "mutation_result": {
+                    "schema": "podway.stage-transition-result/v3",
+                    "transition": "complete",
+                    "from_graph_node_id": "epic-not-achieved"
+                    if mode.startswith("stopped")
+                    else "epic-completed",
+                    "from_attempt_id": "terminal-attempt",
+                    "session_state": "completed",
+                    "revision": 25,
+                },
+                "observation": {
+                    "schema": "podway.observation-result/v6",
+                    "guidance": None,
+                    "status": {
+                        "session": {
+                            "id": session,
+                            "revision": 25,
+                            "lifecycle": "completed",
+                        },
+                        "procedure": f.binding["procedure"],
+                        "goal_revision": 1,
+                        "current": None,
+                        "latest_goal_outcome": "not_achieved"
+                        if mode.startswith("stopped")
+                        else "achieved",
+                    },
+                },
+            },
+        },
+    )
+    verified = a6_original(
+        repo,
+        "predecessor-verified.json",
+        {
+            "commit": commit,
+            "parent": parent,
+            "tree": tree,
+            "epic": f.assignment["work"]["epic"],
+            "reconciled_diff": True,
+            "reconciled_identity": True,
+        },
+    )
+    disposition = a6_original(
+        repo,
+        "predecessor-disposition.json",
+        {
+            "schema": "podway.output/v4",
+            "command": "session.terminal_disposition",
+            "session": {**terminal_session, "revision_before": 25},
+            "workspace": {**workspace, "latest_workspace_sequence": 81},
+            "result": {
+                "schema": "podway.terminal-disposition-result/v2",
+                "session_id": session,
+                "session_revision": 25,
+                "disposition": {
+                    "kind": "handed_off",
+                    "reference": verified["path"],
+                    "session_revision": 25,
+                },
+            },
+        },
+    )
+    return {
+        "target": target,
+        "terminal": None if mode == "missing-terminal" else terminal,
+        "disposition": disposition,
+        "verified_commit": verified,
+        "attempt_numbers": {
+            "epic-check-plan-attempt": 1,
+            "epic-integration-assessment-attempt": 1,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "same-session",
+        "promotion",
+        "different-promotion",
+        "retained",
+        "foreign",
+        "stale",
+        "unrelated",
+        "no-report",
+        "failed-guard",
+        "missing-ledger",
+        "stopped-predecessor",
+        "mixed-commit",
+        "missing-terminal",
+        "substitute-empty-plan",
+        "omit-due-evidence",
+        "stopped-promotion",
+    ],
+)
+def test_a5_packaged_handler_validation_record_only_needs_original_independent_coverage(
+    packaged_handler_validation, monkeypatch, mode
+):
+    f = packaged_handler_validation
+
+    def git_identity(repository, *args):
+        assert repository == f.repository
+        assert args == ("rev-parse", "a" * 40 + "^", "a" * 40 + "^{tree}")
+        return ("b" * 40 + "\n" + "c" * 40 + "\n").encode()
+
+    monkeypatch.setattr(execution, "handler_git", git_identity)
+    promotion = mode in {"promotion", "different-promotion", "stopped-promotion"}
+    node = "epic-promotion-plan" if promotion else "epic-scope-decision"
+    basis = "epic-scope-basis"
+    source = "epic-integration-assessment"
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, basis, f"{basis}-attempt"),
+        verification_trace(4, source, f"{source}-attempt"),
+        verification_trace(3, "epic-check-plan", "epic-check-plan-attempt"),
+        decisions=(
+            {
+                "graph_node_id": "epic-scope-decision",
+                "attempt_id": "scope-decision-original",
+                "trace_sequence": 6,
+                "goal_revision": 1,
+                "option_id": "record-only-closeout",
+                "effect": "advance",
+                "target_graph_node_id": "epic-promotion-plan",
+                "references": [
+                    {
+                        "source_graph_node_id": basis,
+                        "state": "resolved",
+                        "source_attempt_id": "unrelated"
+                        if mode == "different-promotion"
+                        else f"{basis}-attempt",
+                    }
+                ],
+            },
+        )
+        if promotion
+        else (),
+    )
+    authors = a5_authors(f, node)
+    original_scope = "epic-integration-assessment"
+    old = mode in {
+        "retained",
+        "foreign",
+        "stopped-predecessor",
+        "mixed-commit",
+        "missing-terminal",
+        "stopped-promotion",
+    }
+    session = "retained-original-workflow" if old else "workflow"
+    plan_body, checks = a6_check_records(f, target, "selected-integration-check")
+    plan_original = a5_validation_completed(
+        f,
+        "epic-check-plan",
+        plan_body,
+        revision=15,
+        successor="epic-check-route",
+        session_id=session,
+    )
+    plan = plan_original["artifact"]
+    if mode == "omit-due-evidence":
+        checks = {}
+    if mode == "substitute-empty-plan":
+        plan = a6_original(
+            f.repository,
+            "substituted-empty-plan.json",
+            {**plan_body, "due_checks": []},
+        )
+    report = ordinary_original(
+        {
+            "placement": source,
+            "scope": original_scope,
+            "producer": "effect-free-ee",
+            "session_id": session,
+            "attempt_id": f"{source}-attempt",
+            "work": work,
+            "target": target,
+        },
+        evaluator=True,
+    )
+    report["native"].update(route="native", runtime_session="independent-original")
+    report["findings"] = []
+    coverage = ["affected:whole"]
+    report["target"]["integration_check_plan"] = plan
+    report["assignment"]["target"]["integration_check_plan"] = plan
+    report["integration_coverage"] = {
+        "target": "unrelated" if mode == "stale" else target,
+        "criteria": coverage,
+        "checks": checks,
+        "check_plan": plan,
+        "commit": "d" * 40 if mode == "mixed-commit" else "a" * 40,
+    }
+    if mode == "unrelated":
+        report = {}
+    original = a5_validation_completed(
+        f,
+        source,
+        report,
+        revision=17,
+        successor="epic-first-view-basis",
+        producer="effect-free-ee",
+        scope=original_scope,
+        session_id=session,
+    )
+    predecessor = None
+    if old:
+        f.observation["guidance"]["readback"] = [
+            row
+            for row in f.observation["guidance"]["readback"]
+            if row["source_graph_node_id"] not in {source, "epic-check-plan"}
+        ]
+    if old and mode != "foreign":
+        predecessor = a6_validation_predecessor(f, target, session, mode)
+        f.assignment["authority"]["validation_integration_originals"] = [
+            {
+                "source": original["source"],
+                "artifact": original["artifact"],
+                "check_plan": plan,
+                "predecessor": predecessor,
+            }
+        ]
+    review_basis, selected, _ = handler_review_case("prior", 1)
+    review_basis["review_scope"].update(work=work, candidate=target)
+    receipt = selected["technical_review"]
+    receipt.update(
+        work=work,
+        checked_target=target,
+        findings_sha256=sha256(execution.canonical_json([])),
+    )
+    receipt["counts"]["low"] = 0
+    receipt["terminal_receipt"]["checked_target"] = target
+    selected["findings"] = []
+    selected["dispositions"] = {}
+    checkpoint = f.qualification["current_action_checkpoint"]
+    if mode != "missing-ledger":
+        request = a6_original(
+            f.repository,
+            "original-review-request.json",
+            {"reference": receipt["operation"]},
+        )
+        review_result = a6_original(
+            f.repository,
+            "original-review-result.json",
+            {
+                "reference": receipt["operation"],
+                "request_sha256": request["sha256"],
+                "settled": True,
+                "technical_review": receipt,
+            },
+        )
+        checkpoint["handler_operations"] = [
+            {
+                "kind": "review",
+                "subject": receipt["operation"],
+                "operation": receipt["operation"],
+                "session_id": "workflow",
+                "goal_revision": 1,
+                "state": "settled-verified",
+                "request": request,
+                "result": review_result,
+            }
+        ]
+    f.select(basis, "scope-route", "choice", "record-only-closeout")
+    select_validation_check(
+        f,
+        basis,
+        "record-only-basis-current",
+        "fail" if mode == "failed-guard" else "pass",
+    )
+    a5_validation_completed(
+        f,
+        basis,
+        {
+            "first_coverage": "complete",
+            "integration_artifact": None
+            if mode == "no-report"
+            else original["artifact"],
+            "integration_authors": authors,
+            "integration_checks": checks,
+            "integration_predecessor": predecessor,
+            "integration_check_plan": plan,
+            "integration_criteria": coverage,
+            "review_basis": review_basis,
+            "record_only_review": selected,
+        },
+    )
+    a5_native_recipes(f, "record-only-closeout", "blocked")
+    if mode in {"different-promotion", "stopped-promotion"}:
+        with pytest.raises(
+            BundleError, match="different record-only scope basis|successful terminal"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    if promotion:
+        assert result["handler_validation"]["status"] == "promotion-basis-current"
+        return
+    expected = (
+        "record-only-closeout" if mode in {"same-session", "retained"} else "blocked"
+    )
+    assert result["handler_validation"]["option"] == expected, result[
+        "handler_validation"
+    ]
+    if expected == "blocked" and mode != "failed-guard":
+        assert result["handler_validation"]["reason"]
+    assert [row["argv"][3] for row in result["mutation_templates"]] == [expected]
+
+
+@pytest.mark.parametrize(
+    "fault", [None, "missing", "self-authored", "stale", "different-slice"]
+)
+def test_a5_packaged_handler_validation_reuses_current_independent_ui_receipt(
+    packaged_handler_validation, fault
+):
+    f = packaged_handler_validation
+    node = "epic-delivery"
+    f.assignment["target"]["candidate"] = "candidate-b"
+    validation_observe(f, node)
+    a5_authors(f, node)
+    row = ui_slice()
+    prior = row["prior"]
+    original = prior["original"]
+    producer = (
+        "original-ui-author" if fault == "self-authored" else "independent-ui-provider"
+    )
+    native = {
+        "public_handle": producer,
+        "runtime_session": "observer-runtime",
+        "route": "native",
+    }
+    receipt = {
+        "receipt_id": "actual-original-ui",
+        "target": "unrelated" if fault == "stale" else original["target"],
+        "native": native,
+        "producer": producer,
+        "verified": True,
+        "outcome": "pass",
+        "slices": [
+            {
+                **{key: original[key] for key in execution.UI_SLICE_FIELDS},
+                "outcome": "pass",
+            }
+        ],
+    }
+    if fault == "different-slice":
+        receipt["slices"][0]["coverage"] = "unrelated journey"
+    pin = a6_original(f.repository, "actual-original-ui.json", receipt)
+    original["receipt"] = {"id": receipt["receipt_id"], "sha256": pin["sha256"]}
+    prior["association"]["receipt"] = original["receipt"]
+    prior["unchanged"]["receipt"] = original["receipt"]
+    if fault != "missing":
+        prior["receipt"] = pin
+    select_validation_original(f, "epic-check-interpret", {"target": "candidate-b"})
+    f.select("epic-ui-basis", "ui-route", "choice", "reuse")
+    inputs = {
+        "target": "candidate-b",
+        "basis_attempt": "epic-ui-basis-attempt",
+        "slices": [row],
+    }
+    select_validation_original(
+        f, "epic-ui-basis", {"route": "reuse", "inputs": inputs}, "ui-basis"
+    )
+    if fault:
+        with pytest.raises(
+            BundleError,
+            match="Exact original JSON|missing, stale, mismatched or self-authored",
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["route"] == "reuse"
+    assert len(result["handler_validation"]["covered"]) == 1
+
+
+@pytest.mark.parametrize(
+    "mode", ["fresh", "exhausted", "pending", "copied", "consumed"]
+)
+def test_a5_packaged_handler_validation_one_shot_before_writer(
+    packaged_handler_validation, mode
+):
+    f = packaged_handler_validation
+    node = "epic-correction-writer"
+    source = "epic-current-issues"
+    work = execution.work_identity(f.assignment)
+    target = f.assignment["target"]["candidate"]
+    findings = sha256(b"original exact finding")
+    direction_scope = {
+        "work": work,
+        "target": target,
+        "findings_sha256": findings,
+        "paths": ["owned.md"],
+        "goal_revision": 1,
+        "next_confirmation": {
+            "work": work,
+            "candidate": target,
+            "ordinal": 5,
+            "kind": "remediation-confirmation",
+            "mode": "confirmation-only",
+            "route": "herdr",
+            "goal_revision": 1,
+            "permitted_delta": ["owned.md"],
+            "finding_digest": findings,
+        },
+    }
+    grant = {"target": target, "paths": ["owned.md"], "id": "writer"}
+    direction = {
+        "source": "user",
+        "decision": "fix-and-review",
+        "reference": "one-shot",
+        "scope": direction_scope,
+        "consumed": mode == "consumed",
+    }
+    f.assignment["authority"].update(writer_grant=grant, user_directions=[direction])
+    decision = validation_forward(
+        f, "epic-issues-decision", "owned-correction", node, item=False
+    )
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, source, f"{source}-attempt"),
+        decisions=(decision,),
+    )
+    a5_validation_completed(
+        f,
+        source,
+        {
+            "technical_review": {
+                "ordinal": 4,
+                "findings_sha256": findings,
+                "checked_target": target,
+            }
+        },
+        successor="epic-issues-decision",
+    )
+    checkpoint = f.qualification["current_action_checkpoint"]
+    checkpoint["validation_correction"] = {
+        "source_decision": "epic-issues-decision",
+        "writer_attempt": "current",
+        "scope": direction_scope,
+        "grant": grant,
+        "operation": "correct-once",
+        "direction": None
+        if mode == "exhausted"
+        else {**direction, "reference": "copy"}
+        if mode == "copied"
+        else direction,
+    }
+    checkpoint["handler_operations"] = [
+        {
+            "kind": "correction",
+            "authority": "one-shot",
+            "operation": "correct-once",
+            "scope": direction_scope,
+            "writer_attempt": "current",
+            "state": "uncertain" if mode == "pending" else "not-submitted",
+        }
+    ]
+    if mode in {"copied", "consumed"}:
+        with pytest.raises(BundleError, match="authority differs|one-shot direction"):
+            f.consume()
+        return
+    response = f.consume()
+    assert response["handler_validation"]["status"] == (
+        "checked-writer-scope" if mode == "fresh" else "blocked"
+    )
+    assert "writer_grant" not in response["authority"]
+    assert response["dispatch"] is None
+    if mode == "pending":
+        assert (
+            response["handler_validation"]["operation"]["operation"] == "correct-once"
+        )
+
+
+@pytest.mark.parametrize("mode", ["handoff", "stopped", "foreign", "no-authority"])
+def test_a5_packaged_handler_validation_reopen_stays_distinct(
+    packaged_handler_validation, mode
+):
+    f = packaged_handler_validation
+    stage = "epic-reopen-handoff"
+    source = "epic-first-view-decision"
+    target = f.assignment["target"]["candidate"]
+    grant = {
+        "kind": "task-reopen",
+        "task": "TASK-012",
+        "invalidation": "native-invalidation",
+        "id": "fresh-task-authority",
+        "consumed": False,
+    }
+    packet = {
+        "work": execution.work_identity(f.assignment),
+        "target": target,
+        "goal_revision": 1,
+        "source_decision": source,
+        "invalidation": {
+            "decision": "task-completion-invalidated",
+            "task": "TASK-012",
+            "reference": "native-invalidation",
+        },
+        "grant": grant,
+    }
+    f.assignment["authority"]["task_reopen"] = [packet]
+    f.assignment["authority"]["task_reopen_grants"] = (
+        [] if mode == "no-authority" else [grant]
+    )
+    attempt = f"{stage}-attempt" if mode == "stopped" else "current"
+    decision = validation_forward(
+        f, source, "task-reopen", stage, item=False, next_attempt=attempt
+    )
+    if mode == "stopped":
+        validation_observe(
+            f,
+            "epic-stopped-basis",
+            verification_trace(6, stage, attempt),
+            decisions=(decision,),
+        )
+        pin = a6_original(f.repository, "reopen-handoff.json", packet)
+        value = {
+            "location_type": "path",
+            "location": pin["path"],
+            "media_type": pin["media_type"],
+            "size_bytes": pin["bytes"],
+            "sha256_digest": pin["sha256"],
+        }
+        recorded = {
+            "item_id": "original-evidence",
+            "expected_item_revision": 0,
+            "record": {
+                "type": "artifact",
+                "path": pin["path"],
+                "media_type": pin["media_type"],
+            },
+        }
+        scope = {
+            "session_id": "workflow",
+            "attempt_id": attempt,
+            "workspace_uuid": "workspace",
+        }
+        request = {
+            **scope,
+            "schema": "podway.item-record-many-input/v1",
+            "idempotency_key": "last-reopen-record",
+            "session_revision": 28,
+            "operations": [recorded],
+        }
+        item = {
+            "item_id": "original-evidence",
+            "expected_item_revision": 0,
+            "item_revision": 1,
+            "changed": True,
+            "value_digest": execution.native_value_digest("artifact", value),
+        }
+        saved = validation_native_receipt(
+            f,
+            "item.record_many",
+            request,
+            {"operations": [recorded]},
+            {
+                "schema": "podway.item-record-many-result/v2",
+                "graph_node_id": stage,
+                "attempt_id": attempt,
+                "revision": 29,
+                "items": [item],
+                "changed": True,
+            },
+            "reopen-native-item",
+            wrap=True,
+        )
+        complete = validation_native_receipt(
+            f,
+            "session.complete",
+            {**scope, "idempotency_key": "reopen-completion", "session_revision": 29},
+            {},
+            {
+                "schema": "podway.stage-transition-result/v3",
+                "transition": "complete",
+                "session_state": "running",
+                "revision": 30,
+                "from_graph_node_id": stage,
+                "from_attempt_id": attempt,
+                "to_graph_node_id": "epic-stopped-basis",
+                "to_attempt_id": "current",
+            },
+            "reopen-native-complete",
+            wrap=True,
+        )
+        f.qualification["current_action_checkpoint"]["validation_reopen_records"] = {
+            attempt: {"artifact": pin, "record": saved, "completion": complete}
+        }
+    else:
+        validation_observe(f, stage, decisions=(decision,))
+        f.qualification["current_action_checkpoint"]["validation_reopen"] = (
+            {**packet, "target": "different"} if mode == "foreign" else packet
+        )
+    if mode in {"foreign", "no-authority"}:
+        with pytest.raises(BundleError, match="distinct continuation authority"):
+            f.consume()
+        return
+    response = f.consume()
+    assert response["handler_validation"]["status"] == (
+        "verified-task-reopen-stop" if mode == "stopped" else "reopen-handoff-only"
+    )
+    assert response["dispatch"] is None and response["phase_skills"] == []
+
+
+@pytest.mark.parametrize(
+    "node", ["epic-apply-records", "epic-record-check", "epic-postcommit"]
+)
+def test_a5_packaged_handler_validation_no_change_through_record_actions(
+    packaged_handler_validation, monkeypatch, node
+):
+    f = packaged_handler_validation
+    packet = a5_clean_closeout(f)
+    monkeypatch.setattr(
+        execution,
+        "handler_git",
+        a5_ui_or_closeout_git(
+            f.repository, packet["retained_commit"], packet["retained_tree"]
+        ),
+    )
+    a5_authors(f, node)
+    if node == "epic-apply-records":
+        choice = validation_forward(
+            f, "epic-master-decision", "accepted", node, wrapped=True
+        )
+        validation_observe(f, node, decisions=(choice,))
+        f.select("epic-master-acceptance", "closeout-effect", "choice", "no-change")
+        select_validation_check(
+            f, "epic-master-acceptance", "accepted-closeout-readiness"
+        )
+    else:
+        validation_observe(f, node)
+    if node == "epic-record-check":
+        select_validation_original(f, "epic-apply-records", packet)
+    if node == "epic-postcommit":
+        select_validation_original(f, "epic-closeout-commit", packet)
+        select_validation_original(f, "epic-record-check", packet)
+    else:
+        select_validation_original(f, "epic-master-acceptance", packet)
+        select_validation_original(f, "epic-promotion-plan", packet["proposal"])
+    response = f.consume()
+    assert (
+        response["handler_validation"]["status"]
+        == {
+            "epic-apply-records": "no-change",
+            "epic-record-check": "record-basis-current",
+            "epic-postcommit": "verified-postcommit",
+        }[node]
+    )
+    assert "commit_grants" not in response["authority"]
+    if node != "epic-record-check":
+        assert response["dispatch"] is None and response["phase_skills"] == []
+
+
+@pytest.mark.parametrize("fault", [None, "changed"])
+def test_a5_packaged_handler_validation_shared_assignment_pin(
+    packaged_handler_validation, fault
+):
+    f = packaged_handler_validation
+    node = "epic-closeout-assessment"
+    validation_observe(f, node)
+    a5_authors(f, node)
+    first = a6_original(
+        f.repository, "shared-original.json", {"original": "issued throughout"}
+    )
+    last = (
+        a6_original(f.repository, "changed-original.json", {"original": "unrelated"})
+        if fault
+        else first
+    )
+    select_validation_original(
+        f,
+        "epic-promotion-plan",
+        {"shared_original_assignment": {"task_goal": first, "epic_closeout": last}},
+    )
+    if fault:
+        with pytest.raises(BundleError, match="one exact original assignment"):
+            f.consume()
+        return
+    assert f.consume()["handler_validation"]["status"] == "assess-current"
+
+
+@pytest.mark.parametrize("mode", ["review", "rendered", "missing", "stale"])
+def test_a5_packaged_handler_validation_rendered_route_preserves_exact_receipt(
+    packaged_handler_validation, mode
+):
+    f = packaged_handler_validation
+    basis_node = "epic-ui-basis"
+    review_node = "epic-ui-review"
+    delivery = "epic-delivery"
+    node = review_node if mode == "review" else delivery
+    target = "candidate-b"
+    f.assignment["target"]["candidate"] = target
+    validation_observe(f, node)
+    a5_authors(f, node, delivery)
+    authored = execution.work_identity(f.assignment)
+
+    def specialist(placement):
+        context = ui_context(placement, f"{placement}-attempt", task=authored["task"])
+        context.update(work=authored, session_id="workflow")
+        reviewer = ui_reviewer("assign", context)
+        reviewer.pop("author_keys")
+        reviewer["assignment"]["work"]["repository"] = authored["repository"]
+        for key in ("expected", "observation"):
+            reviewer["claim"][key]["work_scope"]["repository"] = authored["repository"]
+        return context, reviewer
+
+    context, reviewer = specialist(basis_node)
+    row = {key: value for key, value in ui_slice().items() if key != "prior"}
+    row["impact"] = "changed"
+    inputs = {
+        "target": target,
+        "basis_attempt": context["attempt_id"],
+        "slices": [row],
+        "browser_available": True,
+        "reviewer": reviewer,
+        "review_context": context,
+    }
+    f.select(basis_node, "ui-route", "choice", "review")
+    select_validation_original(
+        f, basis_node, {"route": "review", "inputs": inputs}, "ui-basis"
+    )
+    if node == delivery:
+        select_validation_original(f, "epic-check-interpret", {"target": target})
+    if mode in {"rendered", "stale"}:
+        context, reviewer = specialist(review_node)
+        actor = reviewer["claim"]["observation"]["public_handle"]
+        context["producer"] = actor
+        identity = {key: row[key] for key in execution.UI_SLICE_FIELDS}
+        image = b"Bound rendered native capture"
+        (f.repository / "ui-capture.png").write_bytes(image)
+        capture = {
+            "path": "ui-capture.png",
+            "media_type": "image/png",
+            "bytes": len(image),
+            "sha256": sha256(image),
+        }
+        receipt = a6_original(
+            f.repository,
+            "rendered-epic-ui.json",
+            {
+                "receipt_id": "rendered",
+                "target": target,
+                "basis_attempt": inputs["basis_attempt"],
+                "attempt": "earlier" if mode == "stale" else context["attempt_id"],
+                "producer": actor,
+                "verified": True,
+                "outcome": "pass",
+                "slices": [{**identity, "outcome": "pass", "evidence": [capture]}],
+            },
+        )
+        select_validation_original(
+            f,
+            review_node,
+            {
+                "receipt": receipt,
+                "receipt_id": "rendered",
+                "review_context": context,
+                "reviewer": reviewer,
+                "resolved_evidence": [
+                    {
+                        "state": "resolved",
+                        "slice": identity,
+                        "artifact": capture,
+                        "source": {
+                            **context,
+                            "target": target,
+                            "item_id": "capture",
+                            "value_digest": sha256(b"exact capture value"),
+                        },
+                    }
+                ],
+            },
+            "ui-review",
+            producer=actor,
+            scope=context["scope"],
+        )
+    result = f.consume()["handler_validation"]
+    assert result["route"] == (
+        "blocked" if mode in {"missing", "stale"} else "review"
+    ), result
+    if mode == "rendered":
+        assert not result["gaps"] and result["covered"][0]["source"] == "review"
+
+
+@pytest.mark.parametrize("mode", ["records", "repair", "repair-no-readiness"])
+def test_a5_packaged_handler_validation_record_apply_never_bypasses_actual_acceptance(
+    packaged_handler_validation, monkeypatch, mode
+):
+    f = packaged_handler_validation
+    node = "epic-apply-records"
+    source = "epic-master-acceptance"
+    repair = mode != "records"
+    base = "a" * 40
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    path = "record.md"
+    changes = {
+        path: {
+            "before": sha256(b"previous"),
+            "before_mode": "100644",
+            "after": sha256(b"approved"),
+            "after_mode": "100644",
+        }
+    }
+    proposal = {
+        "closeout-effect": "records-due",
+        "target": target,
+        "base": base,
+        "changes": changes,
+        "paths": [path],
+    }
+    acceptance = {
+        "source": "user",
+        "reference": "actual-master",
+        "decision": "accepted",
+        "work": work,
+        "target": target,
+        "proposal_sha256": sha256(execution.canonical_json(proposal)),
+    }
+    grant = {
+        "id": "conditional-closeout",
+        "kind": "conditional-closeout",
+        "target": target,
+        "paths": [path],
+        "consumed": False,
+        "epic": work["epic"],
+        "owner": work["workflow_owner"],
+    }
+    packet = {
+        "proposal": proposal,
+        "acceptance": acceptance,
+        "grant": grant,
+        "snapshot": {"target": target, "base": base, "changes": changes},
+    }
+    f.assignment["authority"].update(
+        commit_grants=[grant],
+        user_directions=[acceptance],
+        writer_grant={"id": "writer", "target": target, "paths": [path]},
+    )
+    f.assignment["target"]["procedure_plan"]["effects"] = ["work"]
+    f.assignment["authority"]["effects"] = ["work"]
+    a5_authors(f, node)
+    predecessor = "epic-record-decision" if repair else "epic-master-decision"
+    choice = validation_forward(
+        f,
+        predecessor,
+        "record-defect" if repair else "accepted",
+        node,
+        wrapped=True,
+        effect="rework" if repair else "advance",
+    )
+    change = {
+        "kind": "declared",
+        "target_attempt_id": "current",
+        "trace_sequence": 7,
+        "from_graph_node_id": predecessor,
+        "to_graph_node_id": node,
+        "reactivated": False,
+    }
+    validation_observe(
+        f, node, decisions=(choice,), reworks=(change,) if repair else ()
+    )
+    select_validation_original(f, source, packet)
+    select_validation_original(f, "epic-promotion-plan", proposal)
+    f.select(source, "closeout-effect", "choice", "records-due")
+    select_validation_check(
+        f,
+        source,
+        "accepted-closeout-readiness",
+        "fail" if mode == "repair-no-readiness" else "pass",
+    )
+    (f.repository / path).write_bytes(b"approved" if repair else b"previous")
+
+    def inspect(repo, *args):
+        assert repo == f.repository
+        if args[0] == "rev-parse":
+            return base.encode()
+        assert args[0] == "status"
+        return b" M record.md\0" if repair else b""
+
+    monkeypatch.setattr(execution, "handler_git", inspect)
+    if mode == "repair-no-readiness":
+        with pytest.raises(
+            BundleError, match="selected closeout readiness did not pass"
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["mode"] == "new-commit"
+    assert result["phase_skills"] == [] and "commit_grants" not in result["authority"]
+
+
+@pytest.mark.parametrize(
+    "origin,fault",
+    [
+        ("issues", None),
+        ("more-fix", None),
+        ("issues", "missing-correction"),
+        ("issues", "wrong-use"),
+        ("issues", "spent-confirmation"),
+        ("issues", "uncertain"),
+        ("issues", "settled"),
+        ("more-fix", "settled"),
+        ("more-fix", "retained-session"),
+        ("more-fix", "foreign-session"),
+        ("more-fix", "missing-original-fence"),
+        ("more-fix", "copied-transition"),
+        ("more-fix", "mode-mismatch"),
+        ("more-fix", "fresh-missing-link"),
+        ("issues", "fresh-copied-link"),
+        ("more-fix", "fresh-target"),
+        ("more-fix", "fresh-mode"),
+        ("first-view", None),
+        ("first-view", "retained-session"),
+        ("issues", "fresh-duplicate"),
+    ],
+)
+def test_a5_packaged_handler_validation_confirmation_is_separate_and_exact(
+    packaged_handler_validation, origin, fault
+):
+    f = packaged_handler_validation
+    retained = fault in {
+        "retained-session",
+        "foreign-session",
+        "missing-original-fence",
+    }
+    original_session = "earlier-validation" if retained else "workflow"
+    consumed = retained or fault in {"settled", "copied-transition", "mode-mismatch"}
+    node = "epic-current-issues" if consumed else "epic-review-herdr"
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    scope = {
+        "work": work,
+        "candidate": target,
+        "goal_revision": 1,
+        "finding_digest": sha256(b"original findings"),
+        "permitted_delta": ["owned.md"],
+    }
+    exact = {
+        **scope,
+        "route": "herdr",
+        "ordinal": 5,
+        "kind": "remediation-confirmation",
+        "mode": "confirmation-only",
+    }
+    direction = {
+        "source": "user",
+        "decision": "fix-and-review",
+        "reference": "confirmation-use",
+        "scope": exact,
+        "consumed": fault == "spent-confirmation",
+    }
+    corrected = {
+        "source": "user",
+        "decision": "fix-and-review",
+        "reference": "correction-use",
+        "scope": {
+            "work": work,
+            "target": target,
+            "goal_revision": 1,
+            "next_confirmation": exact,
+        },
+        "consumed": False,
+    }
+    f.assignment["authority"]["user_directions"] = [direction, corrected]
+    audit = a6_original(
+        f.repository,
+        "current-frozen-audit.json",
+        {
+            "work": work,
+            "candidate": target,
+            "goal_revision": 1,
+            "ordinal": 5,
+            "mode": "confirmation-only",
+            "coverage": "complete",
+            "scope": scope,
+        },
+    )
+    frozen = a6_original(
+        f.repository,
+        "current-frozen-finding.json",
+        {
+            "work": work,
+            "candidate": target,
+            "ordinal": 5,
+            "scope": scope,
+            "triggering_findings": ["original"],
+            "permitted_delta": ["owned.md"],
+            "affected_checks": ["exact original"],
+        },
+    )
+    basis = {
+        "review_scope": scope,
+        "effective_route": "herdr",
+        "prior_ordinal": 4,
+        "next_ordinal": 5,
+        "operation": "exact-review",
+        "current_audit": audit,
+        "frozen_correction": frozen,
+        "confirmation_authority": direction,
+        "original_correction_use": {
+            "direction": corrected,
+            "operation": "exact-correction",
+        },
+        "review_authority": f.assignment["authority"]["review"],
+    }
+    decision_node = {
+        "issues": "epic-issues-decision",
+        "first-view": "epic-first-view-decision",
+        "more-fix": "epic-correction-decision",
+    }[origin]
+    option = "more-fix" if origin == "more-fix" else "owned-correction"
+    decision = validation_forward(
+        f,
+        decision_node,
+        option,
+        "epic-correction-writer",
+        item=origin == "more-fix",
+        wrapped=origin == "more-fix",
+        next_attempt="original-writer",
+        revision=34 if retained else 23,
+        effect="rework" if origin == "more-fix" else "advance",
+        session_id=original_session,
+    )
+    route = {
+        "graph_node_id": "epic-review-route",
+        "attempt_id": "review-route-attempt",
+        "trace_sequence": 6,
+        "goal_revision": 1,
+        "option_id": "prior-applies",
+        "effect": "advance",
+        "target_graph_node_id": node,
+        "references": [
+            {
+                "source_graph_node_id": "epic-review-basis",
+                "state": "resolved",
+                "source_attempt_id": "epic-review-basis-attempt",
+            }
+        ],
+    }
+    validation_observe(
+        f,
+        node,
+        *(
+            (verification_trace(6, "epic-review-route", "review-route-attempt"),)
+            if consumed
+            else ()
+        ),
+        decisions=(route,)
+        if retained
+        else (route, decision)
+        if consumed
+        else (decision,),
+    )
+    checkpoint = f.qualification["current_action_checkpoint"]
+    original_authority = checkpoint["validation_decisions"]["original-writer"]
+    operation = basis["operation"]
+    if consumed:
+        _, selected, _ = handler_review_case("prior", 5)
+        receipt = selected["technical_review"]
+        receipt.update(
+            work=work,
+            checked_target=target,
+            operation=operation,
+            findings_sha256=sha256(execution.canonical_json([])),
+        )
+        provider = {
+            "route": "native",
+            "public_handle": "provider",
+            "runtime_session": "provider-runtime",
+        }
+        receipt["terminal_receipt"].update(
+            checked_target=target, operation=operation, instance=provider
+        )
+        receipt["counts"]["low"] = 0
+        selected.update(findings=[], dispositions={}, authors=[provider])
+        selected["confirmation_authority"] = {
+            **direction,
+            "consumed": True,
+            "consumption": {
+                "authority": direction["reference"],
+                "scope": exact,
+                "operation": operation,
+                "reservation": "exact-reservation",
+            },
+        }
+        if retained:
+            selected["original_session"] = original_session
+            if fault != "foreign-session":
+                f.assignment["authority"]["validation_review_originals"] = [
+                    {
+                        "session_id": original_session,
+                        "receipt_sha256": sha256(execution.canonical_json(receipt)),
+                        "target": target,
+                        "work": work,
+                    }
+                ]
+        basis.update(prior_ordinal=5, prior_review=selected)
+        authors = a5_authors(f, node)
+        selected["authors"].append(
+            {
+                "route": "native",
+                "public_handle": "original-ui-author",
+                "runtime_session": "original-author-runtime",
+            }
+        )
+        select_validation_original(
+            f,
+            "epic-first-view-basis",
+            {
+                "work_authors": {
+                    "authors": list(authors),
+                    "target": target,
+                    "reports": authors,
+                },
+            },
+        )
+    select_validation_original(f, "epic-review-basis", basis)
+    first = a6_original(
+        f.repository, "original-correction.json", {"reference": "exact-correction"}
+    )
+    result = a6_original(
+        f.repository,
+        "settled-correction.json",
+        {
+            "reference": "exact-correction",
+            "request_sha256": first["sha256"],
+            "settled": True,
+            "correction_resolution": {
+                "direction": "another" if fault == "wrong-use" else "correction-use",
+                "scope": corrected["scope"],
+                "operation": "exact-correction",
+                "execution_settled": True,
+                "descendants_settled": True,
+            },
+        },
+    )
+    operations = [
+        {
+            "kind": "review",
+            "subject": "exact-review",
+            "operation": "exact-review",
+            "route": "herdr",
+            "target": target,
+            "session_id": original_session,
+            "goal_revision": 1,
+            "attempt_id": "current",
+            "observed_revision": None
+            if fault == "missing-original-fence"
+            else 41
+            if retained
+            else 30,
+            "placement": node,
+            "authority": "confirmation-use",
+            "scope": exact,
+            "state": "uncertain" if fault == "uncertain" else "not-submitted",
+        }
+    ]
+    if fault != "missing-correction":
+        operations.append(
+            {
+                "kind": "correction",
+                "subject": "exact-correction",
+                "operation": "exact-correction",
+                "session_id": original_session,
+                "goal_revision": 1,
+                "state": "settled-verified",
+                "writer_attempt": "original-writer",
+                "authority": corrected["reference"],
+                "scope": corrected["scope"],
+                "request": first,
+                "result": result,
+            }
+        )
+    checkpoint["handler_operations"] = operations
+    if not consumed:
+        operations[0].update(
+            reference="exact-reservation",
+            authorizing_request=original_authority["request"],
+            authorizing_target_attempt="original-writer",
+            authorizing_with_observation=origin == "more-fix",
+        )
+        if fault == "fresh-missing-link":
+            del operations[0]["authorizing_request"]
+        elif fault == "fresh-copied-link":
+            operations[0]["authorizing_request"] = a6_original(
+                f.repository, "fresh-copied.json", {"attempt_id": "other"}
+            )
+        elif fault == "fresh-target":
+            operations[0]["authorizing_target_attempt"] = "other"
+        elif fault == "fresh-mode":
+            operations[0]["authorizing_with_observation"] = False
+        elif fault == "fresh-duplicate":
+            operations.append(
+                {
+                    **operations[0],
+                    "reference": "duplicate",
+                    "subject": "other",
+                    "operation": "other",
+                }
+            )
+        if fault and fault.startswith("fresh-"):
+            with pytest.raises(
+                BundleError, match="original correction transition|one exact operation"
+            ):
+                f.consume()
+            return
+    if consumed:
+        original_request = original_authority["request"]
+        if fault == "copied-transition":
+            original_request = a6_original(
+                f.repository,
+                "unrelated-decision.json",
+                {
+                    **execution.handler_pinned_body(f.repository, original_request),
+                    "attempt_id": "unrelated",
+                },
+            )
+        request = a6_original(
+            f.repository, "confirmation-request.json", {"reference": operation}
+        )
+        original = a6_original(
+            f.repository,
+            "confirmation-result.json",
+            {
+                "reference": operation,
+                "request_sha256": request["sha256"],
+                "settled": True,
+                "technical_review": receipt,
+            },
+        )
+        operations[0].update(
+            state="settled-verified",
+            request=request,
+            result=original,
+            reference="exact-reservation",
+            direction=selected["confirmation_authority"],
+            user_direction=a6_original(
+                f.repository, "unused-confirmation.json", direction
+            ),
+            authorizing_request=original_request,
+            authorizing_target_attempt="original-writer",
+            authorizing_with_observation=(
+                origin == "more-fix" and fault != "mode-mismatch"
+            ),
+        )
+        if fault not in {"settled", "retained-session"}:
+            with pytest.raises(
+                BundleError,
+                match="original correction transition|original confirmation transition|authorized original session|no original session revision",
+            ):
+                f.consume()
+            return
+        response = f.consume()
+        assert response["handler_validation"]["technical_review"] == receipt
+        assert response["handler_validation"]["status"] == "instance-required"
+        assert response["dispatch"] is None and response["phase_skills"] == []
+        return
+    if fault in {"missing-correction", "wrong-use", "spent-confirmation"}:
+        with pytest.raises(
+            BundleError,
+            match="observed operation|separately settled|confirmation authority",
+        ):
+            f.consume()
+        return
+    response = f.consume()
+    assert response["handler_validation"]["status"] == (
+        "recover-original" if fault else "ready"
+    )
+    assert bool(response["phase_skills"]) is (fault is None)
+    assert response["dispatch"] is None
+
+
+@pytest.mark.parametrize(
+    "node,fault",
+    [
+        ("epic-first-view-basis", None),
+        ("epic-first-view-basis", "foreign"),
+        ("epic-project-review", None),
+        ("epic-project-review", "foreign"),
+    ],
+)
+def test_a5_packaged_handler_validation_independent_assessment_relay(
+    packaged_handler_validation, node, fault
+):
+    f = packaged_handler_validation
+    source = (
+        "epic-integration-assessment"
+        if node == "epic-first-view-basis"
+        else "epic-closeout-assessment"
+    )
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, source, f"{source}-attempt"),
+        verification_trace(4, "epic-promotion-plan", "epic-promotion-plan-attempt"),
+    )
+    report = ordinary_original(
+        {
+            "placement": source,
+            "scope": source,
+            "producer": "actual-ee",
+            "session_id": "workflow",
+            "attempt_id": f"{source}-attempt",
+            "work": execution.work_identity(f.assignment),
+            "target": "different" if fault else f.assignment["target"]["candidate"],
+        },
+        evaluator=True,
+    )
+    report["native"].update(route="native", runtime_session="independent-ee-instance")
+    report["findings"] = []
+    if node == "epic-project-review":
+        proposal = a5_validation_completed(
+            f,
+            "epic-promotion-plan",
+            {"target": f.assignment["target"]["candidate"]},
+            revision=16,
+            successor=source,
+        )["artifact"]
+        report["target"]["closeout_proposal"] = proposal
+        report["assignment"]["target"]["closeout_proposal"] = proposal
+        actual = a5_validation_completed(
+            f,
+            source,
+            report,
+            revision=20,
+            producer="actual-ee",
+            scope=source,
+        )["artifact"]
+    else:
+        actual = select_validation_original(
+            f, source, report, producer="actual-ee", scope=source
+        )
+    if fault:
+        with pytest.raises(
+            BundleError,
+            match="selected producer|different candidate|exact independent closeout",
+        ):
+            f.consume()
+        return
+    assert f.consume()["handler_validation"]["assessment"] == actual
+
+
+@pytest.mark.parametrize("mode", ["rendered", "grant", "effect", "paths", "descendant"])
+def test_a6_packaged_handler_validation_exact_correction_writer_dispatch(
+    packaged_handler_validation, mode
+):
+    from adaptive_roles import _writer_fence
+    from test_adaptive_roles_unit import slot_claim
+
+    f = packaged_handler_validation
+    node, writer = "epic-correct", "epic-correction-writer"
+    origin = "epic-first-view-decision"
+    writer_attempt = f"{writer}-attempt"
+    validation_observe(f, node)
+    target = f.assignment["target"]
+    _, reference = a8_first_view_original(
+        f, target["candidate"], "initial-basis", "epic-first-view-decision-attempt", 19
+    )
+    decision = validation_forward(
+        f,
+        origin,
+        "owned-correction",
+        writer,
+        next_attempt=writer_attempt,
+        revision=23,
+        item=False,
+        references=(reference,),
+        sequence=4,
+    )
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, writer, writer_attempt),
+        verification_trace(3, "epic-first-view-basis", "initial-basis"),
+        decisions=(decision,),
+    )
+    path = ["owned.md"]
+    slot = f.binding["nodes"][node]["role_slots"][0]
+    claim = slot_claim(f.assignment, slot, "exact-writer")
+    target = f.assignment["target"]
+    target.update(
+        plan="correction-plan", writer_scope={"plan": "correction-plan", "paths": path}
+    )
+    target["role_evidence"] = {
+        node: {
+            "instances": {slot["selector"]: [claim]},
+            "descendant": False,
+            "modifying_descendants": [
+                {"reference": "earlier", "settled": mode != "descendant"}
+            ],
+        }
+    }
+    scoped = copy.deepcopy(f.assignment)
+    scoped["work"].update(assignment_scope=node, display_role=slot["role"])
+    scoped["procedure"] = {"native": f.observation["status"], "node": node}
+    grant = {
+        **_writer_fence(
+            scoped, claim["observation"], target["plan"], path, slot["selector"]
+        ),
+        "active": True,
+        "reference": "exact-grant",
+        "target": target["candidate"],
+    }
+    f.assignment["authority"].update(
+        writer_grant=grant,
+        writer_grants=[{**grant, "reference": "other-grant"}]
+        if mode == "grant"
+        else [grant],
+        effects=["covered-work"] if mode == "effect" else ["work"],
+    )
+    if mode == "paths":
+        target["writer_scope"]["paths"] = ["outside.md"]
+    select_validation_original(
+        f,
+        writer,
+        {
+            "source_decision": origin,
+            "writer_attempt": writer_attempt,
+            "scope": {
+                "target": target["candidate"],
+                "paths": path,
+                "work": execution.work_identity(f.assignment),
+                "goal_revision": 1,
+                "findings_sha256": sha256(execution.canonical_json(a8_findings())),
+            },
+            "operation": "correction-operation",
+            "grant": grant,
+        },
+    )
+    if mode != "rendered":
+        with pytest.raises(BundleError, match="paths or effects|modifying descendants"):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["status"] == "dispatch-ready"
+    assert result["dispatch"]["authority"]["writer_grant"] == grant
+    assert result["dispatch"]["authority"]["effects"] == ["work"]
+    assert result["dispatch"]["target"]["writer_scope"]["paths"] == path
+
+
+def a7_project_originals(f, mode):
+    relay, assessment, promotion = (
+        "epic-project-review",
+        "epic-closeout-assessment",
+        "epic-promotion-plan",
+    )
+    target = f.assignment["target"]["candidate"]
+    proposal = a5_validation_completed(
+        f, promotion, {"target": target}, revision=18, successor=assessment
+    )
+    report = ordinary_original(
+        {
+            "placement": assessment,
+            "scope": assessment,
+            "producer": "ee",
+            "session_id": "workflow",
+            "attempt_id": f"{assessment}-attempt",
+            "work": execution.work_identity(f.assignment),
+            "target": target,
+        },
+        evaluator=True,
+    )
+    report["native"].update(route="native", runtime_session="closeout-independent-ee")
+    report["findings"] = []
+    if mode in {"failed", "invalid-ee", "invalid-ee-origin", "invalid-ee-herdr"}:
+        report.update(verdict="rework", checkpoint_result="fail")
+        report["criteria"][0]["state"] = "unmet"
+    if mode == "invalid-ee":
+        report["criteria"] = []
+    report["target"]["closeout_proposal"] = (
+        {**proposal["artifact"], "sha256": sha256(b"other proposal")}
+        if mode == "copied-proposal"
+        else proposal["artifact"]
+    )
+    report["assignment"]["target"] = copy.deepcopy(report["target"])
+    if mode == "invalid-ee-origin":
+        report["procedure"]["native"] = {"current": ["invalid native origin"]}
+    if mode == "invalid-ee-herdr":
+        report["native"].update(route="herdr", herdr_session="session")
+    original = a5_validation_completed(
+        f,
+        assessment,
+        report,
+        producer="ee",
+        scope=assessment,
+        revision=21,
+        successor=relay,
+    )
+    if mode == "unknown-ee-assignment":
+        original.pop("assignment")
+    return proposal["artifact"], original["artifact"], report["verdict"]
+
+
+@pytest.mark.parametrize("mode", ["pass", "failed", "copied-proposal", "foreign-relay"])
+@pytest.mark.parametrize("entry", ["decision", "acceptance"])
+def test_a6_packaged_handler_validation_project_readiness(
+    packaged_handler_validation, entry, mode
+):
+    f = packaged_handler_validation
+    decision_node, relay, assessment, promotion = (
+        "epic-project-decision",
+        "epic-project-review",
+        "epic-closeout-assessment",
+        "epic-promotion-plan",
+    )
+    node = decision_node if entry == "decision" else "epic-master-acceptance"
+    decisions = (
+        ()
+        if entry == "decision"
+        else (
+            validation_forward(
+                f, decision_node, "ready", node, item=False, wrapped=True
+            ),
+        )
+    )
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, relay, f"{relay}-attempt"),
+        verification_trace(4, assessment, f"{assessment}-attempt"),
+        verification_trace(3, promotion, f"{promotion}-attempt"),
+        decisions=decisions,
+    )
+    proposal, original, _ = a7_project_originals(f, mode)
+    f.select(relay, "project-state", "choice", "ready")
+    a5_validation_completed(
+        f,
+        relay,
+        {
+            "verdict": "pass",
+            "assessment": proposal if mode == "foreign-relay" else original,
+        },
+        revision=25,
+        successor=decision_node,
+    )
+    a5_native_recipes(f, "ready")
+    if entry == "acceptance":
+        if mode != "pass":
+            with pytest.raises(BundleError, match="independent closeout assessment"):
+                f.consume()
+        else:
+            assert (
+                f.consume()["handler_validation"]["status"]
+                == "ready-for-actual-acceptance"
+            )
+        return
+    result = f.consume()
+    if mode == "pass":
+        assert result["handler_validation"]["option"] == "ready"
+        assert [row["argv"][3] for row in result["mutation_templates"]] == ["ready"]
+    else:
+        assert (
+            "independent closeout assessment" in result["handler_validation"]["reason"]
+        )
+        assert result["mutation_templates"] == []
+        assert result["guidance"]["allowed_option_ids"] == []
+    assert result["dispatch"] is None
+
+
+@pytest.mark.parametrize("mode", ["unavailable", "available", "copied", "missing"])
+@pytest.mark.parametrize("entry", ["decision", "stopped"])
+def test_a6_packaged_handler_validation_stop_requires_actual_unavailable_assessment(
+    packaged_handler_validation, mode, entry
+):
+    f = packaged_handler_validation
+    candidate = "epic-correction-assessment"
+    basis = "epic-correction-basis"
+    decision = "epic-correction-decision"
+    node = decision if entry == "decision" else "epic-stopped-basis"
+    cause = "assessment-unavailable"
+    reason = "The original correction assessment did not return a report"
+    facts = {"state": "unavailable", "reason": reason, "report": None}
+    selection = {"option": "blocked", "stop-kind": cause, "reason": reason}
+    previous = {
+        "graph_node_id": decision,
+        "attempt_id": f"{decision}-attempt",
+        "trace_sequence": 6,
+        "target_graph_node_id": "epic-stopped-basis",
+        "option_id": "blocked",
+        "reason": reason,
+        "references": [
+            {
+                "source_graph_node_id": basis,
+                "source_attempt_id": f"{basis}-attempt",
+                "state": "resolved",
+            },
+        ],
+    }
+    validation_observe(
+        f,
+        node,
+        *(
+            (verification_trace(6, decision, f"{decision}-attempt"),)
+            if entry == "stopped"
+            else ()
+        ),
+        verification_trace(5, basis, f"{basis}-attempt"),
+        verification_trace(4, candidate, f"{candidate}-attempt"),
+        decisions=(previous,) if entry == "stopped" else (),
+    )
+    if mode != "missing":
+        f.select(candidate, "candidate-state", "choice", "candidate")
+        f.select(
+            candidate,
+            "assessment-state",
+            "choice",
+            "available" if mode == "available" else "unavailable",
+        )
+        if mode == "available":
+            # The original producer still has a real selected evaluator result.
+            select_validation_original(
+                f, candidate, {"actual": "available report"}, "evaluator-assessment"
+            )
+            select_validation_check(f, candidate, "evaluator-group-result", "fail")
+        a5_validation_completed(
+            f,
+            candidate,
+            {
+                "assessment": {**facts, "reason": "Another attempt failed"}
+                if mode == "copied"
+                else facts,
+            },
+            revision=21,
+            successor=basis,
+        )
+    for item, value in (
+        ("group-state", "blocked"),
+        ("grant-kind", "none"),
+        ("grant-status", "blocked"),
+        ("assessment-state", "unavailable"),
+        ("candidate-state", "candidate"),
+    ):
+        f.select(basis, item, "choice", value)
+    select_validation_check(f, basis, "epic-correction-group-current", "inconclusive")
+    a5_validation_completed(
+        f, basis, {"assessment": facts}, revision=24, successor=decision
+    )
+    if entry == "decision":
+        f.qualification["current_action_checkpoint"]["validation_decision"] = selection
+        a5_native_recipes(f, "blocked")
+    else:
+        f.select(decision, "stop-kind", "choice", cause)
+    if mode != "unavailable":
+        with pytest.raises(
+            BundleError, match="contradicts the actual|exact original producer"
+        ):
+            f.consume()
+        return
+    control = f.consume()["handler_validation"]
+    if entry == "stopped":
+        assert control == {"status": "verified-stop-cause", "cause": cause}
+    else:
+        assert control["status"] == "checked-selection"
+        assert control["option"] == "blocked"
+
+
+@pytest.mark.parametrize("phase", ["integration", "closeout"])
+def test_a6_packaged_handler_validation_assessment_dispatch_binds_original(
+    packaged_handler_validation, phase
+):
+    from test_adaptive_roles_unit import slot_claim
+
+    f = packaged_handler_validation
+    node = f"epic-{phase}-assessment"
+    placement = "epic-check-plan" if phase == "integration" else "epic-promotion-plan"
+    validation_observe(
+        f, node, verification_trace(3, placement, f"{placement}-attempt")
+    )
+    target = f.assignment["target"]["candidate"]
+    if phase == "integration":
+        check_plan, _ = a6_check_records(f, target, "original-due")
+        original = a5_validation_completed(
+            f, placement, check_plan, revision=17, successor="epic-check-route"
+        )
+        for upstream in ("epic-delivery", "epic-context"):
+            select_validation_original(f, upstream, {"target": target})
+        field = "integration_check_plan"
+    else:
+        original = a5_validation_completed(
+            f, placement, {"target": target}, revision=17
+        )
+        field = "closeout_proposal"
+    a5_authors(f, node)
+    slot = f.binding["nodes"][node]["role_slots"][0]
+    evidence = f.assignment["target"]["role_evidence"][node]
+    evidence.update(
+        instances={
+            slot["selector"]: [slot_claim(f.assignment, slot, "independent-ee")]
+        },
+        peer_views_withheld=True,
+    )
+    result = f.consume()
+    assert result["status"] == "dispatch-ready"
+    assert result["dispatch"]["target"][field] == original["artifact"]
+    assert result["dispatch"]["authority"]["effects"] == []
+
+
+def a7_artifact_value(pin):
+    return {
+        "location_type": "path",
+        "location": pin["path"],
+        "size_bytes": pin["bytes"],
+        "sha256_digest": pin["sha256"],
+        "media_type": pin["media_type"],
+    }
+
+
+def a7_block_template(f, *, stale=False, pending=False):
+    current = f.observation["status"]["current"]
+    current["blockers_total"] = int(pending)
+    f.native_reads["status", "--verbose"][1]["current"] = copy.deepcopy(current)
+    fences = {
+        "workspace_uuid": "workspace",
+        "session_id": "workflow",
+        "session_revision": 29 if stale else 30,
+        "attempt_id": "current",
+    }
+    template = {
+        "command": "session.block",
+        "argv": [
+            "podway",
+            "block",
+            "--reason",
+            "<reason>",
+            "--if-workspace-uuid",
+            "workspace",
+            "--if-session-id",
+            "workflow",
+            "--if-session-revision",
+            str(fences["session_revision"]),
+            "--if-attempt",
+            "current",
+            "--idempotency-key",
+            "<idempotency-key>",
+        ],
+        "preconditions": fences,
+        "authority": "optimistic_concurrency_only",
+        "idempotency_key_required": True,
+        "requires_explicit_authorization": False,
+    }
+    f.observation["mutation_templates"] += [
+        template,
+        {"command": "session.cancel"},
+        {"command": "session.retry"},
+        {"command": "session.reset"},
+    ]
+    f.observation["guidance"]["allowed_actions"] += [
+        "session.block",
+        "session.cancel",
+        "session.retry",
+        "session.reset",
+    ]
+    return template
+
+
+@pytest.mark.parametrize(
+    "option,assessment_mode,expected",
+    [
+        ("ready", "pass", True),
+        ("ready", "failed", False),
+        ("ready", "foreign-relay", False),
+        ("record-revision", "failed", True),
+        ("integration-gap", "failed", True),
+        ("blocked", "failed", True),
+        (None, "pass", False),
+    ],
+)
+def test_a7_packaged_handler_validation_fences_active_project_relay(
+    packaged_handler_validation, option, assessment_mode, expected
+):
+    f = packaged_handler_validation
+    relay, assessment, promotion = (
+        "epic-project-review",
+        "epic-closeout-assessment",
+        "epic-promotion-plan",
+    )
+    validation_observe(
+        f,
+        relay,
+        verification_trace(5, assessment, f"{assessment}-attempt"),
+        verification_trace(3, promotion, f"{promotion}-attempt"),
+    )
+    proposal, report, verdict = a7_project_originals(f, assessment_mode)
+    active_report = a6_original(
+        f.repository,
+        "active-project.json",
+        {
+            "assessment": proposal if assessment_mode == "foreign-relay" else report,
+            "verdict": verdict,
+        },
+    )
+    f.observation.update(
+        active_items=[
+            {
+                "item_id": "project-state",
+                "type": "choice",
+                "revision": int(option is not None),
+                "value": option,
+                "satisfied": option is not None,
+                "value_truncated": False,
+            },
+            {
+                "item_id": "original-evidence",
+                "type": "artifact",
+                "revision": 1,
+                "value": a7_artifact_value(active_report),
+                "satisfied": True,
+                "value_truncated": False,
+            },
+        ],
+        active_items_total=2,
+        active_items_truncated=False,
+        mutation_templates=[
+            {"command": "session.complete", "argv": ["podway", "complete"]},
+            {
+                "command": "item.set",
+                "argv": ["podway", "set", "project-state", "<choice>"],
+            },
+        ],
+    )
+    f.observation["guidance"].update(
+        allowed_actions=["session.complete", "item.set"],
+        suggestions=f.observation["mutation_templates"],
+    )
+    response = f.consume()
+    assert response["dispatch"] is None
+    assert ("session.complete" in response["guidance"]["allowed_actions"]) is expected
+    assert (
+        "session.complete" in {t["command"] for t in response["mutation_templates"]}
+    ) is expected
+    assert "item.set" in response["guidance"]["allowed_actions"]
+    if expected:
+        assert response["handler_validation"]["option"] == option
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "ready",
+        "ready-conflict",
+        "foreign-nonready",
+        "invalid-ee",
+        "invalid-ee-origin",
+        "invalid-ee-herdr",
+        "invalid-relay",
+        "unknown-ee-assignment",
+        "unknown-ee-receipt",
+        "unknown-relay-receipt",
+        "stale",
+        "open",
+        "record-revision",
+        "integration-gap",
+        "blocked",
+    ],
+)
+def test_a7_packaged_handler_validation_settled_project_conflict_has_only_fenced_block(
+    packaged_handler_validation, mode
+):
+    f = packaged_handler_validation
+    node, relay, assessment, promotion = (
+        "epic-project-decision",
+        "epic-project-review",
+        "epic-closeout-assessment",
+        "epic-promotion-plan",
+    )
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, relay, f"{relay}-attempt"),
+        verification_trace(4, assessment, f"{assessment}-attempt"),
+        verification_trace(3, promotion, f"{promotion}-attempt"),
+    )
+    proposal, report, verdict = a7_project_originals(
+        f,
+        "pass"
+        if mode == "ready"
+        else mode
+        if mode
+        in {
+            "invalid-ee",
+            "invalid-ee-origin",
+            "invalid-ee-herdr",
+            "unknown-ee-assignment",
+        }
+        else "failed",
+    )
+    allowed = mode in {"ready", "record-revision", "integration-gap", "blocked"}
+    native_choice = {
+        "foreign-nonready": "integration-gap",
+        "invalid-ee": "record-revision",
+        "invalid-ee-origin": "integration-gap",
+        "invalid-ee-herdr": "blocked",
+        "invalid-relay": "blocked",
+        "unknown-ee-assignment": "record-revision",
+        "unknown-ee-receipt": "integration-gap",
+        "unknown-relay-receipt": "blocked",
+    }.get(mode, mode if allowed else "ready")
+    f.select(relay, "project-state", "choice", native_choice)
+    a5_validation_completed(
+        f,
+        relay,
+        ["malformed original relay"]
+        if mode == "invalid-relay"
+        else {
+            "assessment": proposal if mode == "foreign-nonready" else report,
+            "verdict": verdict,
+        },
+    )
+    a5_native_recipes(f, native_choice)
+    raw = a7_block_template(f, stale=mode == "stale", pending=mode == "open")
+    if mode == "unknown-ee-assignment":
+        with pytest.raises(
+            BundleError, match="Complete original assignment is required"
+        ) as error:
+            f.consume()
+        assert error.value.code != "project-relay-conflict"
+        return
+    if mode in {"unknown-ee-receipt", "unknown-relay-receipt"}:
+        missing = assessment if mode == "unknown-ee-receipt" else relay
+        lookup = (
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            f"completed-{missing}",
+            "--if-workspace-uuid",
+            "workspace",
+        )
+        f.native_reads[lookup][1]["found"] = False
+        with pytest.raises(
+            BundleError, match="native completion was not verified"
+        ) as error:
+            f.consume()
+        assert error.value.code != "project-relay-conflict"
+        return
+    result = f.consume()
+    assert result["dispatch"] is None and result["phase_skills"] == []
+    assert result["procedure"]["session"]["lifecycle"] == "running"
+    assert result["procedure"]["current"]["node"]["graph_node_id"] == node
+    if allowed:
+        assert result["handler_validation"]["option"] == native_choice
+        assert result["guidance"]["allowed_option_ids"] == [native_choice]
+        return
+    assert result["handler_validation"]["status"] == "project-relay-conflict"
+    assert result["guidance"]["allowed_option_ids"] == []
+    if mode in {
+        "ready-conflict",
+        "foreign-nonready",
+        "invalid-ee",
+        "invalid-ee-origin",
+        "invalid-ee-herdr",
+        "invalid-relay",
+    }:
+        [block] = result["mutation_templates"]
+        assert result["guidance"]["allowed_actions"] == ["session.block"]
+        assert block["preconditions"] == raw["preconditions"]
+        assert block["argv"][3] == result["handler_validation"]["reason"]
+        assert block["argv"][4:] == raw["argv"][4:]
+    else:
+        assert result["mutation_templates"] == []
+        assert result["guidance"]["allowed_actions"] == []
+
+
+def a7_completed_history(
+    f,
+    node,
+    body,
+    attempt,
+    revision,
+    successor,
+    successor_attempt,
+    *,
+    extra=(),
+    attempt_number=1,
+):
+    current = f.observation["guidance"]["readback"]
+    f.observation["guidance"]["readback"] = []
+    try:
+        return a5_validation_completed(
+            f,
+            node,
+            body,
+            revision=revision,
+            successor=successor,
+            extra=extra,
+            attempt_id=attempt,
+            successor_attempt=successor_attempt,
+            attempt_number=attempt_number,
+        )
+    finally:
+        f.observation["guidance"]["readback"] = current
+
+
+def a7_review_history(f, attempt, work, target, successor):
+    basis, selected, _ = handler_review_case("prior", 4)
+    scope = basis["review_scope"]
+    scope.update(work=work, candidate=target)
+    receipt = selected["technical_review"]
+    receipt.update(
+        work=work,
+        checked_target=target,
+        findings_sha256=sha256(execution.canonical_json([])),
+    )
+    receipt["terminal_receipt"]["checked_target"] = target
+    receipt["counts"]["low"] = 0
+    selected.update(findings=[], dispositions={})
+    operation = receipt["operation"]
+    request = a6_original(
+        f.repository, "historic-review-request.json", {"reference": operation}
+    )
+    result = a6_original(
+        f.repository,
+        "historic-review-result.json",
+        {
+            "reference": operation,
+            "request_sha256": request["sha256"],
+            "settled": True,
+            "technical_review": receipt,
+        },
+    )
+    checkpoint = f.qualification["current_action_checkpoint"]
+    checkpoint["handler_operations"].append(
+        {
+            "kind": "review",
+            "subject": operation,
+            "operation": operation,
+            "session_id": "workflow",
+            "goal_revision": 1,
+            "state": "settled-verified",
+            "request": request,
+            "result": result,
+        }
+    )
+    a7_completed_history(
+        f,
+        "epic-current-issues",
+        {
+            "technical_review": receipt,
+            "review_original": {"basis": basis, "selected": selected, "path": "prior"},
+        },
+        attempt,
+        7,
+        "epic-issues-decision",
+        successor,
+    )
+    return receipt
+
+
+def a8_findings():
+    return [{"id": "original-scope", "summary": "Actual original scoped finding"}]
+
+
+def a8_first_view_original(
+    f,
+    target,
+    attempt,
+    decision,
+    revision,
+    *,
+    number=1,
+    visible=False,
+    route="owned-correction",
+):
+    node = "epic-first-view-basis"
+    body = {"target": target, "findings": a8_findings()}
+    successor = "epic-first-view-decision"
+    if visible:
+        original = a5_validation_completed(
+            f,
+            node,
+            body,
+            revision=revision,
+            successor=successor,
+            attempt_id=attempt,
+            successor_attempt=decision,
+            attempt_number=number,
+            extra=({"item_id": "first-view-route", "type": "choice", "value": route},),
+        )
+    else:
+        original = a7_completed_history(
+            f,
+            node,
+            body,
+            attempt,
+            revision,
+            successor,
+            decision,
+            attempt_number=number,
+            extra=({"item_id": "first-view-route", "type": "choice", "value": route},),
+        )
+    original["source"]["target"] = target
+    lookup = (
+        "outcome",
+        "lookup",
+        "--idempotency-key",
+        f"completed-{attempt}",
+        "--if-workspace-uuid",
+        "workspace",
+    )
+    reference = f.native_reads[lookup][1]["outcome"]["response"]["result"][
+        "observation"
+    ]["guidance"]["readback"][0]
+    return original, {key: value for key, value in reference.items() if key != "items"}
+
+
+def a7_direction(f, work, target, name):
+    findings = sha256(execution.canonical_json(a8_findings()))
+    scope = {
+        "work": work,
+        "target": target,
+        "paths": ["owned.md"],
+        "goal_revision": 1,
+        "findings_sha256": findings,
+        "next_confirmation": {
+            "work": work,
+            "goal_revision": 1,
+            "candidate": target,
+            "route": "herdr",
+            "ordinal": 5,
+            "kind": "remediation-confirmation",
+            "mode": "confirmation-only",
+            "permitted_delta": ["owned.md"],
+            "finding_digest": findings,
+        },
+    }
+    return {
+        "source": "user",
+        "decision": "fix-and-review",
+        "reference": name,
+        "scope": scope,
+        "consumed": False,
+    }
+
+
+def a7_restored_trip(
+    f, work, index, writer_target, committed_target, parent, commit, tree
+):
+    checkpoint = f.qualification["current_action_checkpoint"]
+    seq = index * 20
+    base_revision = 10 + 25 * (index - 1)
+    ids = {
+        name: f"{name}-{index}"
+        for name in (
+            "writer",
+            "correct",
+            "focus",
+            "assessment",
+            "basis",
+            "accepted",
+            "commit",
+            "postcommit",
+            "restore",
+            "evidence",
+            "origin",
+        )
+    }
+    owner = "epic-issues-decision" if index == 1 else "epic-first-view-decision"
+    direction = a7_direction(f, work, writer_target, f"historical-one-shot-{index}")
+    f.assignment["authority"]["user_directions"].append(direction)
+    writer_packet = {
+        "source_decision": owner,
+        "writer_attempt": ids["writer"],
+        "scope": direction["scope"],
+        "grant": {
+            "target": writer_target,
+            "paths": ["owned.md"],
+            "reference": f"writer-grant-{index}",
+        },
+        "operation": f"writer-operation-{index}",
+        "direction": direction,
+    }
+    references = ()
+    if index > 1:
+        _, reference = a8_first_view_original(
+            f,
+            writer_target,
+            f"historic-first-view-{index}",
+            ids["origin"],
+            base_revision - 2,
+            number=index,
+        )
+        references = (reference,)
+    origin = validation_forward(
+        f,
+        owner,
+        "owned-correction",
+        "epic-correction-writer",
+        attempt_id=ids["origin"],
+        next_attempt=ids["writer"],
+        revision=base_revision,
+        sequence=seq - 10,
+        item=False,
+        references=references,
+    )
+    a7_completed_history(
+        f,
+        "epic-correction-writer",
+        writer_packet,
+        ids["writer"],
+        base_revision + 2,
+        "epic-correct",
+        ids["correct"],
+        attempt_number=index,
+    )
+    a7_completed_history(
+        f,
+        "epic-correct",
+        {
+            "target": {"candidate": committed_target},
+            "results": [{"candidate-state": "candidate"}],
+            "settlement": {"execution_settled": True, "descendants_settled": True},
+        },
+        ids["correct"],
+        base_revision + 4,
+        "epic-focused-check",
+        ids["focus"],
+        attempt_number=index,
+    )
+    operation = writer_packet["operation"]
+    request = a6_original(
+        f.repository, f"{operation}-request.json", {"reference": operation}
+    )
+    result = a6_original(
+        f.repository,
+        f"{operation}-result.json",
+        {
+            "reference": operation,
+            "request_sha256": request["sha256"],
+            "settled": True,
+            "correction_resolution": {
+                "direction": direction["reference"],
+                "scope": direction["scope"],
+                "operation": operation,
+                "execution_settled": True,
+                "descendants_settled": True,
+            },
+        },
+    )
+    checkpoint["handler_operations"].append(
+        {
+            "kind": "correction",
+            "subject": operation,
+            "operation": operation,
+            "session_id": "workflow",
+            "goal_revision": 1,
+            "state": "settled-verified",
+            "request": request,
+            "result": result,
+            "scope": direction["scope"],
+            "authority": direction["reference"],
+            "writer_attempt": ids["writer"],
+        }
+    )
+    path = "owned.md"
+    changes = {
+        path: {
+            "before": sha256(parent.encode()),
+            "after": sha256(commit.encode()),
+            "before_mode": "100644",
+            "after_mode": "100644",
+        }
+    }
+    observed_checks = [{"id": "actual-checked", "outcome": "pass"}]
+    group = {
+        "scope": f"group-{index}",
+        "outcome": "pass",
+        "candidate": committed_target,
+        "work": work,
+        "due_checks": observed_checks,
+    }
+    acceptance = {
+        "source": "epic-delegation",
+        "work": work,
+        "target": committed_target,
+        "group_result_sha256": sha256(execution.canonical_json(group)),
+        "change_sha256": sha256(execution.canonical_json(changes)),
+    }
+    operation = f"historical-commit-op-{index}"
+    grant = {
+        "id": f"historical-commit-{index}",
+        "kind": "correction",
+        "owner": work["workflow_owner"],
+        "epic": work["epic"],
+        "target": committed_target,
+        "paths": [path],
+        "consumed": True,
+        "consumed_by": operation,
+    }
+    f.assignment["authority"]["commit_grants"].append(grant)
+    f.assignment["authority"]["correction_acceptances"].append(acceptance)
+    postimage = {
+        "target": committed_target,
+        "base": parent,
+        "tree": tree,
+        "commit": commit,
+        "changes": changes,
+        "residue_sha256": sha256(b""),
+    }
+    receipt = {
+        "grant": grant["id"],
+        "operation": operation,
+        "commit": commit,
+        "parent": parent,
+        "tree": tree,
+        "paths": [path],
+        "effect_verified": True,
+        "acceptance_sha256": sha256(execution.canonical_json(acceptance)),
+    }
+    packet = {
+        "group_result": group,
+        "acceptance": acceptance,
+        "grant": grant,
+        "snapshot": postimage,
+        "original_commit": receipt,
+        "proposal": f"actual-accepted-{index}",
+    }
+    request = a6_original(
+        f.repository, f"{operation}-request.json", {"reference": operation}
+    )
+    result = a6_original(
+        f.repository,
+        f"{operation}-result.json",
+        {
+            "reference": operation,
+            "request_sha256": request["sha256"],
+            "commit_resolution": packet,
+            "settled": True,
+        },
+    )
+    checkpoint["handler_operations"].append(
+        {
+            "kind": "commit",
+            "subject": grant["id"],
+            "operation": operation,
+            "session_id": "workflow",
+            "goal_revision": 1,
+            "state": "settled-verified",
+            "placement": "epic-correction-commit",
+            "attempt_id": ids["commit"],
+            "request": request,
+            "result": result,
+        }
+    )
+    a7_completed_history(
+        f,
+        "epic-correction-postcommit",
+        packet,
+        ids["postcommit"],
+        base_revision + 16,
+        "epic-correction-postcommit-decision",
+        ids["restore"],
+        extra=[{"item_id": "postcommit-state", "type": "choice", "value": "restore"}],
+        attempt_number=index,
+    )
+    at = f"2026-11-23T01:00:0{index}Z"
+    restore = validation_forward(
+        f,
+        "epic-correction-postcommit-decision",
+        "restore",
+        "epic-evidence",
+        attempt_id=ids["restore"],
+        next_attempt=ids["evidence"],
+        revision=base_revision + 18,
+        sequence=seq - 1,
+        effect="rework",
+        wrapped=True,
+        item=False,
+        recorded_at=at,
+        references=(
+            {
+                "source_graph_node_id": "epic-correction-postcommit",
+                "source_attempt_id": ids["postcommit"],
+                "state": "resolved",
+            },
+        ),
+    )
+    route = {
+        "trace_sequence": seq,
+        "kind": "declared",
+        "from_graph_node_id": restore["graph_node_id"],
+        "to_graph_node_id": "epic-evidence",
+        "target_attempt_id": ids["evidence"],
+        "reason": restore["reason"],
+        "recorded_at": at,
+        "reactivated": False,
+    }
+    stale = [
+        verification_trace(
+            seq - offset,
+            node,
+            ids[name],
+            validity="stale",
+            number=index if name != "origin" else 1,
+        )
+        for offset, node, name in (
+            (10, owner, "origin"),
+            (9, "epic-correction-writer", "writer"),
+            (8, "epic-correct", "correct"),
+            (7, "epic-focused-check", "focus"),
+            (6, "epic-correction-assessment", "assessment"),
+            (5, "epic-correction-basis", "basis"),
+            (4, "epic-correction-decision", "accepted"),
+            (3, "epic-correction-commit", "commit"),
+            (2, "epic-correction-postcommit", "postcommit"),
+            (1, "epic-correction-postcommit-decision", "restore"),
+        )
+    ]
+    if index > 1:
+        stale.append(
+            verification_trace(
+                seq - 11,
+                "epic-first-view-basis",
+                f"historic-first-view-{index}",
+                validity="stale",
+                number=index,
+            )
+        )
+    return ids, (origin, restore), route, stale
+
+
+def a7_page_restore_history(f, verbose):
+    limits = {
+        "current_trace_history": 32,
+        "stale_attempt_history": 1,
+        "decision_history": 1,
+        "rework_history": 6,
+    }
+    timelines = {key: verbose[key]["entries"] for key in limits}
+
+    def page(before):
+        output = copy.deepcopy(verbose)
+        for key, rows in timelines.items():
+            available = [
+                row for row in rows if before is None or row["trace_sequence"] < before
+            ]
+            output[key] = verification_window(
+                *available[: limits[key]], truncated=len(available) > limits[key]
+            )
+        return output
+
+    schema = "podway.status-result/v5"
+    f.native_reads["status", "--verbose"] = schema, page(None)
+    for seq in {row["trace_sequence"] for rows in timelines.values() for row in rows}:
+        argv = (
+            "status",
+            "--verbose",
+            "--history-before",
+            str(seq),
+            "--if-session-id",
+            "workflow",
+        )
+        f.native_reads[argv] = schema, page(seq)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "first",
+        "missing-direction",
+        "consumed-direction",
+        "fresh",
+        "copied-restore",
+        "missing-use",
+        "consecutive",
+        "restored-evidence",
+        "first-view-writer",
+        "different-live-selection",
+        "missing-basis",
+        "stale-basis",
+        "foreign-basis",
+        "wrong-route",
+        "wrong-basis-digest",
+        "finding-substitution",
+        "consecutive-finding-substitution",
+    ],
+)
+def test_a7_packaged_handler_validation_restores_before_first_view_writer(
+    packaged_handler_validation, monkeypatch, case
+):
+    from adaptive_roles import _writer_fence
+    from test_adaptive_roles_unit import slot_claim
+
+    f = packaged_handler_validation
+    node = (
+        "epic-evidence"
+        if case == "restored-evidence"
+        else "epic-correction-writer"
+        if case in {"first-view-writer", "different-live-selection"}
+        else "epic-correct"
+    )
+    writer = "epic-correction-writer"
+    work = execution.work_identity(f.assignment)
+    target = f.assignment["target"]["candidate"]
+    validation_observe(f, node, revision=90)
+    f.assignment["authority"].update(
+        commit_grants=[], correction_acceptances=[], user_directions=[]
+    )
+    checkpoint = f.qualification.setdefault("current_action_checkpoint", {})
+    checkpoint["handler_operations"] = []
+    stale, decisions, reworks = [], [], []
+    ancestry = {}
+    for index in range(
+        1,
+        3
+        if case.startswith("consecutive")
+        else 1
+        if case in {"first", "first-view-writer", "different-live-selection"}
+        else 2,
+    ):
+        parent = "a" * 40 if index == 1 else "b" * 40
+        commit = "b" * 40 if index == 1 else "c" * 40
+        tree = "d" * 40 if index == 1 else "e" * 40
+        ancestry[commit] = (parent, tree)
+        ids, decision_rows, rewrite, attempts = a7_restored_trip(
+            f,
+            work,
+            index,
+            f"prior-candidate-{index - 1}",
+            f"prior-candidate-{index}",
+            parent,
+            commit,
+            tree,
+        )
+        decisions.extend(decision_rows)
+        reworks.append(rewrite)
+        stale.extend(attempts)
+    past = bool(reworks)
+    if past:
+        a7_review_history(f, "original-issues", work, "prior-candidate-0", "origin-1")
+        stale.append(
+            verification_trace(
+                9, "epic-current-issues", "original-issues", validity="stale"
+            )
+        )
+    if case.startswith("consecutive"):
+        stale.append(
+            verification_trace(20, "epic-evidence", "evidence-1", validity="stale")
+        )
+    if case == "copied-restore":
+        reworks[-1] = {**reworks[-1], "reason": "another rework"}
+    if case == "missing-use":
+        checkpoint["handler_operations"] = [
+            row
+            for row in checkpoint["handler_operations"]
+            if row.get("kind") != "correction"
+        ]
+
+    head = next(reversed(ancestry)) if ancestry else "a" * 40
+
+    def git(repository, *args):
+        assert repository == f.repository
+        match args[0]:
+            case "rev-parse":
+                return (
+                    ancestry[args[-1].split("^")[0]][1]
+                    if args[-1].endswith("^{tree}")
+                    else head
+                ).encode()
+            case "status" | "merge-base":
+                return b""
+            case "rev-list":
+                return f"{args[-1]} {ancestry[args[-1]][0]}".encode()
+            case "diff-tree":
+                return b"owned.md\0"
+            case "--literal-pathspecs":
+                return f"100644 blob {args[3]}\towned.md\0".encode()
+            case "cat-file":
+                return args[-1].split(":")[0].encode()
+            case _:
+                pytest.fail(f"Unexpected Git read: {args}")
+
+    monkeypatch.setattr(execution, "handler_git", git)
+
+    seq = 20 * len(reworks)
+    if node == "epic-evidence":
+        arrived = f.observation["status"]["current"]["attempt"]
+        arrived.update(attempt_id=ids["evidence"], attempt_number=2)
+        active = verification_trace(
+            seq, node, ids["evidence"], lifecycle="active", number=2
+        )
+        select_validation_original(f, "epic-context", {"target": target})
+        a5_authors(f, node)
+        slot = f.binding["nodes"][node]["role_slots"][0]
+        f.assignment["target"]["role_evidence"][node].update(
+            instances={
+                slot["selector"]: [
+                    slot_claim(f.assignment, slot, "restored-evidence-operator")
+                ]
+            },
+            peer_views_withheld=True,
+        )
+        history = (active,)
+    else:
+        writer_attempt = "current" if node == writer else "new-current-writer"
+        _, reference = a8_first_view_original(
+            f,
+            "foreign-candidate" if case == "foreign-basis" else target,
+            "current-first-view-basis",
+            "new-first-view",
+            76,
+            visible=node == writer and case != "different-live-selection",
+            route="review-ready" if case == "wrong-route" else "owned-correction",
+        )
+        if case == "different-live-selection":
+            a8_first_view_original(
+                f,
+                target,
+                "other-first-view-basis",
+                "different-first-view",
+                75,
+                visible=True,
+            )
+        if case == "wrong-basis-digest":
+            reference["items_digest"] = sha256(b"another source digest")
+        origin = validation_forward(
+            f,
+            "epic-first-view-decision",
+            "owned-correction",
+            writer,
+            next_attempt=writer_attempt,
+            revision=80,
+            sequence=seq + 8 if past else 2,
+            item=False,
+            attempt_id="new-first-view",
+            references=() if case == "missing-basis" else (reference,),
+        )
+        decisions.append(origin)
+        active = verification_trace(
+            origin["trace_sequence"] + (1 if node == writer else 2),
+            node,
+            "current",
+            lifecycle="active",
+        )
+        history = [active]
+        if node != writer:
+            history.append(
+                verification_trace(active["trace_sequence"] - 1, writer, writer_attempt)
+            )
+        view = verification_trace(
+            origin["trace_sequence"] - 1,
+            "epic-first-view-basis",
+            "current-first-view-basis",
+            validity="stale" if case == "stale-basis" else "valid",
+        )
+        (stale if case == "stale-basis" else history).append(view)
+        if past:
+            history.append(
+                verification_trace(
+                    seq, "epic-evidence", ids["evidence"], number=len(reworks) + 1
+                )
+            )
+        direction = a7_direction(f, work, target, "new-one-shot")
+        if case.endswith("finding-substitution"):
+            substituted = sha256(
+                execution.canonical_json([{"id": "different-finding"}])
+            )
+            direction["scope"]["findings_sha256"] = substituted
+            direction["scope"]["next_confirmation"]["finding_digest"] = substituted
+        path = direction["scope"]["paths"]
+        grant = {"target": target, "paths": path, "reference": "current-write"}
+        if node != writer:
+            slot = f.binding["nodes"][node]["role_slots"][0]
+            claim = slot_claim(f.assignment, slot, "current-exact-writer")
+            f.assignment["target"].update(
+                plan="exact-current-plan",
+                writer_scope={"plan": "exact-current-plan", "paths": path},
+            )
+            f.assignment["target"]["role_evidence"] = {
+                node: {
+                    "instances": {slot["selector"]: [claim]},
+                    "descendant": False,
+                    "modifying_descendants": [],
+                },
+            }
+            scoped = copy.deepcopy(f.assignment)
+            scoped["work"].update(assignment_scope=node, display_role=slot["role"])
+            scoped["procedure"] = {"native": f.observation["status"], "node": node}
+            grant = {
+                **_writer_fence(
+                    scoped,
+                    claim["observation"],
+                    "exact-current-plan",
+                    path,
+                    slot["selector"],
+                ),
+                "target": target,
+                "active": True,
+                "reference": "current-write",
+            }
+            f.assignment["authority"].update(
+                writer_grant=grant, writer_grants=[grant], effects=["work"]
+            )
+        else:
+            f.assignment["authority"]["writer_grant"] = grant
+        f.assignment["authority"]["user_directions"].append(direction)
+        checkpoint["handler_operations"].append(
+            {
+                "kind": "correction",
+                "authority": direction["reference"],
+                "operation": "new-operation",
+                "writer_attempt": writer_attempt,
+                "scope": direction["scope"],
+                "state": "settled-verified"
+                if case == "consumed-direction"
+                else "not-submitted",
+            }
+        )
+        packet = {
+            "source_decision": "epic-first-view-decision",
+            "writer_attempt": writer_attempt,
+            "scope": direction["scope"],
+            "operation": "new-operation",
+            "grant": grant,
+            "direction": None
+            if case
+            in {
+                "first",
+                "missing-direction",
+                "first-view-writer",
+                "different-live-selection",
+            }
+            else direction,
+        }
+        if node == writer:
+            checkpoint["validation_correction"] = packet
+        else:
+            select_validation_original(f, writer, packet, attempt_id=writer_attempt)
+    verbose = f.native_reads["status", "--verbose"][1]
+    verbose.update(
+        trace_length=active["trace_sequence"],
+        current=f.observation["status"]["current"],
+        current_trace_history=verification_window(*history),
+        stale_attempt_history=verification_window(
+            *sorted(stale, key=lambda row: -row["trace_sequence"])
+        ),
+        decision_history=verification_window(
+            *sorted(decisions, key=lambda row: -row["trace_sequence"])
+        ),
+        rework_history=verification_window(*reversed(reworks)),
+    )
+    if case.startswith("consecutive"):
+        a7_page_restore_history(f, verbose)
+    if case in {
+        "copied-restore",
+        "missing-use",
+        "missing-basis",
+        "stale-basis",
+        "foreign-basis",
+        "wrong-route",
+        "wrong-basis-digest",
+        "finding-substitution",
+        "consecutive-finding-substitution",
+        "different-live-selection",
+    }:
+        with pytest.raises(
+            BundleError,
+            match="restore Decision differs|observed operation|first-view|native item snapshot",
+        ):
+            f.consume()
+        return
+    result = f.consume()
+    if node == "epic-evidence":
+        assert result["handler_validation"]["status"] == "restored-correction"
+        assert result["handler_validation"]["review_ordinal"] == 4
+        assert result["dispatch"]["authority"]["effects"] == []
+        assert result["phase_skills"] == []
+    elif node == writer:
+        assert result["handler_validation"]["status"] == "checked-writer-scope"
+        assert (
+            result["handler_validation"]["first_view_basis"]["path"]
+            == "current-first-view-basis.original-evidence.json"
+        )
+        assert result["dispatch"] is None
+    elif case in {"missing-direction", "consumed-direction"}:
+        assert result["handler_validation"]["status"] == "blocked"
+        assert result["dispatch"] is None and "writer_grants" not in result["authority"]
+    else:
+        assert result["status"] == "dispatch-ready"
+        assert result["dispatch"]["authority"]["writer_grant"] == grant
+        assert result["dispatch"]["authority"]["effects"] == ["work"]
+        assert (
+            result["dispatch"]["target"]["handler_validation"]["first_view_basis"][
+                "path"
+            ]
+            == "current-first-view-basis.original-evidence.json"
+        )
+
+
+@pytest.mark.parametrize(
+    "mode", ["exact", "same-id-receipt", "same-id-result", "negative"]
+)
+def test_a7_packaged_handler_validation_group_receipts_from_dispatch_to_readiness(
+    packaged_handler_validation, mode
+):
+    from test_adaptive_roles_unit import slot_claim
+
+    f = packaged_handler_validation
+    node, focused, correct, basis = (
+        "epic-correction-assessment",
+        "epic-focused-check",
+        "epic-correct",
+        "epic-correction-basis",
+    )
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    affected = mode != "negative"
+    f.assignment["success_criteria"] = ["affected:whole", "unrelated:whole"]
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, focused, f"{focused}-attempt"),
+        verification_trace(4, correct, f"{correct}-attempt"),
+    )
+    correct_report = ordinary_original(
+        {
+            "placement": correct,
+            "scope": correct,
+            "producer": "original-writer",
+            "session_id": "workflow",
+            "attempt_id": f"{correct}-attempt",
+            "work": work,
+            "target": target,
+        }
+    )
+    correct_report["results"] = [{"candidate-state": "candidate"}]
+    correct_pin = select_validation_original(
+        f, correct, correct_report, scope=correct, producer="original-writer"
+    )
+    plan, receipts = a6_check_records(
+        f, target, "same-id", fault=None if affected else "failed-receipt"
+    )
+    due = [{"id": "same-id", "outcome": "pass" if affected else "fail"}]
+    focused_report = ordinary_original(
+        {
+            "placement": focused,
+            "scope": focused,
+            "producer": "original-checker",
+            "session_id": "workflow",
+            "attempt_id": f"{focused}-attempt",
+            "work": work,
+            "target": target,
+        }
+    )
+    focused_report.update(
+        correction_group={"target": target, "scope": "actual-group", "due_checks": due},
+        check_plan=plan,
+        receipts=receipts,
+    )
+    f.select(focused, "candidate-state", "choice", "candidate")
+    f.select(focused, "check-state", "choice", "executed")
+    focus = a5_validation_completed(
+        f,
+        focused,
+        focused_report,
+        revision=21,
+        successor=node,
+        scope=focused,
+        producer="original-checker",
+    )
+    a5_authors(f, node)
+    slot = f.binding["nodes"][node]["role_slots"][0]
+    f.assignment["target"]["role_evidence"][node].update(
+        instances={slot["selector"]: [slot_claim(f.assignment, slot, "scoped-ee")]},
+        peer_views_withheld=True,
+    )
+    dispatch = f.consume()["dispatch"]
+    expected = {
+        "focused_original": focus["artifact"],
+        "check_plan_sha256": sha256(execution.canonical_json(plan)),
+        "receipts": receipts,
+    }
+    assert dispatch["target"]["correction_group"]["check_evidence"] == expected
+    assert dispatch["authority"]["effects"] == []
+    publish = ordinary_original(
+        {
+            "placement": node,
+            "scope": node,
+            "producer": "scoped-ee",
+            "session_id": "workflow",
+            "attempt_id": "current",
+            "work": work,
+            "target": target,
+        },
+        evaluator=True,
+    )
+    publish.update(
+        {
+            key: copy.deepcopy(dispatch[key])
+            for key in ("target", "work", "procedure", "authority")
+        }
+    )
+    publish.update(
+        assignment=dispatch, verdict="rework", checkpoint_result="fail", findings=[]
+    )
+    publish["native"].update(route="native", runtime_session="actual-scoped-ee-session")
+    publish["criteria"][0]["state"] = "met" if affected else "unmet"
+    publish["criteria"].append(
+        {
+            "id": "unrelated",
+            "state": "unmet",
+            "basis": "Existing unrelated original negative",
+        }
+    )
+    publish["group_result"] = {
+        "work": work,
+        "scope": "actual-group",
+        "candidate": target,
+        "due_checks": due,
+        "outcome": "pass" if affected else "fail",
+        "check_evidence": expected,
+    }
+    if mode == "same-id-result":
+        wrong = {**expected, "check_plan_sha256": sha256(b"other valid plan")}
+        publish["group_result"]["check_evidence"] = wrong
+
+    validation_observe(
+        f,
+        basis,
+        verification_trace(6, node, "current"),
+        verification_trace(5, focused, f"{focused}-attempt"),
+        verification_trace(4, correct, f"{correct}-attempt"),
+        revision=31,
+    )
+    # In this fixture the EE attempt ID was literally current during dispatch.
+    # The successor has a distinct ID, including in its readback fences.
+    f.observation["status"]["current"]["attempt"]["attempt_id"] = "basis-current"
+    f.observation["guidance"]["attempt"]["attempt_id"] = "basis-current"
+    verbose = f.native_reads["status", "--verbose"][1]
+    verbose["current"] = f.observation["status"]["current"]
+    verbose["current_trace_history"]["entries"][0]["attempt_id"] = "basis-current"
+    f.select(correct, "original-evidence", "artifact", a7_artifact_value(correct_pin))
+    if mode == "same-id-receipt":
+        f.qualification["current_action_checkpoint"]["originals"].remove(focus)
+        original_result = execution.handler_pinned_body(
+            f.repository, receipts["same-id"]
+        )
+        alternative = a6_original(
+            f.repository, "same-id-other-receipt.json", original_result
+        )
+        a5_validation_completed(
+            f,
+            focused,
+            {**focused_report, "receipts": {"same-id": alternative}},
+            revision=21,
+            successor=node,
+            scope=focused,
+            producer="original-checker",
+        )
+    else:
+        f.select(
+            focused,
+            "original-evidence",
+            "artifact",
+            a7_artifact_value(focus["artifact"]),
+        )
+    f.select(node, "candidate-state", "choice", "candidate")
+    f.select(node, "assessment-state", "choice", "available")
+    select_validation_original(f, node, {"assessment": mode}, attempt_id="current")
+    select_validation_check(
+        f, node, "evaluator-group-result", "pass" if affected else "fail"
+    )
+    a5_validation_completed(
+        f,
+        node,
+        publish,
+        "evaluator-assessment",
+        revision=29,
+        successor=basis,
+        successor_attempt="basis-current",
+        producer="scoped-ee",
+        scope=node,
+        attempt_id="current",
+    )
+    if mode.startswith("same-id"):
+        with pytest.raises(BundleError, match="exact issued check plan or receipts"):
+            f.consume()
+        return
+    result = f.consume()
+    assert result["handler_validation"]["group_result"] == publish["group_result"]
+    assert publish["verdict"] == "rework"
+    assert result["dispatch"] is None

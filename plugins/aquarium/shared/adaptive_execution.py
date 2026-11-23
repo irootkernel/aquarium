@@ -13,7 +13,12 @@ from itertools import pairwise
 from pathlib import Path, PurePosixPath
 
 import yaml
-from adaptive_admission import handler_goal_binding, resume_selected, selection_contract
+from adaptive_admission import (
+    handler_goal_binding,
+    handler_validation_binding,
+    resume_selected,
+    selection_contract,
+)
 from adaptive_bundles import BundleError, contained, directory, read_regular, sha256
 from adaptive_definitions import (
     canonical_json,
@@ -1924,7 +1929,14 @@ def work_identity(assignment):
 
 
 def materialize_original(
-    repository, original, consumer, authority, checkpoint, supplied
+    repository,
+    original,
+    consumer,
+    authority,
+    checkpoint,
+    supplied,
+    *,
+    invalid_report_code=None,
 ):
     source, artifact = original["source"], original["artifact"]
     matches = [row for row in supplied if row["source"] == source]
@@ -1979,27 +1991,29 @@ def materialize_original(
         raw = read_regular(repository, path)
     if len(raw) != artifact["bytes"] or sha256(raw) != artifact["sha256"]:
         raise BundleError("source-drift", "Original artifact byte identity changed")
+    if mode != "body" and original.get("readable_by") != consumer:
+        raise BundleError(
+            "not-established",
+            "Original reference is unreadable by its scoped recipient",
+        )
     try:
-        if mode == "body":
-            rendered = {"body": raw.decode("utf-8")}
-        elif original.get("readable_by") == consumer:
-            rendered = {}
-        else:
-            raise BundleError(
-                "not-established",
-                "Original reference is unreadable by its scoped recipient",
-            )
+        rendered = {"body": raw.decode("utf-8")} if mode == "body" else {}
         report = (
             json.loads(raw) if artifact["media_type"] == "application/json" else None
         )
     except (UnicodeError, ValueError) as error:
         raise BundleError(
-            "not-established", "Original evidence is unreadable"
+            invalid_report_code or "not-established", "Original evidence is unreadable"
         ) from error
     if mode == "body" and selected and rendered["body"] != selected["body"]:
         raise BundleError("source-drift", "Supplied body differs from the original")
-    if report is not None:
-        validate_report_origin(source, report)
+    if report is not None or invalid_report_code is not None:
+        try:
+            validate_report_origin(source, report)
+        except BundleError as error:
+            if invalid_report_code is None:
+                raise
+            raise BundleError(invalid_report_code, str(error)) from error
     return {"source": source, "artifact": artifact, "mode": mode, **rendered}, report
 
 
@@ -2021,10 +2035,18 @@ def validate_report_origin(source, report):
             )
         scope = work.get("assignment_scope")
         frame = procedure.get("native") or {}
+        if not isinstance(frame, dict) or not isinstance(
+            frame.get("current", {}), dict
+        ):
+            raise BundleError(
+                "not-established", "Ordinary report has invalid native origin"
+            )
         session = frame.get("session", procedure.get("session", {}))
         attempt = frame.get("current", {}).get("attempt", procedure.get("attempt", {}))
         if (
-            native.get("public_handle") != source["producer"]
+            not isinstance(session, dict)
+            or not isinstance(attempt, dict)
+            or native.get("public_handle") != source["producer"]
             or any(work.get(key) != value for key, value in source["work"].items())
             or scope != source["scope"]
             or source["target"]
@@ -2039,7 +2061,8 @@ def validate_report_origin(source, report):
             )
     elif "observed_producer" in report:
         if (
-            report.get("author") != source["producer"]
+            not isinstance(report["observed_producer"], dict)
+            or report.get("author") != source["producer"]
             or report.get("observed_producer", {}).get("name") != source["producer"]
             or report.get("task") != source["work"]["task"]
             or report.get("target") != source["target"]
@@ -2050,7 +2073,7 @@ def validate_report_origin(source, report):
             )
 
 
-def complete_original_assignment(original, report):
+def complete_original_assignment(original, report, *, invalid_report_code=None):
     """Validate the original issued brief without an independent filesystem read."""
     checkpoint = original.get("assignment")
     supplied = report.get("assignment")
@@ -2060,7 +2083,6 @@ def complete_original_assignment(original, report):
         reference, body = checkpoint["reference"], checkpoint["body"]
         if (
             not isinstance(reference, dict)
-            or supplied != reference
             or not canonical_path(reference.get("path"))
             or not isinstance(body, str)
             or not digest_value(reference.get("sha256"))
@@ -2070,7 +2092,7 @@ def complete_original_assignment(original, report):
         ):
             raise BundleError(
                 "not-established",
-                "Original assignment reference differs from captured bytes",
+                "Original assignment capture has invalid pinned bytes",
             )
         try:
             issued = json.loads(body)
@@ -2078,13 +2100,15 @@ def complete_original_assignment(original, report):
             raise BundleError(
                 "not-established", "Original assignment capture is unreadable"
             ) from error
-    elif supplied == checkpoint:
-        issued = checkpoint
     else:
-        raise BundleError(
-            "not-established", "Report does not match its original assignment"
-        )
+        reference = checkpoint
+        issued = checkpoint
     assigned = ordinary(issued)
+    if supplied != reference:
+        raise BundleError(
+            invalid_report_code or "not-established",
+            "Report does not match its original assignment",
+        )
     if (
         any(
             report.get(key) != assigned[key]
@@ -2100,7 +2124,7 @@ def complete_original_assignment(original, report):
         )
     ):
         raise BundleError(
-            "not-established",
+            invalid_report_code or "not-established",
             "Ordinary original differs from its issued scope or authority",
         )
     return assigned
@@ -2994,9 +3018,20 @@ def compose_current_action(
         verified_candidate=verified_candidate,
         available_candidate=(
             "candidate"
-            if consumer["placement"]
-            in {"task-verification-basis", "task-focused-check"}
-            and handler_goal_binding(binding)
+            if (
+                consumer["placement"]
+                in {"task-verification-basis", "task-focused-check"}
+                and handler_goal_binding(binding)
+            )
+            or (
+                consumer["placement"]
+                in {
+                    "epic-focused-check",
+                    "epic-correction-assessment",
+                    "epic-correction-basis",
+                }
+                and handler_validation_binding(binding)
+            )
             else "available"
         ),
     )
@@ -3110,6 +3145,11 @@ def handler_native_receipt(response, wrapped):
     current = observed.get("current") or {}
     if mutation.get("schema") == "podway.stage-transition-result/v3":
         node, attempt = mutation.get("to_graph_node_id"), mutation.get("to_attempt_id")
+    elif mutation.get("schema") == "podway.rework-result/v2":
+        node, attempt = (
+            mutation.get("to_graph_node_id"),
+            mutation.get("target_attempt_id"),
+        )
     else:
         node = mutation.get("target_graph_node_id", mutation.get("graph_node_id"))
         attempt = mutation.get("target_attempt_id", mutation.get("attempt_id"))
@@ -3177,7 +3217,19 @@ def handler_confirmation_owner(
 
 
 def handler_confirmation(
-    repository, client, assignment, status, reservation, direction, exact, checkpoint
+    repository,
+    client,
+    assignment,
+    status,
+    reservation,
+    direction,
+    exact,
+    checkpoint,
+    *,
+    authorizing_node="task-issues-decision",
+    authorizing_target="task-correction-writer",
+    authorizing_option="owned-correction",
+    authorizing_effect="advance",
 ):
     """Read the one-use user decision and its original native authorizing transition."""
     reference = handler_review_authority(
@@ -3205,7 +3257,7 @@ def handler_confirmation(
         or not known(workspace)
         or transition.get("session_id") != status["session"]["id"]
         or transition.get("goal_revision") != exact["goal_revision"]
-        or transition.get("option_id") != "owned-correction"
+        or transition.get("option_id") != authorizing_option
         or not known(transition.get("attempt_id"))
         or type(transition.get("session_revision")) is not int
         or not known(transition.get("reason"))
@@ -3288,11 +3340,11 @@ def handler_confirmation(
         or response["session"]["revision_after"] > status["session"]["revision"]
         or result.get("schema") != "podway.decision-result/v2"
         or result.get("revision") != response["session"]["revision_after"]
-        or result.get("graph_node_id") != "task-issues-decision"
+        or result.get("graph_node_id") != authorizing_node
         or result.get("attempt_id") != transition["attempt_id"]
-        or result.get("option_id") != "owned-correction"
-        or result.get("effect") != "advance"
-        or result.get("target_graph_node_id") != "task-correction-writer"
+        or result.get("option_id") != authorizing_option
+        or result.get("effect") != authorizing_effect
+        or result.get("target_graph_node_id") != authorizing_target
         or result.get("target_attempt_id")
         != reservation.get("authorizing_target_attempt")
         or not known(result.get("target_attempt_id"))
@@ -3856,7 +3908,16 @@ def handler_work_author_records(assignment, delivery, control, selected):
 
 
 def handler_review_dispatch(
-    assignment, status, definition, binding, control, selected, checkpoint, delivery
+    assignment,
+    status,
+    definition,
+    binding,
+    control,
+    selected,
+    checkpoint,
+    delivery,
+    *,
+    node="task-current-issues",
 ):
     """Project the ordinary EE duty hosted by the current CO Action."""
     from adaptive_roles import (
@@ -3870,7 +3931,6 @@ def handler_review_dispatch(
     )
 
     scope = "review-evidence"
-    node = "task-current-issues"
     current = status["current"]
     target = selected["review_scope"]["candidate"]
     frame = {
@@ -4395,7 +4455,12 @@ def handler_control_inputs(
             supplied,
         )
         if (
-            row["placement"] == "task-goal-assessment"
+            row["placement"]
+            in {
+                "task-goal-assessment",
+                "epic-goal-assessment",
+                "epic-correction-assessment",
+            }
             and row["item_id"] == "evaluator-assessment"
         ):
             from adaptive_roles import _complete_assessment
@@ -4605,7 +4670,16 @@ def handler_prior_attempt(status, client, placements, before, *, include_current
     return chosen
 
 
-def handler_completed_artifact(repository, status, attempt, original, client):
+def handler_completed_artifact(
+    repository,
+    status,
+    attempt,
+    original,
+    client,
+    *,
+    successor=None,
+    expected_items_digest=None,
+):
     """Join the retained native item values to the original wrapped completion."""
     if client is None or "native_completion" not in original:
         raise BundleError(
@@ -4674,6 +4748,12 @@ def handler_completed_artifact(repository, status, attempt, original, client):
         or completion.get("from_graph_node_id") != attempt["graph_node_id"]
         or completion.get("from_attempt_id") != attempt["attempt_id"]
         or not known(completion.get("to_attempt_id"))
+        or successor is not None
+        and (
+            completion.get("to_graph_node_id") != successor[0]
+            or successor[1] is not None
+            and completion.get("to_attempt_id") != successor[1]
+        )
     ):
         raise BundleError(
             "not-established", "The original native completion was not verified"
@@ -4699,6 +4779,8 @@ def handler_completed_artifact(repository, status, attempt, original, client):
         or references[0].get("source_attempt_id") != attempt["attempt_id"]
         or references[0].get("source_attempt_number") != attempt["attempt_number"]
         or not digest_value(references[0].get("items_digest"))
+        or expected_items_digest is not None
+        and references[0]["items_digest"] != expected_items_digest
     ):
         raise BundleError(
             "source-drift", "Completion lacks the stale Action's native item snapshot"
@@ -4709,7 +4791,10 @@ def handler_completed_artifact(repository, status, attempt, original, client):
     items = capture.get("items")
     if (
         not isinstance(items, list)
-        or len(items) != attempt.get("items_total")
+        or (
+            attempt.get("items_total") is not None
+            and len(items) != attempt["items_total"]
+        )
         or not all(
             exact_fields(row, {"item_id", "type", "value"})
             and known(row["item_id"])
@@ -5076,7 +5161,16 @@ def handler_retained_commit(repository, assignment, status, checkpoint):
 
 
 def handler_ui_delivery(
-    repository, assignment, observation, values, basis, route, reviewed, source
+    repository,
+    assignment,
+    observation,
+    values,
+    basis,
+    route,
+    reviewed,
+    source,
+    *,
+    namespace="task",
 ):
     """Use the resolved native attempts and receipt bytes for the rendered branch."""
     from adaptive_roles import current_role_evidence, original_author_keys
@@ -5092,8 +5186,8 @@ def handler_ui_delivery(
     if route != "review":
         return basis
     index = {(row["placement"], row["item_id"]): row for row in values}
-    review_row = index.get(("task-ui-review", "ui-review"))
-    baseline = index.get(("task-ui-basis", "ui-basis"))
+    review_row = index.get((f"{namespace}-ui-review", "ui-review"))
+    baseline = index.get((f"{namespace}-ui-basis", "ui-basis"))
     inputs = basis.get("inputs", {})
     result_inputs = reviewed if isinstance(reviewed, dict) else {}
     receipt = result_inputs.get("receipt")
@@ -5153,16 +5247,15 @@ def handler_ui_delivery(
             if key in inputs
         }
         reviewer = result_inputs.get("reviewer")
-        target = approved_work_target(assignment, "task-delivery")
+        scope = f"{namespace}-delivery"
+        target = approved_work_target(assignment, scope)
         if (
             not isinstance(reviewer, dict)
             or not known(target)
             or target != inputs.get("target")
         ):
             return missing
-        references = current_role_evidence(assignment, "task-delivery").get(
-            "original_authors"
-        )
+        references = current_role_evidence(assignment, scope).get("original_authors")
         author_keys = original_author_keys(
             assignment["work"], assignment["target"].get("authors"), references
         )
@@ -5189,7 +5282,15 @@ def handler_pass(facts, node, *items):
 
 
 def handler_review_leaf(
-    repository, client, assignment, status, route, basis, checkpoint
+    repository,
+    client,
+    assignment,
+    status,
+    route,
+    basis,
+    checkpoint,
+    *,
+    validation=False,
 ):
     scope = handler_object(basis.get("review_scope"), "exact leaf scope")
     ordinal = basis.get("next_ordinal")
@@ -5214,6 +5315,8 @@ def handler_review_leaf(
             "not-established", "The selected leaf lacks its original operation"
         )
     reservation = handler_operation(checkpoint, status, "review", operation)
+    if validation:
+        validation_review_scope(repository, assignment, basis, ordinal)
     if (
         reservation.get("operation") != operation
         or reservation.get("route") != route
@@ -5228,16 +5331,32 @@ def handler_review_leaf(
             "kind": "remediation-confirmation",
             "mode": "confirmation-only",
         }
-        handler_confirmation(
-            repository,
-            client,
-            assignment,
-            status,
-            reservation,
-            basis.get("confirmation_authority"),
-            exact,
-            checkpoint,
-        )
+        if (
+            validation
+            and reservation["state"] == "not-submitted"
+            and reservation.get("request") is None
+        ):
+            validation_confirmation_ready(
+                repository,
+                client,
+                assignment,
+                status,
+                checkpoint,
+                basis,
+                reservation,
+                exact,
+            )
+        elif not validation:
+            handler_confirmation(
+                repository,
+                client,
+                assignment,
+                status,
+                reservation,
+                basis.get("confirmation_authority"),
+                exact,
+                checkpoint,
+            )
     if (
         reservation["state"] != "not-submitted"
         or reservation.get("request") is not None
@@ -5498,7 +5617,9 @@ def handler_criterion_request_digest(request, rows, *, wrapped=False):
     )
 
 
-def handler_criterion_receipt(repository, client, observation, original, actual):
+def handler_criterion_receipt(
+    repository, client, observation, original, actual, *, complete=True, partial=False
+):
     if not isinstance(original, dict) or client is None:
         return None
     request = handler_pinned_body(repository, original.get("request"))
@@ -5517,7 +5638,12 @@ def handler_criterion_receipt(repository, client, observation, original, actual)
         or type(prior_revision) is not int
         or prior_revision >= session["revision"]
         or rows is None
-        or rows.keys() != actual.keys()
+        or not 1 <= len(rows) <= 16
+        or (
+            not rows.keys() <= actual.keys()
+            if partial
+            else rows.keys() != actual.keys()
+        )
         or any(row["status"] != actual[name] for name, row in rows.items())
     ):
         return None
@@ -5584,7 +5710,7 @@ def handler_criterion_receipt(repository, client, observation, original, actual)
         or readback.get("graph_node_id") != node["graph_node_id"]
         or readback.get("attempt_id") != attempt["attempt_id"]
         or readback.get("goal_revision") != revision
-        or readback.get("complete") is not True
+        or readback.get("complete") is not complete
         or readback.get("mode")
         != (
             "applicability"
@@ -5600,10 +5726,66 @@ def handler_criterion_receipt(repository, client, observation, original, actual)
         )
         or len({row["criterion_id"] for row in results}) != len(expected_results)
         or readback.get("determined_outcome")
-        != observation["guidance"]["goal"].get("determined_outcome")
+        != (
+            observation["guidance"]["goal"].get("determined_outcome")
+            if complete
+            else None
+        )
     ):
         return None
     return rows
+
+
+def validation_criterion_batches(repository, client, observation, original, actual):
+    batches = original.get("batches", [original])
+    if not isinstance(batches, list) or not 1 <= len(batches) <= len(actual):
+        return None
+    recorded = {name: state for name, state in actual.items() if state != "unassessed"}
+    complete = recorded.keys() == actual.keys()
+    combined = {}
+    keys = set()
+    revision = None
+    workspace = None
+    applicability = all(state == "not_applicable" for state in recorded.values())
+    for index, batch in enumerate(batches):
+        if not isinstance(batch, dict):
+            return None
+        request = handler_pinned_body(repository, batch.get("request"))
+        key = request.get("idempotency_key")
+        prior = request.get("session_revision")
+        if (
+            key in keys
+            or index
+            and (prior != revision or request.get("workspace_uuid") != workspace)
+        ):
+            return None
+        rows = handler_criterion_receipt(
+            repository,
+            client,
+            observation,
+            batch,
+            actual,
+            complete=complete and index == len(batches) - 1,
+            partial=True,
+        )
+        if (
+            rows is None
+            or combined.keys() & rows.keys()
+            or any(
+                (row["status"] == "not_applicable") != applicability
+                for row in rows.values()
+            )
+        ):
+            return None
+        keys.add(key)
+        combined.update(rows)
+        revision = prior + 1
+        workspace = request["workspace_uuid"]
+    if combined.keys() != recorded.keys() or (
+        not complete and revision != observation["status"]["session"]["revision"]
+    ):
+        return None
+    return combined
 
 
 def handler_root_retry(repository, client, observation, control, original):
@@ -5630,13 +5812,31 @@ def handler_root_retry(repository, client, observation, control, original):
         raise BundleError(
             "not-established", "Exact native criterion readback is required"
         )
+    validation = node["graph_node_id"] == "epic-goal-outcome"
+
+    def ready(remaining):
+        return {
+            "status": "criteria-ready",
+            **({"next_batch": remaining[:16]} if validation else {}),
+        }
+
     if all(value == "unassessed" for value in actual.values()) and original is None:
-        return {"status": "criteria-ready"}
-    settled = handler_criterion_receipt(
-        repository, client, observation, original, actual
+        return ready(list(projected.values()))
+    settled = (
+        validation_criterion_batches(repository, client, observation, original, actual)
+        if validation and isinstance(original, dict)
+        else handler_criterion_receipt(
+            repository, client, observation, original, actual
+        )
     )
     if settled is None:
         return {"status": "recover-original", "original": original}
+    if (
+        validation
+        and settled.keys() < projected.keys()
+        and all(projected[name] == row for name, row in settled.items())
+    ):
+        return ready([row for name, row in projected.items() if name not in settled])
     if settled == projected:
         command = {
             "achieved": "achieved",
@@ -5659,7 +5859,7 @@ def handler_root_retry(repository, client, observation, control, original):
         and row.get("preconditions", {}).get("session_id") == session["id"]
         and row["preconditions"].get("session_revision") == session["revision"]
         and row["preconditions"].get("attempt_id") == attempt["attempt_id"]
-        and node["graph_node_id"] == "task-goal-outcome"
+        and node["graph_node_id"] in {"task-goal-outcome", "epic-goal-outcome"}
     ]
     if len(templates) != 1:
         return {"status": "retry-fence-required", "original": original}
@@ -6304,6 +6504,4769 @@ def handler_control(
     return None
 
 
+VALIDATION_ROOT = {
+    "epic-goal-basis",
+    "epic-goal-assessment",
+    "epic-goal-proof-decision",
+    "epic-goal-commit-proof",
+    "epic-goal-outcome",
+    "epic-completed",
+    "epic-not-achieved",
+    "epic-superseded",
+}
+VALIDATION_CORRECTION_ORIGINS = {
+    "epic-issues-decision": ("owned-correction", "advance"),
+    "epic-first-view-decision": ("owned-correction", "advance"),
+    "epic-correction-decision": ("more-fix", "rework"),
+}
+VALIDATION_MANUAL_SOURCES = {"epic-goal-commit-proof", "epic-goal-outcome"}
+VALIDATION_STOPS = {
+    "epic-master-decision": ("grant-blocked", "epic-master-acceptance"),
+    "epic-record-decision": ("blocked", "epic-record-check"),
+    "epic-correction-decision": ("blocked", "epic-correction-basis"),
+}
+VALIDATION_REVIEW_LEAVES = {
+    f"epic-review-{name}": route
+    for name, route in {
+        "mulgae": "mulgae",
+        "herdr": "herdr",
+        "subagent": "subagent-review",
+        "waiver": "waived",
+    }.items()
+}
+
+
+def validation_require(condition, description):
+    if not condition:
+        raise BundleError("not-established", f"Handler Validation: {description}")
+
+
+def validation_boundary(status, client, before):
+    """Select the last real still-valid parent of the terminal suffix."""
+    lineage = handler_history(status, "current_trace_history", client)
+    parent = next(
+        (
+            row
+            for row in lineage
+            if row["trace_sequence"] < before
+            and row["graph_node_id"]
+            in {"epic-postcommit-decision", "epic-stopped-basis"}
+        ),
+        None,
+    )
+    validation_require(
+        parent is not None
+        and parent["validity"] == "valid"
+        and parent["lifecycle"] == "completed"
+        and parent["goal_revision"] == status["goal_revision"],
+        "the terminal suffix has no valid original parent",
+    )
+    if parent["graph_node_id"] == "epic-stopped-basis":
+        return "stopped", parent
+    choices = [
+        row
+        for row in handler_history(status, "decision_history", client)
+        if row["attempt_id"] == parent["attempt_id"]
+    ]
+    validation_require(
+        len(choices) == 1
+        and choices[0]["graph_node_id"] == "epic-postcommit-decision"
+        and choices[0]["option_id"] == "applicable"
+        and choices[0]["effect"] == "advance"
+        and choices[0]["target_graph_node_id"] == "epic-goal-basis"
+        and choices[0]["goal_revision"] == status["goal_revision"],
+        "the actual postcommit predecessor did not admit the completed basis",
+    )
+    original = [
+        row
+        for row in choices[0].get("references", [])
+        if row.get("source_graph_node_id") == "epic-postcommit"
+        and row.get("state") == "resolved"
+    ]
+    validation_require(
+        len(original) == 1 and known(original[0].get("source_attempt_id")),
+        "postcommit did not resolve its actual original producer",
+    )
+    parent = {**parent, "producer_attempt": original[0]["source_attempt_id"]}
+    return "completed", parent
+
+
+def validation_rework_request(repository, assignment, observation, record, trace):
+    """Bind an exact host approval to the released rework request identity."""
+    request = handler_pinned_body(repository, record.get("request"))
+    approval = handler_pinned_body(repository, record.get("authority"))
+    approved = assignment["authority"].get("validation_recoveries", [])
+    status = observation["status"]
+    session, source, attempt = native_frame(record["observation"])
+    fields = ("session_id", "session_revision", "attempt_id")
+    payload_fields = ("target_graph_node_id", "reason", "actor")
+    validation_require(
+        isinstance(approved, list)
+        and approved.count(approval) == 1
+        and approval.get("source") == "coordinator"
+        and approval.get("decision") == "approved"
+        and approval.get("work") == work_identity(assignment)
+        and approval.get("candidate") == approved_work_target(assignment, "epic-goal")
+        and known(approval.get("candidate"))
+        and approval.get("request_sha256") == record["request"]["sha256"]
+        and approval.get("procedure") == status["procedure"]
+        and approval.get("goal_revision") == status["goal_revision"]
+        and approval.get("source_node") == source["graph_node_id"]
+        and approval.get("execution_settled") is True
+        and approval.get("descendants_settled") is True
+        and approval.get("earlier_proof_sha256")
+        == sha256(canonical_json(record["observation"]["guidance"].get("readback")))
+        and approval.get("defect")
+        in {"earlier-proof-invalid", "earlier-proof-unavailable"}
+        and session["lifecycle"] == "running"
+        and session["id"] == status["session"]["id"]
+        and record["observation"]["status"]["procedure"] == status["procedure"]
+        and record["observation"]["status"]["goal_revision"] == status["goal_revision"]
+        and source["graph_node_id"] in VALIDATION_MANUAL_SOURCES
+        and request.get("session_id") == session["id"]
+        and request.get("session_revision") == session["revision"]
+        and request.get("attempt_id") == attempt["attempt_id"]
+        and request.get("target_graph_node_id") == "epic-goal-basis"
+        and known(request.get("reason"))
+        and known(request.get("workspace_uuid"))
+        and known(request.get("idempotency_key"))
+        and "epic-goal-basis"
+        in record["observation"]["guidance"].get("allowed_manual_rework_targets", [])
+        and "session.rework"
+        in record["observation"]["guidance"].get("allowed_actions", []),
+        "manual recovery lacks its earlier exact CO approval and actual affordance",
+    )
+    if "with_observation" in record:
+        validation_require(
+            type(record["with_observation"]) is bool,
+            "manual recovery receipt mode is invalid",
+        )
+    source_attempts = [
+        row for row in trace if row["attempt_id"] == attempt["attempt_id"]
+    ]
+    validation_require(
+        len(source_attempts) == 1
+        and source_attempts[0]["graph_node_id"] == source["graph_node_id"]
+        and source_attempts[0]["goal_revision"] == status["goal_revision"],
+        "manual recovery original source is absent from the same native trace",
+    )
+    return (
+        request,
+        source_attempts[0],
+        sha256(
+            canonical_json(
+                {
+                    "protocol_major": 1,
+                    "command": "session.rework",
+                    "workspace_id": request["workspace_uuid"],
+                    "preconditions": {key: request[key] for key in fields},
+                    "payload": {key: request.get(key) for key in payload_fields},
+                    **(
+                        {"return_observation": True}
+                        if record.get("with_observation")
+                        else {}
+                    ),
+                }
+            )
+        ),
+    )
+
+
+def validation_native_proof_defect(
+    repository, assignment, record, source, *, historical
+):
+    """Re-establish the earlier defect from native immutable evidence, never from a CO claim."""
+    frame = record["observation"]
+    guidance = frame["guidance"]
+    basis, assessment, proof = (
+        "epic-goal-basis",
+        "epic-goal-assessment",
+        "epic-goal-proof-decision",
+    )
+    required = {
+        basis: {"completion-boundary", "terminal-candidate-basis"},
+        assessment: {
+            "evaluator-assessment",
+            "goal-outcome",
+            "native-criterion-projection",
+            "boundary-authority-current",
+            "evaluator-applicability",
+        },
+        proof: {"root-proof-current"},
+    }
+    names = {
+        "source_graph_node_id",
+        "source_attempt_id",
+        "source_attempt_number",
+        "items_digest",
+    }
+    snapshots = guidance.get("readback")
+    validation_require(
+        isinstance(snapshots, list)
+        and not guidance.get("readback_items_truncated", False),
+        "the earlier bounded native proof snapshot is incomplete",
+    )
+    if historical:
+        stale = source.get("references")
+        validation_require(
+            isinstance(stale, list)
+            and [{key: row.get(key) for key in names} for row in stale]
+            == [{key: row.get(key) for key in names} for row in snapshots],
+            "the earlier proof snapshot does not match the stale native references",
+        )
+    snapshots = {row["source_graph_node_id"]: row for row in snapshots}
+    capture = record.get("proof_items")
+    full = handler_pinned_body(repository, capture) if capture is not None else {}
+    by_source = {}
+    for placement, row in snapshots.items():
+        if placement not in full:
+            continue
+        items = full[placement]
+        validation_require(
+            isinstance(items, list)
+            and all(exact_fields(item, {"item_id", "type", "value"}) for item in items)
+            and len({item["item_id"] for item in items}) == len(items)
+            and sha256(
+                canonical_json(
+                    [
+                        {
+                            "id": item["item_id"],
+                            "value": native_recorded_value(item["type"], item["value"]),
+                        }
+                        for item in items
+                    ]
+                )
+            )
+            == row.get("items_digest"),
+            "earlier proof items differ from the native digest",
+        )
+        by_source[placement] = {item["item_id"]: item["value"] for item in items}
+    if (
+        source["graph_node_id"] == "epic-goal-outcome"
+        and by_source.get(assessment, {}).get("goal-outcome") == "achieved"
+    ):
+        required["epic-goal-commit-proof"] = {"verified-commit-proof"}
+    actual = lambda place, item: by_source.get(place, {}).get(item)
+    for placement, fields in required.items():
+        row = snapshots.get(placement)
+        if row is None or not known(row.get("source_attempt_id")):
+            return "earlier-proof-unavailable"
+        if placement in by_source and not fields <= by_source[placement].keys():
+            return "earlier-proof-unavailable"
+    if any(
+        isinstance(value, dict) and value.get("outcome") in {"fail", "inconclusive"}
+        for value in (
+            actual(proof, "root-proof-current"),
+            actual(assessment, "native-criterion-projection"),
+            actual(assessment, "boundary-authority-current"),
+            actual(assessment, "evaluator-applicability"),
+        )
+    ):
+        return "earlier-proof-invalid"
+    if (
+        actual(basis, "completion-boundary") == "stopped"
+        and actual(assessment, "goal-outcome") == "achieved"
+    ):
+        return "earlier-proof-invalid"
+    basis_pin = recorded_artifact(actual(basis, "terminal-candidate-basis"))
+    report_pin = recorded_artifact(actual(assessment, "evaluator-assessment"))
+    authority_pin = recorded_artifact(actual(proof, "disposition-authority-reference"))
+    companion_required = "epic-goal-commit-proof" in required
+    attachment_pin = recorded_artifact(
+        actual("epic-goal-commit-proof", "verified-commit-proof")
+    )
+    if not basis_pin or not report_pin or (companion_required and not attachment_pin):
+        return None
+    try:
+        basis_body = handler_pinned_body(repository, basis_pin)
+        report = handler_pinned_body(repository, report_pin)
+        attachment = (
+            handler_pinned_body(repository, attachment_pin)
+            if companion_required
+            else None
+        )
+        authority = (
+            handler_pinned_body(repository, authority_pin) if authority_pin else None
+        )
+    except BundleError:
+        # A file disappearing after the native transition proves no historical defect.
+        return None
+    facts = {
+        (node, item): value
+        for node, fields in by_source.items()
+        for item, value in fields.items()
+    }
+    try:
+        validation_require(
+            basis_body.get("target") == approved_work_target(assignment, "epic-goal"),
+            "the native earlier proof belongs to a different candidate",
+        )
+        verified = validation_projection(
+            assignment,
+            frame,
+            basis_body,
+            report,
+            facts,
+            "epic-goal-proof-decision",
+            (basis_pin["sha256"], report_pin["sha256"]),
+            authority,
+        )
+        if companion_required:
+            validation_commit_attachment(attachment, verified)
+    except BundleError:
+        return "earlier-proof-invalid"
+    return None
+
+
+def validation_rework_fence(repository, assignment, observation, checkpoint, client):
+    """Detect native bypass before exposing any operation and settle the original rework."""
+    status = observation["status"]
+    if status["session"]["lifecycle"] == "prepared" and status["goal_revision"] is None:
+        validation_require(
+            not checkpoint.get("validation_recoveries"),
+            "prepared session cannot recover proof",
+        )
+        return None
+    validation_require(
+        status["goal_revision"] == 1,
+        "native goal revision is outside the approved scope",
+    )
+    reworks = list(handler_history(status, "rework_history", client))
+    manual = [
+        row for row in reworks if row.get("kind") == "manual" or row.get("reactivated")
+    ]
+    recovery = checkpoint.get("validation_recoveries", [])
+    if not manual and not recovery:
+        return None
+    validation_require(
+        isinstance(recovery, list), "manual recovery ledger is malformed"
+    )
+    trace = [
+        row
+        for window in ("current_trace_history", "stale_attempt_history")
+        for row in handler_history(status, window, client)
+    ]
+    verified = set()
+    pending = None
+    for record in recovery:
+        request, source, digest = validation_rework_request(
+            repository, assignment, observation, record, trace
+        )
+        approval = handler_pinned_body(repository, record["authority"])
+        key, workspace = request["idempotency_key"], request["workspace_uuid"]
+        lookup = client.read(
+            [
+                "outcome",
+                "lookup",
+                "--idempotency-key",
+                key,
+                "--if-workspace-uuid",
+                workspace,
+            ],
+            "outcome.lookup",
+            {"podway.outcome-lookup-result/v1"},
+        )
+        validation_require(
+            lookup.get("idempotency_key") == key,
+            "manual recovery lookup changed its key",
+        )
+        if lookup.get("found") is not True:
+            validation_require(
+                pending is None
+                and same_evidence_readback(observation, record["observation"])
+                and record.get("state") in {"not-submitted", "pending", "uncertain"},
+                "unsettled manual recovery cannot advance a different native frame",
+            )
+            original_bases = [
+                row
+                for row in trace
+                if row["graph_node_id"] == "epic-goal-basis"
+                and row["validity"] == "valid"
+                and row["trace_sequence"] < source["trace_sequence"]
+            ]
+            validation_require(
+                bool(original_bases), "manual target was not visited on this trace"
+            )
+            validation_boundary(
+                status, client, max(row["trace_sequence"] for row in original_bases)
+            )
+            validation_require(
+                validation_native_proof_defect(
+                    repository, assignment, record, source, historical=False
+                )
+                == approval["defect"],
+                "the current earlier proof defect is not established",
+            )
+            pending = {
+                "status": "manual-rework-ready"
+                if record["state"] == "not-submitted"
+                else "recover-original",
+                "request": request,
+                "request_digest": digest,
+            }
+            continue
+        entry = lookup.get("outcome") or {}
+        response = entry.get("response") or {}
+        receipt = handler_native_receipt(
+            response, wrapped=record.get("with_observation", False)
+        )
+        transaction = response.get("session", {})
+        validation_require(
+            entry.get("scope") == "session"
+            and entry.get("request_digest") == digest
+            and response.get("schema") == "podway.output/v4"
+            and response.get("command") == "session.rework"
+            and response.get("workspace", {}).get("uuid") == workspace
+            and transaction.get("id") == request["session_id"]
+            and transaction.get("revision_before") == request["session_revision"]
+            and transaction.get("revision_after")
+            == request["session_revision"] + 1
+            <= status["session"]["revision"]
+            and receipt is not None
+            and receipt.get("schema") == "podway.rework-result/v2"
+            and receipt.get("revision") == transaction["revision_after"]
+            and receipt.get("reactivated") is False
+            and receipt.get("reason") == request["reason"]
+            and receipt.get("to_graph_node_id") == "epic-goal-basis"
+            and receipt.get("from_graph_node_id") == source["graph_node_id"],
+            "manual recovery does not match its settled released native receipt",
+        )
+        target = receipt.get("target_attempt_id")
+        matching = [row for row in manual if row.get("target_attempt_id") == target]
+        targets = [row for row in trace if row["attempt_id"] == target]
+        validation_require(
+            target not in verified
+            and len(matching) == len(targets) == 1
+            and matching[0].get("kind") == "manual"
+            and matching[0].get("reactivated") is False
+            and matching[0]["from_graph_node_id"] == source["graph_node_id"]
+            and matching[0]["to_graph_node_id"]
+            == targets[0]["graph_node_id"]
+            == "epic-goal-basis"
+            and matching[0]["trace_sequence"]
+            == targets[0]["trace_sequence"]
+            == source["trace_sequence"] + 1
+            and targets[0]["goal_revision"] == status["goal_revision"],
+            "manual recovery cannot be correlated to one native transition",
+        )
+        validation_boundary(status, client, targets[0]["trace_sequence"])
+        validation_require(
+            source["validity"] == "stale"
+            and validation_native_proof_defect(
+                repository, assignment, record, source, historical=True
+            )
+            == approval["defect"],
+            "the settled rework has no verified earlier proof defect",
+        )
+        verified.add(target)
+    validation_require(
+        len(verified) == len(manual),
+        "direct native rework or reactivation is not authorized",
+    )
+    return pending
+
+
+def validation_closeout(
+    repository, assignment, packet, *, applied=False, existing=False, repair=False
+):
+    """Verify the original exclusive A4 zero-effect or exact record-commit lane."""
+    packet = handler_object(packet, "the original Validation closeout evidence")
+    proposal = handler_object(packet.get("proposal"), "the exact closeout proposal")
+    if proposal.get("shared_original_assignment") is not None:
+        validation_shared_assignment(repository, proposal["shared_original_assignment"])
+    snapshot = handler_object(packet.get("snapshot"), "the exact closeout candidate")
+    acceptance = handler_user_record(assignment, packet.get("acceptance"))
+    proposal_digest = sha256(canonical_json(proposal))
+    lane = proposal.get("closeout-effect")
+    active_grant = packet.get("grant")
+    scope = proposal.get("paths")
+    validation_require(
+        acceptance.get("source") == "user"
+        and acceptance.get("decision") == "accepted"
+        and approval_target(acceptance, assignment, snapshot["target"], proposal_digest)
+        and snapshot.get("target") == approved_work_target(assignment, "epic-closeout")
+        and proposal.get("target") == snapshot["target"]
+        and proposal.get("base") == snapshot.get("base")
+        and isinstance(scope, list)
+        and isinstance(snapshot.get("changes"), dict)
+        and proposal.get("changes") == snapshot["changes"]
+        and set(scope) == snapshot["changes"].keys()
+        and lane in {"records-due", "no-change"},
+        "actual Master acceptance differs from the current proposal or selected target",
+    )
+    if lane == "no-change":
+        validation_require(
+            not scope
+            and active_grant is None
+            and proposal.get("due_records") == []
+            and proposal.get("pending_effects") == []
+            and not existing,
+            "clean no-change has an outstanding record, grant or effect",
+        )
+        handler_candidate(repository, snapshot, [], "new-commit")
+        head = snapshot["base"]
+        validation_require(
+            packet.get("retained_commit") == head
+            and packet.get("retained_tree")
+            == handler_git(repository, "rev-parse", head + "^{tree}").decode().strip(),
+            "clean no-change lacks exact retained integration",
+        )
+        return {"mode": "no-change", "proposal_sha256": proposal_digest}
+    grant = handler_object(active_grant, "the exact conditional closeout grant")
+    approved = assignment["authority"].get("commit_grants", [])
+    validation_require(
+        bool(scope)
+        and isinstance(approved, list)
+        and approved.count(grant) == 1
+        and grant.get("kind") == "conditional-closeout"
+        and grant.get("target") == snapshot["target"]
+        and grant.get("paths") == scope
+        and grant.get("consumed") is existing
+        and grant.get("epic") == assignment["work"]["epic"]
+        and grant.get("owner") == assignment["work"]["workflow_owner"]
+        and known(grant.get("id")),
+        "no current original exact conditional closeout grant",
+    )
+    if applied or existing:
+        handler_candidate(
+            repository,
+            snapshot,
+            scope,
+            "verified-existing" if existing else "new-commit",
+        )
+    elif repair:
+        status = handler_git(
+            repository,
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--no-renames",
+        )
+        validation_require(
+            handler_git(repository, "rev-parse", "HEAD").decode().strip()
+            == snapshot["base"]
+            and all(
+                canonical_path(path) and not Path(path).is_absolute() for path in scope
+            )
+            and {os.fsdecode(row[3:]) for row in status.split(b"\0") if row}
+            <= set(scope),
+            "record repair differs from the accepted path scope",
+        )
+        for path in scope:
+            change = snapshot["changes"][path]
+            actual = (
+                handler_tree_identity(repository, path),
+                handler_file_mode(repository, path, None),
+            )
+            validation_require(
+                actual
+                in {
+                    (change["before"], change["before_mode"]),
+                    (change["after"], change["after_mode"]),
+                },
+                f"record repair finds a third postimage for {path}",
+            )
+    else:
+        validation_require(
+            all(canonical_path(path) and not Path(path).is_absolute() for path in scope)
+            and handler_git(repository, "rev-parse", "HEAD").decode().strip()
+            == snapshot["base"]
+            and not handler_git(
+                repository, "status", "--porcelain=v1", "-z", "--untracked-files=all"
+            )
+            and all(
+                handler_tree_identity(repository, path)
+                == snapshot["changes"][path]["before"]
+                and handler_file_mode(repository, path, None)
+                == snapshot["changes"][path]["before_mode"]
+                for path in scope
+            ),
+            "unapplied record proposal differs from the exact original bytes",
+        )
+    return {
+        "mode": "verified-existing" if existing else "new-commit",
+        "grant": grant,
+        "proposal_sha256": proposal_digest,
+    }
+
+
+def validation_closeout_selection(
+    repository, facts, source, packet, *, grant_capture=False
+):
+    proposal, grant = packet["proposal"], packet.get("grant")
+    kind = "none" if grant is None else "conditional-closeout"
+    state = "not-due" if grant is None else "unused-applicable"
+    expected = {
+        "closeout-effect": proposal["closeout-effect"],
+        "grant-kind": kind,
+        "grant-status": state,
+    }
+    validation_require(
+        all(
+            facts.get((source, name), value) == value
+            for name, value in expected.items()
+        ),
+        "the native mode or grant choice differs from the exact original closeout lane",
+    )
+    if grant_capture:
+        reference = facts.get((source, "grant-reference"))
+        validation_require(
+            reference is None
+            if grant is None
+            else handler_pinned_body(repository, recorded_artifact(reference)) == grant,
+            "native grant reference differs from the exact original closeout grant",
+        )
+
+
+def approval_target(record, assignment, target, digest):
+    return (
+        known(target)
+        and record.get("work") == work_identity(assignment)
+        and record.get("target") == target
+        and record.get("proposal_sha256") == digest
+    )
+
+
+def validation_shared_assignment(repository, shared):
+    validation_require(
+        exact_fields(shared, {"task_goal", "epic_closeout"})
+        and shared["task_goal"] == shared["epic_closeout"],
+        "the dependent assessments do not use one exact original assignment",
+    )
+    handler_pinned_body(repository, shared["task_goal"])
+
+
+def validation_correction_commit(
+    repository,
+    assignment,
+    status,
+    checkpoint,
+    packet,
+    *,
+    verify_only=False,
+    existing=False,
+    historical_attempt=None,
+):
+    grant = handler_object(packet.get("grant"), "the distinct correction grant")
+    snapshot = handler_object(packet.get("snapshot"), "the exact correction candidate")
+    acceptance = handler_object(
+        packet.get("acceptance"), "the delegated correction acceptance"
+    )
+    approvals = assignment["authority"].get("correction_acceptances", [])
+    grants = assignment["authority"].get("commit_grants", [])
+
+    def grant_identity(body):
+        return {
+            key: value
+            for key, value in body.items()
+            if key not in {"consumed", "consumed_by"}
+        }
+
+    current = (
+        [
+            row
+            for row in grants
+            if isinstance(row, dict) and row.get("id") == grant.get("id")
+        ]
+        if isinstance(grants, list)
+        else []
+    )
+    validation_require(
+        len(current) == 1 and grant_identity(current[0]) == grant_identity(grant),
+        "current correction grant differs from the immutable approval",
+    )
+    current_grant = current[0]
+    group = handler_object(
+        packet.get("group_result"), "the current scoped independent group result"
+    )
+    target = (
+        group.get("candidate")
+        if historical_attempt is not None
+        else approved_work_target(assignment, "affected-epic")
+    )
+    validation_require(
+        (historical_attempt is None or (existing and not verify_only))
+        and isinstance(approvals, list)
+        and approvals.count(acceptance) == 1
+        and acceptance.get("source") == "epic-delegation"
+        and acceptance.get("work") == work_identity(assignment)
+        and acceptance.get("target")
+        == grant.get("target")
+        == snapshot.get("target")
+        == group.get("candidate")
+        == target
+        and known(target)
+        and acceptance.get("group_result_sha256") == sha256(canonical_json(group))
+        and acceptance.get("change_sha256")
+        == sha256(canonical_json(snapshot.get("changes")))
+        and grant.get("kind") == "correction"
+        and grant.get("epic") == assignment["work"]["epic"]
+        and grant.get("owner") == assignment["work"]["workflow_owner"]
+        and isinstance(grant.get("paths"), list)
+        and bool(grant["paths"])
+        and known(grant.get("id"))
+        and group.get("outcome") == "pass"
+        and group.get("work") == work_identity(assignment)
+        and isinstance(group.get("due_checks"), list)
+        and all(
+            isinstance(row, dict) and row.get("outcome") == "pass"
+            for row in group["due_checks"]
+        ),
+        "distinct correction grant, actual delegated acceptance and independent passing group differ",
+    )
+    if verify_only:
+        validation_require(
+            grant == current_grant and grant.get("consumed") is False,
+            "correction grant was already consumed",
+        )
+        handler_candidate(repository, snapshot, grant["paths"], "new-commit")
+        return {"status": "checked-group-acceptance"}
+    operation = handler_operation(
+        checkpoint, status, "commit", grant["id"], historical=existing
+    )
+    if historical_attempt is not None:
+        validation_require(
+            operation.get("placement") == "epic-correction-commit"
+            and operation.get("attempt_id") == historical_attempt,
+            "the restored original commit operation belongs to another attempt",
+        )
+    if operation["state"] == "settled-verified":
+        original = handler_original_operation_result(
+            repository, operation, "commit_resolution"
+        )
+        receipt = handler_object(
+            original.get("original_commit"), "the correction commit receipt"
+        )
+        validation_require(
+            original.get("proposal") == packet.get("proposal")
+            and original.get("acceptance") == acceptance
+            and original.get("group_result") == group
+            and original.get("grant") == current_grant
+            and current_grant.get("consumed") is True
+            and current_grant.get("consumed_by")
+            == operation.get("operation")
+            == receipt.get("operation")
+            and known(receipt.get("operation"))
+            and receipt.get("effect_verified") is True,
+            "correction grant did not settle this original operation",
+        )
+        original_snapshot = handler_object(
+            original.get("snapshot"), "the correction post-hook snapshot"
+        )
+        _, commit = handler_candidate(
+            repository,
+            original_snapshot,
+            grant["paths"],
+            "verified-existing",
+            historical=historical_attempt is not None,
+        )
+        validation_require(
+            receipt.get("commit") == commit == original_snapshot.get("commit")
+            and receipt.get("parent") == original_snapshot.get("base")
+            and receipt.get("tree") == original_snapshot.get("tree")
+            and receipt.get("paths") == grant["paths"]
+            and receipt.get("acceptance_sha256") == sha256(canonical_json(acceptance))
+            and receipt.get("grant") == grant["id"]
+            and original_snapshot.get("target") == target
+            and all(
+                original_snapshot.get(key) == snapshot.get(key)
+                for key in ("target", "base", "changes")
+            ),
+            "correction post-hook commit changed",
+        )
+        return {
+            "status": "verified-existing",
+            "mode": "verified-existing",
+            "original": receipt,
+        }
+    if (
+        existing
+        or operation["state"] != "not-submitted"
+        or operation.get("request") is not None
+    ):
+        return {"status": "recover-original", "operation": operation}
+    validation_require(
+        grant == current_grant and grant.get("consumed") is False,
+        "consumed correction grant cannot expose another commit",
+    )
+    handler_candidate(repository, snapshot, grant["paths"], "new-commit")
+    return {"status": "new-commit", "mode": "new-commit", "grant": grant}
+
+
+def validation_group_scope(repository, assignment, focused, pin):
+    group = handler_object(
+        focused.get("correction_group"), "the original focused group scope"
+    )
+    plan = handler_object(focused.get("check_plan"), "the original focused check plan")
+    pins = handler_object(
+        focused.get("receipts"), "the original focused check receipts"
+    )
+    receipts = validation_due_checks(
+        repository, assignment, plan, results=pins, scope="affected-epic"
+    )
+    due = group.get("due_checks")
+    validation_require(
+        group.get("target") == approved_work_target(assignment, "affected-epic")
+        and known(group.get("scope"))
+        and isinstance(due, list)
+        and bool(due)
+        and all(isinstance(row, dict) and known(row.get("id")) for row in due),
+        "the original focused correction has no exact due-check scope",
+    )
+    outcomes = {row["id"]: row.get("outcome") for row in due}
+    validation_require(
+        len(outcomes) == len(due)
+        and outcomes.keys() == pins.keys()
+        and all(
+            outcomes[row["id"]] in {"pass", "fail", "inconclusive"}
+            and (outcomes[row["id"]] == "pass") == (row["exit"] == 0)
+            for row in receipts
+        ),
+        "focused due checks differ from the original passing or negative receipts",
+    )
+    return {
+        **group,
+        "check_evidence": {
+            "focused_original": pin,
+            "check_plan_sha256": sha256(canonical_json(plan)),
+            "receipts": pins,
+        },
+    }
+
+
+def validation_assessed_group(repository, assignment, observation, context, client):
+    source = "epic-correction-assessment"
+    report, facts, report_pin = validation_latest_assessment(
+        repository,
+        assignment,
+        observation,
+        context,
+        client,
+        source,
+        item="evaluator-assessment",
+        with_pin=True,
+    )
+    checked, _, pin = validation_latest_assessment(
+        repository,
+        assignment,
+        observation,
+        context,
+        client,
+        "epic-focused-check",
+        item="original-evidence",
+        with_pin=True,
+    )
+    issued = validation_group_scope(repository, assignment, checked, pin)
+    original = validation_scoped_original(
+        context[0],
+        source,
+        observation["status"]["session"]["id"],
+        work_identity(assignment),
+        report_pin,
+        item_id="evaluator-assessment",
+    )
+    brief = complete_original_assignment(original, report)
+    group = handler_object(
+        report.get("group_result"), "the exact independent EE group result"
+    )
+    check = handler_object(
+        facts.get((source, "evaluator-group-result")), "the typed scoped group result"
+    )
+    outcome = group.get("outcome")
+    validation_require(
+        brief["target"].get("correction_group")
+        == report["target"].get("correction_group")
+        == issued
+        and group.get("scope") == issued["scope"]
+        and group.get("candidate") == issued["target"]
+        and group.get("work") == work_identity(assignment)
+        and outcome == check.get("outcome")
+        and outcome in {"pass", "fail", "inconclusive"}
+        and group.get("check_evidence") == issued["check_evidence"]
+        and group.get("due_checks") == issued["due_checks"]
+        and (
+            outcome != "pass"
+            or all(row["outcome"] == "pass" for row in issued["due_checks"])
+        ),
+        "the independent correction group differs from the exact issued check plan or receipts",
+    )
+    return group
+
+
+def validation_group_original(
+    repository, assignment, observation, context, client, packet
+):
+    group = validation_assessed_group(
+        repository, assignment, observation, context, client
+    )
+    validation_require(
+        packet.get("group_result") == group and group["outcome"] == "pass",
+        "the accepted correction substituted its independent scoped passing result",
+    )
+
+
+def validation_stop_cause(node, facts, option, cause, reason):
+    stop, source = VALIDATION_STOPS[node]
+    value = lambda item: facts.get((source, item))
+    matches = {
+        "declined": value("master-state") == "declined",
+        "record-blocked": value("record-state") == "blocked",
+        "correction-blocked": value("group-state") == "blocked",
+        "no-candidate": value("candidate-state") == "no-candidate",
+        "assessment-unavailable": value("assessment-state") == "unavailable",
+        "grant-blocked": value("grant-status") == "blocked"
+        and value("grant-kind") != "none",
+        "no-grant": value("grant-kind") == "none"
+        and value("grant-status") != "not-due"
+        and (
+            value("closeout-effect") == "records-due"
+            or value("group-state") == "accepted"
+        ),
+    }
+    check = {
+        "epic-master-decision": "accepted-closeout-readiness",
+        "epic-record-decision": "current-closeout-readiness",
+        "epic-correction-decision": "epic-correction-group-current",
+    }[node]
+    failure = value(check)
+    matches["proof-blocked"] = isinstance(failure, dict) and failure.get("outcome") in {
+        "fail",
+        "inconclusive",
+    }
+    validation_require(
+        known(reason)
+        and (
+            (option != stop and cause == "not-applicable")
+            or (option == stop and matches.get(cause) is True)
+        ),
+        "the typed stop cause does not substantiate the exact Decision",
+    )
+    return cause
+
+
+def validation_decline(assignment, original):
+    proposal = handler_object(
+        original.get("proposal"), "the actual declined closeout proposal"
+    )
+    direction = handler_user_record(assignment, original.get("acceptance"))
+    validation_require(
+        direction.get("source") == "user"
+        and direction.get("decision") == "declined"
+        and approval_target(
+            direction,
+            assignment,
+            proposal.get("target"),
+            sha256(canonical_json(proposal)),
+        ),
+        "the stop has no actual scoped Master decline",
+    )
+
+
+def validation_stop_original(
+    repository,
+    assignment,
+    observation,
+    context,
+    client,
+    node,
+    cause,
+    original,
+    *,
+    before,
+):
+    """Reject a primitive stop token that contradicts its attributed producer."""
+    if cause == "declined":
+        validation_decline(assignment, original)
+        return
+    if (
+        cause in {"grant-blocked", "no-grant", "proof-blocked", "record-blocked"}
+        and node != "epic-correction-decision"
+    ):
+        proposal = handler_object(
+            original.get("proposal"), "the original blocked closeout proposal"
+        )
+        if cause in {"grant-blocked", "no-grant"}:
+            validation_require(
+                proposal.get("closeout-effect") == "records-due"
+                and bool(proposal.get("paths")),
+                "a clean no-change lane has no grant deficiency",
+            )
+            grant = original.get("grant")
+            active = assignment["authority"].get("commit_grants", [])
+            validation_require(
+                (grant is None)
+                if cause == "no-grant"
+                else isinstance(grant, dict)
+                and (grant not in active or grant.get("consumed") is not False),
+                "the original grant does not establish the selected stop",
+            )
+        else:
+            try:
+                validation_closeout(
+                    repository,
+                    assignment,
+                    original,
+                    applied=node == "epic-record-decision",
+                )
+            except BundleError:
+                return
+            raise BundleError(
+                "not-established",
+                "The original already establishes current closeout readiness",
+            )
+        return
+    if cause == "no-candidate":
+        failure = handler_object(
+            original.get("original_failure"), "the actual correction candidate absence"
+        )
+        handler_check_candidate_state(failure, "no-candidate")
+        validation_require(
+            all(
+                failure.get("settlement", {}).get(key) is True
+                for key in ("execution_settled", "descendants_settled")
+            ),
+            "candidate absence does not have settled original work",
+        )
+    elif cause == "assessment-unavailable":
+        status = handler_object(
+            original.get("assessment"), "the original assessment availability"
+        )
+        source = "epic-correction-assessment"
+        produced, facts = validation_latest_assessment(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            source,
+            item="original-evidence",
+            before=before,
+        )
+        validation_require(
+            status.get("state")
+            == facts.get((source, "assessment-state"))
+            == "unavailable"
+            and known(status.get("reason"))
+            and status.get("report") is None
+            and produced.get("assessment") == status
+            and facts.get((source, "candidate-state")) in {"candidate", "no-candidate"}
+            and (source, "evaluator-assessment") not in facts
+            and (source, "evaluator-group-result") not in facts,
+            "assessment unavailability contradicts the actual correction assessment",
+        )
+    elif node == "epic-correction-decision":
+        if cause in {"grant-blocked", "no-grant"}:
+            grant = original.get("grant")
+            validation_require(
+                grant is None
+                if cause == "no-grant"
+                else isinstance(grant, dict)
+                and (
+                    grant not in assignment["authority"].get("commit_grants", [])
+                    or grant.get("consumed") is not False
+                ),
+                "the original correction grant does not substantiate the stop",
+            )
+        else:
+            blocked = handler_object(
+                original.get("group_result"),
+                "the original non-passing correction group",
+            )
+            validation_require(
+                blocked.get("outcome") in {"fail", "inconclusive"}
+                and known(blocked.get("reason")),
+                "a passing group cannot substantiate the selected stop",
+            )
+
+
+def validation_reopen(assignment, status, packet):
+    reopen = handler_object(packet, "the actual Task reopen authority")
+    authority = assignment["authority"].get("task_reopen", [])
+    grant = handler_object(
+        reopen.get("grant"), "the separately authorized Task continuation"
+    )
+    invalidation = handler_object(
+        reopen.get("invalidation"), "the actual Task completion invalidation"
+    )
+    approvals = assignment["authority"].get("task_reopen_grants", [])
+    validation_require(
+        isinstance(authority, list)
+        and authority.count(reopen) == 1
+        and reopen.get("work") == work_identity(assignment)
+        and reopen.get("goal_revision") == status["goal_revision"]
+        and reopen.get("target") == approved_work_target(assignment, "epic-closeout")
+        and invalidation.get("decision") == "task-completion-invalidated"
+        and known(invalidation.get("reference"))
+        and known(invalidation.get("task"))
+        and isinstance(approvals, list)
+        and approvals.count(grant) == 1
+        and grant.get("kind") == "task-reopen"
+        and grant.get("task") == invalidation["task"]
+        and grant.get("invalidation") == invalidation["reference"]
+        and grant.get("consumed") is False
+        and known(grant.get("id")),
+        "Task reopen lacks actual invalidation or distinct continuation authority",
+    )
+    return reopen
+
+
+def validation_native_mutation(
+    repository, client, status, original, command, fences, payload
+):
+    request = handler_pinned_body(repository, original.get("request"))
+    workspace, key = request.get("workspace_uuid"), request.get("idempotency_key")
+    revision = request.get("session_revision")
+    validation_require(
+        known(workspace)
+        and known(key)
+        and request.get("session_id") == status["session"]["id"]
+        and known(request.get("attempt_id"))
+        and type(revision) is int
+        and revision < status["session"]["revision"]
+        and (
+            "goal_revision" not in fences
+            or request.get("goal_revision") == status["goal_revision"]
+        ),
+        "the original native operation has different fences",
+    )
+    identity = {
+        "protocol_major": 1,
+        "command": command,
+        "workspace_id": workspace,
+        "preconditions": {key: request.get(key) for key in fences},
+        "payload": payload(request),
+    }
+    lookup = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            workspace,
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    entry = lookup.get("outcome") or {}
+    modes = [
+        wrapped
+        for wrapped in (False, True)
+        if entry.get("request_digest")
+        == sha256(
+            canonical_json(
+                {**identity, **({"return_observation": True} if wrapped else {})}
+            )
+        )
+    ]
+    response = entry.get("response") or {}
+    result = handler_native_receipt(response, modes[0]) if len(modes) == 1 else None
+    txn = response.get("session", {})
+    validation_require(
+        lookup.get("found") is True
+        and lookup.get("idempotency_key") == key
+        and entry.get("scope") == "session"
+        and result is not None
+        and (
+            "with_observation" not in original
+            or modes[0] is original["with_observation"]
+        )
+        and response.get("schema") == "podway.output/v4"
+        and response.get("command") == command
+        and response.get("workspace", {}).get("uuid") == workspace
+        and txn.get("id") == request["session_id"]
+        and txn.get("revision_before") == revision
+        and txn.get("revision_after") == result.get("revision") == revision + 1,
+        "the original native operation is unsettled or differs from its request",
+    )
+    return request, result, modes[0]
+
+
+def validation_reopen_readback(
+    repository, assignment, status, checkpoint, client, prior, current_attempt
+):
+    """Read the prior unselected handoff through its exact native record and completion."""
+    inventory = handler_object(
+        checkpoint.get("validation_reopen_records"),
+        "the original reopen receipt ledger",
+    )
+    original = handler_object(
+        inventory.get(prior["attempt_id"]), "the original settled reopen Action"
+    )
+    pin = original.get("artifact")
+    packet = handler_pinned_body(repository, pin)
+    fences = ("session_id", "session_revision", "attempt_id")
+    record, saved, _ = validation_native_mutation(
+        repository,
+        client,
+        status,
+        original["record"],
+        "item.record_many",
+        fences,
+        lambda body: {
+            "operations": sorted(body["operations"], key=lambda row: row["item_id"])
+        },
+    )
+    complete, transition, _ = validation_native_mutation(
+        repository,
+        client,
+        status,
+        original["completion"],
+        "session.complete",
+        fences,
+        lambda body: {},
+    )
+    typed = {
+        "location_type": "path",
+        "location": pin["path"],
+        "media_type": pin["media_type"],
+        "sha256_digest": pin["sha256"],
+        "size_bytes": pin["bytes"],
+    }
+    items = [
+        row
+        for row in saved.get("items", [])
+        if row.get("item_id") == "original-evidence"
+    ]
+    operations = [
+        row
+        for row in record.get("operations", [])
+        if row.get("item_id") == "original-evidence"
+    ]
+    validation_require(
+        record.get("schema") == "podway.item-record-many-input/v1"
+        and saved.get("schema") == "podway.item-record-many-result/v2"
+        and saved.get("graph_node_id")
+        == transition.get("from_graph_node_id")
+        == "epic-reopen-handoff"
+        and prior["validity"] == "valid"
+        and prior["lifecycle"] == "completed"
+        and prior["goal_revision"] == status["goal_revision"]
+        and saved.get("attempt_id")
+        == record["attempt_id"]
+        == complete["attempt_id"]
+        == transition.get("from_attempt_id")
+        == prior["attempt_id"]
+        and transition.get("schema") == "podway.stage-transition-result/v3"
+        and transition.get("transition") == "complete"
+        and transition.get("session_state") == "running"
+        and transition.get("to_graph_node_id") == "epic-stopped-basis"
+        and transition.get("to_attempt_id") == current_attempt
+        and saved["revision"] == complete["session_revision"]
+        and record["workspace_uuid"] == complete["workspace_uuid"]
+        and len(items) == len(operations) == 1
+        and operations[0].get("record")
+        == {"type": "artifact", "path": pin["path"], "media_type": pin["media_type"]}
+        and items[0].get("expected_item_revision")
+        == operations[0].get("expected_item_revision")
+        and items[0].get("value_digest") == native_value_digest("artifact", typed),
+        "the stopped basis cannot prove the original unselected reopen handoff",
+    )
+    return validation_reopen(assignment, status, packet)
+
+
+def validation_forward_receipt(
+    repository,
+    client,
+    status,
+    checkpoint,
+    node,
+    option,
+    *,
+    next_node,
+    next_attempt,
+    item=None,
+    effect="advance",
+    retained_session=False,
+):
+    reservations = checkpoint.get("validation_decisions", {})
+    validation_require(
+        isinstance(reservations, dict), "the original Decision ledger is required"
+    )
+    reservation = reservations.get(next_attempt)
+    validation_require(
+        isinstance(reservation, dict),
+        "the exact checked Decision reservation is required",
+    )
+    decision, result, wrapped = validation_native_mutation(
+        repository,
+        client,
+        status,
+        reservation,
+        "session.decide",
+        ("session_id", "session_revision", "attempt_id", "goal_revision"),
+        lambda request: {
+            key: request.get(key) for key in ("actor", "reason", "option_id")
+        },
+    )
+    record = handler_object(result.get("record"), "the exact native Decision record")
+    if node is None:
+        node = result.get("graph_node_id")
+        validation_require(
+            retained_session
+            and node in VALIDATION_CORRECTION_ORIGINS
+            and next_node == "epic-correction-writer",
+            "the retained correction Decision route is unavailable",
+        )
+        option, effect = VALIDATION_CORRECTION_ORIGINS[node]
+        if effect == "rework":
+            item = ("stop-kind", "choice", "not-applicable")
+    verified = {
+        "node": node,
+        "option": option,
+        "effect": effect,
+        "with_observation": wrapped,
+        "record": record,
+    }
+    if not retained_session:
+        rows = [
+            row
+            for row in handler_history(status, "decision_history", client)
+            if row.get("graph_node_id") == node
+            and row.get("target_graph_node_id") == next_node
+            and row.get("attempt_id") == decision["attempt_id"]
+        ]
+        validation_require(
+            len(rows) == 1
+            and all(
+                rows[0].get(key) == record.get(key)
+                for key in (
+                    "graph_node_id",
+                    "attempt_id",
+                    "goal_revision",
+                    "option_id",
+                    "effect",
+                    "target_graph_node_id",
+                    "reason",
+                    "actor",
+                )
+            ),
+            "native Decision history differs from the original receipt",
+        )
+        if node == "epic-first-view-decision":
+            validation_require(
+                all(
+                    rows[0].get(key) == record.get(key)
+                    for key in (
+                        "trace_sequence",
+                        "session_id",
+                        "session_revision",
+                        "procedure_digest",
+                        "references",
+                    )
+                ),
+                "first-view Decision history differs from its original evidence selection",
+            )
+    validation_require(
+        result.get("schema") == "podway.decision-result/v2"
+        and record.get("procedure_digest") == status["procedure"]["digest"]
+        and record.get("goal_revision") == status["goal_revision"]
+        and record.get("session_id") == decision["session_id"]
+        and record.get("session_revision") == result["revision"]
+        and result.get("graph_node_id") == record["graph_node_id"] == node
+        and result.get("attempt_id") == record["attempt_id"] == decision["attempt_id"]
+        and result.get("effect") == record["effect"] == effect
+        and result.get("option_id")
+        == record["option_id"]
+        == decision.get("option_id")
+        == option
+        and result.get("target_graph_node_id")
+        == record["target_graph_node_id"]
+        == next_node
+        and result.get("target_attempt_id") == next_attempt
+        and record.get("reason") == decision.get("reason")
+        and known(decision.get("reason"))
+        and record.get("actor") == decision.get("actor"),
+        "the actual checked Decision selected a different continuation",
+    )
+    if item is None:
+        return verified
+    record_request, recorded, _ = validation_native_mutation(
+        repository,
+        client,
+        status,
+        handler_object(reservation.get("items"), "the original local Decision records"),
+        "item.record_many",
+        ("session_id", "session_revision", "attempt_id"),
+        lambda request: {
+            "operations": sorted(request["operations"], key=lambda row: row["item_id"])
+        },
+    )
+    name, kind, value = item
+    operations = [
+        row for row in record_request["operations"] if row.get("item_id") == name
+    ]
+    items = [row for row in recorded.get("items", []) if row.get("item_id") == name]
+    validation_require(
+        record_request.get("schema") == "podway.item-record-many-input/v1"
+        and record_request["workspace_uuid"] == decision["workspace_uuid"]
+        and recorded.get("schema") == "podway.item-record-many-result/v2"
+        and recorded.get("attempt_id")
+        == record_request["attempt_id"]
+        == decision["attempt_id"]
+        and recorded.get("graph_node_id") == node
+        and recorded.get("revision") == decision["session_revision"]
+        and len(operations) == len(items) == 1
+        and operations[0].get("record") == {"type": kind, "value": value}
+        and items[0].get("expected_item_revision")
+        == operations[0].get("expected_item_revision")
+        and items[0].get("value_digest") == native_value_digest(kind, value),
+        "the settled predecessor lacks the exact local Decision record",
+    )
+    return verified
+
+
+def validation_prior_original(
+    repository,
+    assignment,
+    observation,
+    context,
+    values,
+    source,
+    client,
+    attempt_id=None,
+    *,
+    item="original-evidence",
+    historical_attempt=None,
+    successor=None,
+    expected_items_digest=None,
+    invalid_report_code=None,
+):
+    """Recover an unselected item from the actual native completion and exact attempt."""
+    checkpoint, supplied = context
+    status = observation["status"]
+    if attempt_id is None:
+        attempts = {row["attempt_id"] for row in values if row["placement"] == source}
+        validation_require(
+            len(attempts) == 1, "the Decision lacks one actual producer attempt"
+        )
+        attempt_id = next(iter(attempts))
+    attempts = (
+        [historical_attempt]
+        if historical_attempt is not None
+        else [
+            row
+            for row in handler_history(status, "current_trace_history", client)
+            if row.get("attempt_id") == attempt_id
+            and row.get("graph_node_id") == source
+        ]
+    )
+    validation_require(
+        len(attempts) == 1
+        and attempts[0]["attempt_id"] == attempt_id
+        and attempts[0]["graph_node_id"] == source
+        and (
+            attempts[0]["validity"] == "valid"
+            or historical_attempt is not None
+            and attempts[0]["validity"] == "stale"
+        )
+        and attempts[0]["goal_revision"] == status["goal_revision"]
+        and attempts[0]["lifecycle"] == "completed",
+        "original producer is not current and settled",
+    )
+    candidates = [
+        original
+        for original in checkpoint.get("originals", [])
+        if original["source"]["attempt_id"] == attempt_id
+        and original["source"]["placement"] == source
+        and original["source"]["item_id"] == item
+        and original["source"]["session_id"] == status["session"]["id"]
+        and original["source"]["work"] == work_identity(assignment)
+    ]
+    validation_require(
+        len(candidates) == 1, "the exact original producer artifact is unavailable"
+    )
+    original = candidates[0]
+    validation_completed_selection(
+        repository,
+        status,
+        attempts[0],
+        original,
+        client,
+        successor=successor,
+        expected_items_digest=expected_items_digest,
+    )
+    capture = handler_pinned_body(repository, original["native_completion"])
+    facts = {(source, item["item_id"]): item["value"] for item in capture["items"]}
+    for row in values:
+        if row["placement"] == source:
+            validation_require(
+                facts.get((source, row["item_id"])) == row["value"],
+                "current selection differs from its exact producer",
+            )
+    _, report = materialize_original(
+        repository,
+        original,
+        current_consumer(assignment, observation, "coordinator"),
+        assignment["authority"].get("external_evidence", []),
+        checkpoint,
+        supplied,
+        invalid_report_code=invalid_report_code,
+    )
+    if (
+        source in {"epic-integration-assessment", "epic-closeout-assessment"}
+        or item == "evaluator-assessment"
+    ):
+        issued, _ = validation_independent_assessment(
+            original, report, invalid_report_code=invalid_report_code
+        )
+        if source == "epic-closeout-assessment" and not artifact_identity(
+            issued["target"].get("closeout_proposal")
+        ):
+            raise BundleError(
+                invalid_report_code or "not-established",
+                "Handler Validation: the original independent closeout assessment lacks a pinned proposal",
+            )
+    return report, facts
+
+
+def validation_completed_selection(
+    repository,
+    status,
+    attempt,
+    original,
+    client,
+    *,
+    successor=None,
+    expected_items_digest=None,
+):
+    value = handler_completed_artifact(
+        repository,
+        status,
+        attempt,
+        original,
+        client,
+        successor=successor,
+        expected_items_digest=expected_items_digest,
+    )
+    validation_require(
+        value is not None
+        and recorded_artifact(value) == original["artifact"]
+        and native_value_digest("artifact", value)
+        == original["source"]["value_digest"],
+        "the original native producer selected a different artifact",
+    )
+
+
+def validation_independent_assessment(original, report, *, invalid_report_code=None):
+    from adaptive_roles import _complete_assessment, actor_keys
+
+    issued = complete_original_assignment(
+        original, report, invalid_report_code=invalid_report_code
+    )
+    native = report.get("native")
+    if not (
+        isinstance(native, dict)
+        and issued["role"] == "evaluator"
+        and report["work"].get("display_role") == "Epic Evaluator"
+        and report["authority"].get("effects") == []
+        and _complete_assessment(report, issued)
+        and known(native.get("runtime_session"))
+        and native.get("route") in ("native", "herdr")
+        and (
+            native["route"] != "herdr"
+            or all(known(native.get(name)) for name in ("herdr_session", "occupant"))
+        )
+    ):
+        raise BundleError(
+            invalid_report_code or "not-established",
+            "Handler Validation: the scoped original is not a complete independent EE assessment",
+        )
+    return issued, actor_keys(native)
+
+
+def validation_predecessor(repository, predecessor, procedure, source):
+    terminal = handler_pinned_body(repository, predecessor.get("terminal"))
+    result = handler_object(terminal.get("result"), "the predecessor terminal envelope")
+    native = handler_object(
+        result.get("observation"), "the predecessor terminal observation"
+    )
+    status = handler_object(native.get("status"), "the predecessor terminal status")
+    session = handler_object(status.get("session"), "the predecessor terminal session")
+    transaction = handler_object(
+        terminal.get("session"), "the predecessor terminal transaction"
+    )
+    workspace = handler_object(
+        terminal.get("workspace"), "the predecessor terminal workspace"
+    )
+    mutation = handler_native_receipt(terminal, True)
+    disposition = handler_pinned_body(repository, predecessor.get("disposition"))
+    disposition_result = handler_object(
+        disposition.get("result"), "the predecessor disposition result"
+    )
+    handed_off = handler_object(
+        disposition_result.get("disposition"), "the original disposition"
+    )
+    disposed_workspace = handler_object(
+        disposition.get("workspace"), "the disposition workspace"
+    )
+    verified = handler_pinned_body(repository, predecessor.get("verified_commit"))
+    validation_require(
+        terminal.get("schema") == disposition.get("schema") == "podway.output/v4"
+        and terminal.get("command") == "session.complete"
+        and mutation is not None
+        and mutation.get("schema") == "podway.stage-transition-result/v3"
+        and mutation.get("transition") == "complete"
+        and mutation.get("from_graph_node_id") == "epic-completed"
+        and mutation.get("session_state")
+        == transaction.get("lifecycle")
+        == session.get("lifecycle")
+        == "completed"
+        and status.get("latest_goal_outcome") == "achieved"
+        and status.get("procedure") == procedure
+        and session.get("id") == source["session_id"]
+        and transaction.get("revision_after")
+        == session.get("revision")
+        == mutation.get("revision")
+        and type(session.get("revision")) is int
+        and transaction.get("revision_before") == session["revision"] - 1
+        and disposition.get("command") == "session.terminal_disposition"
+        and known(workspace.get("uuid"))
+        and disposed_workspace.get("uuid") == workspace["uuid"]
+        and disposition.get("session")
+        == {**transaction, "revision_before": session["revision"]}
+        and disposition_result.get("schema") == "podway.terminal-disposition-result/v2"
+        and disposition_result.get("session_id") == session["id"]
+        and disposition_result.get("session_revision")
+        == handed_off.get("session_revision")
+        == session["revision"]
+        and handed_off.get("kind") == "handed_off"
+        and handed_off.get("reference") == predecessor["verified_commit"]["path"]
+        and verified.get("reconciled_diff") is True
+        and verified.get("reconciled_identity") is True
+        and verified.get("epic") == source["work"]["epic"]
+        and predecessor.get("target") == source["target"]
+        and all(
+            isinstance(verified.get(key), str)
+            and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", verified[key])
+            for key in ("commit", "parent", "tree")
+        ),
+        "retained predecessor has no exact successful terminal, disposition and validated commit",
+    )
+    commit = verified["commit"]
+    validation_require(
+        handler_git(repository, "rev-parse", f"{commit}^", f"{commit}^{{tree}}")
+        .decode()
+        .splitlines()
+        == [verified["parent"], verified["tree"]],
+        "retained predecessor commit differs from its validated Git identity",
+    )
+    return status, verified, workspace["uuid"]
+
+
+def validation_record_only(repository, assignment, observation, context, client, scope):
+    from adaptive_roles import original_author_keys
+
+    checkpoint, supplied = context
+    status = observation["status"]
+    target = approved_work_target(assignment, "epic-closeout")
+    pin = scope.get("integration_artifact")
+    validation_require(
+        artifact_identity(pin) and scope.get("first_coverage") == "complete",
+        "record-only closeout lacks exact first integration coverage",
+    )
+    originals = [
+        row
+        for row in checkpoint.get("originals", [])
+        if row["artifact"] == pin
+        and row["source"]["placement"] == "epic-integration-assessment"
+        and row["source"]["work"] == work_identity(assignment)
+        and row["source"]["target"] == target
+    ]
+    validation_require(
+        len(originals) == 1,
+        "record-only closeout lacks its exact original integration assessment",
+    )
+    original = originals[0]
+    source = original["source"]
+    plan_pin = scope.get("integration_check_plan")
+    validation_require(
+        artifact_identity(plan_pin), "original integration check plan is unavailable"
+    )
+    plan_original = validation_scoped_original(
+        checkpoint,
+        "epic-check-plan",
+        source["session_id"],
+        work_identity(assignment),
+        plan_pin,
+        item_id="original-evidence",
+    )
+    current_session = source["session_id"] == status["session"]["id"]
+    verified = None
+    if current_session:
+        report, _ = validation_prior_original(
+            repository,
+            assignment,
+            observation,
+            context,
+            [],
+            source["placement"],
+            client,
+            attempt_id=source["attempt_id"],
+        )
+        active = next(handler_history(status, "current_trace_history", client), {})
+        report_attempt = next(
+            row
+            for row in handler_history(status, "current_trace_history", client)
+            if row["attempt_id"] == source["attempt_id"]
+        )
+        validation_require(
+            report_attempt["trace_sequence"] < active["trace_sequence"],
+            "the assembled integration report is not earlier than current scope",
+        )
+        plan, _, selected_plan = validation_latest_assessment(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            "epic-check-plan",
+            item="original-evidence",
+            before=report_attempt["trace_sequence"],
+            with_pin=True,
+        )
+        validation_require(
+            selected_plan == plan_pin,
+            "the check plan was not the original selected scope",
+        )
+    else:
+        carried = assignment["authority"].get("validation_integration_originals", [])
+        predecessor = scope.get("integration_predecessor")
+        validation_require(
+            isinstance(predecessor, dict)
+            and isinstance(carried, list)
+            and carried.count(
+                {
+                    "source": source,
+                    "artifact": pin,
+                    "check_plan": plan_pin,
+                    "predecessor": predecessor,
+                }
+            )
+            == 1,
+            "retained integration report has no exact predecessor applicability authority",
+        )
+        previous, verified, workspace = validation_predecessor(
+            repository, predecessor, status["procedure"], source
+        )
+        consumer = current_consumer(assignment, observation, "coordinator")
+        numbers = handler_object(
+            predecessor.get("attempt_numbers"), "the retained native producer attempts"
+        )
+        bodies = []
+        for entry in (plan_original, original):
+            selection = entry["source"]
+            number = numbers.get(selection["attempt_id"])
+            capture = handler_pinned_body(repository, entry.get("native_completion"))
+            request = handler_object(
+                capture.get("request"), "the retained native operation request"
+            )
+            validation_require(
+                type(number) is int
+                and number >= 1
+                and request.get("workspace_uuid") == workspace,
+                "retained native producer attempt or workspace differs",
+            )
+            validation_completed_selection(
+                repository,
+                previous,
+                {
+                    "attempt_id": selection["attempt_id"],
+                    "graph_node_id": selection["placement"],
+                    "attempt_number": number,
+                },
+                entry,
+                client,
+            )
+            _, body = materialize_original(
+                repository,
+                entry,
+                consumer,
+                assignment["authority"].get("external_evidence", []),
+                checkpoint,
+                supplied,
+            )
+            bodies.append(body)
+        plan, report = bodies
+    issued, actor = validation_independent_assessment(original, report)
+    authors = handler_object(
+        scope.get("integration_authors"), "the original integration author evidence"
+    )
+    keys = original_author_keys(
+        assignment["work"], assignment["target"].get("authors"), authors
+    )
+    coverage = handler_object(
+        report.get("integration_coverage"), "the assessed original integration coverage"
+    )
+    validation_require(
+        not (actor & keys)
+        and report.get("verdict") == report.get("checkpoint_result") == "pass"
+        and report["target"].get("candidate") == target
+        and coverage.get("target") == target
+        and coverage.get("criteria")
+        == issued["success_criteria"]
+        == scope.get("integration_criteria")
+        and coverage.get("checks") == scope.get("integration_checks")
+        and issued["target"].get("integration_check_plan") == plan_pin
+        and coverage.get("check_plan") == plan_pin
+        and (current_session or coverage.get("commit") == verified["commit"]),
+        "record-only closeout lacks applicable independent criteria, selected check plan or commit",
+    )
+    checks = validation_due_checks(
+        repository,
+        assignment,
+        plan,
+        results=coverage["checks"],
+    )
+    validation_require(
+        all(check["exit"] == 0 for check in checks), "integration check did not pass"
+    )
+    selected = handler_object(
+        scope.get("record_only_review"), "the retained record-only review basis"
+    )
+    basis = handler_object(
+        scope.get("review_basis"), "the actual approved review basis"
+    )
+    route = assignment["authority"]["review"]["route"]
+    _, _, clear = validation_selected_review(
+        repository,
+        client,
+        assignment,
+        status,
+        checkpoint,
+        basis,
+        selected,
+        route,
+        "prior",
+    )
+    validation_require(
+        clear and basis["review_scope"]["candidate"] == target,
+        "record-only review is stale or has unresolved findings",
+    )
+
+
+def validation_scoped_original(
+    checkpoint, placement, session, work, pin=None, **fields
+):
+    matches = [
+        row
+        for row in checkpoint.get("originals", ())
+        if row["source"]["placement"] == placement
+        and row["source"]["session_id"] == session
+        and row["source"]["work"] == work
+        and (pin is None or row["artifact"] == pin)
+        and all(row["source"][key] == value for key, value in fields.items())
+    ]
+    validation_require(
+        len(matches) == 1, "the exact original producer artifact is unavailable"
+    )
+    return matches[0]
+
+
+def validation_latest_assessment(
+    repository,
+    assignment,
+    observation,
+    context,
+    client,
+    placement,
+    *,
+    item,
+    before=None,
+    with_pin=False,
+    invalid_report_code=None,
+):
+    status = observation["status"]
+    active = next(handler_history(status, "current_trace_history", client), {})
+    producer = handler_prior_attempt(
+        status,
+        client,
+        {placement},
+        active.get("trace_sequence", 0) if before is None else before,
+        include_current=True,
+    )
+    body, facts = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        placement,
+        client,
+        attempt_id=producer["attempt_id"],
+        item=item,
+        invalid_report_code=invalid_report_code,
+    )
+    if with_pin:
+        original = validation_scoped_original(
+            context[0],
+            placement,
+            status["session"]["id"],
+            work_identity(assignment),
+            attempt_id=producer["attempt_id"],
+            item_id=item,
+        )
+        return body, facts, original["artifact"]
+    return body, facts
+
+
+def validation_projection(
+    assignment, observation, basis, report, facts, node, pins, authority
+):
+    from adaptive_roles import _criterion_citations, _criterion_states
+
+    source = "epic-goal-assessment"
+    outcome = facts.get((source, "goal-outcome"))
+    verdict = facts.get((source, "evaluator-verdict"))
+    projected = handler_object(
+        report.get("criterion_projection"), "the original scoped criterion projection"
+    )
+    assessed = _criterion_states(
+        report.get("checkpoint_assessment", {}).get("criteria", report.get("criteria"))
+    )
+    groups = basis.get("criterion_groups")
+    rows = handler_criterion_rows(projected.get("rows"))
+    revision = observation["status"]["goal_revision"]
+    validation_require(
+        isinstance(groups, dict)
+        and rows is not None
+        and bool(rows)
+        and rows.keys() == groups.keys()
+        and assessed is not None
+        and all(isinstance(parts, list) and parts for parts in groups.values())
+        and all(
+            isinstance(part, list) and len(part) == 2 and all(map(known, part))
+            for parts in groups.values()
+            for part in parts
+        )
+        and {tuple(part) for parts in groups.values() for part in parts}
+        == assessed.keys()
+        and projected.get("goal_revision") == basis.get("goal_revision") == revision
+        and projected.get("basis_sha256") == pins[0]
+        and projected.get("outcome") == outcome
+        and outcome in {"achieved", "not_achieved", "superseded"}
+        and report.get("schema") == "aquarium.evaluator-assessment/v3"
+        and report.get("work", {}).get("display_role") == "Epic Evaluator"
+        and report.get("authority", {}).get("effects") == []
+        and report.get("target", {}).get("candidate") == basis.get("target")
+        and basis.get("work") == work_identity(assignment)
+        and report.get("verdict") == verdict
+        and handler_pass(
+            facts, source, "evaluator-applicability", "native-criterion-projection"
+        ),
+        "exact independent report, original coverage and homogeneous projection disagree",
+    )
+    for item, state in (
+        ("evaluator-unmet-criteria", "unmet"),
+        ("evaluator-unverified-criteria", "unverified"),
+    ):
+        reported = facts.get((source, item))
+        validation_require(
+            type(reported) is int
+            and reported == sum(v[0] == state for v in assessed.values()),
+            "original EE counts differ from the selected assessment rows",
+        )
+    achieved = outcome == "achieved"
+    superseded = outcome == "superseded"
+    boundary = basis.get("boundary")
+    validation_require(
+        boundary in {"completed", "stopped"}
+        and boundary == facts.get(("epic-goal-basis", "completion-boundary"))
+        and (
+            not achieved
+            or boundary == "completed"
+            and verdict == "pass"
+            and facts[source, "evaluator-unmet-criteria"]
+            == facts[source, "evaluator-unverified-criteria"]
+            == 0
+        ),
+        "terminal boundary or achieved verdict and counts conflict",
+    )
+    if not achieved:
+        validation_require(
+            isinstance(authority, dict)
+            and authority.get("recorded_by") == "coordinator"
+            and authority.get("decision")
+            == ("superseded" if superseded else "assessed-stop-and-handoff")
+            and authority.get("work") == basis["work"]
+            and authority.get("target") == basis.get("target")
+            and authority.get("goal_revision") == revision
+            and authority.get("basis_sha256") == pins[0]
+            and authority.get("report_sha256") == pins[1]
+            and authority.get("preserved_commit") == basis.get("commit"),
+            "original actual disposition authority is missing or belongs to another assessment",
+        )
+        # Supersession always needs a user decision. Stops can also preserve a
+        # previously authorized Coordinator disposition.
+        if superseded or authority.get("source") == "user":
+            handler_user_record(assignment, authority)
+        else:
+            originals = assignment["authority"].get("validation_dispositions", [])
+            validation_require(
+                isinstance(originals, list)
+                and originals.count(authority) == 1
+                and authority.get("source") == "coordinator",
+                "stop authority is not original",
+            )
+    expected = (
+        {"not_applicable"}
+        if superseded
+        else {"satisfied"}
+        if achieved
+        else {"satisfied", "unsatisfied"}
+    )
+    validation_require(
+        all(row["status"] in expected for row in rows.values())
+        and (
+            achieved
+            or superseded
+            or any(row["status"] == "unsatisfied" for row in rows.values())
+        ),
+        "criterion mode does not determine the selected outcome",
+    )
+    for name, row in rows.items():
+        cited = row["evidence"] + row["items"]
+        validation_require(
+            (not cited if superseded else bool(cited))
+            and len(cited) <= 4
+            and len(set(cited)) == len(cited)
+            and (
+                superseded
+                or (row["status"] == "satisfied")
+                == all(
+                    assessed[tuple(part)][0] in {"met", "not-applicable"}
+                    for part in groups[name]
+                )
+            )
+            and (
+                node != "epic-goal-outcome"
+                or _criterion_citations(row, observation["guidance"], observation)
+            ),
+            "criterion citations or current evidence status do not match their original rows",
+        )
+    return {
+        "outcome": outcome.replace("_", "-"),
+        "criteria": list(rows.values()),
+        "basis_sha256": pins[0],
+        "report_sha256": pins[1],
+        "preserved_commit": basis.get("commit"),
+    }
+
+
+def validation_verified_boundary(
+    repository, assignment, basis, boundary, status=None, checkpoint=None
+):
+    validation_require(
+        basis.get("boundary") == boundary,
+        "manual entry cannot select or upgrade a boundary",
+    )
+    packet = basis.get("closeout")
+    preserved = basis.get("commit")
+    if boundary == "stopped" and preserved is None:
+        return
+    existing = preserved is not None
+    control = validation_closeout(
+        repository, assignment, packet, applied=True, existing=existing
+    )
+    if not existing:
+        validation_require(
+            control["mode"] == "no-change",
+            "completed root lacks actual settled closeout",
+        )
+        return
+    snapshot = packet["snapshot"]
+    receipt = handler_object(
+        packet.get("original_commit"), "the original verified closeout commit"
+    )
+    validation_require(
+        preserved == receipt
+        and receipt.get("commit") == snapshot["commit"]
+        and receipt.get("parent") == snapshot["base"]
+        and receipt.get("tree") == snapshot["tree"]
+        and receipt.get("paths") == packet["proposal"]["paths"]
+        and receipt.get("effect_verified") is True
+        and receipt.get("grant") == control["grant"]["id"]
+        and known(receipt.get("operation"))
+        and receipt.get("operation") == control["grant"].get("consumed_by")
+        and receipt.get("acceptance_sha256")
+        == sha256(canonical_json(packet["acceptance"])),
+        "post-hook original commit or consumption differs",
+    )
+    if status is not None:
+        operation = handler_operation(
+            checkpoint, status, "commit", control["grant"]["id"], historical=True
+        )
+        validation_require(
+            operation.get("operation") == receipt["operation"]
+            and operation["state"] == "settled-verified"
+            and handler_original_operation_result(
+                repository, operation, "commit_resolution"
+            )
+            == packet,
+            "actual settled original closeout operation differs",
+        )
+
+
+def validation_review_scope(repository, assignment, basis, ordinal):
+    if type(ordinal) is not int or ordinal < 1:
+        raise BundleError(
+            "not-established", "Exact Validation review ordinal is required"
+        )
+    scope = handler_object(basis.get("review_scope"), "the exact due review scope")
+    review = assignment["authority"]["review"]
+    audit = handler_pinned_body(repository, basis.get("current_audit"))
+    validation_require(
+        scope.get("work") == audit.get("work") == work_identity(assignment)
+        and scope.get("candidate")
+        == audit.get("candidate")
+        == approved_work_target(assignment, "epic-review")
+        and audit.get("goal_revision") == scope.get("goal_revision")
+        and audit.get("ordinal") == ordinal
+        and basis.get("effective_route") == review.get("route")
+        and (
+            review["route"] != "waived"
+            or known(review.get("waiver_authority"))
+            and basis.get("waiver_authority") == review["waiver_authority"]
+        )
+        and audit.get("mode") == ("full-audit" if ordinal <= 3 else "confirmation-only")
+        and audit.get("coverage") == "complete"
+        and audit.get("scope") == scope,
+        "fresh review lacks its exact applicable whole or frozen audit",
+    )
+    if ordinal > 3:
+        frozen = handler_pinned_body(repository, basis.get("frozen_correction"))
+        validation_require(
+            frozen.get("work") == scope["work"]
+            and frozen.get("candidate") == scope["candidate"]
+            and frozen.get("ordinal") == ordinal
+            and frozen.get("scope") == scope
+            and all(
+                isinstance(frozen.get(key), list)
+                for key in ("triggering_findings", "permitted_delta", "affected_checks")
+            )
+            and bool(frozen["triggering_findings"])
+            and bool(frozen["permitted_delta"]),
+            "confirmation lacks the original frozen findings, delta and affected checks",
+        )
+
+
+def validation_review_confirmation(
+    repository,
+    client,
+    assignment,
+    status,
+    checkpoint,
+    basis,
+    selected,
+    route,
+    *,
+    retained_session,
+):
+    receipt = handler_object(
+        selected.get("technical_review"), "the settled selected technical review"
+    )
+    if type(receipt.get("ordinal")) is not int or receipt["ordinal"] <= 4:
+        return None
+    operation = handler_operation(
+        checkpoint, status, "review", receipt["operation"], historical=True
+    )
+    scope = {
+        **basis["review_scope"],
+        "candidate": receipt["checked_target"],
+        "route": route,
+        "ordinal": receipt["ordinal"],
+        "kind": receipt["kind"],
+        "mode": receipt["mode"],
+    }
+
+    def verify(direction, requested_scope, requested_operation):
+        validation_require(
+            requested_scope == scope and requested_operation == receipt["operation"],
+            "the retained confirmation changed its scope or operation",
+        )
+        native = validation_confirmation_correction(
+            repository,
+            client,
+            assignment,
+            status,
+            checkpoint,
+            basis,
+            requested_scope,
+            retained_session=retained_session,
+        )
+        validation_confirmation_link(
+            repository, status, checkpoint, operation, direction, native
+        )
+        return handler_confirmation(
+            repository,
+            client,
+            assignment,
+            status,
+            operation,
+            direction,
+            scope,
+            checkpoint,
+            authorizing_node=native["node"],
+            authorizing_target="epic-correction-writer",
+            authorizing_option=native["option"],
+            authorizing_effect=native["effect"],
+        )
+
+    return verify
+
+
+def validation_correction_origin(
+    repository,
+    client,
+    status,
+    checkpoint,
+    attempt,
+    origin=None,
+    *,
+    retained_session=False,
+    with_record=False,
+):
+    reservations = handler_object(
+        checkpoint.get("validation_decisions"), "the original Decision ledger"
+    )
+    reservation = handler_object(
+        reservations.get(attempt), "the original correction Decision reservation"
+    )
+    if origin is None and not retained_session:
+        request = handler_pinned_body(repository, reservation.get("request"))
+        matches = [
+            row.get("graph_node_id")
+            for row in handler_history(status, "decision_history", client)
+            if row.get("graph_node_id") in VALIDATION_CORRECTION_ORIGINS
+            and row.get("attempt_id") == request.get("attempt_id")
+        ]
+        validation_require(
+            len(matches) == 1, "the original correction Decision is unavailable"
+        )
+        origin = matches[0]
+    option, effect = VALIDATION_CORRECTION_ORIGINS.get(origin, (None, None))
+    native = validation_forward_receipt(
+        repository,
+        client,
+        status,
+        checkpoint,
+        origin,
+        option,
+        next_node="epic-correction-writer",
+        next_attempt=attempt,
+        effect=effect,
+        item=("stop-kind", "choice", "not-applicable") if effect == "rework" else None,
+        retained_session=retained_session,
+    )
+    return {
+        "node": native["node"],
+        "option": native["option"],
+        "effect": native["effect"],
+        "authorizing_request": reservation["request"],
+        "authorizing_target_attempt": attempt,
+        "authorizing_with_observation": native["with_observation"],
+        **({"record": native["record"]} if with_record else {}),
+    }
+
+
+def validation_confirmation_link(
+    repository, status, checkpoint, reservation, direction, native
+):
+    mode = reservation.get("authorizing_with_observation")
+    validation_require(
+        known(reservation.get("reference"))
+        and reservation.get("authorizing_request") == native["authorizing_request"]
+        and reservation.get("authorizing_target_attempt")
+        == native["authorizing_target_attempt"]
+        and (
+            "authorizing_with_observation" not in reservation
+            or type(mode) is bool
+            and (mode is native["authorizing_with_observation"])
+        ),
+        "the confirmation does not use the original correction transition or receipt mode",
+    )
+    request = handler_pinned_body(repository, native["authorizing_request"])
+    handler_confirmation_owner(
+        repository,
+        checkpoint,
+        status["session"]["id"],
+        reservation,
+        direction["reference"],
+        request,
+    )
+
+
+def validation_settled_correction(repository, assignment, status, checkpoint, use):
+    direction = handler_user_record(assignment, use.get("direction"))
+    record = handler_operation(
+        checkpoint, status, "correction", use.get("operation"), historical=True
+    )
+    result = handler_original_operation_result(
+        repository, record, "correction_resolution"
+    )
+    owners = [
+        row
+        for row in checkpoint["handler_operations"]
+        if row.get("kind") == "correction"
+        and row.get("session_id") == status["session"]["id"]
+        and row.get("goal_revision") == status["goal_revision"]
+        and row.get("authority") == direction["reference"]
+    ]
+    scope = handler_object(
+        direction.get("scope"), "the original one-shot correction scope"
+    )
+    validation_require(
+        record["state"] == "settled-verified"
+        and owners == [record]
+        and record.get("scope") == scope
+        and direction.get("decision") == "fix-and-review"
+        and direction.get("source") == "user"
+        and direction.get("consumed") is False
+        and direction.get("consumption") is None
+        and scope.get("work") == work_identity(assignment)
+        and scope.get("goal_revision") == status["goal_revision"]
+        and known(record.get("writer_attempt"))
+        and use.get("operation") == record.get("operation")
+        and known(use.get("operation"))
+        and result
+        == {
+            "direction": direction["reference"],
+            "scope": scope,
+            "operation": use["operation"],
+            "execution_settled": True,
+            "descendants_settled": True,
+        },
+        "the next confirmation lacks its separately settled one-shot correction",
+    )
+    return record["writer_attempt"], scope
+
+
+def validation_confirmation_correction(
+    repository,
+    client,
+    assignment,
+    status,
+    checkpoint,
+    basis,
+    exact,
+    *,
+    retained_session=False,
+):
+    use = handler_object(
+        basis.get("original_correction_use"), "the separate spent correction direction"
+    )
+    attempt, scope = validation_settled_correction(
+        repository, assignment, status, checkpoint, use
+    )
+    validation_require(
+        scope.get("next_confirmation") == exact,
+        "the next confirmation lacks its separately settled one-shot correction",
+    )
+    return validation_correction_origin(
+        repository,
+        client,
+        status,
+        checkpoint,
+        attempt,
+        retained_session=retained_session,
+    )
+
+
+def validation_confirmation_ready(
+    repository, client, assignment, status, checkpoint, basis, reservation, exact
+):
+    direction = handler_user_record(assignment, basis.get("confirmation_authority"))
+    reference = handler_review_authority(direction, exact, used=False)
+    native = validation_confirmation_correction(
+        repository, client, assignment, status, checkpoint, basis, exact
+    )
+    validation_require(
+        reservation.get("scope") == exact and reservation.get("authority") == reference,
+        "the one-shot confirmation is reserved to a different operation",
+    )
+    validation_confirmation_link(
+        repository, status, checkpoint, reservation, direction, native
+    )
+
+
+def validation_trace_original(
+    repository, assignment, observation, context, client, attempt, *, successor=None
+):
+    return validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        attempt["graph_node_id"],
+        client,
+        attempt_id=attempt["attempt_id"],
+        historical_attempt=attempt,
+        successor=successor,
+    )
+
+
+def validation_history_review(
+    repository, assignment, observation, context, client, before
+):
+    status = observation["status"]
+    # Use both windows. Declared restore invalidates the producer's native
+    # selection, while its settled review and consumed direction remain facts.
+    matches = [
+        row
+        for window in ("current_trace_history", "stale_attempt_history")
+        for row in handler_history(status, window, client)
+        if row.get("graph_node_id") == "epic-current-issues"
+        and row["trace_sequence"] < before
+        and row.get("goal_revision") == status["goal_revision"]
+        and row.get("lifecycle") == "completed"
+    ]
+    if not matches:
+        return None
+    issue, _ = validation_trace_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        client,
+        max(matches, key=lambda row: row["trace_sequence"]),
+    )
+    review = handler_object(
+        issue.get("technical_review"), "the original technical review"
+    )
+    original = handler_object(
+        issue.get("review_original"), "the original review basis and selection"
+    )
+    basis = handler_object(original.get("basis"), "the original review basis")
+    selected = handler_object(
+        original.get("selected"), "the original technical review selection"
+    )
+    control, _, _ = validation_selected_review(
+        repository,
+        client,
+        assignment,
+        status,
+        context[0],
+        basis,
+        selected,
+        review.get("route"),
+        original.get("path"),
+    )
+    validation_require(
+        control["receipt"] == review,
+        "the restored review differs from its settled original",
+    )
+    return review
+
+
+def validation_trace_producer(trace, node, lower, upper):
+    rows = [
+        row
+        for seq, row in trace.items()
+        if lower < seq < upper
+        and row["graph_node_id"] == node
+        and row["lifecycle"] == "completed"
+    ]
+    validation_require(bool(rows), f"restore lacks its original {node} attempt")
+    return max(rows, key=lambda row: row["trace_sequence"])
+
+
+def validation_first_view_scope(
+    repository,
+    assignment,
+    observation,
+    context,
+    client,
+    record,
+    writer,
+    scope,
+    attempts,
+    *,
+    selected_values=None,
+    restored_after=0,
+):
+    source = "epic-first-view-basis"
+    decision = "epic-first-view-decision"
+    references = record.get("references")
+    validation_require(
+        isinstance(references, list),
+        "first-view Decision lacks its original basis reference",
+    )
+    rows = [
+        row
+        for row in references
+        if isinstance(row, dict) and row.get("source_graph_node_id") == source
+    ]
+    validation_require(
+        len(rows) == 1, "first-view Decision lacks one exact basis reference"
+    )
+    reference = rows[0]
+    basis_attempt = next(
+        (
+            row
+            for row in attempts
+            if row["attempt_id"] == reference.get("source_attempt_id")
+        ),
+        None,
+    )
+    validation_require(
+        basis_attempt is not None
+        and basis_attempt["graph_node_id"] == source
+        and reference.get("state") == "resolved"
+        and type(reference.get("source_attempt_number")) is int
+        and reference["source_attempt_number"] == basis_attempt["attempt_number"]
+        and digest_value(reference.get("items_digest"))
+        and type(record.get("trace_sequence")) is int
+        and restored_after
+        < basis_attempt["trace_sequence"]
+        < record["trace_sequence"]
+        < writer["trace_sequence"],
+        "first-view Decision references a missing, stale or foreign basis attempt",
+    )
+    if selected_values is not None:
+        choices = [row for row in selected_values if row["placement"] == source]
+        validation_require(
+            len(choices) == 1
+            and choices[0]["item_id"] == "original-evidence"
+            and choices[0]["type"] == "artifact"
+            and choices[0]["attempt_id"] == basis_attempt["attempt_id"]
+            and choices[0]["attempt_number"] == basis_attempt["attempt_number"],
+            "the current Writer did not select the authorizing first-view basis",
+        )
+    status = observation["status"]
+    body, facts = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        selected_values or [],
+        source,
+        client,
+        attempt_id=basis_attempt["attempt_id"],
+        historical_attempt=basis_attempt if writer["validity"] == "stale" else None,
+        successor=(decision, None),
+        expected_items_digest=reference["items_digest"],
+    )
+    original = validation_scoped_original(
+        context[0],
+        source,
+        status["session"]["id"],
+        work_identity(assignment),
+        attempt_id=basis_attempt["attempt_id"],
+        item_id="original-evidence",
+    )
+    findings = body.get("findings")
+    validation_require(
+        facts.get((source, "first-view-route")) == "owned-correction"
+        and body.get("target") == original["source"]["target"] == scope["target"]
+        and isinstance(findings, list)
+        and bool(findings)
+        and all(isinstance(row, dict) and known(row.get("id")) for row in findings)
+        and len({row["id"] for row in findings}) == len(findings)
+        and sha256(canonical_json(findings)) == scope["findings_sha256"],
+        "the Writer reservation differs from the selected first-view candidate or findings",
+    )
+    return original["artifact"]
+
+
+def validation_restore(repository, assignment, observation, context, client):
+    status = observation["status"]
+    decision_node = "epic-correction-postcommit-decision"
+    restores = [
+        row
+        for row in handler_history(status, "rework_history", client)
+        if row.get("from_graph_node_id") == decision_node
+    ]
+    decisions = [
+        row
+        for row in handler_history(status, "decision_history", client)
+        if row.get("graph_node_id") == decision_node
+        and row.get("option_id") == "restore"
+        and row.get("goal_revision") == status["goal_revision"]
+    ]
+    if not restores and not decisions:
+        return None
+    attempts = [
+        row
+        for window in ("current_trace_history", "stale_attempt_history")
+        for row in handler_history(status, window, client)
+    ]
+    trace = {row["trace_sequence"]: row for row in attempts}
+    validation_require(
+        len(trace) == len({row["attempt_id"] for row in attempts}) == len(attempts),
+        "the historical correction trace contains overlapping attempts",
+    )
+    restored = None
+    seen = set()
+    for route in reversed(restores):
+        seq = route["trace_sequence"]
+        arrival, departure = trace.get(seq), trace.get(seq - 1)
+        validation_require(
+            arrival is not None
+            and departure is not None
+            and arrival.get("graph_node_id") == "epic-evidence"
+            and arrival.get("attempt_id") == route.get("target_attempt_id")
+            and departure.get("graph_node_id") == decision_node
+            and departure.get("lifecycle") == "completed"
+            and route.get("kind") == "declared"
+            and route.get("reactivated") is False
+            and route.get("to_graph_node_id") == "epic-evidence",
+            "the original correction restore does not match the native trace",
+        )
+        if arrival["goal_revision"] != status["goal_revision"]:
+            continue
+        rows = [
+            row
+            for row in decisions
+            if row.get("attempt_id") == departure["attempt_id"]
+            and row["trace_sequence"] == seq - 1
+        ]
+        validation_require(
+            len(rows) == 1
+            and known(route.get("recorded_at"))
+            and all(
+                rows[0].get(key) == route.get(key)
+                for key in ("reason", "actor", "recorded_at")
+            ),
+            "the original correction restore Decision differs from its rework record",
+        )
+        decision = rows[0]
+        validation_forward_receipt(
+            repository,
+            client,
+            status,
+            context[0],
+            decision_node,
+            "restore",
+            next_node="epic-evidence",
+            next_attempt=arrival["attempt_id"],
+            effect="rework",
+        )
+        boundary = restored["sequence"] if restored is not None else 0
+        references = [
+            row
+            for row in decision.get("references", [])
+            if row.get("source_graph_node_id") == "epic-correction-postcommit"
+            and row.get("state") == "resolved"
+        ]
+        validation_require(
+            len(references) == 1, "restore lacks its actual postcommit selection"
+        )
+        post = validation_trace_producer(
+            trace, "epic-correction-postcommit", boundary, seq - 1
+        )
+        commit = validation_trace_producer(
+            trace, "epic-correction-commit", boundary, post["trace_sequence"]
+        )
+        validation_require(
+            post["attempt_id"] == references[0].get("source_attempt_id")
+            and commit["goal_revision"] == status["goal_revision"],
+            "the original restore lost its selected postcommit or commit attempt",
+        )
+        packet, facts = validation_trace_original(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            post,
+            successor=(decision_node, None),
+        )
+        validation_require(
+            facts.get(("epic-correction-postcommit", "postcommit-state")) == "restore",
+            "the original postcommit producer did not establish restore",
+        )
+        verified = validation_correction_commit(
+            repository,
+            assignment,
+            status,
+            context[0],
+            packet,
+            existing=True,
+            historical_attempt=commit["attempt_id"],
+        )
+        validation_require(
+            verified["status"] == "verified-existing"
+            and packet.get("original_commit") == verified["original"],
+            "restore needs the actual settled correction commit",
+        )
+        writer = validation_trace_producer(
+            trace, "epic-correction-writer", boundary, commit["trace_sequence"]
+        )
+        corrected = validation_trace_producer(
+            trace, "epic-correct", writer["trace_sequence"], commit["trace_sequence"]
+        )
+        original, _ = validation_trace_original(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            writer,
+            successor=("epic-correct", None),
+        )
+        delivered, _ = validation_trace_original(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            corrected,
+            successor=("epic-focused-check", None),
+        )
+        handler_check_candidate_state(delivered, "candidate")
+        validation_require(
+            delivered.get("target", {}).get("candidate")
+            == packet["group_result"]["candidate"],
+            "the restored commit does not match the original Writer candidate",
+        )
+        origin = original.get("source_decision")
+        scope = handler_object(original.get("scope"), "the historical Writer scope")
+        grant = handler_object(original.get("grant"), "the historical Writer grant")
+        validation_require(
+            origin in VALIDATION_CORRECTION_ORIGINS
+            and original.get("writer_attempt") == writer["attempt_id"]
+            and scope.get("work") == work_identity(assignment)
+            and scope.get("goal_revision") == status["goal_revision"]
+            and known(scope.get("target"))
+            and grant.get("target") == scope["target"]
+            and isinstance(scope.get("paths"), list)
+            and grant.get("paths") == scope["paths"]
+            and set(verified["original"]["paths"]) <= set(scope["paths"])
+            and digest_value(scope.get("findings_sha256"))
+            and known(original.get("operation")),
+            "the restored correction is outside its original Writer reservation",
+        )
+        native = validation_correction_origin(
+            repository,
+            client,
+            status,
+            context[0],
+            writer["attempt_id"],
+            origin,
+            with_record=origin == "epic-first-view-decision",
+        )
+        if origin == "epic-first-view-decision":
+            validation_first_view_scope(
+                repository,
+                assignment,
+                observation,
+                context,
+                client,
+                native["record"],
+                writer,
+                scope,
+                trace.values(),
+                restored_after=boundary,
+            )
+        review = validation_history_review(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            writer["trace_sequence"],
+        )
+        if review is not None and review["ordinal"] >= 4:
+            used_attempt, used_scope = validation_settled_correction(
+                repository, assignment, status, context[0], original
+            )
+            validation_require(
+                used_attempt == writer["attempt_id"] and used_scope == scope,
+                "the restored exhausted correction has a different consumed direction",
+            )
+        seen.add(departure["attempt_id"])
+        restored = {
+            "sequence": seq,
+            "attempt": arrival["attempt_id"],
+            "commit": verified["original"],
+            "writer_attempt": writer["attempt_id"],
+            "review_ordinal": review["ordinal"] if review else None,
+        }
+    validation_require(
+        seen == {row["attempt_id"] for row in decisions}
+        and len(seen) == len(decisions),
+        "the original restore Decision and rework inventory differ",
+    )
+    return restored
+
+
+def validation_writer_control(
+    repository, assignment, observation, context, values, originals, client, node
+):
+    checkpoint, _ = context
+    status = observation["status"]
+    attempt = status["current"]["attempt"]["attempt_id"]
+    if node == "epic-correction-writer":
+        packet = checkpoint.get("validation_correction")
+        writer_attempt = attempt
+    else:
+        packet = handler_original(originals, "epic-correction-writer")
+        writer_attempt = next(
+            row["attempt_id"]
+            for row in values
+            if row["placement"] == "epic-correction-writer"
+        )
+    waiting = {
+        "status": "blocked",
+        "reason": "Current correction authority or original direction is unavailable",
+    }
+    if packet is None:
+        return waiting
+    packet = handler_object(packet, "the exact reserved correction")
+    scope = handler_object(packet.get("scope"), "the actual correction scope")
+    origin = packet.get("source_decision")
+    validation_require(
+        origin in VALIDATION_CORRECTION_ORIGINS
+        and packet.get("writer_attempt") == writer_attempt,
+        "the correction reservation has a different native owner",
+    )
+    first_view = origin == "epic-first-view-decision"
+    authorizing = validation_correction_origin(
+        repository,
+        client,
+        status,
+        checkpoint,
+        writer_attempt,
+        origin,
+        with_record=first_view,
+    )
+    grant = handler_object(packet.get("grant"), "the actual scoped Writer grant")
+    actual = assignment["authority"].get("writer_grant")
+    validation_require(
+        grant == actual
+        and grant.get("target")
+        == scope.get("target")
+        == approved_work_target(assignment, "affected-epic")
+        and grant.get("paths") == scope.get("paths")
+        and bool(scope.get("paths"))
+        and scope.get("work") == work_identity(assignment)
+        and scope.get("goal_revision") == status["goal_revision"]
+        and digest_value(scope.get("findings_sha256"))
+        and known(packet.get("operation")),
+        "the Writer grant is outside the exact findings, target or paths",
+    )
+    restored = validation_restore(repository, assignment, observation, context, client)
+    reviewed = None
+    current_trace = list(handler_history(status, "current_trace_history", client))
+    writer = next(
+        (row for row in current_trace if row["attempt_id"] == writer_attempt), None
+    )
+    basis_pin = None
+    if restored is not None or first_view:
+        validation_require(
+            writer is not None and writer["graph_node_id"] == "epic-correction-writer",
+            "the current Writer attempt is absent from the native trace",
+        )
+        if first_view:
+            basis_pin = validation_first_view_scope(
+                repository,
+                assignment,
+                observation,
+                context,
+                client,
+                authorizing.pop("record"),
+                writer,
+                scope,
+                current_trace,
+                selected_values=values if node == "epic-correction-writer" else None,
+                restored_after=restored["sequence"] if restored is not None else 0,
+            )
+        reviewed = validation_history_review(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            writer["trace_sequence"],
+        )
+    elif origin == "epic-issues-decision" or any(
+        row.get("graph_node_id") == "epic-current-issues"
+        and row.get("lifecycle") == "completed"
+        for row in current_trace
+    ):
+        issue, _ = validation_latest_assessment(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            "epic-current-issues",
+            item="original-evidence",
+        )
+        reviewed = handler_object(
+            issue.get("technical_review"),
+            "the settled review authorizing the correction",
+        )
+    if reviewed is not None:
+        ordinal = reviewed.get("ordinal")
+        validation_require(
+            type(ordinal) is int
+            and ordinal >= 1
+            and (
+                origin == "epic-first-view-decision"
+                or reviewed.get("findings_sha256") == scope["findings_sha256"]
+                and reviewed.get("checked_target") == scope["target"]
+            ),
+            "the correction reservation has a different review or finding scope",
+        )
+        if ordinal >= 4:
+            if packet.get("direction") is None:
+                return waiting
+            direction = handler_user_record(assignment, packet["direction"])
+            next_review = handler_object(
+                scope.get("next_confirmation"), "the exact next frozen confirmation"
+            )
+            validation_require(
+                direction.get("source") == "user"
+                and direction.get("decision") == "fix-and-review"
+                and direction.get("scope") == scope
+                and direction.get("consumed") is False
+                and direction.get("consumption") is None
+                and known(next_review.get("candidate"))
+                and next_review.get("ordinal") == ordinal + 1
+                and next_review.get("kind") == "remediation-confirmation"
+                and next_review.get("mode") == "confirmation-only"
+                and next_review.get("work") == scope["work"]
+                and next_review.get("goal_revision") == scope["goal_revision"]
+                and next_review.get("route")
+                == assignment["authority"]["review"]["route"]
+                and next_review.get("permitted_delta") == scope["paths"]
+                and next_review.get("finding_digest") == scope["findings_sha256"],
+                "the one-shot direction is copied, consumed or outside the next frozen confirmation",
+            )
+            rows = [
+                row
+                for row in checkpoint.get("handler_operations", [])
+                if row.get("kind") == "correction"
+                and row.get("authority") == direction["reference"]
+            ]
+            validation_require(
+                len(rows) == 1
+                and rows[0].get("operation") == packet["operation"]
+                and rows[0].get("scope") == scope
+                and rows[0].get("writer_attempt") == writer_attempt,
+                "the one-shot direction has no unique original correction reservation",
+            )
+            if (
+                rows[0].get("state") != "not-submitted"
+                or rows[0].get("request") is not None
+            ):
+                return {
+                    "status": "blocked",
+                    "reason": "Recover the original one-shot correction",
+                    "operation": rows[0],
+                }
+    if node == "epic-correct":
+        grants = assignment["authority"].get("writer_grants")
+        writer_scope = assignment["target"].get("writer_scope")
+        validation_require(
+            isinstance(grants, list)
+            and all(isinstance(row, dict) for row in grants)
+            and [row for row in grants if row.get("active") is True] == [grant]
+            and isinstance(writer_scope, dict)
+            and writer_scope.get("paths") == scope["paths"]
+            and set(assignment["authority"]["effects"]) == {"work"},
+            "the active Writer grant, paths or effects differ from the checked correction",
+        )
+    return {
+        "status": "checked-writer-scope",
+        "scope": scope,
+        "operation": packet["operation"],
+        "authorizing": authorizing,
+        **({"first_view_basis": basis_pin} if basis_pin is not None else {}),
+    }
+
+
+def validation_selected_review(
+    repository, client, assignment, status, checkpoint, basis, selected, route, path
+):
+    receipt = handler_object(
+        selected.get("technical_review"), "the exact original settled review"
+    )
+    original_session = selected.get("original_session", status["session"]["id"])
+    retained_session = original_session != status["session"]["id"]
+    if retained_session:
+        authorized = assignment["authority"].get("validation_review_originals", [])
+        link = {
+            "session_id": original_session,
+            "receipt_sha256": sha256(canonical_json(receipt)),
+            "target": basis["review_scope"]["candidate"],
+            "work": work_identity(assignment),
+        }
+        validation_require(
+            path == "prior"
+            and known(original_session)
+            and isinstance(authorized, list)
+            and authorized.count(link) == 1,
+            "retained review does not have an authorized original session",
+        )
+        status = {**status, "session": {**status["session"], "id": original_session}}
+    ledger = handler_operation(
+        checkpoint, status, "review", receipt.get("operation"), historical=True
+    )
+    validation_require(
+        ledger["state"] == "settled-verified"
+        and handler_original_operation_result(repository, ledger, "technical_review")
+        == receipt,
+        "the selected review lacks its exact original operation and result",
+    )
+    if (
+        retained_session
+        and type(receipt.get("ordinal")) is int
+        and receipt["ordinal"] > 4
+    ):
+        revision = ledger.get("observed_revision")
+        validation_require(
+            type(revision) is int and revision >= 1,
+            "the retained confirmation has no original session revision fence",
+        )
+        status = {**status, "session": {**status["session"], "revision": revision}}
+    confirmation = validation_review_confirmation(
+        repository,
+        client,
+        assignment,
+        status,
+        checkpoint,
+        basis,
+        selected,
+        route,
+        retained_session=retained_session,
+    )
+    control = handler_review_facts(
+        basis, selected, route, path, confirmation=confirmation
+    )
+    validation_require(
+        control["receipt"]["work"] == work_identity(assignment)
+        and control["receipt"]["goal_revision"] == status["goal_revision"],
+        "technical review belongs to another work unit",
+    )
+    rows, clear = handler_findings(repository, assignment, selected, control)
+    hardening = handler_low_handoff(repository, assignment, control, selected, rows)
+    if hardening is not None:
+        _, clear = handler_findings(
+            repository, assignment, selected, control, hardening=hardening
+        )
+    return control, rows, clear
+
+
+def validation_issue_closeout(
+    repository, assignment, status, checkpoint, client, issue, attempt
+):
+    from adaptive_roles import intake, settle
+
+    original = handler_object(
+        issue.get("review_original"), "the exact selected current review"
+    )
+    basis = handler_object(original.get("basis"), "the selected review basis")
+    selected = handler_object(
+        original.get("selected"), "the settled selected review result"
+    )
+    route = assignment["authority"]["review"]["route"]
+    control, _, clear = validation_selected_review(
+        repository,
+        client,
+        assignment,
+        status,
+        checkpoint,
+        basis,
+        selected,
+        route,
+        original.get("path"),
+    )
+    hosted = handler_object(
+        issue.get("hosted_assessment"), "the original independent hosted assessment"
+    )
+    invocation = handler_object(
+        checkpoint.get("hosted_review"), "the retained hosted assessment operation"
+    )
+    report = handler_object(
+        invocation.get("original"), "the retained hosted original report"
+    )
+    frame = handler_object(hosted.get("frame"), "the settled hosted assessment frame")
+    validation_require(
+        clear
+        and hosted.get("status") == "supported"
+        and frame.get("session") == status["session"]["id"]
+        and frame.get("attempt") == attempt
+        and frame.get("goal_revision") == status["goal_revision"]
+        and frame.get("placement") == "epic-current-issues"
+        and frame.get("target") == basis["review_scope"]["candidate"]
+        and frame.get("review_operation") == control["receipt"]["operation"]
+        and frame.get("receipt_sha256") == control["receipt_sha256"]
+        and known(report.get("body"))
+        and hosted.get("report_sha256") == sha256(report["body"].encode()),
+        "closeout lacks settled current findings and the applicable independent hosted report",
+    )
+    reservation = handler_object(
+        invocation.get("reservation"), "the issued hosted review operation"
+    )
+    old_frame = (
+        reservation.get("assignment", {}).get("target", {}).get("original_review")
+    )
+    if old_frame != frame:
+        applicability = handler_object(
+            invocation.get("applicability"), "retained hosted report applicability"
+        )
+        validation_require(
+            isinstance(old_frame, dict)
+            and original.get("path") == "prior"
+            and coherent_applicability(
+                applicability,
+                {
+                    "issued": old_frame,
+                    "current": frame,
+                    "report_sha256": hosted["report_sha256"],
+                },
+                frozen=True,
+            )
+            and all(
+                old_frame.get(key) == frame[key] for key in frame.keys() - {"attempt"}
+            ),
+            "the hosted original belongs to a different review attempt",
+        )
+    report_intake = intake(reservation, report, invocation.get("selection"))
+    validation_require(
+        report_intake.get("status") == "intaken",
+        "hosted original assessment did not settle",
+    )
+    settled = settle(report_intake["reservation"], invocation.get("settlement"))
+    validation_require(
+        settled.get("status") == "settled"
+        and settled.get("reservation") == hosted.get("original")
+        and json.loads(report["body"]).get("verdict") == "pass",
+        "hosted original assessment is incomplete or negative",
+    )
+
+
+def validation_due_checks(
+    repository, assignment, plan, *, results=None, scope="epic-integration"
+):
+    candidate = approved_work_target(assignment, scope)
+    checks = plan.get("due_checks")
+    validation_require(
+        known(candidate)
+        and plan.get("target") == candidate
+        and plan.get("work") == work_identity(assignment)
+        and isinstance(checks, list),
+        "the check plan does not cover the exact approved integration candidate",
+    )
+    due = {}
+    for check in checks:
+        validation_require(
+            isinstance(check, dict)
+            and known(check.get("id"))
+            and check["id"] not in due
+            and isinstance(check.get("argv"), list)
+            and check["argv"]
+            and all(map(known, check["argv"]))
+            and isinstance(check.get("coverage"), list)
+            and check["coverage"]
+            and all(map(known, check["coverage"]))
+            and digest_value(check.get("input_sha256")),
+            "the due check lacks an exact original input, invocation or coverage",
+        )
+        due[check["id"]] = check
+    if results is None:
+        return checks
+    validation_require(
+        isinstance(results, dict) and results.keys() == due.keys(),
+        "the actual check receipts do not cover exactly the due checks",
+    )
+    observed = []
+    for check_id, reference in results.items():
+        receipt = handler_pinned_body(repository, reference)
+        check = due[check_id]
+        validation_require(
+            receipt.get("id") == check_id
+            and receipt.get("target") == candidate
+            and all(
+                receipt.get(key) == check[key]
+                for key in ("argv", "coverage", "input_sha256")
+            )
+            and type(receipt.get("exit")) is int
+            and artifact_identity(receipt.get("stdout")),
+            "the receipt is for a different candidate, invocation, input or coverage",
+        )
+        raw = receipt["stdout"]
+        data = read_regular(repository, Path(raw["path"]))
+        validation_require(
+            len(data) == raw["bytes"] and sha256(data) == raw["sha256"],
+            "check output bytes changed",
+        )
+        observed.append(receipt)
+    return observed
+
+
+def validation_ui_basis(repository, assignment, inputs, attempt):
+    from adaptive_roles import actor_keys, current_role_evidence, original_author_keys
+
+    target = approved_work_target(assignment, "epic-delivery")
+    validation_require(
+        inputs.get("target") == target
+        and known(target)
+        and inputs.get("basis_attempt") == attempt
+        and isinstance(inputs.get("slices"), list)
+        and all(
+            isinstance(row, dict) and isinstance(row.get("prior", {}), dict)
+            for row in inputs["slices"]
+        )
+        and inputs.keys()
+        <= {
+            "target",
+            "basis_attempt",
+            "slices",
+            "no_impact_reason",
+            "browser_available",
+            "reviewer",
+            "review_context",
+        }
+        and ("reviewer" not in inputs or isinstance(inputs["reviewer"], dict)),
+        "UI basis does not match the current candidate and native attempt",
+    )
+    author_keys = set()
+    if inputs.get("reviewer") or any(row.get("prior") for row in inputs["slices"]):
+        references = current_role_evidence(assignment, "epic-delivery").get(
+            "original_authors"
+        )
+        author_keys = original_author_keys(
+            assignment["work"], assignment["target"].get("authors"), references
+        )
+    for row in inputs["slices"]:
+        prior = row.get("prior")
+        if prior is None:
+            continue
+        original = handler_object(prior.get("original"), "the prior UI observation")
+        reference = prior.get("receipt")
+        receipt = handler_pinned_body(repository, reference)
+        native = handler_object(
+            receipt.get("native"), "the original independent rendered reviewer"
+        )
+        producer = receipt.get("producer")
+        validation_require(
+            known(producer)
+            and native.get("public_handle") == producer
+            and known(native.get("runtime_session"))
+            and native.get("route") in {"native", "herdr"}
+            and (
+                native["route"] != "herdr"
+                or all(
+                    known(native.get(name))
+                    for name in ("herdr_session", "pane", "occupant")
+                )
+            )
+            and not (actor_keys(native) & author_keys)
+            and receipt.get("verified") is True
+            and receipt.get("outcome") == "pass"
+            and receipt.get("target") == original.get("target")
+            and known(receipt.get("receipt_id"))
+            and original.get("receipt")
+            == {"id": receipt["receipt_id"], "sha256": reference["sha256"]}
+            and any(
+                all(s.get(key) == original.get(key) for key in UI_SLICE_FIELDS)
+                and s.get("outcome") == "pass"
+                for s in receipt.get("slices", [])
+                if isinstance(s, dict)
+            ),
+            "prior UI receipt is missing, stale, mismatched or self-authored",
+        )
+    prepared = dict(inputs)
+    if "reviewer" in prepared:
+        prepared["reviewer"] = {**prepared["reviewer"], "author_keys": author_keys}
+    proof = conditional_ui_review(**prepared)
+    return {**proof, "inputs": inputs}
+
+
+def validation_project_basis(repository, assignment, observation, context, client):
+    source = "epic-closeout-assessment"
+    report, _, report_pin = validation_latest_assessment(
+        repository,
+        assignment,
+        observation,
+        context,
+        client,
+        source,
+        item="original-evidence",
+        with_pin=True,
+        invalid_report_code="project-relay-conflict",
+    )
+    _, _, proposal_pin = validation_latest_assessment(
+        repository,
+        assignment,
+        observation,
+        context,
+        client,
+        "epic-promotion-plan",
+        item="original-evidence",
+        with_pin=True,
+    )
+    if (
+        report["target"].get("candidate")
+        != approved_work_target(assignment, "epic-closeout")
+        or report["target"].get("closeout_proposal") != proposal_pin
+    ):
+        raise BundleError(
+            "project-relay-conflict",
+            "project readiness conflicts with the exact independent closeout assessment",
+        )
+    return report, report_pin, proposal_pin
+
+
+def validation_project_relay(basis, relay, option, selected_proposal=None):
+    report, report_pin, proposal_pin = basis
+    if not (
+        (selected_proposal is None or selected_proposal == proposal_pin)
+        and relay.get("assessment") == report_pin
+        and relay.get("verdict") == report.get("verdict")
+        and (
+            option in {"record-revision", "integration-gap", "blocked"}
+            or option == "ready"
+            and report.get("verdict") == report.get("checkpoint_result") == "pass"
+        )
+    ):
+        raise BundleError(
+            "project-relay-conflict",
+            "project readiness conflicts with the exact independent closeout assessment",
+        )
+
+
+def validation_project_action(repository, observation, basis):
+    report, pin, _ = basis
+    result = {
+        "status": "assessed-original",
+        "verdict": report["verdict"],
+        "assessment": pin,
+    }
+    items = observation.get("active_items", [])
+    if (
+        observation.get("active_items_truncated") is not False
+        or observation.get("active_items_total") != len(items)
+        or {(item.get("item_id"), item.get("type")) for item in items}
+        != {("project-state", "choice"), ("original-evidence", "artifact")}
+        or len(items) != 2
+        or any(
+            item.get("value_truncated") is not False
+            or item.get("satisfied") is not True
+            or type(item.get("revision")) is not int
+            or item["revision"] < 1
+            for item in items
+        )
+    ):
+        return result
+    values = {item["item_id"]: item["value"] for item in items}
+    try:
+        relay = handler_pinned_body(
+            repository, recorded_artifact(values["original-evidence"])
+        )
+        validation_project_relay(basis, relay, values["project-state"])
+    except BundleError as error:
+        return {**result, "reason": str(error)}
+    return {
+        **result,
+        "status": "project-relay-current",
+        "option": values["project-state"],
+    }
+
+
+def validation_project_block(observation, reason):
+    status = observation["status"]
+    current = status["current"]
+    if (
+        "session.block" not in observation["guidance"].get("allowed_actions", [])
+        or current.get("blockers_total") != 0
+    ):
+        return None
+    fences = {
+        "session_id": status["session"]["id"],
+        "session_revision": status["session"]["revision"],
+        "attempt_id": current["attempt"]["attempt_id"],
+    }
+    recipes = []
+    for template in observation.get("mutation_templates", ()):
+        if template.get("command") != "session.block":
+            continue
+        preconditions = template.get("preconditions", {})
+        workspace = preconditions.get("workspace_uuid")
+        if not known(workspace) or preconditions != {
+            **fences,
+            "workspace_uuid": workspace,
+        }:
+            continue
+        args = [
+            "podway",
+            "block",
+            "--reason",
+            "<reason>",
+            "--if-workspace-uuid",
+            workspace,
+            "--if-session-id",
+            fences["session_id"],
+            "--if-session-revision",
+            str(fences["session_revision"]),
+            "--if-attempt",
+            fences["attempt_id"],
+            "--idempotency-key",
+            "<idempotency-key>",
+        ]
+        if template.get("argv") == args:
+            args[3] = reason
+            recipes.append({**template, "argv": args})
+    return recipes[0] if len(recipes) == 1 else None
+
+
+def validation_control(
+    repository, assignment, binding, definition, observation, context, values, client
+):
+    checkpoint, _ = context
+    status = observation["status"]
+    _, current, _ = native_frame(observation)
+    node = current["graph_node_id"]
+    attempt_id = status["current"]["attempt"]["attempt_id"]
+    slots = binding["nodes"][node].get("role_slots", [])
+    try:
+        facts, originals = handler_control_inputs(
+            repository,
+            assignment,
+            observation,
+            context,
+            values,
+            slots[0]["scope"] if slots else "coordinator",
+        )
+    except BundleError as error:
+        if node == "epic-goal-proof-decision":
+            return {
+                "status": "boundary-conflict",
+                "option": "boundary-conflict",
+                "reason": str(error),
+            }
+        raise
+    if node in {"epic-check-direct", "epic-check-support", "epic-check-interpret"}:
+        plan = handler_original(originals, "epic-check-plan")
+        if node != "epic-check-interpret":
+            route = node.removeprefix("epic-check-")
+            validation_require(
+                plan.get("route") == route,
+                "the actual check role differs from the selected plan",
+            )
+            validation_forward_receipt(
+                repository,
+                client,
+                status,
+                checkpoint,
+                "epic-check-route",
+                route,
+                next_node=node,
+                next_attempt=attempt_id,
+            )
+            return {
+                "status": "due-factual-checks",
+                "checks": validation_due_checks(repository, assignment, plan),
+            }
+        route = plan.get("route")
+        validation_require(
+            route in {"reuse", "direct", "support"},
+            "the check plan has no verified original route",
+        )
+        produced = (
+            plan
+            if route == "reuse"
+            else handler_original(originals, f"epic-check-{route}")
+        )
+        receipts = validation_due_checks(
+            repository, assignment, plan, results=produced.get("receipts", {})
+        )
+        return {"status": "interpret-checks", "receipts": receipts}
+    if node in VALIDATION_REVIEW_LEAVES:
+        return handler_review_leaf(
+            repository,
+            client,
+            assignment,
+            status,
+            VALIDATION_REVIEW_LEAVES[node],
+            handler_original(originals, "epic-review-basis"),
+            checkpoint,
+            validation=True,
+        )
+    if node == "epic-evidence":
+        restored = validation_restore(
+            repository, assignment, observation, context, client
+        )
+        return (
+            {"status": "restored-correction", **restored}
+            if restored is not None
+            else None
+        )
+    if node in {"epic-correction-writer", "epic-correct"}:
+        return validation_writer_control(
+            repository,
+            assignment,
+            observation,
+            context,
+            values,
+            originals,
+            client,
+            node,
+        )
+    if node == "epic-current-issues":
+        basis = handler_original(originals, "epic-review-basis")
+        current = next(handler_history(status, "current_trace_history", client), {})
+        routed = handler_prior_attempt(
+            status,
+            client,
+            {"epic-review-route"},
+            current.get("trace_sequence", 0),
+            include_current=True,
+        )
+        decisions = [
+            row
+            for row in handler_history(status, "decision_history", client)
+            if row.get("attempt_id") == routed["attempt_id"]
+        ]
+        route = assignment["authority"]["review"]["route"]
+        paths = {
+            "prior-applies": "epic-current-issues",
+            **{kind: placement for placement, kind in VALIDATION_REVIEW_LEAVES.items()},
+        }
+        validation_require(
+            routed.get("validity") == "valid"
+            and len(decisions) == 1
+            and decisions[0].get("option_id") in {"prior-applies", route}
+            and decisions[0].get("target_graph_node_id")
+            == paths[decisions[0]["option_id"]]
+            and decisions[0].get("goal_revision") == status["goal_revision"],
+            "current issues lacks the actual native review choice",
+        )
+        decision_ref = [
+            row
+            for row in decisions[0].get("references", [])
+            if row.get("source_graph_node_id") == "epic-review-basis"
+            and row.get("state") == "resolved"
+        ]
+        validation_require(
+            len(decision_ref) == 1
+            and any(
+                row["placement"] == "epic-review-basis"
+                and row["attempt_id"] == decision_ref[0]["source_attempt_id"]
+                for row in values
+            ),
+            "current issues selected a different review basis",
+        )
+        path = "prior" if decisions[0]["option_id"] == "prior-applies" else "fresh"
+        selected = (
+            handler_object(
+                basis.get("prior_review"), "the exact retained review original"
+            )
+            if path == "prior"
+            else handler_original(originals, "epic-review-findings")
+        )
+        control, findings, clear = validation_selected_review(
+            repository,
+            client,
+            assignment,
+            status,
+            checkpoint,
+            basis,
+            selected,
+            route,
+            path,
+        )
+        work = handler_original(originals, "epic-first-view-basis")
+        hosted = handler_review_dispatch(
+            assignment,
+            status,
+            definition,
+            binding,
+            control,
+            {**selected, "review_scope": basis["review_scope"]},
+            checkpoint,
+            work,
+            node=node,
+        )
+        return {
+            **hosted,
+            "findings": findings,
+            "findings_clear": clear,
+            "technical_review": control["receipt"],
+            "review_original": {"basis": basis, "selected": selected, "path": path},
+            **(
+                {"hosted_assessment": hosted} if hosted["status"] == "supported" else {}
+            ),
+        }
+    if node == "epic-scope-decision":
+        source = "epic-scope-basis"
+        option = facts.get((source, "scope-route"))
+        if option == "record-only-closeout":
+            if not handler_pass(facts, source, "record-only-basis-current"):
+                option = "blocked"
+            else:
+                try:
+                    scope, _ = validation_prior_original(
+                        repository,
+                        assignment,
+                        observation,
+                        context,
+                        values,
+                        source,
+                        client,
+                    )
+                    validation_record_only(
+                        repository, assignment, observation, context, client, scope
+                    )
+                except BundleError as error:
+                    return {
+                        "status": "checked-selection",
+                        "option": "blocked",
+                        "reason": str(error),
+                    }
+        return {"status": "checked-selection", "option": option}
+    if node == "epic-review-route":
+        source = "epic-review-basis"
+        route = facts.get((source, "review-route"))
+        if route == "blocked" or not handler_pass(
+            facts, source, "review-admission-current"
+        ):
+            return {"status": "checked-selection", "option": "blocked"}
+        basis, _ = validation_prior_original(
+            repository, assignment, observation, context, values, source, client
+        )
+        approved_route = assignment["authority"]["review"]["route"]
+        validation_require(
+            route in {"prior-applies", approved_route},
+            "review route differs from issued authority",
+        )
+        if route == "prior-applies":
+            selected = handler_object(
+                basis.get("prior_review"), "the retained review exact original"
+            )
+            validation_selected_review(
+                repository,
+                client,
+                assignment,
+                status,
+                checkpoint,
+                basis,
+                selected,
+                approved_route,
+                "prior",
+            )
+        else:
+            validation_review_scope(
+                repository, assignment, basis, basis.get("next_ordinal")
+            )
+        return {"status": "checked-selection", "option": route}
+    if node == "epic-issues-decision":
+        source = "epic-current-issues"
+        option = facts.get((source, "issue-route"))
+        if option == "closeout":
+            if not handler_pass(facts, source, "review-findings-current"):
+                option = "blocked"
+            else:
+                issue, _ = validation_prior_original(
+                    repository, assignment, observation, context, values, source, client
+                )
+                producer = next(
+                    row["attempt_id"] for row in values if row["placement"] == source
+                )
+                validation_issue_closeout(
+                    repository, assignment, status, checkpoint, client, issue, producer
+                )
+        return {"status": "checked-selection", "option": option}
+    if node == "epic-promotion-plan":
+        review = originals.get(("epic-current-issues", "original-evidence"))
+        scope = handler_original(originals, "epic-scope-basis")
+        current = next(handler_history(status, "current_trace_history", client), {})
+        routes = [
+            row
+            for row in handler_history(status, "decision_history", client)
+            if row.get("target_graph_node_id") == node
+            and row.get("trace_sequence", 0) < current.get("trace_sequence", 0)
+            and row.get("goal_revision") == status["goal_revision"]
+            and row.get("effect") == "advance"
+        ]
+        validation_require(
+            bool(routes), "promotion lacks an actual native scope or findings decision"
+        )
+        if routes[0].get("option_id") == "record-only-closeout":
+            validation_require(
+                routes[0].get("graph_node_id") == "epic-scope-decision",
+                "record-only promotion has a different native scope decision",
+            )
+            selected = next(
+                row for row in values if row["placement"] == "epic-scope-basis"
+            )
+            references = [
+                row
+                for row in routes[0].get("references", [])
+                if row.get("source_graph_node_id") == "epic-scope-basis"
+                and row.get("state") == "resolved"
+                and row.get("source_attempt_id") == selected["attempt_id"]
+            ]
+            validation_require(
+                len(references) == 1,
+                "promotion selected a different record-only scope basis",
+            )
+            validation_record_only(
+                repository, assignment, observation, context, client, scope
+            )
+        else:
+            validation_require(
+                routes[0].get("graph_node_id") == "epic-issues-decision"
+                and review is not None,
+                "promotion has no actual selected review settlement",
+            )
+            source = "epic-current-issues"
+            producer = next(
+                row["attempt_id"] for row in values if row["placement"] == source
+            )
+            validation_issue_closeout(
+                repository, assignment, status, checkpoint, client, review, producer
+            )
+        return {"status": "promotion-basis-current"}
+    if node == "epic-integration-assessment":
+        plan, _, pin = validation_latest_assessment(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            "epic-check-plan",
+            item="original-evidence",
+            with_pin=True,
+        )
+        return {
+            "status": "assess-current",
+            "integration_check_plan": pin,
+            "checks": validation_due_checks(repository, assignment, plan),
+        }
+    if node == "epic-closeout-assessment":
+        source = "epic-promotion-plan"
+        proposal = handler_original(originals, source)
+        shared = proposal.get("shared_original_assignment")
+        if shared is not None:
+            validation_shared_assignment(repository, shared)
+        selected = next(
+            row
+            for row in values
+            if row["placement"] == source and row["item_id"] == "original-evidence"
+        )
+        return {
+            "status": "assess-current",
+            "closeout_proposal": recorded_artifact(selected["value"]),
+        }
+    if node in {
+        "epic-project-review",
+        "epic-project-decision",
+        "epic-master-acceptance",
+    }:
+        source = "epic-project-review"
+        if node == source:
+            basis = validation_project_basis(
+                repository, assignment, observation, context, client
+            )
+            pins = {
+                row["placement"]: recorded_artifact(row["value"])
+                for row in values
+                if row["item_id"] == "original-evidence"
+            }
+            validation_require(
+                pins.get("epic-closeout-assessment") == basis[1]
+                and pins.get("epic-promotion-plan") == basis[2],
+                "the active relay references another original assessment or proposal",
+            )
+            return validation_project_action(repository, observation, basis)
+        option = facts.get((source, "project-state"))
+        selected_proposal = None
+        try:
+            if node == "epic-project-decision":
+                relay, _ = validation_prior_original(
+                    repository,
+                    assignment,
+                    observation,
+                    context,
+                    values,
+                    source,
+                    client,
+                    invalid_report_code="project-relay-conflict",
+                )
+            else:
+                relay = handler_original(originals, source)
+                selected_proposal = next(
+                    recorded_artifact(row["value"])
+                    for row in values
+                    if row["placement"] == "epic-promotion-plan"
+                    and row["item_id"] == "original-evidence"
+                )
+            basis = validation_project_basis(
+                repository, assignment, observation, context, client
+            )
+            validation_project_relay(
+                basis,
+                relay,
+                option if node == "epic-project-decision" else "ready",
+                selected_proposal,
+            )
+        except BundleError as error:
+            if (
+                node == "epic-master-acceptance"
+                or error.code != "project-relay-conflict"
+            ):
+                raise
+            reason = (
+                "Settled project relay conflicts with the original closeout evidence: "
+                + str(error)
+            )
+            return {
+                "status": "project-relay-conflict",
+                "reason": reason,
+                "block": validation_project_block(observation, reason),
+            }
+        if node == "epic-master-acceptance":
+            validation_forward_receipt(
+                repository,
+                client,
+                status,
+                checkpoint,
+                "epic-project-decision",
+                "ready",
+                next_node=node,
+                next_attempt=attempt_id,
+            )
+            return {"status": "ready-for-actual-acceptance"}
+        return {"status": "checked-selection", "option": option}
+    if node == "epic-first-view-basis":
+        source = "epic-integration-assessment"
+        report = handler_original(originals, source)
+        selected = next(
+            row
+            for row in values
+            if row["placement"] == source and row["item_id"] == "original-evidence"
+        )
+        original = original_for_item(
+            assignment, checkpoint, status["session"], selected
+        )
+        validation_independent_assessment(original, report)
+        validation_require(
+            report["target"].get("candidate")
+            == approved_work_target(assignment, "epic-closeout"),
+            "the independent current report belongs to a different candidate",
+        )
+        return {
+            "status": "assessed-original",
+            "verdict": report["verdict"],
+            "assessment": original["artifact"],
+        }
+    if node == "epic-record-check":
+        applied = handler_original(originals, "epic-apply-records")
+        accepted = handler_original(originals, "epic-master-acceptance")
+        proposal = handler_original(originals, "epic-promotion-plan")
+        validation_require(
+            applied.get("proposal") == accepted.get("proposal") == proposal
+            and applied.get("acceptance") == accepted.get("acceptance"),
+            "applied claim changed the exact accepted proposal or authority",
+        )
+        try:
+            proof = validation_closeout(repository, assignment, applied, applied=True)
+        except BundleError as error:
+            if error.code != "source-drift":
+                raise
+            return {
+                "status": "record-defect",
+                "record-state": "record-defect",
+                "reason": str(error),
+            }
+        return {"status": "record-basis-current", "record-state": "current", **proof}
+    if node in {
+        "epic-focused-check",
+        "epic-correction-assessment",
+        "epic-correction-basis",
+    }:
+        source = "epic-correct"
+        original = handler_original(originals, source)
+        choice_owner = {
+            "epic-focused-check": source,
+            "epic-correction-assessment": "epic-focused-check",
+            "epic-correction-basis": "epic-correction-assessment",
+        }[node]
+        state = facts.get((choice_owner, "candidate-state"))
+        handler_check_candidate_state(original, state)
+        if state == "no-candidate":
+            settlement = handler_object(
+                original.get("settlement"), "the original correction settlement"
+            )
+            if (
+                settlement.get("execution_settled") is not True
+                or settlement.get("descendants_settled") is not True
+            ):
+                return {
+                    "status": "blocked",
+                    "original_failure": original,
+                    "reason": "The original correction or its descendants remain unsettled",
+                }
+            validation_require(
+                all(
+                    value in {"no-candidate", "unavailable"}
+                    for (_, name), value in facts.items()
+                    if name in {"candidate-state", "assessment-state"}
+                ),
+                "copied candidate or assessment state contradicts the exact correction source",
+            )
+            return {
+                "status": "no-candidate",
+                "candidate-state": state,
+                "assessment-state": "unavailable",
+                "check-state": "not-designed-not-run",
+                "original_failure": original,
+            }
+        target = approved_work_target(assignment, node)
+        validation_require(
+            known(target) and original.get("target", {}).get("candidate") == target,
+            "the actual selected correction is for a different candidate",
+        )
+        if node == "epic-correction-assessment":
+            checked = handler_original(originals, "epic-focused-check")
+            validation_require(
+                checked.get("target", {}).get("candidate") == target
+                and facts.get(("epic-focused-check", "check-state"))
+                in {"applicable-results", "executed"},
+                "current correction assessment is missing the exact focused check",
+            )
+            focus = next(
+                row
+                for row in values
+                if row["placement"] == "epic-focused-check"
+                and row["item_id"] == "original-evidence"
+            )
+            group = validation_group_scope(
+                repository, assignment, checked, recorded_artifact(focus["value"])
+            )
+            return {"status": "candidate-current", "correction_group": group}
+        if node == "epic-correction-basis":
+            available = facts.get(("epic-correction-assessment", "assessment-state"))
+            if available == "unavailable":
+                return {"status": "assessment-unavailable"}
+            validation_require(
+                available == "available", "independent affected report is unavailable"
+            )
+            result = validation_assessed_group(
+                repository, assignment, observation, context, client
+            )
+            return {"status": "group-reviewed", "group_result": result}
+        return {"status": "candidate-current"}
+    if node in {"epic-apply-records", "epic-closeout-commit"}:
+        owner, check = (
+            ("epic-master-acceptance", "accepted-closeout-readiness")
+            if node == "epic-apply-records"
+            else ("epic-record-check", "current-closeout-readiness")
+        )
+        packet = handler_original(originals, owner)
+        predecessor, option = (
+            ("epic-master-decision", "accepted")
+            if node == "epic-apply-records"
+            else ("epic-record-decision", "current")
+        )
+        entry = next(handler_history(status, "current_trace_history", client), {})
+        repair = node == "epic-apply-records" and any(
+            row.get("target_attempt_id") == attempt_id
+            and row.get("trace_sequence") == entry.get("trace_sequence")
+            and row.get("from_graph_node_id") == "epic-record-decision"
+            and row.get("to_graph_node_id") == node
+            and row.get("kind") == "declared"
+            and row.get("reactivated") is False
+            for row in handler_history(status, "rework_history", client)
+        )
+        validation_forward_receipt(
+            repository,
+            client,
+            status,
+            checkpoint,
+            "epic-record-decision" if repair else predecessor,
+            "record-defect" if repair else option,
+            next_node=node,
+            next_attempt=attempt_id,
+            item=("stop-kind", "choice", "not-applicable"),
+            effect="rework" if repair else "advance",
+        )
+        if node == "epic-closeout-commit":
+            accepted = handler_original(originals, "epic-master-acceptance")
+            validation_require(
+                packet["proposal"] == accepted["proposal"]
+                and packet["acceptance"] == accepted["acceptance"],
+                "record commit claim differs from Master accepted proposal",
+            )
+        validation_require(
+            handler_pass(facts, owner, check),
+            "selected closeout readiness did not pass",
+        )
+        validation_closeout_selection(
+            repository,
+            facts,
+            owner,
+            packet,
+            grant_capture=node == "epic-closeout-commit",
+        )
+        if node == "epic-closeout-commit" and packet.get("grant") is not None:
+            grant = packet["grant"]
+            operation = handler_operation(checkpoint, status, "commit", grant["id"])
+            if operation["state"] not in {"not-submitted", "settled-verified"} or (
+                operation["state"] == "not-submitted"
+                and operation.get("request") is not None
+            ):
+                return {"status": "recover-original", "operation": operation}
+            if operation["state"] == "settled-verified":
+                original = handler_original_operation_result(
+                    repository, operation, "commit_resolution"
+                )
+                validation_require(
+                    original["proposal"] == packet["proposal"]
+                    and original["acceptance"] == packet["acceptance"]
+                    and original["grant"].get("consumed_by")
+                    == operation.get("operation"),
+                    "settled claim changed the accepted proposal or operation",
+                )
+                validation_verified_boundary(
+                    repository,
+                    assignment,
+                    {
+                        "boundary": "completed",
+                        "closeout": original,
+                        "commit": original["original_commit"],
+                    },
+                    "completed",
+                )
+                return {
+                    "status": "verified-existing",
+                    "mode": "verified-existing",
+                    "original": original["original_commit"],
+                }
+        if repair:
+            validation_require(
+                packet["proposal"]["closeout-effect"] == "records-due",
+                "record repair must preserve the accepted nonempty proposal",
+            )
+            # An interrupted application can hold a mix of the exact approved
+            # preimages and postimages. A third value stops at its current owner.
+            control = validation_closeout(repository, assignment, packet, repair=True)
+        else:
+            control = validation_closeout(
+                repository, assignment, packet, applied=node == "epic-closeout-commit"
+            )
+        validation_require(
+            control["mode"]
+            == (
+                "no-change"
+                if facts[owner, "closeout-effect"] == "no-change"
+                else "new-commit"
+            ),
+            "selected closeout lane disagrees with the actual original proof",
+        )
+        return {"status": control["mode"], **control}
+    if node == "epic-postcommit":
+        prior = handler_original(originals, "epic-closeout-commit")
+        checked = handler_original(originals, "epic-record-check")
+        validation_require(
+            all(
+                checked.get(key) == prior.get(key) for key in ("proposal", "acceptance")
+            )
+            and all(
+                checked["snapshot"].get(key) == prior["snapshot"].get(key)
+                for key in ("target", "base", "changes")
+            ),
+            "postcommit changed the exact original applied claim",
+        )
+        validation_verified_boundary(
+            repository,
+            assignment,
+            {
+                "boundary": "completed",
+                "closeout": prior,
+                "commit": prior.get("original_commit"),
+            },
+            "completed",
+            status,
+            checkpoint,
+        )
+        return {"status": "verified-postcommit", "commit": prior.get("original_commit")}
+    if node == "epic-correction-commit":
+        owner = "epic-correction-basis"
+        validation_forward_receipt(
+            repository,
+            client,
+            status,
+            checkpoint,
+            "epic-correction-decision",
+            "accepted",
+            next_node=node,
+            next_attempt=attempt_id,
+            item=("stop-kind", "choice", "not-applicable"),
+        )
+        validation_require(
+            handler_pass(facts, owner, "epic-correction-group-current")
+            and facts.get((owner, "assessment-state")) == "available",
+            "exact independent scoped group proof is not current",
+        )
+        packet = handler_original(originals, owner)
+        validation_require(
+            originals.get((owner, "grant-reference")) == packet.get("grant"),
+            "native grant reference differs from the exact correction grant",
+        )
+        validation_group_original(
+            repository, assignment, observation, context, client, packet
+        )
+        return validation_correction_commit(
+            repository,
+            assignment,
+            status,
+            checkpoint,
+            packet,
+        )
+    if node == "epic-correction-postcommit":
+        packet = handler_original(originals, "epic-correction-commit")
+        assessed = handler_original(originals, "epic-correction-basis")
+        validation_require(
+            all(
+                packet.get(key) == assessed.get(key)
+                for key in ("proposal", "acceptance", "group_result")
+            ),
+            "postcommit differs from the original accepted correction group",
+        )
+        validation_group_original(
+            repository, assignment, observation, context, client, assessed
+        )
+        verified = validation_correction_commit(
+            repository, assignment, status, checkpoint, packet, existing=True
+        )
+        if verified["status"] == "verified-existing":
+            return {**verified, "postcommit_evidence": packet}
+        return verified
+    if node == "epic-correction-postcommit-decision":
+        source = "epic-correction-postcommit"
+        option = facts.get((source, "postcommit-state"))
+        if option == "restore":
+            packet, _ = validation_prior_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                values,
+                source,
+                client,
+            )
+            proof = validation_correction_commit(
+                repository,
+                assignment,
+                status,
+                checkpoint,
+                packet,
+                existing=True,
+            )
+            validation_require(
+                proof["status"] == "verified-existing"
+                and packet.get("original_commit") == proof["original"],
+                "restore needs the actual settled correction commit",
+            )
+        return {"status": "checked-selection", "option": option}
+    if node in VALIDATION_STOPS:
+        selection = checkpoint.get("validation_decision")
+        if selection is None:
+            return {"status": "selection-required"}
+        option = selection.get("option")
+        validation_require(
+            option in {row["id"] for row in definition["options"]},
+            "unknown Validation option",
+        )
+        validation_stop_cause(
+            node, facts, option, selection.get("stop-kind"), selection.get("reason")
+        )
+        if option == VALIDATION_STOPS[node][0]:
+            original, original_facts = validation_prior_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                values,
+                VALIDATION_STOPS[node][1],
+                client,
+            )
+            validation_stop_cause(
+                node,
+                original_facts,
+                option,
+                selection["stop-kind"],
+                selection["reason"],
+            )
+            validation_stop_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                client,
+                node,
+                selection["stop-kind"],
+                original,
+                before=next(
+                    handler_history(status, "current_trace_history", client), {}
+                )["trace_sequence"],
+            )
+        if node == "epic-correction-decision" and option == "accepted":
+            packet, original_facts = validation_prior_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                values,
+                "epic-correction-basis",
+                client,
+            )
+            validation_require(
+                handler_pass(
+                    original_facts,
+                    "epic-correction-basis",
+                    "epic-correction-group-current",
+                )
+                and original_facts.get(("epic-correction-basis", "assessment-state"))
+                == "available",
+                "actual independent group proof did not pass",
+            )
+            reference = recorded_artifact(
+                original_facts.get(("epic-correction-basis", "grant-reference"))
+            )
+            validation_require(
+                reference is not None
+                and handler_pinned_body(repository, reference) == packet.get("grant"),
+                "accepted correction lost its exact distinct grant reference",
+            )
+            validation_group_original(
+                repository, assignment, observation, context, client, packet
+            )
+            validation_correction_commit(
+                repository, assignment, status, checkpoint, packet, verify_only=True
+            )
+        elif option in {"accepted", "current"}:
+            owner = VALIDATION_STOPS[node][1]
+            packet, original_facts = validation_prior_original(
+                repository, assignment, observation, context, values, owner, client
+            )
+            check = (
+                "accepted-closeout-readiness"
+                if node == "epic-master-decision"
+                else "current-closeout-readiness"
+            )
+            validation_require(
+                handler_pass(facts, owner, check), "merged forward proof did not pass"
+            )
+            validation_closeout(
+                repository, assignment, packet, applied=node == "epic-record-decision"
+            )
+            validation_closeout_selection(
+                repository, original_facts, owner, packet, grant_capture=True
+            )
+        return {
+            "status": "checked-selection",
+            "option": option,
+            "stop-kind": selection["stop-kind"],
+        }
+    if node == "epic-reopen-handoff":
+        packet = validation_reopen(
+            assignment, status, checkpoint.get("validation_reopen")
+        )
+        origin = packet.get("source_decision")
+        validation_require(
+            origin
+            in {
+                "epic-first-view-decision",
+                "epic-issues-decision",
+                "epic-correction-decision",
+            },
+            "Task reopen is outside the declared decision boundary",
+        )
+        validation_forward_receipt(
+            repository,
+            client,
+            status,
+            checkpoint,
+            origin,
+            "task-reopen",
+            next_node=node,
+            next_attempt=attempt_id,
+        )
+        return {"status": "reopen-handoff-only", "original": packet}
+    if node == "epic-stopped-basis":
+        active = next(handler_history(status, "current_trace_history", client), {})
+        latest = next(
+            (
+                row
+                for row in handler_history(status, "current_trace_history", client)
+                if row["trace_sequence"] < active.get("trace_sequence", 0)
+            ),
+            {},
+        )
+        decision = latest.get("graph_node_id")
+        if decision in VALIDATION_STOPS:
+            matches = [
+                row
+                for row in handler_history(status, "decision_history", client)
+                if row.get("attempt_id") == latest["attempt_id"]
+            ]
+            causes = [
+                row
+                for row in values
+                if row["placement"] == decision and row["item_id"] == "stop-kind"
+            ]
+            validation_require(
+                len(matches) == len(causes) == 1
+                and latest["validity"] == "valid"
+                and matches[0].get("target_graph_node_id") == node
+                and matches[0].get("option_id") == VALIDATION_STOPS[decision][0]
+                and causes[0]["attempt_id"] == latest["attempt_id"]
+                and known(matches[0].get("reason"))
+                and causes[0]["value"] != "not-applicable",
+                "the actual settled predecessor did not carry a stop cause",
+            )
+            owner = VALIDATION_STOPS[decision][1]
+            references = [
+                row
+                for row in matches[0].get("references", [])
+                if row.get("source_graph_node_id") == owner
+                and row.get("state") == "resolved"
+            ]
+            validation_require(
+                len(references) == 1, "stop does not select its actual producer"
+            )
+            original, original_facts = validation_prior_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                [],
+                owner,
+                client,
+                attempt_id=references[0]["source_attempt_id"],
+            )
+            validation_stop_cause(
+                decision,
+                original_facts,
+                matches[0]["option_id"],
+                causes[0]["value"],
+                matches[0]["reason"],
+            )
+            validation_stop_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                client,
+                decision,
+                causes[0]["value"],
+                original,
+                before=latest["trace_sequence"],
+            )
+            return {"status": "verified-stop-cause", "cause": causes[0]["value"]}
+        if decision == "epic-reopen-handoff":
+            packet = validation_reopen_readback(
+                repository, assignment, status, checkpoint, client, latest, attempt_id
+            )
+            validation_forward_receipt(
+                repository,
+                client,
+                status,
+                checkpoint,
+                packet["source_decision"],
+                "task-reopen",
+                next_node=decision,
+                next_attempt=latest["attempt_id"],
+            )
+            return {
+                "status": "verified-task-reopen-stop",
+                "boundary": "stopped",
+                "original": packet,
+            }
+        return {"status": "settle-original-stop"}
+    if node == "epic-ui-basis":
+        interpreted = handler_original(originals, "epic-check-interpret")
+        inputs = handler_object(
+            interpreted.get("conditional_ui"), "the interpreted current UI basis"
+        )
+        validation_require(
+            inputs.get("target") == interpreted.get("target"),
+            "UI interpretation has a different candidate",
+        )
+        previous = {
+            row["attempt_id"]
+            for row in values
+            if row["placement"] == "epic-check-interpret"
+        }
+        validation_require(
+            inputs.get("basis_attempt") in {None, attempt_id, *previous},
+            "the interpreted UI basis is for another native attempt",
+        )
+        return validation_ui_basis(
+            repository, assignment, {**inputs, "basis_attempt": attempt_id}, attempt_id
+        )
+    if node in {"epic-ui-route", "epic-ui-review", "epic-delivery"}:
+        if node == "epic-ui-route":
+            basis, _ = validation_prior_original(
+                repository,
+                assignment,
+                observation,
+                context,
+                values,
+                "epic-ui-basis",
+                client,
+                item="ui-basis",
+            )
+        else:
+            basis = handler_original(originals, "epic-ui-basis", "ui-basis")
+        route = facts.get(("epic-ui-basis", "ui-route"))
+        validation_require(
+            basis.get("route") == route,
+            "actual UI choice differs from its exact original",
+        )
+        attempts = {
+            row["attempt_id"] for row in values if row["placement"] == "epic-ui-basis"
+        }
+        validation_require(len(attempts) == 1, "UI basis has no exact native producer")
+        inputs = handler_object(basis.get("inputs"), "the original checked UI inputs")
+        proof = validation_ui_basis(
+            repository, assignment, inputs, next(iter(attempts))
+        )
+        validation_require(
+            proof["route"] == route,
+            "the selected UI route has no verified current basis",
+        )
+        if node == "epic-ui-review":
+            validation_require(route == "review", "rendered review was not selected")
+        if node != "epic-delivery":
+            return {
+                "status": "verified-ui-route",
+                "route": route,
+                **(
+                    {
+                        "option": {
+                            "review": "review",
+                            "blocked": "blocked",
+                            "reuse": "deliver-with-basis",
+                            "not-applicable": "deliver-with-basis",
+                        }[route]
+                    }
+                    if node == "epic-ui-route"
+                    else {}
+                ),
+            }
+        if route != "review":
+            return proof
+        reviewed = next(
+            (
+                row
+                for row in values
+                if row["placement"] == "epic-ui-review"
+                and row["item_id"] == "ui-review"
+            ),
+            None,
+        )
+        source = (
+            original_for_item(assignment, checkpoint, status["session"], reviewed)[
+                "source"
+            ]
+            if reviewed
+            else None
+        )
+        return handler_ui_delivery(
+            repository,
+            assignment,
+            observation,
+            values,
+            basis,
+            route,
+            originals.get(("epic-ui-review", "ui-review")),
+            source,
+            namespace="epic",
+        )
+    if node in VALIDATION_ROOT:
+        active = next(handler_history(status, "current_trace_history", client), {})
+        validation_require(
+            active.get("graph_node_id") == node
+            and active.get("attempt_id") == status["current"]["attempt"]["attempt_id"]
+            and active.get("validity") == "valid",
+            "terminal proof current attempt differs",
+        )
+        boundary, parent = validation_boundary(status, client, active["trace_sequence"])
+        if node in {"epic-completed", "epic-not-achieved", "epic-superseded"}:
+            terminal = handler_prior_attempt(
+                status,
+                client,
+                {"epic-goal-outcome"},
+                active["trace_sequence"],
+                include_current=True,
+            )
+            decisions = [
+                row
+                for row in handler_history(status, "decision_history", client)
+                if row["attempt_id"] == terminal["attempt_id"]
+            ]
+            validation_require(
+                terminal["validity"] == "valid"
+                and len(decisions) == 1
+                and decisions[0].get("target_graph_node_id") == node
+                and decisions[0].get("option_id")
+                == node.removeprefix("epic-").replace("completed", "achieved")
+                and decisions[0].get("goal_revision") == status["goal_revision"],
+                "terminal bookkeeping has no exact current native outcome",
+            )
+            validation_forward_receipt(
+                repository,
+                client,
+                status,
+                checkpoint,
+                "epic-goal-outcome",
+                decisions[0]["option_id"],
+                next_node=node,
+                next_attempt=attempt_id,
+            )
+            return {"status": "settle-terminal-records", "boundary": boundary}
+        if node == "epic-goal-basis":
+            basis = checkpoint.get("terminal_basis")
+            if basis is None:
+                return {"status": "basis-required", "boundary": boundary}
+            origin = (
+                "epic-postcommit" if boundary == "completed" else "epic-stopped-basis"
+            )
+            selected = handler_original(originals, origin)
+            validation_require(
+                basis.get("work") == work_identity(assignment)
+                and basis.get("goal_revision") == status["goal_revision"]
+                and basis.get("target")
+                == selected.get("target")
+                == approved_work_target(assignment, "epic-goal")
+                and basis.get("parent_attempt") == parent["attempt_id"]
+                and any(
+                    row["placement"] == origin
+                    and row["attempt_id"]
+                    == parent.get("producer_attempt", parent["attempt_id"])
+                    for row in values
+                )
+                and basis.get("closeout") == selected.get("closeout")
+                and basis.get("commit") == selected.get("commit"),
+                "terminal basis differs from its actual on-trace original parent",
+            )
+            validation_verified_boundary(
+                repository, assignment, basis, boundary, status, checkpoint
+            )
+            return {"status": "verified-basis", "basis": basis}
+        if node == "epic-goal-assessment":
+            return {"status": "assess-current", "boundary": boundary}
+        basis = handler_original(
+            originals, "epic-goal-basis", "terminal-candidate-basis"
+        )
+        report = handler_original(
+            originals, "epic-goal-assessment", "evaluator-assessment"
+        )
+        proof = "epic-goal-proof-decision"
+        authority = (
+            checkpoint.get("root_user_authority")
+            if node == proof
+            else originals.get((proof, "disposition-authority-reference"))
+        )
+
+        def check_projection():
+            validation_verified_boundary(
+                repository, assignment, basis, boundary, status, checkpoint
+            )
+            validation_require(
+                handler_pass(
+                    facts, "epic-goal-assessment", "boundary-authority-current"
+                ),
+                "current earlier boundary authority did not pass",
+            )
+            pins = tuple(
+                recorded_artifact(facts[key])["sha256"]
+                for key in (
+                    ("epic-goal-basis", "terminal-candidate-basis"),
+                    ("epic-goal-assessment", "evaluator-assessment"),
+                )
+            )
+            return validation_projection(
+                assignment, observation, basis, report, facts, node, pins, authority
+            )
+
+        if node == proof:
+            try:
+                verified = check_projection()
+            except BundleError as error:
+                return {
+                    "status": "boundary-conflict",
+                    "option": "boundary-conflict",
+                    "reason": str(error),
+                }
+            return {
+                "status": "verified",
+                **verified,
+                "option": "verify-achieved"
+                if verified["outcome"] == "achieved"
+                else "record-nonachievement",
+            }
+        if node not in VALIDATION_MANUAL_SOURCES:
+            return {"status": "settle-terminal-records"}
+        verified = check_projection()
+        validation_require(
+            handler_pass(facts, proof, "root-proof-current"),
+            "settled root proof is no longer current",
+        )
+        if verified["outcome"] != "achieved":
+            validation_require(
+                facts.get((proof, "disposition-kind")) == verified["outcome"]
+                and handler_pass(facts, proof, "disposition-authority"),
+                "actual disposition proof changed",
+            )
+        if node == "epic-goal-commit-proof" or verified["outcome"] != "achieved":
+            validation_forward_receipt(
+                repository,
+                client,
+                status,
+                checkpoint,
+                proof,
+                "verify-achieved"
+                if verified["outcome"] == "achieved"
+                else "record-nonachievement",
+                next_node=node,
+                next_attempt=attempt_id,
+            )
+        if node == "epic-goal-commit-proof":
+            return {"status": "verified", **verified}
+        if verified["outcome"] == "achieved":
+            attachment = handler_original(
+                originals, "epic-goal-commit-proof", "verified-commit-proof"
+            )
+            validation_commit_attachment(attachment, verified)
+        return {
+            **verified,
+            **handler_root_retry(
+                repository,
+                client,
+                observation,
+                verified,
+                checkpoint.get("native_record_original"),
+            ),
+        }
+    return None
+
+
+def validation_commit_attachment(attachment, verified):
+    validation_require(
+        all(
+            key in attachment and attachment[key] == verified[key]
+            for key in ("basis_sha256", "report_sha256", "preserved_commit")
+        ),
+        "earlier read-only verified closeout proof differs",
+    )
+
+
+def validation_batch_template(result, rows):
+    allowed = (result.get("guidance") or {}).get("allowed_actions", [])
+    if not {"goal.assess_criterion", "goal.assess_criteria"}.intersection(allowed):
+        return None
+    status = result["procedure"]
+    fences = {
+        "session_id": status["session"]["id"],
+        "session_revision": status["session"]["revision"],
+        "attempt_id": status["current"]["attempt"]["attempt_id"],
+        "goal_revision": status["goal_revision"],
+    }
+    workspaces = {
+        template["preconditions"]["workspace_uuid"]
+        for template in result["mutation_templates"]
+        if template.get("command") in {"goal.assess_criterion", "goal.assess_criteria"}
+        and isinstance(template.get("preconditions"), dict)
+        and all(
+            template["preconditions"].get(key) == value for key, value in fences.items()
+        )
+        and known(template["preconditions"].get("workspace_uuid"))
+    }
+    if len(workspaces) != 1:
+        return None
+    fences["workspace_uuid"] = next(iter(workspaces))
+    return {
+        "command": "goal.assess_criteria",
+        "argv": ["podway", "goal", "assess-criteria", "--stdin", "--with-observation"],
+        "preconditions": fences,
+        "stdin_template": canonical_json(
+            {
+                "schema": "podway.criterion-assessment-many-input/v1",
+                **fences,
+                "idempotency_key": "<idempotency-key>",
+                "assessments": rows,
+            }
+        ).decode(),
+    }
+
+
+def validation_affordances(
+    result,
+    *,
+    controlled=False,
+    option=None,
+    retry=False,
+    criteria=None,
+    no_complete=False,
+):
+    """Filter both released recipes and their guidance to the checked host authority."""
+    batch = validation_batch_template(result, criteria) if criteria else None
+    denied = {"session.rework", "goal.revise"}
+    if no_complete:
+        denied.add("session.complete")
+    if controlled:
+        denied.update({"goal.assess_criterion", "goal.assess_criteria"})
+        if option is None:
+            denied.add("session.decide")
+        if not retry:
+            denied.add("session.retry")
+
+    def eligible(row):
+        command = row.get("command")
+        if command in denied:
+            return False
+        if not controlled or command != "session.decide":
+            return True
+        argv = row.get("argv", [])
+        return isinstance(argv, list) and any(
+            flag == "--option" and value == option for flag, value in pairwise(argv)
+        )
+
+    result["mutation_templates"] = [
+        row for row in result["mutation_templates"] if eligible(row)
+    ]
+    if batch is not None:
+        result["mutation_templates"].append(batch)
+    elif criteria:
+        result["handler_validation"].update(
+            status="criteria-fence-required",
+            reason="Re-observe the current native criterion request fences",
+        )
+    guidance = result.get("guidance")
+    if not isinstance(guidance, dict):
+        return
+    guidance = result["guidance"] = dict(guidance)
+    if "allowed_actions" in guidance:
+        guidance["allowed_actions"] = [
+            action for action in guidance["allowed_actions"] if action not in denied
+        ]
+    if "suggestions" in guidance:
+        guidance["suggestions"] = [
+            row for row in guidance["suggestions"] if eligible(row)
+        ]
+    if batch is not None:
+        guidance.setdefault("allowed_actions", []).append(batch["command"])
+        guidance.setdefault("suggestions", []).append(
+            {key: batch[key] for key in ("command", "argv")}
+        )
+    if controlled and "allowed_option_ids" in guidance:
+        guidance["allowed_option_ids"] = [
+            choice for choice in guidance["allowed_option_ids"] if choice == option
+        ]
+    if "allowed_manual_rework_targets" in guidance:
+        guidance["allowed_manual_rework_targets"] = []
+
+
 def execution_context(
     repository,
     *,
@@ -6395,6 +11358,7 @@ def execution_context(
         source_reader=source_reader,
     )
     binding = resolved["binding"]
+    handler_validation = handler_validation_binding(binding)
     signatures = capability_signatures()
     scoped_digest = signatures["aquarium.design.application-approval/v3"]["fields"][
         "application-approval-result"
@@ -6543,6 +11507,56 @@ def execution_context(
                 "source-drift", "Current Action changed during evidence composition"
             )
         return value
+
+    if handler_validation:
+        observation = finalization_observation(client, observation)
+        current_action_checked = status["session"]["lifecycle"] == "running"
+        validation_affordances(result)
+        result["authority"].pop("commit_grants", None)
+        recovery_control = validation_rework_fence(
+            repository, assignment, observation, evidence_context[0], client
+        )
+        if recovery_control is not None:
+            validation_affordances(result, controlled=True)
+            if recovery_control["status"] == "manual-rework-ready":
+                source = status["current"]["node"]["graph_node_id"]
+                source_placement = next(
+                    row for row in document["graph"]["nodes"] if row["id"] == source
+                )
+                try:
+                    proof_values = read_current_values(
+                        document, source_placement, observation, client
+                    )
+                    validation_control(
+                        repository,
+                        assignment,
+                        binding,
+                        document["node_definitions"][source_placement["use"]],
+                        observation,
+                        evidence_context,
+                        proof_values,
+                        client,
+                    )
+                except BundleError as error:
+                    if error.code not in {
+                        "not-established",
+                        "source-drift",
+                        "authority-required",
+                        "incompatible",
+                    }:
+                        raise
+                    recovery_control["observed_proof_defect"] = str(error)
+                else:
+                    raise BundleError(
+                        "incompatible",
+                        "Handler Validation earlier proof is still current",
+                    )
+            for grant in ("writer_grant", "writer_grants", "commit_grants"):
+                result["authority"].pop(grant, None)
+            result.update(
+                status="coordinator-owned", handler_validation=recovery_control
+            )
+            return checked(result)
 
     if source_context is not None:
         result["applied_sources"] = copy.deepcopy(source_context)
@@ -6730,6 +11744,12 @@ def execution_context(
         and declaration["kind"] == "action"
     ):
         operations = ["goal-evaluator"] if declaration["role"] == "evaluator" else []
+    if handler_validation:
+        operations = (
+            (["goal-evaluator"] if declaration["role"] == "evaluator" else [])
+            if declaration["kind"] == "action"
+            else None
+        )
 
     def disallow_worker_grants():
         for grant in ("writer_grant", "writer_grants"):
@@ -6761,6 +11781,162 @@ def execution_context(
         else:
             scoped["target"]["current_evidence"] = evidence
         return True
+
+    if handler_validation and node in {
+        *VALIDATION_ROOT,
+        *VALIDATION_STOPS,
+        *VALIDATION_REVIEW_LEAVES,
+        "epic-stopped-basis",
+        "epic-reopen-handoff",
+        "epic-evidence",
+        "epic-apply-records",
+        "epic-closeout-commit",
+        "epic-current-issues",
+        "epic-postcommit",
+        "epic-closeout-assessment",
+        "epic-first-view-basis",
+        "epic-project-review",
+        "epic-project-decision",
+        "epic-master-acceptance",
+        "epic-integration-assessment",
+        "epic-record-check",
+        "epic-check-direct",
+        "epic-check-support",
+        "epic-check-interpret",
+        "epic-promotion-plan",
+        "epic-scope-decision",
+        "epic-review-route",
+        "epic-issues-decision",
+        "epic-correction-commit",
+        "epic-correction-postcommit",
+        "epic-correction-postcommit-decision",
+        "epic-correction-writer",
+        "epic-correct",
+        "epic-focused-check",
+        "epic-correction-assessment",
+        "epic-correction-basis",
+        "epic-ui-basis",
+        "epic-ui-route",
+        "epic-ui-review",
+        "epic-delivery",
+    }:
+        try:
+            values = read_current_values(document, placement, observation, client)
+        except BundleError as error:
+            if node != "epic-goal-proof-decision" or error.code not in {
+                "not-established",
+                "source-drift",
+            }:
+                raise
+            disallow_worker_grants()
+            result["authority"].pop("commit_grants", None)
+            validation_affordances(result, controlled=True, option="boundary-conflict")
+            result.update(
+                status="coordinator-owned",
+                phase_skills=[],
+                handler_validation={
+                    "status": "boundary-conflict",
+                    "option": "boundary-conflict",
+                    "reason": str(error),
+                },
+            )
+            return checked(result)
+        current_action_checked = True
+        control = validation_control(
+            repository,
+            assignment,
+            binding,
+            definition,
+            observation,
+            evidence_context,
+            values,
+            client,
+        )
+        result.update(handler_validation=control, active_operation=definition)
+        status_value = (control or {}).get("status")
+        if node == "epic-project-review":
+            validation_affordances(
+                result, no_complete=status_value != "project-relay-current"
+            )
+        if node in {
+            *VALIDATION_STOPS,
+            "epic-goal-proof-decision",
+            "epic-goal-outcome",
+            "epic-ui-route",
+            "epic-scope-decision",
+            "epic-project-decision",
+            "epic-correction-postcommit-decision",
+            "epic-review-route",
+            "epic-issues-decision",
+        }:
+            validation_affordances(
+                result,
+                controlled=True,
+                option=control.get("option")
+                if status_value
+                in {
+                    "checked-selection",
+                    "verified",
+                    "boundary-conflict",
+                    "outcome-ready",
+                    "verified-ui-route",
+                }
+                else None,
+                retry=status_value == "same-node-retry",
+                criteria=control["next_batch"]
+                if status_value == "criteria-ready"
+                else None,
+            )
+        if status_value == "project-relay-conflict":
+            block = control["block"]
+            result["mutation_templates"] = [block] if block else []
+            guidance = result["guidance"]
+            guidance["allowed_actions"] = ["session.block"] if block else []
+            guidance["suggestions"] = (
+                [{"command": block["command"], "argv": block["argv"]}] if block else []
+            )
+            guidance["allowed_option_ids"] = []
+        if declaration["role"] == "coordinator" or status_value in {
+            "no-candidate",
+            "no-change",
+            "blocked",
+            "record-defect",
+        }:
+            disallow_worker_grants()
+            result["authority"].pop("commit_grants", None)
+            result.update(status="coordinator-owned", phase_skills=[])
+            if status_value == "new-commit" and node in {
+                "epic-closeout-commit",
+                "epic-correction-commit",
+            }:
+                result["authority"]["commit_grants"] = [control["grant"]]
+                result["phase_skills"] = capability_skills(
+                    definition, due_operations=["task-commit"]
+                )
+            if status_value == "ready" and node in VALIDATION_REVIEW_LEAVES:
+                result["phase_skills"] = capability_skills(
+                    definition,
+                    due_operations=["technical-review"],
+                    review_route=approved_route,
+                )
+            if node == "epic-current-issues" and status_value == "dispatch-ready":
+                result.update(
+                    status="dispatch-ready",
+                    dispatch=control["dispatch"],
+                    original_authors=control["authors"],
+                    phase_skills=["goal-evaluator"],
+                )
+            return checked(result)
+        if node == "epic-apply-records" and status_value == "new-commit":
+            effect = handler_object(
+                assignment["authority"].get("writer_grant"),
+                "the exact record application Writer grant",
+            )
+            validation_require(
+                effect.get("paths") == control["grant"]["paths"]
+                and effect.get("target") == control["grant"]["target"],
+                "record application Writer scope differs from the exact accepted postimages",
+            )
 
     if handler_goal and node in (
         *HANDLER_REVIEW_LEAVES,
@@ -6917,6 +12093,21 @@ def execution_context(
         )
     if handler_goal and "handler_goal" in result:
         dispatched["target"]["handler_goal"] = copy.deepcopy(result["handler_goal"])
+    if handler_validation and "handler_validation" in result:
+        dispatched["target"]["handler_validation"] = copy.deepcopy(
+            result["handler_validation"]
+        )
+        for name in ("correction_group", "integration_check_plan", "closeout_proposal"):
+            if name in result["handler_validation"]:
+                dispatched["target"][name] = copy.deepcopy(
+                    result["handler_validation"][name]
+                )
+    if handler_validation and node == "epic-integration-assessment":
+        dispatched["instructions"] += (
+            "\nAssess the exact assembled integration as this Handler's single independent Epic Evaluator. "
+            "Retain the complete issued criteria and applicable original receipt coverage. "
+            "The catalog's additional fresh Task Operator views apply to Squad."
+        )
     dispatched["checkpoint"] = node
     dispatched["instructions"] += (
         "\nRead the complete selected native evidence and original sources. Follow this exact active operation and load each named installed leaf skill completely. Return actual evidence; do not advance Podway or grant approval."
@@ -7109,6 +12300,20 @@ def execution_context(
         if operations is not None and result.get("support_handoffs"):
             result["status"] = "coordinator-owned"
             return checked(result)
+    if handler_validation and node == "epic-correct":
+        checked_grant = assignment["authority"].get("writer_grant")
+        writer_scope = dispatched["target"].get("writer_scope", {})
+        checked_scope = result["handler_validation"]
+        rendered_scope = dispatched["target"].get("handler_validation", {})
+        validation_require(
+            dispatched["authority"].get("writer_grant") == checked_grant
+            and dispatched["authority"].get("effects") == ["work"]
+            and writer_scope.get("paths") == checked_scope["scope"]["paths"]
+            and rendered_scope == checked_scope
+            and approved_work_target(dispatched, "affected-epic")
+            == checked_scope["scope"]["target"],
+            "rendered correction dispatch has no exact current Writer grant",
+        )
     result.update(
         status="dispatch-ready",
         dispatch=ordinary(dispatched),

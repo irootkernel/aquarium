@@ -2769,5 +2769,964 @@
       "original-evidence"
     ],
     "acceptance_policy": "user-only-boundary"
+  },
+  "sha256:4e78bee951858fd8962350f2f66da3843c88badb618b9e98f5922cd9088e7e26": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-goal-basis",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence",
+      "terminal-candidate-basis"
+    ]
+  },
+  "sha256:d3e4035da2d63411f264f3ab63fb9f846fdb897d8ab221e3d2cadc04d4370f7a": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-goal-assessment",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence",
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:56006c85c8aed987024e24988c6b5988183a502259db3bf71e24f08dae841a15": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-goal-outcome",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:458ace251cd177acfde03faa29b889c8c997c8a3c5625a99cde0aae7ef1a811b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-completed",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:f22daeb5daf42377ad39445887a18fde2664508fcdc19cb6a8ef24fdb873c69f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-not-achieved",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:8279dac42e84894ec9c406a9520249e5302047dbc089a19c0515df8f8c3dce4e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-superseded",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:3ddd50a8b944e459303e85e828dd90c367af690afcb044e3808759608d3299b1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-goal-proof-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:88b42661be3cd289f13d2b7cf604eb36c3ccb4930ce412fb7fbd50d54087c09a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-goal-commit-proof",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "verified-commit-proof"
+    ],
+    "relay_outputs": [
+      "verified-commit-proof"
+    ]
+  },
+  "sha256:a21d8291df72d0bec4038f174d8b45dfd1982c31e5e54d40855af882c570aa07": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-context",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:bbbae1c4c77f4b96dd412d14bea34dc148dd5c52370cc46900f5b0e8836870f1": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-evidence",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:480d3dfa5e47334f5f694aab8e95dd62c5ed6f6260f503cd557f0b88b1ce2429": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-evidence-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:71a2edfa9956116e0f755074e0cb92bcc1020d3b3dbc123ee0689027be365167": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-scope-basis",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:dc520ebbcd2cf3595dfdd89a8a3bc0f2b91001af1b888008f748147d156d4af0": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-recover",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:4a16ecd94f00a5593263c6802e838e157f36e20416a4c90920e1534f9d312bbd": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-scope-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:1a6bc777d4c0fe8f3b870cfec55e78010f56ec230a2a4cff86a066acfba6c2af": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-recovery-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:7874fa4759ef309d6d9b28bf10f5556b056550717d61dfd7c1cf9ffed678b76a": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-check-plan",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:5e701b3f0d36e8f21b2e37efc66e2eb6770dda0b1a24e99b1a778ddbc43c7319": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-check-route",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:536852a2ce5ab9306dc6cf26bd00f7627646111972cc2b8c500bb2ffccba36d2": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-check-direct",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:8e40fc98cf8ca596eb8439bba1dad545722da67f60977014b27f9de85675fb61": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-check-support",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:7117cdff74feb63a7c2e40ccacf36c9a3df79be7f0ba15724de17cc8ff29cd60": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-check-interpret",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:abaf0f43808b7011c8c2dd3c2c57de4e9ad4cc996195a6c0a11a7a83481be610": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-ui-route",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:579a59578281faceaff4e89a0757749b4991eaa1488aea1668852c68a9ff1bb4": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-delivery",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:5b40a5af08abf0db72422b3460f81478db0c7bc93bb669528f9aa5658bbcf725": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-integration-assessment",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:eb2a0b88924c7cdb226d860c067b26c0c6263e1bffba9b4765694b75b51b89a0": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-first-view-basis",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:85a128d971c0a3cdb421a3fe3898dd4fbff122fcdf61a606839c76c534bf6144": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-first-view-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:7cbd2f4f3b4874b9819ddddfc93a2a69e5e0dced1b8bee808f3024fc6b842ce7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-basis",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:0f5ba37ee33b05e1dadb8bc412390dffede9750deb4cfa1ada6f7713e29d6129": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-route",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:16091290370fa38c794e87052bf342ab9f72d378a9c6eecbdb34bd2ea1ec3b19": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-waiver",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:d6f7b6c065cf79e0dac8ecc7c340d850b0b2292f407c39e93e2b8ece2ca29aec": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-mulgae",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:a3e0fea080f77fde2ff5d311a8addba0f7a86271fcb79545c5b20bf5c553c606": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-herdr",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:3cf8b6a2a227f5ab405ee5f68c8b626f07d025a327a812cc2509034113609069": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-subagent",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:afe88ac26c32f07f1c2c610b411370a223cff1ec9b88650d2251a0f68c0eeef6": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-intake",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:33b9b3ac31b17c7af07e5359ec8b9a03d4aa7f28e67a19eeeeb6b6a1e6115bd8": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-state",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:5b2c57efaa6730c37022fbd095d3050041e99a10bba99d38c9fb229725d53a16": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-findings",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:2f0fae101a0d3bb11e5133917442f1c0818f41e5c1417e11ab5facb5827c4805": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-recover",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:8f7e46e06acbcbbbcb19c54796b7452020a92903d58ee12a2b9596ab095d21a6": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-current-issues",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:2267d7c8cf2400a50de3e2b2c88bfd329fa6fe4cc67819dde1d8baf93a42ca39": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-review-recovery-state",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:1c8c70cd1893ee0de5a1d4b4039f95d1b012cac1151314557d047a83d566168a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-issues-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:2d582674d13d2244dd6381b0779354e1fcd5ab7b57665584e0e48cbb0e765973": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-promotion-plan",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:68f9cbedfaff1a8b6944d29493a10f262526184aa2ce6b123d85c02491aaa0f1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-writer",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:8f2f79d5b3e9a007db2380e96b017d2d482e76059c46c74a25facbe117f74e7d": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-closeout-assessment",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:e6f99826501e55fd32f95c7a46cea4d3e5643c75ab822fe8b4bf75f9020f7e51": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correct",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:ec585260913227822828b0dc7f7cc2e6e831697bd387f71bb22e0836aad87eb1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-project-review",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:5e9dc5090a51efce52d398cbed384949d508c87503017f0192cfb17f35f91d07": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-focused-check",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:9945206d6a70f51e9329a9c66d2b3887376b7e9187d37f7d0d8c6baffcf4c7d3": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-project-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:85241d7680f19313c34883f7aa3f9b11836e2727380811e8cca976d022dce78c": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-assessment",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:28f8d38eb28dcf9cd1b16827cab217d684a7cec8a8a47d662ac2c6f2e7b1cebc": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-master-acceptance",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:b99073a3fa3166115a8bbd7bb321f5e0a1c47a0c17f15c7b98f5fc9e72757c1a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-basis",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:9e490a17ac42ffb9f4e13ee4a8b8900ce628643df90e76704e91f49e074c5060": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-master-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:fddd2294e1462fc06c883f8784ed8976b045013683acbf3e92dee898710c9676": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:73628a70238d182e93705105888b71e7d1f45004782b79bd48f2728452df83dd": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-apply-records",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:d4e3662d0bd4a6ec458ffc5a9c7a3b776729dbbac4752a04d74ce360c4403be4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-commit",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:da457f71f8ff6acfe9f2505227b3227b6bec6b99139f34dbfd78dd3c350691e8": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-reopen-handoff",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
+  },
+  "sha256:dfe103fc13ca14e5f5043571f24b660d386ff03c12d509b22c655cb8bc8469e3": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-record-check",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:2b050951641d84a297a315409938cf41bfe3dd79db4e05cb02ecc6b64baca34e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-postcommit",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:7c82a58d1cdaeaff87c899e56cf646a60cd2824821617b80ef257c393298c5b4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-record-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:7aff33b9c92cda7e278eea59161fa1f7f8772be29e1597e6c84f3eb08a0cd4a7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-correction-postcommit-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:dfbbedac5d30922da7647074562d25e26ec256225e60253995b789dd00f00d9e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-closeout-commit",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:780d40896b0bf3cb69106c08ccd7861b6f5e3b6c588e0f55068e0ca5b4b0b62a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-postcommit",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "relay_outputs": [
+      "original-evidence"
+    ]
+  },
+  "sha256:4e62051dbb973bd8d5b76dda78c5fa8336460246e14466c5b6f3ba29efc035ba": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-postcommit-decision",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    }
+  },
+  "sha256:24b10981c1c1fa963ae4e7c81f64e49d0845bfb798571eec8093e4157db3db0d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation",
+      "native_version": "1",
+      "definition": "epic-stopped-basis",
+      "authority": "Canonical Epic Validation catalog and the approved exact Handler projection"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ]
   }
 }

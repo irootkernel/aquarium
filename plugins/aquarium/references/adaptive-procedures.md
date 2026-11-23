@@ -890,3 +890,18 @@ The Handler lowering removes the `not-required` choice, its guarded option
 and its edge. The native source carries 59 placements and the binding records
 their final roles, obligations and exact operation digests. This package
 provides an authoring and qualification input for later installed activation.
+
+### Packaged Handler Validation
+
+The reusable Handler Validation package uses `aquarium-epic-handler-validation`
+version `1` and is registered for `epic-handler` alone. The composer imports the
+common Validation fragment under `epic`. The Handler root owns the terminal
+proof and the sole manual target `epic-goal-basis`. Admission checks the source,
+binding and registered operations against the exact native digest using the
+strict check and preview. The independent Validator keeps its original managed
+or admitted definition.
+
+A4 merges native choices that have the same effect and destination. The
+underlying UI choice, the exact record and no-change proofs, and the cause of
+each stopped decision remain distinct. See the [execution fences](adaptive-execution.md#handler-validation-proof-recovery)
+and [Validation closeout contract](validation-orchestration.md#packaged-handler-closeout).

@@ -819,3 +819,32 @@ Podway requires each goal assessment to declare all three outcomes. The unaccept
 The `not-accepted` route leads to `assess-unaccepted-goal` and `closeout-unaccepted`, which record only current Evaluator-supported `not-achieved` or `superseded` outcomes. Those nodes require no content acceptance and permit no document writes, successful delivery or commit. If the user rejects the documents after the current Evaluator report, retain that actual decision in the existing `authority.document_acceptance` record with `source: user`, `decision: rejected` or `superseded`, its original `reference` and reviewed `files`. A correction request alone is not final rejection. Carry the record and original user evidence into the ordinary checkpoint and the existing `candidate-evidence` index before `reassess` invalidates the native review attempt. The refreshed Evaluator assesses the actual rejection as `not-achieved`, or an explicit replacement as `superseded`, preserving original criterion results. Missing acceptance alone establishes neither decision. Replace the current record when a later user decision or correction request supersedes it, and retain the old record as history only. Do not apply a file-specific rejection to different, revised images; link the latest user instruction and current digests in the refreshed evidence index. An explicit replacement of the original goal remains relevant semantic evidence until the user changes direction. This path does not reapply documents or authorize a new effect.
 
 Source recovery keeps readable original captures/Git pins and a continuous `changes` history. A scoped change carries its actual `document_write` grant and `targets`, rather than an invented exact-diff approval. Validate each historical grant against the original work identity and its own round, and verify every before/after link. Earlier grants need not equal a later explicitly expanded grant; historical authority never permits a new write. Original requirements remain pinned. Scoped recovery is not final acceptance, effect expansion or commit authority.
+
+### Handler Validation proof recovery
+
+The Handler exposes manual recovery to `epic-goal-basis` only from the active
+`epic-goal-commit-proof` or `epic-goal-outcome` attempt of the exact registered
+Validation. The Coordinator documents the earlier proof defect and binds the
+request to the exact candidate and original authority. Check settlement of the
+original execution and its descendants, then verify the live workspace,
+session, goal and attempt fences. If submission is uncertain, look up the
+original key and match its receipt to both attempts before continuing.
+
+The still-valid parent on the same native trace supplies the boundary.
+`epic-postcommit-decision:applicable` supplies the completed basis and
+`epic-stopped-basis` supplies the stopped basis. The new basis uses the original
+acceptance and either the verified post-hook commit or the accepted unchanged
+inventory. It preserves consumed grants and already settled effects. A settled
+bad criterion row with current earlier proof uses the fenced same-node retry.
+
+The native allowlist also permits direct callers to request reactivation or goal
+revision with native authority. The Handler refuses those requests and stops
+when readback finds a transition outside the approved scope. It also refuses
+an unrelated source, target, candidate or original receipt. Root proof recovery
+exposes no Writer, provider review, record application or commit tool.
+
+The merged closeout options require the checked original proposal and grant or
+the accepted no-change proof. Check the Decision's local `stop-kind` against
+the original facts, option and reason. Forward readback verifies that the
+settled Decision recorded `not-applicable`. For a stop, read the cause from the
+actual predecessor and reject a missing, copied or contradictory record.

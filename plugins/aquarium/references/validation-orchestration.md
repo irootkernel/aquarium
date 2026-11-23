@@ -112,3 +112,32 @@ without a validation-record or empty commit.
 After admitted review evidence, apply the [local-settlement contract](finding-disposition.md#decide-whether-a-correction-needs-another-review) before provider-rework authority. Preserve source negative rows, verify the exact correction and current criteria, then supply the complete composition to the required final Evaluator. `confirm-local-corrections-settled` checks pending repairs before ordinary Low completion. Native backend failures and missing reviewer coverage retain their existing gates.
 
 For unexpected missing topology in a running session, use the shared [consented atomic supersede](adaptive-execution.md#consented-atomic-supersede) after reconciling pending effects and retaining the qualified successor. Preserve history, original findings, review ordinals and remaining grants. Declared rework, same-operation result retrieval and an approved normal successor remain under their existing authority; a missing report alone never warrants replacement.
+
+### Packaged Handler closeout
+
+The packaged Handler Validation uses current selected review evidence or an
+authorized waiver before record-only closeout. Fresh technical review covers
+the exact Epic work unit through ordinal three. From ordinal four it covers
+the frozen correction and directly affected regressions. The scoped independent
+correction result and its due checks govern a group commit. Other Epic findings
+remain in the report even when that group passes.
+
+Master's acceptance binds the original proposal. The merged forward options
+require that proposal and its conditional grant, or proof that Master accepted
+an inventory with no changes due. Check the applied postimages before a new
+commit. For a verified existing commit, read back the original receipt and
+grant consumption. A clean no-change result needs neither a record write nor
+commit-tool discovery.
+
+At a consolidated stop, record the actual typed cause and reason. In particular,
+the Master Decision keeps its physical `grant-blocked` stop option for several
+causes, including an actual decline. Consumers verify the typed cause from the
+settled predecessor before reporting disposition.
+
+For proof repair after an earlier gate, the Handler limits manual rework to a
+running `epic-goal-commit-proof` or `epic-goal-outcome` attempt and the one
+on-trace target `epic-goal-basis`. The exact candidate, Coordinator scope,
+original boundary and prior effects must survive reentry. Refuse direct native
+reactivation, a changed goal, or an unrelated source or cause. At the terminal
+boundary, reread the verified commit and applied records without applying them
+again or consuming another grant. [Recovery details](adaptive-execution.md#handler-validation-proof-recovery)

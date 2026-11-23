@@ -1918,3 +1918,33 @@ def test_packaged_handler_explicit_duplicate_and_future_owner_isolation(
     with pytest.raises(bundles.BundleError) as conflict:
         admission.known_source(raw)
     assert conflict.value.code == "ambiguous"
+
+
+def test_packaged_handler_validation_admission_rejects_copy_and_other_owners():
+    locator = "adaptive/reusable/epic-handler-validation.yaml"
+    record = next(
+        row
+        for _, row in admission.source_records()
+        if row.get("package", {}).get("source") == locator
+    )
+    source = admission.read_package(record)
+    binding = record["binding"]
+    actual = binding["procedure"]
+    assert (
+        actual["digest"]
+        == "sha256:0f29e29f07a9557718a5e074a5e34962ce8d2e1651ecc426cbb8d508529ed946"
+    )
+    assert admission.handler_validation_binding(binding)
+    assert not admission.handler_goal_binding(binding)
+    wrong = copy.deepcopy(binding)
+    wrong["procedure"]["digest"] = "sha256:" + "0" * 64
+    assert not admission.handler_validation_binding(wrong)
+    for route in ("herdr", "mulgae", "subagent-review", "waived"):
+        admission.selection_contract(source, binding, "epic-handler", route, None)
+    for entrypoint, route in (
+        ("epic-validator", "herdr"),
+        ("epic-squad", "herdr"),
+        ("epic-handler", "not-required"),
+    ):
+        with pytest.raises(bundles.BundleError):
+            admission.selection_contract(source, binding, entrypoint, route, None)

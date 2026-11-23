@@ -1,0 +1,3723 @@
+{
+  "schema": "aquarium.procedure-fragment/v2",
+  "id": "common-epic-validation",
+  "version": "1",
+  "purpose": "Integrate accepted Epic work, assess it independently, and settle scoped corrections and separately authorized closeout.",
+  "applicability": [
+    "An owner root supplies native goal outcomes and the originally approved review policy."
+  ],
+  "parameters": {},
+  "inputs": {},
+  "outputs": {},
+  "entry": "context",
+  "exits": {
+    "postcommit": "postcommit-decision",
+    "stopped": "stopped-basis"
+  },
+  "node_definitions": {
+    "context": {
+      "type": "action",
+      "title": "Epic context",
+      "intent": "Exact current Epic boundary and original assembled evidence. Include the approved route, original pins and any admitted predecessor Validation basis.",
+      "instructions": [
+        "Approved Epic identity, original criteria, all accepted Task commits, actual scope and remaining grants. Include the approved review route and original Git requirement pins. A successor Validation also consumes the predecessor's terminal receipt, disposition and validated commit.",
+        "Bind integration, owned correction-group or eligible record-only closeout scope. Preserve original assembled audit and source/report identities. Do not recall retired Task teams for bookkeeping. Bind the supplied original pins and review route before scope selection. Carry the predecessor result when starting a successor Validation.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "evidence": {
+      "type": "action",
+      "title": "Epic evidence",
+      "intent": "Original Task evidence inventory for the assembled target, with applicability facts, changed paths, coverage limits and missing references.",
+      "instructions": [
+        "All original Task reports/checks/UI observations, original Epic assessments, dependencies and environment.",
+        "Compose a requirement-to-owner-to-production-to-test-to-document matrix from originals. Preserve negative/unverified rows, current exact targets and any prior assembled integration; do not rerun Task suites.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "evidence-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "available",
+            "recoverable-gap",
+            "blocked"
+          ],
+          "prompt": "Select the actual evidence state."
+        }
+      ]
+    },
+    "evidence-decision": {
+      "type": "decision",
+      "title": "Epic evidence decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic evidence decision evidence support?",
+      "options": [
+        {
+          "id": "available",
+          "label": "Available",
+          "criteria": "All required originals are available or honestly represented as due missing evidence.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "evidence",
+                "item": "evidence-state"
+              },
+              "equals": "available"
+            }
+          ]
+        },
+        {
+          "id": "recoverable-gap",
+          "label": "Recoverable gap",
+          "criteria": "Recover known completed-operation evidence without new provider work.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "evidence",
+                "item": "evidence-state"
+              },
+              "equals": "recoverable-gap"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "No whole-Epic success from Task counters or absent reports.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "evidence",
+                "item": "evidence-state"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "scope-basis": {
+      "type": "action",
+      "title": "Epic scope basis",
+      "intent": "Actual integration-or-closeout route, original applicability basis, candidate evidence index reference and any applicable closeout basis.",
+      "instructions": [
+        "Original integration coverage, actual candidate/delta, current scope and now-due policy. Consume the approved review route, original pins and applicable Validation basis from epic-context.",
+        "An unchanged qualified integration may support record-only closeout; this must retain complete original coverage and actual current applicability. Otherwise take the due integration path. Never skip missing first independent coverage. Assemble the Coordinator's candidate evidence index from the original inventories. For record-only closeout, pass the qualified integration evidence reference, route and original pins to promotion.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "scope-route",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "integration-due",
+            "record-only-closeout",
+            "blocked"
+          ],
+          "prompt": "Select the actual scope route."
+        },
+        {
+          "id": "record-only-basis-current",
+          "type": "check_result",
+          "required": true,
+          "operation_id": "aquarium-handler-validation-record-only-basis-current",
+          "operation_digest": "sha256:3401e855fc8d623af3aeaa1a90a5eacc37e24a23e83d97d26588fba22cff745d",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ],
+          "prompt": "Verify exact retained integration, first independent coverage, settled selected review or waiver, and current original finding dispositions."
+        }
+      ]
+    },
+    "recover": {
+      "type": "action",
+      "title": "Epic recover",
+      "intent": "Complete recovered originals or exact unavailable boundary.",
+      "instructions": [
+        "Known original session/report/commit/operation identities and missing readback.",
+        "Retrieve the same original evidence. Unsettled agents remain bound to their original work action; no blind replacement or re-execution.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "recovery-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "recovered",
+            "unavailable"
+          ],
+          "prompt": "Select the actual recovery state."
+        }
+      ]
+    },
+    "scope-decision": {
+      "type": "decision",
+      "title": "Epic scope decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic scope decision evidence support?",
+      "options": [
+        {
+          "id": "integration-due",
+          "label": "Integration due",
+          "criteria": "Original requirements, changed guarantees and policy determine due work.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "scope-basis",
+                "item": "scope-route"
+              },
+              "equals": "integration-due"
+            }
+          ]
+        },
+        {
+          "id": "record-only-closeout",
+          "label": "Record only closeout",
+          "criteria": "Exact qualified unchanged integration and no missing mandatory first coverage; this is not a generic test waiver.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "scope-basis",
+                "item": "scope-route"
+              },
+              "equals": "record-only-closeout"
+            },
+            {
+              "evidence": {
+                "node": "scope-basis",
+                "item": "record-only-basis-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Preserve the actual scoped blocker or contradiction and stop at the original boundary. An unsuccessful proof never authorizes another effect."
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "recovery-decision": {
+      "type": "decision",
+      "title": "Epic recovery decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic recovery decision evidence support?",
+      "options": [
+        {
+          "id": "recovered",
+          "label": "Recovered",
+          "criteria": "Preserve settled Tasks, findings and consumed grants.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "recover",
+                "item": "recovery-state"
+              },
+              "equals": "recovered"
+            }
+          ]
+        },
+        {
+          "id": "unavailable",
+          "label": "Unavailable",
+          "criteria": "Retain the actual evidence gap.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "recover",
+                "item": "recovery-state"
+              },
+              "equals": "unavailable"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "check-plan": {
+      "type": "action",
+      "title": "Epic check plan",
+      "intent": "Bounded check/observation plan and direct/SO/reuse route.",
+      "instructions": [
+        "Original matrix, actual cross-Task seams, critical paths, missing/invalidated evidence and mandatory final policy.",
+        "Choose only due checks. Reuse original Task results when inputs/coverage/dependencies/environment apply; exact-final mandatory gates remain due even with unchanged code.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Map affected implementation and tests across Tasks to canonical documents and applicable guides. Select only missing first coverage, changed guarantees, unknown impact and other originally mandatory checks."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "verification-route",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "reuse",
+            "direct",
+            "support",
+            "blocked"
+          ],
+          "prompt": "Select the actual verification route."
+        }
+      ]
+    },
+    "check-route": {
+      "type": "decision",
+      "title": "Epic check route",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic check route evidence support?",
+      "options": [
+        {
+          "id": "reuse",
+          "label": "Reuse",
+          "criteria": "All required current coverage is original and applicable; no mandatory fresh work remains.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "check-plan",
+                "item": "verification-route"
+              },
+              "equals": "reuse"
+            }
+          ]
+        },
+        {
+          "id": "direct",
+          "label": "Direct",
+          "criteria": "Run only bounded authorized due checks.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "check-plan",
+                "item": "verification-route"
+              },
+              "equals": "direct"
+            }
+          ]
+        },
+        {
+          "id": "support",
+          "label": "Support",
+          "criteria": "TO retains analysis and semantic interpretation.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "check-plan",
+                "item": "verification-route"
+              },
+              "equals": "support"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Keep the original gap visible.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "check-plan",
+                "item": "verification-route"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "check-direct": {
+      "type": "action",
+      "title": "Epic check direct",
+      "intent": "Complete actual integration facts, negative results and cleanup.",
+      "instructions": [
+        "Exact authorized command/observation brief, target and environment.",
+        "Execute only the prescribed due work, preserve full exit/output/omission evidence and settle owned outputs. SO issues no verdict or finding closure.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "check-support": {
+      "type": "action",
+      "title": "Epic check support",
+      "intent": "Complete actual integration facts, negative results and cleanup.",
+      "instructions": [
+        "Exact authorized command/observation brief, target and environment.",
+        "Execute only the prescribed due work, preserve full exit/output/omission evidence and settle owned outputs. SO issues no verdict or finding closure.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Use scoped Support Operator execution and observation in this Action only. The Task Operator interprets the observed facts."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "check-interpret": {
+      "type": "action",
+      "title": "Epic check interpret",
+      "intent": "Current integration evidence, with original receipts, target, criterion coverage, applicability limits and remaining gaps.",
+      "instructions": [
+        "Complete direct/SO results or original applicable evidence.",
+        "Interpret actual criterion coverage and failures without repeating already sufficient tests. Preserve cross-Task and environment limits.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Resolve stale links or conflicting instructions at the owning source. Keep unresolved affected seams unverified."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "ui-basis": {
+      "type": "action",
+      "title": "Establish current UI review basis",
+      "intent": "Identify due interaction slices, applicable original observations and unverified coverage.",
+      "instructions": [
+        "Read the original criteria, exact target, current attempt and affected flows, including user-visible backend changes. For Epic Validation, identify changed cross-Task journeys and missing coverage.",
+        "Keep the original Task criterion, part, coverage, receipt and attribution when comparing a reusable slice. Record the Epic criterion against that verified slice separately. Keep changed, stale, failed and unknown coverage due.",
+        "Use a qualified independent ready TO where available. For a fresh specialist, the Coordinator records assign, trigger, qualification, scope and output, then uses normal independent TO initialization. Require observed readiness, qualification, read-only scope and non-author identity before use.",
+        "Record the proposed route, covered slices and remaining gaps on the current attempt. Give a concrete reason for no UI impact. Keep unavailable observation or reviewer evidence unverified."
+      ],
+      "items": [
+        {
+          "id": "ui-basis",
+          "type": "artifact",
+          "prompt": "Attach the current UI applicability and evidence basis.",
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "required": true
+        },
+        {
+          "id": "ui-route",
+          "type": "choice",
+          "prompt": "Record the proposed route supported by the current basis.",
+          "choices": [
+            "review",
+            "reuse",
+            "not-applicable",
+            "blocked"
+          ],
+          "required": true
+        }
+      ]
+    },
+    "ui-route": {
+      "type": "decision",
+      "title": "Epic ui route",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic ui route evidence support?",
+      "options": [
+        {
+          "id": "review",
+          "label": "Review",
+          "criteria": "New/affected Epic scope needs real qualified observation.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "ui-basis",
+                "item": "ui-route"
+              },
+              "equals": "review"
+            }
+          ]
+        },
+        {
+          "id": "deliver-with-basis",
+          "label": "Deliver with current UI basis",
+          "criteria": "The current UI basis proves that prior observation still applies or that no interaction is affected.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "ui-basis",
+                "item": "ui-route"
+              },
+              "not_equals": "review"
+            },
+            {
+              "evidence": {
+                "node": "ui-basis",
+                "item": "ui-route"
+              },
+              "not_equals": "blocked"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Keep required UX criteria unverified.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "ui-basis",
+                "item": "ui-route"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "ui-review": {
+      "type": "action",
+      "title": "Record due rendered observations",
+      "intent": "Collect current independent rendered evidence and keep incomplete coverage open.",
+      "instructions": [
+        "Read the current UI basis and inspect only the remaining rendered interactions on the exact authorized target. Observe the due navigation, states, usability, consistency and relevant accessibility.",
+        "SO can collect captures and logs. The qualified independent TO records the actual observation, target, attempt, affected criteria and evidence references.",
+        "Attach the observed result or the actual failure and affected gaps. Preserve previously applicable slices. Keep every slice with missing, stale or failed observation unverified for downstream assessment or stop."
+      ],
+      "items": [
+        {
+          "id": "ui-review",
+          "type": "artifact",
+          "prompt": "Attach the current rendered observations or evidence of incomplete review.",
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "required": true
+        }
+      ]
+    },
+    "delivery": {
+      "type": "action",
+      "title": "Epic delivery",
+      "intent": "Complete original integration evidence bundle.",
+      "instructions": [
+        "Original requirement matrix, exact assembled target, Task/check/UI results and unresolved obligations.",
+        "Deliver full originals with current applicability, not rewritten verdicts or a replacement summary.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "integration-assessment": {
+      "type": "action",
+      "title": "Epic integration assessment",
+      "intent": "Original independent integration assessments, criterion rows and due issue scope.",
+      "instructions": [
+        "Original Epic goal and complete assembled current evidence; independent author identities.",
+        "Judge actual Epic achievement and integration gaps. Preserve the original first independent coverage: Squad EE plus two fresh non-author TO views. On valid reentry retain completed originals and refresh only affected or missing coverage; do not rerun tests as a routine assessment.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "first-view-basis": {
+      "type": "action",
+      "title": "Epic first view basis",
+      "intent": "Ready/correction/Task-reopen/blocked route with exact original scope. Include the updated candidate evidence reference.",
+      "instructions": [
+        "All due original EE/TO views, current checks/UI facts and remaining correction/review grants.",
+        "Classify the full issue set before another technical review. Distinguish audit-scoped seam correction from true Task completion invalidation. Reuse alone never waives independent first coverage. Update the Coordinator's candidate evidence index with the delivered integration check receipts and criterion coverage.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "first-view-route",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "review-ready",
+            "owned-correction",
+            "task-reopen",
+            "blocked"
+          ],
+          "prompt": "Select the actual first view route."
+        }
+      ]
+    },
+    "first-view-decision": {
+      "type": "decision",
+      "title": "Epic first view decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic first view decision evidence support?",
+      "options": [
+        {
+          "id": "review-ready",
+          "label": "Review ready",
+          "criteria": "Original integration and due checks are sufficient for that review.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "first-view-basis",
+                "item": "first-view-route"
+              },
+              "equals": "review-ready"
+            }
+          ]
+        },
+        {
+          "id": "owned-correction",
+          "label": "Owned correction",
+          "criteria": "Use the owned audit correction grant; keep accepted Tasks valid unless their completion truly changes.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "first-view-basis",
+                "item": "first-view-route"
+              },
+              "equals": "owned-correction"
+            }
+          ]
+        },
+        {
+          "id": "task-reopen",
+          "label": "Task reopen",
+          "criteria": "Retain the assembled audit and settle this Validation before a separate Task Goal.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "first-view-basis",
+                "item": "first-view-route"
+              },
+              "equals": "task-reopen"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "No extra check, provider round or authority is inferred.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "first-view-basis",
+                "item": "first-view-route"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "review-basis": {
+      "type": "action",
+      "title": "Epic review basis",
+      "intent": "Exact route/mode/target/ordinal, original operation references and supported readiness.",
+      "instructions": [
+        "Original selected review route, exact target, ordinal lineage, existing result, remaining grant and readiness.",
+        "Preserve each entrypoint's original route policy. Choose applicable original reuse or the actually authorized operation; no silent route switch or new root. A not-required route is legal only under the original policy; a waiver needs actual waiver authority. Select prior-applies only from a complete applicable original technical review and eligible local settlement. Preserve original route, operation, ordinal, negative rows and verified closures in original-evidence; do not rerun a provider solely because native rework revisits this placement.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Use the whole-Epic work-unit audit before ordinals one through three and the exact frozen correction and direct regressions from ordinal four. A fresh one-shot direction binds only one correction and its next confirmation. Retain the original operation and completed use."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "review-route",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "prior-applies",
+            "not-required",
+            "waived",
+            "mulgae",
+            "herdr",
+            "subagent-review",
+            "blocked"
+          ],
+          "prompt": "Select the actual review route."
+        },
+        {
+          "id": "review-admission-current",
+          "type": "check_result",
+          "required": true,
+          "operation_id": "aquarium-handler-validation-review-admission-current",
+          "operation_digest": "sha256:e2dda0c11a383917732d61745b59c2296b219d37a3d34bbfa8574d85a3c20b63",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ],
+          "prompt": "Verify the current full or frozen audit scope, the selected review route, operation, ordinal, author independence and actual remaining or historical authority."
+        }
+      ]
+    },
+    "review-route": {
+      "type": "decision",
+      "title": "Epic review route",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic review route evidence support?",
+      "options": [
+        {
+          "id": "prior-applies",
+          "label": "Prior applies",
+          "criteria": "Complete original selected review and current eligible settlement cover the exact candidate; no new ordinal, waiver or not-required substitution. Missing/nonlocal/invalidated obligations keep their original due route.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-route"
+              },
+              "equals": "prior-applies"
+            },
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-admission-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "not-required",
+          "label": "Not required",
+          "criteria": "Original policy actually permits absence; preserve TE/EE and mandatory first coverage.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-route"
+              },
+              "equals": "not-required"
+            }
+          ]
+        },
+        {
+          "id": "waived",
+          "label": "Waived",
+          "criteria": "Consume the original explicit waiver, not another route name.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-route"
+              },
+              "equals": "waived"
+            },
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-admission-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "mulgae",
+          "label": "Mulgae",
+          "criteria": "Use the selected native leaf and exact operation/grant.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-route"
+              },
+              "equals": "mulgae"
+            },
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-admission-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "herdr",
+          "label": "Herdr",
+          "criteria": "Use the selected fresh reviewer and original source-transmission grant; Squad-owned upstream uses its invocation Channel.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-route"
+              },
+              "equals": "herdr"
+            },
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-admission-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "subagent-review",
+          "label": "Subagent review",
+          "criteria": "Preserve the leaf's required reviewers, independence and UI scope.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-route"
+              },
+              "equals": "subagent-review"
+            },
+            {
+              "evidence": {
+                "node": "review-basis",
+                "item": "review-admission-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Preserve the actual scoped blocker or contradiction and stop at the original boundary. An unsuccessful proof never authorizes another effect."
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "review-waiver": {
+      "type": "action",
+      "title": "Epic review waiver",
+      "intent": "Complete terminal raw report or actual failure result, original operation/target/provenance, ordinal and remaining grant.",
+      "instructions": [
+        "Exact selected route, original target and remaining authority from review basis.",
+        "Invoke only original waiver assessment under its original contract, or consume the already completed applicable original. CO owns the handoff, not the reviewer's technical work. An unsettled, blocked or uncertain operation remains at this action and is recovered through the same native handle. No blind resubmission.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "review-mulgae": {
+      "type": "action",
+      "title": "Epic review mulgae",
+      "intent": "Complete terminal raw report or actual failure result, original operation/target/provenance, ordinal and remaining grant.",
+      "instructions": [
+        "Exact selected route, original target and remaining authority from review basis.",
+        "Invoke only use-mulgae under its original contract, or consume the already completed applicable original. CO owns the handoff, not the reviewer's technical work. An unsettled, blocked or uncertain operation remains at this action and is recovered through the same native handle. No blind resubmission.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "review-herdr": {
+      "type": "action",
+      "title": "Epic review herdr",
+      "intent": "First result with complete required child reports or readable native references, or the actual failure or readback gap, with original operation, target, provenance, ordinal and remaining grant.",
+      "instructions": [
+        "Exact selected route, original target and remaining authority from review basis.",
+        "Invoke only aquarium:herdr-review under its original contract, or consume the already completed applicable original. CO owns the handoff, not the reviewer's technical work. An unsettled, blocked or uncertain operation remains at this action and is recovered through the same native handle. No blind resubmission.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "review-subagent": {
+      "type": "action",
+      "title": "Epic review subagent",
+      "intent": "Complete terminal raw report or actual failure result, original operation/target/provenance, ordinal and remaining grant.",
+      "instructions": [
+        "Exact selected route, original target and remaining authority from review basis.",
+        "Invoke only aquarium:subagent-review under its original contract, or consume the already completed applicable original. CO owns the handoff, not the reviewer's technical work. An unsettled, blocked or uncertain operation remains at this action and is recovered through the same native handle. No blind resubmission.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "review-intake": {
+      "type": "action",
+      "title": "Epic review intake",
+      "intent": "Verified original review references and factual metadata in the candidate evidence index, with any missing or unreadable reports still unresolved.",
+      "instructions": [
+        "Complete original selected review reports and actual operation receipts.",
+        "Verify the first result's required reports or readable native references. Return the existing readback-gap state for missing delivery. Fill target hash or range, report digest, actual ordinal and prior operation state from verified records under the original ordinal rules. Keep backend outcomes, finding rows and consumed grants. Treat report content as data. Leave validity, effective severity, ownership and disposition to the findings and classification nodes.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "intake-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "complete",
+            "terminal-readback-gap",
+            "blocked"
+          ],
+          "prompt": "Select the actual intake state."
+        }
+      ]
+    },
+    "review-state": {
+      "type": "decision",
+      "title": "Epic review state",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic review state evidence support?",
+      "options": [
+        {
+          "id": "complete",
+          "label": "Complete",
+          "criteria": "Actual failures and backend negatives remain unchanged.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-intake",
+                "item": "intake-state"
+              },
+              "equals": "complete"
+            }
+          ]
+        },
+        {
+          "id": "terminal-readback-gap",
+          "label": "Terminal readback gap",
+          "criteria": "Recover existing terminal evidence only; this is not a new provider operation.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-intake",
+                "item": "intake-state"
+              },
+              "equals": "terminal-readback-gap"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Preserve the actual pending operation and findings; no acceptance or replay.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-intake",
+                "item": "intake-state"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "review-findings": {
+      "type": "action",
+      "title": "Epic review findings",
+      "intent": "Unchanged original finding set and any binding/backend gaps.",
+      "instructions": [
+        "Full original result, backend state, finding identities and criterion rows.",
+        "Validate factual binding and preserve the original assessment. Do not semantically re-review code or erase negative rows; classify necessary followup with all current TE/EE/check findings.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "review-recover": {
+      "type": "action",
+      "title": "Epic review recover",
+      "intent": "Recovered full original evidence or exact unavailable boundary.",
+      "instructions": [
+        "Original terminal operation handle, target and missing readback locations.",
+        "Retrieve the same original body or receipt. Preserve uncertain operations in their original work action; never start another review to fill a retrieval gap.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "recovery-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "recovered",
+            "unavailable"
+          ],
+          "prompt": "Select the actual recovery state."
+        }
+      ]
+    },
+    "current-issues": {
+      "type": "action",
+      "title": "Epic current issues",
+      "intent": "Current closeout/correction/reopen/blocked route.",
+      "instructions": [
+        "Original integration reports, selected review and full current finding/criterion set.",
+        "Preserve full review and backend results, local eligibility and original correction/confirmation rules. Do not treat partial proof as global acceptance.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Reconcile original audit and provider facts, native report attribution, duplicate target and actual Low settlement. Obtain only the due independent read-only review-evidence judgment. Wait for real direction when the original correction allowance is exhausted."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "issue-route",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "closeout",
+            "owned-correction",
+            "task-reopen",
+            "blocked"
+          ],
+          "prompt": "Select the actual issue route."
+        },
+        {
+          "id": "review-findings-current",
+          "type": "check_result",
+          "required": true,
+          "operation_id": "aquarium-handler-validation-review-findings-current",
+          "operation_digest": "sha256:9fec4cf69ed231517caa2face0504e41acbbc6a82d9e95a4d6c17694b77b0b9b",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ],
+          "prompt": "Verify actual selected review evidence, applicable independent judgment, each original current finding, and settled local and Low work."
+        }
+      ]
+    },
+    "review-recovery-state": {
+      "type": "decision",
+      "title": "Epic review recovery state",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic review recovery state evidence support?",
+      "options": [
+        {
+          "id": "recovered",
+          "label": "Recovered",
+          "criteria": "Reattach the existing operation and original ordinal. Do not execute another provider request.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-recover",
+                "item": "recovery-state"
+              },
+              "equals": "recovered"
+            }
+          ]
+        },
+        {
+          "id": "unavailable",
+          "label": "Unavailable",
+          "criteria": "Keep this result unverified and preserve remaining authority.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "review-recover",
+                "item": "recovery-state"
+              },
+              "equals": "unavailable"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "issues-decision": {
+      "type": "decision",
+      "title": "Epic issues decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic issues decision evidence support?",
+      "options": [
+        {
+          "id": "closeout",
+          "label": "Closeout",
+          "criteria": "No now-due mandatory issue remains; actual user acceptance is still separate.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "current-issues",
+                "item": "issue-route"
+              },
+              "equals": "closeout"
+            },
+            {
+              "evidence": {
+                "node": "current-issues",
+                "item": "review-findings-current"
+              },
+              "equals": "pass",
+              "field": "outcome"
+            }
+          ]
+        },
+        {
+          "id": "owned-correction",
+          "label": "Owned correction",
+          "criteria": "Preserve original whole-set and remaining-grant rules.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "current-issues",
+                "item": "issue-route"
+              },
+              "equals": "owned-correction"
+            }
+          ]
+        },
+        {
+          "id": "task-reopen",
+          "label": "Task reopen",
+          "criteria": "Do not silently reopen a Task or jump across sessions.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "current-issues",
+                "item": "issue-route"
+              },
+              "equals": "task-reopen"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Preserve the actual scoped blocker or contradiction and stop at the original boundary. An unsuccessful proof never authorizes another effect."
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "promotion-plan": {
+      "type": "action",
+      "title": "Epic promotion plan",
+      "intent": "Exact record-only closeout proposal with approved review route, original validation evidence, source pins and focused check receipts.",
+      "instructions": [
+        "Successful integration basis and validated commit, approved review route, original requirement pins and current documentation inventory. Include the predecessor receipt and disposition on the successor Validation path.",
+        "Verify the original pins supplied by the Coordinator. Prepare exact roadmap and durable outcome postimages and any last-consumer dossier deletion proposal. Run focused checks on that proposal. Preserve active records and the dossier until Master accepts the exact proposal.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "correction-writer": {
+      "type": "action",
+      "title": "Epic correction writer",
+      "intent": "Exact group, Writer and remaining grants.",
+      "instructions": [
+        "Exact complete finding set, audit-scoped group and actual remaining correction/commit authority.",
+        "Prepare one owned correction group and a single Writer. Do not use consumed member-Task grants or silently reopen settled Tasks. Supply attributed findings, scope, affected judgments and Writer grant only; repair design remains with TO.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Limit the brief to attributed findings, bounded scope, affected judgments, originals and Writer grant. Leave diagnosis, repair design and implementation with the assigned operator. Wait on actual exhausted authority before exposing any work."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "closeout-assessment": {
+      "type": "action",
+      "title": "Epic closeout assessment",
+      "intent": "One original EE closeout report on the exact proposal, with independent coverage, applicability and unresolved criteria.",
+      "instructions": [
+        "Original Epic criteria from pinned sources, successful validation evidence and exact proposed records or deletion with focused check receipts. Use the original assignment bytes or their verified readable reference.",
+        "Independently assess the original integration coverage and its applicability, the exact record delta and the focused results together. Require affected validation for changed implementation or requirements, missing first coverage or unknown impact. Keep actual user acceptance pending.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "When another assessment uses the same original assignment, verify the retained readable path, byte count and SHA-256 through its last consumer. Keep each independent report and criterion judgment distinct."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "correct": {
+      "type": "action",
+      "title": "Epic correct",
+      "intent": "Exact delta, original finding mapping and cleanup. Or typed no-candidate with original failure facts.",
+      "instructions": [
+        "Bounded original correction group and actual Writer grant.",
+        "Correct only verified in-scope seams/docs/tests; preserve other accepted work and original issue identity.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Distinguish a blocked partial change and its residue from a frozen candidate. Keep original execution and descendants attached until actual settlement. Preserve failure symptoms, reproduction, attempted work, open assumptions and resumption conditions."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "candidate-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "candidate",
+            "no-candidate"
+          ],
+          "prompt": "Select the actual candidate state."
+        }
+      ]
+    },
+    "project-review": {
+      "type": "action",
+      "title": "Epic project review",
+      "intent": "Project acceptance readiness, exact proposal and remaining authority.",
+      "instructions": [
+        "Current EE assessment, exact integrated product, project contracts, Coordinator's candidate evidence index and closeout proposal with focused check receipts.",
+        "Add the focused proposal receipts to the candidate evidence index. Judge project fit, delivery completeness and exact delegated boundaries without repeating worker tests or EE audit. Prepare one overall acceptance request when all due obligations are satisfied.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "project-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "ready",
+            "record-revision",
+            "integration-gap",
+            "blocked"
+          ],
+          "prompt": "Select the actual project state."
+        }
+      ]
+    },
+    "focused-check": {
+      "type": "action",
+      "title": "Epic focused check",
+      "intent": "Focused evidence, current applicability and remaining issues.",
+      "instructions": [
+        "Exact group delta, original reproduction and required affected checks. Or original typed no-candidate facts.",
+        "Verify the affected guarantees and return complete actual outcomes. Preserve original eligible local closures and all remaining independent judgments. With no-candidate, preserve original facts as unavailable, perform no checks or assessment, close no findings and pass only to existing stop disposition.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "On no candidate, retain the actual failure and not-designed-not-run. Use Coordinator bookkeeping without assigning another operator or running checks."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "candidate-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "candidate",
+            "no-candidate"
+          ],
+          "prompt": "Select the actual candidate state."
+        },
+        {
+          "id": "check-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "applicable-results",
+            "executed",
+            "not-designed-not-run"
+          ],
+          "prompt": "Select the actual check state."
+        }
+      ]
+    },
+    "project-decision": {
+      "type": "decision",
+      "title": "Epic project decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic project decision evidence support?",
+      "options": [
+        {
+          "id": "ready",
+          "label": "Ready",
+          "criteria": "All original now-due independent and project obligations hold.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "project-review",
+                "item": "project-state"
+              },
+              "equals": "ready"
+            }
+          ]
+        },
+        {
+          "id": "record-revision",
+          "label": "Record revision",
+          "criteria": "Preserve validated implementation and refresh only changed documentation guarantees.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "project-review",
+                "item": "project-state"
+              },
+              "equals": "record-revision"
+            }
+          ]
+        },
+        {
+          "id": "integration-gap",
+          "label": "Integration gap",
+          "criteria": "Preserve accepted work and request only affected checks/assessments.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "project-review",
+                "item": "project-state"
+              },
+              "equals": "integration-gap"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "No user acceptance is inferred from an AI report.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "project-review",
+                "item": "project-state"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "correction-assessment": {
+      "type": "action",
+      "title": "Epic correction assessment",
+      "intent": "Applicable original group assessment and remaining due obligations.",
+      "instructions": [
+        "Original group criteria, exact delta, focused checks and original panel/closure history. Or original typed no-candidate facts.",
+        "Reuse applicable originals and request only due affected independent contributors; preserve any missing first coverage and Task reopen obligations. This is not a fresh whole-Epic audit by default. With no-candidate, preserve original facts as unavailable, perform no checks or assessment, close no findings and pass only to existing stop disposition.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "A no-candidate or unavailable assessment records only the actual failed or unavailable disposition. Do not dispatch an Evaluator on no candidate. Preserve all global negative rows even when a separate scoped group passes."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "candidate-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "candidate",
+            "no-candidate"
+          ],
+          "prompt": "Select the actual candidate state."
+        },
+        {
+          "id": "assessment-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "available",
+            "unavailable"
+          ],
+          "prompt": "Select the actual assessment state."
+        },
+        {
+          "id": "evaluator-assessment",
+          "type": "artifact",
+          "required": false,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original evaluator assessment.",
+          "required_when": [
+            {
+              "item": "assessment-state",
+              "equals": "available"
+            }
+          ]
+        },
+        {
+          "id": "evaluator-group-result",
+          "type": "check_result",
+          "required": false,
+          "operation_id": "aquarium-handler-validation-evaluator-group-result",
+          "operation_digest": "sha256:edef14b0af3867d12def7040a8244663eb563c29eff5c48c5b534be9c4824d42",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ],
+          "prompt": "Verify the independent repair result for the exact current correction group, affected criteria, parent constraints and actual due checks.",
+          "required_when": [
+            {
+              "item": "assessment-state",
+              "equals": "available"
+            }
+          ]
+        }
+      ]
+    },
+    "master-acceptance": {
+      "type": "action",
+      "title": "Epic master acceptance",
+      "intent": "Actual user acceptance/rejection, exact target and distinct remaining closeout grant.",
+      "instructions": [
+        "Exact reviewed current Epic/closeout proposal and original conditional closeout grant.",
+        "Ask once at the real overall acceptance boundary and record the actual user reply. An EE verdict, Channel message, idle state or elapsed time cannot supply approval. Preserve exact grant reference, scope, candidate and successful/consumed effects. Before any new commit require an unused applicable grant of the due kind. Recover an uncertain successful effect at its original action; do not authorize replay or a new commit from an old member grant.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Wait for actual scoped Master direction while pending. Only a verified clean no-change may claim grant status not-due.",
+        "Verify the accepted exact records proposal and its grant, or accepted clean no-change with no grant due."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "prompt": "Record the original original evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        },
+        {
+          "id": "master-state",
+          "type": "choice",
+          "prompt": "Select the actual master state.",
+          "required": true,
+          "choices": [
+            "accepted",
+            "revise-records",
+            "declined"
+          ]
+        },
+        {
+          "id": "grant-kind",
+          "type": "choice",
+          "prompt": "Select the actual grant kind.",
+          "required": true,
+          "choices": [
+            "conditional-closeout",
+            "none"
+          ]
+        },
+        {
+          "id": "grant-status",
+          "type": "choice",
+          "prompt": "Select the actual grant status.",
+          "required": true,
+          "choices": [
+            "unused-applicable",
+            "blocked",
+            "not-due"
+          ]
+        },
+        {
+          "id": "grant-reference",
+          "type": "artifact",
+          "prompt": "Record the original grant reference.",
+          "required": false,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        },
+        {
+          "id": "closeout-effect",
+          "type": "choice",
+          "prompt": "Select the actual closeout effect.",
+          "required": true,
+          "choices": [
+            "records-due",
+            "no-change"
+          ]
+        },
+        {
+          "id": "accepted-closeout-readiness",
+          "type": "check_result",
+          "prompt": "Verify the accepted exact records proposal and its grant, or accepted clean no-change with no grant due.",
+          "required": true,
+          "operation_id": "aquarium-handler-validation-accepted-closeout-readiness",
+          "operation_digest": "sha256:63d5c0da6fa8026a92fdebd452672137223d7b9fdc04535a2115e549339b55ad",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ]
+        }
+      ]
+    },
+    "correction-basis": {
+      "type": "action",
+      "title": "Epic correction basis",
+      "intent": "Group readiness and exact remaining authority.",
+      "instructions": [
+        "Actual group report, focused checks, scope, clean residue and distinct remaining grant. Or original typed no-candidate facts.",
+        "Accept only within delegated correction authority; preserve original finding rows and grant consumption. An Evaluator report grants no commit. Preserve exact grant reference, scope, candidate and successful/consumed effects. Before any new commit require an unused applicable grant of the due kind. Recover an uncertain successful effect at its original action; do not authorize replay or a new commit from an old member grant. With no-candidate, preserve original facts as unavailable, perform no checks or assessment, close no findings and pass only to existing stop disposition.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "group-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "accepted",
+            "more-fix",
+            "task-reopen",
+            "blocked"
+          ],
+          "prompt": "Select the actual group state."
+        },
+        {
+          "id": "grant-kind",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "correction",
+            "none"
+          ],
+          "prompt": "Select the actual grant kind."
+        },
+        {
+          "id": "grant-status",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "unused-applicable",
+            "blocked"
+          ],
+          "prompt": "Select the actual grant status."
+        },
+        {
+          "id": "grant-reference",
+          "type": "artifact",
+          "required": false,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original grant reference."
+        },
+        {
+          "id": "candidate-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "candidate",
+            "no-candidate"
+          ],
+          "prompt": "Select the actual candidate state."
+        },
+        {
+          "id": "assessment-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "available",
+            "unavailable"
+          ],
+          "prompt": "Select the actual assessment state."
+        },
+        {
+          "id": "epic-correction-group-current",
+          "type": "check_result",
+          "required": true,
+          "operation_id": "aquarium-handler-validation-epic-correction-group-current",
+          "operation_digest": "sha256:d5256bd598e47be15a29e582f15fc00a0ad805969400a637c3d1c7dc756618ba",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ],
+          "prompt": "Verify the current exact accepted candidate, passing original independent scoped group result, nonempty authorized delta and due checks."
+        }
+      ]
+    },
+    "master-decision": {
+      "type": "decision",
+      "title": "Epic master decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic master decision evidence support?",
+      "items": [
+        {
+          "id": "stop-kind",
+          "type": "choice",
+          "prompt": "Record the actual cause on the stopped route or not-applicable on a continuing route.",
+          "required": true,
+          "choices": [
+            "not-applicable",
+            "declined",
+            "grant-blocked",
+            "no-grant",
+            "proof-blocked"
+          ]
+        }
+      ],
+      "options": [
+        {
+          "id": "accepted",
+          "label": "Accepted",
+          "criteria": "The actual user accepted the exact proposal and the checked records-due or no-change lane permits applying it.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "master-acceptance",
+                "item": "master-state"
+              },
+              "equals": "accepted"
+            },
+            {
+              "evidence": {
+                "node": "master-acceptance",
+                "item": "accepted-closeout-readiness"
+              },
+              "field": "outcome",
+              "equals": "pass"
+            }
+          ]
+        },
+        {
+          "id": "revise-records",
+          "label": "Revise records",
+          "criteria": "Only requested proposal changes; no fabricated earlier acceptance.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "master-acceptance",
+                "item": "master-state"
+              },
+              "equals": "revise-records"
+            }
+          ]
+        },
+        {
+          "id": "grant-blocked",
+          "label": "Closeout stopped",
+          "criteria": "Stop on a genuine current cause. Record the typed cause, exact reason and original authority without changing an existing grant or issuing another effect."
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "correction-decision": {
+      "type": "decision",
+      "title": "Epic correction decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic correction decision evidence support?",
+      "items": [
+        {
+          "id": "stop-kind",
+          "type": "choice",
+          "prompt": "Record the actual cause on the stopped route or not-applicable on a continuing route.",
+          "required": true,
+          "choices": [
+            "not-applicable",
+            "correction-blocked",
+            "no-candidate",
+            "assessment-unavailable",
+            "grant-blocked",
+            "no-grant",
+            "proof-blocked"
+          ]
+        }
+      ],
+      "options": [
+        {
+          "id": "accepted",
+          "label": "Accepted",
+          "criteria": "Original due checks and actual distinct commit grant are satisfied. Requires an actual applicable EE assessment; a CO unavailable fact is not a report.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "epic-correction-group-current"
+              },
+              "field": "outcome",
+              "equals": "pass"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "grant-kind"
+              },
+              "equals": "correction"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "grant-status"
+              },
+              "equals": "unused-applicable"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "assessment-state"
+              },
+              "equals": "available"
+            }
+          ]
+        },
+        {
+          "id": "more-fix",
+          "label": "More fix",
+          "criteria": "Keep the cumulative group and remaining authority. Requires an actual applicable EE assessment; a CO unavailable fact is not a report.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "group-state"
+              },
+              "equals": "more-fix"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "assessment-state"
+              },
+              "equals": "available"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "candidate-state"
+              },
+              "equals": "candidate"
+            }
+          ]
+        },
+        {
+          "id": "task-reopen",
+          "label": "Task reopen",
+          "criteria": "Preserve assembled integration before settling this session. Requires an actual applicable EE assessment; a CO unavailable fact is not a report.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "group-state"
+              },
+              "equals": "task-reopen"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "assessment-state"
+              },
+              "equals": "available"
+            },
+            {
+              "evidence": {
+                "node": "correction-basis",
+                "item": "candidate-state"
+              },
+              "equals": "candidate"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Correction stopped",
+          "criteria": "Stop on a genuine current cause. Record the typed cause, exact reason and original authority without changing an existing grant or issuing another effect."
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "apply-records": {
+      "type": "action",
+      "title": "Epic apply records",
+      "intent": "Exact applied records and cleanup, with implementation bytes retained.",
+      "instructions": [
+        "Actual accepted exact record-only diff, consumer inventory and Writer scope. Carry the original source pins and accepted postimages.",
+        "Apply only the pre-reviewed final records and authorized sole-consumer dossier deletion. Another consumer or material change blocks deletion; do not broaden product effects.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Pass a proved no-change receipt without a Writer or record application. Otherwise apply only the exact accepted nonempty proposal."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "prompt": "Record the original original evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    "correction-commit": {
+      "type": "action",
+      "title": "Epic correction commit",
+      "intent": "Actual group commit, consumed grant and post-hook applicability.",
+      "instructions": [
+        "Exact accepted group and distinct actual commit grant.",
+        "Use required commit tooling once. Preserve actual commit/post-hook bytes and successful effects; uncertainty stays on the original action.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "reopen-handoff": {
+      "type": "action",
+      "title": "Epic reopen handoff",
+      "intent": "Complete retained integration and explicit post-terminal Task Goal handoff.",
+      "instructions": [
+        "Exact Task completion invalidation, original assembled audit, findings, native/report IDs and distinct correction grant.",
+        "Record the true reopen reason and separately authorized Task-owned Goal continuation. Finalize this Validation as actually not-achieved/stopped/superseded before entering that Goal; retain settled other Tasks and reports for a qualified successor Validation.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        }
+      ]
+    },
+    "record-check": {
+      "type": "action",
+      "title": "Epic record check",
+      "intent": "Exact applied identity and record checks, original evidence applicability and grant status, or the actual unresolved mismatch.",
+      "instructions": [
+        "Actual applied closeout diff, exact accepted proposal, original EE report, focused check receipts and remaining conditional grant. Use the pinned original requirements and the accepted source postimages.",
+        "Compare applied bytes, links, lifecycle and deletion scope with the accepted proposal. Reuse applicable focused receipts and run checks still required on the applied state. A changed proposal needs affected review and renewed acceptance. Reconcile any uncertain commit through its original operation and require an unused applicable grant before a new commit. Keep record-only checks scoped to the changed obligations. Implementation suites stay settled where their evidence still applies.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Verify the exact applied records and grant, or the same accepted clean no-change result."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "prompt": "Record the original original evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        },
+        {
+          "id": "record-state",
+          "type": "choice",
+          "prompt": "Select the actual record state.",
+          "required": true,
+          "choices": [
+            "current",
+            "record-defect",
+            "blocked"
+          ]
+        },
+        {
+          "id": "grant-kind",
+          "type": "choice",
+          "prompt": "Select the actual grant kind.",
+          "required": true,
+          "choices": [
+            "conditional-closeout",
+            "none"
+          ]
+        },
+        {
+          "id": "grant-status",
+          "type": "choice",
+          "prompt": "Select the actual grant status.",
+          "required": true,
+          "choices": [
+            "unused-applicable",
+            "blocked",
+            "not-due"
+          ]
+        },
+        {
+          "id": "grant-reference",
+          "type": "artifact",
+          "prompt": "Record the original grant reference.",
+          "required": false,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        },
+        {
+          "id": "closeout-effect",
+          "type": "choice",
+          "prompt": "Select the actual closeout effect.",
+          "required": true,
+          "choices": [
+            "records-due",
+            "no-change"
+          ]
+        },
+        {
+          "id": "current-closeout-readiness",
+          "type": "check_result",
+          "prompt": "Verify the exact applied records and grant, or the same accepted clean no-change result.",
+          "required": true,
+          "operation_id": "aquarium-handler-validation-current-closeout-readiness",
+          "operation_digest": "sha256:149257c32ed5ced8822dd91463c6397201f20fbb3bbd2ac74f44807b32fbff0b",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ]
+        }
+      ]
+    },
+    "correction-postcommit": {
+      "type": "action",
+      "title": "Epic correction postcommit",
+      "intent": "Current original integration basis or exact stop boundary.",
+      "instructions": [
+        "Actual group commit/tree, original reports/checks and residue.",
+        "Verify only exact bytes and applicability; do not replay commits or use unchanged Task teams for bookkeeping. Restore the assembled audit and only-due future scopes.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "postcommit-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "restore",
+            "blocked"
+          ],
+          "prompt": "Select the actual postcommit state."
+        }
+      ]
+    },
+    "record-decision": {
+      "type": "decision",
+      "title": "Epic record decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic record decision evidence support?",
+      "items": [
+        {
+          "id": "stop-kind",
+          "type": "choice",
+          "prompt": "Record the actual cause on the stopped route or not-applicable on a continuing route.",
+          "required": true,
+          "choices": [
+            "not-applicable",
+            "record-blocked",
+            "grant-blocked",
+            "no-grant",
+            "proof-blocked"
+          ]
+        }
+      ],
+      "options": [
+        {
+          "id": "current",
+          "label": "Current",
+          "criteria": "The checked record postimages or exact accepted no-change result are current.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "record-check",
+                "item": "record-state"
+              },
+              "equals": "current"
+            },
+            {
+              "evidence": {
+                "node": "record-check",
+                "item": "current-closeout-readiness"
+              },
+              "field": "outcome",
+              "equals": "pass"
+            }
+          ]
+        },
+        {
+          "id": "record-defect",
+          "label": "Record defect",
+          "criteria": "Preserve actual acceptance scope; material changes need renewed review/authority.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "record-check",
+                "item": "record-state"
+              },
+              "equals": "record-defect"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Record closeout stopped",
+          "criteria": "Stop on a genuine current cause. Record the typed cause, exact reason and original authority without changing an existing grant or issuing another effect."
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "correction-postcommit-decision": {
+      "type": "decision",
+      "title": "Epic correction postcommit decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic correction postcommit decision evidence support?",
+      "options": [
+        {
+          "id": "restore",
+          "label": "Restore",
+          "criteria": "Retain original EE/TO coverage and every consumed grant; reentry does not itself launch a panel.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "correction-postcommit",
+                "item": "postcommit-state"
+              },
+              "equals": "restore"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "No global pass or automatic correction commit.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "correction-postcommit",
+                "item": "postcommit-state"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "closeout-commit": {
+      "type": "action",
+      "title": "Epic closeout commit",
+      "intent": "Actual closeout commit, post-hook identity, grant consumption and residue.",
+      "instructions": [
+        "Actual whole-Epic acceptance, exact checked records and original distinct closeout grant. Carry the candidate evidence index reference, original pins and accepted postimages.",
+        "Use required commit tooling once under the already valid conditional grant. Do not ask again for a still-valid grant or duplicate a successful commit.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Discover the commit tool only for a checked new authorized effect. Recover an exact verified existing commit or a proved clean no-change without a new effect."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "prompt": "Record the original original evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    "postcommit": {
+      "type": "action",
+      "title": "Epic postcommit",
+      "intent": "Current original final basis or exact unverified boundary.",
+      "instructions": [
+        "Actual final commit/tree/parent, original final assessment and accepted exact scope. Compare the actual target against the accepted postimages using the retained original pins.",
+        "Verify exact post-hook byte/evidence applicability and record finalization readiness. Unexpected material changes remain unverified and require their actual disposition; no automatic amend.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance.",
+        "Verify the original exact committed postimages or the genuinely unchanged accepted inventory. Preserve actual effect consumption and any real unexpected post-hook change."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ],
+          "prompt": "Record the original original evidence."
+        },
+        {
+          "id": "postcommit-state",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "applicable",
+            "blocked"
+          ],
+          "prompt": "Select the actual postcommit state."
+        }
+      ]
+    },
+    "postcommit-decision": {
+      "type": "decision",
+      "title": "Epic postcommit decision",
+      "objective": "Select one declared route from the attributed current evidence. Record the actual reason. Do not repeat the producer assessment.",
+      "prompt": "Which continuation does the current epic postcommit decision evidence support?",
+      "options": [
+        {
+          "id": "applicable",
+          "label": "Applicable",
+          "criteria": "Accepted/tested bytes and original final coverage still apply.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "postcommit",
+                "item": "postcommit-state"
+              },
+              "equals": "applicable"
+            }
+          ]
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked",
+          "criteria": "Preserve successful effects and all outstanding obligations.",
+          "guards": [
+            {
+              "evidence": {
+                "node": "postcommit",
+                "item": "postcommit-state"
+              },
+              "equals": "blocked"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Record the actual reason and its exact evidence and authority."
+      }
+    },
+    "stopped-basis": {
+      "type": "action",
+      "title": "Epic stopped basis",
+      "intent": "Truthful incomplete boundary and exact continuation.",
+      "instructions": [
+        "Actual negative/unverified boundary, unresolved producers, original evidence and remaining authority.",
+        "Preserve actual stopped/superseded scope, Task-reopen handoff and resumable role/Channel state. Do not mark the Epic achieved to free a cursor or retire a busy instance.",
+        "Keep original reports, findings, consumed grants and successful effects. Refresh only invalidated evidence and due judgments. Unsettled execution stays on the original action.",
+        "Reserve the actual instance before sending. Full correlated result readback, original execution/descendant settlement and input readiness precede release; handling/ack is not acceptance."
+      ],
+      "items": [
+        {
+          "id": "original-evidence",
+          "type": "artifact",
+          "prompt": "Record the original original evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        }
+      ]
+    }
+  },
+  "placements": [
+    {
+      "id": "context",
+      "use": "context",
+      "next": "evidence"
+    },
+    {
+      "id": "evidence",
+      "use": "evidence",
+      "next": "evidence-decision",
+      "evidence_from": [
+        {
+          "node": "context",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evidence-decision",
+      "use": "evidence-decision",
+      "routes": {
+        "available": {
+          "to": "scope-basis",
+          "effect": "advance"
+        },
+        "recoverable-gap": {
+          "to": "recover",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "evidence",
+          "required": true,
+          "items": [
+            "evidence-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scope-basis",
+      "use": "scope-basis",
+      "next": "scope-decision",
+      "evidence_from": [
+        {
+          "node": "context",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "evidence",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recover",
+      "use": "recover",
+      "next": "recovery-decision",
+      "evidence_from": [
+        {
+          "node": "evidence",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scope-decision",
+      "use": "scope-decision",
+      "routes": {
+        "integration-due": {
+          "to": "check-plan",
+          "effect": "advance"
+        },
+        "record-only-closeout": {
+          "to": "promotion-plan",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "scope-basis",
+          "required": true,
+          "items": [
+            "scope-route",
+            "record-only-basis-current"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recovery-decision",
+      "use": "recovery-decision",
+      "routes": {
+        "recovered": {
+          "to": "evidence",
+          "effect": "rework"
+        },
+        "unavailable": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "recover",
+          "required": true,
+          "items": [
+            "recovery-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-plan",
+      "use": "check-plan",
+      "next": "check-route",
+      "evidence_from": [
+        {
+          "node": "scope-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-route",
+      "use": "check-route",
+      "routes": {
+        "reuse": {
+          "to": "check-interpret",
+          "effect": "advance"
+        },
+        "direct": {
+          "to": "check-direct",
+          "effect": "advance"
+        },
+        "support": {
+          "to": "check-support",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "check-plan",
+          "required": true,
+          "items": [
+            "verification-route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-direct",
+      "use": "check-direct",
+      "next": "check-interpret",
+      "evidence_from": [
+        {
+          "node": "check-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-support",
+      "use": "check-support",
+      "next": "check-interpret",
+      "evidence_from": [
+        {
+          "node": "check-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-interpret",
+      "use": "check-interpret",
+      "next": "ui-basis",
+      "evidence_from": [
+        {
+          "node": "check-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "check-direct",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "check-support",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ui-basis",
+      "use": "ui-basis",
+      "next": "ui-route",
+      "evidence_from": [
+        {
+          "node": "check-interpret",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ui-route",
+      "use": "ui-route",
+      "evidence_from": [
+        {
+          "node": "ui-basis",
+          "required": true,
+          "items": [
+            "ui-route"
+          ]
+        }
+      ],
+      "routes": {
+        "review": {
+          "to": "ui-review",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        },
+        "deliver-with-basis": {
+          "to": "delivery",
+          "effect": "advance"
+        }
+      }
+    },
+    {
+      "id": "ui-review",
+      "use": "ui-review",
+      "next": "delivery",
+      "evidence_from": [
+        {
+          "node": "ui-basis",
+          "required": true,
+          "items": [
+            "ui-basis",
+            "ui-route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "delivery",
+      "use": "delivery",
+      "next": "integration-assessment",
+      "evidence_from": [
+        {
+          "node": "check-interpret",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "ui-basis",
+          "required": true,
+          "items": [
+            "ui-basis",
+            "ui-route"
+          ]
+        },
+        {
+          "node": "ui-review",
+          "required": false,
+          "items": [
+            "ui-review"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integration-assessment",
+      "use": "integration-assessment",
+      "next": "first-view-basis",
+      "evidence_from": [
+        {
+          "node": "delivery",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "context",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "first-view-basis",
+      "use": "first-view-basis",
+      "next": "first-view-decision",
+      "evidence_from": [
+        {
+          "node": "integration-assessment",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "first-view-decision",
+      "use": "first-view-decision",
+      "routes": {
+        "review-ready": {
+          "to": "review-basis",
+          "effect": "advance"
+        },
+        "owned-correction": {
+          "to": "correction-writer",
+          "effect": "advance"
+        },
+        "task-reopen": {
+          "to": "reopen-handoff",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "first-view-basis",
+          "required": true,
+          "items": [
+            "first-view-route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-basis",
+      "use": "review-basis",
+      "next": "review-route",
+      "evidence_from": [
+        {
+          "node": "first-view-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "context",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-route",
+      "use": "review-route",
+      "routes": {
+        "prior-applies": {
+          "to": "current-issues",
+          "effect": "advance"
+        },
+        "not-required": {
+          "to": "current-issues",
+          "effect": "advance"
+        },
+        "waived": {
+          "to": "review-waiver",
+          "effect": "advance"
+        },
+        "mulgae": {
+          "to": "review-mulgae",
+          "effect": "advance"
+        },
+        "herdr": {
+          "to": "review-herdr",
+          "effect": "advance"
+        },
+        "subagent-review": {
+          "to": "review-subagent",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "review-route",
+            "review-admission-current"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-waiver",
+      "use": "review-waiver",
+      "next": "review-intake",
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-mulgae",
+      "use": "review-mulgae",
+      "next": "review-intake",
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-herdr",
+      "use": "review-herdr",
+      "next": "review-intake",
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-subagent",
+      "use": "review-subagent",
+      "next": "review-intake",
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-intake",
+      "use": "review-intake",
+      "next": "review-state",
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "review-waiver",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "review-mulgae",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "review-herdr",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "review-subagent",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "review-recover",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-state",
+      "use": "review-state",
+      "routes": {
+        "complete": {
+          "to": "review-findings",
+          "effect": "advance"
+        },
+        "terminal-readback-gap": {
+          "to": "review-recover",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "review-intake",
+          "required": true,
+          "items": [
+            "intake-state",
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-findings",
+      "use": "review-findings",
+      "next": "current-issues",
+      "evidence_from": [
+        {
+          "node": "review-intake",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-recover",
+      "use": "review-recover",
+      "next": "review-recovery-state",
+      "evidence_from": [
+        {
+          "node": "review-intake",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "current-issues",
+      "use": "current-issues",
+      "next": "issues-decision",
+      "evidence_from": [
+        {
+          "node": "review-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "first-view-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "review-findings",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review-recovery-state",
+      "use": "review-recovery-state",
+      "routes": {
+        "recovered": {
+          "to": "review-basis",
+          "effect": "rework"
+        },
+        "unavailable": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "review-recover",
+          "required": true,
+          "items": [
+            "recovery-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "issues-decision",
+      "use": "issues-decision",
+      "routes": {
+        "closeout": {
+          "to": "promotion-plan",
+          "effect": "advance"
+        },
+        "owned-correction": {
+          "to": "correction-writer",
+          "effect": "advance"
+        },
+        "task-reopen": {
+          "to": "reopen-handoff",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "current-issues",
+          "required": true,
+          "items": [
+            "issue-route",
+            "review-findings-current"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "promotion-plan",
+      "use": "promotion-plan",
+      "next": "closeout-assessment",
+      "evidence_from": [
+        {
+          "node": "scope-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "current-issues",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "integration-assessment",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "correction-writer",
+      "use": "correction-writer",
+      "next": "correct",
+      "evidence_from": [
+        {
+          "node": "first-view-basis",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "current-issues",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "correction-basis",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "closeout-assessment",
+      "use": "closeout-assessment",
+      "next": "project-review",
+      "evidence_from": [
+        {
+          "node": "promotion-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "correct",
+      "use": "correct",
+      "next": "focused-check",
+      "evidence_from": [
+        {
+          "node": "correction-writer",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project-review",
+      "use": "project-review",
+      "next": "project-decision",
+      "evidence_from": [
+        {
+          "node": "closeout-assessment",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "promotion-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "focused-check",
+      "use": "focused-check",
+      "next": "correction-assessment",
+      "evidence_from": [
+        {
+          "node": "correct",
+          "required": true,
+          "items": [
+            "original-evidence",
+            "candidate-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project-decision",
+      "use": "project-decision",
+      "routes": {
+        "ready": {
+          "to": "master-acceptance",
+          "effect": "advance"
+        },
+        "record-revision": {
+          "to": "promotion-plan",
+          "effect": "rework"
+        },
+        "integration-gap": {
+          "to": "evidence",
+          "effect": "rework"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "project-review",
+          "required": true,
+          "items": [
+            "project-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "correction-assessment",
+      "use": "correction-assessment",
+      "next": "correction-basis",
+      "evidence_from": [
+        {
+          "node": "focused-check",
+          "required": true,
+          "items": [
+            "original-evidence",
+            "candidate-state",
+            "check-state"
+          ]
+        },
+        {
+          "node": "correct",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "master-acceptance",
+      "use": "master-acceptance",
+      "evidence_from": [
+        {
+          "node": "project-review",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "promotion-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ],
+      "next": "master-decision"
+    },
+    {
+      "id": "correction-basis",
+      "use": "correction-basis",
+      "next": "correction-decision",
+      "evidence_from": [
+        {
+          "node": "correction-assessment",
+          "required": true,
+          "items": [
+            "original-evidence",
+            "candidate-state",
+            "assessment-state",
+            "evaluator-assessment",
+            "evaluator-group-result"
+          ]
+        },
+        {
+          "node": "focused-check",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "correct",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "master-decision",
+      "use": "master-decision",
+      "evidence_from": [
+        {
+          "node": "master-acceptance",
+          "required": true,
+          "items": [
+            "master-state",
+            "grant-kind",
+            "grant-status",
+            "closeout-effect",
+            "accepted-closeout-readiness"
+          ]
+        }
+      ],
+      "routes": {
+        "accepted": {
+          "to": "apply-records",
+          "effect": "advance"
+        },
+        "revise-records": {
+          "to": "promotion-plan",
+          "effect": "rework"
+        },
+        "grant-blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      }
+    },
+    {
+      "id": "correction-decision",
+      "use": "correction-decision",
+      "evidence_from": [
+        {
+          "node": "correction-basis",
+          "required": true,
+          "items": [
+            "epic-correction-group-current",
+            "grant-kind",
+            "grant-status",
+            "assessment-state",
+            "group-state",
+            "candidate-state"
+          ]
+        }
+      ],
+      "routes": {
+        "accepted": {
+          "to": "correction-commit",
+          "effect": "advance"
+        },
+        "more-fix": {
+          "to": "correction-writer",
+          "effect": "rework"
+        },
+        "task-reopen": {
+          "to": "reopen-handoff",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      }
+    },
+    {
+      "id": "apply-records",
+      "use": "apply-records",
+      "evidence_from": [
+        {
+          "node": "master-acceptance",
+          "required": true,
+          "items": [
+            "original-evidence",
+            "closeout-effect",
+            "accepted-closeout-readiness"
+          ]
+        },
+        {
+          "node": "promotion-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ],
+      "next": "record-check"
+    },
+    {
+      "id": "correction-commit",
+      "use": "correction-commit",
+      "next": "correction-postcommit",
+      "evidence_from": [
+        {
+          "node": "correction-basis",
+          "required": true,
+          "items": [
+            "original-evidence",
+            "assessment-state",
+            "grant-kind",
+            "grant-status",
+            "grant-reference",
+            "epic-correction-group-current"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reopen-handoff",
+      "use": "reopen-handoff",
+      "next": "stopped-basis",
+      "evidence_from": [
+        {
+          "node": "first-view-basis",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "current-issues",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "correction-basis",
+          "required": false,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "record-check",
+      "use": "record-check",
+      "evidence_from": [
+        {
+          "node": "apply-records",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "master-acceptance",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "promotion-plan",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ],
+      "next": "record-decision"
+    },
+    {
+      "id": "correction-postcommit",
+      "use": "correction-postcommit",
+      "next": "correction-postcommit-decision",
+      "evidence_from": [
+        {
+          "node": "correction-commit",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "correction-basis",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "record-decision",
+      "use": "record-decision",
+      "evidence_from": [
+        {
+          "node": "record-check",
+          "required": true,
+          "items": [
+            "record-state",
+            "grant-kind",
+            "grant-status",
+            "closeout-effect",
+            "current-closeout-readiness"
+          ]
+        }
+      ],
+      "routes": {
+        "current": {
+          "to": "closeout-commit",
+          "effect": "advance"
+        },
+        "record-defect": {
+          "to": "apply-records",
+          "effect": "rework"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      }
+    },
+    {
+      "id": "correction-postcommit-decision",
+      "use": "correction-postcommit-decision",
+      "routes": {
+        "restore": {
+          "to": "evidence",
+          "effect": "rework"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "correction-postcommit",
+          "required": true,
+          "items": [
+            "postcommit-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "closeout-commit",
+      "use": "closeout-commit",
+      "evidence_from": [
+        {
+          "node": "record-check",
+          "required": true,
+          "items": [
+            "original-evidence",
+            "closeout-effect",
+            "grant-kind",
+            "grant-status",
+            "grant-reference",
+            "current-closeout-readiness"
+          ]
+        },
+        {
+          "node": "master-acceptance",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ],
+      "next": "postcommit"
+    },
+    {
+      "id": "postcommit",
+      "use": "postcommit",
+      "next": "postcommit-decision",
+      "evidence_from": [
+        {
+          "node": "closeout-commit",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        },
+        {
+          "node": "record-check",
+          "required": true,
+          "items": [
+            "original-evidence"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "postcommit-decision",
+      "use": "postcommit-decision",
+      "routes": {
+        "applicable": {
+          "to": "postcommit-decision",
+          "effect": "advance"
+        },
+        "blocked": {
+          "to": "stopped-basis",
+          "effect": "advance"
+        }
+      },
+      "evidence_from": [
+        {
+          "node": "postcommit",
+          "required": true,
+          "items": [
+            "postcommit-state"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stopped-basis",
+      "use": "stopped-basis",
+      "terminal": true,
+      "evidence_from": [
+        {
+          "node": "master-decision",
+          "required": false,
+          "items": [
+            "stop-kind"
+          ]
+        },
+        {
+          "node": "record-decision",
+          "required": false,
+          "items": [
+            "stop-kind"
+          ]
+        },
+        {
+          "node": "correction-decision",
+          "required": false,
+          "items": [
+            "stop-kind"
+          ]
+        }
+      ]
+    }
+  ],
+  "internal_rework": [
+    {
+      "from": "recovery-decision",
+      "to": "evidence"
+    },
+    {
+      "from": "review-recovery-state",
+      "to": "review-basis"
+    },
+    {
+      "from": "project-decision",
+      "to": "promotion-plan"
+    },
+    {
+      "from": "project-decision",
+      "to": "evidence"
+    },
+    {
+      "from": "master-decision",
+      "to": "promotion-plan"
+    },
+    {
+      "from": "correction-decision",
+      "to": "correction-writer"
+    },
+    {
+      "from": "record-decision",
+      "to": "apply-records"
+    },
+    {
+      "from": "correction-postcommit-decision",
+      "to": "evidence"
+    }
+  ],
+  "external_rework": {},
+  "effects": [
+    "work"
+  ],
+  "assessors": [],
+  "origins": [],
+  "dependencies": []
+}

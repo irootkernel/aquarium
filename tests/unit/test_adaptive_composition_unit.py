@@ -2274,3 +2274,42 @@ def test_packaged_handler_exact_lowering_and_task206_origin(repository):
         ("native-criterion-projection", "pass"),
     ]
     assert placements["task-goal-commit-proof"]["next"] == "task-goal-outcome"
+
+
+def test_packaged_handler_validation_projection():
+    from adaptive_definitions import ASSETS
+
+    reusable = ASSETS / "adaptive/reusable"
+    fragment = parse_definition(
+        (reusable / "common-epic-validation.fragment.yaml").read_bytes()
+    )
+    native = yaml.safe_load((reusable / "epic-handler-validation.yaml").read_bytes())
+    nodes = {row["id"]: row for row in native["graph"]["nodes"]}
+    definitions = native["node_definitions"]
+    assert len(fragment["placements"]) == 55
+    assert "manual_rework" not in fragment
+    assert fragment["exits"] == {
+        "postcommit": "postcommit-decision",
+        "stopped": "stopped-basis",
+    }
+    assert native["manual_rework"]["allowed_targets"] == ["epic-goal-basis"]
+    assert native["graph"]["entry"] == "epic-context"
+    assert len(nodes) == 63
+    assert (
+        sum(len(row.get("routes", {})) + ("next" in row) for row in nodes.values())
+        == 100
+    )
+    for name in (
+        "ui-route",
+        "master-decision",
+        "record-decision",
+        "correction-decision",
+    ):
+        assert [
+            option["id"] for option in fragment["node_definitions"][name]["options"]
+        ] == [option["id"] for option in definitions[f"epic-{name}"]["options"]]
+    assert any(
+        row["id"] == "not-required"
+        for row in fragment["node_definitions"]["review-route"]["options"]
+    )
+    assert "not-required" not in nodes["epic-review-route"]["routes"]

@@ -376,10 +376,21 @@ def read_package(record):
 
 def handler_goal_binding(binding):
     """Recognize only the installed, closed Handler Goal contract."""
+    return _handler_package_binding(binding, "goal")
+
+
+def handler_validation_binding(binding):
+    """Recognize only the installed, closed Handler Validation contract."""
+    return _handler_package_binding(binding, "validation")
+
+
+def _handler_package_binding(binding, family):
     procedure = binding.get("procedure", {})
-    if procedure.get("id") != "aquarium-epic-handler-goal" or binding.get(
-        "entrypoints"
-    ) != ["epic-handler"]:
+    if (
+        procedure.get("id") != f"aquarium-epic-handler-{family}"
+        or binding.get("family") != family
+        or binding.get("entrypoints") != ["epic-handler"]
+    ):
         return False
     matching = [
         record
@@ -602,6 +613,18 @@ def selection_contract(
                 for item in document["node_definitions"][node["use"]].get("items", [])
                 if item["id"] in names and item["type"] == "choice"
             )
+        if handler_validation_binding(binding):
+            declarations.extend(
+                item
+                for item in document["node_definitions"]
+                .get("epic-review-basis", {})
+                .get("items", [])
+                if item["id"] == "review-route" and item["type"] == "choice"
+            )
+            if len(declarations) != 1:
+                raise BundleError(
+                    "route-unavailable", "Handler Validation review basis is absent"
+                )
         required = not adaptive and binding["family"] in {"task", "goal", "validation"}
         if (required and not declarations) or any(
             route not in item["choices"] for item in declarations

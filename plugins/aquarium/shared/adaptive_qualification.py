@@ -4,7 +4,7 @@ import copy
 import json
 from collections import defaultdict, deque
 
-from adaptive_admission import handler_goal_binding
+from adaptive_admission import handler_goal_binding, handler_validation_binding
 from adaptive_bundles import BundleError, sha256
 from adaptive_composition import check_graph, check_shapes
 from adaptive_definitions import (
@@ -208,6 +208,7 @@ class Qualification:
         self.current_property = ("declarations", "nodes")
         self.operations = operation_contracts
         self.handler_goal = handler_goal_binding(binding)
+        self.handler_validation = handler_validation_binding(binding)
         self.verified_operation_contracts = verified_operation_contracts or {}
         self.established_operations = json.loads(
             (ASSETS / "adaptive/operation-contracts-v2.json").read_text()
@@ -479,16 +480,66 @@ class Qualification:
         )
 
     def handler_operation(self, node):
-        if not self.handler_goal or not self.established_nodes.get(node):
+        if not (
+            self.handler_goal or self.handler_validation
+        ) or not self.established_nodes.get(node):
             return False
         digest = sha256(canonical_json(self.definitions[node]))
         contract = self.operation_cache.get(node, {})
         basis = contract.get("basis", {})
+        if self.established_operations.get(digest) != contract:
+            return False
+        if self.handler_validation and node in {"epic-ui-basis", "epic-ui-review"}:
+            return (
+                basis.get("native_id") == "aquarium-epic-handler-goal"
+                and basis.get("native_version") == "1"
+                and basis.get("definition") == node.replace("epic-", "task-", 1)
+            )
         return (
-            self.established_operations.get(digest) == contract
-            and basis.get("native_id") == self.binding["procedure"]["id"]
+            basis.get("native_id") == self.binding["procedure"]["id"]
             and basis.get("native_version") == self.binding["procedure"]["version"]
             and basis.get("definition") == self.nodes[node]["use"]
+        )
+
+    def handler_validation_condition(self, node, condition):
+        if not self.handler_validation or not self.handler_operation(node):
+            return condition
+        logic = self.logic
+        if node == "epic-goal-basis":
+            return logic.all(
+                condition,
+                logic.any(
+                    self.predicate(node, "completion-boundary", equals="stopped"),
+                    self.routes.get(("epic-postcommit-decision", "applicable"), 0),
+                ),
+            )
+        if node != "epic-goal-assessment":
+            return condition
+        facts = [("evaluator-applicability", "pass")]
+        achieved = [
+            ("evaluator-verdict", "pass"),
+            ("evaluator-unmet-criteria", 0),
+            ("evaluator-unverified-criteria", 0),
+        ]
+        return logic.all(
+            condition,
+            logic.any(
+                logic.negate(
+                    self.predicate(node, "boundary-authority-current", equals="pass")
+                ),
+                logic.all(
+                    *(self.predicate(node, key, equals=value) for key, value in facts),
+                    logic.any(
+                        self.predicate(node, "goal-outcome", not_equals="achieved"),
+                        logic.all(
+                            *(
+                                self.predicate(node, key, equals=value)
+                                for key, value in achieved
+                            )
+                        ),
+                    ),
+                ),
+            ),
         )
 
     def handler_goal_condition(self, node, condition):
@@ -796,6 +847,7 @@ class Qualification:
                         ),
                     )
             condition = self.handler_goal_condition(identifier, condition)
+            condition = self.handler_validation_condition(identifier, condition)
             self.conditions[identifier] = condition
             self.last_goals[identifier] = goals[identifier]
             choices = (
@@ -1282,6 +1334,15 @@ class Qualification:
             self.capabilities["final-assessment"]
             + self.capabilities["current-composition"]
         )
+        if self.handler_validation and self.handler_operation("epic-goal-assessment"):
+            finals = [
+                *finals,
+                (
+                    "epic-goal-assessment",
+                    {"evaluator-goal-outcome": "goal-outcome"},
+                    {},
+                ),
+            ]
         final_conditions = {
             node: self.final_facts(node, fields) for node, fields, _ in finals
         }
@@ -1325,11 +1386,17 @@ class Qualification:
                         else:
                             # A required original work producer needs an evidence
                             # connection, including grouped/conditional paths.
+                            relay = (
+                                "epic-postcommit"
+                                if self.handler_validation
+                                and work == "epic-apply-records"
+                                else assessor
+                            )
                             valid = self.logic.all(
                                 valid,
                                 self.logic.any(
                                     self.logic.negate(self.conditions[work]),
-                                    self.evidence_reaches(work, assessor),
+                                    self.evidence_reaches(work, relay),
                                     self.logic.unknown((work, "harmless-effect"))
                                     if self.effect(work) == "unknown"
                                     else 0,
@@ -1394,6 +1461,8 @@ class Qualification:
                     closeout["node"],
                 )
         self.inspect_confirmation_scope()
+        if self.handler_validation:
+            self.inspect_handler_validation()
         for required in self.context.get("due_capabilities", []):
             if not self.capabilities.get(required):
                 self.issues.append(issue("not-established", "due-capability", required))
@@ -1696,23 +1765,32 @@ class Qualification:
         for identifier, obligation in self.binding["obligations"].items():
             self.current_property = ("original-obligation-evidence", identifier)
             assessor = obligation["assessor"]
-            hosted = (
-                identifier == "review-evidence"
-                and assessor == "task-current-issues"
+            hosted = (identifier, assessor, obligation["decision"]) in {
+                ("review-evidence", "task-current-issues", "task-issues-decision"),
+                ("validation-review", "epic-current-issues", "epic-issues-decision"),
+            } and self.handler_operation(assessor)
+            handler_assessor = (
+                self.handler_validation
+                and assessor is not None
+                and self.binding["nodes"][assessor]["role"] == "evaluator"
+                and self.effect(assessor) == "assessment"
                 and self.handler_operation(assessor)
-                and obligation["decision"] == "task-issues-decision"
             )
-            if not hosted and (
-                assessor is None
-                or not any(
-                    assessor == row[0]
-                    for kind, values in self.capabilities.items()
-                    if "assessment" in kind
-                    or (
-                        kind == "current-composition"
-                        and self.binding["entrypoints"] == ["epic-squad"]
+            if (
+                not hosted
+                and not handler_assessor
+                and (
+                    assessor is None
+                    or not any(
+                        assessor == row[0]
+                        for kind, values in self.capabilities.items()
+                        if "assessment" in kind
+                        or (
+                            kind == "current-composition"
+                            and self.binding["entrypoints"] == ["epic-squad"]
+                        )
+                        for row in values
                     )
-                    for row in values
                 )
             ):
                 self.issues.append(
@@ -1730,9 +1808,20 @@ class Qualification:
                         )
                     )
             if identifier in self.context.get("required_obligations", []):
+                applicable = self.conditions[assessor]
+                if self.handler_validation and identifier in {
+                    "validation-integration",
+                    "validation-review",
+                }:
+                    applicable = self.logic.any(
+                        applicable,
+                        self.routes.get(
+                            ("epic-scope-decision", "record-only-closeout"), 0
+                        ),
+                    )
                 self.require(
                     self.achieved,
-                    self.conditions[assessor],
+                    applicable,
                     "due-original-assessment-path",
                     identifier,
                 )
@@ -1805,6 +1894,10 @@ class Qualification:
                     for row in self.nodes[candidate].get("evidence_from", [])
                 )
             ]
+            if self.handler_validation and handler_assessor:
+                # These ordinary issued reports traverse the registered faithful
+                # CO relays declared by the approved Validation placements.
+                consuming.append(decision)
             # A declared outgoing checkpoint may first check operational status;
             # the semantic result may be consumed by the following Decision.
             reachable, pending = set(), [decision]
@@ -1816,17 +1909,57 @@ class Qualification:
                 if self.effect(current) in {"control", "evidence"}:
                     pending.extend(self.forward[current])
             fields = (
-                [row["item"] for row in obligation["evidence"]] if hosted else [None]
+                [row["item"] for row in obligation["evidence"]]
+                if hosted or handler_assessor
+                else [None]
             )
+            projection = (
+                {
+                    "validation-integration": (
+                        "epic-first-view-basis",
+                        "first-view-route",
+                    ),
+                    "validation-closeout-assessment": (
+                        "epic-project-review",
+                        "project-state",
+                    ),
+                }.get(identifier)
+                if handler_assessor
+                else None
+            )
+            interpreted = 0
+            if projection is not None:
+                relay, choice = projection
+                if (
+                    self.handler_operation(relay)
+                    and self.handler_operation(decision)
+                    and any(
+                        row["node"] == relay
+                        and row.get("required", True)
+                        and choice in row.get("items", [])
+                        for row in self.nodes[decision].get("evidence_from", [])
+                    )
+                ):
+                    interpreted = self.logic.all(
+                        self.conditions[decision],
+                        self.present(relay, choice),
+                        self.logic.any(
+                            *(
+                                self.evidence_reaches(assessor, relay, field)
+                                for field in fields
+                            )
+                        ),
+                    )
             self.require(
                 self.logic.all(self.conditions[assessor], self.achieved),
                 self.logic.any(
+                    interpreted,
                     *(
                         self.evidence_reaches(assessor, node, field)
                         for node in consuming
                         if node in reachable
                         for field in fields
-                    )
+                    ),
                 ),
                 "assessment-decision-evidence",
                 identifier,
@@ -1866,6 +1999,17 @@ class Qualification:
             self.issues.append(
                 issue("incompatible", "selected-review-route", location, route=route)
             )
+        if self.handler_validation:
+            self.require(
+                condition,
+                self.logic.any(
+                    self.routes.get(("epic-scope-decision", "record-only-closeout"), 0),
+                    self.routes.get(("epic-issues-decision", "closeout"), 0),
+                ),
+                "handler-validation-selected-review",
+                location,
+            )
+            return
         valid = []
         for node, fields, _ in self.capabilities["review-control"]:
             eq = lambda key, value, node=node, fields=fields: self.equal(
@@ -2148,6 +2292,8 @@ class Qualification:
     def inspect_finalization(self):
         if self.binding["family"] not in {"task", "goal", "validation"}:
             return
+        if self.handler_validation:
+            return
         logic = self.logic
         for terminal, placement in self.nodes.items():
             if not placement.get("terminal"):
@@ -2187,6 +2333,45 @@ class Qualification:
                 approvals.append(accepted)
             self.require(
                 achieved, logic.any(*approvals), "current-final-acceptance", terminal
+            )
+
+    def inspect_handler_validation(self):
+        scope = "epic-goal-basis"
+        expected = {
+            scope,
+            "epic-goal-assessment",
+            "epic-goal-proof-decision",
+            "epic-goal-commit-proof",
+            "epic-goal-outcome",
+            "epic-completed",
+            "epic-not-achieved",
+            "epic-superseded",
+        }
+        if (
+            self.document.get("manual_rework", {}).get("allowed_targets") != [scope]
+            or {node for node in self.nodes if self.forward_reaches(scope, node)}
+            != expected
+            or any(
+                edge.get("effect") == "rework" and edge.get("to") not in expected
+                for node in expected
+                for edge in self.nodes[node].get("routes", {}).values()
+            )
+            or any(not self.handler_operation(node) for node in self.nodes)
+        ):
+            self.issues.append(
+                issue("incompatible", "handler-validation-operation-boundary", scope)
+            )
+        for node, option in (
+            ("epic-master-decision", "accepted"),
+            ("epic-record-decision", "current"),
+            ("epic-postcommit-decision", "applicable"),
+            ("epic-goal-proof-decision", "verify-achieved"),
+        ):
+            self.require(
+                self.achieved,
+                self.routes.get((node, option), 0),
+                "handler-validation-achieved-gate",
+                node,
             )
 
     def forward_reaches(self, start, target):

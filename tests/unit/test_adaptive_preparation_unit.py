@@ -2149,3 +2149,143 @@ def test_packaged_handler_stages_in_disposable_consumer_with_native_preview(repo
     assert preview["procedure_digest"] == package["binding"]["procedure"]["digest"]
     assert preview["admissible"] is True
     assert not (repository / ".podway").exists()
+
+
+def test_packaged_handler_validation_reads_same_tuple_through_released_preview(
+    repository,
+):
+    import os
+
+    from adaptive_admission import NativeClient, qualify_known
+
+    binary = os.environ.get("AQUARIUM_AUTHORING_PODWAY")
+    if not binary:
+        pytest.skip("requires the explicitly selected released native authoring binary")
+    row = prep.installed_package("adaptive/reusable/epic-handler-validation.yaml")
+    source, native = prep.document(repository, {"installed": row["package"]["source"]})
+    path = repository / "epic-handler-validation.yaml"
+    path.write_bytes(source)
+    preview = NativeClient(repository, binary).preview(path)
+    assert preview["procedure_id"] == native["id"]
+    assert preview["checks"]["lint"] is True
+    assert qualify_known(source, row["binding"], preview) == row["binding"]
+
+
+@pytest.mark.parametrize("entrypoint", ["epic-validator", "epic-squad"])
+def test_a5_validation_package_remains_excluded_from_other_owners(
+    repository, entrypoint
+):
+    locator = "adaptive/reusable/epic-handler-validation.yaml"
+    matches, _ = prep.discover(
+        repository,
+        {
+            "entrypoint": entrypoint,
+            "family": "validation",
+            "discovery_roots": ["definitions"],
+        },
+    )
+    assert all(row.get("installed") != locator for row in matches)
+    value = assignment(repository, mode="prepare")
+    review = {"route": "herdr", "team": [], "transmission": []}
+    plan = value["target"]["procedure_plan"]
+    plan.update(
+        family="validation",
+        entrypoint=entrypoint,
+        review=review,
+        candidates=[
+            {
+                "installed": locator,
+                "coverage": [],
+                "reason": "Try the exact Handler package for the wrong owner.",
+            }
+        ],
+    )
+    value["authority"]["review"] = review
+    with pytest.raises(bundles.BundleError) as error:
+        prep.select(repository, value)
+    assert error.value.code == "authority-required"
+
+
+def test_a5_validation_package_prepares_actual_staged_binding(repository):
+    import os
+
+    binary = os.environ.get("AQUARIUM_AUTHORING_PODWAY")
+    if not binary:
+        pytest.skip("requires the explicitly selected released native authoring binary")
+    locator = "adaptive/reusable/epic-handler-validation.yaml"
+    package = prep.installed_package(locator)
+    value = assignment(repository, mode="prepare")
+    plan = value["target"]["procedure_plan"]
+    review = {"route": "herdr", "team": [], "transmission": []}
+    plan.update(
+        family="validation", entrypoint="epic-handler", review=review, drafts=[]
+    )
+    value["authority"]["review"] = review
+    plan["source_dispositions"]["aquarium-validation-v2.yaml"] = (
+        "The originally selected Handler Validation owns this integration work. "
+        "The retained Validator keeps its separate cold review role."
+    )
+    coverage = []
+    for criterion, record in prep.requirements(repository, value).items():
+        for part in record["parts"]:
+            deliver = part["id"] == "deliver"
+            coverage.append(
+                {
+                    "criterion": criterion,
+                    "part": part["id"],
+                    "obligation": "validation-terminal-outcome"
+                    if deliver
+                    else "validation-integration",
+                    "reason": "Read the exact independent terminal result."
+                    if deliver
+                    else "Check applicable independent integration evidence, including compatibility.",
+                }
+            )
+    plan["candidates"] = [
+        {
+            "installed": locator,
+            "sha256": package["source_sha256"],
+            "coverage": coverage,
+            "reason": "Use the exact registered Handler Validation producer and terminal evidence.",
+        }
+    ]
+    installation = admission.NativeClient(repository, binary)
+    result = prep.prepare(repository, value, client=installation)
+    assert result["status"] == "prepared"
+    staged = result["assignment"]["target"]["prepared_definition"]
+    source_path, binding_path = (
+        Path(staged[key]) for key in ("source_path", "binding_path")
+    )
+    assert source_path.is_relative_to(repository / "definitions" / ".candidates")
+    assert binding_path.parent == source_path.parent
+    source = source_path.read_bytes()
+    binding = binding_path.read_bytes()
+    assert source == admission.read_package(package)
+    assert binding == canonical_json(package["binding"])
+    assert bundles.sha256(binding) == package["package"]["binding_sha256"]
+    assert staged["coverage_plan"]["coverage"] == coverage
+    identity = staged["native"]["identity"]
+    preview = staged["native"]["check_and_preview"]
+    assert identity["version"] == "v0.2.17"
+    assert identity["source_commit"] == "31cbd110573271ea3376cb07eb961f3dc257a05d"
+    assert preview["admissible"] is True and preview["checks"]["lint"] is True
+    assert preview["procedure_digest"] == package["binding"]["procedure"]["digest"]
+    assert not (repository / ".podway").exists()
+    (repository / "validation-staging-receipt.json").write_bytes(
+        canonical_json(
+            {
+                "staged_source": {
+                    "path": str(source_path),
+                    "sha256": bundles.sha256(source),
+                    "bytes": len(source),
+                },
+                "staged_binding": {
+                    "path": str(binding_path),
+                    "sha256": bundles.sha256(binding),
+                    "bytes": len(binding),
+                },
+                "prepared_definition": staged,
+                "registered_source": package["source_sha256"],
+            }
+        )
+    )
