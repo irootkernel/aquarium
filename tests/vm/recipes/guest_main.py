@@ -4904,6 +4904,10 @@ def main() -> int:
             return run_manual_hold(context, arguments.phase)
         if arguments.suite == "role-foundations":
             return run_role_foundations(context, arguments.phase)
+        if arguments.suite == "epic-role-procedures":
+            import epic_role_procedures
+
+            return epic_role_procedures.run(context, arguments.phase, arguments.fixture)
         if arguments.suite in {"podway-upgrade", "epic-squad"}:
             import podway_upgrade
 

@@ -33,6 +33,13 @@ For the separate fenced begin, use the actual current prepared session and remai
 
 Before first dispatch, verify the running session, goal revision, active attempt and current node from the actual begin successor or matching resume. For a requested Markdown `plan-handoff`, first establish a supported attachment item and first-work evidence path. If the selected source lacks that topology, stop before mutation and report the missing endpoint or connection. Keep the existing managed and already admitted mapped endpoints at their own source identities.
 
+For packaged Handler execution, retain and re-read the exact approved
+definition before plain start. After a verified matching begin, associate the
+original settled early EE operation with the first running session. Preserve
+the actual native provider and public handle and the original read-only report.
+Use a qualified, disposed successor with the same approved Epic envelope to
+carry that association. See [packaged Handler entry](adaptive-execution.md#packaged-handler-entry-and-succession).
+
 ## Prepare the Handoff After Approval
 
 Do not create the handoff file, a Codex goal, or a Podway session before the user explicitly approves the decision-complete plan and the disclosed handoff operations. If the host remains in Plan mode, return an exact continuation request for the same handler, repository, roadmap identity, and `mode=plan-handoff`; perform no handoff mutation in that turn.

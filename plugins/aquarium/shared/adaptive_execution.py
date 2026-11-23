@@ -3145,6 +3145,9 @@ def handler_native_receipt(response, wrapped):
     current = observed.get("current") or {}
     if mutation.get("schema") == "podway.stage-transition-result/v3":
         node, attempt = mutation.get("to_graph_node_id"), mutation.get("to_attempt_id")
+    elif mutation.get("schema") == "podway.session-begin-result/v2":
+        node = mutation.get("entry_graph_node_id")
+        attempt = (mutation.get("attempt") or {}).get("attempt_id")
     elif mutation.get("schema") == "podway.rework-result/v2":
         node, attempt = (
             mutation.get("to_graph_node_id"),
@@ -4440,9 +4443,18 @@ def handler_control_inputs(
     consumer = current_consumer(assignment, observation, scope)
     facts = {(value["placement"], value["item_id"]): value["value"] for value in values}
     originals = {}
-    for row in values:
+    for row in sorted(
+        values, key=lambda value: value["item_id"] == "evaluator-assessment"
+    ):
         if row["type"] != "artifact":
             continue
+        if (row["placement"], row["item_id"]) == (
+            FINAL_ASSESSMENT,
+            "evaluator-assessment",
+        ) and originals.get((FINAL_ASSESSMENT, "original-evidence"), {}).get(
+            "schema"
+        ) == FINAL_REUSE_SCHEMA:
+            continue  # The final proof resolver authenticates this earlier producer.
         original = original_for_item(
             assignment, checkpoint, observation["status"]["session"], row
         )
@@ -4499,11 +4511,7 @@ def handler_pinned_body(repository, reference):
 def handler_operation(checkpoint, status, kind, subject, *, historical=False):
     """Resolve caller-observed operations separately from immutable planning records."""
     rows = checkpoint.get("handler_operations", [])
-    session, placement, attempt = (
-        status["session"],
-        status["current"]["node"],
-        status["current"]["attempt"],
-    )
+    session = status["session"]
     if not isinstance(rows, list):
         raise BundleError("not-established", "Current operation ledger is unavailable")
     matches = [
@@ -4516,6 +4524,8 @@ def handler_operation(checkpoint, status, kind, subject, *, historical=False):
         and row.get("goal_revision") == status["goal_revision"]
     ]
     if not historical:
+        current = handler_object(status.get("current"), "the current native attempt")
+        placement, attempt = current["node"], current["attempt"]
         # An older unsettled operation still blocks a newer apparent first submit.
         if any(
             row.get("state") not in {"not-submitted", "settled-verified"}
@@ -6636,11 +6646,13 @@ def validation_rework_request(repository, assignment, observation, record, trace
         in record["observation"]["guidance"].get("allowed_actions", []),
         "manual recovery lacks its earlier exact CO approval and actual affordance",
     )
-    if "with_observation" in record:
-        validation_require(
-            type(record["with_observation"]) is bool,
-            "manual recovery receipt mode is invalid",
-        )
+    validation_require(
+        record.get("with_observation", False) is False
+        and "return_observation" not in request
+        and request.get("with_observation", False) is False
+        and "--with-observation" not in request.get("argv", []),
+        "manual recovery requires the bare rework response",
+    )
     source_attempts = [
         row for row in trace if row["attempt_id"] == attempt["attempt_id"]
     ]
@@ -6661,11 +6673,6 @@ def validation_rework_request(repository, assignment, observation, record, trace
                     "workspace_id": request["workspace_uuid"],
                     "preconditions": {key: request[key] for key in fields},
                     "payload": {key: request.get(key) for key in payload_fields},
-                    **(
-                        {"return_observation": True}
-                        if record.get("with_observation")
-                        else {}
-                    ),
                 }
             )
         ),
@@ -6673,7 +6680,15 @@ def validation_rework_request(repository, assignment, observation, record, trace
 
 
 def validation_native_proof_defect(
-    repository, assignment, record, source, *, historical
+    repository,
+    assignment,
+    record,
+    source,
+    *,
+    historical,
+    live=None,
+    context=None,
+    client=None,
 ):
     """Re-establish the earlier defect from native immutable evidence, never from a CO claim."""
     frame = record["observation"]
@@ -6714,7 +6729,11 @@ def validation_native_proof_defect(
             == [{key: row.get(key) for key in names} for row in snapshots],
             "the earlier proof snapshot does not match the stale native references",
         )
-    snapshots = {row["source_graph_node_id"]: row for row in snapshots}
+    by_placement = {row["source_graph_node_id"]: row for row in snapshots}
+    validation_require(
+        len(by_placement) == len(snapshots), "earlier proof selection is ambiguous"
+    )
+    snapshots = by_placement
     capture = record.get("proof_items")
     full = handler_pinned_body(repository, capture) if capture is not None else {}
     by_source = {}
@@ -6753,6 +6772,57 @@ def validation_native_proof_defect(
             return "earlier-proof-unavailable"
         if placement in by_source and not fields <= by_source[placement].keys():
             return "earlier-proof-unavailable"
+    packet_pin = recorded_artifact(actual(assessment, "original-evidence"))
+    reuse = None
+    if packet_pin is not None:
+        try:
+            packet = handler_pinned_body(repository, packet_pin)
+        except BundleError:
+            return None
+        if packet.get("schema") == FINAL_REUSE_SCHEMA:
+            if context is None or live is None or client is None:
+                return None
+            values = [
+                {
+                    "placement": placement,
+                    "attempt_id": snapshots[placement]["source_attempt_id"],
+                    "item_id": name,
+                    "value": value,
+                    "value_digest": native_value_digest(
+                        next(
+                            item["type"]
+                            for item in full[placement]
+                            if item["item_id"] == name
+                        ),
+                        value,
+                    ),
+                }
+                for placement, items in by_source.items()
+                for name, value in items.items()
+            ]
+            basis_pin = recorded_artifact(actual(basis, "terminal-candidate-basis"))
+            try:
+                # The new Action may have selected a different original after rework.
+                selection = handler_pinned_body(repository, record.get("final_reuse"))
+                basis_body = handler_pinned_body(repository, basis_pin)
+                reuse = validation_final_reuse(
+                    repository,
+                    assignment,
+                    frame,
+                    live["status"],
+                    context,
+                    client,
+                    basis_body,
+                    basis_pin,
+                    selection,
+                    values,
+                    recorded=True,
+                )
+            except ValidationReuseMismatch:
+                return "earlier-proof-invalid"
+            except BundleError:
+                # Absent or unauthenticated records cannot establish a historical defect.
+                return None
     if any(
         isinstance(value, dict) and value.get("outcome") in {"fail", "inconclusive"}
         for value in (
@@ -6779,7 +6849,11 @@ def validation_native_proof_defect(
         return None
     try:
         basis_body = handler_pinned_body(repository, basis_pin)
-        report = handler_pinned_body(repository, report_pin)
+        report = (
+            handler_pinned_body(repository, report_pin)
+            if reuse is None
+            else reuse["original_report"]
+        )
         attachment = (
             handler_pinned_body(repository, attachment_pin)
             if companion_required
@@ -6810,6 +6884,7 @@ def validation_native_proof_defect(
             "epic-goal-proof-decision",
             (basis_pin["sha256"], report_pin["sha256"]),
             authority,
+            reuse=reuse,
         )
         if companion_required:
             validation_commit_attachment(attachment, verified)
@@ -6818,8 +6893,9 @@ def validation_native_proof_defect(
     return None
 
 
-def validation_rework_fence(repository, assignment, observation, checkpoint, client):
+def validation_rework_fence(repository, assignment, observation, context, client):
     """Detect native bypass before exposing any operation and settle the original rework."""
+    checkpoint, _ = context
     status = observation["status"]
     if status["session"]["lifecycle"] == "prepared" and status["goal_revision"] is None:
         validation_require(
@@ -6892,7 +6968,14 @@ def validation_rework_fence(repository, assignment, observation, checkpoint, cli
             )
             validation_require(
                 validation_native_proof_defect(
-                    repository, assignment, record, source, historical=False
+                    repository,
+                    assignment,
+                    record,
+                    source,
+                    historical=False,
+                    live=observation,
+                    context=context,
+                    client=client,
                 )
                 == approval["defect"],
                 "the current earlier proof defect is not established",
@@ -6907,8 +6990,11 @@ def validation_rework_fence(repository, assignment, observation, checkpoint, cli
             continue
         entry = lookup.get("outcome") or {}
         response = entry.get("response") or {}
-        receipt = handler_native_receipt(
-            response, wrapped=record.get("with_observation", False)
+        receipt = handler_native_receipt(response, wrapped=False)
+        fresh = client.health()
+        validation_require(
+            validation_rework_readback(fresh, observation),
+            "manual recovery requires fresh matching native observation",
         )
         transaction = response.get("session", {})
         validation_require(
@@ -6953,7 +7039,14 @@ def validation_rework_fence(repository, assignment, observation, checkpoint, cli
         validation_require(
             source["validity"] == "stale"
             and validation_native_proof_defect(
-                repository, assignment, record, source, historical=True
+                repository,
+                assignment,
+                record,
+                source,
+                historical=True,
+                live=observation,
+                context=context,
+                client=client,
             )
             == approval["defect"],
             "the settled rework has no verified earlier proof defect",
@@ -6964,6 +7057,30 @@ def validation_rework_fence(repository, assignment, observation, checkpoint, cli
         "direct native rework or reactivation is not authorized",
     )
     return pending
+
+
+def validation_rework_readback(fresh, observed):
+    if fresh is None:
+        return False
+    status = observed["status"]
+    if status["session"]["lifecycle"] == "running":
+        return same_evidence_readback(fresh, observed)
+    readback = fresh.get("status") or {}
+    return (
+        status["session"]["lifecycle"] in {"completed", "cancelled"}
+        and all(
+            key in readback and readback[key] == status.get(key)
+            for key in ("session", "procedure", "goal_revision")
+        )
+        and "current" in status
+        and status["current"] is None
+        and "current" in readback
+        and readback["current"] is None
+        and "guidance" in observed
+        and observed["guidance"] is None
+        and "guidance" in fresh
+        and fresh["guidance"] is None
+    )
 
 
 def validation_closeout(
@@ -7612,7 +7729,7 @@ def validation_reopen(assignment, status, packet):
 
 
 def validation_native_mutation(
-    repository, client, status, original, command, fences, payload
+    repository, client, status, original, command, fences, payload, *, pending=False
 ):
     request = handler_pinned_body(repository, original.get("request"))
     workspace, key = request.get("workspace_uuid"), request.get("idempotency_key")
@@ -7623,7 +7740,11 @@ def validation_native_mutation(
         and request.get("session_id") == status["session"]["id"]
         and known(request.get("attempt_id"))
         and type(revision) is int
-        and revision < status["session"]["revision"]
+        and (
+            revision < status["session"]["revision"]
+            or pending
+            and revision == status["session"]["revision"]
+        )
         and (
             "goal_revision" not in fences
             or request.get("goal_revision") == status["goal_revision"]
@@ -7649,6 +7770,13 @@ def validation_native_mutation(
         "outcome.lookup",
         {"podway.outcome-lookup-result/v1"},
     )
+    if (
+        pending
+        and lookup.get("idempotency_key") == key
+        and lookup.get("found") is False
+        and lookup.get("outcome") is None
+    ):
+        return request, None, None
     entry = lookup.get("outcome") or {}
     modes = [
         wrapped
@@ -8411,8 +8539,875 @@ def validation_latest_assessment(
     return body, facts
 
 
+FINAL_REUSE_SCHEMA = "aquarium.handler-validation-final-reuse/v1"
+FINAL_ASSESSMENT = "epic-goal-assessment"
+
+
+def validation_reuse_projection(basis, report, observation):
+    """Derive current rows from the original independent judgment."""
+    from adaptive_roles import _criterion_citations, _criterion_states
+
+    assessed = _criterion_states(
+        report.get("checkpoint_assessment", {}).get("criteria", report.get("criteria"))
+    )
+    groups = basis.get("criterion_groups")
+    validation_require(
+        isinstance(groups, dict)
+        and groups
+        and assessed
+        and all(
+            isinstance(parts, list)
+            and parts
+            and all(
+                isinstance(key, list) and len(key) == 2 and all(map(known, key))
+                for key in parts
+            )
+            for parts in groups.values()
+        )
+        and {tuple(key) for parts in groups.values() for key in parts}
+        == assessed.keys()
+        and all(row[0] in {"met", "not-applicable"} for row in assessed.values()),
+        "original EE does not cover all current criterion parts",
+    )
+    rows = [
+        {
+            "criterion_id": name,
+            "status": "satisfied",
+            "reason": "Original independent Validation judgment covers "
+            + ", ".join(f"{part[0]}:{part[1]}" for part in parts)
+            + " under the exact accepted records-only change.",
+            "evidence": ["epic-goal-basis"],
+            "items": [],
+        }
+        for name, parts in groups.items()
+    ]
+    validation_require(
+        all(
+            _criterion_citations(row, observation["guidance"], observation)
+            for row in rows
+        ),
+        "record-only final projection lacks a resolved current basis citation",
+    )
+    return rows
+
+
+def validation_reuse_original(
+    repository,
+    assignment,
+    observation,
+    status,
+    context,
+    client,
+    basis,
+    selection,
+    *,
+    source_observation=None,
+):
+    """Authenticate the early Validation producers and settled, record-only effects."""
+    from adaptive_roles import actor_keys, original_author_keys, settle
+
+    checkpoint, _ = context
+    route = "epic-scope-decision"
+    attempts = list(handler_history(status, "current_trace_history", client))
+    decisions = list(handler_history(status, "decision_history", client))
+    scope = handler_object(selection.get("scope"), "the selected record-only scope")
+    accepted = basis["closeout"]["proposal"]
+    roadmap = assignment["work"].get("roadmap")
+    validation_require(
+        basis.get("boundary") == "completed"
+        and basis.get("commit")
+        and accepted.get("closeout-effect") == "records-due"
+        and accepted.get("paths") == [roadmap]
+        and canonical_path(roadmap)
+        and selection.get("proposal") == sha256(canonical_json(accepted)),
+        "final reuse requires the exact accepted roadmap-only change",
+    )
+    scope_choices = [
+        row
+        for row in decisions
+        if row.get("attempt_id") == selection.get("scope_decision")
+        and row.get("graph_node_id") == route
+        and row.get("option_id") == "record-only-closeout"
+        and row.get("effect") == "advance"
+        and row.get("goal_revision") == status["goal_revision"]
+        and row.get("target_graph_node_id") == "epic-promotion-plan"
+        and any(
+            ref.get("source_graph_node_id") == "epic-scope-basis"
+            and ref.get("source_attempt_id") == scope.get("attempt")
+            and ref.get("state") == "resolved"
+            for ref in row.get("references", [])
+        )
+    ]
+    validation_require(
+        len(scope_choices) == 1
+        and any(
+            row.get("attempt_id") == scope_choices[0]["attempt_id"]
+            and row.get("validity") == "valid"
+            and row.get("lifecycle") == "completed"
+            for row in attempts
+        ),
+        "record-only scope was not selected by this Validation",
+    )
+    scope_body, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-scope-basis",
+        client,
+        attempt_id=scope["attempt"],
+    )
+    # The earlier approval bridge preserves its original candidate and criterion text.
+    original_target = selection.get("original_target")
+    validation_require(known(original_target), "missing original assessed target")
+    original_assignment = copy.deepcopy(assignment)
+    original_assignment["target"]["candidate"] = original_target
+    validation_record_only(
+        repository, original_assignment, observation, context, client, scope_body
+    )
+    prior, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-closeout-assessment",
+        client,
+        attempt_id=selection.get("assessment_attempt"),
+    )
+    original = validation_scoped_original(
+        checkpoint,
+        "epic-closeout-assessment",
+        status["session"]["id"],
+        work_identity(assignment),
+        selection.get("report"),
+        attempt_id=selection.get("assessment_attempt"),
+        item_id="original-evidence",
+    )
+    issued, actor = validation_independent_assessment(original, prior)
+    proposal_pin = prior.get("target", {}).get("closeout_proposal")
+    proposal, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-promotion-plan",
+        client,
+        attempt_id=selection.get("proposal_attempt"),
+    )
+    validation_scoped_original(
+        checkpoint,
+        "epic-promotion-plan",
+        status["session"]["id"],
+        work_identity(assignment),
+        proposal_pin,
+        attempt_id=selection.get("proposal_attempt"),
+        item_id="original-evidence",
+    )
+    project, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-project-review",
+        client,
+        attempt_id=selection.get("relay_attempt"),
+    )
+    accepted_rows = [
+        row
+        for row in decisions
+        if row.get("graph_node_id") == "epic-project-decision"
+        and row.get("option_id") == "ready"
+        and row.get("target_graph_node_id") == "epic-master-acceptance"
+        and any(
+            ref.get("source_graph_node_id") == "epic-project-review"
+            and ref.get("source_attempt_id") == selection.get("relay_attempt")
+            and ref.get("state") == "resolved"
+            for ref in row.get("references", [])
+        )
+    ]
+    validation_project_relay(
+        (prior, original["artifact"], proposal_pin), project, "ready"
+    )
+    settled = handler_pinned_body(repository, selection.get("ee_settlement"))
+    reservation = handler_object(settled.get("reservation"), "original EE reservation")
+    raw_report = reservation.get("original", {}).get("body")
+    validation_require(
+        isinstance(raw_report, str)
+        and sha256(raw_report.encode()) == original["artifact"]["sha256"]
+        and len(raw_report.encode()) == original["artifact"]["bytes"]
+        and reservation.get("assignment") == issued
+        and settle(reservation, reservation.get("settlement", {}))["status"]
+        == "settled",
+        "independent closeout report lacks the original settled EE operation",
+    )
+    authors = original_author_keys(
+        assignment["work"],
+        assignment["target"].get("authors"),
+        checkpoint.get("original_authors"),
+    )
+    authors |= actor_keys(assignment["target"]["coordinator_identity"])
+    validation_require(
+        len(accepted_rows) == 1
+        and not actor & authors
+        and prior["verdict"] == prior["checkpoint_result"] == "pass"
+        and issued["target"].get("candidate") == original_target
+        and prior["target"].get("candidate") == original_target
+        and proposal == accepted
+        and issued["work"]["requirement_sources"]
+        == assignment["work"]["requirement_sources"],
+        "original independent closeout judgment differs from the accepted basis",
+    )
+    validation_verified_boundary(
+        repository, assignment, basis, "completed", status, checkpoint
+    )
+    validation_reuse_closeout(
+        repository,
+        assignment,
+        observation,
+        status,
+        context,
+        client,
+        basis,
+        selection,
+        attempts,
+        source_observation or observation,
+    )
+    return prior, original["artifact"]
+
+
+def validation_reuse_closeout(
+    repository,
+    assignment,
+    observation,
+    status,
+    context,
+    client,
+    basis,
+    selection,
+    attempts,
+    source_observation,
+):
+    from adaptive_finalization import approved_sources
+    from adaptive_preparation import requirements
+
+    source_proof = handler_pinned_body(repository, selection.get("approved_sources"))
+    validation_require(
+        source_proof.get("checkpoint")
+        == handler_pinned_body(repository, selection.get("recording_context")),
+        "approved sources must use the original recording context",
+    )
+    source_reader, _ = approved_sources(
+        repository, assignment, source_proof, source_observation
+    )
+    source_rows = source_proof.get("sources", [])
+    criteria = requirements(
+        repository, assignment, verify_sources=False, source_reader=source_reader
+    )
+    prepared = (
+        assignment["target"].get("prepared_definition", {}).get("coverage_plan", {})
+    )
+    closeout = basis["closeout"]
+    images = closeout["snapshot"]["changes"]
+    source_proposal = source_proof.get("proposal") or {}
+    source_approval = source_proof.get("approval") or {}
+    validation_require(
+        bool(criteria)
+        and criteria == prepared.get("criteria")
+        and len(source_rows) == 1
+        and source_rows[0].get("path") == assignment["work"]["roadmap"]
+        and source_rows[0].get("commit") == closeout["snapshot"]["base"]
+        and source_rows[0].get("capture") is None,
+        "record-only reuse lacks the preserved approved Git requirement sections",
+    )
+    validation_require(
+        source_proposal.get("targets")
+        == {
+            path: {name: image[name] for name in ("before", "after")}
+            for path, image in images.items()
+        }
+        and known(source_approval.get("reference"))
+        and source_approval["reference"] == closeout["acceptance"].get("reference"),
+        "approved requirement recovery differs from the accepted record change",
+    )
+    parents = [
+        row for row in attempts if row.get("attempt_id") == basis.get("parent_attempt")
+    ]
+    validation_require(
+        len(parents) == 1, "record-only reuse lacks its actual postcommit Decision"
+    )
+    boundary, parent = validation_boundary(
+        status, client, parents[0]["trace_sequence"] + 1
+    )
+    validation_require(
+        boundary == "completed" and parent["attempt_id"] == basis["parent_attempt"],
+        "record-only reuse has a different completed boundary",
+    )
+    postcommit, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-postcommit",
+        client,
+        attempt_id=parent["producer_attempt"],
+        successor=("epic-postcommit-decision", parent["attempt_id"]),
+    )
+    validation_require(
+        postcommit.get("target") == basis["target"]
+        and postcommit.get("closeout") == basis["closeout"]
+        and postcommit.get("commit") == basis["commit"],
+        "completed basis differs from the actual post-hook original",
+    )
+    trace = next(
+        row for row in attempts if row.get("attempt_id") == parent["producer_attempt"]
+    )
+    committed_attempt = handler_prior_attempt(
+        status,
+        client,
+        {"epic-closeout-commit"},
+        trace["trace_sequence"],
+        include_current=True,
+    )
+    checked_attempt = handler_prior_attempt(
+        status,
+        client,
+        {"epic-record-check"},
+        committed_attempt["trace_sequence"],
+        include_current=True,
+    )
+    committed, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-closeout-commit",
+        client,
+        attempt_id=committed_attempt["attempt_id"],
+        successor=("epic-postcommit", parent["producer_attempt"]),
+    )
+    checked, facts = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        "epic-record-check",
+        client,
+        attempt_id=checked_attempt["attempt_id"],
+        successor=("epic-record-decision", None),
+    )
+    validation_require(
+        committed == basis["closeout"]
+        and all(
+            checked.get(key) == committed.get(key) for key in ("proposal", "acceptance")
+        )
+        and all(
+            checked.get("snapshot", {}).get(key) == committed["snapshot"].get(key)
+            for key in ("base", "changes", "target")
+        )
+        and handler_pass(facts, "epic-record-check", "current-closeout-readiness"),
+        "record-only reuse lacks the exact applied and committed native proof",
+    )
+
+
+def validation_reuse_item_values(packet, report, packet_pin=None):
+    """Lower the final proof into the nine already-declared native items."""
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "assets/adaptive/reusable/epic-handler-validation.yaml"
+    )
+    declarations = yaml.safe_load(source.read_bytes())["node_definitions"][
+        FINAL_ASSESSMENT
+    ]["items"]
+    scalars = {
+        "goal-outcome": "achieved",
+        "evaluator-verdict": "pass",
+        "evaluator-unmet-criteria": 0,
+        "evaluator-unverified-criteria": 0,
+    }
+    artifacts = {"original-evidence": packet_pin, "evaluator-assessment": report}
+    result = {}
+    for item in declarations:
+        name, kind = item["id"], item["type"]
+        record = {"type": kind}
+        if kind == "artifact":
+            pin = artifacts[name]
+            if pin is None:
+                continue
+            path = pin["path"]
+            record.update(
+                {"reference": path, "digest": pin["sha256"], "size_bytes": pin["bytes"]}
+                if Path(path).is_absolute()
+                else {"path": path}
+            )
+            record["media_type"] = pin["media_type"]
+        elif kind == "check_result":
+            record.update(
+                operation_id=item["operation_id"],
+                operation_digest=item["operation_digest"],
+                input_basis={
+                    "descriptor": "Exact record-only Validation closeout",
+                    "digest": sha256(canonical_json(packet)),
+                },
+                executor={"name": "aquarium-handler", "version": "1"},
+                outcome="pass",
+                summary=item["prompt"],
+                output_digest=sha256(canonical_json({"item": name, "packet": packet})),
+            )
+        else:
+            record["value"] = scalars[name]
+        result[name] = record
+    return result
+
+
+def validation_reuse_value(record, packet_pin, report_pin, name):
+    kind = record["type"]
+    if kind == "artifact":
+        pin = packet_pin if name == "original-evidence" else report_pin
+        return {
+            "location_type": "reference" if "reference" in record else "path",
+            "location": pin["path"],
+            "sha256_digest": pin["sha256"],
+            "size_bytes": pin["bytes"],
+            "media_type": pin["media_type"],
+        }
+    return (
+        {key: val for key, val in record.items() if key != "type"}
+        if kind == "check_result"
+        else record["value"]
+    )
+
+
+def validation_reuse_submission(
+    repository, observation, client, status, selection, control
+):
+    from adaptive_roles import _item_batch
+
+    packet_pin = selection.get("packet")
+    if packet_pin is None:
+        return control
+    validation_require(
+        handler_pinned_body(repository, packet_pin) == control["packet"],
+        "CO reuse packet differs from the current computed projection",
+    )
+    control["values"] = validation_reuse_item_values(
+        control["packet"], control["report"], packet_pin
+    )
+    items = observation.get("active_items", [])
+    current = {item["item_id"]: item for item in items}
+    validation_require(
+        observation.get("active_items_truncated") is False
+        and observation.get("active_items_total") == len(items) == len(current)
+        and current.keys() == control["values"].keys(),
+        "native final Action item inventory differs",
+    )
+    attempt = status["current"]["attempt"]["attempt_id"]
+    if selection.get("complete") is not None:
+        validation_require(
+            selection.get("record") is not None,
+            "original completion lacks its prior recording",
+        )
+    if selection.get("record") is not None:
+        settlement = validation_reuse_receipts(
+            repository,
+            status,
+            client,
+            selection,
+            attempt,
+            packet_pin,
+            control["report"],
+            control["values"],
+            pending=True,
+        )
+        if settlement is None:
+            control["recovery"] = "item.record_many"
+            control["original_request"] = selection["record"]["request"]
+            return control
+        items, _ = settlement
+        revisions = {row["item_id"]: row["item_revision"] for row in items}
+        validation_require(
+            all(
+                item.get("satisfied") is True
+                and item.get("value_truncated") is False
+                and item.get("revision") == revisions.get(name)
+                and item.get("value")
+                == validation_reuse_value(
+                    control["values"][name], packet_pin, control["report"], name
+                )
+                for name, item in current.items()
+            ),
+            "final reuse items do not match the settled recording",
+        )
+        if selection.get("complete") is not None:
+            control["recovery"] = "session.complete"
+            control["original_request"] = selection["complete"]["request"]
+            return control
+        control["allow"] = "session.complete"
+    elif not any(item.get("value") is not None for item in items):
+        operations = [
+            {
+                "item_id": name,
+                "expected_item_revision": current[name]["revision"],
+                "record": value,
+            }
+            for name, value in control["values"].items()
+        ]
+        validation_require(
+            _item_batch(operations, observation),
+            "native final record constraints differ",
+        )
+        fences = {
+            "session_id": status["session"]["id"],
+            "session_revision": status["session"]["revision"],
+            "attempt_id": attempt,
+        }
+        workspaces = {
+            anchor["workspace_uuid"]
+            for item in observation.get("mutation_templates", [])
+            if item.get("command", "").startswith("item.")
+            and (anchor := item.get("preconditions", {})).get("session_id")
+            == fences["session_id"]
+            and anchor.get("attempt_id") == attempt
+            and known(anchor.get("workspace_uuid"))
+        }
+        validation_require(
+            len(workspaces) == 1, "final reuse lacks the current native workspace fence"
+        )
+        workspace = next(iter(workspaces))
+        control.update(
+            allow="item.record_many",
+            operations=operations,
+            record_request={
+                "schema": "podway.item-record-many-input/v1",
+                "workspace_uuid": workspace,
+                **fences,
+                "operations": operations,
+            },
+        )
+    return control
+
+
+def validation_reuse_receipts(
+    repository,
+    status,
+    client,
+    selection,
+    attempt,
+    packet_pin,
+    report_pin,
+    expected,
+    *,
+    proof_attempt=None,
+    pending=False,
+):
+    """Verify the exact current records and original completion without replay."""
+    record = selection.get("record")
+    complete = selection.get("complete")
+    req, readback, _ = validation_native_mutation(
+        repository,
+        client,
+        status,
+        handler_object(record, "the original final assessment item request"),
+        "item.record_many",
+        ("session_id", "session_revision", "attempt_id"),
+        lambda request: {
+            "operations": sorted(request["operations"], key=lambda row: row["item_id"])
+        },
+        pending=pending,
+    )
+    validation_require(
+        req.get("attempt_id") == attempt, "foreign final reuse recording"
+    )
+    if readback is None:
+        operations = req.get("operations")
+        validation_require(
+            complete is None
+            and isinstance(operations, list)
+            and len(operations) == len(expected)
+            and {op.get("item_id") for op in operations if isinstance(op, dict)}
+            == expected.keys()
+            and all(op.get("record") == expected[op["item_id"]] for op in operations),
+            "unsettled final recording differs from the checked Action request",
+        )
+        return None
+    operations = req.get("operations", [])
+    items = readback.get("items", [])
+    validation_require(
+        req.get("schema") == "podway.item-record-many-input/v1"
+        and readback.get("schema") == "podway.item-record-many-result/v2"
+        and readback.get("graph_node_id") == FINAL_ASSESSMENT
+        and req.get("attempt_id") == readback.get("attempt_id") == attempt
+        and len(operations) == len(items) == len(expected)
+        and {op.get("item_id") for op in operations} == expected.keys()
+        and all(
+            isinstance(op.get("record"), dict)
+            and op["record"].get("type") == expected[op["item_id"]]["type"]
+            and (
+                op["record"]["type"] != "artifact"
+                or op["record"] == expected[op["item_id"]]
+            )
+            and any(
+                item.get("item_id") == op.get("item_id")
+                and item.get("expected_item_revision")
+                == op.get("expected_item_revision")
+                and type(item["expected_item_revision"]) is int
+                and type(item.get("item_revision")) is int
+                and item["item_revision"] >= item["expected_item_revision"]
+                and item.get("value_digest")
+                == native_value_digest(
+                    op["record"]["type"],
+                    validation_reuse_value(
+                        op["record"], packet_pin, report_pin, op["item_id"]
+                    ),
+                )
+                for item in items
+            )
+            for op in operations
+        ),
+        "final reuse recording differs from the exact original item request",
+    )
+    if complete is None:
+        validation_require(
+            all(op["record"] == expected[op["item_id"]] for op in operations),
+            "current final reuse items differ from the computed projection",
+        )
+        return items, False
+    request, outcome, _ = validation_native_mutation(
+        repository,
+        client,
+        status,
+        complete,
+        "session.complete",
+        ("session_id", "session_revision", "attempt_id"),
+        lambda request: {},
+        pending=pending,
+    )
+    validation_require(
+        request.get("attempt_id") == attempt
+        and request.get("workspace_uuid") == req.get("workspace_uuid")
+        and request.get("session_revision") == readback.get("revision"),
+        "original final reuse completion differs from the recorded Action",
+    )
+    if outcome is None:
+        validation_require(
+            all(op["record"] == expected[op["item_id"]] for op in operations),
+            "current final reuse items differ from the computed projection",
+        )
+        return items, False
+    validation_require(
+        request.get("attempt_id") == outcome.get("from_attempt_id") == attempt
+        and request.get("workspace_uuid") == req.get("workspace_uuid")
+        and request.get("session_revision") == readback.get("revision")
+        and outcome.get("schema") == "podway.stage-transition-result/v3"
+        and outcome.get("transition") == "complete"
+        and outcome.get("from_graph_node_id") == FINAL_ASSESSMENT
+        and outcome.get("to_graph_node_id") == "epic-goal-proof-decision"
+        and known(proof_attempt)
+        and outcome.get("to_attempt_id") == proof_attempt,
+        "original final reuse completion did not enter this proof",
+    )
+    return items, any(op["record"] != expected[op["item_id"]] for op in operations)
+
+
+def validation_reuse_proof_attempt(observation):
+    proof = "epic-goal-proof-decision"
+    current = observation["status"].get("current") or {}
+    if current.get("node", {}).get("graph_node_id") == proof:
+        return current["attempt"]["attempt_id"]
+    references = [
+        row.get("source_attempt_id")
+        for row in observation["guidance"].get("references", [])
+        if row.get("source_graph_node_id") == proof and row.get("state") == "resolved"
+    ]
+    validation_require(
+        len(references) == 1 and known(references[0]),
+        "final reuse lacks the exact resolved proof attempt",
+    )
+    return references[0]
+
+
+class ValidationReuseMismatch(BundleError):
+    """An authenticated recording contains a different semantic value."""
+
+
+def validation_final_reuse(
+    repository,
+    assignment,
+    observation,
+    status,
+    context,
+    client,
+    basis,
+    basis_pin,
+    selection,
+    values,
+    *,
+    recorded=False,
+):
+    selected = {(row["placement"], row["item_id"]): row for row in values}
+    source = selected.get(("epic-goal-basis", "terminal-candidate-basis"), {})
+    assessment = selected.get((FINAL_ASSESSMENT, "original-evidence"), {})
+    attempt = (
+        assessment.get("attempt_id")
+        if recorded
+        else status["current"]["attempt"]["attempt_id"]
+    )
+    coordinator = selection.get("coordinator")
+    coordinator_identity = handler_object(
+        assignment["target"].get("coordinator_identity"),
+        "the issued Coordinator identity",
+    )
+    issued = handler_pinned_body(repository, selection.get("recording_context"))
+    frame = issued.get("procedure", {}).get("native", {})
+    expected_revision = (
+        handler_pinned_body(repository, selection["record"]["request"])[
+            "session_revision"
+        ]
+        if selection.get("record") is not None
+        else status["session"]["revision"]
+    )
+    validation_require(
+        known(attempt)
+        and known(coordinator)
+        and coordinator == coordinator_identity.get("public_handle")
+        and known(coordinator_identity.get("runtime_session"))
+        and coordinator_identity.get("route") in {"native", "herdr"}
+        and (
+            coordinator_identity["route"] != "herdr"
+            or all(
+                known(coordinator_identity.get(key))
+                for key in ("herdr_session", "occupant")
+            )
+        )
+        and issued.get("schema") == "aquarium.orchestration-checkpoint/v3"
+        and issued.get("work") == work_identity(assignment)
+        and issued.get("target") == basis["target"]
+        and issued.get("coordinator_identity") == coordinator_identity
+        and frame.get("procedure") == status["procedure"]
+        and frame.get("session")
+        == {
+            "id": status["session"]["id"],
+            "revision": expected_revision,
+            "lifecycle": "running",
+        }
+        and frame.get("goal_revision") == status["goal_revision"]
+        and frame.get("current", {}).get("node", {}).get("graph_node_id")
+        == FINAL_ASSESSMENT
+        and frame.get("current", {}).get("attempt", {}).get("attempt_id") == attempt,
+        "the final reuse packet needs the current attributed Coordinator recording context",
+    )
+    report, report_pin = validation_reuse_original(
+        repository,
+        assignment,
+        observation,
+        status,
+        context,
+        client,
+        basis,
+        selection,
+        source_observation={"status": frame},
+    )
+    rows = validation_reuse_projection(basis, report, observation)
+    packet = {
+        "schema": FINAL_REUSE_SCHEMA,
+        "coordinator": coordinator,
+        "coordinator_identity": coordinator_identity,
+        "recording_context": selection["recording_context"],
+        "work": work_identity(assignment),
+        "procedure": status["procedure"],
+        "session": status["session"]["id"],
+        "goal_revision": status["goal_revision"],
+        "attempt": attempt,
+        "target": basis["target"],
+        "basis": basis_pin,
+        "basis_attempt": source.get("attempt_id"),
+        "basis_value_digest": source.get("value_digest"),
+        "commit": basis["commit"],
+        "report": report_pin,
+        "original_target": selection["original_target"],
+        "origin": {
+            key: selection[key]
+            for key in (
+                "scope",
+                "scope_decision",
+                "proposal",
+                "proposal_attempt",
+                "assessment_attempt",
+                "relay_attempt",
+                "ee_settlement",
+                "approved_sources",
+            )
+        },
+        "rows": rows,
+    }
+    validation_require(
+        known(packet["basis_attempt"]) and digest_value(packet["basis_value_digest"]),
+        "final reuse lacks the selected terminal basis identity",
+    )
+    result = {
+        "status": "record-reused-assessment",
+        "packet": packet,
+        "report": report_pin,
+        "rows": rows,
+        "values": validation_reuse_item_values(packet, report_pin),
+    }
+    if not recorded:
+        return validation_reuse_submission(
+            repository, observation, client, status, selection, result
+        )
+    packet_pin = recorded_artifact(assessment.get("value"))
+    report_row = selected.get((FINAL_ASSESSMENT, "evaluator-assessment"), {})
+    attribution = original_for_item(
+        assignment, context[0], status["session"], assessment
+    )
+    validation_require(
+        attribution["source"]["producer"] == coordinator
+        and attribution["source"]["target"] == basis["target"],
+        "the selected reuse packet is not the attributed current CO evidence",
+    )
+    validation_require(
+        packet_pin
+        and handler_pinned_body(repository, packet_pin) == packet
+        and recorded_artifact(report_row.get("value")) == report_pin
+        and report_row.get("attempt_id") == attempt
+        and selection.get("complete") is not None,
+        "the selected CO packet or unchanged EE reference differs from the computed projection",
+    )
+    items, mismatch = validation_reuse_receipts(
+        repository,
+        status,
+        client,
+        selection,
+        attempt,
+        packet_pin,
+        report_pin,
+        validation_reuse_item_values(packet, report_pin, packet_pin),
+        proof_attempt=validation_reuse_proof_attempt(observation),
+    )
+    for item in items:
+        row = selected.get((FINAL_ASSESSMENT, item["item_id"]), {})
+        validation_require(
+            row.get("attempt_id") == attempt
+            and row.get("value_digest") == item["value_digest"],
+            "the computed proof was not the exact recorded final selection",
+        )
+    if mismatch:
+        raise ValidationReuseMismatch(
+            "not-established",
+            "authenticated final recording differs from current proof",
+        )
+    result["original_report"] = report
+    return result
+
+
 def validation_projection(
-    assignment, observation, basis, report, facts, node, pins, authority
+    assignment, observation, basis, report, facts, node, pins, authority, *, reuse=None
 ):
     from adaptive_roles import _criterion_citations, _criterion_states
 
@@ -8420,7 +9415,15 @@ def validation_projection(
     outcome = facts.get((source, "goal-outcome"))
     verdict = facts.get((source, "evaluator-verdict"))
     projected = handler_object(
-        report.get("criterion_projection"), "the original scoped criterion projection"
+        report.get("criterion_projection")
+        if reuse is None
+        else {
+            "basis_sha256": pins[0],
+            "goal_revision": observation["status"]["goal_revision"],
+            "outcome": "achieved",
+            "rows": reuse["rows"],
+        },
+        "the scoped criterion projection",
     )
     assessed = _criterion_states(
         report.get("checkpoint_assessment", {}).get("criteria", report.get("criteria"))
@@ -8449,7 +9452,10 @@ def validation_projection(
         and report.get("schema") == "aquarium.evaluator-assessment/v3"
         and report.get("work", {}).get("display_role") == "Epic Evaluator"
         and report.get("authority", {}).get("effects") == []
-        and report.get("target", {}).get("candidate") == basis.get("target")
+        and report.get("target", {}).get("candidate")
+        == (
+            basis.get("target") if reuse is None else reuse["packet"]["original_target"]
+        )
         and basis.get("work") == work_identity(assignment)
         and report.get("verdict") == verdict
         and handler_pass(
@@ -9915,6 +10921,389 @@ def validation_project_block(observation, reason):
     return recipes[0] if len(recipes) == 1 else None
 
 
+def validation_member_roster(
+    repository, assignment, checkpoint, *, predecessor=None, start_approval=None
+):
+    """Verify substantive member handoffs against the approved order."""
+    work = work_identity(assignment)
+    approvals = assignment["authority"].get("user_directions", [])
+    roster = handler_pinned_body(repository, checkpoint.get("handler_member_roster"))
+    members = roster.get("members")
+    if not isinstance(members, list) or not all(
+        isinstance(member, dict)
+        and known(member.get("task"))
+        and known(member.get("scope"))
+        for member in members
+    ):
+        raise BundleError("not-established", "Validation member roster is malformed")
+    validation_require(
+        roster["work"] == work
+        and roster.get("plan") == approved_work_target(assignment, "epic-plan")
+        and members
+        and any(
+            entry.get("source") == "user"
+            and entry.get("decision") == "approved"
+            and entry.get("plan") == roster["plan"]
+            and entry.get("work") == work
+            and (start_approval is None or entry == start_approval)
+            and entry.get("members")
+            == [
+                {"task": member["task"], "scope": member["scope"]} for member in members
+            ]
+            for entry in approvals
+        )
+        and len({member["task"] for member in members}) == len(members),
+        "Validation lacks the original approved member roster",
+    )
+    predecessor_matches = 0
+    last = None
+    for member in members:
+        if member["scope"] == "record-only-closeout":
+            continue
+        terminal = handler_pinned_body(repository, member.get("terminal"))
+        disposition = handler_pinned_body(repository, member.get("disposition"))
+        receipt = handler_pinned_body(repository, member.get("commit"))
+        status = terminal["result"]["status"]
+        lifecycle = status["session"]
+        predecessor_matches += (
+            predecessor is not None
+            and (lifecycle["id"], member["disposition"]) == predecessor
+        )
+        validation_require(
+            terminal.get("command") == "session.observe"
+            and lifecycle.get("lifecycle") == "completed"
+            and status.get("latest_goal_outcome") == "achieved"
+            and disposition.get("command") == "session.terminal_disposition"
+            and terminal["workspace"]["uuid"] == disposition["workspace"]["uuid"]
+            and disposition["result"]["session_id"] == lifecycle["id"]
+            and disposition["result"]["session_revision"] == lifecycle["revision"]
+            and disposition["result"]["disposition"].get("kind") == "handed_off"
+            and receipt.get("task") == member["task"]
+            and receipt.get("epic") == work["epic"]
+            and receipt.get("workflow") == work["workflow_owner"]
+            and receipt.get("reconciled_diff") is True
+            and receipt.get("reconciled_identity") is True
+            and all(
+                isinstance(receipt.get(key), str)
+                and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", receipt[key])
+                for key in ("commit", "parent", "tree")
+            )
+            and disposition["result"]["disposition"].get("reference")
+            == member["commit"]["path"]
+            and not member.get("open_correction"),
+            "substantive member is unfinished or lacks its exact terminal handoff",
+        )
+        commit = receipt["commit"]
+        validation_require(
+            handler_git(repository, "rev-parse", f"{commit}^", f"{commit}^{{tree}}")
+            .decode()
+            .splitlines()
+            == [receipt["parent"], receipt["tree"]],
+            "substantive member handoff differs from the exact Git commit",
+        )
+        if start_approval is not None:
+            handler_git(
+                repository,
+                "merge-base",
+                "--is-ancestor",
+                commit,
+                start_approval["base"],
+            )
+            last = member
+    validation_require(
+        predecessor is None or predecessor_matches == 1,
+        "Validation cannot archive a predecessor outside the terminal member roster",
+    )
+    if start_approval is not None:
+        validation_require(
+            last is not None
+            and last["disposition"] == start_approval.get("predecessor_disposition"),
+            "Validation start needs the last substantive member's approved disposition",
+        )
+        return last
+    return {"status": "verified-member-roster"}
+
+
+def validation_start_predecessor(
+    repository, observation, member, original_request, client
+):
+    """Join the terminal slot, handed-off commit, and original native disposition."""
+    terminal = handler_pinned_body(repository, member["terminal"])
+    disposition = handler_pinned_body(repository, member["disposition"])
+    request = handler_pinned_body(repository, original_request)
+    status = observation["status"]
+    captured = terminal.get("result", {}).get("status", {})
+    session = status["session"]
+    recorded = disposition["result"]
+    handoff = recorded["disposition"]
+    workspace = terminal.get("workspace", {}).get("uuid")
+    key = request.get("idempotency_key")
+    identity = request.get("canonical_identity") or {}
+    payload = identity.get("payload") or {}
+    fences = {"session_id": session["id"], "session_revision": session["revision"]}
+    validation_require(
+        known(workspace)
+        and known(key)
+        and known(handoff.get("summary"))
+        and terminal.get("schema") == disposition.get("schema") == "podway.output/v4"
+        and terminal["result"].get("schema") == "podway.observation-result/v6"
+        and all(
+            captured.get(field) == status.get(field)
+            for field in (
+                "session",
+                "procedure",
+                "goal_revision",
+                "latest_goal_outcome",
+            )
+        )
+        and captured.get("current") is None
+        and status.get("current") is None
+        and observation.get("guidance") is None
+        and session["lifecycle"] == "completed"
+        and status.get("latest_goal_outcome") == "achieved"
+        and recorded.get("schema") == "podway.terminal-disposition-result/v2"
+        and handoff.get("session_revision") == session["revision"]
+        and disposition["workspace"]["uuid"] == workspace
+        and identity
+        == {
+            "protocol_major": 1,
+            "command": "session.terminal_disposition",
+            "workspace_id": workspace,
+            "preconditions": fences,
+            "payload": {
+                "disposition": {
+                    name: handoff[name] for name in ("kind", "summary", "reference")
+                },
+                "actor": payload.get("actor"),
+            },
+        }
+        and request.get("request_digest") == sha256(canonical_json(identity)),
+        "Validation start predecessor differs from its original terminal disposition",
+    )
+    lookup = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            workspace,
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    outcome = lookup.get("outcome") or {}
+    validation_require(
+        lookup.get("found") is True
+        and lookup.get("idempotency_key") == key
+        and outcome.get("scope") == "session"
+        and outcome.get("request_digest") == request["request_digest"]
+        and outcome.get("response") == disposition,
+        "Validation start needs the verified original disposition receipt",
+    )
+    return {**fences, "workspace_uuid": workspace}
+
+
+def handler_validation_start(
+    repository, roots, qualification, assignment, checkpoint, observation, client, route
+):
+    """Offer only the approved next Validation start, before archival can happen."""
+    from adaptive_admission import selected_source
+    from adaptive_suitability import retention_scope
+
+    start = handler_object(
+        checkpoint["handler_validation_start"], "Validation start evidence"
+    )
+    key = start.get("idempotency_key")
+    validation_require(
+        start.get("state") == "not-submitted"
+        and known(key)
+        and not qualification.get("pending_operations")
+        and not checkpoint.get("pending_operations"),
+        "Recover the original Validation start or pending operation before requesting a start",
+    )
+    approval = handler_user_record(
+        assignment, handler_pinned_body(repository, start.get("approval"))
+    )
+    base = approval.get("base")
+    validation_require(
+        approval.get("source") == "user"
+        and approval.get("decision") == "approved"
+        and known(approval.get("plan"))
+        and approval.get("plan") == approved_work_target(assignment, "epic-plan")
+        and approval.get("work") == work_identity(assignment)
+        and approval.get("member_roster") == checkpoint.get("handler_member_roster")
+        and approval.get("member_roster") is not None
+        and assignment["work"].get("task") is None
+        and known(base)
+        and base == assignment["target"].get("base"),
+        "Validation start needs the exact approved Epic plan, Git base and scope",
+    )
+
+    def checked_git_basis():
+        validation_require(
+            handler_git(repository, "rev-parse", "HEAD").decode().strip() == base
+            and not handler_git(
+                repository, "status", "--porcelain=v1", "-z", "--untracked-files=all"
+            ),
+            "Validation start needs the approved clean Git base",
+        )
+
+    checked_git_basis()
+    member = validation_member_roster(
+        repository, assignment, checkpoint, start_approval=approval
+    )
+    fences = validation_start_predecessor(
+        repository, observation, member, start.get("disposition_request"), client
+    )
+    subject = handler_pinned_body(repository, approval.get("handler_subject"))
+    validation_require(
+        known(subject.get("root")), "Validation needs its approved retained root"
+    )
+    retention_scope(
+        repository, assignment, client, roots=roots, write_root=subject["root"]
+    )
+    source_pin = handler_object(subject.get("source"), "the retained Validation source")
+    binding_pin = handler_object(
+        subject.get("binding"), "the retained Validation binding"
+    )
+    package = selected_source(
+        repository,
+        Path(source_pin["path"]),
+        roots=roots,
+        entrypoint="epic-handler",
+        route=route,
+        runtime_ready=True,
+        client=client,
+        binding_path=Path(binding_pin["path"]),
+        qualification=qualification,
+    )
+    retained = package["retention"]
+    validation_require(
+        handler_validation_binding(package["binding"])
+        and retained["status"] == "resolved"
+        and retained["bundle_id"] == subject.get("bundle_id")
+        and subject.get("entrypoint") == "epic-handler"
+        and subject.get("work") == approval["work"]
+        and subject.get("plan") == approval["plan"]
+        and known(subject.get("task_title"))
+        and subject.get("native")
+        == {
+            "schema": "podway.procedure/v2",
+            **{
+                field: package["binding"]["procedure"][field]
+                for field in ("id", "version", "digest")
+            },
+        },
+        "Validation start subject is not the approved admitted retained package",
+    )
+    source_path = contained(repository, Path(source_pin["path"]))
+    binding_path = contained(repository, Path(binding_pin["path"]))
+    retained_path = Path(retained["path"])
+    validation_require(
+        retained_path
+        == contained(repository, Path(subject["root"]))
+        / ".local"
+        / retained["bundle_id"]
+        and source_path == retained_path / "procedure.yaml"
+        and binding_path == retained_path / "binding.json",
+        "Validation start must use the exact approved retained root",
+    )
+
+    def checked_retained_bytes():
+        for path, pin, expected in (
+            (source_path, source_pin, package["source"]),
+            (binding_path, binding_pin, canonical_json(package["binding"])),
+        ):
+            raw = read_regular(repository, path)
+            validation_require(
+                raw == expected
+                and len(raw) == pin.get("bytes")
+                and sha256(raw) == pin.get("sha256"),
+                "Validation start retained bytes differ from the approval",
+            )
+
+    unfixed = [
+        "podway",
+        "start",
+        "--procedure",
+        "<procedure-file>",
+        "--expect-procedure-digest",
+        "<procedure-digest>",
+        "--task",
+        "<task>",
+        "--if-workspace-uuid",
+        fences["workspace_uuid"],
+        "--if-session-id",
+        fences["session_id"],
+        "--if-session-revision",
+        str(fences["session_revision"]),
+        "--idempotency-key",
+        "<idempotency-key>",
+    ]
+    lookup = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            fences["workspace_uuid"],
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    validation_require(
+        lookup.get("idempotency_key") == key
+        and lookup.get("found") is False
+        and lookup.get("outcome") is None,
+        "Validation start key requires original outcome recovery",
+    )
+    fresh = client.health()
+    validation_require(
+        validation_rework_readback(fresh, observation)
+        and fresh["status"].get("latest_goal_outcome") == "achieved",
+        "Validation start native position changed",
+    )
+    templates = [
+        template
+        for template in fresh.get("mutation_templates", [])
+        if template.get("command") == "session.start"
+        and template.get("argv") == unfixed
+        and template.get("preconditions") == fences
+        and template.get("authority") == "optimistic_concurrency_only"
+        and template.get("idempotency_key_required") is True
+        and template.get("requires_explicit_authorization") is True
+    ]
+    validation_require(
+        fresh.get("mutation_templates_truncated") is False and len(templates) == 1,
+        "Validation start needs the current native plain-start template",
+    )
+    checked_retained_bytes()
+    checked_git_basis()
+    argv = unfixed.copy()
+    argv[3], argv[5], argv[7], argv[-1] = (
+        source_path.relative_to(repository).as_posix(),
+        subject["native"]["digest"],
+        subject["task_title"],
+        key,
+    )
+    return {
+        "status": "validation-start-ready",
+        "bundle_id": retained["bundle_id"],
+        "predecessor": {
+            "task": member["task"],
+            "terminal": member["terminal"],
+            "disposition": member["disposition"],
+            "commit": member["commit"],
+        },
+        "approval": start["approval"],
+        "mutation_templates": [{**templates[0], "argv": argv}],
+        "dispatch": None,
+        "phase_skills": [],
+    }
+
+
 def validation_control(
     repository, assignment, binding, definition, observation, context, values, client
 ):
@@ -9941,6 +11330,8 @@ def validation_control(
                 "reason": str(error),
             }
         raise
+    if node == "epic-context" and assignment["work"].get("task") is None:
+        return validation_member_roster(repository, assignment, checkpoint)
     if node in {"epic-check-direct", "epic-check-support", "epic-check-interpret"}:
         plan = handler_original(originals, "epic-check-plan")
         if node != "epic-check-interpret":
@@ -11053,14 +12444,35 @@ def validation_control(
                 repository, assignment, basis, boundary, status, checkpoint
             )
             return {"status": "verified-basis", "basis": basis}
-        if node == "epic-goal-assessment":
-            return {"status": "assess-current", "boundary": boundary}
+        if node == FINAL_ASSESSMENT:
+            selection = checkpoint.get("validation_final_reuse")
+            basis = handler_original(
+                originals, "epic-goal-basis", "terminal-candidate-basis"
+            )
+            if selection is None:
+                validation_verified_boundary(
+                    repository, assignment, basis, boundary, status, checkpoint
+                )
+                return {"status": "assess-current", "boundary": boundary}
+            pin = recorded_artifact(
+                facts["epic-goal-basis", "terminal-candidate-basis"]
+            )
+            return validation_final_reuse(
+                repository,
+                assignment,
+                observation,
+                status,
+                context,
+                client,
+                basis,
+                pin,
+                handler_object(selection, "scoped final reuse"),
+                values,
+            )
         basis = handler_original(
             originals, "epic-goal-basis", "terminal-candidate-basis"
         )
-        report = handler_original(
-            originals, "epic-goal-assessment", "evaluator-assessment"
-        )
+        report = originals.get((FINAL_ASSESSMENT, "evaluator-assessment"))
         proof = "epic-goal-proof-decision"
         authority = (
             checkpoint.get("root_user_authority")
@@ -11085,8 +12497,38 @@ def validation_control(
                     ("epic-goal-assessment", "evaluator-assessment"),
                 )
             )
+            reuse = None
+            original = report
+            if original is None:
+                selection = handler_object(
+                    checkpoint.get("validation_final_reuse"), "scoped final reuse"
+                )
+                reuse = validation_final_reuse(
+                    repository,
+                    assignment,
+                    observation,
+                    status,
+                    context,
+                    client,
+                    basis,
+                    recorded_artifact(
+                        facts["epic-goal-basis", "terminal-candidate-basis"]
+                    ),
+                    selection,
+                    values,
+                    recorded=True,
+                )
+                original = reuse["original_report"]
             return validation_projection(
-                assignment, observation, basis, report, facts, node, pins, authority
+                assignment,
+                observation,
+                basis,
+                original,
+                facts,
+                node,
+                pins,
+                authority,
+                reuse=reuse,
             )
 
         if node == proof:
@@ -11321,6 +12763,22 @@ def execution_context(
             "session-conflict",
             "Observed session differs from the requested continuation",
         )
+    if "handler_validation_start" in evidence_context[0]:
+        validation_require(
+            entrypoint == "epic-handler"
+            and assignment["target"]["procedure_plan"].get("family") == "validation",
+            "Validation start is only available on its packaged Handler path",
+        )
+        return handler_validation_start(
+            repository,
+            roots,
+            qualification,
+            assignment,
+            evidence_context[0],
+            observation,
+            client,
+            approved_route,
+        )
     recovery = qualification.get("finalization_recovery")
     continuation = qualification.get("applied_source_recovery")
     if recovery is not None and continuation is not None:
@@ -11359,6 +12817,7 @@ def execution_context(
     )
     binding = resolved["binding"]
     handler_validation = handler_validation_binding(binding)
+    handler_goal = handler_goal_binding(binding)
     signatures = capability_signatures()
     scoped_digest = signatures["aquarium.design.application-approval/v3"]["fields"][
         "application-approval-result"
@@ -11435,6 +12894,27 @@ def execution_context(
         qualification,
         document=document,
     )
+    mutation_templates = observation.get("mutation_templates", [])
+    guidance = observation.get("guidance")
+    if handler_goal or handler_validation:
+        # Only the checked pre-start request can name a Validation successor.
+        mutation_templates = [
+            row for row in mutation_templates if row.get("command") != "session.start"
+        ]
+        if isinstance(guidance, dict):
+            guidance = copy.deepcopy(guidance)
+            if "suggestions" in guidance:
+                guidance["suggestions"] = [
+                    row
+                    for row in guidance["suggestions"]
+                    if row.get("command") != "session.start"
+                ]
+            if "allowed_actions" in guidance:
+                guidance["allowed_actions"] = [
+                    action
+                    for action in guidance["allowed_actions"]
+                    if action != "session.start"
+                ]
     result = {
         "status": "resolved",
         "bundle_id": resolved["bundle_id"],
@@ -11448,8 +12928,8 @@ def execution_context(
             if key != "external_evidence"
         },
         "qualification": resolved["qualification"],
-        "mutation_templates": observation.get("mutation_templates", []),
-        "guidance": observation.get("guidance"),
+        "mutation_templates": mutation_templates,
+        "guidance": guidance,
         "active_items": observation.get("active_items", []),
         "pending_operations": copy.deepcopy(
             qualification.get("pending_operations", [])
@@ -11514,7 +12994,7 @@ def execution_context(
         validation_affordances(result)
         result["authority"].pop("commit_grants", None)
         recovery_control = validation_rework_fence(
-            repository, assignment, observation, evidence_context[0], client
+            repository, assignment, observation, evidence_context, client
         )
         if recovery_control is not None:
             validation_affordances(result, controlled=True)
@@ -11737,7 +13217,6 @@ def execution_context(
         return checked(result)
     operations = plan.get("due_operations", {}).get(node)
     definition = document["node_definitions"][placement["use"]]
-    handler_goal = handler_goal_binding(binding)
     if (
         handler_goal
         and declaration["role"] != "coordinator"
@@ -11788,6 +13267,7 @@ def execution_context(
         *VALIDATION_REVIEW_LEAVES,
         "epic-stopped-basis",
         "epic-reopen-handoff",
+        "epic-context",
         "epic-evidence",
         "epic-apply-records",
         "epic-closeout-commit",
@@ -11896,6 +13376,57 @@ def execution_context(
                 [{"command": block["command"], "argv": block["argv"]}] if block else []
             )
             guidance["allowed_option_ids"] = []
+        if status_value == "record-reused-assessment":
+            validation_affordances(result, controlled=True, no_complete=True)
+            allowed = control.get("allow")
+            if result["pending_operations"] and allowed in {
+                "item.record_many",
+                "session.complete",
+            }:
+                control.pop("allow")
+                control.pop("record_request", None)
+                allowed = None
+            result["mutation_templates"] = [
+                row
+                for row in observation.get("mutation_templates", [])
+                if row["command"] == allowed
+            ]
+            result["guidance"]["allowed_actions"] = [allowed] if allowed else []
+            result["guidance"]["suggestions"] = [
+                row
+                for row in observation["guidance"].get("suggestions", [])
+                if row["command"] == allowed
+            ]
+            disallow_worker_grants()
+            if allowed == "item.record_many":
+                template = {
+                    "command": allowed,
+                    "argv": [
+                        "podway",
+                        "--contract-generation",
+                        "2",
+                        "--worktree",
+                        str(repository),
+                        "--json",
+                        "record",
+                        "--stdin",
+                        "--with-observation",
+                    ],
+                    "preconditions": {
+                        key: control["record_request"][key]
+                        for key in (
+                            "workspace_uuid",
+                            "session_id",
+                            "session_revision",
+                            "attempt_id",
+                        )
+                    },
+                    "idempotency_key_required": True,
+                }
+                result["mutation_templates"] = [template]
+                result["guidance"]["suggestions"] = [template]
+            result.update(status="coordinator-owned", phase_skills=[], dispatches=[])
+            return checked(result)
         if declaration["role"] == "coordinator" or status_value in {
             "no-candidate",
             "no-change",
@@ -12057,11 +13588,28 @@ def execution_context(
             seats, retained_keys = squad_role_seats(
                 assignment, status, node, declaration, slots
             )
-        elif not current_role_seats(
-            assignment, node, slots, [(slots[0]["role"], slots[0]["scope"])]
-        ):
-            result["status"] = "coordinator-owned"
-            return checked(result)
+        else:
+            required_selector = None
+            if (handler_goal or handler_validation) and node in {
+                "task-verify-support",
+                "epic-check-support",
+            }:
+                route_observation = (
+                    finalization_observation(client, observation)
+                    if handler_goal
+                    else observation
+                )
+                handler_support_due(route_observation, client, node, values)
+                required_selector = slots[0]["selector"]
+            if not current_role_seats(
+                assignment,
+                node,
+                slots,
+                [(slots[0]["role"], slots[0]["scope"])],
+                required_selector=required_selector,
+            ):
+                result["status"] = "coordinator-owned"
+                return checked(result)
     dispatched = copy.deepcopy(assignment)
     dispatched["authority"].pop("external_evidence", None)
     if operations is not None:
@@ -12284,6 +13832,53 @@ def execution_context(
         )
         return checked(result)
     if slots is not None:
+        if handler_goal or handler_validation:
+            from adaptive_roles import (
+                actor_keys,
+                current_role_evidence,
+                retained_assessment_actor_keys,
+            )
+
+            evidence = current_role_evidence(assignment, node)
+            if node in {"task-correct", "epic-correct"}:
+                brief = evidence.get("correction_brief")
+                if brief is not None:
+                    dispatched["target"]["correction_brief"] = handler_correction_brief(
+                        repository, assignment, evidence_context[0], status, brief
+                    )
+            evaluator_due = slots[0]["role"] in {"Task Evaluator", "Epic Evaluator"}
+            if evaluator_due:
+                handler_early_ee_required(assignment, evidence_context[0])
+                ee = handler_early_ee(
+                    repository,
+                    assignment,
+                    evidence_context[0],
+                    status,
+                    client,
+                    evidence,
+                    bundle_id=resolved.get("bundle_id"),
+                )
+                assignment = copy.deepcopy(assignment)
+                evidence = current_role_evidence(assignment, node)
+                instances = evidence.setdefault("instances", {})
+                selector = slots[0]["selector"]
+                if slots[0]["role"] == "Epic Evaluator":
+                    validation_require(
+                        instances.get(selector, [ee]) == [ee],
+                        "conflicting current Epic Evaluator claims",
+                    )
+                    instances[selector] = [ee]
+                else:
+                    validation_require(
+                        not any(
+                            retained_assessment_actor_keys(
+                                row.get("observation", {}), "native"
+                            )
+                            & actor_keys(ee["observation"])
+                            for row in instances.get(selector, [])
+                        ),
+                        "Task and Epic evaluators must have independent actual identities",
+                    )
         dispatched["work"].update(
             display_role=slots[0]["role"], assignment_scope=slots[0]["scope"]
         )
@@ -12314,6 +13909,18 @@ def execution_context(
             == checked_scope["scope"]["target"],
             "rendered correction dispatch has no exact current Writer grant",
         )
+    if (
+        slots is not None
+        and (handler_goal or handler_validation)
+        and handler_auxiliary_support(
+            assignment,
+            dispatched,
+            slots[0],
+            current_role_evidence(assignment, node),
+            result,
+        )
+    ):
+        return checked(result)
     result.update(
         status="dispatch-ready",
         dispatch=ordinary(dispatched),
@@ -12446,7 +14053,572 @@ def number_role_seats(scopes):
     return seats
 
 
-def current_role_seats(invocation, node, slots, scopes):
+def handler_correction_brief(repository, assignment, checkpoint, status, brief):
+    grant = assignment["authority"].get("writer_grant")
+    validation_require(
+        exact_fields(
+            brief, {"findings", "paths", "outcome", "judgments", "checks", "grant"}
+        )
+        and isinstance(grant, dict)
+        and known(brief["grant"])
+        and brief["grant"] == grant.get("reference", grant.get("id"))
+        and isinstance(brief["paths"], list)
+        and bool(brief["paths"])
+        and all(
+            canonical_path(path) and not Path(path).is_absolute()
+            for path in brief["paths"]
+        )
+        and len(set(brief["paths"])) == len(brief["paths"])
+        and brief["paths"] == grant.get("paths")
+        and brief["outcome"] == "resolve-scoped-findings"
+        and all(
+            isinstance(brief[key], list)
+            and all(
+                isinstance(value, str)
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", value)
+                for value in brief[key]
+            )
+            for key in ("judgments", "checks")
+        )
+        and isinstance(brief["findings"], list)
+        and bool(brief["findings"]),
+        "a Coordinator correction brief can assign scope and checks only",
+    )
+    coordinator = assignment["target"].get("coordinator_identity") or {}
+    validation_require(
+        known(coordinator.get("public_handle")),
+        "correction brief lacks a Coordinator identity for attribution",
+    )
+    attributed = []
+    for reference in brief["findings"]:
+        validation_require(
+            exact_fields(reference, {"id", "report"})
+            and known(reference["id"])
+            and artifact_identity(reference["report"]),
+            "correction brief must reference original findings without prescriptions",
+        )
+        originals = [
+            row
+            for row in checkpoint.get("originals", [])
+            if row.get("artifact") == reference["report"]
+            and row.get("source", {}).get("work") == work_identity(assignment)
+            and row["source"].get("session_id") == status["session"]["id"]
+        ]
+        validation_require(
+            len(originals) == 1, "correction finding lacks its attributed original"
+        )
+        producer = originals[0]["source"].get("producer")
+        report = handler_pinned_body(repository, reference["report"])
+        native = report.get("native") or {}
+        matches = [
+            row
+            for row in report.get("findings", [])
+            if isinstance(row, dict) and row.get("id") == reference["id"]
+        ]
+        validation_require(
+            len(matches) == 1
+            and known(producer)
+            and native.get("public_handle") == producer != coordinator["public_handle"]
+            and report.get("work", {}).get("display_role")
+            in {
+                "Task Operator",
+                "Support Operator",
+                "Task Evaluator",
+                "Epic Evaluator",
+            }
+            and (reference["report"]["sha256"], reference["id"]) not in attributed,
+            "correction finding is duplicated, foreign or authored by the Coordinator",
+        )
+        attributed.append((reference["report"]["sha256"], reference["id"]))
+    return copy.deepcopy(brief)
+
+
+def handler_early_ee_required(assignment, checkpoint):
+    plan = approved_work_target(assignment, "epic-plan")
+    validation_require(
+        known(plan)
+        and any(
+            isinstance(row, dict)
+            and row.get("source") == "user"
+            and row.get("decision") == "approved"
+            and row.get("plan") == plan
+            for row in assignment["authority"].get("user_directions", [])
+        ),
+        "Packaged Handler evaluation needs its original approved Epic plan",
+    )
+    validation_require(
+        checkpoint.get("handler_early_ee") is not None,
+        "the approved Handler plan needs its original independent EE association",
+    )
+
+
+def handler_early_ee(
+    repository, assignment, checkpoint, status, client, evidence, *, bundle_id=None
+):
+    """Anchor continuity to the actual read-only planning result and begun session."""
+    from adaptive_definitions import definition_id
+    from adaptive_roles import (
+        _complete_assessment,
+        actor_keys,
+        correlate_role_instance,
+        role_slot_profile,
+    )
+
+    selected = checkpoint.get("handler_early_ee")
+    if selected is None:
+        return None
+    selected = handler_object(selected, "the original early EE association")
+    authority = handler_pinned_body(repository, selected.get("approval"))
+    original = handler_pinned_body(repository, selected.get("result"))
+    request = handler_pinned_body(repository, selected.get("request"))
+    report = handler_pinned_body(repository, selected.get("report"))
+    issued = ordinary(handler_pinned_body(repository, selected.get("assignment")))
+    expected = handler_object(original.get("instance"), "the native early EE instance")
+    operation = original.get("reference")
+    work = work_identity(assignment)
+    validation_require(
+        authority in assignment["authority"].get("user_directions", [])
+        and authority.get("decision") == "approved"
+        and authority.get("source") == "user"
+        and authority.get("plan") == approved_work_target(assignment, "epic-plan")
+        and authority.get("early_ee_operation") == operation == request.get("reference")
+        and original.get("request_sha256") == selected["request"]["sha256"]
+        and authority.get("early_ee_report") == selected["report"]
+        and original.get("report") == selected["report"]
+        and original.get("settled") is True
+        and expected.get("workflow_session") is None
+        and expected.get("route") == "native"
+        and expected.get("display_role") == "Epic Evaluator"
+        and issued.get("role") == "evaluator"
+        and issued["work"].get("assignment_scope") == "epic-plan"
+        and issued["work"].get("display_role") == "Epic Evaluator"
+        and all(
+            issued["work"].get(key) == work[key]
+            for key in ("repository", "workflow_owner", "epic")
+        )
+        and approved_work_target(issued, "epic-plan") == authority["plan"]
+        and issued["authority"]["effects"] == []
+        and not (issued.get("procedure") or {}).get("native")
+        and report.get("assignment") == issued
+        and _complete_assessment(report, issued)
+        and all(
+            report["native"].get(k) == expected.get(k)
+            for k in ("route", "public_handle", "runtime_session")
+        )
+        and all(known(expected.get(k)) for k in ("public_handle", "runtime_session")),
+        "early EE lacks its exact approved read-only operation and settled independent report",
+    )
+
+    def begun(entry):
+        envelopes = {}
+        identities = {}
+        for command, name in (("session.start", "start"), ("session.begin", "begin")):
+            packet = handler_pinned_body(repository, entry.get(name))
+            if packet.get("command") != command:
+                raise BundleError(
+                    "not-established", "Original Handler entry command differs"
+                )
+            wrapped = (
+                packet.get("result", {}).get("schema")
+                == "podway.mutation-observation-result/v1"
+            )
+            wire = handler_native_receipt(packet, wrapped)
+            validation_require(
+                isinstance(wire, dict), "Original Handler entry result is missing"
+            )
+            envelopes[name] = (packet, wire)
+            request = handler_pinned_body(repository, entry.get(f"{name}_request"))
+            key = request.get("idempotency_key", request.get("key"))
+            workspace = packet.get("workspace", {}).get("uuid")
+            identity = handler_object(
+                request.get("canonical_identity"), "original native entry request"
+            )
+            identities[name] = identity
+            validation_require(
+                known(key)
+                and known(workspace)
+                and identity.get("command") == command
+                and identity.get("protocol_major") == 1
+                and (identity.get("return_observation") is True) == wrapped
+                and identity.get("workspace_id") == workspace
+                and sha256(canonical_json(identity)) == request.get("request_digest"),
+                "entry operation lacks its original request identity",
+            )
+            lookup = client.read(
+                [
+                    "outcome",
+                    "lookup",
+                    "--idempotency-key",
+                    key,
+                    "--if-workspace-uuid",
+                    workspace,
+                ],
+                "outcome.lookup",
+                {"podway.outcome-lookup-result/v1"},
+            )
+            outcome = lookup.get("outcome") or {}
+            validation_require(
+                lookup.get("found") is True
+                and lookup.get("idempotency_key") == key
+                and outcome.get("request_digest") == request["request_digest"]
+                and outcome.get("response") == packet,
+                "original Handler entry operation is unresolved or foreign",
+            )
+        start, prepared = envelopes["start"]
+        begin, running = envelopes["begin"]
+        observed = handler_pinned_body(repository, entry.get("observation"))
+        after = observed["result"]["status"]
+        subject = handler_pinned_body(repository, entry.get("subject"))
+        binding_pin = subject.get("binding")
+        blob = handler_pinned_body(repository, binding_pin)
+        retained_binding = parse_definition(canonical_json(blob))
+        source_pin = handler_object(subject.get("source"), "the retained source pin")
+        source_path = Path(source_pin["path"])
+        source_raw = read_regular(repository, source_path)
+        root = subject.get("root")
+        replaced = prepared.get("existing_session")
+        start_pre = identities["start"].get("preconditions", {})
+        begin_pre = identities["begin"].get("preconditions", {})
+        start_payload = identities["start"].get("payload", {})
+        begin_payload = identities["begin"].get("payload", {})
+        validation_require(
+            start.get("schema")
+            == begin.get("schema")
+            == observed.get("schema")
+            == "podway.output/v4"
+            and observed.get("command") == "session.observe"
+            and isinstance(subject.get("work"), dict)
+            and all(
+                subject["work"].get(k) == work[k]
+                for k in ("repository", "workflow_owner", "epic")
+            )
+            and subject.get("plan") == authority["plan"]
+            and subject.get("entrypoint") == "epic-handler"
+            and subject.get("native") == after["procedure"]
+            and subject.get("bundle_id") == definition_id(retained_binding)
+            and native_key(retained_binding)
+            == tuple(after["procedure"][key] for key in ("id", "version", "digest"))
+            and len(source_raw) == source_pin.get("bytes")
+            and sha256(source_raw) == source_pin.get("sha256")
+            and source_pin["sha256"] == retained_binding["procedure"]["source_sha256"]
+            and binding_pin["sha256"] == sha256(canonical_json(retained_binding))
+            and source_path.name == "procedure.yaml"
+            and known(root)
+            and contained(repository, source_path).parent
+            == contained(repository, Path(root)) / ".local" / subject["bundle_id"]
+            and contained(repository, Path(binding_pin["path"])).parent
+            == contained(repository, source_path).parent
+            and start_payload.get("source") == {"procedure": source_pin["path"]}
+            and known(subject.get("task_title"))
+            and start_payload.get("task_title") == subject["task_title"]
+            and start_pre.get("expected_procedure_digest")
+            == start_pre.get("procedure_digest")
+            == after["procedure"]["digest"]
+            and (
+                replaced is None
+                or start_pre.get("session_id") == replaced["session_id"]
+                and start_pre.get("session_revision") == replaced["session_revision"]
+            )
+            and begin_pre
+            == {"session_id": after["session"]["id"], "session_revision": 0}
+            and begin_payload.get("initial_goal") == subject.get("initial_goal")
+            and isinstance(subject.get("initial_goal"), dict)
+            and bool(subject["initial_goal"].get("criteria"))
+            and observed["result"].get("schema") == "podway.observation-result/v6"
+            and start["workspace"]["uuid"]
+            == begin["workspace"]["uuid"]
+            == observed["workspace"]["uuid"]
+            and prepared.get("schema") == "podway.session-start-result/v4"
+            and running.get("schema") == "podway.session-begin-result/v2"
+            and prepared.get("session_state") == "prepared"
+            and prepared.get("revision") == 0
+            and prepared.get("goal_defined") is False
+            and running.get("session_state") == "running"
+            and running.get("revision") == 1
+            and running.get("goal_defined") is True
+            and prepared.get("session_id")
+            == running.get("session_id")
+            == after["session"]["id"]
+            and after["session"]["revision"] == running["revision"]
+            and after["session"].get("lifecycle") == "running"
+            and running["attempt"] == after["current"]["attempt"]
+            and running["goal_revision"] == after["goal_revision"]
+            and running["procedure_digest"]
+            == prepared["procedure_digest"]
+            == after["procedure"]["digest"]
+            and running["entry_graph_node_id"]
+            == after["current"]["node"]["graph_node_id"],
+            "first begun Handler snapshot differs from retained entry receipts",
+        )
+        return (
+            after,
+            prepared.get("existing_session"),
+            observed["workspace"]["uuid"],
+            subject,
+        )
+
+    first_entry = handler_object(selected.get("first"), "first Handler entry proof")
+    first, _, workspace, first_subject = begun(first_entry)
+    validation_require(
+        first["procedure"]["id"] == "aquarium-epic-handler-goal"
+        and authority.get("procedure") == first["procedure"]
+        and authority.get("handler_subject") == first_entry.get("subject"),
+        "early EE original was not approved for this first Handler definition",
+    )
+    last = first
+    last_subject = first_subject
+    for link in selected.get("successors", []):
+        following, replaced, current_workspace, subject = begun(link)
+        disposition = handler_pinned_body(repository, link.get("disposition"))
+        final = handler_pinned_body(repository, link.get("terminal"))
+        previous = final["result"]["status"]
+        validation_require(
+            current_workspace
+            == workspace
+            == final["workspace"]["uuid"]
+            == disposition["workspace"]["uuid"]
+            and last["session"]["id"] == previous["session"]["id"]
+            and previous["session"]["lifecycle"] == "completed"
+            and previous["procedure"] == last["procedure"]
+            and final.get("command") == "session.observe"
+            and final.get("schema") == disposition.get("schema") == "podway.output/v4"
+            and disposition.get("command") == "session.terminal_disposition"
+            and disposition["result"].get("schema")
+            == "podway.terminal-disposition-result/v2"
+            and any(
+                row.get("source") == "user"
+                and row.get("decision") == "approved"
+                and row.get("work") == subject["work"]
+                and row.get("plan") == authority["plan"]
+                and row.get("handler_subject") == link.get("subject")
+                and row.get("predecessor_disposition") == link.get("disposition")
+                for row in assignment["authority"].get("user_directions", [])
+            )
+            and replaced
+            == {
+                "action": "archive",
+                "lifecycle": "completed",
+                "session_id": previous["session"]["id"],
+                "session_revision": previous["session"]["revision"],
+            }
+            and disposition["result"].get("session_id") == previous["session"]["id"]
+            and disposition["result"].get("session_revision")
+            == previous["session"]["revision"]
+            and disposition["result"]["disposition"].get("kind")
+            in {"handed_off", "not_required"},
+            "the early EE successor is not the exact disposed Handler lineage",
+        )
+        if (
+            following["procedure"]["id"] == "aquarium-epic-handler-validation"
+            and last["procedure"]["id"] == "aquarium-epic-handler-goal"
+        ):
+            validation_member_roster(
+                repository,
+                assignment,
+                checkpoint,
+                predecessor=(previous["session"]["id"], link["disposition"]),
+            )
+        last = following
+        last_subject = subject
+    validation_require(
+        last["session"]["id"] == status["session"]["id"]
+        and last["procedure"] == status["procedure"]
+        and last["goal_revision"] == status["goal_revision"]
+        and last_subject["work"] == work
+        and (bundle_id is None or last_subject["bundle_id"] == bundle_id)
+        and known(operation)
+        and expected.get("work_scope")
+        == {key: assignment["work"][key] for key in ("repository", "epic")},
+        "early EE association does not cover the current admitted Handler session",
+    )
+    current = handler_object(
+        evidence.get("early_ee_observation"), "correlated current native EE readback"
+    )
+    claim = {
+        "expected": {**expected, "workflow_session": first["session"]["id"]},
+        "observation": current,
+        "original_operation": operation,
+        "eligible_successor": first["session"]["id"] != last["session"]["id"],
+    }
+    identity = handler_object(
+        assignment["target"].get("coordinator_identity"),
+        "original Coordinator identity",
+    )
+    validation_require(
+        all(known(identity.get(key)) for key in ("public_handle", "runtime_session"))
+        and identity.get("route") == "native"
+        and not actor_keys(expected) & actor_keys(identity)
+        and correlate_role_instance(
+            {
+                "display_role": "Epic Evaluator",
+                "work_scope": expected["work_scope"],
+                "workflow_session": last["session"]["id"],
+                "profile": role_slot_profile(assignment, "Epic Evaluator", "epic-plan"),
+            },
+            claim["expected"],
+            current,
+            original_operation=operation,
+            eligible_successor=claim["eligible_successor"],
+        )["status"]
+        == "reusable",
+        "the early EE native actor is unavailable, foreign or not independent",
+    )
+    return claim
+
+
+def handler_auxiliary_support(invocation, primary, slot, evidence, result):
+    """Project a factual side assignment without adding a native role slot."""
+    from adaptive_roles import (
+        actor_keys,
+        actual_slot_instance,
+        factual_support_handoff,
+        role_slot_profile,
+        slot_assignment,
+    )
+
+    request = evidence.get("auxiliary_support")
+    if request is None:
+        return
+    request = handler_object(request, "the selected current factual support")
+    node = primary["checkpoint"]
+    status = primary["procedure"]["native"]
+    attempt = status["current"]["attempt"]["attempt_id"]
+    scope = primary["work"]["assignment_scope"]
+    primary_actor = actual_slot_instance(
+        primary, evidence.get("instances", {}).get(slot["selector"], [None])[0]
+    )
+    pending = result["pending_operations"]
+    reservation = [
+        row
+        for row in pending
+        if row.get("assignment") == primary
+        and row.get("request", {}).get("reference") == request.get("primary_operation")
+    ]
+    target = approved_work_target(primary, scope)
+    action = primary["target"]["active_operation"]
+    validation_require(
+        request.get("authority") in invocation["authority"].get("handler_support", [])
+        and request["authority"]
+        == {
+            "source": "coordinator",
+            "session": status["session"]["id"],
+            "attempt": attempt,
+            "node": node,
+            "primary": request.get("primary_operation"),
+            "target": target,
+            "facts": request.get("facts"),
+            "commands": request.get("commands"),
+        }
+        and action.get("type") == "action"
+        and (primary["role"] == "evaluator" or primary["authority"].get("writer_grant"))
+        and known(target)
+        and known(request.get("facts"))
+        and isinstance(request.get("commands"), list)
+        and all(
+            isinstance(cmd, list) and cmd and all(map(known, cmd))
+            for cmd in request["commands"]
+        )
+        and primary_actor
+        and len(reservation) == 1
+        and actor_keys(reservation[0]["instance"]) == actor_keys(primary_actor),
+        "auxiliary support lacks the exact current reserved primary and factual authority",
+    )
+    auxiliary = copy.deepcopy(primary)
+    auxiliary["role"] = "executor"
+    auxiliary["procedure"]["phase_skills"] = []
+    support = {"role": "Support Operator", "scope": scope, "duty": "factual-support"}
+    slot_assignment(
+        auxiliary, support, role_slot_profile(invocation, "Support Operator", scope)
+    )
+    auxiliary["authority"]["allowed"] = [
+        "Read-only facts under the exact selected support request"
+    ]
+    auxiliary["authority"]["excluded"].extend(
+        ["Independent judgment", "Writer transfer", "Nested dispatch"]
+    )
+    auxiliary["target"]["auxiliary_support"] = request["authority"]
+    auxiliary["instructions"] = (
+        "Return the requested technical facts and original evidence. Do not judge or act on the primary assignment."
+    )
+    auxiliary = ordinary(auxiliary)
+    actor = actual_slot_instance(auxiliary, request.get("instance"))
+    validation_require(
+        actor and not actor_keys(actor) & actor_keys(primary_actor),
+        "auxiliary support requires its own ready native SO instance",
+    )
+    report = request.get("report")
+    if report is not None:
+        from adaptive_roles import settle
+
+        reservation = handler_object(
+            request.get("reservation"), "original SO reservation"
+        )
+        body = reservation.get("original", {}).get("body")
+        validation_require(
+            isinstance(body, str)
+            and json.loads(body) == report
+            and reservation.get("assignment") == auxiliary
+            and actor_keys(reservation["instance"]) == actor_keys(actor)
+            and reservation["request"]["reference"] == request.get("operation")
+            and settle(reservation, reservation.get("settlement", {}))["status"]
+            == "settled",
+            "auxiliary output is not the settled original support operation",
+        )
+        primary["target"].setdefault("current_evidence", {})["auxiliary_support"] = (
+            factual_support_handoff(auxiliary, actor, report)
+        )
+    else:
+        result.update(status="dispatch-ready", dispatch=None, dispatches=[auxiliary])
+        result["next_owner"] = "Coordinator factual support"
+        return True
+    return False
+
+
+def handler_support_due(observation, client, node, values):
+    """Verify the native transition into a declared Handler support Action."""
+    route, producer = {
+        "task-verify-support": ("task-verification-route", "task-verification-basis"),
+        "epic-check-support": ("epic-check-route", "epic-check-plan"),
+    }[node]
+    status = observation["status"]
+    active = next(handler_history(status, "current_trace_history", client), {})
+    validate = lambda condition: validation_require(
+        condition, "Handler support lacks its exact selected native route"
+    )
+    validate(
+        active.get("graph_node_id") == node
+        and active.get("attempt_id") == status["current"]["attempt"]["attempt_id"]
+        and active.get("validity") == "valid"
+    )
+    decisions = [
+        row
+        for row in handler_history(status, "decision_history", client)
+        if row.get("trace_sequence") == active["trace_sequence"] - 1
+    ]
+    selected = {
+        row["attempt_id"]
+        for row in values
+        if row["placement"] == producer and row["item_id"] == "original-evidence"
+    }
+    validate(
+        len(decisions) == 1
+        and decisions[0].get("graph_node_id") == route
+        and decisions[0].get("option_id") == "support"
+        and decisions[0].get("effect") == "advance"
+        and decisions[0].get("target_graph_node_id") == node
+        and decisions[0].get("goal_revision") == status["goal_revision"]
+        and len(selected) == 1
+        and [
+            row.get("source_attempt_id")
+            for row in decisions[0].get("references", [])
+            if row.get("source_graph_node_id") == producer
+            and row.get("state") == "resolved"
+        ]
+        == list(selected)
+    )
+
+
+def current_role_seats(invocation, node, slots, scopes, *, required_selector=None):
     from adaptive_roles import current_role_evidence, validate_slot_profiles
 
     evidence = current_role_evidence(invocation, node)
@@ -12469,6 +14641,8 @@ def current_role_seats(invocation, node, slots, scopes):
         if slot["role"] == "Support Operator"
     }
     due_support = set(required) | reports.keys()
+    if required_selector is not None:
+        due_support.add(required_selector)
     if due_support - declared_support.keys():
         raise BundleError(
             "not-established", "Required factual support has no selected slot"

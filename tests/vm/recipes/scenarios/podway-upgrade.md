@@ -59,9 +59,10 @@ make test-vm-host SUITE=podway-upgrade MODE=manual \
 
 The bundle seals the dependency under `dependencies/podway-0.2.17/` and creates
 `profile/podway-candidate.json`; the existing stable and candidate profiles keep
-their previous dependency pins. `SUITE=all` still selects every declared suite
-and therefore also requires this explicit release input. It does not install
-the dependency in the other suites.
+their previous dependency pins. `SUITE=all` includes `podway-upgrade` and
+requires this explicit release input. Select `epic-role-procedures` separately
+in manual mode. The aggregate selection does not install the dependency in
+the other suites.
 
 Also supply `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` with the same exact layout
 for official v0.2.16 and its release-tagged skill. The sealer pins that inventory

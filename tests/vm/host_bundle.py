@@ -899,8 +899,9 @@ def build_bundle(
     context = load_guest_context(context_path)
     declarations = load_suites()
     suite_map = declarations["suites"]
+    # The Epic Handler approval covers one explicitly selected manual Job.
     names = (
-        sorted(suite_map)
+        sorted(set(suite_map) - {"epic-role-procedures"})
         if suites_selection == "all"
         else [suites_selection]
         if suites_selection in suite_map
@@ -908,14 +909,15 @@ def build_bundle(
     )
     if not names:
         raise BundleError("select a consumer-declared suite or all")
-    exact_harness = "role-foundations" in names
+    exact_suites = {"role-foundations", "epic-role-procedures"} & set(names)
+    exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
     if exact_harness:
         status += ("--untracked-files=all",)
         head = _git(repository, "rev-parse", "HEAD").strip()
         if (candidate_sha or head) != head or _git(repository, *status).strip():
             raise BundleError(
-                "role-foundations requires the clean exact candidate checkout"
+                f"{', '.join(sorted(exact_suites))} requires the clean exact candidate checkout"
             )
         candidate_sha = head
     dependency_suites = {
@@ -925,6 +927,7 @@ def build_bundle(
         "release-orchestration",
         "haepari-combination",
         "role-foundations",
+        "epic-role-procedures",
     }
     combination = None
     if "haepari-combination" in names:
@@ -994,7 +997,9 @@ def build_bundle(
         raise BundleError("previous Podway release requires a manual dependency suite")
     if "podway-upgrade" in names and podway_previous_release is None:
         raise BundleError("podway-upgrade requires the sealed previous Podway release")
-    if {"release-acceptance", "role-foundations"}.intersection(names):
+    if {"release-acceptance", "role-foundations", "epic-role-procedures"}.intersection(
+        names
+    ):
         baseline_podway = next(
             row for row in stable_profile["components"] if row["name"] == "podway"
         )
@@ -1006,7 +1011,7 @@ def build_bundle(
             if version == "0.2.16" and podway_previous_release is not None
             else None
         )
-        if version != "0.2.14" and (
+        if (version != "0.2.14" or "epic-role-procedures" in names) and (
             expected_binary is None
             or baseline_podway["executable_sha256"] != "sha256:" + expected_binary
         ):
@@ -1211,7 +1216,7 @@ def build_bundle(
         dirty or _git(repository, "rev-parse", "HEAD").strip() != git_sha
     ):
         raise BundleError(
-            "role-foundations requires the clean exact candidate checkout"
+            f"{', '.join(sorted(exact_suites))} requires the clean exact candidate checkout"
         )
     selected = [
         *(f"harness/tests/vm/recipes/{name}" for name in harness_files),

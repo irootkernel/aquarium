@@ -267,3 +267,12 @@ replace the managed canonical/custom/formal inventory above. Known reference
 bindings retain their original contracts; changed/new static semantic definitions
 stay self-contained and receive exact independent suitability before adoption.
 Task, Goal, Validation, Design and Diagnosis use the [adaptive execution consumer](adaptive-execution.md); the canonical tables above describe their original reference contracts.
+
+## Packaged Handler execution handoff
+
+The accepted Handler Goal and Validation graphs declare their current role
+slots. Use [mapped Handler roles and evidence](epic-orchestration.md#mapped-handler-roles-and-evidence)
+and [packaged Handler entry](adaptive-execution.md#packaged-handler-entry-and-succession)
+for the controller's selection, support and succession rules. The bundled Goal,
+bundled Validation and admitted formal snapshots keep their own placements,
+source receipts and role meanings.

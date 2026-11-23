@@ -848,3 +848,110 @@ the accepted no-change proof. Check the Decision's local `stop-kind` against
 the original facts, option and reason. Forward readback verifies that the
 settled Decision recorded `not-applicable`. For a stop, read the cause from the
 actual predecessor and reject a missing, copied or contradictory record.
+
+## Packaged Handler entry and succession
+
+Resolve explicit opt-out before native discovery. For the packaged Goal and
+Validation, check the exact source, canonical binding ID, raw bytes, native
+tuple and entrypoint. Use read-only graph inspection for planning when suitability is pending or a session conflicts. After the exact plan and retention
+effect are approved, use `manage_adaptive_procedure.py retain` with the selected
+source and binding, approved qualification and review route, complete
+`--root` set and exact `--write-root`. Read back the retained physical
+`.local/<bundle-id>` and check its contents and native tuple before constructing
+a fenced plain start. Qualification and a readable graph do not establish
+retention. Hold on refused retention, absent roots, conflicting bundles or
+changed bytes. Recover uncertain retention by resolving the same bundle identity.
+
+Before starting a separate Validation session, pass the admitted Epic
+assignment to `manage_adaptive_procedure.py context` in `--qualification`.
+Set `current_action_checkpoint.handler_validation_start` with the pinned
+approval and original native disposition request, an unused idempotency key
+and state `not-submitted`. The approval identifies the plan, clean Git base,
+the pinned ordered roster, the predecessor's disposition and the Validation
+subject in the approved retention root.
+
+An unfinished substantive part of a mixed Task blocks entry. The context
+verifies the terminal handoffs and commits for all substantive non-closeout
+members, then looks up the original disposition of the last member and
+checks it against the current terminal session. The `validation-start-ready`
+result supplies the fenced plain start that archives that predecessor.
+Ordinary packaged context withholds generic start templates. If submission is
+uncertain, look up the original key and observe the current session before
+continuing.
+
+Check the prepared revision-zero subject and the independently verified begin
+before exposing work. Preserve the original begin request on uncertainty.
+Mapped evaluator dispatch requires the actual matching plan approval and the
+verified original early EE association before role initialization or reservation.
+Record `epic-handler` ownership at the packaged Validation `epic-context`.
+Retained managed and formal sources keep their original bindings and
+entrypoints. A requested Markdown handoff requires the selected attachment
+and first-work topology before any effect.
+
+## Validation final evidence and proof recovery
+
+On an accepted record-only roadmap change, preserve the original Git
+requirement sections, exact proposal and applied postimage through record
+check and commit. An applicable original Validation-scope final EE report
+needs verified first Epic integration and complete independent coverage of the
+final scope. A member Goal report cannot satisfy it. At `epic-goal-assessment`,
+the checked reuse path suppresses evaluator dispatch. Record the raw original
+EE reference in `evaluator-assessment` and the Coordinator's current
+applicability and criterion projection packet in `original-evidence`. Keep the
+historical report target and authenticate the current candidate, attempt, basis,
+record/complete receipts and resolved citations separately. An unavailable,
+foreign or stale basis leaves a gap unless a fresh judgment is actually due
+and authorized through its own assessment path.
+
+The proof Decision, commit-proof and outcome use the same split proof.
+Manual recovery evaluates the exact captured attempt and its original items
+and receipts. A later missing artifact or intact earlier proof establishes no
+defect. A proved defect can use the existing scoped manual authority from
+commit-proof or outcome to `epic-goal-basis`. Submit `session.rework` in bare
+Gen2 form and look up the original key, then separately observe and reconcile
+the exact trace. The supported wrapped forms of record, complete and decide
+remain available for their own operations.
+
+The Handler checkpoint carries the evidence used to render each current
+Action. Keep these receipts in the existing evidence custody.
+
+- `handler_early_ee` carries the pinned approved plan, original native EE
+  request, report, issued assignment and settled host result. Keep the
+  observed provider profile and public/runtime identities. `first` carries
+  the original start and begin request identities, results and separate
+  running observation. Its `subject` points to the approved work, plan,
+  retained source and canonical binding, native tuple and initial goal. Each
+  successor has its own approved subject and the predecessor's terminal
+  observation and disposition. A Goal-to-Validation archive must match a
+  substantive member in the approved terminal roster. Current role evidence
+  supplies the fresh `early_ee_observation` and the observed Coordinator
+  identity for independence. Preserve the original handle on readback gaps.
+- The Handler Validation `epic-context` checkpoint uses
+  `handler_member_roster` to verify the approved plan's member list and
+  each substantive member's terminal, disposition and verified commit
+  references. Record-only closeout classification is part of the approved
+  roster. Keep unfinished or stopped work visible before selecting the next
+  session.
+- The existing per-Action role evidence can carry `auxiliary_support` with
+  the exact Coordinator scope, primary operation and currently observed
+  SO instance. Keep the primary reservation in the pending-operation ledger.
+  Join the SO result only with its settled original reservation. Correction
+  briefs carry the finding ID and original report pin, affected paths,
+  requested outcome, due check and judgment IDs, and the current grant.
+  The brief references technical findings without copying repair instructions
+  into the Coordinator's authority.
+- `validation_final_reuse` identifies the actual settled record-only scope
+  and proposal, original EE/relay and settled role operation. Its
+  `recording_context` pins the original Coordinator identity and final Action
+  attempt. Its `approved_sources` pins the Git requirement recovery in that
+  context. The original record check, closeout commit and post-hook receipt
+  must agree with the completed basis. Supply the rendered packet's exact
+  JSON through the existing CO evidence custody, then use the checked
+  record request and current item revisions. The subsequent context requires
+  the original matching record receipt before exposing complete. An
+  outstanding record or complete request holds both writes while its original
+  key is unresolved. Completion must enter the current or resolved native
+  proof attempt. Pin the original selection as `final_reuse` in the manual
+  recovery record. An authenticated wrong value can prove a semantic defect.
+  Missing or foreign receipts cannot supply that proof. The output cites
+  current evidence and preserves the earlier EE report's raw bytes and producer.

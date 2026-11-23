@@ -3489,3 +3489,64 @@ def test_correction_a3_actual_role_boundaries(
             args["context"]["guidance"]["goal"]["criteria"][0]["status"] = "satisfied"
             call("reserve", args, "held")
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "node,role,duty",
+    [
+        ("epic-check-plan", "Task Operator", "verification"),
+        ("epic-record-check", "Task Operator", "verification"),
+        ("epic-check-support", "Support Operator", "factual-support"),
+    ],
+)
+def test_handler_epic_role_scope_and_anchor(node, role, duty):
+    from adaptive_definitions import ASSETS, definition_id
+    from adaptive_roles import _work_scope
+
+    binding = json.loads(
+        (ASSETS / "adaptive/reusable/epic-handler-validation.binding.json").read_bytes()
+    )
+    work = {
+        "repository": "/fixture",
+        "workflow_owner": "aquarium:epic-handler",
+        "epic": "EPIC-FIXTURE",
+        "task": None,
+        "assignment_scope": node,
+        "display_role": role,
+    }
+    assignment = {
+        "checkpoint": node,
+        "role": "executor",
+        "work": work,
+        "target": {
+            "procedure_plan": {"family": "validation", "entrypoint": "epic-handler"},
+            "role_duty": duty,
+        },
+        "procedure": {
+            "node": node,
+            "binding": binding["procedure"],
+            "bundle_id": definition_id(binding),
+            "native": {
+                "session": {"id": "current-session"},
+                "procedure": binding["procedure"],
+                "goal_revision": 1,
+                "current": {
+                    "node": {"graph_node_id": node, "node_type": "action"},
+                    "attempt": {"attempt_id": "current-attempt"},
+                },
+            },
+        },
+    }
+    scope = _work_scope(assignment)
+    assert scope == {
+        "repository": "/fixture",
+        "workflow_owner": "aquarium:epic-handler",
+        "epic": "EPIC-FIXTURE",
+        "bundle_id": definition_id(binding),
+        "assignment_scope": node,
+    }
+    assignment["procedure"]["bundle_id"] = "foreign"
+    assert _work_scope(assignment)["task"] is None
+    assignment["procedure"]["bundle_id"] = definition_id(binding)
+    assignment["target"]["procedure_plan"]["family"] = "goal"
+    assert _work_scope(assignment)["task"] is None

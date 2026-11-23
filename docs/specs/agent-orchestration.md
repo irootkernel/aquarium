@@ -315,3 +315,12 @@ qualify Worker/Judge handoffs and Primary phase Decisions on both hosts; they
 supply no product implementation, document application, commit, or publication
 authority. Source checks and candidate qualification do not activate other
 repositories' placements or establish completed diagnosis workflows.
+
+## Mapped Epic Handler
+
+The [Handler role and evidence contract](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence)
+owns current native Handler roles, factual support and original-operation
+recovery. The [entry and succession contract](../../plugins/aquarium/references/adaptive-execution.md#packaged-handler-entry-and-succession)
+binds approved Goal and Validation sources to their retained sessions. Ordinary
+opt-out, retained snapshots and the earlier Goal candidate retain their
+original authorities and evidence.

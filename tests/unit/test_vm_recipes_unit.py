@@ -4942,3 +4942,464 @@ class PodwayArchiveMaterializationTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.fixture
+def epic_role_procedures_fixture(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import epic_role_procedures as recipe
+
+    root = tmp_path.resolve()
+    content = (REPOSITORY / recipe.MANIFEST).read_text()
+    candidate = {"git_sha": "a" * 40, "dirty_harness_snapshot": False}
+    context = SimpleNamespace(
+        root=root,
+        checkout=root / "checkout",
+        inputs={
+            "candidate": candidate,
+            "prior": {"version": "v0.1.23"},
+            "podway_upgrade": {
+                "source_commit": "fixture-source",
+                "contract_manifest_digest": "fixture-contract",
+            },
+        },
+        dev_version="v0.1.23-dev.fixture",
+        home=root / "home",
+        job={"job_id": "fixture-job", "lease_generation": "fixture-lease"},
+        profile_digest=lambda name: "fixture-profile",
+        inventory_entries=list,
+    )
+    manifest = context.checkout / recipe.MANIFEST
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(content)
+    monkeypatch.setattr(recipe.lib, "guard", lambda _: None)
+    monkeypatch.setattr(recipe.lib, "verify_sealed_inputs", lambda _: None)
+    binary = context.home / ".local/bin/podway"
+    binary.parent.mkdir(parents=True)
+    prior, upgraded = b"fixture CLI v0.2.16", b"fixture CLI v0.2.17"
+    binary.write_bytes(prior)
+    binary.chmod(0o755)
+    monkeypatch.setenv("AQUARIUM_GUEST_PODWAY", str(binary))
+    skill = context.home / ".agents/skills/use-podway/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    profile_validator = Path("tests/vm/profiles/validate_profiles.py")
+    (context.checkout / profile_validator).parent.mkdir(parents=True)
+    shutil.copyfile(
+        REPOSITORY / profile_validator, context.checkout / profile_validator
+    )
+
+    def profile(version, data):
+        return {
+            "components": [
+                {
+                    "name": "podway",
+                    "version": version,
+                    "executable_sha256": "sha256:" + hashlib.sha256(data).hexdigest(),
+                },
+                {
+                    "name": "use-podway",
+                    "skill_tree": {
+                        "sha256": recipe.lib.skill_tree_digest(
+                            context.checkout, skill.parent
+                        )
+                    },
+                },
+            ]
+        }
+
+    stable = profile("v0.2.16", prior)
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+    candidate_profile = profile("v0.2.17", upgraded)
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    context.profile = {
+        "stable": stable,
+        "podway-candidate": candidate_profile,
+    }.__getitem__
+    context.installed_version = "0.1.23"
+    context.established_plugin_version = lambda: context.installed_version
+    tool_argv = []
+
+    def native_fixture(argv, **kwargs):
+        if argv == ["git", "show", f"{candidate['git_sha']}:{recipe.MANIFEST}"]:
+            assert kwargs["cwd"] == context.checkout
+            return SimpleNamespace(returncode=0, stdout=content)
+        tool_argv.append(argv)
+        if argv == [str(binary), "--json", "version", "--identity"]:
+            assert binary.read_bytes() == prior
+            result = {"version": "v0.2.16"}
+        elif argv == [
+            str(binary),
+            "--contract-generation",
+            "2",
+            "--json",
+            "version",
+            "--identity",
+        ]:
+            assert binary.read_bytes() == upgraded
+            result = {"version": "v0.2.17", **context.inputs["podway_upgrade"]}
+        else:
+            pytest.fail(f"Unexpected command: {argv}")
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "schema": "podway.output/v4",
+                    "request_id": f"fixture-request-{len(tool_argv)}",
+                    "result": {"schema": "podway.version-result/v2", **result},
+                }
+            ),
+        )
+
+    monkeypatch.setattr(recipe.lib, "run", native_fixture)
+    return recipe, context, manifest, binary, skill, tool_argv
+
+
+def test_epic_role_procedures_scenario_preparation(epic_role_procedures_fixture):
+    recipe, context, manifest, _, _, tool_argv = epic_role_procedures_fixture
+    root = context.root
+    content = manifest.read_text()
+    candidate = context.inputs["candidate"]
+    assert recipe.run(context, "prepare") == 0
+    assert recipe.run(context, "prepare") == 0
+    result = root / "results" / recipe.SUITE
+    prepared = json.loads((result / "prepared.json").read_bytes())
+    assert prepared["candidate"] == candidate
+    assert len(tool_argv) == 1
+    assert prepared["fixture_sha256"] == hashlib.sha256(content.encode()).hexdigest()
+    assert not (result / "result.json").exists()
+    assert (Path(prepared["fixture"]) / "list.html").is_file()
+    with pytest.raises(recipe.lib.RecipeError, match="Missing or foreign original"):
+        recipe.run(context, "stage-evidence")
+    manifest.write_text(content + "\n")
+    with pytest.raises(
+        recipe.lib.RecipeError, match="differs from the sealed candidate"
+    ):
+        recipe.run(context, "prepare")
+
+
+def test_epic_role_procedures_rejects_foreign_case_evidence(tmp_path):
+    import epic_role_procedures as recipe
+
+    root = tmp_path.resolve()
+    relative = f"results/{recipe.SUITE}/originals/native.json"
+    path = root / relative
+    path.parent.mkdir(parents=True)
+    path.write_text('{"command":"session.observe"}\n')
+    ref = {
+        "path": relative,
+        "bytes": path.stat().st_size,
+        "sha256": recipe.lib.sha256_file(path),
+    }
+    receipt = {
+        "outcome": "pass",
+        "observations": {"exact": {"status": "pass", "evidence": [ref]}},
+    }
+    recipe.verify_case(root, receipt, ["exact"])
+    path.write_text('{"command":"outcome.lookup"}\n')
+    with pytest.raises(recipe.lib.RecipeError, match="differs from its pin"):
+        recipe.verify_case(root, receipt, ["exact"])
+
+
+@pytest.mark.parametrize(
+    ("fault", "cleanup", "outcome"),
+    [
+        ("none", "verified", "pass"),
+        ("failed-case", "verified", "fail"),
+        ("unobserved-case", "verified", "incomplete"),
+        ("receipt-before-cleanup", "verified", "pass"),
+        ("stage-before-cleanup", "verified", "pass"),
+        ("receipt-after-cleanup", "verified", "pass"),
+        ("stage-after-cleanup", "verified", "pass"),
+        ("candidate-binary-left", "unverified", "fail"),
+        ("candidate-skill-left", "unverified", "fail"),
+    ],
+)
+def test_epic_role_procedures_collects_originals_and_checks_restoration(
+    epic_role_procedures_fixture, monkeypatch, fault, cleanup, outcome
+):
+    recipe, context, manifest, binary, skill, tool_argv = epic_role_procedures_fixture
+    assert recipe.run(context, "prepare") == 0
+    results = context.root / "results" / recipe.SUITE
+    prepared = json.loads((results / "prepared.json").read_bytes())
+    binding = {
+        key: prepared[key]
+        for key in ("job", "candidate", "fixture", "fixture_sha256", "profile_sha256")
+    }
+    originals = results / "originals"
+    originals.mkdir()
+    expected = {}
+
+    def write_original(name, data):
+        path = originals / name
+        path.write_bytes(data)
+        relative = path.relative_to(context.root).as_posix()
+        expected[relative] = data
+        return {
+            "path": relative,
+            "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+
+    def receipt(case, checks, *, failed=False):
+        native_id = f"fixture-native-{case}"
+        evidence = write_original(f"{case}.log", f"{native_id}\n".encode())
+        states = {
+            check: {"status": "fail" if failed else "pass", "evidence": [evidence]}
+            for check in checks
+        }
+        row = {
+            **binding,
+            "case": case,
+            "native_receipt_id": native_id,
+            "outcome": "fail" if failed else "pass",
+            "observations": states,
+        }
+        write_original(f"{case}.json", (json.dumps(row, indent=4) + "\n").encode())
+
+    receipt("released-baseline", ["released-retained-and-opt-out"])
+    assert recipe.run(context, "released-baseline") == 0
+    context.installed_version = context.dev_version.removeprefix("v")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+    assert recipe.run(context, "candidate") == 0
+    for case, checks in json.loads(manifest.read_bytes())["cases"].items():
+        if fault == "unobserved-case" and case == recipe.CASE_IDS[0]:
+            continue
+        receipt(
+            case, checks, failed=fault == "failed-case" and case == recipe.CASE_IDS[0]
+        )
+        assert recipe.run(context, "capture", case) == 0
+
+    if fault == "none":
+        for limit, value in (
+            ("MAX_ORIGINAL_FILES", 1),
+            ("MAX_ORIGINAL_BYTES", max(map(len, expected.values()))),
+        ):
+            with monkeypatch.context() as m:
+                m.setattr(recipe, limit, value)
+                with pytest.raises(recipe.lib.RecipeError, match="suite export bounds"):
+                    recipe.run(context, "stage-evidence")
+                assert not (results / "originals.tar").exists()
+                assert not (results / "stage-evidence.json").exists()
+
+    assert recipe.run(context, "stage-evidence") == 0
+    assert recipe.run(context, "stage-evidence") == 0
+    registry = json.loads((REPOSITORY / "tests/vm/host_suites.json").read_bytes())
+    declared = registry["suites"][recipe.SUITE]["required_outputs"]
+    with tarfile.open(
+        context.root
+        / next(path for path in declared if path.endswith("/originals.tar")),
+        "r:",
+    ) as handle:
+        assert {row.name for row in handle} == set(expected)
+        for name, data in expected.items():
+            with handle.extractfile(name) as content:
+                assert content.read() == data
+    manifest_path = context.root / next(
+        path for path in declared if path.endswith("/originals.manifest.json")
+    )
+    export = json.loads(manifest_path.read_bytes())
+    assert {row["path"]: row["sha256"] for row in export["members"]} == {
+        name: hashlib.sha256(data).hexdigest() for name, data in expected.items()
+    }
+
+    if fault != "candidate-binary-left":
+        binary.write_bytes(b"fixture CLI v0.2.16")
+    if fault != "candidate-skill-left":
+        skill.write_bytes(b"fixture paired skill v0.2.16")
+    target = results / f"{recipe.CASE_IDS[0]}.json"
+
+    def substitute_receipt():
+        original = target.read_bytes()
+        replacement = json.loads(original)
+        replacement["native_receipt_id"] = "substituted-fixture-receipt"
+        target.write_text(json.dumps(replacement))
+        return original
+
+    def substitute_stage():
+        path = results / "stage-evidence.json"
+        original = path.read_bytes()
+        stage = json.loads(original)
+        stage["cases"][recipe.CASE_IDS[0]]["sha256"] = recipe.lib.sha256_file(target)
+        path.write_text(json.dumps(stage))
+        return path, original
+
+    if fault in {"receipt-before-cleanup", "stage-before-cleanup"}:
+        intact = substitute_receipt()
+        changed_stage = substitute_stage() if fault == "stage-before-cleanup" else None
+        with pytest.raises(
+            recipe.lib.RecipeError,
+            match="differs from its archived original"
+            if changed_stage
+            else "differs from its pin",
+        ):
+            recipe.run(context, "consumer-cleanup")
+        assert not (results / "result.json").exists()
+        target.write_bytes(intact)
+        if changed_stage:
+            path, original = changed_stage
+            path.write_bytes(original)
+
+    assert recipe.run(context, "consumer-cleanup") == recipe.lib.OUTCOME_EXITS[outcome]
+    result = json.loads((results / "result.json").read_bytes())
+    actual_cleanup = json.loads((results / "consumer-cleanup.json").read_bytes())
+    assert result["outcome"] == outcome
+    assert actual_cleanup["consumer_cleanup"] == cleanup
+    assert len(tool_argv) == (3 if cleanup == "verified" else 2)
+    if cleanup == "verified":
+        assert (
+            actual_cleanup["podway_tools"]["identity"]["result"]["version"] == "v0.2.16"
+        )
+    else:
+        expected_problem = (
+            "installed Podway differs"
+            if fault == "candidate-binary-left"
+            else "installed use-podway tree differs"
+        )
+        assert expected_problem in actual_cleanup["violations"][0]
+    assert all((context.root / name).is_file() for name in declared)
+    if fault == "unobserved-case":
+        staged = json.loads((results / "stage-evidence.json").read_bytes())
+        marker = json.loads(target.read_bytes())
+        assert marker == {
+            **binding,
+            "case": recipe.CASE_IDS[0],
+            "outcome": "unobserved",
+        }
+        assert staged["cases"][recipe.CASE_IDS[0]] == {
+            "outcome": "unobserved",
+            "sha256": recipe.lib.sha256_file(target),
+        }
+        raw_receipt = f"results/{recipe.SUITE}/originals/{target.name}"
+        assert raw_receipt not in export["required"]
+
+    if fault in {"receipt-after-cleanup", "stage-after-cleanup"}:
+        substitute_receipt()
+        if fault == "stage-after-cleanup":
+            substitute_stage()
+
+    # Model native collection of Workload.RequiredOutputs, then use the actual
+    # host export verifier. No fixture terminal result has native authority.
+    if cleanup == "verified":
+        monkeypatch.syspath_prepend(str(REPOSITORY / "tests/vm"))
+        wrapper = load_module(
+            "epic_role_fixture_host_wrapper", REPOSITORY / "tests/vm/host_wrapper.py"
+        )
+        destination = context.root / f"export-{recipe.SUITE}"
+        artifacts, listed = [], []
+        for relative in declared:
+            source = context.root / relative
+            delivered = destination / "artifacts" / relative
+            delivered.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, delivered)
+            pin = {
+                "size_bytes": source.stat().st_size,
+                "sha256": recipe.lib.sha256_file(source),
+            }
+            artifacts.append({"path": relative, **pin})
+            listed.append({"path": f"artifacts/{relative}", **pin})
+        log = b"offline fixture export\n"
+        (destination / "output.log").write_bytes(log)
+        log_entry = {
+            "path": "output.log",
+            "size_bytes": len(log),
+            "sha256": hashlib.sha256(log).hexdigest(),
+        }
+        listed.append(log_entry)
+        job_id = context.job["job_id"]
+        terminal = {
+            "schema": "haepari.result/v2",
+            "job_id": job_id,
+            "artifacts": artifacts,
+            "logs": [log_entry],
+            "final_verdict": outcome.upper(),
+            "workload_outcome": "inconclusive" if outcome == "incomplete" else outcome,
+            "evidence_completeness": "partial"
+            if outcome == "incomplete"
+            else "complete",
+            "cleanup_outcome": "verified",
+        }
+        if outcome == "incomplete":
+            terminal["evidence_gaps"] = [
+                {
+                    "path": registry["suites"][recipe.SUITE]["manual"][
+                        "scenario_document"
+                    ],
+                    "reason": "manual_observation_unobserved",
+                }
+            ]
+        (destination / "result.json").write_text(json.dumps(terminal))
+        (destination / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "schema": "haepari.artifact-manifest/v1",
+                    "job_id": job_id,
+                    "result": terminal,
+                    "files": listed,
+                }
+            )
+        )
+        raw_spec = json.dumps(
+            {
+                "resource_id": "fixture-resource",
+                "workload": {"required_outputs": declared},
+            }
+        ).encode()
+        (context.root / "spec.json").write_bytes(raw_spec)
+        entry = {
+            "job_id": job_id,
+            "suite": recipe.SUITE,
+            "spec": "spec.json",
+            "spec_sha256": hashlib.sha256(raw_spec).hexdigest(),
+        }
+        sealed = binding["candidate"]
+        record = {
+            "jobs": [entry],
+            "installation_binding": {"candidate_git_sha": sealed["git_sha"]},
+        }
+        substituted = fault in {"receipt-after-cleanup", "stage-after-cleanup"}
+        verified = wrapper._verify_export(
+            destination, entry, declared, sealed, terminal
+        )
+        assert verified == (None if substituted else (False, result))
+
+        def export_fixture(*args, **kwargs):
+            assert substituted and args[1:4] == ("export", job_id, "--to")
+            shutil.copytree(destination, args[4])
+            return 0, {"ok": True}
+
+        monkeypatch.setattr(wrapper, "invoke", export_fixture)
+        verdict = terminal["final_verdict"]
+        settled = wrapper.settle_suite_result(
+            "offline-fixture",
+            context.root,
+            record,
+            entry,
+            verdict,
+            wrapper.VERDICT_EXITS[verdict],
+            terminal,
+        )
+        assert settled == (
+            ("ACCEPTANCE-BLOCKED", 3)
+            if substituted
+            else (verdict, wrapper.VERDICT_EXITS[verdict])
+        )
+        assert entry["observation"]["consumer_cleanup"] == (
+            "unverified" if substituted else "verified"
+        )
+        if substituted:
+            return
+        if outcome == "incomplete":
+            assert entry["observation"]["evidence_gaps"] == terminal["evidence_gaps"]
+            assert (
+                destination / "artifacts" / target.relative_to(context.root)
+            ).read_bytes() == target.read_bytes()
+        (destination / "artifacts" / f"results/{recipe.SUITE}/originals.tar").unlink()
+        assert (
+            wrapper._verify_export(
+                destination, entry, declared, binding["candidate"], terminal
+            )
+            is None
+        )

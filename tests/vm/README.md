@@ -725,12 +725,11 @@ is classified by envelope code (`RESULT_UNAVAILABLE`, `CONFLICT`,
 collapses any non-zero recipe exit to `2` while captured stdout and the wrapper process exit preserve its exact disposition;
 `RUN_DIR/run.json` retains per-Job observations. Each suite
 result reports the native `workload_outcome`, `evidence_completeness`,
-`cleanup_outcome` and the recipe's `consumer_cleanup` separately; missing
-observations or failed consumer cleanup never produce PASS, and `SUITE=all`
-selects every configured suite alphabetically using each suite's first declared
-mode, without filtering by `MODE`; a nonzero result skips later suites. Select
-explicit suites for a passing batch and retain deliberate failure or unobserved
-cases separately. Suite phases are budgeted inside the registered resource-v2
+`cleanup_outcome` and the recipe's `consumer_cleanup` separately. PASS requires
+complete observations and verified consumer cleanup. `SUITE=all` runs
+aggregate-eligible suites alphabetically in their first declared mode,
+regardless of `MODE`. A nonzero result skips later suites. Select explicit
+suites for a passing batch and retain deliberate failures and unobserved cases. Suite phases are budgeted inside the registered resource-v2
 ceilings, each queue budget satisfies the queue-deadline rule for
 capacity-one resources that Haepari v0.1.0 documents in
 `docs/contracts/configuration.md` ("Queue deadlines for capacity-one
@@ -2277,3 +2276,15 @@ semantic assessment remains separate from both native results.
 
 These observations do not establish release qualification, host installation,
 Master's overall Epic acceptance or broader support beyond the exercised cases.
+
+### Epic Handler role procedures
+
+The [epic-role-procedures scenario](recipes/scenarios/epic-role-procedures.md)
+uses the sealed committed harness and `podway-candidate` profile to check
+Handler admission, role continuity, member and Validation progression, and
+retained and opted-out compatibility. Registration needs the original
+Master-approved Epic VM envelope reference. Select the suite by name with
+`MODE=manual` to prepare the single authorized Job. The Job collects the
+original case files in a bounded archive with a manifest. Consumer cleanup
+checks the restored Podway executable and complete paired skill against the
+released profile. EPIC-043 Validation owns the installed results.

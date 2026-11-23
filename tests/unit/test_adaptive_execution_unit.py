@@ -5757,7 +5757,7 @@ def current_action(tmp_path, monkeypatch):
 
     def observe(node, *, revision=30, attempt="current", number=1):
         status = {
-            "procedure": binding["procedure"],
+            "procedure": getattr(fixture, "native_procedure", binding["procedure"]),
             "session": {"id": "workflow", "lifecycle": "running", "revision": revision},
             "goal_revision": 1,
             "current": {
@@ -5790,15 +5790,17 @@ def current_action(tmp_path, monkeypatch):
         calls=calls,
         pages=pages,
         observe=observe,
-        observation=observe("baseline"),
+        observation=None,
         repository=tmp_path,
     )
+
+    fixture.observation = observe("baseline")
 
     def retained(*args, **kwargs):
         return {
             "binding": binding,
             "source": yaml.safe_dump(document),
-            "bundle_id": "fixture",
+            "bundle_id": getattr(fixture, "bundle_id", "fixture"),
             "path": str(tmp_path),
             "qualification": {},
         }
@@ -10532,6 +10534,144 @@ def test_packaged_handler_validation_initial_context_and_direct_bypass(
     assert result["dispatch"] is None
 
 
+@pytest.mark.parametrize("fault", [None, "unfinished", "foreign-commit"])
+def test_packaged_handler_validation_checks_substantive_member_roster(
+    packaged_handler_validation, fault
+):
+    import subprocess
+
+    f = packaged_handler_validation
+    f.assignment["work"]["task"] = None
+    f.assignment["target"]["plan"] = "approved-epic"
+    f.assignment["target"].pop("member_scope", None)
+    f.assignment["target"]["procedure_plan"].pop("member_scope", None)
+    work = execution.work_identity(f.assignment)
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-C",
+                str(f.repository),
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            text=True,
+        ).strip()
+
+    git("init", "-q")
+    git("commit", "--allow-empty", "-qm", "Fixture base")
+    git("commit", "--allow-empty", "-qm", "Fixture accepted member")
+    members = []
+    for number in (1, 2):
+        task = f"TASK-00{number}"
+        session_id = f"member-session-{number}"
+        unfinished = fault == "unfinished" and number == 2
+        terminal = a6_original(
+            f.repository,
+            f"{task}-terminal.json",
+            {
+                "schema": "podway.output/v4",
+                "command": "session.observe",
+                "workspace": {"uuid": "workspace"},
+                "result": {
+                    "schema": "podway.observation-result/v6",
+                    "status": {
+                        "session": {
+                            "id": session_id,
+                            "lifecycle": "running" if unfinished else "completed",
+                            "revision": 12,
+                        },
+                        "latest_goal_outcome": None if unfinished else "achieved",
+                    },
+                },
+            },
+        )
+        verified = a6_original(
+            f.repository,
+            f"{task}-commit.json",
+            {
+                "task": task,
+                "epic": work["epic"],
+                "workflow": work["workflow_owner"],
+                "reconciled_diff": True,
+                "reconciled_identity": True,
+                "commit": git("rev-parse", "HEAD"),
+                "tree": "a" * 40
+                if fault == "foreign-commit"
+                else git("rev-parse", "HEAD^{tree}"),
+                "parent": git("rev-parse", "HEAD^"),
+            },
+        )
+        disposition = a6_original(
+            f.repository,
+            f"{task}-disposition.json",
+            {
+                "schema": "podway.output/v4",
+                "command": "session.terminal_disposition",
+                "workspace": {"uuid": "workspace"},
+                "result": {
+                    "schema": "podway.terminal-disposition-result/v2",
+                    "session_id": session_id,
+                    "session_revision": 12,
+                    "disposition": {
+                        "kind": "handed_off",
+                        "reference": verified["path"],
+                    },
+                },
+            },
+        )
+        members.append(
+            {
+                "task": task,
+                "scope": "substantive",
+                "terminal": terminal,
+                "commit": verified,
+                "disposition": disposition,
+            }
+        )
+    members.append({"task": "TASK-003", "scope": "record-only-closeout"})
+    f.assignment["authority"]["user_directions"] = [
+        {
+            "source": "user",
+            "decision": "approved",
+            "plan": "approved-epic",
+            "work": work,
+            "members": [
+                {"task": row["task"], "scope": row["scope"]} for row in members
+            ],
+        }
+    ]
+    f.qualification["current_action_checkpoint"] = {
+        "handler_member_roster": a6_original(
+            f.repository,
+            "approved-members.json",
+            {
+                "work": work,
+                "plan": "approved-epic",
+                "members": members,
+            },
+        ),
+    }
+    validation_observe(f, "epic-context")
+    if fault:
+        with pytest.raises(
+            BundleError, match="unfinished|differs from the exact Git commit"
+        ):
+            f.consume()
+    else:
+        result = f.consume()
+        assert result["handler_validation"]["status"] == "verified-member-roster"
+        assert result["dispatch"] is None
+
+
 @pytest.mark.parametrize("source", ["epic-goal-commit-proof", "epic-goal-outcome"])
 @pytest.mark.parametrize(
     "fault",
@@ -10545,9 +10685,12 @@ def test_packaged_handler_validation_initial_context_and_direct_bypass(
         "intact",
         "wrong-original",
         "wrapped",
+        "bare-wrapped-receipt",
+        "malformed-wrapper",
         "completed-parent",
         "receipt",
         "wrong-parent",
+        "terminal",
     ],
 )
 def test_packaged_handler_validation_manual_proof_reentry(
@@ -10718,7 +10861,7 @@ def test_packaged_handler_validation_manual_proof_reentry(
             "reason": reason,
         },
     }
-    if fault == "wrapped":
+    if fault in {"wrapped", "bare-wrapped-receipt", "malformed-wrapper"}:
         mutation = response["result"]
         response["workspace"]["latest_workspace_sequence"] = 51
         response["result"] = {
@@ -10736,6 +10879,8 @@ def test_packaged_handler_validation_manual_proof_reentry(
                 },
             },
         }
+    if fault == "malformed-wrapper":
+        response["result"]["observation"] = {"status": "not an observation"}
     has_result = fault not in {"uncertain", "unvisited", "ready"}
     lookup = {
         "schema": "podway.outcome-lookup-result/v1",
@@ -10797,10 +10942,20 @@ def test_packaged_handler_validation_manual_proof_reentry(
         traced["current_trace_history"]["entries"][0]["attempt_id"] = attempt
         a5_native_recipes(f, "achieved", "not-achieved")
         prior["guidance"]["allowed_manual_rework_targets"] = ["epic-goal-basis"]
-    if fault not in {None, "uncertain", "ready", "wrapped", "completed-parent"}:
+    if fault == "terminal":
+        released_terminal = f.native_reads["status", "--verbose"][1]
+        released_terminal["session"].update(lifecycle="completed", revision=38)
+        released_terminal["current"] = None
+        f.observation["status"]["session"] = released_terminal["session"]
+        f.observation["status"]["current"] = None
+        f.observation["guidance"] = None
+        final = f.consume()
+        assert final["status"] == "terminal-resolved" and final["dispatch"] is None
+        return
+    if fault not in {None, "uncertain", "ready", "completed-parent"}:
         with pytest.raises(
             BundleError,
-            match="earlier exact CO|one native transition|original parent|not visited|verified earlier proof defect|stale native references",
+            match="earlier exact CO|one native transition|original parent|not visited|verified earlier proof defect|stale native references|bare rework response|settled released native receipt",
         ):
             f.consume()
         return
@@ -13857,9 +14012,16 @@ def test_a5_packaged_handler_validation_shared_assignment_pin(
     packaged_handler_validation, fault
 ):
     f = packaged_handler_validation
+    f.assignment["work"]["task"] = None
+    early_actor = packaged_early_entry(
+        f, plan="approved-closeout-plan", handle="original-closeout-ee"
+    )
     node = "epic-closeout-assessment"
     validation_observe(f, node)
     a5_authors(f, node)
+    f.assignment["target"]["role_evidence"][node].update(
+        early_ee_observation=early_actor, peer_views_withheld=True
+    )
     first = a6_original(
         f.repository, "shared-original.json", {"original": "issued throughout"}
     )
@@ -14860,9 +15022,11 @@ def test_a6_packaged_handler_validation_stop_requires_actual_unavailable_assessm
 def test_a6_packaged_handler_validation_assessment_dispatch_binds_original(
     packaged_handler_validation, phase
 ):
-    from test_adaptive_roles_unit import slot_claim
-
     f = packaged_handler_validation
+    f.assignment["work"]["task"] = None
+    early_actor = packaged_early_entry(
+        f, plan="approved-validation-plan", handle="independent-ee"
+    )
     node = f"epic-{phase}-assessment"
     placement = "epic-check-plan" if phase == "integration" else "epic-promotion-plan"
     validation_observe(
@@ -14883,12 +15047,9 @@ def test_a6_packaged_handler_validation_assessment_dispatch_binds_original(
         )
         field = "closeout_proposal"
     a5_authors(f, node)
-    slot = f.binding["nodes"][node]["role_slots"][0]
     evidence = f.assignment["target"]["role_evidence"][node]
     evidence.update(
-        instances={
-            slot["selector"]: [slot_claim(f.assignment, slot, "independent-ee")]
-        },
+        early_ee_observation=early_actor,
         peer_views_withheld=True,
     )
     result = f.consume()
@@ -15993,9 +16154,11 @@ def test_a7_packaged_handler_validation_restores_before_first_view_writer(
 def test_a7_packaged_handler_validation_group_receipts_from_dispatch_to_readiness(
     packaged_handler_validation, mode
 ):
-    from test_adaptive_roles_unit import slot_claim
-
     f = packaged_handler_validation
+    f.assignment["work"]["task"] = None
+    early_actor = packaged_early_entry(
+        f, plan="approved-correction-plan", handle="scoped-ee"
+    )
     node, focused, correct, basis = (
         "epic-correction-assessment",
         "epic-focused-check",
@@ -16059,9 +16222,8 @@ def test_a7_packaged_handler_validation_group_receipts_from_dispatch_to_readines
         producer="original-checker",
     )
     a5_authors(f, node)
-    slot = f.binding["nodes"][node]["role_slots"][0]
     f.assignment["target"]["role_evidence"][node].update(
-        instances={slot["selector"]: [slot_claim(f.assignment, slot, "scoped-ee")]},
+        early_ee_observation=early_actor,
         peer_views_withheld=True,
     )
     dispatch = f.consume()["dispatch"]
@@ -16180,3 +16342,3193 @@ def test_a7_packaged_handler_validation_group_receipts_from_dispatch_to_readines
     assert result["handler_validation"]["group_result"] == publish["group_result"]
     assert publish["verdict"] == "rework"
     assert result["dispatch"] is None
+
+
+@pytest.mark.parametrize("selected", ["support", "direct", "foreign"])
+def test_handler_selected_native_support_branch(packaged_handler_validation, selected):
+    from types import SimpleNamespace
+
+    f = packaged_handler_validation
+    node = "epic-check-support"
+    decision = {
+        "graph_node_id": "epic-check-route",
+        "trace_sequence": 6,
+        "goal_revision": 1,
+        "option_id": "support" if selected == "foreign" else selected,
+        "effect": "advance",
+        "target_graph_node_id": node,
+        "references": [
+            {
+                "source_graph_node_id": "epic-check-plan",
+                "source_attempt_id": "other"
+                if selected == "foreign"
+                else "original-plan",
+                "state": "resolved",
+            }
+        ],
+    }
+    validation_observe(f, node, decisions=(decision,))
+    client = SimpleNamespace(read=lambda args, *_: f.native_reads[tuple(args)][1])
+    observation = {**f.observation, "status": f.native_reads["status", "--verbose"][1]}
+    values = [
+        {
+            "placement": "epic-check-plan",
+            "attempt_id": "original-plan",
+            "item_id": "original-evidence",
+        }
+    ]
+    if selected != "support":
+        with pytest.raises(BundleError, match="exact selected native route"):
+            execution.handler_support_due(observation, client, node, values)
+        return
+    execution.handler_support_due(observation, client, node, values)
+    slot = f.binding["nodes"][node]["role_slots"][0]
+    assert not execution.current_role_seats(
+        f.assignment, node, [slot], [(slot["role"], slot["scope"])]
+    )
+    assert execution.current_role_seats(
+        f.assignment,
+        node,
+        [slot],
+        [(slot["role"], slot["scope"])],
+        required_selector=slot["selector"],
+    ) == [("Support Operator", node, 0)]
+
+
+def test_handler_validation_epic_worker_scope(packaged_handler_validation, monkeypatch):
+    from adaptive_definitions import definition_id
+
+    f = packaged_handler_validation
+    f.assignment["work"]["task"] = None
+    f.assignment["target"].pop("member_scope", None)
+    f.assignment["target"]["procedure_plan"].pop("member_scope", None)
+    original_resume = execution.resume_selected
+
+    def retained(*args, **kwargs):
+        return {
+            **original_resume(*args, **kwargs),
+            "bundle_id": definition_id(f.binding),
+        }
+
+    monkeypatch.setattr(execution, "resume_selected", retained)
+    a5_authors(f, "epic-check-plan")
+    validation_observe(f, "epic-check-plan")
+    select_validation_original(f, "epic-scope-basis", {"scope": "full-integration"})
+    report = f.consume()
+    assert report["dispatch"] is None
+    initial = report["role_initializations"][0]["brief"]
+    assert initial["display_role"] == "Task Operator"
+    assert initial["work_scope"]["assignment_scope"] == "epic-check-plan"
+    assert initial["work_scope"]["epic"] == f.assignment["work"]["epic"]
+    assert "task" not in initial["work_scope"]
+
+
+@pytest.mark.parametrize("fault", [None, "wrong-decision", "wrong-producer"])
+def test_handler_goal_selected_support_reads_fenced_verbose(current_action, fault):
+    import yaml
+    from adaptive_definitions import ASSETS
+    from test_adaptive_roles_unit import slot_claim
+
+    f = current_action
+    f.assignment["target"]["candidate"] = "current-goal-candidate"
+    package = ASSETS / "adaptive/reusable"
+    f.binding.clear()
+    f.binding.update(
+        json.loads((package / "epic-handler-goal.binding.json").read_bytes())
+    )
+    f.document.clear()
+    f.document.update(yaml.safe_load((package / "epic-handler-goal.yaml").read_bytes()))
+    node, source = "task-verify-support", "task-verification-basis"
+    decision = {
+        "graph_node_id": "foreign-decision"
+        if fault == "wrong-decision"
+        else "task-verification-route",
+        "trace_sequence": 6,
+        "goal_revision": 1,
+        "option_id": "support",
+        "effect": "advance",
+        "target_graph_node_id": node,
+        "references": [
+            {
+                "source_graph_node_id": source,
+                "source_attempt_id": "foreign"
+                if fault == "wrong-producer"
+                else f"{source}-attempt",
+                "state": "resolved",
+            }
+        ],
+    }
+    validation_observe(f, node, decisions=(decision,))
+    select_validation_original(f, source, {"fact": "exact scoped readback"})
+    assert "decision_history" not in f.observation["status"]
+    if fault:
+        with pytest.raises(BundleError, match="exact selected native route"):
+            f.consume()
+    else:
+        result = f.consume()
+        assert (
+            result["role_initializations"][0]["brief"]["display_role"]
+            == "Support Operator"
+        )
+        (slot,) = f.binding["nodes"][node]["role_slots"]
+        f.assignment["target"]["role_evidence"] = {
+            node: {
+                "instances": {
+                    slot["selector"]: [slot_claim(f.assignment, slot, "actual-so")]
+                }
+            }
+        }
+        ready = f.consume()
+        assert ready["dispatch"]["work"]["display_role"] == "Support Operator"
+        assert ready["dispatch"]["authority"]["effects"] == []
+    assert ("status", "--verbose") in f.calls
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "coverage",
+        "citation",
+        "foreign-receipt",
+        "stale-packet",
+        "foreign-co",
+        "wrong-proof",
+        "pending-record",
+        "pending-complete",
+        "semantic-mismatch",
+    ],
+)
+def test_handler_roadmap_postimage_reuses_original_ee(
+    packaged_handler_validation, monkeypatch, fault
+):
+    """Drive final Action and proof using a controlled read of its earlier EE origin."""
+    f = packaged_handler_validation
+    f.assignment["target"]["coordinator_identity"] = {
+        "route": "native",
+        "public_handle": "coordinator",
+        "runtime_session": "issued-coordinator",
+    }
+    basis_node = "epic-goal-basis"
+    action = "epic-goal-assessment"
+    proof = "epic-goal-proof-decision"
+    history = verification_trace(4, "epic-postcommit-decision", "postcommit-boundary")
+    earlier = {
+        "graph_node_id": "epic-postcommit-decision",
+        "attempt_id": "postcommit-boundary",
+        "option_id": "applicable",
+        "effect": "advance",
+        "goal_revision": 1,
+        "trace_sequence": 4,
+        "target_graph_node_id": basis_node,
+        "references": [
+            {
+                "source_graph_node_id": "epic-postcommit",
+                "state": "resolved",
+                "source_attempt_id": "postcommit-orig",
+            }
+        ],
+    }
+    target = f.assignment["target"]["candidate"]
+    work = execution.work_identity(f.assignment)
+    basis = {
+        "target": target,
+        "boundary": "completed",
+        "work": work,
+        "goal_revision": 1,
+        "closeout": {},
+        "commit": {"commit": "b" * 40, "paths": ["roadmap.md"]},
+        "criterion_groups": {"delivery": [["affected", "whole"]]},
+    }
+    report = {
+        "schema": "aquarium.evaluator-assessment/v3",
+        "verdict": "pass",
+        "work": {"display_role": "Epic Evaluator"},
+        "authority": {"effects": []},
+        "target": {"candidate": "before-record-application"},
+        "criteria": [
+            {
+                "id": "other" if fault == "coverage" else "affected",
+                "state": "met",
+                "basis": "verified original scope",
+            }
+        ],
+    }
+    report_pin = a6_original(f.repository, "earlier-ee.json", report)
+    raw = (f.repository / report_pin["path"]).read_bytes()
+    selection = {
+        "coordinator": "foreign" if fault == "foreign-co" else "coordinator",
+        "scope": {"attempt": "scope-basis"},
+        "scope_decision": "earlier-scope",
+        "proposal": sha256(b"accepted roadmap records"),
+        "proposal_attempt": "proposal",
+        "assessment_attempt": "prior-ee",
+        "relay_attempt": "relay",
+        "ee_settlement": {"status": "settled"},
+        "approved_sources": {"fixture": "covered separately by closeout input test"},
+        "original_target": "before-record-application",
+    }
+    f.qualification["current_action_checkpoint"] = {"validation_final_reuse": selection}
+    monkeypatch.setattr(
+        execution,
+        "validation_reuse_original",
+        lambda *args, **kwargs: (report, report_pin),
+    )
+    monkeypatch.setattr(execution, "validation_verified_boundary", lambda *args: None)
+    validation_observe(f, action, history, decisions=(earlier,))
+    f.observation["status"]["current"]["attempt"]["attempt_id"] = f"{action}-attempt"
+    active = f.native_reads["status", "--verbose"][1]["current_trace_history"][
+        "entries"
+    ][0]
+    active["attempt_id"] = f"{action}-attempt"
+    selection["recording_context"] = a6_original(
+        f.repository,
+        "issued-coordinator-recording.json",
+        {
+            "schema": "aquarium.orchestration-checkpoint/v3",
+            "work": work,
+            "target": target,
+            "coordinator_identity": f.assignment["target"]["coordinator_identity"],
+            "procedure": {"native": f.observation["status"]},
+        },
+    )
+    basis_pin = select_validation_original(
+        f, basis_node, basis, "terminal-candidate-basis"
+    )
+    select_validation_original(f, basis_node, basis)
+    f.select(basis_node, "completion-boundary", "choice", "completed")
+    f.observation["guidance"]["references"] = [
+        {
+            "source_graph_node_id": basis_node,
+            "state": "stale" if fault == "citation" else "resolved",
+        }
+    ]
+    if fault in {"coverage", "citation", "foreign-co"}:
+        with pytest.raises(
+            BundleError,
+            match="original EE does not cover|resolved current basis citation|attributed Coordinator",
+        ):
+            f.consume()
+        return
+    action_result = f.consume()
+    assert action_result["status"] == "coordinator-owned"
+    assert action_result["dispatch"] is None and action_result["dispatches"] == []
+    assert action_result["phase_skills"] == [] and not action_result.get(
+        "role_initializations"
+    )
+    control = action_result["handler_validation"]
+    assert control["report"] == report_pin
+    assert control["packet"]["basis"] == basis_pin
+    packet = control["packet"]
+
+    f.qualification["current_action_checkpoint"]["originals"] = []
+    validation_observe(f, proof, history, decisions=(earlier,), revision=33)
+    select_validation_original(f, basis_node, basis, "terminal-candidate-basis")
+    select_validation_original(f, basis_node, basis)
+    f.select(basis_node, "completion-boundary", "choice", "completed")
+    packet_pin = select_validation_original(f, action, packet)
+    if fault == "stale-packet":
+        stale = dict(packet, attempt="foreign-assessment")
+        # The fixture publishes the altered packet as a new authentic selected value.
+        path = f.repository / packet_pin["path"]
+        path.unlink()
+        f.qualification["current_action_checkpoint"]["originals"].pop()
+        row = next(
+            r
+            for r in f.observation["guidance"]["readback"]
+            if r["source_graph_node_id"] == action
+        )
+        f.observation["guidance"]["readback"].remove(row)
+        packet_pin = select_validation_original(f, action, stale)
+    values = execution.validation_reuse_item_values(packet, report_pin, packet_pin)
+    if fault == "semantic-mismatch":
+        values["evaluator-applicability"]["output_digest"] = sha256(
+            b"wrong semantic result"
+        )
+    for name, record in values.items():
+        if name != "original-evidence":
+            f.select(
+                action,
+                name,
+                record["type"],
+                execution.validation_reuse_value(record, packet_pin, report_pin, name),
+            )
+    f.observation["guidance"]["references"] = [
+        {"source_graph_node_id": basis_node, "state": "resolved"}
+    ]
+    request = {
+        "schema": "podway.item-record-many-input/v1",
+        "workspace_uuid": "workspace",
+        "session_id": "workflow",
+        "attempt_id": f"{action}-attempt",
+        "session_revision": 30,
+        "idempotency_key": "final-reused-record",
+        "operations": [
+            {"item_id": name, "expected_item_revision": 0, "record": record}
+            for name, record in values.items()
+        ],
+    }
+    receipt = {
+        "schema": "podway.item-record-many-result/v2",
+        "graph_node_id": action,
+        "attempt_id": "foreign"
+        if fault == "foreign-receipt"
+        else request["attempt_id"],
+        "revision": 31,
+        "items": [
+            {
+                "item_id": name,
+                "expected_item_revision": 0,
+                "item_revision": 1,
+                "value_digest": execution.native_value_digest(
+                    record["type"],
+                    execution.validation_reuse_value(
+                        record, packet_pin, report_pin, name
+                    ),
+                ),
+            }
+            for name, record in values.items()
+        ],
+    }
+    selection["record"] = validation_native_receipt(
+        f,
+        "item.record_many",
+        request,
+        {"operations": sorted(request["operations"], key=lambda r: r["item_id"])},
+        receipt,
+        "final-reused-record",
+        wrap=True,
+    )
+    complete_request = {
+        "workspace_uuid": "workspace",
+        "session_id": "workflow",
+        "session_revision": 31,
+        "attempt_id": request["attempt_id"],
+        "idempotency_key": "final-reused-complete",
+    }
+    selection["complete"] = validation_native_receipt(
+        f,
+        "session.complete",
+        complete_request,
+        {},
+        {
+            "schema": "podway.stage-transition-result/v3",
+            "transition": "complete",
+            "revision": 32,
+            "from_attempt_id": request["attempt_id"],
+            "from_graph_node_id": action,
+            "to_graph_node_id": proof,
+            "to_attempt_id": "supplied-but-foreign"
+            if fault == "wrong-proof"
+            else "current",
+        },
+        "final-reused-complete",
+        wrap=True,
+    )
+    selection["proof_attempt"] = "supplied-but-foreign"
+    if fault in {"pending-record", "pending-complete"}:
+        operation = "record" if fault == "pending-record" else "complete"
+        original_key = f"final-reused-{operation}"
+        f.native_reads[
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            original_key,
+            "--if-workspace-uuid",
+            "workspace",
+        ] = (
+            "podway.outcome-lookup-result/v1",
+            {
+                "schema": "podway.outcome-lookup-result/v1",
+                "found": False,
+                "idempotency_key": original_key,
+            },
+        )
+        selection["packet"] = packet_pin
+        if operation == "record":
+            selection.pop("complete")
+        validation_observe(
+            f,
+            action,
+            history,
+            decisions=(earlier,),
+            revision=30 if operation == "record" else 31,
+        )
+        f.qualification["current_action_checkpoint"]["originals"] = []
+        f.observation["status"]["current"]["attempt"]["attempt_id"] = (
+            f"{action}-attempt"
+        )
+        f.native_reads["status", "--verbose"][1]["current_trace_history"]["entries"][0][
+            "attempt_id"
+        ] = f"{action}-attempt"
+        select_validation_original(f, basis_node, basis, "terminal-candidate-basis")
+        select_validation_original(f, basis_node, basis)
+        f.select(basis_node, "completion-boundary", "choice", "completed")
+        f.observation["guidance"]["references"] = [
+            {"source_graph_node_id": basis_node, "state": "resolved"}
+        ]
+        f.observation["active_items"] = [
+            {
+                "item_id": name,
+                "revision": int(operation == "complete"),
+                "satisfied": operation == "complete",
+                "value_truncated": False,
+                "value": execution.validation_reuse_value(
+                    record, packet_pin, report_pin, name
+                )
+                if operation == "complete"
+                else None,
+            }
+            for name, record in values.items()
+        ]
+        f.observation.update(
+            active_items_total=len(values), active_items_truncated=False
+        )
+        pending = f.consume()
+        assert pending["handler_validation"]["recovery"] == (
+            "item.record_many" if operation == "record" else "session.complete"
+        )
+        assert pending["dispatch"] is None and not pending["mutation_templates"]
+        assert (
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            original_key,
+            "--if-workspace-uuid",
+            "workspace",
+        ) in f.calls
+        return
+    # The Action's simulated current attempt matches the actual selected completed producer.
+    assert request["attempt_id"] == f"{action}-attempt"
+    out = f.consume()
+    assert out["dispatch"] is None
+    assert out["handler_validation"]["option"] == (
+        "verify-achieved" if fault is None else "boundary-conflict"
+    )
+    assert (f.repository / report_pin["path"]).read_bytes() == raw
+    if fault not in {None, "semantic-mismatch"}:
+        return
+    # Re-enter the common proof verifier using only the captured pre-rework selection.
+    from types import SimpleNamespace
+
+    captured = copy.deepcopy(f.observation)
+    captured["status"] = copy.deepcopy(f.native_reads["status", "--verbose"][1])
+    proof_items = {
+        basis_node: [
+            {
+                "item_id": "terminal-candidate-basis",
+                "type": "artifact",
+                "value": a7_artifact_value(basis_pin),
+            },
+            {"item_id": "completion-boundary", "type": "choice", "value": "completed"},
+        ],
+        action: [
+            {
+                "item_id": name,
+                "type": record["type"],
+                "value": execution.validation_reuse_value(
+                    record, packet_pin, report_pin, name
+                ),
+            }
+            for name, record in values.items()
+        ],
+        proof: [
+            {
+                "item_id": "root-proof-current",
+                "type": "check_result",
+                "value": {"outcome": "pass"},
+            }
+        ],
+    }
+    snapshots = []
+    # The two readbacks are separate objects in the real released contract.
+    for node, entries in proof_items.items():
+        attempt_id = f"{node}-attempt"
+        digest = sha256(
+            execution.canonical_json(
+                [
+                    {
+                        "id": row["item_id"],
+                        "value": execution.native_recorded_value(
+                            row["type"], row["value"]
+                        ),
+                    }
+                    for row in entries
+                ]
+            )
+        )
+        snapshots.append(
+            {
+                "source_graph_node_id": node,
+                "source_attempt_id": attempt_id,
+                "source_attempt_number": 1,
+                "items_digest": digest,
+                "state": "resolved",
+                "items_total": len(entries),
+                "items_truncated": False,
+            }
+        )
+    captured["guidance"]["readback"] = snapshots
+    original = {
+        "observation": captured,
+        "proof_items": a6_original(
+            f.repository, "captured-final-reuse.json", proof_items
+        ),
+        "final_reuse": a6_original(
+            f.repository, "captured-reuse-operations.json", selection
+        ),
+    }
+    from_companion = {
+        "graph_node_id": "epic-goal-commit-proof",
+        "references": [{**row, "state": "stale"} for row in snapshots],
+    }
+    lookups = []
+
+    def read_captured(argv, *_):
+        lookups.append(argv[3])
+        return f.native_reads[tuple(argv)][1]
+
+    client = SimpleNamespace(read=read_captured)
+    checkpoint = f.qualification["current_action_checkpoint"]
+    checkpoint["validation_final_reuse"] = {
+        "assessment_attempt": "new-unrelated-attempt"
+    }
+    context = (checkpoint, [])
+    assert execution.validation_native_proof_defect(
+        f.repository,
+        f.assignment,
+        original,
+        from_companion,
+        historical=True,
+        live=captured,
+        context=context,
+        client=client,
+    ) == ("earlier-proof-invalid" if fault == "semantic-mismatch" else None)
+    assert lookups == ["final-reused-record", "final-reused-complete"]
+    tampered = copy.deepcopy(from_companion)
+    tampered["references"][0]["items_digest"] = sha256(b"different original proof")
+    with pytest.raises(BundleError, match="stale native references"):
+        execution.validation_native_proof_defect(
+            f.repository,
+            f.assignment,
+            original,
+            tampered,
+            historical=True,
+            live=captured,
+            context=context,
+            client=client,
+        )
+    assert (f.repository / report_pin["path"]).read_bytes() == raw
+
+
+def test_handler_auxiliary_factual_support(current_action):
+    from test_adaptive_roles_unit import slot_claim
+
+    f = current_action
+    node = "prepare-plan"
+    f.observation = f.observe(node)
+    primary = copy.deepcopy(f.assignment)
+    primary["work"].update(display_role="Task Evaluator", assignment_scope="task-plan")
+    primary.update(checkpoint=node, role="evaluator")
+    primary["procedure"] = {
+        "native": f.observation["status"],
+        "node": node,
+        "phase_skills": ["goal-evaluator"],
+    }
+    primary["target"].update(
+        plan="approved-plan",
+        role_execution={
+            "display_role": "Task Evaluator",
+            "scope": "task-plan",
+            "route": "native",
+            "instance": 0,
+            "configuration": "current-coordinator",
+            "requested": None,
+        },
+        role_duty="verification",
+        active_operation={"type": "action"},
+    )
+    slot = role_slot("primary", "Task Evaluator", "task-plan", "verification")
+    actor = slot_claim(primary, slot, "primary")
+    secondary = role_slot(
+        "separate", "Support Operator", "task-plan", "factual-support"
+    )
+    authority = {
+        "source": "coordinator",
+        "session": "workflow",
+        "attempt": "current",
+        "node": node,
+        "primary": "primary-reservation",
+        "target": execution.approved_work_target(primary, "task-plan"),
+        "facts": "Read the verification evidence",
+        "commands": [],
+    }
+    f.assignment["authority"]["handler_support"] = [authority]
+    evidence = {
+        "instances": {"primary": [actor]},
+        "auxiliary_support": {
+            "authority": authority,
+            "facts": authority["facts"],
+            "commands": [],
+            "primary_operation": "primary-reservation",
+            "instance": slot_claim(primary, secondary, "independent-so"),
+        },
+    }
+    result = {
+        "pending_operations": [
+            {
+                "assignment": primary,
+                "request": {"reference": "primary-reservation"},
+                "instance": actor["observation"],
+            }
+        ]
+    }
+    assert execution.handler_auxiliary_support(
+        f.assignment, primary, slot, evidence, result
+    )
+    assert result["dispatch"] is None
+    (support,) = result["dispatches"]
+    assert support["work"]["display_role"] == "Support Operator"
+    assert support["authority"]["effects"] == []
+    assert not support["procedure"]["phase_skills"]
+    assert result["pending_operations"][0]["assignment"] == primary
+    for wrong in (
+        {**authority, "attempt": "foreign"},
+        {**authority, "primary": "other"},
+    ):
+        with pytest.raises(BundleError, match="exact current reserved primary"):
+            execution.handler_auxiliary_support(
+                f.assignment,
+                primary,
+                slot,
+                {
+                    **evidence,
+                    "auxiliary_support": {
+                        **evidence["auxiliary_support"],
+                        "authority": wrong,
+                    },
+                },
+                result,
+            )
+
+
+def handler_final_reuse_git(f, fault=None):
+    from adaptive_preparation import requirements
+
+    worktree = f.repository
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-C",
+                str(worktree),
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                *args,
+            ],
+            text=True,
+        ).strip()
+
+    git("init", "-q")
+    (worktree / ".git/info/exclude").write_text("/*.json\n/*-request\n")
+    roadmap = worktree / "roadmap.md"
+    old = b"# Roadmap\n\n## Exact requirement\n\nKeep the original criterion.\n"
+    new = old + b"\n## Settlement\n\nRecord the reviewed outcome.\n"
+    roadmap.write_bytes(old)
+    git("add", "roadmap.md")
+    git("commit", "-qm", "Original requirement")
+    base = git("rev-parse", "HEAD")
+    f.assignment["work"]["requirement_sources"] = [
+        {
+            "id": "roadmap",
+            "path": "roadmap.md",
+            "sha256": sha256(old),
+            "section": "Exact requirement",
+        }
+    ]
+    f.assignment["success_criteria"] = ["roadmap:whole"]
+    f.assignment["target"].setdefault("prepared_definition", {})["coverage_plan"] = {
+        "criteria": requirements(worktree, f.assignment),
+    }
+    roadmap.write_bytes(new)
+    git("add", "roadmap.md")
+    git("commit", "-qm", "Apply exact approved roadmap postimage")
+    commit = git("rev-parse", "HEAD")
+    target = f.assignment["target"]["candidate"]
+    changes = {"roadmap.md": {"before": sha256(old), "after": sha256(new)}}
+    proposal = {"diff": "Record the reviewed outcome", "targets": changes}
+    approval = {
+        "source": "user",
+        "decision": "approved",
+        "proposal": proposal,
+        "reference": "original controlled approval",
+    }
+    native_nodes = (
+        ("epic-postcommit-decision", "after-commit", 6),
+        ("epic-postcommit", "post-hook", 5),
+        ("epic-closeout-commit", "commit-from-grant", 4),
+        ("epic-record-check", "applied-check", 3),
+    )
+    decision = {
+        "attempt_id": "after-commit",
+        "graph_node_id": "epic-postcommit-decision",
+        "trace_sequence": 6,
+        "option_id": "applicable",
+        "effect": "advance",
+        "target_graph_node_id": "epic-goal-basis",
+        "goal_revision": 1,
+        "references": [
+            {
+                "source_graph_node_id": "epic-postcommit",
+                "source_attempt_id": "post-hook",
+                "state": "resolved",
+            }
+        ],
+    }
+    validation_observe(
+        f,
+        "epic-goal-assessment",
+        *(
+            verification_trace(seq, node, attempt)
+            for node, attempt, seq in native_nodes
+        ),
+        decisions=(decision,),
+    )
+    coordinator = {
+        "schema": "aquarium.orchestration-checkpoint/v3",
+        "work": execution.work_identity(f.assignment),
+        "procedure": {"native": f.observation["status"]},
+    }
+    source_proof = {
+        "checkpoint": coordinator,
+        "proposal": proposal,
+        "approval": approval,
+        "sources": [{"path": "roadmap.md", "commit": base}],
+    }
+    selection = {
+        "recording_context": a6_original(
+            worktree, "issued-recording.json", coordinator
+        ),
+        "approved_sources": a6_original(
+            worktree, "approved-sources.json", source_proof
+        ),
+    }
+    recorded_changes = {
+        "roadmap.md": {
+            **changes["roadmap.md"],
+            "before_mode": "100644",
+            "after_mode": "100644",
+        }
+    }
+    closeout = {
+        "closeout-effect": "records-due",
+        "target": target,
+        "base": base,
+        "paths": ["roadmap.md"],
+        "changes": recorded_changes,
+    }
+    acceptance = {
+        "source": "user",
+        "decision": "accepted",
+        "reference": approval["reference"],
+        "work": execution.work_identity(f.assignment),
+        "target": target,
+        "proposal_sha256": sha256(execution.canonical_json(closeout)),
+    }
+    grant = {
+        "id": "conditional-original",
+        "kind": "conditional-closeout",
+        "target": target,
+        "epic": f.assignment["work"]["epic"],
+        "owner": f.assignment["work"]["workflow_owner"],
+        "paths": ["roadmap.md"],
+        "consumed": True,
+        "consumed_by": "original-post-hook-operation",
+    }
+    f.assignment["authority"].update(
+        user_directions=[acceptance], commit_grants=[grant]
+    )
+    residue = execution.handler_git(
+        worktree,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--no-renames",
+    )
+    commit_receipt = {
+        "commit": commit,
+        "parent": base,
+        "tree": git("rev-parse", "HEAD^{tree}"),
+        "effect_verified": True,
+        "paths": ["roadmap.md"],
+        "grant": grant["id"],
+        "operation": grant["consumed_by"],
+        "acceptance_sha256": sha256(execution.canonical_json(acceptance)),
+    }
+    packet = {
+        "proposal": closeout,
+        "acceptance": acceptance,
+        "grant": grant,
+        "original_commit": commit_receipt,
+        "snapshot": {
+            "target": target,
+            "base": base,
+            "changes": recorded_changes,
+            "commit": commit,
+            "tree": commit_receipt["tree"],
+            "residue_sha256": sha256(residue),
+        },
+    }
+    basis = {
+        "target": target,
+        "closeout": packet,
+        "commit": commit_receipt,
+        "parent_attempt": "after-commit",
+    }
+    a5_validation_completed(
+        f,
+        "epic-postcommit",
+        {
+            "target": "foreign" if fault == "foreign-postcommit" else target,
+            "closeout": packet,
+            "commit": commit_receipt,
+        },
+        attempt_id="post-hook",
+        successor="epic-postcommit-decision",
+        successor_attempt="after-commit",
+    )
+    operation = grant["consumed_by"]
+    operation_request = a6_original(
+        worktree, "commit-operation-request.json", {"reference": operation}
+    )
+    f.qualification["current_action_checkpoint"]["handler_operations"] = [
+        {
+            "kind": "commit",
+            "subject": grant["id"],
+            "operation": operation,
+            "session_id": "workflow",
+            "goal_revision": 1,
+            "state": "settled-verified",
+            "request": operation_request,
+            "result": a6_original(
+                worktree,
+                "commit-operation-result.json",
+                {
+                    "reference": operation,
+                    "request_sha256": operation_request["sha256"],
+                    "settled": True,
+                    "commit_resolution": packet,
+                },
+            ),
+        }
+    ]
+    basis["boundary"] = "completed"
+    a5_validation_completed(
+        f,
+        "epic-closeout-commit",
+        packet,
+        attempt_id="commit-from-grant",
+        successor="epic-postcommit",
+        successor_attempt="post-hook",
+    )
+    a5_validation_completed(
+        f,
+        "epic-record-check",
+        packet,
+        attempt_id="applied-check",
+        successor="epic-record-decision",
+        extra=(
+            {
+                "item_id": "current-closeout-readiness",
+                "type": "check_result",
+                "value": {"outcome": "fail" if fault == "wrong-check" else "pass"},
+            },
+        ),
+    )
+    return basis, selection, native_nodes, decision
+
+
+@pytest.mark.parametrize(
+    "fault", [None, "source-drift", "wrong-check", "foreign-postcommit"]
+)
+def test_handler_final_reuse_reads_original_git_and_postcommit(
+    packaged_handler_validation, fault
+):
+    from types import SimpleNamespace
+
+    f = packaged_handler_validation
+    worktree = f.repository
+    basis, selection, _, _ = handler_final_reuse_git(f, fault)
+    status = f.native_reads["status", "--verbose"][1]
+    execution.validation_verified_boundary(
+        worktree,
+        f.assignment,
+        basis,
+        "completed",
+        status,
+        f.qualification["current_action_checkpoint"],
+    )
+    if fault == "source-drift":
+        with (worktree / "roadmap.md").open("ab") as roadmap:
+            roadmap.write(b"Unapproved postimage.\n")
+    client = SimpleNamespace(read=lambda args, *_: f.native_reads[tuple(args)][1])
+    args = (
+        worktree,
+        f.assignment,
+        {**f.observation, "status": status},
+        status,
+        (f.qualification["current_action_checkpoint"], []),
+        client,
+        basis,
+        selection,
+        status["current_trace_history"]["entries"],
+        f.observation,
+    )
+    if fault is None:
+        execution.validation_reuse_closeout(*args)
+    else:
+        with pytest.raises(
+            BundleError, match="not current|post-hook original|applied and committed"
+        ):
+            execution.validation_reuse_closeout(*args)
+
+
+def handler_linked_scope(f, target, missing):
+    work = execution.work_identity(f.assignment)
+    plan, checks = a6_check_records(f, target, "original-integration")
+    plan_pin = a5_validation_completed(
+        f, "epic-check-plan", plan, revision=3, successor="epic-check-route"
+    )["artifact"]
+    node = "epic-integration-assessment"
+    report = ordinary_original(
+        {
+            "placement": node,
+            "scope": node,
+            "producer": "first-independent-ee",
+            "session_id": "workflow",
+            "attempt_id": f"{node}-attempt",
+            "work": work,
+            "target": target,
+        },
+        evaluator=True,
+    )
+    report["native"].update(route="native", runtime_session="runtime-first-ee")
+    report["findings"] = []
+    report["assignment"]["target"]["integration_check_plan"] = plan_pin
+    report["target"]["integration_check_plan"] = plan_pin
+    report["integration_coverage"] = {
+        "target": target,
+        "criteria": report["assignment"]["success_criteria"],
+        "checks": checks,
+        "check_plan": plan_pin,
+    }
+    integration = None
+    if not missing:
+        integration = a5_validation_completed(
+            f,
+            node,
+            report,
+            revision=5,
+            successor="epic-first-view-basis",
+            producer="first-independent-ee",
+            scope=node,
+        )["artifact"]
+    review_basis, selected, _ = handler_review_case("prior", 1)
+    review_basis["review_scope"].update(work=work, candidate=target)
+    operation = selected["technical_review"]
+    operation.update(
+        work=work,
+        checked_target=target,
+        findings_sha256=sha256(execution.canonical_json([])),
+    )
+    operation["counts"]["low"] = 0
+    operation["terminal_receipt"]["checked_target"] = target
+    selected.update(findings=[], dispositions={})
+    request = a6_original(
+        f.repository,
+        "linked-review-request.json",
+        {"reference": operation["operation"]},
+    )
+    checkpoint = f.qualification["current_action_checkpoint"]
+    checkpoint["handler_operations"].append(
+        {
+            "kind": "review",
+            "subject": operation["operation"],
+            "operation": operation["operation"],
+            "session_id": "workflow",
+            "goal_revision": 1,
+            "state": "settled-verified",
+            "request": request,
+            "result": a6_original(
+                f.repository,
+                "linked-review-result.json",
+                {
+                    "reference": operation["operation"],
+                    "request_sha256": request["sha256"],
+                    "settled": True,
+                    "technical_review": operation,
+                },
+            ),
+        }
+    )
+    a5_validation_completed(
+        f,
+        "epic-scope-basis",
+        {
+            "first_coverage": "missing" if missing else "complete",
+            "integration_artifact": integration,
+            "integration_authors": a5_authors(f),
+            "integration_checks": checks,
+            "integration_check_plan": plan_pin,
+            "integration_criteria": report["assignment"]["success_criteria"],
+            "review_basis": review_basis,
+            "record_only_review": selected,
+        },
+        revision=7,
+        successor="epic-scope-decision",
+    )
+
+
+def handler_linked_ee_reservation(f, node, early_actor):
+    from types import SimpleNamespace
+
+    from adaptive_roles import reserve
+
+    authors = a5_authors(f, node)
+    [slot] = f.binding["nodes"][node]["role_slots"]
+    f.assignment["target"]["role_evidence"][node].update(
+        early_ee_observation=early_actor, peer_views_withheld=True
+    )
+    dispatched = f.consume()
+    assert dispatched["status"] == "dispatch-ready"
+    issued = dispatched["dispatch"]
+    [instance] = dispatched.get("role_instances", {}).get(slot["selector"], []) or [
+        execution.handler_early_ee(
+            f.repository,
+            f.assignment,
+            f.qualification["current_action_checkpoint"],
+            f.observation["status"],
+            SimpleNamespace(read=lambda args, *_: f.native_reads[tuple(args)][1]),
+            f.assignment["target"]["role_evidence"][node],
+            bundle_id=f.bundle_id,
+        )
+    ]
+    handle = early_actor["public_handle"]
+    request = {"reference": f"{handle}-send", "bytes": json.dumps(issued)}
+    context = {
+        **dispatched,
+        "observation_basis": "fresh-observe",
+        "original_authors": [
+            execution.handler_pinned_body(f.repository, pin)["native"]
+            for pin in authors.values()
+        ],
+    }
+    reserved = reserve(issued, context, instance, request)
+    assert reserved["status"] == "reserved", reserved
+    reservation = reserved["reservation"]
+    assert reservation["instance"]["public_handle"] == handle
+    return dispatched, reservation
+
+
+def handler_linked_closeout_ee(f, proposal, target, early_actor):
+    from adaptive_roles import intake, settle
+
+    node = "epic-closeout-assessment"
+    validation_observe(
+        f,
+        node,
+        verification_trace(5, "epic-promotion-plan", "epic-promotion-plan-attempt"),
+        revision=14,
+    )
+    attempt = f"{node}-attempt"
+    f.observation["status"]["current"]["attempt"]["attempt_id"] = attempt
+    f.native_reads["status", "--verbose"][1]["current_trace_history"]["entries"][0][
+        "attempt_id"
+    ] = attempt
+    proposal_pin = a5_validation_completed(
+        f, "epic-promotion-plan", proposal, revision=11, successor=node
+    )["artifact"]
+    dispatched, reservation = handler_linked_ee_reservation(f, node, early_actor)
+    issued = dispatched["dispatch"]
+    assert issued["target"]["candidate"] == target
+    assert issued["target"]["closeout_proposal"] == proposal_pin
+    request = reservation["request"]
+    actor = reservation["instance"]
+    report = ordinary_original(
+        {
+            "placement": node,
+            "scope": node,
+            "producer": actor["public_handle"],
+            "session_id": "workflow",
+            "attempt_id": attempt,
+            "work": issued["work"],
+            "target": target,
+        },
+        evaluator=True,
+    )
+    report.update(
+        {key: issued[key] for key in ("work", "procedure", "authority", "target")}
+    )
+    report.update(
+        assignment=issued,
+        native=actor,
+        findings=[],
+        criteria=[
+            {"id": "roadmap", "state": "met", "basis": "Original pinned roadmap"}
+        ],
+    )
+    original = {
+        "status": "complete",
+        "mode": "body",
+        "media_type": "application/json",
+        "request": request,
+        "instance": actor,
+        "receipt": {"reference": request["reference"]},
+        "body": json.dumps(report),
+    }
+    intaken = intake(reservation, original)
+    assert intaken["status"] == "intaken", intaken
+    settled = settle(
+        intaken["reservation"],
+        {
+            "basis": "current-observation",
+            "instance": actor,
+            "request": request,
+            "operation": {
+                "reference": request["reference"],
+                "settled": True,
+                "status": "completed",
+            },
+            "ready": True,
+            "modifying_descendants": [],
+            "outputs": [],
+        },
+    )
+    assert settled["status"] == "settled", settled
+    reservation_pin = a6_original(f.repository, "linked-ee-settlement.json", settled)
+    report_pin = a5_validation_completed(
+        f,
+        node,
+        report,
+        revision=15,
+        successor="epic-project-review",
+        producer=actor["public_handle"],
+        scope=node,
+        attempt_id=attempt,
+    )["artifact"]
+    a5_validation_completed(
+        f,
+        "epic-project-review",
+        {"assessment": report_pin, "verdict": "pass"},
+        revision=17,
+        successor="epic-project-decision",
+    )
+    return report_pin, reservation_pin
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "missing-first",
+        "source-drift",
+        "foreign-proof",
+        "uncertain-complete",
+        "fresh-due",
+    ],
+)
+def test_handler_linked_roadmap_original_reuse(packaged_handler_validation, fault):
+    f = packaged_handler_validation
+    f.assignment["work"]["task"] = None
+    basis, selection, native_nodes, postcommit = handler_final_reuse_git(f)
+    with (f.repository / ".git/info/exclude").open("a") as ignore:
+        ignore.write("/definitions/\n")
+    early_actor = packaged_early_entry(
+        f, plan="linked-approved-plan", handle="closeout-ee"
+    )
+    basis.update(
+        work=execution.work_identity(f.assignment),
+        goal_revision=1,
+        criterion_groups={"delivery": [["roadmap", "whole"]]},
+    )
+    final_target = basis["target"]
+    original_target = basis["closeout"]["snapshot"]["base"]
+    f.assignment["target"]["candidate"] = original_target
+    handler_linked_scope(f, original_target, fault == "missing-first")
+    report, settlement = handler_linked_closeout_ee(
+        f, basis["closeout"]["proposal"], original_target, early_actor
+    )
+    f.assignment["target"]["candidate"] = final_target
+    coordinator = {
+        "route": "native",
+        "public_handle": "coordinator",
+        "runtime_session": "issued-coordinator",
+    }
+    f.assignment["target"]["coordinator_identity"] = coordinator
+    action, basis_node = "epic-goal-assessment", "epic-goal-basis"
+    trace = [(node, attempt, seq + 8) for node, attempt, seq in native_nodes] + [
+        (basis_node, f"{basis_node}-attempt", 15),
+        ("epic-project-decision", "linked-project-ready", 9),
+        ("epic-project-review", "epic-project-review-attempt", 8),
+        ("epic-closeout-assessment", "epic-closeout-assessment-attempt", 7),
+        ("epic-promotion-plan", "epic-promotion-plan-attempt", 6),
+        ("epic-scope-decision", "linked-record-only", 5),
+        ("epic-scope-basis", "epic-scope-basis-attempt", 4),
+        ("epic-integration-assessment", "epic-integration-assessment-attempt", 3),
+        ("epic-check-plan", "epic-check-plan-attempt", 2),
+    ]
+
+    def chosen(node, attempt, option, successor, sequence, source, original):
+        return {
+            "graph_node_id": node,
+            "attempt_id": attempt,
+            "option_id": option,
+            "effect": "advance",
+            "target_graph_node_id": successor,
+            "goal_revision": 1,
+            "trace_sequence": sequence,
+            "references": [
+                {
+                    "source_graph_node_id": source,
+                    "source_attempt_id": original,
+                    "state": "resolved",
+                }
+            ],
+        }
+
+    decisions = (
+        {**postcommit, "trace_sequence": postcommit["trace_sequence"] + 8},
+        chosen(
+            "epic-project-decision",
+            "linked-project-ready",
+            "ready",
+            "epic-master-acceptance",
+            9,
+            "epic-project-review",
+            "epic-project-review-attempt",
+        ),
+        chosen(
+            "epic-scope-decision",
+            "linked-record-only",
+            "record-only-closeout",
+            "epic-promotion-plan",
+            5,
+            "epic-scope-basis",
+            "epic-scope-basis-attempt",
+        ),
+    )
+
+    def observe(node, revision=30, extra=(), decisions=decisions, *, attempt="current"):
+        checkpoint["originals"] = originals[:]
+
+        completed = sorted([*trace, *extra], key=lambda row: -row[2])
+        validation_observe(
+            f,
+            node,
+            *(
+                verification_trace(seq, placement, attempt)
+                for placement, attempt, seq in completed
+            ),
+            decisions=decisions,
+            revision=revision,
+        )
+        verbose = f.native_reads["status", "--verbose"][1]
+        window = verbose["current_trace_history"]
+        seq = completed[0][2] + 1
+        verbose["trace_length"] = window["trace_window"]["last_sequence"] = seq
+        window["entries"][0].update(trace_sequence=seq, attempt_id=attempt)
+        f.observation["status"]["current"]["attempt"]["attempt_id"] = attempt
+        select_validation_original(f, basis_node, basis, "terminal-candidate-basis")
+        select_validation_original(f, basis_node, basis)
+        f.select(basis_node, "completion-boundary", "choice", "completed")
+        f.observation["guidance"]["references"] = [
+            {"source_graph_node_id": basis_node, "state": "resolved"}
+        ]
+
+    # Distinct Action attempts are enforced by the released client.
+    checkpoint = f.qualification["current_action_checkpoint"]
+    checkpoint["original_authors"] = a5_authors(f)
+    originals = checkpoint["originals"][:]
+    observe(action, attempt=f"{action}-attempt")
+    recording = {
+        "schema": "aquarium.orchestration-checkpoint/v3",
+        "work": basis["work"],
+        "target": final_target,
+        "coordinator_identity": coordinator,
+        "procedure": {"native": f.observation["status"]},
+    }
+    source_proof = execution.handler_pinned_body(
+        f.repository, selection["approved_sources"]
+    )
+    source_proof["checkpoint"] = recording
+    selection.update(
+        coordinator="coordinator",
+        scope={"attempt": "epic-scope-basis-attempt"},
+        scope_decision="linked-record-only",
+        proposal=sha256(execution.canonical_json(basis["closeout"]["proposal"])),
+        proposal_attempt="epic-promotion-plan-attempt",
+        assessment_attempt="epic-closeout-assessment-attempt",
+        relay_attempt="epic-project-review-attempt",
+        report=report,
+        ee_settlement=settlement,
+        original_target=original_target,
+        recording_context=a6_original(f.repository, "linked-recording.json", recording),
+        approved_sources=a6_original(
+            f.repository, "linked-source-approval.json", source_proof
+        ),
+    )
+    checkpoint["validation_final_reuse"] = selection
+    frozen = {
+        pin["path"]: (f.repository / pin["path"]).read_bytes()
+        for pin in [report, settlement, *(item["artifact"] for item in originals)]
+    }
+
+    if fault == "source-drift":
+        with (f.repository / "roadmap.md").open("ab") as roadmap:
+            roadmap.write(b"Unapproved postimage.\n")
+
+    def assert_unchanged():
+        assert all(
+            (f.repository / name).read_bytes() == raw for name, raw in frozen.items()
+        )
+
+    def consume_without_ee():
+        result = f.consume()
+        assert result["status"] == "coordinator-owned"
+        assert result["dispatch"] is None and not result.get("dispatches")
+        assert not result.get("role_initializations") and result["phase_skills"] == []
+        return result
+
+    if fault in {"missing-first", "source-drift"}:
+        with pytest.raises(
+            BundleError,
+            match="first integration coverage"
+            if fault == "missing-first"
+            else "accepted|changed|not current",
+        ):
+            f.consume()
+        assert_unchanged()
+        return
+
+    if fault == "fresh-due":
+        checkpoint.pop("validation_final_reuse")
+        dispatched, reservation = handler_linked_ee_reservation(f, action, early_actor)
+        assert dispatched["handler_validation"]["status"] == "assess-current"
+        assert (
+            reservation["instance"]["public_handle"]
+            == execution.handler_pinned_body(f.repository, settlement)["reservation"][
+                "instance"
+            ]["public_handle"]
+            and reservation
+            != execution.handler_pinned_body(f.repository, settlement)["reservation"]
+        )
+        assert dispatched["dispatch"]["authority"]["effects"] == []
+        assert_unchanged()
+        return
+
+    action_result = consume_without_ee()["handler_validation"]
+    assert action_result["report"] == report
+    packet_pin = a6_original(
+        f.repository, f"{action}.original-evidence.json", action_result["packet"]
+    )
+    selection["packet"] = packet_pin
+    proof, companion, outcome = (
+        "epic-goal-proof-decision",
+        "epic-goal-commit-proof",
+        "epic-goal-outcome",
+    )
+    complete = "session.complete"
+    with (f.repository / ".git/info/exclude").open("a") as ignore:
+        ignore.write(f"/{proof}-attempt\n")
+    attempt = f"{action}-attempt"
+    fences = {
+        "workspace_uuid": "workspace",
+        "session_id": "workflow",
+        "attempt_id": attempt,
+    }
+    native_items = []
+    for item in f.document["node_definitions"][action]["items"]:
+        constraints = {}
+        if item["type"] == "choice":
+            choices = item["choices"]
+            constraints.update(
+                choices=choices, choices_total=len(choices), choices_truncated=False
+            )
+        if item["type"] == "check_result":
+            constraints.update(
+                operation_id=item["operation_id"],
+                operation_digest=item["operation_digest"],
+            )
+        native_items.append(
+            {
+                "item_id": item["id"],
+                "type": item["type"],
+                "revision": 0,
+                "satisfied": False,
+                "value_truncated": False,
+                "value": None,
+                "constraints": constraints,
+            }
+        )
+
+    def record_observation(revision, items, command):
+        observe(action, revision=revision, attempt=attempt)
+        f.observation.update(
+            active_items=items,
+            active_items_total=len(items),
+            active_items_truncated=False,
+        )
+        f.observation["mutation_templates"] = [
+            {
+                "command": command,
+                "preconditions": {**fences, "session_revision": revision},
+            }
+        ]
+
+    record_observation(30, native_items, "item.record_many")
+    record_result = consume_without_ee()
+    control = record_result["handler_validation"]
+    assert control["allow"] == "item.record_many"
+    assert record_result["guidance"]["allowed_actions"] == ["item.record_many"]
+    request = {**control["record_request"], "idempotency_key": "linked-item-record"}
+    values = control["values"]
+    assert len(values) == len(request["operations"]) == 9
+    resolved = {
+        name: execution.validation_reuse_value(record, packet_pin, report, name)
+        for name, record in values.items()
+    }
+    selection["record"] = validation_native_receipt(
+        f,
+        "item.record_many",
+        request,
+        {"operations": sorted(request["operations"], key=lambda row: row["item_id"])},
+        {
+            "schema": "podway.item-record-many-result/v2",
+            "graph_node_id": action,
+            "attempt_id": attempt,
+            "revision": 31,
+            "items": [
+                {
+                    "item_id": name,
+                    "expected_item_revision": 0,
+                    "item_revision": 1,
+                    "value_digest": execution.native_value_digest(
+                        record["type"], resolved[name]
+                    ),
+                }
+                for name, record in values.items()
+            ],
+        },
+        request["idempotency_key"] + ".json",
+        wrap=True,
+    )
+    record_observation(
+        31,
+        [
+            {
+                **item,
+                "revision": 1,
+                "satisfied": True,
+                "value": resolved[item["item_id"]],
+            }
+            for item in native_items
+        ],
+        complete,
+    )
+    completed = consume_without_ee()
+    assert completed["handler_validation"]["allow"] == complete
+    assert completed["guidance"]["allowed_actions"] == [complete]
+
+    proof_attempt = f"{proof}-attempt"
+    request = {
+        **fences,
+        "session_revision": 31,
+        "idempotency_key": "linked-final-complete",
+    }
+    selection["complete"] = validation_native_receipt(
+        f,
+        complete,
+        request,
+        {},
+        {
+            "schema": "podway.stage-transition-result/v3",
+            "transition": "complete",
+            "revision": 32,
+            "from_graph_node_id": action,
+            "from_attempt_id": attempt,
+            "to_graph_node_id": proof,
+            "to_attempt_id": "foreign-proof"
+            if fault == "foreign-proof"
+            else proof_attempt,
+        },
+        request["idempotency_key"] + ".json",
+        wrap=True,
+    )
+    if fault == "uncertain-complete":
+        key = (
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            request["idempotency_key"],
+            "--if-workspace-uuid",
+            "workspace",
+        )
+        f.native_reads[key][1].update(found=False, outcome=None)
+        pending = consume_without_ee()
+        assert pending["handler_validation"]["recovery"] == complete
+        assert (
+            pending["handler_validation"]["original_request"]
+            == selection["complete"]["request"]
+        )
+        assert not pending["mutation_templates"]
+        assert_unchanged()
+        return
+
+    def selected_proof(node, revision, extra, history):
+        observe(node, revision, extra, history, attempt=f"{node}-attempt")
+        selected = select_validation_original(f, action, action_result["packet"])
+        assert selected == packet_pin
+        for name, record in values.items():
+            if name != "original-evidence":
+                f.select(action, name, record["type"], resolved[name])
+        if node != proof:
+            select_validation_check(f, proof, "root-proof-current")
+            select_validation_check(f, proof, "disposition-authority")
+            f.select(proof, "disposition-kind", "choice", "not-applicable")
+            select_validation_original(
+                f,
+                proof,
+                {"disposition": "not-applicable"},
+                "disposition-authority-reference",
+            )
+            f.observation["guidance"]["references"].append(
+                {
+                    "source_graph_node_id": proof,
+                    "source_attempt_id": proof_attempt,
+                    "state": "resolved",
+                }
+            )
+
+    action_trace = (action, attempt, 16)
+    # The stored packet keeps its emitted bytes and the same selected path.
+    proof_trace = (proof, proof_attempt, 17)
+    selected_proof(proof, 32, (action_trace,), decisions)
+    a5_native_recipes(f, "verify-achieved", "boundary-conflict")
+    result = consume_without_ee()
+    if fault == "foreign-proof":
+        assert result["handler_validation"]["option"] == "boundary-conflict"
+        assert "did not enter this proof" in result["handler_validation"]["reason"]
+        assert result["guidance"]["allowed_option_ids"] == ["boundary-conflict"]
+        assert_unchanged()
+        return
+    verified = result["handler_validation"]
+    assert verified["option"] == "verify-achieved"
+    assert verified["report_sha256"] == report["sha256"]
+    assert verified["preserved_commit"] == basis["commit"]
+    assert result["guidance"]["allowed_option_ids"] == ["verify-achieved"]
+
+    proof_decision = validation_forward(
+        f,
+        proof,
+        "verify-achieved",
+        companion,
+        item=False,
+        wrapped=True,
+        revision=32,
+        next_attempt=f"{companion}-attempt",
+        sequence=17,
+    )
+    settled_history = (proof_decision, *decisions)
+    extra = (action_trace, proof_trace)
+    selected_proof(companion, 33, extra, settled_history)
+    verified = consume_without_ee()["handler_validation"]
+    assert verified["status"] == "verified"
+
+    def outcome_observation(revision, assessed):
+        selected_proof(
+            outcome,
+            revision,
+            (*extra, (companion, f"{companion}-attempt", 18)),
+            settled_history,
+        )
+        select_validation_original(f, companion, verified, "verified-commit-proof")
+        f.observation["guidance"].update(
+            allowed_actions=["goal.assess_criterion", "session.decide"],
+            goal={
+                "revision": 1,
+                "criteria": [
+                    {
+                        "criterion_id": "delivery",
+                        "status": "satisfied" if assessed else "unassessed",
+                    }
+                ],
+                **({"determined_outcome": "achieved"} if assessed else {}),
+            },
+        )
+        f.observation["mutation_templates"] = [
+            {
+                "command": "goal.assess_criterion",
+                "preconditions": {
+                    **fences,
+                    "session_revision": revision,
+                    "attempt_id": f"{outcome}-attempt",
+                    "goal_revision": 1,
+                },
+            }
+        ]
+
+    outcome_observation(34, False)
+    result = consume_without_ee()
+    [batch] = result["mutation_templates"]
+    assert batch["command"] == "goal.assess_criteria"
+    criteria = result["handler_validation"]
+    assert criteria["status"] == "criteria-ready"
+    rows = action_result["rows"]
+    assert criteria["next_batch"] == rows == verified["criteria"]
+    record = json.loads(batch["stdin_template"])
+    assert record["assessments"] == rows
+    record["idempotency_key"] = "linked-criterion-batch"
+    checkpoint["native_record_original"] = validation_native_receipt(
+        f,
+        "goal.assess_criteria",
+        record,
+        {"actor": None, "assessments": rows},
+        {
+            "schema": "podway.criterion-assessment-many-result/v1",
+            "graph_node_id": outcome,
+            "attempt_id": f"{outcome}-attempt",
+            "goal_revision": 1,
+            "revision": 35,
+            "mode": "assessment",
+            "complete": True,
+            "determined_outcome": "achieved",
+            "results": [
+                {
+                    **{
+                        key: value
+                        for key, value in row.items()
+                        if key not in {"evidence", "items"}
+                    },
+                    "citations": [
+                        {"reference_graph_node_id": name} for name in row["evidence"]
+                    ],
+                }
+                for row in rows
+            ],
+        },
+        record["idempotency_key"] + ".json",
+        wrap=True,
+    )
+    outcome_observation(35, True)
+    decided = consume_without_ee()["handler_validation"]
+    assert decided["status"] == "outcome-ready" and decided["option"] == "achieved"
+    assert (
+        decided["preserved_commit"] == basis["commit"] and decided["criteria"] == rows
+    )
+    assert_unchanged()
+
+
+def test_handler_early_ee_rejects_unbound_origin(current_action):
+    f = current_action
+    status = f.observe("baseline")["status"]
+    bad = a6_original(
+        f.repository, "foreign-early.json", {"instance": {}, "authority": "copied"}
+    )
+    with pytest.raises(BundleError, match="approval|approved|assignment/v3|exact"):
+        execution.handler_early_ee(
+            f.repository,
+            f.assignment,
+            {
+                "handler_early_ee": {
+                    name: bad
+                    for name in (
+                        "request",
+                        "result",
+                        "approval",
+                        "report",
+                        "assignment",
+                    )
+                }
+            },
+            status,
+            None,
+            {},
+        )
+
+
+@pytest.mark.parametrize("case", ["original", "nested", "foreign", "co-author"])
+def test_handler_correction_brief_uses_attributed_original(current_action, case):
+    f = current_action
+    work = execution.work_identity(f.assignment)
+    f.assignment["target"]["coordinator_identity"] = {"public_handle": "coordinator"}
+    f.assignment["authority"]["writer_grant"] = {
+        "id": "bounded-grant",
+        "paths": ["roadmap.md"],
+    }
+    producer = "coordinator" if case == "co-author" else "original-to"
+    artifact = a6_original(
+        f.repository,
+        "correction-facts.json",
+        {
+            "work": {"display_role": "Task Operator"},
+            "native": {"public_handle": producer},
+            "findings": [{"id": "F1", "state": "observed"}],
+        },
+    )
+    brief = {
+        "findings": [{"id": "F1", "report": artifact}],
+        "paths": ["roadmap.md"],
+        "outcome": "resolve-scoped-findings",
+        "judgments": ["affected"],
+        "checks": ["check-original-record"],
+        "grant": "bounded-grant",
+    }
+    if case == "nested":
+        brief["findings"][0]["repair"] = {"prescription": "apply Coordinator patch"}
+    checkpoint = {
+        "originals": [
+            {
+                "artifact": artifact,
+                "source": {
+                    "producer": producer,
+                    "work": work,
+                    "session_id": "foreign" if case == "foreign" else "workflow",
+                },
+            }
+        ]
+    }
+    args = (f.repository, f.assignment, checkpoint, f.observation["status"], brief)
+    if case == "original":
+        assert execution.handler_correction_brief(*args) == brief
+    else:
+        with pytest.raises(
+            BundleError, match="prescriptions|attributed original|authored by"
+        ):
+            execution.handler_correction_brief(*args)
+
+
+@pytest.mark.parametrize(
+    "case", ["distinct", "nested-brief", "diagnostic-author", "writer-author"]
+)
+def test_packaged_handler_correction_keeps_actual_authors_outside_evaluation(
+    current_action, case
+):
+    import yaml
+    from adaptive_definitions import ASSETS
+    from test_adaptive_roles_unit import slot_claim
+
+    f = current_action
+    package = ASSETS / "adaptive/reusable"
+    f.binding.clear()
+    f.binding.update(
+        json.loads((package / "epic-handler-goal.binding.json").read_bytes())
+    )
+    f.document.clear()
+    f.document.update(yaml.safe_load((package / "epic-handler-goal.yaml").read_bytes()))
+    assignment = f.assignment
+    target = assignment["target"]
+    node = "task-correct"
+    assessment_node = "task-result-assessment"
+    target.update(
+        plan="approved-correction-plan",
+        candidate="exact-correction-target",
+        coordinator_identity={
+            "public_handle": "coordinator",
+            "route": "native",
+            "runtime_session": "original-coordinator-runtime",
+        },
+        writer_scope={"plan": "approved-correction-plan", "paths": ["roadmap.md"]},
+    )
+    early_actor = packaged_early_entry(
+        f, plan=target["plan"], handle="approved-epic-evaluator", family="goal"
+    )
+    f.observation = f.observe(node)
+    a5_validation_completed(
+        f,
+        "task-verification-basis",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": {**assignment["work"], "display_role": "Task Operator"},
+            "native": {
+                "public_handle": "diagnosing-to",
+                "route": "native",
+                "runtime_session": "runtime-diagnosing-to",
+            },
+            "findings": [{"id": "F1", "facts": "Reproduced scope mismatch"}],
+        },
+        producer="diagnosing-to",
+        successor="task-verification-route",
+    )
+    checkpoint = f.qualification["current_action_checkpoint"]
+    diagnostic = checkpoint["originals"][-1]
+    f.observation["guidance"]["readback"].clear()
+    (writer_slot,) = f.binding["nodes"][node]["role_slots"]
+    writer = slot_claim(assignment, writer_slot, "repair-writer")
+    actor = writer["observation"]
+    scope = target["writer_scope"]
+    grant = {
+        "active": True,
+        "source": "coordinator",
+        "decision": "approved",
+        "reference": "exact-correction-grant",
+        "workflow_session": "workflow",
+        "revision": 30,
+        "node": node,
+        "attempt": "current",
+        "selector": writer_slot["selector"],
+        "assignment_scope": writer_slot["scope"],
+        "work_scope": writer["expected"]["work_scope"],
+        **scope,
+        **{
+            key: actor[key]
+            for key in (
+                "public_handle",
+                "runtime_session",
+                "herdr_session",
+                "pane",
+                "occupant",
+            )
+            if key in actor
+        },
+    }
+    assignment["authority"].update(writer_grant=grant, writer_grants=[grant])
+    brief = {
+        "findings": [{"id": "F1", "report": diagnostic["artifact"]}],
+        "paths": scope["paths"],
+        "outcome": "resolve-scoped-findings",
+        "judgments": ["affected-result"],
+        "checks": ["original-check"],
+        "grant": grant["reference"],
+    }
+    if case == "nested-brief":
+        brief["findings"][0]["scope"] = {"instructions": {"apply": "Coordinator patch"}}
+    target["role_evidence"] = {
+        node: {
+            "instances": {writer_slot["selector"]: [writer]},
+            "descendant": False,
+            "modifying_descendants": [],
+            "correction_brief": brief,
+        },
+    }
+    select_validation_original(
+        f, "task-correction-writer", {"scoped-reservation": grant["reference"]}
+    )
+    f.select(
+        "task-correction-writer",
+        "writer-grant-current",
+        "check_result",
+        {"outcome": "pass"},
+    )
+    if case == "nested-brief":
+        with pytest.raises(BundleError, match="without prescriptions"):
+            f.consume()
+        return
+    dispatched = f.consume()["dispatch"]
+    assert dispatched["authority"]["writer_grant"] == grant
+    assert dispatched["authority"]["effects"] == ["work"]
+    assert dispatched["target"]["correction_brief"] == brief
+    assert dispatched["target"]["role_execution"]["display_role"] == "Task Operator"
+
+    f.observation = f.observe(assessment_node, revision=36, attempt="evaluation-1")
+    statement = {
+        "original-report": diagnostic["artifact"],
+        "writer": grant["reference"],
+    }
+    select_validation_original(f, "task-delivery", statement)
+    (assessment_slot,) = f.binding["nodes"][assessment_node]["role_slots"]
+    reviewer = {
+        "diagnostic-author": "diagnosing-to",
+        "writer-author": "repair-writer",
+    }.get(case, "independent-te")
+    claim = slot_claim(assignment, assessment_slot, reviewer)
+    assignment["authority"].pop("writer_grants")
+    assignment["authority"].pop("writer_grant")
+    target.pop("writer_scope")
+    target["authors"] = ["diagnosing-to", "repair-writer"]
+    writer_report = a6_original(
+        f.repository,
+        "original-correction-delivery.json",
+        {
+            "schema": "aquarium.executor-handoff/v3",
+            "work": dispatched["work"],
+            "assignment": dispatched,
+            "correction_brief": dispatched["target"]["correction_brief"],
+            "native": {
+                key: actor[key] for key in ("public_handle", "runtime_session", "route")
+            },
+        },
+    )
+    target["role_evidence"][assessment_node] = {
+        "instances": {assessment_slot["selector"]: [claim]},
+        "peer_views_withheld": True,
+        "early_ee_observation": early_actor,
+        "original_authors": {
+            "diagnosing-to": diagnostic["artifact"],
+            "repair-writer": writer_report,
+        },
+    }
+    if case != "distinct":
+        with pytest.raises(BundleError, match="independent|author"):
+            f.consume()
+        return
+    checked = f.consume()["dispatch"]
+    assert checked["work"]["display_role"] == "Task Evaluator"
+    assert checked["authority"]["effects"] == []
+    assert "writer_grant" not in checked["authority"]
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+def test_handler_retain_before_start(current_action, family):
+    import subprocess
+    from types import SimpleNamespace
+
+    import adaptive_admission
+    import adaptive_bundles
+    from adaptive_definitions import ASSETS, definition_id
+
+    f = current_action
+    subprocess.run(["git", "init", "-q", str(f.repository)], check=True)
+    package = ASSETS / "adaptive/reusable"
+    source = (package / f"epic-handler-{family}.yaml").read_bytes()
+    binding = json.loads((package / f"epic-handler-{family}.binding.json").read_bytes())
+    key = adaptive_bundles.native_key(binding)
+
+    def identity(path):
+        raw = adaptive_bundles.read_regular(f.repository, Path(path))
+        assert raw == source
+        return key
+
+    client = SimpleNamespace(identity=identity, repository=f.repository)
+    roots = ["owned-definitions"]
+    assert (
+        adaptive_bundles.resolve_bundle(
+            f.repository, roots, key, native_identity=identity
+        )["status"]
+        == "missing"
+    )
+    preview = dict(zip(("procedure_id", "procedure_version", "procedure_digest"), key))
+    retained = adaptive_bundles.publish_bundle(
+        f.repository,
+        roots,
+        roots[0],
+        source,
+        binding,
+        qualify=lambda data, mapping: adaptive_admission.qualify_known(
+            data, mapping, preview
+        ),
+        native_identity=client.identity,
+    )
+    assert retained["bundle_id"] == definition_id(binding)
+    assert (
+        adaptive_bundles.resolve_bundle(
+            f.repository,
+            roots,
+            key,
+            native_identity=identity,
+            bundle_id=definition_id(binding),
+        )["binding"]
+        == binding
+    )
+    assert not f.calls
+
+
+def handler_entry_originals(
+    f,
+    foreign=None,
+    *,
+    plan="approved-early-plan",
+    handle="observed-ee-handle",
+    first_session="workflow",
+    successor_session="successor-workflow",
+):
+    import subprocess
+    from types import SimpleNamespace
+
+    import adaptive_admission
+    import adaptive_bundles
+    from adaptive_definitions import ASSETS
+    from adaptive_roles import role_slot_profile
+    from adaptive_suitability import retention_scope
+    from test_adaptive_roles_unit import observations
+
+    if not (f.repository / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(f.repository)], check=True)
+    packaged = isinstance(foreign, str) and foreign.startswith("entry-")
+    validation_entry = packaged and foreign not in {
+        "entry-goal",
+        "entry-uncertain",
+        "entry-missing",
+        "entry-missing-both",
+        "entry-task-evaluator",
+        "entry-wrong-root",
+    }
+    roots = ["definitions"]
+    f.assignment["authority"]["preparation"] = {
+        "native_authoring": True,
+        "roots": roots,
+        "write_root": roots[0],
+    }
+    operation = "native-planning-ee"
+    entry = "task-context"
+    work = execution.work_identity(f.assignment)
+    assignment = f.assignment
+    assignment["target"].update(
+        plan=plan,
+        coordinator_identity=f.assignment["target"].get(
+            "coordinator_identity",
+            {
+                "route": "native",
+                "public_handle": "co",
+                "runtime_session": "co-runtime",
+            },
+        ),
+    )
+    report = ordinary_original(
+        {
+            "work": work,
+            "scope": "epic-plan",
+            "placement": "prepare-plan",
+            "producer": handle,
+            "session_id": None,
+            "attempt_id": None,
+            "target": plan,
+        },
+        evaluator=True,
+    )
+    report["findings"] = []
+    report["target"] = {"plan": plan}
+    report["native"].update(route="native", runtime_session="actual-ee-runtime")
+    report["assignment"]["target"] = report["target"]
+    report["assignment"]["procedure"] = None
+    report["assignment"] = execution.ordinary(report["assignment"])
+    profile = role_slot_profile(assignment, "Epic Evaluator", "epic-plan")
+    brief = {
+        "display_role": "Epic Evaluator",
+        "work_scope": {key: work[key] for key in ("repository", "epic")},
+        "workflow_session": first_session,
+        "profile": profile,
+    }
+    expected, current = observations(brief)
+    for row in (expected, current):
+        row.update(
+            route="native", public_handle=handle, runtime_session="actual-ee-runtime"
+        )
+    expected["workflow_session"] = None
+    current["operation"] = {"reference": operation, "settled": True}
+    if foreign is True:
+        current["runtime_session"] = "foreign-ee"
+    report_pin = a6_original(f.repository, "early-ee-report.json", report)
+    request = a6_original(
+        f.repository, "early-ee-request.json", {"reference": operation}
+    )
+    settled = a6_original(
+        f.repository,
+        "early-ee-host-result.json",
+        {
+            "reference": operation,
+            "request_sha256": request["sha256"],
+            "instance": expected,
+            "report": report_pin,
+            "settled": True,
+        },
+    )
+    package = ASSETS / "adaptive/reusable"
+    package_keys = {}
+
+    def native_identity(path):
+        raw = adaptive_bundles.read_regular(f.repository, Path(path))
+        return package_keys[sha256(raw)]
+
+    def preview(path):
+        return dict(
+            zip(
+                ("procedure_id", "procedure_version", "procedure_digest"),
+                native_identity(path),
+            )
+        )
+
+    def retain_family(family):
+        source = (package / f"epic-handler-{family}.yaml").read_bytes()
+        binding = json.loads(
+            (package / f"epic-handler-{family}.binding.json").read_bytes()
+        )
+        native = {key: binding["procedure"][key] for key in ("id", "version", "digest")}
+        native["schema"] = "podway.procedure/v2"
+        key = adaptive_bundles.native_key(binding)
+        package_keys[sha256(source)] = key
+        profile = dict(
+            zip(("procedure_id", "procedure_version", "procedure_digest"), key)
+        )
+        local = SimpleNamespace(repository=f.repository)
+        retention_scope(
+            f.repository, assignment, local, roots=roots, write_root=roots[0]
+        )
+        assert (
+            adaptive_bundles.resolve_bundle(
+                f.repository, roots, key, native_identity=native_identity
+            )["status"]
+            == "missing"
+        )
+        retained = adaptive_bundles.publish_bundle(
+            f.repository,
+            roots,
+            roots[0],
+            source,
+            binding,
+            qualify=lambda raw, mapping: adaptive_admission.qualify_known(
+                raw, mapping, profile
+            ),
+            native_identity=native_identity,
+        )
+        return source, binding, native, retained
+
+    source, binding, native, retained = retain_family("goal")
+    active_source, active_binding, active_native, active_retained = (
+        source,
+        binding,
+        native,
+        retained,
+    )
+    bundle = Path(retained["path"]).relative_to(f.repository)
+    binding_raw = (f.repository / bundle / "binding.json").read_bytes()
+    source_name = (bundle / "procedure.yaml").as_posix()
+    initial_goal = {
+        "goal": "Approved Handler context",
+        "criteria": [
+            {
+                "criterion_id": "approved-context",
+                "statement": "Verify the exact bound Handler context.",
+            }
+        ],
+        "actor": "Coordinator",
+    }
+    subject = a6_original(
+        f.repository,
+        "handler-entry-subject.json",
+        {
+            "work": {**work, "epic": "EPIC-FOREIGN"}
+            if foreign == "foreign-work"
+            else work,
+            "plan": plan,
+            "entrypoint": "epic-handler",
+            "root": roots[0],
+            "task_title": "Approved Handler context",
+            "native": native,
+            "bundle_id": retained["bundle_id"],
+            "binding": {
+                "path": (bundle / "binding.json").as_posix(),
+                "media_type": "application/json",
+                "sha256": sha256(binding_raw),
+                "bytes": len(binding_raw),
+            },
+            "source": {
+                "path": source_name,
+                "sha256": sha256(source),
+                "bytes": len(source),
+            },
+            "initial_goal": initial_goal,
+        },
+    )
+    authority = {
+        "source": "user",
+        "decision": "approved",
+        "plan": plan,
+        "procedure": native,
+        "early_ee_operation": operation,
+        "early_ee_report": report_pin,
+        "handler_subject": subject,
+    }
+    assignment["authority"].setdefault("user_directions", []).append(authority)
+    attempt = {"attempt_id": "begin-attempt", "attempt_number": 1}
+    running = {
+        "session": {"id": first_session, "revision": 1, "lifecycle": "running"},
+        "procedure": native,
+        "goal_revision": 1,
+        "current": {"attempt": attempt, "node": {"graph_node_id": entry}},
+    }
+    first = {
+        "subject": subject,
+        "observation": a6_original(
+            f.repository,
+            "first-observe.json",
+            {
+                "schema": "podway.output/v4",
+                "command": "session.observe",
+                "workspace": {"uuid": "workspace"},
+                "result": {"schema": "podway.observation-result/v6", "status": running},
+            },
+        ),
+    }
+    outcomes = {}
+    for name, mutation in (
+        (
+            "start",
+            {
+                "schema": "podway.session-start-result/v4",
+                "session_state": "prepared",
+                "revision": 0,
+                "goal_defined": False,
+            },
+        ),
+        (
+            "begin",
+            {
+                "schema": "podway.session-begin-result/v2",
+                "session_state": "running",
+                "revision": 1,
+                "goal_defined": True,
+                "goal_revision": 1,
+                "entry_graph_node_id": entry,
+                "attempt": attempt,
+            },
+        ),
+    ):
+        command = f"session.{name}"
+        response = {
+            "schema": "podway.output/v4",
+            "command": command,
+            "workspace": {"uuid": "workspace"},
+            "result": {
+                **mutation,
+                "session_id": first_session,
+                "procedure_digest": native["digest"],
+            },
+        }
+        identity = {
+            "command": command,
+            "protocol_major": 1,
+            "workspace_id": "workspace",
+        }
+        if packaged:
+            frame = (
+                running
+                if name == "begin"
+                else {
+                    "session": {
+                        "id": first_session,
+                        "lifecycle": "prepared",
+                        "revision": 0,
+                    },
+                    "procedure": native,
+                    "current": None,
+                    "goal_revision": None,
+                }
+            )
+            response["session"] = {
+                "id": first_session,
+                "lifecycle": frame["session"]["lifecycle"],
+                "revision_before": 0 if name == "begin" else None,
+                "revision_after": frame["session"]["revision"],
+            }
+            response["workspace"]["latest_workspace_sequence"] = (
+                12 if name == "begin" else 11
+            )
+            response["result"] = {
+                "schema": "podway.mutation-observation-result/v1",
+                "workspace_sequence": response["workspace"][
+                    "latest_workspace_sequence"
+                ],
+                "mutation_result": response["result"],
+                "observation": {
+                    "schema": "podway.observation-result/v6",
+                    "status": frame,
+                },
+            }
+            identity["return_observation"] = True
+        if name == "start":
+            identity["preconditions"] = {
+                "procedure_digest": native["digest"],
+                "expected_procedure_digest": native["digest"],
+            }
+            identity["payload"] = {
+                "source": {
+                    "procedure": "wrong.yaml"
+                    if foreign == "foreign-start"
+                    else source_name
+                },
+                "task_title": "Approved Handler context",
+            }
+        else:
+            identity["preconditions"] = {
+                "session_id": first_session,
+                "session_revision": 0,
+            }
+            identity["payload"] = {
+                "initial_goal": (
+                    {**initial_goal, "goal": "Different goal"}
+                    if foreign == "foreign-begin"
+                    else initial_goal
+                )
+            }
+        digest = sha256(execution.canonical_json(identity))
+        first[name] = a6_original(f.repository, f"first-{name}.json", response)
+        first[f"{name}_request"] = a6_original(
+            f.repository,
+            f"first-{name}-request.json",
+            {
+                "idempotency_key": name,
+                "canonical_identity": identity,
+                "request_digest": digest,
+            },
+        )
+        outcomes[name] = {
+            "found": True,
+            "idempotency_key": name,
+            "outcome": {"request_digest": digest, "response": response},
+        }
+    if foreign in {"uncertain-begin", "entry-uncertain"}:
+        outcomes["begin"] = {"idempotency_key": "begin", "found": False}
+    facts = {
+        "handler_early_ee": {
+            "approval": a6_original(f.repository, "early-approval.json", authority),
+            "result": settled,
+            "request": request,
+            "report": report_pin,
+            "assignment": a6_original(
+                f.repository, "early-issued.json", report["assignment"]
+            ),
+            "first": first,
+        }
+    }
+    successor_case = foreign in {"successor", "foreign-successor"} or validation_entry
+    current_status = running
+    if successor_case:
+        next_id = successor_session
+        next_work = {**work, "task": None if validation_entry else "TASK-002"}
+        next_subject = json.loads((f.repository / subject["path"]).read_bytes())
+        next_subject["work"] = (
+            {**next_work, "epic": "EPIC-FOREIGN"}
+            if foreign == "foreign-successor"
+            else next_work
+        )
+        next_entry = entry
+        if validation_entry:
+            active_source, active_binding, active_native, active_retained = (
+                retain_family("validation")
+            )
+            next_entry = "epic-context"
+            next_bundle = Path(active_retained["path"]).relative_to(f.repository)
+            next_binding = (f.repository / next_bundle / "binding.json").read_bytes()
+            next_subject.update(
+                native=active_native,
+                bundle_id=active_retained["bundle_id"],
+                source={
+                    "path": (next_bundle / "procedure.yaml").as_posix(),
+                    "bytes": len(active_source),
+                    "sha256": sha256(active_source),
+                },
+                binding={
+                    "path": (next_bundle / "binding.json").as_posix(),
+                    "media_type": "application/json",
+                    "bytes": len(next_binding),
+                    "sha256": sha256(next_binding),
+                },
+            )
+        entry_pin = a6_original(f.repository, "successor-subject.json", next_subject)
+        terminal = a6_original(
+            f.repository,
+            "disposed-predecessor.json",
+            {
+                "schema": "podway.output/v4",
+                "command": "session.observe",
+                "workspace": {"uuid": "workspace"},
+                "result": {
+                    "schema": "podway.observation-result/v6",
+                    "status": {
+                        "session": {
+                            "id": "alien-workflow"
+                            if foreign == "entry-foreign-predecessor"
+                            else first_session,
+                            "revision": 12,
+                            "lifecycle": "completed",
+                        },
+                        "procedure": native,
+                        "current": None,
+                        "goal_revision": 1,
+                        "latest_goal_outcome": "achieved",
+                    },
+                    "guidance": None,
+                },
+            },
+        )
+        commit = None
+        if validation_entry:
+            git = [
+                "git",
+                "-C",
+                str(f.repository),
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ]
+            if subprocess.run(
+                [*git, "rev-parse", "--verify", "HEAD^"],
+                capture_output=True,
+                check=False,
+            ).returncode:
+                for label in ("base", "member"):
+                    subprocess.run(
+                        [*git, "commit", "--allow-empty", "-qm", label], check=True
+                    )
+            head, parent, tree = subprocess.check_output(
+                [*git, "rev-parse", "HEAD", "HEAD^", "HEAD^{tree}"],
+                text=True,
+            ).splitlines()
+            if foreign != "entry-existing-validation":
+                (f.repository / ".git/info/exclude").write_text("/*\n")
+            commit = a6_original(
+                f.repository,
+                "verified-member.json",
+                {
+                    "task": work["task"],
+                    "epic": work["epic"],
+                    "workflow": work["workflow_owner"],
+                    "commit": head,
+                    "parent": parent,
+                    "tree": tree,
+                    "reconciled_diff": True,
+                    "reconciled_identity": True,
+                },
+            )
+        disposition = a6_original(
+            f.repository,
+            "predecessor-disposition.json",
+            {
+                "schema": "podway.output/v4",
+                "command": "session.terminal_disposition",
+                "workspace": {"uuid": "workspace"},
+                "result": {
+                    "schema": "podway.terminal-disposition-result/v2",
+                    "session_id": "alien-workflow"
+                    if foreign == "entry-foreign-predecessor"
+                    else first_session,
+                    "session_revision": 12,
+                    "disposition": {
+                        "kind": "handed_off",
+                        **({"reference": commit["path"]} if commit else {}),
+                    },
+                },
+            },
+        )
+        if validation_entry:
+            members = [
+                {
+                    "task": work["task"],
+                    "scope": "substantive",
+                    "terminal": terminal,
+                    "commit": commit,
+                    "disposition": disposition,
+                },
+                {"task": "TASK-003", "scope": "record-only-closeout"},
+            ]
+            if foreign == "entry-mixed":
+                members.append(
+                    {
+                        **members[0],
+                        "task": "TASK-002",
+                        "scope": "mixed",
+                        "open_correction": True,
+                    }
+                )
+            if foreign == "entry-start-foreign-position":
+                terminal_body = json.loads(
+                    (f.repository / terminal["path"]).read_bytes()
+                )
+                terminal_body["result"]["status"]["session"]["id"] = "next-member"
+                commit_body = json.loads((f.repository / commit["path"]).read_bytes())
+                commit_body["task"] = "TASK-002"
+                second_commit = a6_original(
+                    f.repository, "later-member-commit.json", commit_body
+                )
+                disposition_body = json.loads(
+                    (f.repository / disposition["path"]).read_bytes()
+                )
+                disposition_body["result"]["session_id"] = "next-member"
+                disposition_body["result"]["disposition"]["reference"] = second_commit[
+                    "path"
+                ]
+                members.append(
+                    {
+                        "task": "TASK-002",
+                        "scope": "substantive",
+                        "commit": second_commit,
+                        "terminal": a6_original(
+                            f.repository, "later-member-terminal.json", terminal_body
+                        ),
+                        "disposition": a6_original(
+                            f.repository,
+                            "later-member-disposition.json",
+                            disposition_body,
+                        ),
+                    }
+                )
+            facts["handler_member_roster"] = a6_original(
+                f.repository,
+                "member-roster.json",
+                {"work": next_work, "plan": plan, "members": members},
+            )
+        assignment["work"]["task"] = next_work["task"]
+        assignment["authority"]["user_directions"].append(
+            {
+                "source": "user",
+                "decision": "approved",
+                "plan": plan,
+                "work": next_subject["work"],
+                "handler_subject": entry_pin,
+                "predecessor_disposition": disposition,
+            }
+        )
+        if validation_entry:
+            if foreign != "entry-existing-validation":
+                assignment["target"]["base"] = head
+            assignment["authority"]["user_directions"][-1].update(
+                reference="actual-approved-successor",
+                base=head,
+                members=[
+                    {"task": member["task"], "scope": member["scope"]}
+                    for member in members
+                ],
+            )
+        current["workflow_session"] = next_id
+        current_status = {
+            **running,
+            "session": {**running["session"], "id": next_id},
+            "procedure": active_native,
+            "current": {"attempt": attempt, "node": {"graph_node_id": next_entry}},
+        }
+        successor = {
+            "subject": entry_pin,
+            "terminal": terminal,
+            "disposition": disposition,
+            "observation": a6_original(
+                f.repository,
+                "successor-observation.json",
+                {
+                    "schema": "podway.output/v4",
+                    "command": "session.observe",
+                    "workspace": {"uuid": "workspace"},
+                    "result": {
+                        "schema": "podway.observation-result/v6",
+                        "status": current_status,
+                    },
+                },
+            ),
+        }
+        for name in ("start", "begin"):
+            original_entry = json.loads(
+                (f.repository / first[f"{name}_request"]["path"]).read_bytes()
+            )
+            identity = original_entry["canonical_identity"]
+            response = copy.deepcopy(outcomes[name]["outcome"]["response"])
+            wire = response["result"].get("mutation_result", response["result"])
+            wire["session_id"] = next_id
+            wire["procedure_digest"] = active_native["digest"]
+            if packaged:
+                response["session"]["id"] = next_id
+                observed = response["result"]["observation"]["status"]
+                observed["session"]["id"] = next_id
+                observed["procedure"] = active_native
+                if name == "begin":
+                    observed["current"]["node"]["graph_node_id"] = next_entry
+            if name == "start":
+                identity["preconditions"].update(
+                    session_id=first_session,
+                    session_revision=12,
+                    procedure_digest=active_native["digest"],
+                    expected_procedure_digest=active_native["digest"],
+                )
+                identity["payload"]["source"]["procedure"] = next_subject["source"][
+                    "path"
+                ]
+                wire["existing_session"] = {
+                    "action": "archive",
+                    "lifecycle": "completed",
+                    "session_id": first_session,
+                    "session_revision": 12,
+                }
+            else:
+                identity["preconditions"]["session_id"] = next_id
+                wire["entry_graph_node_id"] = next_entry
+            request_key = f"successor-{name}"
+            digest = sha256(execution.canonical_json(identity))
+            successor[name] = a6_original(
+                f.repository, f"{request_key}-result.json", response
+            )
+            successor[f"{name}_request"] = a6_original(
+                f.repository,
+                f"{request_key}-request.json",
+                {
+                    "idempotency_key": request_key,
+                    "canonical_identity": identity,
+                    "request_digest": digest,
+                },
+            )
+            outcomes[request_key] = {
+                "found": True,
+                "idempotency_key": request_key,
+                "outcome": {"request_digest": digest, "response": response},
+            }
+        facts["handler_early_ee"]["successors"] = [successor]
+    return SimpleNamespace(
+        packaged=packaged,
+        validation=validation_entry,
+        current=current,
+        current_status=current_status,
+        outcomes=outcomes,
+        facts=facts,
+        source=active_source,
+        binding=active_binding,
+        native=active_native,
+        retained=active_retained,
+        roots=roots,
+        preview=preview,
+        identity=native_identity,
+        work=work,
+        operation=operation,
+        expected=expected,
+        successor_case=successor_case,
+        disposition=disposition if successor_case else None,
+        terminal=terminal if successor_case else None,
+        members=members if validation_entry else None,
+        next_subject=next_subject if successor_case else None,
+    )
+
+
+def packaged_early_entry(f, *, plan, handle, family="validation"):
+    # Supply native outcome lookup and retained bytes at the mocked transport
+    # boundary. Production still verifies the entire early EE association.
+    if family == "validation":
+        f.assignment["work"].update(task="TASK-001")
+    entry = handler_entry_originals(
+        f,
+        "entry-existing-validation" if family == "validation" else "entry-goal",
+        plan=plan,
+        handle=handle,
+        first_session="earlier-handler-goal" if family == "validation" else "workflow",
+        successor_session="workflow",
+    )
+    f.bundle_id = entry.retained["bundle_id"]
+    f.native_procedure = entry.native
+    f.qualification.setdefault("current_action_checkpoint", {}).update(entry.facts)
+    for key, outcome in entry.outcomes.items():
+        schema = "podway.outcome-lookup-result/v1"
+        f.native_reads[
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            "workspace",
+        ] = (
+            schema,
+            {"schema": schema, **outcome},
+        )
+    return entry.current
+
+
+@pytest.mark.parametrize(
+    "foreign",
+    [
+        False,
+        True,
+        "foreign-work",
+        "foreign-start",
+        "foreign-begin",
+        "uncertain-begin",
+        "successor",
+        "foreign-successor",
+        "entry-goal",
+        "entry-validation",
+        "entry-mixed",
+        "entry-foreign-predecessor",
+        "entry-uncertain",
+        "entry-missing",
+        "entry-missing-both",
+        "entry-task-evaluator",
+        "entry-start-uncertain",
+        "entry-start-missing-disposition",
+        "entry-start-foreign-position",
+        "entry-start-no-authority",
+        "entry-start-reused-key",
+        "entry-wrong-root",
+    ],
+)
+def test_handler_early_ee_continuity(current_action, monkeypatch, foreign):
+    from types import SimpleNamespace
+
+    import adaptive_admission
+    import yaml
+    from adaptive_preparation import requirements, source_authority
+    from test_adaptive_roles_unit import slot_claim
+
+    f = current_action
+    assignment = f.assignment
+    plan = "approved-early-plan"
+    prepared_entry = handler_entry_originals(f, foreign, plan=plan)
+    packaged, validation_entry = prepared_entry.packaged, prepared_entry.validation
+    active_source, active_binding = prepared_entry.source, prepared_entry.binding
+    active_native, active_retained = prepared_entry.native, prepared_entry.retained
+    roots, preview, native_identity = (
+        prepared_entry.roots,
+        prepared_entry.preview,
+        prepared_entry.identity,
+    )
+    current, current_status = prepared_entry.current, prepared_entry.current_status
+    facts, outcomes, work = (
+        prepared_entry.facts,
+        prepared_entry.outcomes,
+        prepared_entry.work,
+    )
+    if packaged:
+        effects = sorted(
+            {
+                effect
+                for mapped in active_binding["nodes"].values()
+                for effect in mapped["effects"]
+                if effect != "covered-work"
+            }
+        )
+        assignment["target"]["procedure_plan"].update(
+            family=active_binding["family"],
+            effects=effects,
+            review=assignment["authority"]["review"],
+            discovery_roots=roots,
+        )
+        assignment["authority"]["effects"] = effects
+        assignment["target"]["candidate"] = "exact-entry-candidate"
+        if validation_entry:
+            assignment["target"].pop("member_scope", None)
+            assignment["target"]["procedure_plan"].pop("member_scope", None)
+        f.binding.clear()
+        f.binding.update(active_binding)
+        f.document.clear()
+        f.document.update(yaml.safe_load(active_source))
+        f.qualification["current_action_checkpoint"] = facts
+        retained_root = Path(active_retained["path"])
+        criteria = requirements(f.repository, assignment)
+        obligation = "validation-integration" if validation_entry else "task-epic-plan"
+        assignment["target"]["prepared_definition"] = {
+            "kind": "reuse",
+            "bundle_id": active_retained["bundle_id"],
+            "procedure": active_binding["procedure"],
+            "source_path": str(retained_root / "procedure.yaml"),
+            "binding_path": str(retained_root / "binding.json"),
+            "coverage_plan": {
+                "criteria": criteria,
+                "source_authority": source_authority(f.repository, assignment),
+                "coverage": [
+                    {
+                        "criterion": name,
+                        "part": part["id"],
+                        "obligation": obligation,
+                        "reason": part["text"],
+                    }
+                    for name, criterion in criteria.items()
+                    for part in criterion["parts"]
+                ],
+            },
+        }
+
+        def resume(
+            repository, selected_roots, procedure, *, client, qualification, **kwargs
+        ):
+            client.identity, client.preview = native_identity, preview
+            return adaptive_admission.resume_selected(
+                repository,
+                selected_roots,
+                procedure,
+                client=client,
+                qualification=qualification,
+                **kwargs,
+            )
+
+        monkeypatch.setattr(execution, "resume_selected", resume)
+        for lookup_key, payload in outcomes.items():
+            f.native_reads[
+                "outcome",
+                "lookup",
+                "--idempotency-key",
+                lookup_key,
+                "--if-workspace-uuid",
+                "workspace",
+            ] = (
+                "podway.outcome-lookup-result/v1",
+                {**payload, "schema": "podway.outcome-lookup-result/v1"},
+            )
+        selected_session = current_status["session"]["id"]
+        if validation_entry:
+            disposition = prepared_entry.disposition
+            members = prepared_entry.members
+            terminal = prepared_entry.terminal
+            disposition_body = json.loads(
+                (f.repository / disposition["path"]).read_bytes()
+            )
+            handoff = disposition_body["result"]["disposition"]
+            handoff.update(summary="Validated member handed off", session_revision=12)
+            # Bind the released receipt and its original key, without changing
+            # the already pinned roster used for the running tests.
+            member = members[0]
+            if foreign != "entry-start-foreign-position":
+                start_disposition = a6_original(
+                    f.repository, "start-disposition.json", disposition_body
+                )
+                member["disposition"] = start_disposition
+                assignment["authority"]["user_directions"][-1][
+                    "predecessor_disposition"
+                ] = start_disposition
+                facts["handler_early_ee"]["successors"][0]["disposition"] = (
+                    start_disposition
+                )
+            facts["handler_member_roster"] = a6_original(
+                f.repository,
+                "member-roster.json",
+                {
+                    "work": execution.work_identity(assignment),
+                    "plan": plan,
+                    "members": members,
+                },
+            )
+            fences = {"session_id": "workflow", "session_revision": 12}
+            assignment["authority"]["user_directions"][-1]["member_roster"] = facts[
+                "handler_member_roster"
+            ]
+            identity = {
+                "protocol_major": 1,
+                "command": "session.terminal_disposition",
+                "workspace_id": "workspace",
+                "preconditions": fences,
+                "payload": {
+                    "disposition": {
+                        name: handoff[name] for name in ("kind", "summary", "reference")
+                    },
+                    "actor": None,
+                },
+            }
+            request_digest = sha256(execution.canonical_json(identity))
+            facts["handler_validation_start"] = {
+                "state": "uncertain"
+                if foreign == "entry-start-uncertain"
+                else "not-submitted",
+                "idempotency_key": "new-validation",
+                "approval": a6_original(
+                    f.repository,
+                    "approved-validation-start.json",
+                    assignment["authority"]["user_directions"][-1],
+                ),
+                "disposition_request": a6_original(
+                    f.repository,
+                    "original-disposition-request.json",
+                    {
+                        "idempotency_key": "original-disposition",
+                        "canonical_identity": identity,
+                        "request_digest": request_digest,
+                    },
+                ),
+            }
+            if foreign == "entry-start-no-authority":
+                assignment["authority"]["user_directions"].pop()
+            for key in ("original-disposition", "new-validation"):
+                found = (
+                    key == "original-disposition"
+                    and foreign != "entry-start-missing-disposition"
+                )
+                data = {
+                    "schema": "podway.outcome-lookup-result/v1",
+                    "idempotency_key": key,
+                    "found": found,
+                }
+                if found:
+                    data["outcome"] = {
+                        "scope": "session",
+                        "request_digest": request_digest,
+                        "response": disposition_body,
+                    }
+                if key == "new-validation" and foreign == "entry-start-reused-key":
+                    data.update(found=True, outcome={"scope": "session"})
+                f.native_reads[
+                    "outcome",
+                    "lookup",
+                    "--idempotency-key",
+                    key,
+                    "--if-workspace-uuid",
+                    "workspace",
+                ] = (
+                    data["schema"],
+                    data,
+                )
+            status = json.loads((f.repository / terminal["path"]).read_bytes())[
+                "result"
+            ]["status"]
+            status["session"]["id"] = "workflow"
+            start_template = {
+                "argv": [
+                    "podway",
+                    "start",
+                    "--procedure",
+                    "<procedure-file>",
+                    "--expect-procedure-digest",
+                    "<procedure-digest>",
+                    "--task",
+                    "<task>",
+                    "--if-workspace-uuid",
+                    "workspace",
+                    "--if-session-id",
+                    "workflow",
+                    "--if-session-revision",
+                    "12",
+                    "--idempotency-key",
+                    "<idempotency-key>",
+                ],
+                "command": "session.start",
+                "authority": "optimistic_concurrency_only",
+                "preconditions": {**fences, "workspace_uuid": "workspace"},
+                "idempotency_key_required": True,
+                "requires_explicit_authorization": True,
+            }
+            start_observation = {
+                "status": status,
+                "guidance": None,
+                "mutation_templates": [start_template],
+                "mutation_templates_truncated": False,
+            }
+
+            def startup_read(args, command, schemas):
+                assert command == "outcome.lookup"
+                f.calls.append(tuple(args))
+                schema, result = f.native_reads[tuple(args)]
+                assert schema in schemas
+                return copy.deepcopy(result)
+
+            def startup():
+                return execution.execution_context(
+                    f.repository,
+                    roots=roots,
+                    entrypoint="epic-handler",
+                    qualification=f.qualification,
+                    client=SimpleNamespace(
+                        repository=f.repository,
+                        health=lambda: copy.deepcopy(start_observation),
+                        read=startup_read,
+                        preview=preview,
+                        identity=native_identity,
+                    ),
+                )
+
+            failures = {
+                "entry-mixed": "substantive member is unfinished",
+                "entry-foreign-predecessor": "predecessor differs",
+                "entry-start-uncertain": "Recover the original Validation start",
+                "entry-start-missing-disposition": "verified original disposition receipt",
+                "entry-start-foreign-position": "last substantive member",
+                "entry-start-no-authority": "authority differs",
+                "entry-start-reused-key": "requires original outcome recovery",
+            }
+            if foreign in failures:
+                with pytest.raises(BundleError, match=failures[foreign]):
+                    startup()
+                assert not any(call[0] == "start" for call in f.calls)
+                return
+            offer = startup()
+            assert (
+                offer["status"] == "validation-start-ready"
+                and offer["dispatch"] is None
+            )
+            assert offer["predecessor"]["task"] == work["task"]
+            [template] = offer["mutation_templates"]
+            assert template["preconditions"] == start_template["preconditions"]
+            assert template["argv"][3] == prepared_entry.next_subject["source"]["path"]
+            assert template["argv"][5] == active_native["digest"]
+            assert template["argv"][-1] == "new-validation"
+            facts.pop("handler_validation_start")
+
+        prepared_status = {
+            "session": {"id": selected_session, "revision": 0, "lifecycle": "prepared"},
+            "procedure": active_native,
+            "goal_revision": None,
+            "current": None,
+        }
+        f.observation = {
+            "status": prepared_status,
+            "guidance": None,
+            "active_items": [],
+            "mutation_templates": [start_template] if validation_entry else [],
+        }
+        f.native_reads["status", "--verbose"] = (
+            "podway.status-result/v5",
+            {
+                **prepared_status,
+                "schema": "podway.status-result/v5",
+                "current_trace_history": verification_window(),
+            },
+        )
+        if foreign == "entry-wrong-root":
+            assignment["authority"]["preparation"]["roots"] = ["other-approved-root"]
+            with pytest.raises(BundleError, match="omits a disclosed definition root"):
+                f.consume()
+            assert f.calls == [("observe",)]
+            return
+        prepared = f.consume()
+        assert (
+            prepared["status"] == "prepared-resolved" and prepared["dispatch"] is None
+        )
+        assert prepared["bundle_id"] == active_retained["bundle_id"]
+        if validation_entry:
+            assert prepared["mutation_templates"] == []
+
+        if validation_entry:
+            validation_observe(f, "epic-context")
+            f.observation["status"]["session"]["id"] = selected_session
+            f.native_reads["status", "--verbose"][1]["session"]["id"] = selected_session
+            if foreign == "entry-mixed":
+                with pytest.raises(BundleError, match="substantive member"):
+                    f.consume()
+                return
+            coupled = f.consume()
+            assert coupled["handler_validation"]["status"] == "verified-member-roster"
+            assert coupled["dispatch"] is None
+            node = "epic-integration-assessment"
+            validation_observe(
+                f,
+                node,
+                verification_trace(6, "epic-check-plan", "epic-check-plan-attempt"),
+            )
+            f.observation["status"]["session"]["id"] = selected_session
+            f.native_reads["status", "--verbose"][1]["session"]["id"] = selected_session
+            plan_body, _ = a6_check_records(
+                f, "exact-entry-candidate", "named-original-check"
+            )
+            a5_validation_completed(
+                f, "epic-check-plan", plan_body, session_id=selected_session
+            )
+            f.observation["guidance"]["readback"].clear()
+            select_validation_original(
+                f, "epic-delivery", {"candidate": "exact-entry-candidate"}
+            )
+            select_validation_original(
+                f, "epic-context", {"member_roster": facts["handler_member_roster"]}
+            )
+            for original in facts["originals"][-2:]:
+                original["source"]["session_id"] = selected_session
+        else:
+            node = (
+                "task-plan-assessment"
+                if foreign == "entry-task-evaluator"
+                else "task-epic-plan-assessment"
+            )
+            f.observation = f.observe(node)
+            select_validation_original(f, "task-plan", {"plan": plan})
+        if not validation_entry and foreign != "entry-task-evaluator":
+            select_validation_original(
+                f, "task-plan-assessment", {"verdict": "pass", "target": plan}
+            )
+            report = ordinary_original(
+                {
+                    "placement": "task-plan-assessment",
+                    "scope": "task-plan",
+                    "producer": "independent-te",
+                    "session_id": "workflow",
+                    "attempt_id": "task-plan-assessment-attempt",
+                    "work": work,
+                    "target": "exact-entry-candidate",
+                },
+                evaluator=True,
+            )
+            report["work"]["display_role"] = "Task Evaluator"
+            select_validation_original(
+                f,
+                "task-plan-assessment",
+                report,
+                "evaluator-assessment",
+                scope="task-plan",
+                producer="independent-te",
+            )
+        f.observation["status"]["procedure"] = active_native
+        if validation_entry:
+            f.native_reads["status", "--verbose"][1]["procedure"] = active_native
+        a5_authors(f, node)
+        roles = f.assignment["target"]["role_evidence"][node]
+        roles.update(early_ee_observation=current, peer_views_withheld=True)
+        if foreign == "entry-task-evaluator":
+            [slot] = f.binding["nodes"][node]["role_slots"]
+            roles["instances"] = {
+                slot["selector"]: [slot_claim(f.assignment, slot, "independent-te")]
+            }
+        if foreign == "entry-missing":
+            facts.pop("handler_early_ee")
+            assignment["authority"]["user_directions"][0].pop("early_ee_operation")
+            assignment["authority"]["user_directions"][0].pop("early_ee_report")
+        if foreign == "entry-missing-both":
+            facts.pop("handler_early_ee")
+            assignment["authority"].pop("user_directions")
+
+            def refuse_role_preparation(*args, **kwargs):
+                pytest.fail("Unapproved evaluator reached the role-preparation gate")
+
+            monkeypatch.setattr(
+                execution, "apply_current_role_slots", refuse_role_preparation
+            )
+        if foreign in {
+            "entry-uncertain",
+            "entry-foreign-predecessor",
+            "entry-missing",
+            "entry-missing-both",
+        }:
+            with pytest.raises(
+                BundleError,
+                match="entry operation is unresolved|disposed Handler lineage|needs its original independent EE association|needs its original approved Epic plan",
+            ):
+                f.consume()
+        else:
+            ready = f.consume()
+            role = (
+                "Task Evaluator"
+                if foreign == "entry-task-evaluator"
+                else "Epic Evaluator"
+            )
+            assert ready["dispatch"]["work"]["display_role"] == role
+            assert ready["dispatch"]["authority"]["effects"] == []
+            assert not ready.get("role_initializations")
+        assert not any(
+            call[0] in {"start", "begin", "record", "complete"} for call in f.calls
+        )
+        return
+    client = SimpleNamespace(read=lambda args, *_: outcomes[args[3]])
+    if foreign and foreign != "successor":
+        with pytest.raises(
+            BundleError,
+            match="early EE native actor|differs from retained entry receipts|entry operation is unresolved",
+        ):
+            execution.handler_early_ee(
+                f.repository,
+                assignment,
+                facts,
+                current_status,
+                client,
+                {"early_ee_observation": current},
+            )
+        return
+    association = execution.handler_early_ee(
+        f.repository,
+        assignment,
+        facts,
+        current_status,
+        client,
+        {"early_ee_observation": current},
+    )
+    assert association["expected"]["workflow_session"] == "workflow"
+    assert association["original_operation"] == prepared_entry.operation
+    assert association["eligible_successor"] is prepared_entry.successor_case
+    assert prepared_entry.expected["workflow_session"] is None

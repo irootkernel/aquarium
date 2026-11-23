@@ -14,6 +14,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 REPOSITORY = Path(__file__).resolve().parents[2]
 BUNDLE_PATH = REPOSITORY / "tests/vm/host_bundle.py"
 PROFILES_ROOT = REPOSITORY / "tests/vm/profiles"
@@ -92,6 +94,9 @@ class HostBundleTest(unittest.TestCase):
             "Combination cases\n"
         )
         (cls.harness / "scenarios/epic-squad.md").write_text("native Squad cases\n")
+        (cls.harness / "scenarios/epic-role-procedures.md").write_text(
+            "Handler cases\n"
+        )
         (cls.harness / "scenarios/role-foundations.md").write_text("foundation cases\n")
         (cls.harness / "scenarios/release-orchestration.md").write_text(
             "release role cases\n"
@@ -170,6 +175,7 @@ class HostBundleTest(unittest.TestCase):
                 "all",
                 "podway-upgrade",
                 "epic-squad",
+                "epic-role-procedures",
                 "release-acceptance",
                 "release-orchestration",
                 "haepari-combination",
@@ -186,6 +192,7 @@ class HostBundleTest(unittest.TestCase):
                     {
                         "podway-upgrade",
                         "epic-squad",
+                        "epic-role-procedures",
                         "release-acceptance",
                         "release-orchestration",
                         "haepari-combination",
@@ -195,7 +202,7 @@ class HostBundleTest(unittest.TestCase):
                 (
                     "podway_previous_release",
                     "PODWAY_PREVIOUS_RELEASE_FILES",
-                    {"podway-upgrade", "all"},
+                    {"podway-upgrade", "all", "epic-role-procedures"},
                 ),
             ):
                 if suite not in suites or argument in overrides:
@@ -943,6 +950,9 @@ class HostBundleTest(unittest.TestCase):
             self.assertIn(prefix + "/" + relative, spec["input"]["selected_files"])
 
     def test_all_keeps_podway_upgrade_profile_separate(self):
+        registry = self.module.load_suites()["suites"]
+        dedicated = "epic-role-procedures"
+        authority = "epic-043-task220-explicit-vm-test-authority"
         release = Path(
             tempfile.mkdtemp(prefix="release-input-", dir=self.work)
         ).resolve()
@@ -966,6 +976,10 @@ class HostBundleTest(unittest.TestCase):
                 candidate_sha=self.git_sha,
                 podway_release=release,
             )
+            self.assertEqual(
+                record["declared_suites"], sorted(set(registry) - {dedicated})
+            )
+            self.assertEqual(len(record["jobs"]), len(registry) - 1)
             self.module._git(clean, "config", "status.showUntrackedFiles", "no")
             dirty = clean / "tests/vm/recipes/untracked-recipe.py"
             dirty.write_text("dirty aggregate harness\n")
@@ -1032,11 +1046,20 @@ class HostBundleTest(unittest.TestCase):
             )
         for index, name in enumerate(record["declared_suites"]):
             spec = json.loads((run_dir / f"spec-{index}.json").read_text())
+            suite = registry[name]
+            self.assertEqual(spec["suite"], name)
+            self.assertEqual(spec["mode"], suite["modes"][0])
+            self.assertEqual(
+                spec["effects"],
+                {
+                    "mode": suite["effects_mode"],
+                    "authorization_reference": suite["authorization_reference"],
+                },
+            )
+            self.assertNotEqual(spec["effects"]["authorization_reference"], authority)
             if name == "epic-squad":
                 outputs = spec["workload"]["required_outputs"]
-                cases = self.module.load_suites()["suites"][name]["manual"][
-                    "required_scenarios"
-                ]
+                cases = registry[name]["manual"]["required_scenarios"]
                 self.assertEqual(len(outputs), 34)
                 for case in cases:
                     for suffix in ("tar", "manifest.json"):
@@ -1062,6 +1085,54 @@ class HostBundleTest(unittest.TestCase):
                     spec["environment"]["profile_id"],
                     profiles["podway-candidate"]["profile_id"],
                 )
+
+    def test_epic_role_procedures_production_manual_job(self):
+        name = "epic-role-procedures"
+        clean = Path(tempfile.mkdtemp(prefix="epic-role-named-", dir=self.work))
+        self.module._git(
+            self.repository, "clone", "-q", str(self.repository), str(clean)
+        )
+        profile = self.baseline()
+        document = json.loads(profile.read_text())
+        previous_bytes = b"synthetic bin/podway\n"
+        podway = next(row for row in document["components"] if row["name"] == "podway")
+        podway.update(
+            version="v0.2.16",
+            executable_sha256="sha256:" + hashlib.sha256(previous_bytes).hexdigest(),
+        )
+        profile.write_text(json.dumps(document))
+        with mock.patch.object(self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"):
+            with pytest.raises(self.module.BundleError, match="matching sealed Podway"):
+                self.build(name, mode="manual", repository=clean)
+            with pytest.raises(self.module.BundleError, match="mode is not declared"):
+                self.build(
+                    name, mode="auto", repository=clean, baseline_profile=profile
+                )
+            run_dir, record = self.build(
+                name, mode="manual", repository=clean, baseline_profile=profile
+            )
+        self.assertEqual(record["declared_suites"], [name])
+        self.assertEqual(len(record["jobs"]), 1)
+        spec = json.loads((run_dir / "spec-0.json").read_text())
+        self.assertEqual(spec["mode"], "manual")
+        self.assertEqual(
+            spec["effects"],
+            {
+                "mode": "live",
+                "authorization_reference": "epic-043-task220-explicit-vm-test-authority",
+            },
+        )
+        self.assertEqual(
+            spec["workload"]["argv"][-4:], ["--suite", name, "--phase", "prepare"]
+        )
+        for filename in ("originals.tar", "originals.manifest.json"):
+            self.assertIn(
+                f"results/{name}/{filename}", spec["workload"]["required_outputs"]
+            )
+        inputs = json.loads((run_dir / "bundle/harness/inputs.json").read_text())
+        self.assertEqual(
+            inputs["podway_upgrade"]["previous_release"]["version"], "v0.2.16"
+        )
 
     def test_candidate_profile_binds_sealed_artifact_bytes(self):
         run_dir, record = self.build()
@@ -1461,3 +1532,80 @@ class HostBundleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_epic_role_procedures_mock_registration(tmp_path):
+    host = load_module(
+        "epic_role_procedures_mock_bundle", REPOSITORY / "tests/vm/host_bundle.py"
+    )
+    cases = json.loads(
+        (REPOSITORY / "tests/vm/fixtures/epic-role-procedures/cases.json").read_bytes()
+    )
+    registry_path = tmp_path / "host_suites.json"
+    pre_enrollment = {
+        "schema": host.SUITES_SCHEMA,
+        "common_env": {},
+        "suites": {
+            "fixture-probe": {
+                "modes": ["auto"],
+                "environment_profile": "stable",
+                "argv": ["/bin/true"],
+                "cwd": "harness",
+                "required_outputs": ["results/fixture-probe.json"],
+                "effects_mode": "offline",
+                "authorization_reference": "mock-only-no-vm",
+                "deadlines": {"run_seconds": 60},
+            }
+        },
+    }
+    registry_path.write_text(json.dumps(pre_enrollment))
+    registry = host.load_suites(registry_path)
+    name = "epic-role-procedures"
+    assert name not in registry["suites"]
+    row = {
+        "modes": ["manual"],
+        "environment_profile": "podway-candidate",
+        "argv": [
+            "/bin/sh",
+            "tests/vm/recipes/guest_entry.sh",
+            "--suite",
+            name,
+            "--phase",
+            "prepare",
+        ],
+        "cwd": "harness",
+        "required_outputs": [
+            f"results/{name}/{case}.json"
+            for case in (
+                "prepared",
+                "fixture",
+                "released-baseline",
+                "candidate",
+                *cases["cases"],
+                "stage-evidence",
+                "consumer-cleanup",
+                "inventories",
+                "result",
+            )
+        ],
+        "manual": {
+            "scenario_document": f"harness/tests/vm/recipes/scenarios/{name}.md",
+            "required_scenarios": list(cases["cases"]),
+        },
+        "effects_mode": "live",
+        "deadlines": {"run_seconds": 0, "manual_seconds": 60},
+        "authorization_reference": None,
+    }
+    files = {
+        row["manual"]["scenario_document"],
+        "harness/tests/vm/recipes/guest_entry.sh",
+    }
+    with pytest.raises(host.BundleError, match="authorization_reference"):
+        host.validate_suite(name, row, files)
+    mock_row = {**row, "authorization_reference": "mock-only-no-vm"}
+    registry["suites"][name] = mock_row
+    registry_path.write_text(json.dumps(registry))
+    enrolled = host.load_suites(registry_path)
+    assert enrolled["suites"].pop(name) == mock_row
+    assert enrolled == pre_enrollment
+    host.validate_suite(name, mock_row, files)

@@ -55,11 +55,86 @@ def _epic_integration_operator(assignment):
     )
 
 
+def _handler_epic_worker(assignment):
+    work = assignment["work"]
+    target = assignment["target"]
+    plan = target.get("procedure_plan", {})
+    procedure = assignment.get("procedure") or {}
+    native = procedure.get("native") or {}
+    active = native.get("current") or {}
+    node = assignment.get("checkpoint")
+    role = work.get("display_role")
+    if (
+        assignment.get("role") != "executor"
+        or work.get("workflow_owner") != "aquarium:epic-handler"
+        or work.get("task") is not None
+        or role not in {"Task Operator", "Support Operator"}
+        or plan.get("entrypoint") != "epic-handler"
+        or plan.get("family") != "validation"
+        or target.get("member_scope") is not None
+        or plan.get("member_scope") is not None
+        or procedure.get("node") != node
+        or active.get("node", {}).get("graph_node_id") != node
+        or active.get("node", {}).get("node_type") != "action"
+        or not _known(active.get("attempt", {}).get("attempt_id"))
+        or not _known(native.get("session", {}).get("id"))
+        or type(native.get("goal_revision")) is not int
+    ):
+        return False
+
+    from adaptive_admission import explicit_binding, source_records
+    from adaptive_definitions import definition_id
+
+    for version, record in source_records():
+        if version != 2 or record["id"] != "aquarium-epic-handler-validation":
+            continue
+        binding = explicit_binding(version, record)
+        if (
+            binding["procedure"] != procedure.get("binding")
+            or definition_id(binding) != procedure.get("bundle_id")
+            or any(
+                native.get("procedure", {}).get(key) != binding["procedure"][key]
+                for key in ("id", "version", "digest")
+            )
+        ):
+            return False
+        slots = binding["nodes"].get(node, {}).get("role_slots", [])
+        if any(
+            (slot["role"], slot["scope"], slot["duty"])
+            == (role, work["assignment_scope"], target.get("role_duty"))
+            for slot in slots
+        ):
+            return True
+        auxiliary = target.get("auxiliary_support")
+        return (
+            role == "Support Operator"
+            and target.get("role_duty") == "factual-support"
+            and isinstance(auxiliary, dict)
+            and auxiliary.get("source") == "coordinator"
+            and auxiliary.get("node") == node
+            and auxiliary.get("session") == native["session"]["id"]
+            and auxiliary.get("attempt") == active["attempt"]["attempt_id"]
+            and assignment["authority"].get("effects") == []
+            and any(
+                slot["scope"] == work["assignment_scope"]
+                and slot["duty"] in {"delivery", "verification"}
+                for slot in slots
+            )
+        )
+    return False
+
+
 def _work_scope(assignment):
     work = assignment["work"]
     role = work["display_role"]
     scope = {key: work.get(key) for key in ("repository", "epic")}
-    if (
+    if _handler_epic_worker(assignment):
+        scope.update(
+            workflow_owner=work["workflow_owner"],
+            bundle_id=assignment["procedure"]["bundle_id"],
+            assignment_scope=work["assignment_scope"],
+        )
+    elif (
         role == "Task Operator"
         and work.get("task") is None
         and _epic_integration_operator(assignment)

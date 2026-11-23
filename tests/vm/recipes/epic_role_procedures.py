@@ -1,0 +1,466 @@
+"""Prepare and collect the manual Epic Handler qualification cases."""
+
+import hashlib
+import json
+import re
+import tarfile
+from pathlib import PurePosixPath
+from subprocess import SubprocessError
+
+import recipe_lib as lib
+from podway_upgrade import observe_tools
+from release_orchestration import publish_archive_pair, recover_archive_pair
+
+SUITE = "epic-role-procedures"
+MANIFEST = "tests/vm/fixtures/epic-role-procedures/cases.json"
+MAX_ORIGINAL_FILES = 256
+MAX_ORIGINAL_BYTES = 64 * 1024 * 1024
+STAGED_RECEIPTS = (
+    "prepared.json",
+    "fixture.json",
+    "released-baseline.json",
+    "candidate.json",
+)
+CASE_IDS = (
+    "handler-admission-and-roles",
+    "planning-member-validation",
+    "criteria-and-roadmap-promotion",
+    "verification-and-review-reuse",
+    "rendered-ui-consumer",
+    "retained-and-opt-out-upgrade",
+)
+
+
+def load_cases(checkout, revision):
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise lib.RecipeError("The fixture requires the sealed candidate Git identity")
+    original = lib.run(["git", "show", f"{revision}:{MANIFEST}"], cwd=checkout)
+    file = checkout / MANIFEST
+    if (
+        original.returncode
+        or file.resolve() != file
+        or file.read_bytes() != original.stdout.encode()
+    ):
+        raise lib.RecipeError("The fixture manifest differs from the sealed candidate")
+    manifest = json.loads(original.stdout)
+    cases = manifest.get("cases", {})
+    fixture = manifest.get("fixture", {})
+    if (
+        manifest.get("schema") != "aquarium.epic-role-procedures-cases/v1"
+        or tuple(cases) != CASE_IDS
+        or any(
+            not isinstance(checks, list)
+            or not checks
+            or any(not isinstance(check, str) or not check for check in checks)
+            or len(set(checks)) != len(checks)
+            for checks in cases.values()
+        )
+        or not isinstance(fixture, dict)
+        or set(fixture)
+        != {"docs/roadmap/README.md", "checks.json", "list.html", "details.html"}
+        or any(not isinstance(body, str) or not body for body in fixture.values())
+    ):
+        raise lib.RecipeError("Invalid Epic Handler case matrix")
+    return manifest, hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def physical(path):
+    if path.resolve() != path:
+        raise lib.RecipeError(f"Unsafe Epic Handler fixture or evidence path: {path}")
+    return path
+
+
+def seed(directory, files):
+    physical(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for relative, contents in files.items():
+        file = physical(directory / relative)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        if file.exists():
+            if not file.is_file() or file.read_bytes() != contents.encode():
+                raise lib.RecipeError("Preserve the existing Epic Handler fixture")
+        else:
+            with file.open("x", encoding="utf-8") as stream:
+                stream.write(contents)
+
+
+def publish(path, document):
+    physical(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        if lib.read_json_safe(path) != document:
+            raise lib.RecipeError(f"Preserve the original receipt: {path.name}")
+        return
+    with path.open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+
+
+def original(path, binding):
+    value = lib.read_json_safe(physical(path))
+    if not isinstance(value, dict) or any(
+        value.get(key) != expected for key, expected in binding.items()
+    ):
+        raise lib.RecipeError(f"Missing or foreign original receipt: {path.name}")
+    return value
+
+
+def verify_case(root, receipt, checks):
+    rows = receipt.get("observations")
+    if (
+        not isinstance(rows, dict)
+        or set(rows) != set(checks)
+        or receipt.get("outcome") not in {"pass", "fail", "incomplete"}
+    ):
+        raise lib.RecipeError("Manual case lacks its observation inventory")
+    originals = {}
+    for row in rows.values():
+        refs = row.get("evidence") if isinstance(row, dict) else None
+        if (
+            not isinstance(refs, list)
+            or not refs
+            or row.get("status") not in {"pass", "fail", "unobserved"}
+            or (receipt["outcome"] == "pass" and row["status"] != "pass")
+        ):
+            raise lib.RecipeError("Manual case lacks original per-check evidence")
+        for ref in refs:
+            if not isinstance(ref, dict) or not isinstance(ref.get("path"), str):
+                raise lib.RecipeError("Invalid manual evidence reference")
+            relative = PurePosixPath(ref["path"])
+            if (
+                relative.is_absolute()
+                or relative.parts[:3] != ("results", SUITE, "originals")
+                or ".." in relative.parts
+                or relative.as_posix() != ref["path"]
+            ):
+                raise lib.RecipeError("Manual evidence must belong to this Job")
+            path = physical(root / relative)
+            size = ref.get("bytes")
+            if type(size) is not int or not 0 <= size <= MAX_ORIGINAL_BYTES:
+                raise lib.RecipeError(
+                    "Original evidence exceeds the suite export bounds"
+                )
+            if (
+                not path.is_file()
+                or path.stat().st_size != size
+                or lib.sha256_file(path) != ref.get("sha256")
+            ):
+                raise lib.RecipeError("Original manual evidence differs from its pin")
+            originals[ref["path"]] = (size, ref["sha256"])
+    return originals
+
+
+def case_originals(root, results, name, binding, checks):
+    path = physical(results / "originals" / f"{name}.json")
+    if path.is_file() and path.stat().st_size > MAX_ORIGINAL_BYTES:
+        raise lib.RecipeError("Original receipt exceeds the suite export bounds")
+    receipt = original(path, binding)
+    files = verify_case(root, receipt, checks)
+    files[path.relative_to(root).as_posix()] = (
+        path.stat().st_size,
+        lib.sha256_file(path),
+    )
+    return receipt, files
+
+
+def stage_originals(root, results, files):
+    if (
+        len(files) > MAX_ORIGINAL_FILES
+        or sum(size for size, _ in files.values()) > MAX_ORIGINAL_BYTES
+    ):
+        raise lib.RecipeError("Original evidence exceeds the suite export bounds")
+    archive = physical(results / "originals.tar")
+    manifest = physical(archive.with_suffix(".manifest.json"))
+    pending = physical(archive.with_suffix(".tar.partial"))
+    pending_manifest = physical(manifest.with_suffix(".json.partial"))
+    recover_archive_pair(archive)
+    document = lib.stage_evidence_archive(pending, root, list(files), list(files))
+    archived = {
+        row["path"]: (row["size"], row["sha256"]) for row in document["members"]
+    }
+    if archived != files:
+        raise lib.RecipeError("Manual originals changed during export")
+    with tarfile.open(pending, "r:") as payload:
+        for member in payload:
+            with payload.extractfile(member) as stream:
+                if (
+                    hashlib.file_digest(stream, "sha256").hexdigest()
+                    != files[member.name][1]
+                ):
+                    raise lib.RecipeError("Manual originals changed during export")
+    if manifest.exists():
+        if lib.read_json_safe(manifest) != document:
+            raise lib.RecipeError("Preserve the staged original evidence archive")
+        pending.unlink()
+    else:
+        lib.write_document(pending_manifest, document)
+        publish_archive_pair(archive, pending, pending_manifest)
+    return {
+        "archive_sha256": document["sha256"],
+        "manifest_sha256": lib.sha256_file(manifest),
+    }
+
+
+def staged_outcomes(results, staged, binding):
+    cases = staged.get("cases")
+    receipts = staged.get("receipts")
+    archives = staged.get("originals")
+    if (
+        not isinstance(cases, dict)
+        or cases.keys() != set(CASE_IDS)
+        or not isinstance(receipts, dict)
+        or receipts.keys() != set(STAGED_RECEIPTS)
+        or not isinstance(archives, dict)
+        or archives.keys() != {"archive_sha256", "manifest_sha256"}
+    ):
+        raise lib.RecipeError("Staged Epic Handler output inventory differs")
+    for name, pin in {
+        **receipts,
+        "originals.tar": archives["archive_sha256"],
+        "originals.manifest.json": archives["manifest_sha256"],
+    }.items():
+        check_staged_pin(results / name, pin)
+    states = set()
+    with tarfile.open(results / "originals.tar", "r:") as archive:
+        members = {member.name: member for member in archive}
+        for case, row in cases.items():
+            if (
+                not isinstance(row, dict)
+                or row.keys() != {"outcome", "sha256"}
+                or row["outcome"] not in ("pass", "fail", "incomplete", "unobserved")
+            ):
+                raise lib.RecipeError(f"Invalid staged case inventory: {case}")
+            path = results / f"{case}.json"
+            check_staged_pin(path, row["sha256"])
+            expected = {**binding, "case": case, "outcome": row["outcome"]}
+            receipt = original(path, expected)
+            if row["outcome"] == "unobserved" and receipt != expected:
+                raise lib.RecipeError(
+                    f"Unobserved case carries unexpected evidence: {case}"
+                )
+            name = f"results/{SUITE}/originals/{case}.json"
+            if row["outcome"] == "unobserved":
+                if name in members:
+                    raise lib.RecipeError(
+                        f"Unobserved case has an archived receipt: {case}"
+                    )
+            else:
+                member = members.get(name)
+                if member is None or not member.isfile():
+                    raise lib.RecipeError(f"Archived case receipt is missing: {case}")
+                with archive.extractfile(member) as raw:
+                    if json.load(raw) != receipt:
+                        raise lib.RecipeError(
+                            f"Captured receipt differs from its archived original: {case}"
+                        )
+            states.add(row["outcome"])
+    return states
+
+
+def check_staged_pin(path, pin):
+    path = physical(path)
+    if not path.is_file() or lib.sha256_file(path) != pin:
+        raise lib.RecipeError(
+            f"Staged Epic Handler output differs from its pin: {path.name}"
+        )
+
+
+def run(context, phase, case=None):
+    lib.guard(context.root)
+    lib.verify_sealed_inputs(context.root)
+    candidate = context.inputs["candidate"]
+    if candidate.get("dirty_harness_snapshot") is not False:
+        raise lib.RecipeError("Epic Handler qualification requires the clean candidate")
+    cases, manifest_digest = load_cases(context.checkout, candidate["git_sha"])
+    results = physical(context.root / "results" / SUITE)
+    fixture = physical(context.root / "fixtures" / SUITE)
+    binding = {
+        "job": context.job,
+        "candidate": candidate,
+        "fixture": str(fixture),
+        "fixture_sha256": manifest_digest,
+        "profile_sha256": context.profile_digest("podway-candidate"),
+    }
+    prepared = results / "prepared.json"
+    if phase == "prepare":
+        seed(fixture, cases["fixture"])
+        if prepared.exists():
+            original(prepared, binding)
+            original(results / "fixture.json", binding)
+            return 0
+        publish(
+            results / "fixture.json", {**binding, "paths": sorted(cases["fixture"])}
+        )
+        publish(
+            prepared,
+            {
+                **binding,
+                "phase": phase,
+                "inventory": context.inventory_entries(),
+                "podway_tools": observe_tools(context, "prior"),
+            },
+        )
+        return 0
+
+    baseline = original(prepared, binding)
+    original(results / "fixture.json", binding)
+    if phase == "released-baseline":
+        if context.established_plugin_version() != context.inputs["prior"][
+            "version"
+        ].removeprefix("v"):
+            raise lib.RecipeError(
+                "Capture the sealed released baseline before replacement"
+            )
+        observations, _ = case_originals(
+            context.root, results, phase, binding, ["released-retained-and-opt-out"]
+        )
+        if observations["outcome"] != "pass":
+            raise lib.RecipeError("Released Handler baseline was not established")
+        publish(results / "released-baseline.json", observations)
+        return 0
+
+    original(results / "released-baseline.json", binding)
+    if phase == "candidate":
+        if (results / "candidate.json").exists():
+            original(results / "candidate.json", binding)
+            return 0
+        if context.established_plugin_version() != context.dev_version.removeprefix(
+            "v"
+        ):
+            raise lib.RecipeError("The sealed candidate installation is not observed")
+        publish(
+            results / "candidate.json",
+            {
+                **binding,
+                "phase": phase,
+                "inventory": context.inventory_entries(),
+                "podway_tools": observe_tools(context, "candidate"),
+            },
+        )
+        return 0
+
+    candidate_receipt = original(results / "candidate.json", binding)
+    if phase == "capture":
+        if case not in cases["cases"]:
+            raise lib.RecipeError("Select one declared Epic Handler manual case")
+        receipt, _ = case_originals(
+            context.root, results, case, {**binding, "case": case}, cases["cases"][case]
+        )
+        publish(results / f"{case}.json", receipt)
+        return 0
+
+    if phase == "stage-evidence":
+        receipt, files = case_originals(
+            context.root,
+            results,
+            "released-baseline",
+            binding,
+            ["released-retained-and-opt-out"],
+        )
+        if receipt != original(results / "released-baseline.json", binding):
+            raise lib.RecipeError("Released baseline original differs from its capture")
+        rows = {}
+        unobserved = {}
+        for case_id, checks in cases["cases"].items():
+            path = physical(results / f"{case_id}.json")
+            case_binding = {**binding, "case": case_id}
+            marker = {**case_binding, "outcome": "unobserved"}
+            captured = original(path, case_binding) if path.exists() else None
+            if captured is None or captured == marker:
+                unobserved[case_id] = marker
+                continue
+            receipt, originals = case_originals(
+                context.root, results, case_id, case_binding, checks
+            )
+            if receipt != captured:
+                raise lib.RecipeError(
+                    f"Manual original differs from its capture: {case_id}"
+                )
+            files.update(originals)
+            rows[case_id] = {
+                "outcome": receipt["outcome"],
+                "sha256": lib.sha256_file(path),
+            }
+        export = stage_originals(context.root, results, files)
+        for case_id, marker in unobserved.items():
+            path = results / f"{case_id}.json"
+            publish(path, marker)
+            rows[case_id] = {"outcome": "unobserved", "sha256": lib.sha256_file(path)}
+        publish(
+            results / "stage-evidence.json",
+            {
+                **binding,
+                "cases": rows,
+                "originals": export,
+                "receipts": {
+                    name: lib.sha256_file(physical(results / name))
+                    for name in STAGED_RECEIPTS
+                },
+            },
+        )
+        return 0
+
+    if phase == "consumer-cleanup":
+        stage = results / "stage-evidence.json"
+        staged = original(stage, binding)
+        stage_pin = lib.sha256_file(stage)
+        states = staged_outcomes(results, staged, binding)
+        actual = context.inventory_entries()
+        problems = lib.postcondition_violations(
+            baseline["inventory"], actual, lambda *_: False
+        )
+        tools = None
+        try:
+            tools = observe_tools(context, "prior")
+        except (lib.RecipeError, OSError, ValueError, SubprocessError) as error:
+            problems.append(f"Restored Podway identity could not be verified: {error}")
+        if tools is not None:
+            # Native identity envelopes carry fresh request IDs and timestamps.
+            for key in ("binary_sha256", "skill_tree_sha256"):
+                if tools[key] != baseline["podway_tools"][key]:
+                    problems.append(f"Restored Podway {key} differs from the baseline")
+        cleanup = "verified" if not problems else "unverified"
+        publish(
+            results / "consumer-cleanup.json",
+            {
+                **binding,
+                "consumer_cleanup": cleanup,
+                "stage_evidence_sha256": stage_pin,
+                "violations": problems,
+                "podway_tools": tools,
+            },
+        )
+        publish(
+            results / "inventories.json",
+            {
+                "before": baseline["inventory"],
+                "candidate": candidate_receipt["inventory"],
+                "after": actual,
+            },
+        )
+        outcome = (
+            "fail"
+            if problems or "fail" in states
+            else "pass"
+            if states == {"pass"}
+            else "incomplete"
+        )
+        publish(
+            results / "result.json",
+            {
+                **binding,
+                "schema": lib.RESULT_SCHEMA,
+                "suite": SUITE,
+                "outcome": outcome,
+                "consumer_cleanup": cleanup,
+                "evidence_sha256": {
+                    "stage-evidence.json": stage_pin,
+                    **{
+                        name: lib.sha256_file(physical(results / name))
+                        for name in ("consumer-cleanup.json", "inventories.json")
+                    },
+                },
+                "scope": "Manual evidence collection and consumer restoration",
+            },
+        )
+        return lib.OUTCOME_EXITS[outcome]
+    raise lib.RecipeError(f"Unknown Epic Handler scenario phase: {phase}")

@@ -225,8 +225,9 @@ Select suites explicitly. `baseline`, `install`, `upgrade` and
 product-absent state, while upgrade restores its declared prior stable.
 `guard-failure-probe` intentionally fails and leaves a declared residue.
 `manual-hold` intentionally retains an unobserved discovery case.
-`SUITE=all` selects every suite alphabetically using its first declared mode,
-without filtering by `MODE`; a nonzero result skips later suites.
+`SUITE=all` omits `epic-role-procedures`, which requires named selection in
+manual mode. It runs the remaining suites alphabetically in their first
+declared mode, regardless of `MODE`. A nonzero result skips later suites.
 
 ## Manual occupancy and completion
 

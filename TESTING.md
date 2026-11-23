@@ -302,8 +302,9 @@ failed recipe to `2`, so capture the wrapper process exit separately. Workload
 outcome, evidence completeness, native cleanup, consumer cleanup and manual
 observations remain separate.
 
-`SUITE=all` selects every configured suite alphabetically using each suite's first
-declared mode, without filtering by `MODE`; a nonzero result skips later suites.
+`SUITE=all` selects aggregate-eligible suites alphabetically in their first
+declared mode, regardless of `MODE`. A nonzero result skips later suites.
+Select the explicit-only `epic-role-procedures` suite by name in manual mode.
 Select explicit suites for a passing batch and retain deliberate failures or
 unobserved cases. Offline unit tests exercise the wrapper, sealing, recipes and
 queue/probe classification with native-envelope fakes, without a controller, VM,
@@ -1298,3 +1299,10 @@ claims. The helper retains `functional_cases: unverified`; successful staging or
 a native PASS cannot supply missing consumer-scope proof or Master's overall
 acceptance. No VM suite or automated LLM evaluation runs inside ordinary
 `make test`.
+
+`epic-role-procedures` is a manual installed gate under EPIC-043 Validation.
+Its [scenario](tests/vm/recipes/scenarios/epic-role-procedures.md) defines the
+sealed inputs, Handler cases, original evidence archive and Podway restoration
+checks. The named production route carries Master's authorization for one
+manual Job. Offline checks exercise the production registry and evidence
+helpers. EPIC-043 Validation records the installed observations.

@@ -860,6 +860,124 @@ def _valid_listed_entry(item: Any) -> bool:
     )
 
 
+def _verify_epic_role_outputs(
+    destination: Path,
+    required_outputs: list[str],
+    declared: dict[str, dict[str, Any]],
+    consumed: dict[str, Any],
+    terminal: dict[str, Any],
+) -> bool:
+    """Reconcile the suite's frozen evidence with the native-collected bytes."""
+    prefix = "results/epic-role-procedures/"
+    receipts = {
+        "prepared.json",
+        "fixture.json",
+        "released-baseline.json",
+        "candidate.json",
+    }
+    archives = {
+        "originals.tar": "archive_sha256",
+        "originals.manifest.json": "manifest_sha256",
+    }
+    final = {"stage-evidence.json", "consumer-cleanup.json", "inventories.json"}
+    case_paths = set(required_outputs) - {
+        prefix + name for name in receipts | archives.keys() | final | {"result.json"}
+    }
+
+    def matches(pins, names):
+        return (
+            isinstance(pins, dict)
+            and pins.keys() == names
+            and all(
+                prefix + name in declared
+                and pin == declared[prefix + name]["sha256"].removeprefix("sha256:")
+                for name, pin in pins.items()
+            )
+        )
+
+    def receipt(name):
+        path = prefix + name
+        raw = (destination / "artifacts" / path).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != declared[path]["sha256"].removeprefix(
+            "sha256:"
+        ):
+            return None
+        return json.loads(raw)
+
+    pins = consumed.get("evidence_sha256")
+    if not matches(pins, final):
+        return False
+    try:
+        stage = receipt("stage-evidence.json")
+        cleanup = receipt("consumer-cleanup.json")
+    except (OSError, ValueError):
+        return False
+    job = consumed.get("job")
+    if (
+        not isinstance(stage, dict)
+        or not isinstance(cleanup, dict)
+        or not isinstance(job, dict)
+        or job.get("job_id") != terminal["job_id"]
+        or any(
+            key not in consumed
+            or stage.get(key) != consumed[key]
+            or cleanup.get(key) != consumed[key]
+            for key in (
+                "job",
+                "candidate",
+                "fixture",
+                "fixture_sha256",
+                "profile_sha256",
+            )
+        )
+        or cleanup.get("stage_evidence_sha256") != pins["stage-evidence.json"]
+        or not matches(stage.get("receipts"), receipts)
+    ):
+        return False
+    archive_pins = stage.get("originals")
+    if (
+        not isinstance(archive_pins, dict)
+        or archive_pins.keys() != set(archives.values())
+        or not matches(
+            {name: archive_pins[key] for name, key in archives.items()}, archives.keys()
+        )
+    ):
+        return False
+    cases = stage.get("cases")
+    if (
+        not isinstance(cases, dict)
+        or not cases
+        or {prefix + name + ".json" for name in cases} != case_paths
+    ):
+        return False
+    states = set()
+    for name, row in cases.items():
+        if (
+            not isinstance(row, dict)
+            or row.keys() != {"outcome", "sha256"}
+            or row["outcome"] not in ("pass", "fail", "incomplete", "unobserved")
+            or not matches({name + ".json": row["sha256"]}, {name + ".json"})
+        ):
+            return False
+        states.add(row["outcome"])
+    restoration = cleanup.get("consumer_cleanup")
+    if (
+        restoration not in ("verified", "unverified")
+        or consumed.get("consumer_cleanup") != restoration
+    ):
+        return False
+    expected = (
+        "fail"
+        if restoration == "unverified" or "fail" in states
+        else "pass"
+        if states == {"pass"}
+        else "incomplete"
+    )
+    return consumed.get("outcome") == expected and (
+        terminal.get("final_verdict") != "PASS" or expected == "pass"
+    )
+
+
 def _verify_export(
     destination: Path,
     entry: dict[str, Any],
@@ -1023,6 +1141,10 @@ def _verify_export(
     if not all(
         candidate.get(key) == sealed_candidate.get(key)
         for key in ("git_sha", "development_version", "artifact_tree_sha256")
+    ):
+        return None
+    if entry["suite"] == "epic-role-procedures" and not _verify_epic_role_outputs(
+        destination, required_outputs, declared, consumed, terminal_result
     ):
         return None
     return missing_guest_log, consumed
