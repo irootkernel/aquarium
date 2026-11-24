@@ -5,7 +5,7 @@ import re
 import sys
 from copy import deepcopy
 from hashlib import sha256
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 if __name__ != "__main__":
@@ -634,8 +634,35 @@ def original_author_keys(work, authors, references, *, member_reports=None):
             "Independent seats need complete original author evidence",
         )
 
-    def checked(handle, reference, member_task=None):
-        report = artifact(work["repository"], reference)
+    def checked(handle, reference, member_task=None, verified_report=None):
+        repository = work["repository"]
+        report = (
+            role_artifact(repository, reference)
+            if verified_report is None
+            else verified_report
+        )
+        issued = report.get("assignment")
+        if verified_report is None and isinstance(issued, dict):
+            versioned = "investigation_protocol" in issued
+            if member_task is not None and (
+                versioned
+                or (
+                    _pinned_path(issued)
+                    and not all(
+                        isinstance(report.get(key), dict) for key in ISSUED_FIELDS
+                    )
+                )
+            ):
+                raise BundleError(
+                    "not-established",
+                    "Archived investigator lacks settled original proof",
+                )
+            # role_artifact verifies any supplied reservation against the raw report.
+            if versioned and "role_reservation" not in reference:
+                raise BundleError(
+                    "not-established",
+                    "Versioned investigator lacks matching settled author proof",
+                )
         native, original = report.get("native"), report.get("work")
         task = original.get("task") if isinstance(original, dict) else None
         if (
@@ -678,14 +705,40 @@ def original_author_keys(work, authors, references, *, member_reports=None):
         if origins is None:
             keys.update(checked(handle, reference))
             continue
-        if not any(ref == reference for _, ref in origins):
+        if not any(ref == reference for _, ref, _ in origins):
             raise BundleError(
                 "not-established",
                 "Original author report lacks its scoped actual identity",
             )
-        for task, ref in origins:
-            keys.update(checked(handle, ref, task))
+        for task, ref, verified_report in origins:
+            keys.update(checked(handle, ref, task, verified_report))
     return keys
+
+
+def archived_investigator_report(report, pin, reservation, *, protocol):
+    """Read the report against its selected, settled investigation reservation."""
+    try:
+        reference = report["assignment"]
+        original = reservation["original"]
+        issued = original["issued_assignment"]
+        fields = {"path", "bytes", "sha256"}
+        if protocol is not None:
+            fields.add("investigation_protocol")
+        if (
+            not _pinned_path(reference)
+            or reference.keys() != fields
+            or investigation_reference_protocol(reference) != protocol
+            or issued["reference"] != reference
+            or not _published_investigation(
+                reservation["assignment"], reservation["request"], reference
+            )
+        ):
+            raise ValueError(
+                "Archived report lacks the published investigation request"
+            )
+        return settled_role_report(report, reservation, pin=pin)
+    except (KeyError, TypeError, ValueError) as error:
+        raise BundleError("not-established", str(error)) from error
 
 
 def validate_independent_seats(author_keys, actors, other_actors):
@@ -2006,12 +2059,214 @@ def _matches_issued_assignment(reported, assignment, captured):
     )
 
 
+ISSUED_FIELDS = ("work", "target", "procedure", "authority")
+INVESTIGATION_REFERENCE_PROTOCOL = "aquarium.task-investigation-reference/v1"
+
+
+def investigation_reference_protocol(reference):
+    if not isinstance(reference, dict) or "investigation_protocol" not in reference:
+        return None
+    if (
+        reference["investigation_protocol"] != INVESTIGATION_REFERENCE_PROTOCOL
+        or not _pinned_path(reference)
+        or reference.keys() != {"path", "bytes", "sha256", "investigation_protocol"}
+    ):
+        raise ValueError("Invalid issued investigation reference protocol")
+    return INVESTIGATION_REFERENCE_PROTOCOL
+
+
+def _compact_investigation(assignment):
+    work, target, authority = (
+        assignment["work"],
+        assignment["target"],
+        assignment["authority"],
+    )
+    plan = target.get("procedure_plan", {})
+    return (
+        assignment["role"] == "executor"
+        and assignment["checkpoint"]
+        == assignment["procedure"]["node"]
+        == "task-investigate"
+        and work.get("workflow_owner") == "aquarium:epic-handler"
+        and work.get("display_role") == "Task Operator"
+        and work.get("assignment_scope") == "task-investigation"
+        and plan.get("entrypoint") == "epic-handler"
+        and plan.get("family") == "goal"
+        and target.get("role_execution", {}).get("route") == "native"
+        and target.get("role_duty") == "investigation"
+        and authority.get("effects") == []
+        and "writer_grant" not in authority
+        and "writer_scope" not in target
+    )
+
+
+def native_role_report_instructions(assignment):
+    if not _compact_investigation(assignment):
+        return ""
+    return (
+        "Return one complete aquarium.executor-handoff/v3 JSON body. Preserve your actual "
+        "native identity, original operation and readable evidence. If the published request "
+        "includes an issued assignment reference, use it unchanged. You may then omit work, "
+        "target, procedure and authority. Any of those fields you include must match the "
+        "issued value exactly. Use the full inline assignment and required fields only "
+        "when the original request was issued without an assignment reference. If the "
+        "published reference is missing from your evidence, report the gap. "
+        "Return deliverables, changed_artifacts, gaps and results as arrays, a settlement "
+        "object and the actual next_owner. Leave changed_artifacts empty. Give each result "
+        "a nonblank fact or a nonblank outcome and reason. Use readable evidence strings or "
+        "objects with path, reference, id or sha256. Keep original gaps and negative evidence."
+    )
+
+
+def _issued_request_header(operation, reference):
+    return {"operation": operation, "issued_assignment": reference}
+
+
+def prepare_role_dispatch(assignment, operation, issued_assignment):
+    """Render a native Handler request from the exact issued assignment bytes."""
+    assignment = _record(assignment, "Assignment")
+    _assignment_records(assignment)
+    _assignment_frame(assignment)
+    instructions = native_role_report_instructions(assignment)
+    if not instructions or not _known(operation):
+        raise ValueError(
+            "Expected the native Handler investigation assignment and operation"
+        )
+    original = _record(issued_assignment, "Frozen issued assignment")
+    reference = _record(original.get("reference"), "Issued assignment reference")
+    if (
+        original.keys() != {"reference", "body"}
+        or reference.keys() != {"path", "bytes", "sha256"}
+        or not _pinned_path(reference)
+        or not _matches_issued_assignment(reference, assignment, original)
+    ):
+        raise ValueError("Frozen issued assignment differs from the current dispatch")
+    try:
+        from adaptive_bundles import read_regular
+    except ModuleNotFoundError as error:
+        raise ValueError(
+            "Run prepare-role-dispatch with the Aquarium Python runner"
+        ) from error
+    raw = read_regular(Path(assignment["work"]["repository"]), Path(reference["path"]))
+    if raw != original["body"].encode("utf-8"):
+        raise ValueError("Issued assignment file differs from the captured bytes")
+
+    reference = {
+        **reference,
+        "investigation_protocol": INVESTIGATION_REFERENCE_PROTOCOL,
+    }
+    header = _issued_request_header(operation, reference)
+    text = (
+        json.dumps(header, ensure_ascii=False, allow_nan=False, sort_keys=True)
+        + "\nRead the issued assignment at that reference. Verify its byte count and SHA-256 "
+        "before work. Follow the exact assigned scope and report unreadable inputs.\n"
+        + instructions
+        + "\n"
+    )
+    return {
+        "request": {"reference": operation, "bytes": text},
+        "issued_assignment": {**original, "reference": reference},
+    }
+
+
+def _issued_request(request):
+    try:
+        header = _loads(request["bytes"].split("\n", 1)[0])
+    except ValueError:
+        return {}
+    return header if isinstance(header, dict) else {}
+
+
+def _published_reference(request, reference):
+    return _issued_request(request) == _issued_request_header(
+        request["reference"], reference
+    )
+
+
+def _published_investigation(assignment, request, reference):
+    return (
+        _compact_investigation(assignment)
+        and reference != assignment
+        and _published_reference(request, reference)
+    )
+
+
+def _ordinary_report_fields(report, assignment, captured, request):
+    reference = report.get("assignment")
+    if not _compact_investigation(assignment):
+        return report
+    header = _issued_request(request)
+    expected_protocol = investigation_reference_protocol(
+        header.get("issued_assignment")
+    )
+    if reference == assignment and expected_protocol is None:
+        return report
+    published = header == _issued_request_header(request["reference"], reference)
+    report_protocol = investigation_reference_protocol(reference)
+    if (expected_protocol is not None or report_protocol is not None) and (
+        not published or report_protocol != expected_protocol
+    ):
+        raise ValueError("Report differs from the published investigation protocol")
+    if not published:
+        return report
+    if (
+        not _pinned_path(reference)
+        or not _matches_issued_assignment(reference, assignment, captured)
+        or any(
+            key in report and report[key] != assignment[key] for key in ISSUED_FIELDS
+        )
+    ):
+        raise ValueError("Report differs from the published issued assignment")
+    return {**report, **{key: assignment[key] for key in ISSUED_FIELDS}}
+
+
+def settled_role_report(report, reservation, *, pin=None):
+    """Return a derived report view after rechecking its actual settled original."""
+    reservation = _record(reservation, "Original role reservation")
+    assignment = _reservation_records(reservation)
+    original = _record(reservation.get("original"), "Original role result")
+    body = original.get("body")
+    if (
+        not _compact_investigation(assignment)
+        or original.get("media_type") != "application/json"
+        or not isinstance(body, str)
+        or (pin is not None and not _byte_identity(pin, body))
+        or _loads(body) != report
+        or settle(reservation, reservation.get("settlement", {}))["status"] != "settled"
+    ):
+        raise ValueError("Settled role result does not bind the raw report")
+    return deepcopy(
+        _ordinary_report_fields(
+            report,
+            assignment,
+            original.get("issued_assignment"),
+            reservation["request"],
+        )
+    )
+
+
+def role_artifact(repository, reference):
+    """Read an existing artifact, using captured settlement for compact Handler reports."""
+    report = artifact(repository, reference)
+    if "role_reservation" in reference:
+        try:
+            return settled_role_report(
+                report, reference["role_reservation"], pin=reference
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise BundleError("not-established", str(error)) from error
+    return report
+
+
 def _ordinary_report(body, original, assignment, actor, request):
     report = _loads(body)
     if not isinstance(report, dict) or not _matches_issued_assignment(
         report.get("assignment"), assignment, original.get("issued_assignment")
     ):
         return False
+    report = _ordinary_report_fields(
+        report, assignment, original.get("issued_assignment"), request
+    )
     target = report.get("target")
     evidence = report.get("evidence")
     if (
@@ -2054,6 +2309,9 @@ def _ordinary_report(body, original, assignment, actor, request):
             for key in ("deliverables", "changed_artifacts", "gaps", "results")
         )
         and bool(report["results"])
+        and (
+            not _compact_investigation(assignment) or report["changed_artifacts"] == []
+        )
         and all(_executor_result(row, assignment, request) for row in report["results"])
         and isinstance(report.get("settlement"), dict)
         and (
@@ -2425,6 +2683,13 @@ def intake(reservation, original, selection=None):
             complete = (
                 original.get("media_type") == "text/markdown"
                 and original.get("assignment") == assignment
+                and (
+                    not _compact_investigation(assignment)
+                    or investigation_reference_protocol(
+                        _issued_request(request).get("issued_assignment")
+                    )
+                    is None
+                )
                 and _producer_proof(original, actor, request)
             )
     except (UnicodeError, ValueError):
@@ -2640,6 +2905,14 @@ def settle(reservation, observation):
         or observation.get("ready") is not True
     ):
         return held("execution-or-readiness-unverified")
+    if (
+        operation.get("status") == "failed"
+        and original["media_type"] == "application/json"
+        and _published_investigation(
+            assignment, request, _loads(original["body"]).get("assignment")
+        )
+    ):
+        return held("execution-or-readiness-unverified")
     if not _settled_descendants(original, observation.get("modifying_descendants")):
         return held("modifying-descendants-unsettled")
     if not _settled_outputs(
@@ -2652,10 +2925,15 @@ def settle(reservation, observation):
 
 
 def main():
-    commands = {"reserve": reserve, "intake": intake, "settle": settle}
+    commands = {
+        "prepare-role-dispatch": prepare_role_dispatch,
+        "reserve": reserve,
+        "intake": intake,
+        "settle": settle,
+    }
     try:
         if len(sys.argv) != 2 or sys.argv[1] not in commands:
-            raise ValueError("Expected one command: reserve, intake or settle")
+            raise ValueError(f"Expected one command: {', '.join(commands)}")
         args = _record(_loads(sys.stdin.read()), "Command input")
         result = commands[sys.argv[1]](**args)
         payload = json.dumps(result, ensure_ascii=True, allow_nan=False)

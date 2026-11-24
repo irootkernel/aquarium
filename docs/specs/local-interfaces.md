@@ -467,7 +467,7 @@ review/acceptance/grants remain ordinary workflow responsibilities.
 ## Standalone role commands
 
 Run [`adaptive_roles.py`](../../plugins/aquarium/shared/adaptive_roles.py) with
-one of `reserve`, `intake` or `settle`.
+`prepare-role-dispatch`, `reserve`, `intake` or `settle`.
 
 ```text
 python3 -I <plugin-root>/tools/aquarium-python/runtime.py run shared/adaptive_roles.py <command>
@@ -475,13 +475,15 @@ python3 -I -S -B <plugin-root>/shared/adaptive_roles.py <command>
 ```
 
 The installed helper runner checks its Python environment before invoking the
-command. The direct opt-out invocation uses the Python standard library and
-works without PyYAML or `jsonschema`. The helper reads one JSON object from stdin
+command. Use that runner for `prepare-role-dispatch`. The direct invocation
+of the other three commands uses the Python standard library and works
+without PyYAML or `jsonschema`. The helper reads one JSON object from stdin
 and writes one to stdout. It requires no Podway executable, roots, admitted
 entrypoint or health check.
 
 | Command | Top-level input | Success result |
 | --- | --- | --- |
+| `prepare-role-dispatch` | `assignment`, `operation`, `issued_assignment` | Exact `request` and captured `issued_assignment` for the native Handler Task investigation |
 | `reserve` | `assignment`, `context`, `instance`, `request` | `reserved` with `reservation`, or `recover-original` with the unchanged pending reservation |
 | `intake` | `reservation`, `original`, optional `selection` | `intaken` with the reservation and complete original |
 | `settle` | `reservation`, `observation` | `settled` with the original reservation and observed settlement |
@@ -492,6 +494,36 @@ unsupported command, malformed JSON or invalid input shape exits 2 with
 `status: invalid-input`, `message` and `details`. A failure to select the
 installed Python environment uses the
 [runner's own result contract](../../plugins/aquarium/references/python-runtime.md).
+
+### Prepare a native investigation request
+
+Save the current `task-investigate` Task Operator assignment as a regular
+file inside its worktree. Supply the file's exact UTF-8 text in
+`issued_assignment.body` and pin it with `path`, `bytes` and `sha256` in
+`issued_assignment.reference`. The helper reads the pinned file with the
+contained path rules. It refuses external paths, Git metadata, symlinks and
+bytes that differ from the capture. `operation` names the original role
+operation. Reserve the returned request and send its `bytes` unchanged. The
+returned issued reference includes `investigation_protocol` with the value
+`aquarium.task-investigation-reference/v1`. Keep it in the request, intake
+capture and report reference. See the
+[mapped Handler role contract](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence)
+for selection and later author readback.
+
+At `task-team`, current evidence includes `investigation_author_proof` only when
+the selected investigator original has a versioned `assignment` reference,
+a `native_completion` pin and a verified `role_reservation`. Carry that proof in
+the native-recorded Task delivery
+under `work_authors.investigation_proofs[public_handle]`. It carries the
+selected `source` and `artifact`, the source `attempt_number`, the
+`team_attempt_id`, the `native_completion` pin and the settled reservation.
+It also carries `investigation_protocol` from the original report.
+Task-null Validation reads the bare pin in
+`work_authors.reports` from the accepted delivery and requires the matching
+proof for a versioned reference. It looks up the original investigation
+completion and rechecks settlement against the captured assignment and raw
+report. Earlier unversioned full-reference reports keep their accepted
+delivery provenance without a read of the issued file.
 
 ### Reserve an instance
 
@@ -603,6 +635,16 @@ includes its issued assignment or a reference to it. For the reference form,
 provide `issued_assignment: {reference, body}` with the captured assignment
 bytes. For Markdown, provide the attributed `assignment` alongside the body.
 
+The native read-only `task-investigate` Task Operator can omit `work`,
+`target`, `procedure` and `authority` when the report repeats the published
+assignment reference and intake can verify the captured issued bytes. Any
+supplied field must match the issued value. Investigation reports must
+have an empty `changed_artifacts` array. Keep the raw report and pass its
+settled `role_reservation` with the selected original evidence. The Task
+delivery's author inventory uses the bare report pin. Retain the issued
+assignment bytes in the settled reservation for later author readback.
+Other roles and inline reports keep their existing field requirements.
+
 When a JSON report's `native` record omits any required actor field, or the
 body is Markdown, supply `original.producer_proof` with these four fields.
 
@@ -672,7 +714,8 @@ Supply the completed intake and an observation with
 `basis: current-observation`, the actual `instance`, the exact `request`,
 `ready: true` and an `operation` with the matching `reference` and
 `settled: true`. Include `modifying_descendants` and `outputs` arrays, even
-when empty. Descendant rows carry `reference` and `settled`.
+when empty. Descendant rows carry `reference` and `settled`. A failed native
+operation holds settlement for a published investigation reference.
 
 Record output ownership in original evidence or output rows. Use
 `{path, creator}` for an owned output and include `sha256` and `bytes` for

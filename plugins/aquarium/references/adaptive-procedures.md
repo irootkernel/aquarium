@@ -726,9 +726,11 @@ are not probed by this path; the selected review route owns provider readiness.
 `<approved-root>/.local/<bundle-id>/`. It validates regular non-symlink ancestry,
 actual target ignore rules and untracked state. Suitable existing ignore policy
 is preserved; a new local policy is exclusive and cannot overwrite a conflict.
-A short worktree Git-directory lock serializes writers across all supplied roots;
-exclusive atomic rename publishes the complete bundle. Interrupted staging is
-not adopted. The lock contains no session or progress data.
+An advisory lock on the physical Git worktree root directory serializes writers
+across all supplied roots. The descriptor opens read-only and the lock creates
+no file. Exclusive atomic rename publishes the complete bundle. Interrupted
+staging is not adopted. Settle publishers using the former Git-directory lock
+before switching publisher versions on a worktree.
 When the current ordinary qualification discloses `authority.preparation.roots`,
 selected admission, publication, resume and supersede preparation/execution must
 include every disclosed root in their exact-key search before replacement. Read-only recovery requires no write grant. Existing

@@ -312,19 +312,38 @@ def resolve_bundle(
 
 @contextlib.contextmanager
 def publication_lock(repository):
-    """An empty worktree Git-metadata lock, without session/bundle state."""
-    result = git(repository, "rev-parse", "--git-path", "aquarium-adapt.lock")
+    """Serialize publication across all roots in the physical Git worktree."""
+    repository = Path(repository).resolve(strict=True)
+    result = git(repository, "rev-parse", "--show-toplevel")
     if result.returncode:
         raise BundleError("git-error", "Cannot locate worktree publication lock")
-    path = Path(os.fsdecode(result.stdout).strip())
-    if not path.is_absolute():
-        path = Path(repository) / path
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    worktree = Path(os.fsdecode(result.stdout).removesuffix("\n"))
+    if not worktree.is_absolute():
+        raise BundleError("unsafe", "Publication needs an absolute Git worktree root")
+    worktree = worktree.resolve(strict=True)
+    if not repository.is_relative_to(worktree):
+        raise BundleError("unsafe", "Publication is outside the Git worktree root")
+
+    descriptor = os.open(
+        worktree, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    )
     try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise BundleError("unsafe", "Publication lock is not a regular file")
+        locked = os.fstat(descriptor)
+
+        def verify_worktree():
+            try:
+                current = worktree.stat(follow_symlinks=False)
+            except OSError as exc:
+                raise BundleError(
+                    "unsafe", "Worktree changed during publication"
+                ) from exc
+            if not os.path.samestat(locked, current):
+                raise BundleError("unsafe", "Worktree changed during publication")
+
         fcntl.flock(descriptor, fcntl.LOCK_EX)
-        yield
+        verify_worktree()
+        yield verify_worktree
+        verify_worktree()
     finally:
         os.close(descriptor)
 
@@ -423,7 +442,7 @@ def publish_bundle(
             "Existing exact-key content requires recovery",
             preflight,
         )
-    with publication_lock(repository):
+    with publication_lock(repository) as verify_worktree:
         resolved = resolve_bundle(
             repository, roots, key, native_identity=native_identity, bundle_id=bundle_id
         )
@@ -442,8 +461,17 @@ def publish_bundle(
             raise BundleError(
                 resolved["status"], "Existing exact-key content requires recovery"
             )
+        verify_worktree()
         local = _ignored_local(repository, write_root, bundle_id)
         with directory(repository, local) as descriptor:
+
+            def verify_retention_parent():
+                with directory(repository, local) as current:
+                    if not os.path.samestat(os.fstat(current), os.fstat(descriptor)):
+                        raise BundleError(
+                            "unsafe", "Retention directory changed during publication"
+                        )
+
             try:
                 existing = os.stat(bundle_id, dir_fd=descriptor, follow_symlinks=False)
             except FileNotFoundError:
@@ -477,19 +505,14 @@ def publish_bundle(
                         stream.flush()
                         os.fsync(stream.fileno())
                 os.fsync(stage)
-                with directory(repository, local) as current:
-                    if (os.fstat(current).st_dev, os.fstat(current).st_ino) != (
-                        os.fstat(descriptor).st_dev,
-                        os.fstat(descriptor).st_ino,
-                    ):
-                        raise BundleError(
-                            "unsafe", "Retention directory changed during publication"
-                        )
+                verify_retention_parent()
                 qualify(source, binding)
                 if tuple(native_identity(local / owned_name / "procedure.yaml")) != key:
                     raise BundleError(
                         "corrupt", "Staged native tuple differs from the binding"
                     )
+                verify_worktree()
+                verify_retention_parent()
                 try:
                     _rename_exclusive(descriptor, owned_name, bundle_id)
                 except FileExistsError as exc:

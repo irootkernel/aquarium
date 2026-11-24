@@ -217,6 +217,66 @@ def test_competing_writers_share_worktree_uniqueness(repository, known):
         )
     assert results[0]["path"] == results[1]["path"]
     assert len(list(repository.glob("*/.local/" + results[0]["bundle_id"]))) == 1
+    assert not (repository / ".git/aquarium-adapt.lock").exists()
+
+
+def test_publication_rejects_replaced_worktree_before_publish(repository, known):
+    source, _, client, binding = known
+    moved = repository.with_name("moved worktree")
+
+    def native_identity(path):
+        identity = client.identity(path)
+        if path.parent.name.startswith(".prepare-"):
+            repository.rename(moved)
+            repository.mkdir()
+        return identity
+
+    with pytest.raises(
+        bundles.BundleError, match="Worktree changed during publication"
+    ):
+        bundles.publish_bundle(
+            repository,
+            ["flows"],
+            "flows",
+            source,
+            binding,
+            qualify=lambda *_: None,
+            native_identity=native_identity,
+        )
+    assert not (repository / "flows").exists()
+    assert not (moved / "flows/.local" / definitions.definition_id(binding)).exists()
+    assert not list((moved / "flows/.local").glob(".prepare-*"))
+
+
+def test_publication_rejects_replaced_retention_parent_before_publish(
+    repository, known
+):
+    source, _, client, binding = known
+    local = repository / "flows/.local"
+    moved = repository / "moved retention parent"
+
+    def native_identity(path):
+        identity = client.identity(path)
+        if path.parent.name.startswith(".prepare-"):
+            local.rename(moved)
+            local.mkdir()
+        return identity
+
+    with pytest.raises(
+        bundles.BundleError, match="Retention directory changed during publication"
+    ):
+        bundles.publish_bundle(
+            repository,
+            ["flows"],
+            "flows",
+            source,
+            binding,
+            qualify=lambda *_: None,
+            native_identity=native_identity,
+        )
+
+    assert list(local.iterdir()) == []
+    assert list(moved.iterdir()) == [moved / ".gitignore"]
 
 
 @pytest.mark.parametrize(

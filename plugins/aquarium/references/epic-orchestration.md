@@ -321,6 +321,35 @@ Retain `workflow-owner: aquarium:epic-handler` and the exact candidate binding i
 
 The packaged Handler uses one current native slot at each declared Action. A Task Evaluator judges Task scope independently of the Epic Evaluator. Carry the early Epic Evaluator's actual native operation, public handle, provider instance and settled read-only assessment through verified start and begin. The planning receipt has no Podway session. Associate it with the first matching running session only after checking the original request, approval and receipts. A successor needs the actual terminal disposition, prepared and begun successor receipts, same Epic and preserved authority. A missing or foreign association calls for original-operation recovery. An authorized fresh independent replacement needs its own operation. A pane supplies no native identity.
 
+At the read-only native `task-investigate` Action, save the final Task
+Operator `dispatch-ready` assignment as a regular UTF-8 JSON file inside the
+worktree. Pin its `path`, `bytes` and `sha256`. Call
+`adaptive_roles.py prepare-role-dispatch` with `assignment`, the operation
+reference in `operation`, and `issued_assignment` containing the pin as
+`reference` and the exact file text as `body`. Reserve the returned `request`
+and send its `bytes` unchanged to the assigned Task Operator. The returned
+assignment reference includes `investigation_protocol`.
+
+The investigator may return the exact published reference in `assignment` and omit
+`work`, `target`, `procedure` and `authority`. Any supplied value must match
+the issued field exactly. Leave `changed_artifacts` empty. Capture the raw
+report and actual native receipt.
+Pass the issued pair as `original.issued_assignment` at intake and carry its
+exact settled `role_reservation` alongside later selected evidence. Keep the
+raw report and any refusal. If the investigator is a work author, retain the
+original investigation completion request and recorded items. At `task-team`,
+supply their pin in the selected original's `native_completion`. For a report
+with a versioned `assignment` reference, carry the returned
+`investigation_author_proof` unchanged into the Task delivery's
+`work_authors.investigation_proofs`, keyed by the investigator's public handle.
+Keep the raw report pin in `work_authors.reports`. Validation checks the
+selected report and its settled operation against the captured assignment
+bytes. A versioned reference requires a proof with the same version, even
+when the report echoes all four fields. Earlier full-reference reports use
+the original accepted delivery and report pin. Validation does not reopen
+their assignment paths. The existing requirements still apply to inline
+reports, Task planning, evaluators and support.
+
 For Epic-owned Validation, `task=null` is valid for the actual bound Task Operator and Support Operator Actions. Match the retained package, Epic, Action/attempt, duty, and actual native instance. `epic-check-plan` and `epic-record-check` use TO, and the selected `epic-check-support` uses SO. Keep the member Task scope on Goal work. TO may write only with the exact current Writer grant. SO executes the selected factual request and settles its own outputs. The two dedicated support Actions require the actual support Decision. When a current Writer or independent Evaluator needs auxiliary facts, keep that assignment and reservation, verify a separately authorized and reserved SO request on the same Action, and join its settled factual readback. The primary retains responsibility for the original result. SO has no native seat, judgment, finding or progression authority.
 
 CO scopes correction work with original findings, affected paths and requirements, requested outcome, due checks and judgment, and authorization. Technical investigators and Writers own diagnosis and the repair. Keep their author identities visible for independent review. Keep selected technical-review operation, ordinal, consumed authority and original findings. Reuse valid same-target evidence without another send. Recover missing Herdr output on the original operation, or retain the unavailable result. Validation first coverage and any invalidated judgment remain due.

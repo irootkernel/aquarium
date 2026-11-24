@@ -1452,6 +1452,7 @@ def current_checkpoint(qualification):
                 "assignment",
                 "applicability",
                 "native_completion",
+                "role_reservation",
             }
             or not source_identity(original.get("source"))
             or not artifact_identity(original.get("artifact"))
@@ -2009,12 +2010,24 @@ def materialize_original(
         raise BundleError("source-drift", "Supplied body differs from the original")
     if report is not None or invalid_report_code is not None:
         try:
+            report = role_report_view(report, original, artifact)
             validate_report_origin(source, report)
         except BundleError as error:
             if invalid_report_code is None:
                 raise
             raise BundleError(invalid_report_code, str(error)) from error
     return {"source": source, "artifact": artifact, "mode": mode, **rendered}, report
+
+
+def role_report_view(report, original, artifact=None):
+    if "role_reservation" not in original:
+        return report
+    from adaptive_roles import settled_role_report
+
+    try:
+        return settled_role_report(report, original["role_reservation"], pin=artifact)
+    except (KeyError, TypeError, ValueError) as error:
+        raise BundleError("not-established", str(error)) from error
 
 
 def validate_report_origin(source, report):
@@ -2077,6 +2090,17 @@ def complete_original_assignment(original, report, *, invalid_report_code=None):
     """Validate the original issued brief without an independent filesystem read."""
     checkpoint = original.get("assignment")
     supplied = report.get("assignment")
+    reservation = original.get("role_reservation")
+    if isinstance(reservation, dict):
+        reserved = reservation.get("assignment")
+        captured = (
+            reserved
+            if supplied == reserved
+            else reservation.get("original", {}).get("issued_assignment")
+        )
+        if checkpoint is not None and checkpoint != captured:
+            raise BundleError("not-established", "Captured issued assignments differ")
+        checkpoint = captured
     if not isinstance(checkpoint, dict):
         raise BundleError("not-established", "Complete original assignment is required")
     if exact_fields(checkpoint, {"reference", "body"}):
@@ -2961,6 +2985,56 @@ def compose_current_action(
             originals.append(selected)
             reports.append((original, report))
     evidence = {"values": values, "originals": originals}
+    if consumer["placement"] == "task-team":
+        from adaptive_roles import investigation_reference_protocol
+
+        for original, report in reports:
+            source = original["source"]
+            if source["placement"] != "task-investigate" or not isinstance(
+                report, dict
+            ):
+                continue
+            try:
+                protocol = investigation_reference_protocol(report.get("assignment"))
+            except ValueError as error:
+                raise BundleError(
+                    "not-established", "Invalid investigation original"
+                ) from error
+            if protocol is None:
+                continue
+            if not {"role_reservation", "native_completion"} <= original.keys():
+                raise BundleError(
+                    "not-established",
+                    "Current investigation original lacks settlement or native completion",
+                )
+            row = next(
+                (
+                    value
+                    for value in values
+                    if value["placement"] == source["placement"]
+                    and value["item_id"] == source["item_id"]
+                ),
+                None,
+            )
+            if row is None:
+                raise BundleError(
+                    "not-established",
+                    "Investigation original lacks its selected native item",
+                )
+            evidence["investigation_author_proof"] = {
+                **{
+                    key: original[key]
+                    for key in (
+                        "source",
+                        "artifact",
+                        "native_completion",
+                        "role_reservation",
+                    )
+                },
+                "attempt_number": row["attempt_number"],
+                "team_attempt_id": consumer["attempt_id"],
+                "investigation_protocol": protocol,
+            }
     verified_candidate = None
     current_values = values
     if retained_candidate is not None:
@@ -3885,10 +3959,18 @@ def handler_low_handoff(repository, assignment, control, selected, rows):
 
 
 def handler_work_author_records(
-    assignment, delivery, control, selected, *, validation_checkpoint=None, client=None
+    assignment,
+    delivery,
+    control,
+    selected,
+    *,
+    validation_checkpoint=None,
+    task_author_context=None,
+    client=None,
 ):
     """Keep the author inventory pinned by ordinary delivery and actual review."""
     from adaptive_roles import _actor_identity, actor_keys, original_author_keys
+    from adaptive_squad import artifact
 
     work = assignment["work"]
     authored = handler_object(
@@ -3903,6 +3985,40 @@ def handler_work_author_records(
             "source-drift",
             "Original candidate author inventory differs from the approved target",
         )
+    if task_author_context is not None and isinstance(references, dict):
+        checkpoint, session = task_author_context
+        references = dict(references)
+        for handle, pin in references.items():
+            matches = [
+                original
+                for original in checkpoint.get("originals", [])
+                if "role_reservation" in original
+                and original["artifact"] == pin
+                and original["source"]["placement"] == "task-investigate"
+                and original["source"]["session_id"] == session
+                and original["source"]["producer"] == handle
+                and original["source"]["work"] == work_identity(assignment)
+            ]
+            validation_require(
+                len(matches) <= 1, "Original investigator settlement is ambiguous"
+            )
+            if matches:
+                original = matches[0]
+                report = role_report_view(
+                    handler_pinned_body(work["repository"], pin), original, pin
+                )
+                validate_report_origin(original["source"], report)
+                references[handle] = {
+                    **pin,
+                    "role_reservation": original["role_reservation"],
+                }
+            else:
+                issued = artifact(work["repository"], pin).get("assignment")
+                if isinstance(issued, dict) and "investigation_protocol" in issued:
+                    raise BundleError(
+                        "not-established",
+                        "Versioned investigator lacks matching settled author proof",
+                    )
     keys = (
         validation_author_keys(
             work["repository"], assignment, validation_checkpoint, references, client
@@ -4032,6 +4148,9 @@ def handler_review_dispatch(
         control,
         selected,
         validation_checkpoint=checkpoint if node == "epic-current-issues" else None,
+        task_author_context=(checkpoint, status["session"]["id"])
+        if node == "task-current-issues"
+        else None,
         client=client,
     )
     actor = actual_slot_instance(scoped, hosted.get("instance"))
@@ -11167,7 +11286,113 @@ def handler_member_author_origin(repository, member, work, terminal, receipt, cl
         and all(artifact_identity(ref) for ref in reports.values()),
         "member author inventory differs from its original accepted Task delivery or commit",
     )
-    return reports
+    proofs = authors.get("investigation_proofs", {})
+    validation_require(
+        isinstance(proofs, dict) and proofs.keys() <= reports.keys(),
+        "Archived investigation proofs differ from the accepted author inventory",
+    )
+    investigations = {
+        handle: handler_archived_investigation(
+            repository,
+            proof,
+            reports[handle],
+            handle,
+            work,
+            task,
+            status,
+            fences["workspace_uuid"],
+            client,
+        )
+        for handle, proof in proofs.items()
+    }
+    return reports, investigations
+
+
+def handler_archived_investigation(
+    repository, proof, pin, handle, work, task, status, workspace, client
+):
+    from adaptive_roles import (
+        INVESTIGATION_REFERENCE_PROTOCOL,
+        archived_investigator_report,
+    )
+
+    fields = {
+        "source",
+        "artifact",
+        "attempt_number",
+        "team_attempt_id",
+        "native_completion",
+        "role_reservation",
+    }
+    protocol = None
+    if isinstance(proof, dict) and "investigation_protocol" in proof:
+        fields.add("investigation_protocol")
+        protocol = proof["investigation_protocol"]
+        validation_require(
+            protocol == INVESTIGATION_REFERENCE_PROTOCOL,
+            "Archived investigation proof has an invalid protocol",
+        )
+    validation_require(
+        exact_fields(proof, fields)
+        and proof["artifact"] == pin
+        and source_identity(proof["source"])
+        and artifact_identity(proof["native_completion"])
+        and type(proof["attempt_number"]) is int
+        and proof["attempt_number"] > 0
+        and known(proof["team_attempt_id"]),
+        "Archived investigator lacks exact selected original proof",
+    )
+    source = proof["source"]
+    validation_require(
+        source["work"] == {**work, "task": task}
+        and source["producer"] == handle
+        and source["session_id"] == status["session"]["id"]
+        and source["placement"] == "task-investigate"
+        and source["item_id"] == "original-evidence"
+        and source["scope"] == "task-investigation",
+        "Archived investigator selection is foreign to the accepted member",
+    )
+    capture = handler_pinned_body(repository, proof["native_completion"])
+    request = handler_object(
+        capture.get("request"), "the original investigation completion request"
+    )
+    validation_require(
+        request.get("workspace_uuid") == workspace,
+        "Archived investigation completion is outside the member workspace",
+    )
+    value = handler_completed_artifact(
+        repository,
+        status,
+        {
+            "graph_node_id": source["placement"],
+            "attempt_id": source["attempt_id"],
+            "attempt_number": proof["attempt_number"],
+        },
+        proof,
+        client,
+        successor=("task-team", proof["team_attempt_id"]),
+    )
+    validation_require(
+        recorded_artifact(value) == pin
+        and native_value_digest("artifact", value) == source["value_digest"],
+        "Archived investigator report differs from the native selection",
+    )
+    reservation = proof["role_reservation"]
+    report = archived_investigator_report(
+        handler_pinned_body(repository, pin), pin, reservation, protocol=protocol
+    )
+    validate_report_origin(source, report)
+    procedure = handler_object(
+        report["procedure"]["native"].get("procedure"), "the investigator Procedure"
+    )
+    validation_require(
+        all(
+            procedure.get(key) == status["procedure"].get(key)
+            for key in ("id", "version", "digest")
+        ),
+        "Archived investigation procedure differs from the accepted member",
+    )
+    return report
 
 
 def validation_author_keys(repository, assignment, checkpoint, references, client=None):
@@ -11284,7 +11509,7 @@ def validation_member_roster(
         handler_git(repository, "merge-base", "--is-ancestor", commit, ancestry)
         last = member
         if author_reports is not None:
-            reports = handler_member_author_origin(
+            reports, investigations = handler_member_author_origin(
                 repository, member, work, terminal, receipt, client
             )
             if "original_authors" in member:
@@ -11293,7 +11518,9 @@ def validation_member_roster(
                     "member author projection omits or changes its original accepted inventory",
                 )
             for handle, pin in reports.items():
-                author_reports.setdefault(handle, []).append((member["task"], pin))
+                author_reports.setdefault(handle, []).append(
+                    (member["task"], pin, investigations.get(handle))
+                )
     validation_require(
         predecessor is None or predecessor_matches == 1,
         "Validation cannot archive a predecessor outside the terminal member roster",
@@ -13533,7 +13760,7 @@ def execution_context(
     definition = document["node_definitions"][placement["use"]]
     if (
         handler_goal
-        and declaration["role"] != "coordinator"
+        and (declaration["role"] != "coordinator" or node == "task-team")
         and declaration["kind"] == "action"
     ):
         operations = ["goal-evaluator"] if declaration["role"] == "evaluator" else []
@@ -14435,8 +14662,12 @@ def handler_correction_brief(repository, assignment, checkpoint, status, brief):
         validation_require(
             len(originals) == 1, "correction finding lacks its attributed original"
         )
-        producer = originals[0]["source"].get("producer")
+        original = originals[0]
+        producer = original["source"].get("producer")
         report = handler_pinned_body(repository, reference["report"])
+        if "role_reservation" in original:
+            report = role_report_view(report, original, reference["report"])
+            validate_report_origin(original["source"], report)
         native = report.get("native") or {}
         matches = [
             row
@@ -15054,6 +15285,7 @@ def apply_current_role_slots(
         actual_slot_instance,
         current_role_evidence,
         factual_support_handoff,
+        native_role_report_instructions,
         original_author_keys,
         prepare_role_initialization,
         role_slot_profile,
@@ -15137,6 +15369,9 @@ def apply_current_role_slots(
                 )
             handoffs[selector] = factual_support_handoff(original, actor, report)
         writer_assignment(invocation, scoped, slot, declaration, evidence, actor)
+        instructions = native_role_report_instructions(scoped)
+        if instructions:
+            scoped["instructions"] += "\n" + instructions
     author_keys = set()
     if verification_due:
         references = evidence.get("original_authors")

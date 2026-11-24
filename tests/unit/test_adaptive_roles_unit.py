@@ -9,6 +9,7 @@ import sys
 from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -1490,6 +1491,77 @@ def pin(body, path):
         "bytes": len(raw),
         "sha256": "sha256:" + sha256(raw).hexdigest(),
     }
+
+
+@pytest.mark.parametrize("file_state", ["contained", "external", "symlink", "changed"])
+def test_prepare_role_dispatch_checks_issued_file(
+    tmp_path, monkeypatch, capsys, file_state
+):
+    from adaptive_roles import INVESTIGATION_REFERENCE_PROTOCOL, main
+
+    repository = tmp_path / "worktree"
+    repository.mkdir()
+    issued = reservation_case("native")["assignment"]
+    issued.update(checkpoint="task-investigate")
+    issued["procedure"]["node"] = "task-investigate"
+    issued["procedure"]["native"]["current"]["node"].update(
+        graph_node_id="task-investigate", node_definition_id="task-investigate"
+    )
+    issued["work"].update(
+        repository=str(repository),
+        workflow_owner="aquarium:epic-handler",
+        display_role="Task Operator",
+        assignment_scope="task-investigation",
+    )
+    issued["authority"]["effects"] = []
+    issued["target"].update(
+        role_duty="investigation",
+        role_execution={"route": "native"},
+        procedure_plan={"entrypoint": "epic-handler", "family": "goal"},
+    )
+    body = json.dumps(issued)
+    path = (tmp_path if file_state == "external" else repository) / "issued.json"
+    if file_state == "symlink":
+        original = repository / "regular.json"
+        original.write_text(body)
+        path.symlink_to(original)
+    else:
+        path.write_text(body + " " if file_state == "changed" else body)
+    reference = pin(body, str(path))
+    capture = {"reference": reference, "body": body}
+    monkeypatch.setattr(sys, "argv", ["adaptive_roles.py", "prepare-role-dispatch"])
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        StringIO(
+            json.dumps(
+                {
+                    "assignment": issued,
+                    "operation": "native-investigation",
+                    "issued_assignment": capture,
+                }
+            )
+        ),
+    )
+    exit_code = main()
+    result = json.loads(capsys.readouterr().out)
+    if file_state == "contained":
+        assert exit_code == 0
+        marked = {
+            **reference,
+            "investigation_protocol": INVESTIGATION_REFERENCE_PROTOCOL,
+        }
+        assert result["issued_assignment"] == {"reference": marked, "body": body}
+        request = result["request"]
+        assert request["reference"] == "native-investigation"
+        assert json.loads(request["bytes"].splitlines()[0]) == {
+            "operation": "native-investigation",
+            "issued_assignment": marked,
+        }
+    else:
+        assert exit_code == 2
+        assert result["status"] == "invalid-input"
+        assert "request" not in result
 
 
 def with_producer_proof(original):

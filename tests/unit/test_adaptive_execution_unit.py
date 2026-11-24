@@ -8194,9 +8194,14 @@ def test_handler_completed_negative_keeps_commit_and_requires_actual_authority(
         "retained-original",
         "wrong-operation",
         "omitted-author",
+        "tagged-author",
+        "tagged-author-missing-proof",
+        "tagged-author-foreign-proof",
+        "tagged-author-bad-settlement",
     ],
 )
 def test_handler_hosts_scoped_ee_with_actual_role_and_operation(tmp_path, case):
+    import adaptive_roles as roles
     from adaptive_definitions import ASSETS
     from test_adaptive_roles_unit import slot_claim
 
@@ -8239,15 +8244,77 @@ def test_handler_hosts_scoped_ee_with_actual_role_and_operation(tmp_path, case):
         ],
     )
     control["receipt"]["terminal_receipt"]["instance"] = selected["authors"][0]
-    author = a6_original(
-        tmp_path,
-        "author.json",
-        {
-            "schema": "aquarium.executor-handoff/v3",
-            "work": assignment["work"],
-            "native": selected["authors"][1],
-        },
-    )
+    checkpoint = {}
+    if case.startswith("tagged-author"):
+        investigation = "task-investigate"
+        earlier = copy.deepcopy(status)
+        earlier["session"]["revision"] -= 1
+        earlier["current"]["node"].update(
+            graph_node_id=investigation, node_definition_id=investigation
+        )
+        earlier["current"]["attempt"]["attempt_id"] = "original-investigation"
+        issued = copy.deepcopy(assignment)
+        issued.update(
+            checkpoint=investigation,
+            procedure={"node": investigation, "native": earlier},
+        )
+        issued["target"].update(
+            base="original-base", active_operation={"type": "action"}
+        )
+        (investigator_slot,) = binding["nodes"][investigation]["role_slots"]
+        roles.slot_assignment(
+            issued,
+            investigator_slot,
+            roles.role_slot_profile(
+                issued, investigator_slot["role"], investigator_slot["scope"]
+            ),
+        )
+        actor = selected["authors"][1]
+        prepared, report = issue_readonly_investigation(tmp_path, issued, actor)
+        report.update({field: issued[field] for field in roles.ISSUED_FIELDS})
+        reservation = {
+            "assignment": issued,
+            "request": prepared["request"],
+            "instance": actor,
+        }
+        intaken, observation, _ = intake_readonly_investigation(
+            reservation, prepared["issued_assignment"], report
+        )
+        assert intaken["status"] == "intaken"
+        settled = roles.settle(intaken["reservation"], observation)
+        assert settled["status"] == "settled"
+        author = a6_original(tmp_path, "author.json", report)
+        origin = {
+            "artifact": author,
+            "source": {
+                "placement": investigation,
+                "session_id": "workflow",
+                "attempt_id": "original-investigation",
+                "producer": "writer",
+                "work": execution.work_identity(assignment),
+                "scope": "task-investigation",
+                "target": roles._assigned_target(issued),
+            },
+            "role_reservation": settled["reservation"],
+        }
+        if case == "tagged-author-foreign-proof":
+            origin["source"]["session_id"] = "foreign-workflow"
+        if case == "tagged-author-bad-settlement":
+            origin["role_reservation"]["settlement"]["operation"]["reference"] = (
+                "foreign-operation"
+            )
+        if case != "tagged-author-missing-proof":
+            checkpoint["originals"] = [origin]
+    else:
+        author = a6_original(
+            tmp_path,
+            "author.json",
+            {
+                "schema": "aquarium.executor-handoff/v3",
+                "work": assignment["work"],
+                "native": selected["authors"][1],
+            },
+        )
     assignment["target"]["authors"] = ["writer"]
     delivery = {
         "work_authors": {
@@ -8277,10 +8344,20 @@ def test_handler_hosts_scoped_ee_with_actual_role_and_operation(tmp_path, case):
             binding,
             control,
             selected,
-            {"hosted_review": hosted},
+            {**checkpoint, "hosted_review": hosted},
             delivery,
         )
 
+    if case in {"tagged-author-missing-proof", "tagged-author-foreign-proof"}:
+        with pytest.raises(BundleError, match="lacks matching settled author proof"):
+            current()
+        return
+    if case == "tagged-author-bad-settlement":
+        with pytest.raises(
+            BundleError, match="Settled role result does not bind the raw report"
+        ):
+            current()
+        return
     if case == "omitted-author":
         with pytest.raises(BundleError, match="omits or changes"):
             current()
@@ -8300,6 +8377,10 @@ def test_handler_hosts_scoped_ee_with_actual_role_and_operation(tmp_path, case):
     assert brief["authority"]["effects"] == []
     assert not {"writer_grant", "commit_grants"} & brief["authority"].keys()
     assert result["frame"]["review_operation"] == "op-one"
+    if case == "tagged-author":
+        assert set(brief["target"]["authors"]) == {"provider", "writer"}
+        assert delivery["work_authors"]["reports"]["writer"] == author
+        return
     if case == "dispatch":
         return
     hosted["reservation"] = {
@@ -18478,8 +18559,495 @@ def test_handler_retain_before_start(current_action, family):
     assert not f.calls
 
 
+def issue_readonly_investigation(repository, assignment, actor):
+    import adaptive_roles as roles
+
+    body = json.dumps(assignment)
+    path = repository / "issued-investigation.json"
+    path.write_bytes(body.encode())
+    reference = {
+        "path": str(path),
+        "bytes": len(body.encode()),
+        "sha256": sha256(body.encode()),
+    }
+    issued = {"reference": reference, "body": body}
+    prepared = roles.prepare_role_dispatch(assignment, "native-investigation", issued)
+    report = {
+        "schema": "aquarium.executor-handoff/v3",
+        "assignment": prepared["issued_assignment"]["reference"],
+        "native": actor,
+        "deliverables": ["Scoped investigation"],
+        "changed_artifacts": [],
+        "results": [{"fact": "The pinned requirements identify the affected surface."}],
+        "evidence": [{"id": "original-requirements"}],
+        "gaps": [],
+        "settlement": {},
+        "next_owner": "Coordinator",
+    }
+    return prepared, report
+
+
+def intake_readonly_investigation(reservation, issued, report):
+    import adaptive_roles as roles
+
+    original = {
+        "status": "complete",
+        "mode": "body",
+        "media_type": "application/json",
+        "instance": reservation["instance"],
+        "request": reservation["request"],
+        "receipt": {"reference": reservation["request"]["reference"]},
+        "issued_assignment": issued,
+        "body": json.dumps(report),
+    }
+    intaken = roles.intake(reservation, original)
+    observation = {
+        "instance": reservation["instance"],
+        "request": reservation["request"],
+        "operation": {
+            "reference": reservation["request"]["reference"],
+            "status": "completed",
+            "settled": True,
+        },
+        "basis": "current-observation",
+        "ready": True,
+        "modifying_descendants": [],
+        "outputs": [],
+    }
+    return intaken, observation, original
+
+
+@pytest.mark.parametrize("form", ["versioned", "legacy-inline", "legacy-reference"])
+def test_packaged_readonly_investigation_selects_only_settled_original(
+    current_action, form
+):
+    import adaptive_roles as roles
+    import yaml
+    from adaptive_definitions import ASSETS
+    from test_adaptive_roles_unit import slot_claim, with_producer_proof
+
+    f = current_action
+    package = ASSETS / "adaptive/reusable"
+    f.binding.clear()
+    f.binding.update(
+        json.loads((package / "epic-handler-goal.binding.json").read_bytes())
+    )
+    f.document.clear()
+    f.document.update(yaml.safe_load((package / "epic-handler-goal.yaml").read_bytes()))
+    target = f.assignment["target"]
+    target["procedure_plan"].update(
+        entrypoint="epic-handler", family="goal", due_operations={}
+    )
+    target.update(candidate="exact-candidate", plan="exact-plan")
+    f.observation = f.observe("task-investigate", attempt="task-investigate-attempt")
+    select_validation_original(f, "task-context", {"context": "Original task context"})
+    (slot,) = f.binding["nodes"]["task-investigate"]["role_slots"]
+    claim = slot_claim(f.assignment, slot, "actual-investigator")
+    target["role_evidence"] = {
+        "task-investigate": {"instances": {slot["selector"]: [claim]}}
+    }
+    dispatch = f.consume()
+    assert dispatch["status"] == "dispatch-ready"
+    assignment = dispatch["dispatch"]
+    prepared, report = issue_readonly_investigation(
+        f.repository, assignment, claim["observation"]
+    )
+    capture = prepared["issued_assignment"]
+    legacy_reference = {
+        key: value
+        for key, value in capture["reference"].items()
+        if key != "investigation_protocol"
+    }
+    if form != "versioned":
+        capture = {**capture, "reference": legacy_reference}
+        report.update({field: assignment[field] for field in roles.ISSUED_FIELDS})
+        prepared["request"]["bytes"] = "Complete the original investigation."
+        if form == "legacy-inline":
+            report["assignment"] = assignment
+        else:
+            report["assignment"] = legacy_reference
+            prepared["request"]["bytes"] = json.dumps(
+                {
+                    "operation": prepared["request"]["reference"],
+                    "issued_assignment": legacy_reference,
+                }
+            )
+    reserved = roles.reserve(
+        assignment,
+        {**dispatch, "observation_basis": "fresh-observe"},
+        claim,
+        prepared["request"],
+    )
+    assert reserved["status"] == "reserved"
+    reservation = reserved["reservation"]
+    actor = reservation["instance"]
+    report["native"] = actor
+    intaken, observation, original = intake_readonly_investigation(
+        reservation, capture, report
+    )
+    assert intaken["status"] == "intaken"
+
+    if form == "versioned":
+        full_fields = {key: assignment[key] for key in roles.ISSUED_FIELDS}
+        inline = {
+            **original,
+            "body": json.dumps({**report, **full_fields, "assignment": assignment}),
+        }
+        stripped = {
+            **original,
+            "body": json.dumps(
+                {**report, **full_fields, "assignment": legacy_reference}
+            ),
+            "issued_assignment": {**capture, "reference": legacy_reference},
+        }
+        markdown = with_producer_proof(
+            {
+                **original,
+                "media_type": "text/markdown",
+                "assignment": assignment,
+                "body": "# Original investigation",
+            }
+        )
+        for downgrade in (inline, stripped, markdown):
+            assert (
+                roles.intake(reservation, downgrade)["reason"]
+                == "original-report-unverified"
+            )
+        failed = {
+            **observation,
+            "operation": {**observation["operation"], "status": "failed"},
+        }
+        old_intake = {**intaken["reservation"], "original": inline}
+        assert (
+            roles.settle(old_intake, failed)["reason"] == "original-intake-unverified"
+        )
+
+    changed = {**report, "changed_artifacts": [{"path": "modified.md"}]}
+    invalid = {**original, "body": json.dumps(changed)}
+    assert roles.intake(reservation, invalid)["reason"] == "original-report-unverified"
+    nonempty = {**intaken["reservation"], "original": invalid}
+    assert roles.settle(nonempty, observation)["reason"] == "original-intake-unverified"
+    settled = roles.settle(intaken["reservation"], observation)
+    assert settled["status"] == "settled"
+
+    f.observation = f.observe("task-team")
+    a5_validation_completed(
+        f,
+        "task-investigate",
+        report,
+        producer=actor["public_handle"],
+        scope="task-investigation",
+        attempt_id="task-investigate-attempt",
+    )
+    selected = f.qualification["current_action_checkpoint"]["originals"][-1]
+    original_pin = selected["artifact"]
+    selected["source"]["target"] = roles._assigned_target(assignment)
+    selected.pop("assignment")
+    completion = selected.pop("native_completion")
+    if form == "versioned":
+        with pytest.raises(BundleError, match="incomplete origin fields"):
+            f.consume()
+    selected["role_reservation"] = settled["reservation"]
+    if form == "versioned":
+        with pytest.raises(BundleError, match="lacks settlement or native completion"):
+            f.consume()
+    selected["native_completion"] = completion
+    evidence = f.consume()["current_evidence"]
+    [original] = evidence["originals"]
+    assert original["artifact"] == original_pin
+    assert original["body"] == json.dumps(report)
+    if form == "versioned":
+        proof = evidence["investigation_author_proof"]
+        assert proof["artifact"] == original_pin
+        assert proof["source"] == selected["source"]
+        assert proof["role_reservation"] == settled["reservation"]
+        assert proof["native_completion"] == completion
+        assert (
+            proof["investigation_protocol"]
+            == report["assignment"]["investigation_protocol"]
+        )
+
+        node = "task-result-assessment"
+        assessment = copy.deepcopy(f.assignment)
+        assessment["checkpoint"] = node
+        assessment["procedure"] = {"node": node, "native": f.observe(node)["status"]}
+        handle = actor["public_handle"]
+        assessment["target"]["authors"] = [handle]
+        declaration = f.binding["nodes"][node]
+        slot = next(
+            row for row in declaration["role_slots"] if row["role"] == "Task Evaluator"
+        )
+        seat = {
+            "instances": {
+                slot["selector"]: [slot_claim(assessment, slot, "independent-te")]
+            },
+            "peer_views_withheld": True,
+        }
+        assessment["target"]["role_evidence"] = {node: seat}
+
+        def apply_author(reference):
+            seat["original_authors"] = {handle: reference}
+            scoped = copy.deepcopy(assessment)
+            scoped["work"].update(
+                display_role=slot["role"], assignment_scope=slot["scope"]
+            )
+            return execution.apply_current_role_slots(
+                assessment, [scoped], [slot], declaration
+            )
+
+        echoed = {
+            **report,
+            **{field: assignment[field] for field in roles.ISSUED_FIELDS},
+        }
+        echoed_pin = a6_original(f.repository, "echoed-investigator.json", echoed)
+        for pin in (original_pin, echoed_pin):
+            with pytest.raises(
+                BundleError, match="lacks matching settled author proof"
+            ):
+                apply_author(pin)
+        assert (
+            apply_author({**original_pin, "role_reservation": settled["reservation"]})
+            == {}
+        )
+        with pytest.raises(
+            BundleError, match="Settled role result does not bind the raw report"
+        ):
+            apply_author({**original_pin, "role_reservation": intaken["reservation"]})
+    else:
+        assert "investigation_author_proof" not in evidence
+
+    f.observation = f.observe("task-plan")
+    select_validation_original(f, "task-team", {"outcome": "Selected investigation"})
+    planned = f.consume()
+    assert planned["node"] == "task-plan"
+    assert planned["status"] in {"initialization-required", "dispatch-ready"}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "accepted",
+        "partial-echo-accepted",
+        "echoed-accepted",
+        "legacy-inline",
+        "legacy-reference-missing-issued",
+        "legacy-reference-external-issued",
+        "missing-proof",
+        "echoed-missing-proof",
+        "foreign-session",
+        "removed-current-issued",
+        "missing-proof-protocol",
+        "wrong-proof-protocol",
+        "unsettled",
+        "foreign-native-selection",
+        "echoed-mismatch",
+    ],
+)
+def test_validation_archived_compact_author_bare_pin(current_action, monkeypatch, case):
+    import adaptive_roles as roles
+
+    read_member = member_author_receipts
+
+    def member_with_investigator(
+        f, member, task_work, terminal, disposition, commit, outcomes
+    ):
+        status = copy.deepcopy(terminal["result"]["status"])
+        status["session"].update(lifecycle="running", revision=3)
+        if case == "foreign-session":
+            status["session"]["id"] = "foreign-archive"
+        status["current"] = {
+            "node": {
+                "node_type": "action",
+                "graph_node_id": "task-investigate",
+                "node_definition_id": "task-investigate",
+            },
+            "attempt": {
+                "attempt_id": "task-investigate-original",
+                "attempt_number": 1,
+            },
+        }
+        actor = {
+            "route": "native",
+            "public_handle": "original-ui-author",
+            "runtime_session": "original-author-runtime",
+        }
+        assignment = {
+            "schema": "aquarium.assignment/v3",
+            "checkpoint": "task-investigate",
+            "role": "executor",
+            "procedure": {"node": "task-investigate", "native": status},
+            "work": {
+                **task_work,
+                "display_role": "Task Operator",
+                "assignment_scope": "task-investigation",
+            },
+            "authority": {"effects": []},
+            "native": actor,
+            "target": {
+                "active_operation": {"type": "action"},
+                "base": "original-base",
+                "role_duty": "investigation",
+                "role_execution": {"route": "native"},
+                "procedure_plan": {"entrypoint": "epic-handler", "family": "goal"},
+            },
+        }
+        if case.startswith("legacy-reference"):
+            node = "task-implement"
+            assignment["checkpoint"] = assignment["procedure"]["node"] = node
+            status["current"]["node"].update(
+                graph_node_id=node, node_definition_id=node
+            )
+            status["current"]["attempt"]["attempt_id"] = "original-implement"
+            status["session"]["id"] = "earlier-assignment-session"
+            assignment["work"]["assignment_scope"] = "task-implementation"
+            assignment["target"]["role_duty"] = "delivery"
+            assignment["authority"]["effects"] = ["work"]
+            root = f.repository
+            if case == "legacy-reference-external-issued":
+                root = f.repository.parent
+            path = root / f"{f.repository.name}-issued-implement.json"
+            issued = a6_original(root, path.name, assignment)
+            issued["path"] = str(path)
+            issued.pop("media_type")
+            if case == "legacy-reference-missing-issued":
+                path.unlink()
+            report = {
+                "schema": "aquarium.executor-handoff/v3",
+                "assignment": issued,
+                "native": actor,
+                **{key: assignment[key] for key in roles.ISSUED_FIELDS},
+            }
+            return read_member(
+                f,
+                member,
+                task_work,
+                terminal,
+                disposition,
+                commit,
+                outcomes,
+                author_report=report,
+            )
+        prepared, report = issue_readonly_investigation(f.repository, assignment, actor)
+        if case.startswith("echoed-") or case == "legacy-inline":
+            report.update({key: assignment[key] for key in roles.ISSUED_FIELDS})
+        if case == "partial-echo-accepted":
+            report["work"] = assignment["work"]
+        if case == "legacy-inline":
+            report["assignment"] = assignment
+        reservation = {
+            "instance": actor,
+            "request": prepared["request"],
+            "assignment": assignment,
+        }
+        issued = prepared["issued_assignment"]
+        if case == "legacy-inline":
+            tagged, _, _ = intake_readonly_investigation(reservation, issued, report)
+            assert (tagged["status"], tagged["reason"]) == (
+                "held",
+                "original-report-unverified",
+            )
+            reservation["request"] = {
+                **reservation["request"],
+                "bytes": "Complete the original investigation.",
+            }
+            issued = {
+                **issued,
+                "reference": {
+                    key: value
+                    for key, value in issued["reference"].items()
+                    if key != "investigation_protocol"
+                },
+            }
+        intaken, observation, _ = intake_readonly_investigation(
+            reservation, issued, report
+        )
+        assert intaken["status"] == "intaken"
+        settled = roles.settle(intaken["reservation"], observation)
+        assert settled["status"] == "settled"
+        retained = settled["reservation"]
+        if case == "unsettled":
+            retained = intaken["reservation"]
+        if case == "echoed-mismatch":
+            report = {
+                **report,
+                "target": {**report["target"], "base": "different-base"},
+            }
+            retained = copy.deepcopy(retained)
+            retained["original"]["body"] = json.dumps(report)
+            issued = retained["original"]["issued_assignment"]
+            assert roles._matches_issued_assignment(
+                report["assignment"], assignment, issued
+            )
+            assert report["target"] != assignment["target"]
+            assert (
+                roles.settle(retained, observation)["reason"]
+                == "original-intake-unverified"
+            )
+        reports = read_member(
+            f,
+            member,
+            task_work,
+            terminal,
+            disposition,
+            commit,
+            outcomes,
+            investigation=(report, retained, case),
+        )
+        assert set(reports[actor["public_handle"]]) == {
+            "path",
+            "bytes",
+            "sha256",
+            "media_type",
+        }
+        if case == "echoed-mismatch":
+            pin = reports[actor["public_handle"]]
+            raw = (f.repository / pin["path"]).read_bytes()
+            assert raw == retained["original"]["body"].encode()
+            assert sha256(raw) == pin["sha256"]
+            assert len(raw) == pin["bytes"]
+        if case == "removed-current-issued":
+            (f.repository / "issued-investigation.json").unlink()
+        return reports
+
+    monkeypatch.setattr(
+        sys.modules[__name__], "member_author_receipts", member_with_investigator
+    )
+    if case in {
+        "accepted",
+        "partial-echo-accepted",
+        "echoed-accepted",
+        "legacy-inline",
+        "legacy-reference-missing-issued",
+        "legacy-reference-external-issued",
+        "removed-current-issued",
+    }:
+        test_handler_early_ee_continuity(
+            current_action, monkeypatch, "entry-validation"
+        )
+    else:
+        with pytest.raises(
+            BundleError,
+            match=(
+                "investigator|investigation|assignment bytes changed|selected producer"
+                "|Settled role result|native completion"
+            ),
+        ):
+            test_handler_early_ee_continuity(
+                current_action, monkeypatch, "entry-validation"
+            )
+
+
 def member_author_receipts(
-    f, member, task_work, terminal, disposition, commit, outcomes
+    f,
+    member,
+    task_work,
+    terminal,
+    disposition,
+    commit,
+    outcomes,
+    *,
+    investigation=None,
+    author_report=None,
 ):
     """Build the original Handler Task's actual-shaped archived native records."""
     work = {
@@ -18501,6 +19069,12 @@ def member_author_receipts(
             },
         )
     }
+    if investigation is not None:
+        author_report, reservation, case = investigation
+    if author_report is not None:
+        reports[author] = a6_original(
+            f.repository, "member-author-original.json", author_report
+        )
     status = terminal["result"]["status"]
     sid = status["session"]["id"]
     handoff = disposition["result"]["disposition"]
@@ -18585,9 +19159,19 @@ def member_author_receipts(
             },
         ),
     ]
+    if investigation is not None:
+        records.insert(0, ("task-investigate", "task-team", 3, None))
     for node, next_node, revision, body in records:
         attempt, next_attempt = f"{node}-original", f"{next_node}-original"
-        ref = a6_original(f.repository, f"member-{node}-worker.json", body)
+        ref = (
+            reports[author]
+            if node == "task-investigate"
+            else a6_original(f.repository, f"member-{node}-worker.json", body)
+        )
+        if node == "task-investigate" and case == "foreign-native-selection":
+            ref = a6_original(
+                f.repository, "foreign-investigator-original.json", {"different": True}
+            )
         typed = {
             "location_type": "path",
             "location": ref["path"],
@@ -18719,6 +19303,44 @@ def member_author_receipts(
                 f.repository, f"{key}.json", {"request": request, "items": items}
             ),
         }
+        if node == "task-investigate":
+            completion = origin.pop(node)
+            if case not in {"missing-proof", "echoed-missing-proof", "legacy-inline"}:
+                records[1][3]["work_authors"]["investigation_proofs"] = {
+                    author: {
+                        "source": {
+                            "session_id": sid,
+                            "placement": node,
+                            "attempt_id": attempt,
+                            "item_id": "original-evidence",
+                            "value_digest": execution.native_value_digest(
+                                "artifact", typed
+                            ),
+                            "work": work,
+                            "producer": author,
+                            "scope": "task-investigation",
+                            "target": "original-base",
+                        },
+                        "artifact": reports[author],
+                        "attempt_number": completion["attempt_number"],
+                        "team_attempt_id": next_attempt,
+                        "native_completion": completion["native_completion"],
+                        "role_reservation": reservation,
+                        **(
+                            {}
+                            if case == "missing-proof-protocol"
+                            else {
+                                "investigation_protocol": (
+                                    "foreign-protocol"
+                                    if case == "wrong-proof-protocol"
+                                    else author_report["assignment"][
+                                        "investigation_protocol"
+                                    ]
+                                )
+                            }
+                        ),
+                    }
+                }
     member["author_origin"] = origin
     f.member_authors = reports
     return reports
