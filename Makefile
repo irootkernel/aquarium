@@ -80,6 +80,8 @@ PYTHON_FILES := \
 	tests/unit/test_adaptive_definitions_unit.py \
 	tests/vm/run_acceptance.py \
 	tests/vm/native_observation.py \
+	tests/vm/p04_followup.py \
+	tests/vm/p04_transport.py \
 	tests/vm/profiles/validate_profiles.py \
 	tests/vm/host_wrapper.py \
 	tests/vm/host_bundle.py \
@@ -92,6 +94,8 @@ PYTHON_FILES := \
 	tests/unit/test_vm_host_bundle_unit.py \
 	tests/unit/test_vm_recipes_unit.py \
 	tests/unit/test_vm_acceptance_unit.py \
+	tests/unit/test_vm_p04_followup_unit.py \
+	tests/unit/test_vm_p04_transport_unit.py \
 	tests/vm/fixtures/greeting/greet.py \
 	tests/vm/fixtures/greeting/tests/unit/test_greet.py \
 	tests/vm/fixtures/greeting/tests/integration/test_cli.py \

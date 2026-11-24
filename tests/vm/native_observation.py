@@ -16,9 +16,9 @@ class ObservationError(RuntimeError):
 class PublicReader:
     """One foreground native reader, with no provider turn or daemon."""
 
-    def __init__(self, codex, cwd, timeout=60):
+    def __init__(self, codex, cwd, timeout=60, *, config_args=()):
         self.process = subprocess.Popen(
-            [codex, "app-server", "--listen", "stdio://"],
+            [codex, *config_args, "app-server", "--listen", "stdio://"],
             cwd=cwd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -105,6 +105,7 @@ class PublicReader:
             key: thread.get(key)
             for key in (
                 "id",
+                "sessionId",
                 "parentThreadId",
                 "cwd",
                 "source",

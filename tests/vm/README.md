@@ -2288,3 +2288,8 @@ Master-approved Epic VM envelope reference. Select the suite by name with
 original case files in a bounded archive with a manifest. Consumer cleanup
 checks the restored Podway executable and complete paired skill against the
 released profile. EPIC-043 Validation owns the installed results.
+
+For the opt-in Codex 0.169.0 follow-up observation, use the
+[P04 operator runbook](recipes/scenarios/epic-role-procedures-p04.md).
+The previous external-history sealer remains held until the original owning
+channel supplies live evidence.
