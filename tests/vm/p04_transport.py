@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import chdir
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,6 +36,9 @@ IGNORED_SESSION_FEATURE = re.compile(
     r"session-flags:[ \t]*`(?:features\.)?(?:multi_agent_v2|code_mode(?:_host)?)"
     r"(?:\.[a-z0-9_]+)*`[ \t]+is ignored\b"
 )
+PROBE_ROUTE = "p04d-install-probe"
+PROBE_SCHEMA = "aquarium.vm-p04d-probe-install/v1"
+PROBE_RECEIPT = "operator-p04-probe/install.json"
 WIRE_LIMIT = 64 * 1024 * 1024
 FRAME_LIMIT = 4 * 1024 * 1024
 
@@ -981,22 +985,7 @@ def until(cutoff):
     return time.monotonic() + (stamp - datetime.now(timezone.utc)).total_seconds()
 
 
-def custody(args):
-    proof.job_paths(args.fixture, args.proof, args.journal, ROLE)
-    proof.private_directory(args.journal / "producer")
-    proof.require(
-        args.workspace.resolve(strict=True) == args.workspace
-        and args.fixture == args.workspace / "fixtures" / FIXTURES[args.mode]
-        and args.proof == args.fixture / ".podway/runtime/epic043-followup-p04"
-        and args.journal.is_relative_to(args.workspace)
-        and not Path(__file__).resolve().is_relative_to(args.fixture)
-        and args.flags.parent == args.journal
-        and args.codex.is_absolute()
-        and args.shared.resolve(strict=True) == args.shared
-        and not any((args.journal / "hooks").iterdir())
-        and not any((args.journal / "producer").iterdir()),
-        "foreign fixture, executable, custody path or earlier P04 attempt",
-    )
+def held_scope(args):
     parent_path = args.workspace / "operator-parent-context.json"
     parent = proof.read(parent_path)
     (context,) = json.loads(parent)
@@ -1037,6 +1026,281 @@ def custody(args):
         and until(args.cutoff) > time.monotonic(),
         "exact held Job, lease, P04 authority and future cutoff required",
     )
+    receipt = args.probe_install_receipt
+    route = authority.get("install_route")
+    proof.require(
+        (receipt is None and route is None)
+        or (
+            args.mode == "p04"
+            and route == PROBE_ROUTE
+            and receipt == args.workspace / PROBE_RECEIPT
+            and all(
+                path.is_relative_to(args.workspace)
+                and not path.is_relative_to(args.workspace / "fixtures")
+                and path.stat().st_uid == os.getuid()
+                and not path.stat().st_mode & 0o077
+                for path in (args.held, args.authority)
+            )
+            and parent_path.stat().st_uid == os.getuid()
+            and type(lease) is int
+            and lease > 0
+            and re.fullmatch(r"[0-9a-f]{64}", context["nonce"])
+            and re.fullmatch(r"[A-Za-z0-9._-]+", context["installation_id"])
+        ),
+        "probe installation requires its distinct path and explicit authority",
+    )
+    return parent, context, native, held_raw, authority_raw
+
+
+def probe_document(args, context, authority_raw, env):
+    workspace = args.workspace
+    proof.require(
+        workspace.resolve(strict=True) == workspace
+        and args.podway is not None
+        and args.codex.is_absolute()
+        and args.podway.is_absolute()
+        and args.shared.is_absolute(),
+        "physical probe workspace and installed tool paths required",
+    )
+    return {
+        "schema": PROBE_SCHEMA,
+        "scope": PROBE_ROUTE,
+        "job_id": context["job_id"],
+        "lease_generation": context["lease_generation"],
+        "installation_id": context["installation_id"],
+        "authority_sha256": proof.digest(authority_raw),
+        "observation": observe_installed_probe(args, context, env),
+    }
+
+
+def observe_installed_probe(args, job, env):
+    """Observe the installed consumer with the stock inventory and tool checks."""
+    workspace = args.workspace
+    harness = workspace / "harness"
+    recipes = harness / "tests/vm/recipes"
+    checkout = workspace / "checkout"
+    proof.require(
+        recipes.resolve(strict=True) == recipes
+        and checkout.resolve(strict=True) == checkout
+        and (checkout / ".git").is_dir()
+        and not (checkout / ".git").is_symlink(),
+        "probe needs the sealed recipes and an existing candidate checkout",
+    )
+    git = ["/usr/bin/git", "--no-optional-locks", "-C", str(checkout)]
+    proof.require(
+        subprocess.check_output([*git, "rev-parse", "HEAD"], timeout=10).strip()
+        == args.candidate.encode()
+        and not subprocess.check_output(
+            [*git, "status", "--porcelain=v1", "--untracked-files=all"], timeout=10
+        ),
+        "probe checkout differs from the clean candidate",
+    )
+    sys.path.insert(0, str(recipes))
+    try:
+        import recipe_lib as lib
+        from guest_main import Context
+        from podway_upgrade import observe_tools
+    finally:
+        sys.path.remove(str(recipes))
+
+    names = {
+        "HAEPARI_PARENT_CONTEXT": env["HAEPARI_PARENT_CONTEXT"],
+        "AQUARIUM_VM_JOB_ID": job["job_id"],
+        "AQUARIUM_VM_LEASE_GENERATION": str(job["lease_generation"]),
+    }
+    previous = {key: os.environ.get(key) for key in names}
+    os.environ.update(names)
+    try:
+        with chdir(harness):
+            context = Context()
+            sealed = lib.verify_sealed_inputs(workspace)
+            return observe_probe_consumer(args, context, sealed, lib, observe_tools)
+    except lib.RecipeError:
+        raise Held(
+            "probe stock identity, tools or inventory verification failed"
+        ) from None
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def observe_probe_consumer(args, context, sealed, lib, observe_tools):
+    candidate = context.inputs["candidate"]
+    version = candidate["development_version"].removeprefix("v")
+    artifact = args.workspace / "artifact"
+    package = artifact / "plugins/aquarium"
+    installed = context.home / ".codex/plugins/cache/root-kernel/aquarium" / version
+    proof.require(
+        candidate["git_sha"] == candidate["base_commit"] == args.candidate
+        and candidate["dirty_harness_snapshot"] is False
+        and re.fullmatch(r"0\.1\.23-dev\.[0-9a-f]{12}", version)
+        and version.rsplit(".", 1)[1] == args.candidate[:12]
+        and context.marketplace == "root-kernel"
+        and context.home.resolve(strict=True) == context.home == Path.home()
+        and Path(context.codex).resolve(strict=True) == args.codex.resolve(strict=True)
+        and Path(lib.context_value("AQUARIUM_GUEST_PODWAY")) == args.podway
+        and args.shared == installed / "shared"
+        and args.shared.resolve(strict=True) == args.shared,
+        "probe candidate staging, native tools or installed package path differs",
+    )
+    profile = context.profile("podway-candidate")
+    codex = [row for row in profile["components"] if row["name"] == "codex"]
+    proof.require(
+        len(codex) == 1
+        and codex[0]["version"] == "0.169.0"
+        and codex[0]["executable_sha256"]
+        == "sha256:" + lib.sha256_file(args.codex.resolve(strict=True)),
+        "probe Codex executable differs from the selected profile",
+    )
+
+    def native(*arguments):
+        # This observer never refreshes marketplace or cache state.
+        command = [
+            "/usr/bin/sandbox-exec",
+            "-p",
+            (
+                "(version 1)(allow default)(deny network*)(deny file-write*)"
+                '(allow file-write* (literal "/dev/null"))'
+            ),
+            str(args.codex),
+            "plugin",
+            *arguments,
+            "--json",
+        ]
+        result = lib.run(command, timeout=20)
+        proof.require(result.returncode == 0, "probe native inventory unavailable")
+        return json.loads(result.stdout)
+
+    markets = native("marketplace", "list")["marketplaces"]
+    registrations = [row for row in markets if row["name"] == context.marketplace]
+    plugins = native("list", "--marketplace", context.marketplace)["installed"]
+    aquarium = [row for row in plugins if row["name"] == "aquarium"]
+    manifest = proof.read(package / ".codex-plugin/plugin.json")
+    tree = lib.tree_sha256_from_directory(package)
+    proof.require(
+        len(registrations) == len(aquarium) == 1
+        and registrations[0]["marketplaceSource"]["source"] == str(artifact)
+        and aquarium[0]["version"] == json.loads(manifest)["version"] == version
+        and aquarium[0]["enabled"] is True
+        and aquarium[0]["source"]["source"] == "local"
+        and aquarium[0]["source"]["path"] == str(package)
+        and proof.read(installed / ".codex-plugin/plugin.json") == manifest
+        and lib.tree_sha256_from_directory(installed) == tree,
+        "probe native registration, enabled plugin or installed manifest differs",
+    )
+    tools = observe_tools(context, "candidate")
+    inventory = sorted(
+        context.inventory_entries(),
+        key=lambda row: (row["installation_scope"], row["relative_path"]),
+    )
+    return {
+        "candidate_sha": args.candidate,
+        "version": version,
+        "sealed_inputs_sha256": proof.digest(
+            proof.read(args.workspace / "harness/inputs.json")
+        ),
+        "artifact_tree_sha256": sealed["artifact_tree_sha256"],
+        "manifest_sha256": proof.digest(manifest),
+        "installed_tree_sha256": tree,
+        "marketplace": context.marketplace,
+        "marketplace_source": str(artifact),
+        "installed_shared": str(args.shared),
+        "profile_sha256": context.profile_digest("podway-candidate"),
+        "podway_tools": tools,
+        "inventory_count": len(inventory),
+        "inventory_sha256": proof.digest(
+            json.dumps(inventory, sort_keys=True, separators=(",", ":")).encode()
+        ),
+    }
+
+
+def private_probe_receipt(args):
+    receipt = args.probe_install_receipt
+    proof.private_directory(receipt.parent)
+    return receipt
+
+
+def comparable_install(document):
+    observation = document["observation"]
+    tools = observation["podway_tools"]
+    identity = tools["identity"]
+    proof.require(
+        all(
+            isinstance(identity.get(key), str) for key in ("request_id", "generated_at")
+        ),
+        "probe Podway version observation lacks its native invocation fields",
+    )
+    # These two fields identify the observation, not the installed Podway.
+    stable_identity = {
+        key: value
+        for key, value in identity.items()
+        if key not in {"request_id", "generated_at"}
+    }
+    return json.dumps(
+        {
+            **document,
+            "observation": {
+                **observation,
+                "podway_tools": {**tools, "identity": stable_identity},
+            },
+        },
+        sort_keys=True,
+    )
+
+
+def verify_probe_install(args, context, authority_raw, env):
+    receipt = private_probe_receipt(args)
+    proof.require(
+        receipt.stat().st_uid == os.getuid() and not receipt.stat().st_mode & 0o077,
+        "probe install receipt must be operator-owned and private",
+    )
+    raw = proof.read(receipt)
+    original = json.loads(raw)
+    current = probe_document(args, context, authority_raw, env)
+    proof.require(
+        raw == proof.encoded(original)
+        and comparable_install(original) == comparable_install(current),
+        "probe install receipt differs from current installed evidence",
+    )
+    return raw
+
+
+def record_probe_install(args):
+    args.mode = "p04"
+    parent, context, _, _, authority_raw = held_scope(args)
+    receipt = private_probe_receipt(args)
+    proof.require(
+        not receipt.exists() and not receipt.is_symlink(),
+        "probe receipt already exists",
+    )
+    env = {**os.environ, "HAEPARI_PARENT_CONTEXT": parent.decode()}
+    proof.save(
+        receipt, proof.encoded(probe_document(args, context, authority_raw, env))
+    )
+
+
+def custody(args):
+    proof.job_paths(args.fixture, args.proof, args.journal, ROLE)
+    proof.private_directory(args.journal / "producer")
+    proof.require(
+        args.workspace.resolve(strict=True) == args.workspace
+        and args.fixture == args.workspace / "fixtures" / FIXTURES[args.mode]
+        and args.proof == args.fixture / ".podway/runtime/epic043-followup-p04"
+        and args.journal.is_relative_to(args.workspace)
+        and not Path(__file__).resolve().is_relative_to(args.fixture)
+        and args.flags.parent == args.journal
+        and args.codex.is_absolute()
+        and args.shared.resolve(strict=True) == args.shared
+        and not any((args.journal / "hooks").iterdir())
+        and not any((args.journal / "producer").iterdir()),
+        "foreign fixture, executable, custody path or earlier P04 attempt",
+    )
+    parent, context, native, held_raw, authority_raw = held_scope(args)
+    job, lease = context["job_id"], context["lease_generation"]
+    operation = OPERATIONS[args.mode]
     proof.require(
         not (args.workspace / "epic043-followup-p04-control/master-p06.json").exists()
         and not (args.journal / "master-p06.json").exists()
@@ -1074,18 +1338,23 @@ def custody(args):
             and args.podway.is_absolute(),
             "real P04 requires the governed prompt and exact installed Podway",
         )
-        phase = read_json(
-            args.workspace / "results/epic-role-procedures/candidate.json"
-        )
-        manifest = proof.read(args.shared.parent / ".codex-plugin/plugin.json")
-        proof.require(
-            phase["candidate"]["git_sha"] == args.candidate
-            and manifest
-            == proof.read(
-                args.workspace / "artifact/plugins/aquarium/.codex-plugin/plugin.json"
-            ),
-            "installed candidate differs from the candidate phase",
-        )
+        if args.probe_install_receipt is None:
+            phase = read_json(
+                args.workspace / "results/epic-role-procedures/candidate.json"
+            )
+            manifest = proof.read(args.shared.parent / ".codex-plugin/plugin.json")
+            proof.require(
+                phase["candidate"]["git_sha"] == args.candidate
+                and manifest
+                == proof.read(
+                    args.workspace
+                    / "artifact/plugins/aquarium/.codex-plugin/plugin.json"
+                ),
+                "installed candidate differs from the candidate phase",
+            )
+        else:
+            raw = verify_probe_install(args, context, authority_raw, env)
+            proof.save(args.journal / "probe-install.json", raw)
         observation = subprocess.run(
             [
                 args.podway,
@@ -1323,7 +1592,21 @@ def main():
         job.add_argument(f"--{name}", required=True)
     for name in ("prompt", "podway"):
         job.add_argument(f"--{name}", type=Path)
+    job.add_argument("--probe-install-receipt", type=Path)
     job.add_argument("--disable-mcp", action="append", default=[])
+    install = commands.add_parser("record-probe-install")
+    for name in (
+        "workspace",
+        "shared",
+        "codex",
+        "podway",
+        "held",
+        "authority",
+        "probe-install-receipt",
+    ):
+        install.add_argument(f"--{name}", type=Path, required=True)
+    for name in ("candidate", "cutoff"):
+        install.add_argument(f"--{name}", required=True)
     flags = commands.add_parser("flags")
     flags.add_argument("--mode", choices=tuple(FIXTURES), required=True)
     for name in ("fixture", "proof", "journal"):
@@ -1340,6 +1623,9 @@ def main():
     gate.add_argument("cutoff")
     args = parser.parse_args()
     try:
+        if args.command == "record-probe-install":
+            record_probe_install(args)
+            return 0
         if args.command == "run":
             proof.private_directory(args.journal)
             proof.require(
@@ -1357,7 +1643,7 @@ def main():
             print(json.dumps(base_flags(args)))
             return 0
         return waiter(args.journal, args.phase, until(args.cutoff))
-    except (OSError, ValueError, KeyError, TypeError):
+    except (Held, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         print(
             "P04 transport held; preserve originals and reconcile without retry.",
             file=sys.stderr,

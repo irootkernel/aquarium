@@ -216,3 +216,43 @@ The steady-state Handler verifies this association through
 P05, P06, retention, Podway start/begin and Task work remain outside this
 check. Keep failure receipts and native terminal observations with the
 original Job custody and cleanup records.
+
+### Standalone P04D install probe
+
+The stock suite still supplies its own `results/epic-role-procedures/candidate.json`.
+A separately approved manual P04D probe uses
+`$WORKSPACE/operator-p04-probe/install.json` under operator custody. Retain
+the installed probe verdict and exact development restoration separately
+from any stock suite result. The probe does not run the released baseline
+or create a stock candidate-phase receipt.
+
+Use the Job's sealed artifact, exact clean checkout, stock recipes and
+candidate profile. Keep the admitted Job environment and select the
+installed tool paths. The source-bound user authority must include
+`"install_route": "p04d-install-probe"` along with the existing P04 scope
+and exact held Job and lease. Stage the current native inspect and authority
+files in private Job custody outside the fixtures. After confirming the
+escrow and exact install, record the observation once.
+
+```sh
+umask 077
+mkdir -m 700 "$WORKSPACE/operator-p04-probe"
+INSTALL_RECEIPT="$WORKSPACE/operator-p04-probe/install.json"
+"$PY" -I -B "$RUNNER" record-probe-install \
+  --workspace "$WORKSPACE" --held "$HELD" --authority "$AUTHORITY" \
+  --candidate "$CANDIDATE" --cutoff "$CUTOFF" \
+  --codex "$CODEX" --podway "$PODWAY" --shared "$SHARED" \
+  --probe-install-receipt "$INSTALL_RECEIPT"
+```
+
+Add `--probe-install-receipt "$INSTALL_RECEIPT"` to `run --mode p04`.
+The runner re-observes the registered, enabled plugin, sealed manifest
+and installed tree, stock Podway identity and paired skill, and the
+digest and count of the stock consumer inventory before the provider
+turn. Hold on any difference. Confirm the original P02 spawn packet in
+`spawn-attempt.json` contains only the approved read-only readiness
+message, with no assignment, dispatch or plan path, before using the
+existing release command. If the exact startup message cannot be observed,
+leave the send fence closed. After the same-owner stop, keep the private
+originals and verify the scoped development restoration and unchanged
+foreign inventory under this Job's separately approved custody procedure.
