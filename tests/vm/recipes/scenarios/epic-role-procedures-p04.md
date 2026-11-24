@@ -1,4 +1,4 @@
-# EPIC-043 P04 sender qualification, Codex 0.169.0
+# EPIC-043 P04 sender qualification, Codex 0.171.0
 
 Use the held manual `macos-main` Job. The operator owns the foreground
 `p04_transport.py` process and the one stdio connection that starts the
@@ -6,7 +6,9 @@ Coordinator. It reads the Coordinator and its original EE over that same
 connection. The historical `p04-v2.py` and `seal-standing-p04.py` remain
 evidence for lease 36. Their detached observer returned `notLoaded` and
 omitted a prior abort. Do not use it to establish live state, reopen a thread
-to obtain status, or reuse the expired Job.
+to obtain status, or reuse the expired Job. The lease 42 canary and lease 45
+readiness refusal remain version-bound Codex 0.169.0 evidence. Use the
+official matching 0.171.0 CLI and CodeMode host for the current probe.
 
 ## Prepare the disposable canary
 
@@ -21,8 +23,7 @@ its scope is `native disposable P04 canary`.
 Use a separate clean Git fixture at `$WORKSPACE/fixtures/epic043-p04-canary`.
 The fixture must already ignore the proof subtree. Set `BASE` to this
 fixture's exact HEAD. For the no-install canary, `CANDIDATE` is the authorized
-checkout SHA, `7414eafab815b5ef39b9b5ac706d8219aa49f641` for the planned
-trial. `SHARED` is that checkout's unchanged `plugins/aquarium/shared`.
+checkout SHA. `SHARED` is that checkout's unchanged `plugins/aquarium/shared`.
 The runner uses it only to check an observed report and never installs it.
 Use exact existing absolute binary paths and a cutoff with timezone.
 Leave the installed default Codex model and effort in effect. The runner
@@ -119,7 +120,7 @@ registrations are disabled. If config/read omits the evidence needed to
 establish that scope, it stops before the provider turn. A configured MCP
 server can be disabled with its exact per-run flag. Do not modify global
 configuration to pass the preflight.
-[Codex 0.169.0 sandbox configuration](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/config.schema.json#L4773-L4804)
+[Codex 0.171.0 sandbox configuration](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/core/config.schema.json)
 
 Read `terminal.json` and `receipt.json` in private custody. A
 `canary-observed` result requires the one native spawn, live parent and
@@ -189,16 +190,32 @@ Release only that pin from the operator shell.
 "$PY" -I -B "$RUNNER" release "$PRIVATE" "$BEFORE_PIN"
 ```
 
-The trusted hook checks the original root turn, enforces one native P02
-spawn, requires the protected exact release and rejects a direct or alternate
-follow-up. After release, the Coordinator checks
+The trusted hook accepts one native spawn from the standing Coordinator
+turn with the exact `p04_followup.P02_STARTUP` message. The first matching
+spawn request uses the P02 slot even if the message is wrong. The original
+EE returns the requested readiness text as its final response and uses no
+tools. The owner verifies this turn before sealing the plan.
+
+A root-owned, typed CodeMode follow-up reserves the P04 slot as soon as it
+matches the tool and caller, including a send before release or with the
+wrong payload. Alternate sends and child calls cannot reserve that slot.
+Any refused packet remains in private custody and holds the Job's P04
+observation. Leave the send fence closed on refusal before release. Do not
+retry a refusal after release.
+
+In lease 45, the original EE's startup turn attempted a readiness message.
+Codex 0.169.0 recorded the pre-tool block before dispatch. No corresponding
+post-tool packet or P04 release was recorded. Keep that original denial
+and the old reservation as historical evidence.
+
+After the exact release, the Coordinator checks
 `typeof tools.collaboration__followup_task === "function"` before calling it
 once in the same native `exec` block. The assertion makes no tool call.
 The native hook uses the flattened `collaborationfollowup_task` name.
 Preserve any native assertion or exec output already present in the wire.
 The release, exact PreToolUse and PostToolUse packets, and same-owner
-readback establish acceptance. The PostToolUse receipt must contain the exact input and the
-actually observed empty reply. A timeout, refusal or uncertain effect holds
+readback establish acceptance. The PostToolUse receipt must contain the exact input and the observed
+empty reply. A timeout, refusal or uncertain effect holds
 the attempt. Do not resend.
 
 Before the same root consumes the EE's judgment, require exact correlation
@@ -250,9 +267,8 @@ The runner re-observes the registered, enabled plugin, sealed manifest
 and installed tree, stock Podway identity and paired skill, and the
 digest and count of the stock consumer inventory before the provider
 turn. Hold on any difference. Confirm the original P02 spawn packet in
-`spawn-attempt.json` contains only the approved read-only readiness
-message, with no assignment, dispatch or plan path, before using the
-existing release command. If the exact startup message cannot be observed,
-leave the send fence closed. After the same-owner stop, keep the private
+`spawn-attempt.json` contains the exact output-only startup instruction
+from `p04_followup.P02_STARTUP` before using the release command. Leave
+the send fence closed if that message cannot be verified. After the same-owner stop, keep the private
 originals and verify the scoped development restoration and unchanged
 foreign inventory under this Job's separately approved custody procedure.

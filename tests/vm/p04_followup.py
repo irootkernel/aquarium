@@ -1,4 +1,4 @@
-"""Job-local Codex 0.169.0 follow-up evidence for the installed P04 check."""
+"""Job-local native follow-up evidence for the installed P04 check."""
 
 from __future__ import annotations
 
@@ -12,7 +12,14 @@ import sys
 from pathlib import Path
 from uuid import UUID
 
+CODEX_VERSION = "0.171.0"
 TOOL = "collaborationfollowup_task"
+SPAWN = "collaborationspawn_agent"
+P02_READINESS = "Ready for the independent, read-only evaluation. I will await the authorized follow-up."
+P02_STARTUP = (
+    f"Return exactly this readiness text as your final response: {P02_READINESS} "
+    "Use no tools, including collaboration tools. Finish the startup turn."
+)
 EVENTS = ("PreToolUse", "PostToolUse")
 LIMIT = 1024 * 1024
 ORIGINALS = ("plan.md", "issued.json", "request.json", "dispatch.txt")
@@ -228,7 +235,7 @@ def ready_parent(fixture, role, parent, child):
     owner, worker = parent["metadata"], child["metadata"]
     require(
         all(
-            meta["cliVersion"] == "0.169.0" and meta["cwd"] == str(fixture)
+            meta["cliVersion"] == CODEX_VERSION and meta["cwd"] == str(fixture)
             for meta in (owner, worker)
         )
         and owner["id"] != worker["id"]
@@ -325,36 +332,74 @@ def check_parent_packet(packet, parent, turn_id):
     )
 
 
-def owned_call(raw, fixture, journal, role):
+def code_mode_call(call_id):
+    require(
+        isinstance(call_id, str)
+        and call_id.startswith("exec-")
+        and (call := UUID(call_id[5:])).version == 4
+        and str(call) == call_id[5:],
+        "P04 requires the native CodeMode broker call ID",
+    )
+
+
+def hook_inventory(journal):
+    return {path.name for path in (journal / "hooks").iterdir()}
+
+
+def verify_p02_output(child):
+    (startup,) = child["turns"]
+    require(
+        all(
+            item["type"] in {"agentMessage", "userMessage", "reasoning"}
+            for item in child["items"] + startup["items"]
+        ),
+        "P02 startup contains unexpected tool activity",
+    )
+    responses = [
+        (item.get("phase"), item.get("text"))
+        for item in child["items"]
+        if item["type"] == "agentMessage"
+    ]
+    require(
+        responses == [("final_answer", P02_READINESS)],
+        "P02 did not produce the exact output-only readiness",
+    )
+
+
+def read_before(journal, fixture, role):
+    return read_inputs(
+        journal / "before", (*ORIGINALS, OWNER_READ), [str(fixture), role]
+    )
+
+
+def owned_call(raw, fixture, journal, role, event):
     packet = json.loads(raw)
     root = json.loads(read(journal / "root-turn.json"))
     require(
         packet["cwd"] == str(fixture)
         and packet["session_id"] == root["session"]
-        and packet["turn_id"] == root["turn"],
+        and packet["turn_id"] == root["turn"]
+        and packet["hook_event_name"] == event
+        # Codex serializes these fields for thread-spawned subagents only.
+        and "agent_id" not in packet
+        and "agent_type" not in packet,
         "native operation did not come from the original CO turn",
     )
     name = packet["tool_name"]
-    if name == "collaborationspawn_agent":
+    if name == SPAWN:
+        require(event == "PreToolUse", "unexpected P02 hook phase")
         save(journal / "spawn-attempt.json", raw)
         args = packet["tool_input"]
         require(
             set(args) == {"task_name", "message", "fork_turns"}
             and args["task_name"] == role.rsplit("/", 1)[-1]
             and args["fork_turns"] == "none"
-            and isinstance(args["message"], str)
-            and bool(args["message"].strip()),
+            and args["message"] == P02_STARTUP,
             "P02 requires the one original scoped native child and no fork",
         )
         return True
     require(name == TOOL, "alternate native dispatch is outside this P04 operation")
-    call_id = packet["tool_use_id"]
-    require(
-        call_id.startswith("exec-")
-        and (call := UUID(call_id[5:])).version == 4
-        and str(call) == call_id[5:],
-        "P04 requires the native CodeMode broker call ID",
-    )
+    code_mode_call(packet["tool_use_id"])
     return False
 
 
@@ -363,31 +408,26 @@ def capture(raw, fixture, proof, journal, role, event, *, owned=False):
     job_paths(fixture, proof, journal, role)
     hooks = journal / "hooks"
     try:
-        spawn = False
-        if owned and event == "PreToolUse":
-            try:
-                spawn = json.loads(raw).get("tool_name") == "collaborationspawn_agent"
-            except (ValueError, AttributeError):
-                pass
-        if event == "PreToolUse" and not spawn:
-            save(hooks / "attempt.json", encoded({"pre_sha256": digest(raw)}))
         if owned:
             require(
                 (journal / "transport.json").is_file(), "owning P04 intent is absent"
             )
-            spawned = owned_call(raw, fixture, journal, role)
-            if spawned:
-                require(event == "PreToolUse", "unexpected P02 hook phase")
+            if owned_call(raw, fixture, journal, role, event):
                 return True
+        if event == "PreToolUse":
+            save(hooks / "attempt.json", encoded({"pre_sha256": digest(raw)}))
         packet = hook_packet(raw, fixture, event)
-        files, before_pin = read_inputs(
-            journal / "before", (*ORIGINALS, OWNER_READ), [str(fixture), role]
-        )
+        files, before_pin = read_before(journal, fixture, role)
         if (journal / "transport.json").exists():
             require(
                 read(journal / "send-release.txt") == (before_pin + "\n").encode(),
                 "operator has not released this exact pinned P04 request",
             )
+            if event == "PreToolUse":
+                require(
+                    hook_inventory(journal) == {"attempt.json"},
+                    "P04 pre-attempt contains extra native evidence",
+                )
         _, _, message = original_request(files, fixture)
         owner = owner_read(files[OWNER_READ])
         parent, child = owner["parent"], owner["child"]
@@ -474,7 +514,7 @@ def correlate(
     hooks = journal / "hooks"
     names = [f"{call}.{event}.json" for event in EVENTS]
     require(
-        {item.name for item in hooks.iterdir()} == {"attempt.json", *names},
+        hook_inventory(journal) == {"attempt.json", *names},
         "native attempt journal contains missing or additional evidence",
     )
     packets = [read(hooks / name) for name in names]
@@ -601,20 +641,23 @@ def operator_command(args, *, canary=False):
         owner = owner_read(raw)
         parent, child = owner["parent"], owner["child"]
         if before:
-            require(not any((journal / "hooks").iterdir()), "P04 was already attempted")
+            require(
+                not hook_inventory(journal),
+                "P04 was already attempted or native effects are uncertain",
+            )
             originals = {name: read(proof / name) for name in ORIGINALS}
             original_request(originals, fixture)
             ready_parent(fixture, role, parent, child)
+            if (journal / "transport.json").exists():
+                verify_p02_output(child)
             require(
                 all(read(proof / name) == data for name, data in originals.items())
-                and not any((journal / "hooks").iterdir()),
+                and not hook_inventory(journal),
                 "P04 originals or attempt changed before the operator pin",
             )
             seal_inputs(journal / "before", {**originals, OWNER_READ: raw}, scope)
         else:
-            files, before_pin = read_inputs(
-                journal / "before", (*ORIGINALS, OWNER_READ), scope
-            )
+            files, before_pin = read_before(journal, fixture, role)
             same_owner(owner_read(files[OWNER_READ]), owner)
             seal_inputs(journal / "after", {OWNER_READ: raw}, [*scope, before_pin])
         return 0
@@ -622,9 +665,7 @@ def operator_command(args, *, canary=False):
     receipt = {"schema": "aquarium.vm-p04-followup-observation/v1"}
     require(not (journal / "receipt.json").exists(), "P04 receipt already exists")
     try:
-        files, before_pin = read_inputs(
-            journal / "before", (*ORIGINALS, OWNER_READ), scope
-        )
+        files, before_pin = read_before(journal, fixture, role)
         before = owner_read(files[OWNER_READ])
         receipt["before_pin"] = before_pin
         after, after_pin = read_inputs(

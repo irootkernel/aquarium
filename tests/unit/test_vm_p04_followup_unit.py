@@ -89,7 +89,11 @@ def operation(tmp_path, request):
             ("completed", "subagent-completed-report"),
         )
     ]
-    base = {"cwd": str(fixture), "cliVersion": "0.169.0", "sessionId": "owner-session"}
+    base = {
+        "cwd": str(fixture),
+        "cliVersion": p04.CODEX_VERSION,
+        "sessionId": "owner-session",
+    }
     initial = {"id": "initial", "status": "completed", "error": None, "items": []}
     report = {
         "schema": "aquarium.evaluator-assessment/v3",
@@ -780,3 +784,165 @@ def test_prompt_checks_callable_and_empty_ack_in_the_one_send_block(transport_fl
     assert "resolved with the expected empty string" in prompt
     assert 'collaboration.wait_agent with {"timeout_ms": 120000}' in prompt
     assert "Do not run a separate probe or send." in prompt
+    assert json.dumps(p04.P02_STARTUP) in prompt
+
+
+BROKER_CALL = "exec-1224ab9d-ce44-48d7-9692-5b9658e7b944"
+READINESS_CALL = "exec-bee199df-6229-4a09-821f-d38a28d4fc07"
+
+
+@pytest.fixture
+def owned_startup(operation):
+    fixture, proof, journal, _, parent, child, *_ = operation
+    p04.save(journal / "transport.json", b"{}")
+    p04.save(
+        journal / "root-turn.json",
+        p04.encoded(
+            {"root": "owner", "session": "owner-session", "turn": "parent-turn"}
+        ),
+    )
+    producer = journal / "producer"
+    producer.mkdir(mode=0o700)
+    child["items"].append(
+        {"type": "agentMessage", "phase": "final_answer", "text": p04.P02_READINESS}
+    )
+    args = SimpleNamespace(
+        fixture=fixture,
+        proof=proof,
+        journal=journal,
+        role=ROLE,
+        command="observe-before",
+    )
+
+    def snapshot():
+        p04.save(producer / "before.json", p04.encoded(owner_read(parent, child)))
+        return p04.operator_command(args)
+
+    return args, snapshot
+
+
+def native_capture(args, packet):
+    return p04.capture(
+        p04.encoded(packet),
+        args.fixture,
+        args.proof,
+        args.journal,
+        ROLE,
+        packet["hook_event_name"],
+        owned=True,
+    )
+
+
+def test_owned_before_pins_output_only_p02_and_one_typed_send(operation, owned_startup):
+    fixture, proof, journal, _, before_parent, before, parent, after, pre, post, _ = (
+        operation
+    )
+    args, snapshot = owned_startup
+    assert snapshot() == 0
+    files, pin = p04.read_before(journal, fixture, ROLE)
+    p04.save(journal / "send-release.txt", (pin + "\n").encode())
+    pre["tool_use_id"] = post["tool_use_id"] = parent["items"][2]["id"] = BROKER_CALL
+    for packet in (pre, post):
+        assert native_capture(args, packet)
+    _, receipt = p04.correlate(
+        fixture, journal, ROLE, files, before_parent, before, parent, after
+    )
+    assert receipt["call_id"] == BROKER_CALL
+    assert not native_capture(args, pre)
+    with pytest.raises(ValueError, match="additional evidence"):
+        p04.correlate(
+            fixture, journal, ROLE, files, before_parent, before, parent, after
+        )
+
+
+@pytest.mark.parametrize(
+    "fault", ["readiness-message", "child-followup", "root-alternate"]
+)
+def test_refused_call_preserves_original_without_booking_p04(
+    operation, owned_startup, fault
+):
+    _, _, journal, _, _, _, _, _, pre, *_ = operation
+    args, snapshot = owned_startup
+    packet = {**pre, "tool_use_id": READINESS_CALL}
+    if fault != "child-followup":
+        packet.update(
+            tool_name="collaborationsend_message",
+            tool_input={"target": "/root", "message": p04.P02_READINESS},
+        )
+    if fault != "root-alternate":
+        packet["agent_id"] = "child"
+        packet["agent_type"] = "default"
+    if fault == "readiness-message":
+        packet["turn_id"] = "initial"
+    raw = p04.encoded(packet)
+    assert not native_capture(args, packet)
+    (refused,) = (journal / "hooks").iterdir()
+    assert refused.name.startswith("refused-PreToolUse-")
+    assert refused.read_bytes() == raw
+    with pytest.raises(ValueError, match="already attempted or native effects"):
+        snapshot()
+    assert not (journal / "before").exists()
+
+
+@pytest.mark.parametrize("fault", ["early", "wrong-payload"])
+def test_original_typed_call_books_even_if_too_early_or_wrong(
+    operation, owned_startup, fault
+):
+    fixture, _, journal, _, _, _, _, _, pre, *_ = operation
+    args, snapshot = owned_startup
+    pre["tool_use_id"] = BROKER_CALL
+    packet = pre
+    if fault == "wrong-payload":
+        assert snapshot() == 0
+        _, pin = p04.read_before(journal, fixture, ROLE)
+        p04.save(journal / "send-release.txt", (pin + "\n").encode())
+        packet = {**pre, "tool_input": {**pre["tool_input"], "message": "different"}}
+    assert not native_capture(args, packet)
+    reservation = (journal / "hooks/attempt.json").read_bytes()
+    assert json.loads(reservation) == {"pre_sha256": p04.digest(p04.encoded(packet))}
+    assert not native_capture(args, pre)
+    assert (journal / "hooks/attempt.json").read_bytes() == reservation
+    assert not list((journal / "hooks").glob("exec-*"))
+
+
+@pytest.mark.parametrize("fault", ["tool", "wrong-readiness", "old-version"])
+def test_owned_before_requires_clean_current_p02_output(
+    operation, owned_startup, fault
+):
+    _, _, journal, _, parent, child, *_ = operation
+    _, snapshot = owned_startup
+    if fault == "tool":
+        child["turns"][0]["items"].append({"type": "commandExecution"})
+    elif fault == "wrong-readiness":
+        child["items"][0]["text"] = "Ready."
+    else:
+        parent["metadata"]["cliVersion"] = child["metadata"]["cliVersion"] = "0.169.0"
+    with pytest.raises(ValueError):
+        snapshot()
+    assert not (journal / "before").exists()
+
+
+@pytest.mark.parametrize("exact", [True, False])
+def test_owned_spawn_requires_the_exact_output_only_instruction(
+    operation, owned_startup, exact
+):
+    _, _, journal, _, _, _, _, _, pre, *_ = operation
+    args, _ = owned_startup
+    packet = {
+        **pre,
+        "tool_name": p04.SPAWN,
+        "tool_input": {
+            "task_name": ROLE.rsplit("/", 1)[-1],
+            "fork_turns": "none",
+            "message": p04.P02_STARTUP if exact else p04.P02_READINESS,
+        },
+    }
+    raw = p04.encoded(packet)
+    assert native_capture(args, packet) == exact
+    assert (journal / "spawn-attempt.json").read_bytes() == raw
+    assert not native_capture(
+        args,
+        {**packet, "tool_input": {**packet["tool_input"], "message": p04.P02_STARTUP}},
+    )
+    assert (journal / "spawn-attempt.json").read_bytes() == raw
+    assert not (journal / "hooks/attempt.json").exists()

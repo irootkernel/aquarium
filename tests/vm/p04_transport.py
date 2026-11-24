@@ -204,7 +204,9 @@ class Owner:
             "connection_id": self.connection,
             "parent": parent,
             "child": worker,
-            "notifications": [row for row in self.events if row["method"] in LIFECYCLE],
+            "notifications": [
+                row for row in self.events if row.get("method") in LIFECYCLE
+            ],
         }
 
 
@@ -463,7 +465,7 @@ def start_root(owner, args, selection):
         and selection["model_reasoning_effort"]
         in (None, started.get("reasoningEffort"))
         and (args.mode != "canary" or sandbox.get("networkAccess", False) is False)
-        and thread["cliVersion"] == "0.169.0",
+        and thread["cliVersion"] == proof.CODEX_VERSION,
         "owning thread did not adopt the approved fixture, runtime or policy",
     )
     store(
@@ -568,17 +570,16 @@ def release(journal, pin):
     proof.require(
         re.fullmatch(r"sha256:[0-9a-f]{64}", pin)
         and proof.digest(proof.read(journal / "before" / "pin.json")) == pin
-        and time.monotonic() < until(attempt["cutoff"]) - 15
-        and not any((journal / "hooks").iterdir()),
+        and time.monotonic() < until(attempt["cutoff"]) - 15,
+        "release pin differs or the native attempt is already reserved",
+    )
+    fixture = Path(attempt["fixture"])
+    files, before_pin = proof.read_before(journal, fixture, ROLE)
+    proof.require(
+        pin == before_pin and not proof.hook_inventory(journal),
         "release pin differs or the native attempt is already reserved",
     )
     if attempt["mode"] == "p04":
-        fixture = Path(attempt["fixture"])
-        files, before_pin = proof.read_inputs(
-            journal / "before",
-            (*proof.ORIGINALS, proof.OWNER_READ),
-            [str(fixture), ROLE],
-        )
         owner = proof.owner_read(files[proof.OWNER_READ])
         issued, request, message = proof.original_request(files, fixture)
         required = {
@@ -590,8 +591,7 @@ def release(journal, pin):
             "target": {"plan": issued["target"]["plan"]},
         }
         proof.require(
-            pin == before_pin
-            and request["reference"] == OPERATIONS["p04"]
+            request["reference"] == OPERATIONS["p04"]
             and json.loads(message.split("\n", 1)[0]) == required,
             "real dispatch must bind the observed child and required report plan before release",
         )
@@ -723,11 +723,13 @@ must use the observed runtime_session supplied here and must not guess it.
 
 This owns only the pre-P06 native P02–P04D check. Use exactly one read-only EE with public
 path {ROLE}. Before spawning, run {gate["start"]} and wait for it. Use the native
-collaboration spawn tool with exactly task_name={
+CodeMode tools.collaboration__spawn_agent with exactly task_name={
         ROLE.rsplit("/", 1)[-1]
-    }, message and fork_turns="none".
-P02 is a genuinely completed original startup turn. Do not give that turn
-the P04 assignment. Do not start/resume a session or spawn any other roles.
+    }, fork_turns="none", and this exact message string:
+{json.dumps(proof.P02_STARTUP)}
+Wait for the original P02 child to complete its startup turn. Its final
+response is the readiness acknowledgement. Do not give it the P04 assignment
+at startup. Do not start or resume a session or spawn any other roles.
 The four original files are in {
         args.proof
     }. On the real route, prepare plan.md, issued.json,
@@ -1150,7 +1152,7 @@ def observe_probe_consumer(args, context, sealed, lib, observe_tools):
     codex = [row for row in profile["components"] if row["name"] == "codex"]
     proof.require(
         len(codex) == 1
-        and codex[0]["version"] == "0.169.0"
+        and codex[0]["version"] == proof.CODEX_VERSION
         and codex[0]["executable_sha256"]
         == "sha256:" + lib.sha256_file(args.codex.resolve(strict=True)),
         "probe Codex executable differs from the selected profile",
@@ -1317,7 +1319,7 @@ def custody(args):
         and subprocess.check_output(
             [args.codex, "--version"], env=env, timeout=10
         ).strip()
-        == b"codex-cli 0.169.0",
+        == f"codex-cli {proof.CODEX_VERSION}".encode(),
         "exact installed native Codex version or environment differs",
     )
     login = subprocess.run(

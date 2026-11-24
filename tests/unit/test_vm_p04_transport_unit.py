@@ -48,7 +48,7 @@ def handshake():
                 "clientInfo": {"name": "aquarium-p04-owner", "version": "1"},
                 "capabilities": {"experimentalApi": True},
             },
-            {"userAgent": "codex/0.169.0"},
+            {"userAgent": f"codex/{transport.proof.CODEX_VERSION}"},
         ),
         (event("initialized"), ()),
     ]
@@ -514,7 +514,7 @@ def test_probe_observes_the_sealed_installed_consumer(
             "components": [
                 {
                     "name": "codex",
-                    "version": "0.169.0",
+                    "version": transport.proof.CODEX_VERSION,
                     "executable_sha256": "sha256:" + b"selected codex".hex(),
                 }
             ]
