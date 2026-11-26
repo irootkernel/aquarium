@@ -232,7 +232,8 @@ def test_new_goal_discriminator_uses_exact_ordinary_report_and_original_scope(
         family="goal",
         entrypoint="epic-handler",
         source_dispositions={
-            "aquarium-goal-v2.yaml": "The actual original scope requires a separate compact context producer and selected independent evidence."
+            "aquarium-goal-v2.yaml": "The actual original scope requires a separate compact context producer and selected independent evidence.",
+            "adaptive/reusable/epic-handler-goal.yaml": "The packaged Epic Handler Task Goal includes full task-team, review, and commit stages beyond this compact context scope.",
         },
     )
     draft = plan["drafts"][0]

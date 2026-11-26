@@ -16601,27 +16601,22 @@ def test_handler_selected_native_support_branch(packaged_handler_validation, sel
     ) == [("Support Operator", node, 0)]
 
 
-def test_handler_validation_epic_worker_scope(packaged_handler_validation, monkeypatch):
-    from adaptive_definitions import definition_id
-
+def test_handler_validation_epic_worker_scope(packaged_handler_validation):
     f = packaged_handler_validation
-    f.assignment["work"]["task"] = None
+    packaged_early_entry(
+        f, plan="approved-validation-plan", handle="validation-worker-ee"
+    )
+    assert f.assignment["work"]["task"] is None
     f.assignment["target"].pop("member_scope", None)
     f.assignment["target"]["procedure_plan"].pop("member_scope", None)
-    original_resume = execution.resume_selected
-
-    def retained(*args, **kwargs):
-        return {
-            **original_resume(*args, **kwargs),
-            "bundle_id": definition_id(f.binding),
-        }
-
-    monkeypatch.setattr(execution, "resume_selected", retained)
     a5_authors(f, "epic-check-plan")
     validation_observe(f, "epic-check-plan")
     select_validation_original(f, "epic-scope-basis", {"scope": "full-integration"})
     report = f.consume()
     assert report["dispatch"] is None
+    assert any("archive-author-disposition" in call for call in f.calls)
+    assert any("archive-author-task-delivery" in call for call in f.calls)
+    assert any("archive-author-task-commit" in call for call in f.calls)
     initial = report["role_initializations"][0]["brief"]
     assert initial["display_role"] == "Task Operator"
     assert initial["work_scope"]["assignment_scope"] == "epic-check-plan"
