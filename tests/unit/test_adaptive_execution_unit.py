@@ -18578,8 +18578,49 @@ def issue_readonly_investigation(repository, assignment, actor):
         "native": actor,
         "deliverables": ["Scoped investigation"],
         "changed_artifacts": [],
-        "results": [{"fact": "The pinned requirements identify the affected surface."}],
-        "evidence": [{"id": "original-requirements"}],
+        "outputs": [],
+        "modifying_descendants": [],
+        "results": [
+            {
+                "id": "scope-and-evidence",
+                "fact": (
+                    f"Verified issued assignment ({reference['bytes']} bytes, "
+                    f"{reference['sha256']}) and pinned requirements identifying "
+                    "the affected surface."
+                ),
+                "evidence": [
+                    ".podway/runtime/task-context.json",
+                    ".podway/procedures/.candidates/example/procedure.yaml",
+                    ".podway/procedures/.candidates/example/binding.json",
+                    {
+                        "reference": "../../epic043-custody-private/P07-prepared-assignment.original.json",
+                        "basis": "Predecessor preparation observation.",
+                    },
+                    "docs/roadmap/README.md",
+                    {"id": "original-requirements"},
+                ],
+            }
+        ],
+        "evidence": [
+            {
+                "reference": ".podway/runtime/issued-investigation.json",
+                "basis": "Firsthand byte and SHA-256 verification of the issued assignment.",
+            },
+            {
+                "reference": ".podway/runtime/task-context.json",
+                "basis": "Selected Coordinator context.",
+            },
+            ".podway/procedures/.candidates/example/procedure.yaml",
+            ".podway/procedures/.candidates/example/binding.json",
+            "../../epic043-custody-private/P07-prepared-assignment.original.json",
+            {
+                "reference": "../../epic043-custody-private/P04-assessment.json",
+                "basis": "Predecessor early Epic assessment.",
+            },
+            "docs/roadmap/README.md",
+            "AGENTS.md",
+            {"id": "original-requirements"},
+        ],
         "gaps": [],
         "settlement": {},
         "next_owner": "Coordinator",
@@ -18821,6 +18862,226 @@ def test_packaged_readonly_investigation_selects_only_settled_original(
     planned = f.consume()
     assert planned["node"] == "task-plan"
     assert planned["status"] in {"initialization-required", "dispatch-ready"}
+
+
+def test_readonly_investigation_citation_settlement_contract(current_action):
+    import adaptive_roles as roles
+    import yaml
+    from adaptive_definitions import ASSETS
+    from test_adaptive_roles_unit import slot_claim
+
+    f = current_action
+    package = ASSETS / "adaptive/reusable"
+    f.binding.clear()
+    f.binding.update(
+        json.loads((package / "epic-handler-goal.binding.json").read_bytes())
+    )
+    f.document.clear()
+    f.document.update(yaml.safe_load((package / "epic-handler-goal.yaml").read_bytes()))
+    target = f.assignment["target"]
+    target["procedure_plan"].update(
+        entrypoint="epic-handler", family="goal", due_operations={}
+    )
+    target.update(candidate="exact-candidate", plan="exact-plan")
+    f.observation = f.observe("task-investigate", attempt="task-investigate-attempt")
+    select_validation_original(f, "task-context", {"context": "Original task context"})
+    (slot,) = f.binding["nodes"]["task-investigate"]["role_slots"]
+    claim = slot_claim(f.assignment, slot, "actual-investigator")
+    target["role_evidence"] = {
+        "task-investigate": {"instances": {slot["selector"]: [claim]}}
+    }
+    dispatch = f.consume()
+    assert dispatch["status"] == "dispatch-ready"
+    assignment = dispatch["dispatch"]
+    prepared, base_report = issue_readonly_investigation(
+        f.repository, assignment, claim["observation"]
+    )
+    reserved = roles.reserve(
+        assignment,
+        {**dispatch, "observation_basis": "fresh-observe"},
+        claim,
+        prepared["request"],
+    )
+    assert reserved["status"] == "reserved"
+    reservation = reserved["reservation"]
+    actor = reservation["instance"]
+    handle = actor["public_handle"]
+    base_report["native"] = actor
+    capture = prepared["issued_assignment"]
+
+    def check_report(report_body, *, observed_outputs=None):
+        intaken, observation, _ = intake_readonly_investigation(
+            reservation, capture, report_body
+        )
+        assert intaken["status"] == "intaken"
+        if observed_outputs is not None:
+            observation["outputs"] = observed_outputs
+        return roles.settle(intaken["reservation"], observation)
+
+    def disposed_row(path, *, creator=handle, extra=None, disposition="retained"):
+        row = {
+            "path": path,
+            "creator": creator,
+            "creator_settled": True,
+            "consumers_settled": True,
+            "disposition": disposition,
+        }
+        if disposition == "retained":
+            row.update(
+                consumer="Coordinator",
+                reason="Investigation review",
+                retention_end="task-team settled",
+            )
+        if extra:
+            row.update(extra)
+        return row
+
+    # Realistic read-only citations settle cleanly with empty outputs.
+    settled = check_report(base_report)
+    assert settled["status"] == "settled"
+
+    # Exact lease-69 failure shape: 5 pre-existing inputs cited with path/bytes/sha256
+    # and no creator, including an escaping ../../ custody path.
+    digest_a = "sha256:" + "a" * 64
+    digest_b = "sha256:" + "b" * 64
+    digest_c = "sha256:" + "c" * 64
+    digest_d = "sha256:" + "d" * 64
+    digest_e = "sha256:" + "e" * 64
+    contained_inputs = [
+        {
+            "path": ".podway/runtime/epic043-task001-investigation-assignment.json",
+            "bytes": 51915,
+            "sha256": digest_a,
+            "basis": "Firsthand byte verification of the exact issued assignment.",
+        },
+        {
+            "path": ".podway/runtime/epic043-task001-context.json",
+            "bytes": 4795,
+            "sha256": digest_b,
+            "basis": "Selected Coordinator original.",
+        },
+        {
+            "path": ".podway/procedures/.candidates/cand/procedure.yaml",
+            "bytes": 125505,
+            "sha256": digest_c,
+        },
+        {
+            "path": ".podway/procedures/.candidates/cand/binding.json",
+            "bytes": 33967,
+            "sha256": digest_d,
+        },
+    ]
+    escape_input = {
+        "path": "../../epic043-custody-private/lease69-epic-handler/P07-prepared-assignment.original.json",
+        "bytes": 142121,
+        "sha256": digest_e,
+        "basis": "Supplied preparation observations.",
+    }
+    lease69_entries = [*contained_inputs, escape_input]
+    lease69_report = {
+        **base_report,
+        "evidence": [*lease69_entries, "docs/roadmap/README.md", "AGENTS.md"],
+        "changed_artifacts": [],
+        "outputs": [],
+    }
+    lease69_attempt = [
+        disposed_row(
+            entry["path"],
+            extra={"bytes": entry["bytes"], "sha256": entry["sha256"]},
+        )
+        for entry in lease69_entries
+    ]
+    for observed in ([], lease69_attempt):
+        result = check_report(lease69_report, observed_outputs=observed)
+        assert (result["status"], result["reason"]) == (
+            "held",
+            "owned-outputs-unsettled",
+        )
+
+    # Contained path-bearing pre-existing input objects lacking creator cannot be cured.
+    contained_only = {**base_report, "evidence": contained_inputs}
+    contained_attempt = [
+        disposed_row(
+            entry["path"],
+            extra={"bytes": entry["bytes"], "sha256": entry["sha256"]},
+        )
+        for entry in contained_inputs
+    ]
+    for observed in ([], contained_attempt):
+        result = check_report(contained_only, observed_outputs=observed)
+        assert (result["status"], result["reason"]) == (
+            "held",
+            "owned-outputs-unsettled",
+        )
+
+    # Escape ../../ path dict cannot be cured even when creator is provided.
+    for entry in (escape_input, {**escape_input, "creator": handle}):
+        escaped = {**base_report, "evidence": [entry]}
+        escaped_attempt = [
+            disposed_row(
+                entry["path"],
+                extra={"bytes": entry["bytes"], "sha256": entry["sha256"]},
+            )
+        ]
+        for observed in ([], escaped_attempt):
+            result = check_report(escaped, observed_outputs=observed)
+            assert (result["status"], result["reason"]) == (
+                "held",
+                "owned-outputs-unsettled",
+            )
+
+    # Leading-'/' path string without creator in top-level or results[].evidence is held.
+    for leading_path in (f"{f.repository}/README.md", "/private/tmp/preexisting.json"):
+        top_level = {**base_report, "evidence": [leading_path]}
+        in_result = copy.deepcopy(base_report)
+        in_result["results"][0]["evidence"] = [leading_path]
+        for report_variant in (top_level, in_result):
+            for observed in ([], [disposed_row(leading_path)]):
+                result = check_report(report_variant, observed_outputs=observed)
+                assert (result["status"], result["reason"]) == (
+                    "held",
+                    "owned-outputs-unsettled",
+                )
+
+    # Actual created output in outputs or evidence requires corroborated disposition.
+    for created_path in ("notes/scratch.md", "/tmp/created-note.txt"):
+        created = {"path": created_path, "creator": handle}
+        variants = [
+            {**base_report, "outputs": [created]},
+            {**base_report, "settlement": {"outputs": [created]}},
+            {**base_report, "evidence": [*base_report["evidence"], created]},
+        ]
+        in_result_created = copy.deepcopy(base_report)
+        in_result_created["results"][0]["evidence"].append(created)
+        variants.append(in_result_created)
+        for report_variant in variants:
+            assert (
+                check_report(report_variant, observed_outputs=[])["reason"]
+                == "owned-outputs-unsettled"
+            )
+            wrong_creator = [disposed_row(created_path, creator="other-actor")]
+            unsettled_creator = [
+                disposed_row(created_path, extra={"creator_settled": False})
+            ]
+            for bad_observed in (wrong_creator, unsettled_creator):
+                result = check_report(report_variant, observed_outputs=bad_observed)
+                assert (result["status"], result["reason"]) == (
+                    "held",
+                    "owned-outputs-unsettled",
+                )
+            for disposition in ("removed", "retained"):
+                good = check_report(
+                    report_variant,
+                    observed_outputs=[
+                        disposed_row(created_path, disposition=disposition)
+                    ],
+                )
+                assert good["status"] == "settled"
+
+    # Non-path strings in outputs are rejected at settlement.
+    non_path_output = {**base_report, "outputs": ["docs/roadmap/README.md"]}
+    result = check_report(non_path_output, observed_outputs=[])
+    assert (result["status"], result["reason"]) == ("held", "owned-outputs-unsettled")
 
 
 @pytest.mark.parametrize(

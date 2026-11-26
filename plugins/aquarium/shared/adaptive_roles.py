@@ -2112,9 +2112,16 @@ def native_role_report_instructions(assignment):
         "when the original request was issued without an assignment reference. If the "
         "published reference is missing from your evidence, report the gap. "
         "Return deliverables, changed_artifacts, gaps and results as arrays, a settlement "
-        "object and the actual next_owner. Leave changed_artifacts empty. Give each result "
-        "a nonblank fact or a nonblank outcome and reason. Use readable evidence strings or "
-        "objects with path, reference, id or sha256. Keep original gaps and negative evidence."
+        "object and the actual next_owner. Leave changed_artifacts empty. Leave outputs "
+        "empty when no files were created; report any file actually created in outputs "
+        "with path and your own creator (public handle) for corroborated disposition at "
+        "settlement. Give each result a nonblank fact or a nonblank outcome and reason. "
+        "Cite pre-existing sources in top-level evidence and results[].evidence as "
+        "readable strings without a leading '/' or citation-only objects with reference or "
+        "id and no path key. Do not use path objects or leading-'/' paths for pre-existing "
+        "inputs because they declare outputs requiring creator provenance and settlement. "
+        "Record verified byte or SHA-256 facts in results[].fact. Keep original gaps and "
+        "negative evidence."
     )
 
 

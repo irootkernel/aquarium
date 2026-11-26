@@ -512,6 +512,19 @@ capture and report reference. See the
 [mapped Handler role contract](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence)
 for selection and later author readback.
 
+The rendered read-only investigation instructions require leaving
+`changed_artifacts` empty and leaving `outputs` empty when no files were
+created; any file actually created must be reported in `outputs` with `path`
+and the investigator's own `creator` (public handle) for corroborated
+disposition at settlement. They direct investigators to cite pre-existing
+sources in top-level `evidence` and `results[].evidence` as readable strings
+without a leading `/` or citation-only objects with `reference` or `id` and no
+`path` key, and to record verified byte or SHA-256 facts in `results[].fact`.
+`path` objects and leading-`/` strings in `evidence` or `outputs` remain output
+inventory entries at `settle`, preserving `creator` provenance, output path
+checks and observed disposition alongside independent verification of worker
+filesystem effects.
+
 At `task-team`, current evidence includes `investigation_author_proof` only when
 the selected investigator original has a versioned `assignment` reference,
 a `native_completion` pin and a verified `role_reservation`. Carry that proof in

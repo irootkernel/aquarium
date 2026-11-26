@@ -332,8 +332,17 @@ assignment reference includes `investigation_protocol`.
 
 The investigator may return the exact published reference in `assignment` and omit
 `work`, `target`, `procedure` and `authority`. Any supplied value must match
-the issued field exactly. Leave `changed_artifacts` empty. Capture the raw
-report and actual native receipt.
+the issued field exactly. Leave `changed_artifacts` empty. Leave `outputs` empty
+when no files were created; any file actually created must be reported in
+`outputs` with `path` and the investigator's own `creator` (public handle) for
+corroborated disposition at settlement. Cite pre-existing sources in top-level
+`evidence` and `results[].evidence` as readable strings without a leading `/` or
+citation-only objects with `reference` or `id` and no `path` key, and record
+verified byte or SHA-256 facts in `results[].fact`. Do not use `path` objects or
+leading-`/` paths for pre-existing inputs: settlement preserves `path` and
+`creator` output inventory checks (including rejecting relative `..` escapes and
+uncorroborated outputs) alongside independent verification of worker filesystem
+effects. Capture the raw report and actual native receipt.
 Pass the issued pair as `original.issued_assignment` at intake and carry its
 exact settled `role_reservation` alongside later selected evidence. Keep the
 raw report and any refusal. If the investigator is a work author, retain the

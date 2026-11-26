@@ -1564,6 +1564,258 @@ def test_prepare_role_dispatch_checks_issued_file(
         assert "request" not in result
 
 
+def test_readonly_investigation_citation_and_output_provenance(
+    tmp_path, without_external_calls
+):
+    from adaptive_roles import prepare_role_dispatch, role_slot_profile
+
+    repository = tmp_path / "worktree"
+    repository.mkdir()
+    case = reservation_case("native")
+    issued = case["assignment"]
+    issued.update(checkpoint="task-investigate")
+    issued["procedure"]["node"] = "task-investigate"
+    issued["procedure"]["native"]["current"]["node"].update(
+        graph_node_id="task-investigate", node_definition_id="task-investigate"
+    )
+    issued["work"].update(
+        repository=str(repository),
+        workflow_owner="aquarium:epic-handler",
+        display_role="Task Operator",
+        assignment_scope="task-investigation",
+    )
+    issued["authority"]["effects"] = []
+    issued["target"].update(
+        role_duty="investigation",
+        procedure_plan={"entrypoint": "epic-handler", "family": "goal"},
+    )
+    issued["target"]["role_execution"] = role_slot_profile(
+        issued, "Task Operator", "task-investigation"
+    )
+    case["context"]["procedure"] = deepcopy(issued["procedure"]["native"])
+    case["context"]["guidance"] = {
+        **issued["procedure"]["native"]["current"],
+        "revision": 19,
+        "procedure_digest": "sha256:definition",
+    }
+    case["context"]["dispatches"] = [deepcopy(issued)]
+    expected, observed = observations(brief_for(issued))
+    claim = {
+        "expected": expected,
+        "observation": observed,
+        "original_operation": OPERATION["reference"],
+    }
+    body = json.dumps(issued)
+    issued_path = repository / "issued-investigation.json"
+    issued_path.write_text(body)
+    capture = {"reference": pin(body, str(issued_path)), "body": body}
+    prepared = prepare_role_dispatch(issued, "native-investigation", capture)
+
+    with without_external_calls():
+        reserved = reserve(issued, case["context"], claim, prepared["request"])
+    assert reserved["status"] == "reserved"
+    reservation = reserved["reservation"]
+    actor = reservation["instance"]
+    handle = actor["public_handle"]
+
+    def make_report(**overrides):
+        report = {
+            "schema": "aquarium.executor-handoff/v3",
+            "assignment": prepared["issued_assignment"]["reference"],
+            "native": actor,
+            "deliverables": ["Scoped read-only investigation"],
+            "changed_artifacts": [],
+            "outputs": [],
+            "modifying_descendants": [],
+            "results": [
+                {
+                    "id": "verified-inputs",
+                    "fact": (
+                        f"Verified issued assignment ({capture['reference']['bytes']} "
+                        f"bytes, {capture['reference']['sha256']}) and scoped files."
+                    ),
+                    "evidence": [
+                        ".podway/runtime/task-context.json",
+                        ".podway/procedures/.candidates/cand/procedure.yaml",
+                        ".podway/procedures/.candidates/cand/binding.json",
+                        "../../custody/P07-prepared-assignment.original.json",
+                        {
+                            "reference": "../../custody/P04-assessment.json",
+                            "basis": "Predecessor assessment.",
+                        },
+                        {"id": "original-requirements"},
+                    ],
+                }
+            ],
+            "evidence": [
+                {
+                    "reference": ".podway/runtime/issued-investigation.json",
+                    "basis": "Issued assignment reference.",
+                },
+                ".podway/runtime/task-context.json",
+                ".podway/procedures/.candidates/cand/procedure.yaml",
+                ".podway/procedures/.candidates/cand/binding.json",
+                "../../custody/P07-prepared-assignment.original.json",
+                "docs/roadmap/README.md",
+                {"id": "original-requirements"},
+            ],
+            "gaps": [],
+            "settlement": {"outputs": []},
+            "next_owner": "Coordinator",
+        }
+        report.update(overrides)
+        return report
+
+    def run_intake_settle(report, *, observed_outputs=None):
+        original = {
+            "status": "complete",
+            "mode": "body",
+            "media_type": "application/json",
+            "instance": actor,
+            "request": reservation["request"],
+            "receipt": {"reference": reservation["request"]["reference"]},
+            "issued_assignment": prepared["issued_assignment"],
+            "body": json.dumps(report),
+        }
+        observation = {
+            "basis": "current-observation",
+            "instance": deepcopy(actor),
+            "request": deepcopy(reservation["request"]),
+            "operation": {
+                "reference": reservation["request"]["reference"],
+                "settled": True,
+                "status": "completed",
+            },
+            "ready": True,
+            "modifying_descendants": [],
+            "outputs": [] if observed_outputs is None else observed_outputs,
+        }
+        with without_external_calls():
+            intaken = intake(reservation, original)
+            assert intaken["status"] == "intaken"
+            return settle(intaken["reservation"], observation)
+
+    def disposed(path, *, creator=handle, disposition="retained", extra=None):
+        row = {
+            "path": path,
+            "creator": creator,
+            "creator_settled": True,
+            "consumers_settled": True,
+            "disposition": disposition,
+        }
+        if disposition == "retained":
+            row.update(
+                consumer="Coordinator",
+                reason="Investigation evidence",
+                retention_end="task-team settled",
+            )
+        if extra:
+            row.update(extra)
+        return row
+
+    # Read-only citation-only entries settle with empty observed outputs.
+    assert run_intake_settle(make_report())["status"] == "settled"
+
+    # Non-empty changed_artifacts on a compact investigation is rejected at intake.
+    nonempty_changed = {
+        "status": "complete",
+        "mode": "body",
+        "media_type": "application/json",
+        "instance": actor,
+        "request": reservation["request"],
+        "receipt": {"reference": reservation["request"]["reference"]},
+        "issued_assignment": prepared["issued_assignment"],
+        "body": json.dumps(make_report(changed_artifacts=["scratch/output.txt"])),
+    }
+    with without_external_calls():
+        rejected = intake(reservation, nonempty_changed)
+    assert (rejected["status"], rejected["reason"]) == (
+        "held",
+        "original-report-unverified",
+    )
+
+    # Pre-existing input objects carrying path without creator fail settlement
+    # even when observation.outputs supplies matching disposed rows.
+    input_pin = {
+        "path": ".podway/runtime/task-context.json",
+        "bytes": 4795,
+        "sha256": "sha256:" + "1" * 64,
+        "basis": "Pre-existing context file.",
+    }
+    escape_pin = {
+        "path": "../../custody/P07-prepared-assignment.original.json",
+        "bytes": 142121,
+        "sha256": "sha256:" + "2" * 64,
+    }
+    for bad_entry in (input_pin, escape_pin, {**escape_pin, "creator": handle}):
+        in_top = make_report(evidence=[bad_entry])
+        in_result = make_report()
+        in_result["results"][0]["evidence"] = [bad_entry]
+        attempt = [
+            disposed(
+                bad_entry["path"],
+                extra={"bytes": bad_entry["bytes"], "sha256": bad_entry["sha256"]},
+            )
+        ]
+        for variant in (in_top, in_result):
+            for obs_outputs in ([], attempt):
+                result = run_intake_settle(variant, observed_outputs=obs_outputs)
+                assert (result["status"], result["reason"]) == (
+                    "held",
+                    "owned-outputs-unsettled",
+                )
+
+    # Leading-'/' path strings in evidence without creator are held at settlement.
+    for leading in (f"{repository}/README.md", "/tmp/external-input.json"):
+        in_top = make_report(evidence=[leading])
+        in_result = make_report()
+        in_result["results"][0]["evidence"] = [leading]
+        for variant in (in_top, in_result):
+            for obs_outputs in ([], [disposed(leading)]):
+                result = run_intake_settle(variant, observed_outputs=obs_outputs)
+                assert (result["status"], result["reason"]) == (
+                    "held",
+                    "owned-outputs-unsettled",
+                )
+
+    # Actual created outputs require corroborated disposed observation.outputs.
+    for created_path in ("scratch/output.txt", "/tmp/scratch-output.txt"):
+        created = {"path": created_path, "creator": handle}
+        in_result = make_report()
+        in_result["results"][0]["evidence"].append(created)
+        variants = [
+            make_report(outputs=[created]),
+            make_report(settlement={"outputs": [created]}),
+            make_report(evidence=[{"id": "original-requirements"}, created]),
+            in_result,
+        ]
+        for variant in variants:
+            for bad_obs in (
+                [],
+                [disposed(created_path, creator="other-owner")],
+                [disposed(created_path, extra={"consumers_settled": False})],
+            ):
+                result = run_intake_settle(variant, observed_outputs=bad_obs)
+                assert (result["status"], result["reason"]) == (
+                    "held",
+                    "owned-outputs-unsettled",
+                )
+            for disposition in ("removed", "retained"):
+                settled = run_intake_settle(
+                    variant,
+                    observed_outputs=[disposed(created_path, disposition=disposition)],
+                )
+                assert settled["status"] == "settled"
+
+    # Non-path entries in outputs fail settlement.
+    for invalid_output in ("docs/roadmap/README.md", {"reference": "doc-ref"}):
+        result = run_intake_settle(make_report(outputs=[invalid_output]))
+        assert (result["status"], result["reason"]) == (
+            "held",
+            "owned-outputs-unsettled",
+        )
+
+
 def with_producer_proof(original):
     return {
         **original,
