@@ -21,7 +21,15 @@ from adaptive_admission import (
     resume_selected,
     selection_contract,
 )
-from adaptive_bundles import BundleError, contained, directory, read_regular, sha256
+from adaptive_bundles import (
+    BundleError,
+    contained,
+    directory,
+    read_approved_plan,
+    read_regular,
+    sha256,
+)
+from adaptive_channel import selected_plan_reference, valid_plan_reference
 from adaptive_definitions import (
     canonical_json,
     capability_signatures,
@@ -1402,7 +1410,12 @@ def artifact_identity(artifact):
 def source_identity(source):
     return (
         exact_fields(source, SOURCE_IDENTITY)
-        and all(known(source[key]) for key in SOURCE_IDENTITY - {"work"})
+        and all(known(source[key]) for key in SOURCE_IDENTITY - {"work", "target"})
+        and (
+            known(source["target"])
+            or source["scope"] in {"task-plan", "epic-plan"}
+            and valid_plan_reference(source["target"])
+        )
         and digest_value(source["value_digest"])
         and exact_fields(
             source["work"], {"repository", "workflow_owner", "epic", "task"}
@@ -2370,6 +2383,8 @@ def approved_work_target(assignment, scope):
         if scope.endswith("-plan") or phase in ("task-plan", "epic-plan")
         else "candidate"
     )
+    if field == "plan":
+        return selected_plan_reference(target)
     top, owned = target.get(field), squad.get(field)
     return (top or owned) if not (top and owned and top != owned) else None
 
@@ -12332,11 +12347,11 @@ def handler_validation_start(
     work = work_identity(assignment)
     plan = approved_work_target(assignment, "epic-plan")
     handler_envelope_members(approval, work, plan)
+    read_approved_plan(repository, plan)
     base = assignment["target"].get("base")
     subject_pin = start.get("handler_subject", approval.get("handler_subject"))
     validation_require(
         work["task"] is None
-        and known(plan)
         and isinstance(base, str)
         and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", base)
         and ("base" not in start or start.get("base") == base),
@@ -12788,14 +12803,19 @@ def validation_control(
                 "review route differs from issued authority",
             )
             if route == "not-required":
+                scope = handler_object(
+                    basis.get("review_scope"), "current review scope"
+                )
                 validation_require(
                     packaged_epic(assignment, binding, "validation")
                     and epic_entrypoint(assignment) == "epic-squad"
                     and basis.get("effective_route") == "not-required"
-                    and basis.get("review_scope", {}).get("work")
-                    == work_identity(assignment)
-                    and basis.get("review_scope", {}).get("goal_revision")
-                    == status["goal_revision"],
+                    and scope.get("work") == work_identity(assignment)
+                    and type(scope.get("goal_revision")) is int
+                    and scope["goal_revision"] == status["goal_revision"]
+                    and known(scope.get("candidate"))
+                    and scope["candidate"]
+                    == approved_work_target(assignment, "epic-review"),
                     "Only the approved Squad policy permits not-required",
                 )
             elif route == "prior-applies":
@@ -15051,6 +15071,8 @@ def execution_context(
             definition,
             finalization_observation(client, observation)
             if node == "task-goal-basis"
+            or entrypoint == "epic-squad"
+            and node in {"task-review-not-required", "task-current-issues"}
             else observation,
             evidence_context,
             values,
@@ -15145,35 +15167,32 @@ def execution_context(
         result["status"] = "coordinator-owned"
         return checked(result)
     if slots is not None:
+        required_selector = None
+        if (handler_goal or handler_validation) and node in {
+            "task-verify-support",
+            "epic-check-support",
+        }:
+            route_observation = (
+                finalization_observation(client, observation)
+                if handler_goal
+                else observation
+            )
+            handler_support_due(route_observation, client, node, values)
+            (support_slot,) = [
+                slot for slot in slots if slot["role"] == "Support Operator"
+            ]
+            required_selector = support_slot["selector"]
         if entrypoint == "epic-squad":
-            if (handler_goal or handler_validation) and node in {
-                "task-verify-support",
-                "epic-check-support",
-            }:
-                handler_support_due(
-                    finalization_observation(client, observation)
-                    if handler_goal
-                    else observation,
-                    client,
-                    node,
-                    values,
-                )
             seats, retained_keys = squad_role_seats(
-                assignment, status, node, declaration, slots, binding=binding
+                assignment,
+                status,
+                node,
+                declaration,
+                slots,
+                binding=binding,
+                required_selector=required_selector,
             )
         else:
-            required_selector = None
-            if (handler_goal or handler_validation) and node in {
-                "task-verify-support",
-                "epic-check-support",
-            }:
-                route_observation = (
-                    finalization_observation(client, observation)
-                    if handler_goal
-                    else observation
-                )
-                handler_support_due(route_observation, client, node, values)
-                required_selector = slots[0]["selector"]
             if not current_role_seats(
                 assignment,
                 node,
@@ -15588,7 +15607,16 @@ def execution_context(
     return checked(result)
 
 
-def squad_role_seats(assignment, status, node, declaration, slots, *, binding=None):
+def squad_role_seats(
+    assignment,
+    status,
+    node,
+    declaration,
+    slots,
+    *,
+    binding=None,
+    required_selector=None,
+):
     from adaptive_squad import assignments, select_reentry_seats
 
     current = status["current"]["attempt"]
@@ -15603,7 +15631,9 @@ def squad_role_seats(assignment, status, node, declaration, slots, *, binding=No
         binding=binding,
     )
     if slots is not None:
-        seats = current_role_seats(assignment, node, slots, scopes)
+        seats = current_role_seats(
+            assignment, node, slots, scopes, required_selector=required_selector
+        )
     reentry = assignment["target"].get("squad", {}).get("reentry")
     if current["attempt_number"] > 1:
         if (
@@ -15800,7 +15830,7 @@ def handler_correction_brief(repository, assignment, checkpoint, status, brief):
 def handler_early_ee_required(assignment, checkpoint):
     plan = approved_work_target(assignment, "epic-plan")
     validation_require(
-        known(plan)
+        plan is not None
         and any(
             isinstance(row, dict)
             and row.get("source") == "user"
@@ -15916,11 +15946,12 @@ def handler_early_ee(
     actor = _actor_identity(expected)
     operation = original.get("reference")
     work = work_identity(assignment)
+    plan = approved_work_target(assignment, "epic-plan")
     validation_require(
         authority in assignment["authority"].get("user_directions", [])
         and authority.get("decision") == "approved"
         and authority.get("source") == "user"
-        and authority.get("plan") == approved_work_target(assignment, "epic-plan")
+        and authority.get("plan") == plan
         and authority.get("early_ee_operation") == operation == request.get("reference")
         and original.get("request_sha256") == selected["request"]["sha256"]
         and authority.get("early_ee_report") == selected["report"]
@@ -15946,6 +15977,7 @@ def handler_early_ee(
         and all(known(expected.get(k)) for k in ("public_handle", "runtime_session")),
         "early EE lacks its exact approved read-only operation and settled independent report",
     )
+    read_approved_plan(repository, plan)
 
     if role_route == "herdr":
         verify_squad_early_channel(

@@ -17,10 +17,12 @@ from adaptive_bundles import (
     BundleError,
     contained,
     publish_bundle,
+    read_approved_plan,
     read_regular,
     roots_for,
     sha256,
 )
+from adaptive_channel import selected_plan_reference
 from adaptive_definitions import (
     canonical_json,
     capability_signatures,
@@ -515,9 +517,7 @@ def operation_proofs(report, document, binding):
 
 def require_squad_planning_approval(repository, assignment, current):
     """Reconcile the P06 user record with the package selected for P07 retention."""
-    target = assignment["target"]
-    direct, squad = target.get("plan"), target.get("squad", {}).get("plan")
-    plan = (direct or squad) if not (direct and squad and direct != squad) else None
+    plan = selected_plan_reference(assignment["target"])
     directions = assignment["authority"].get("user_directions", [])
     approvals = (
         [
@@ -541,24 +541,13 @@ def require_squad_planning_approval(repository, assignment, current):
             "authority-required",
             "Squad retention requires the original approved P06 planning basis for Goal and Validation",
         )
-    if isinstance(plan, str) and plan.strip():
-        plan_raw = plan.encode("utf-8")
-    elif isinstance(plan, dict) and isinstance(plan.get("path"), str) and plan["path"]:
-        plan_raw = read_regular(repository, Path(plan["path"]))
-    else:
-        raise BundleError(
-            "authority-required", "P06 lacks the exact reviewed Squad plan"
-        )
+    plan_raw = read_approved_plan(repository, plan)
     digest, size = sha256(plan_raw), len(plan_raw)
     if (
         not size
         or approval.get("plan_sha256") != digest
         or type(approval.get("plan_bytes")) is not int
         or approval["plan_bytes"] != size
-        or (
-            isinstance(plan, dict)
-            and (plan.get("sha256"), plan.get("bytes")) != (digest, size)
-        )
     ):
         raise BundleError(
             "source-drift", "The Squad plan bytes differ from the P06 approval"

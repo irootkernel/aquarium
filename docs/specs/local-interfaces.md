@@ -568,10 +568,16 @@ pass `native.squad_channel.invocation` into
 `contract: channel` also takes `context.channel_delivery = {channel, handle}`.
 The Channel must be open and its active handle must match the actual instance.
 The reservation pins `{invocation_id, channel_id, installation, actor, from}`
-as `channel_delivery`. An approved embedded Review Brief may also supply
-`linked_review: {operation, target, expected_children}`. Native and retained
-callers omit `channel_delivery`. An existing reservation keeps its delivery
-route through recovery, including when the Channel has since closed.
+as `channel_delivery`. For an approved embedded Herdr Review Brief, put its
+`linked_review` record in both `assignment.target` and `context.channel_delivery`.
+The two records must match. Include `operation`, the exact native `target`,
+`expected_children`, `route: herdr`, the positive `ordinal`, native `session`
+and `attempt`, and the full review `scope`. Scope carries the assignment's
+repository, workflow owner, Epic and Task in `work`, plus its current
+`candidate` and `goal_revision`. Reserve and intake check the binding against
+the issued assignment and its Action. Native and retained callers omit
+`channel_delivery`. An existing reservation keeps its delivery route through
+recovery, including when the Channel has since closed.
 
 The instance claim carries `expected`, `observation`, `original_operation`
 and, for eligible reuse, `eligible_successor`. The observation establishes
@@ -1017,8 +1023,8 @@ conflicting proofs.
 
 ### Linked review child readback
 
-`review` carries `{operation, target, expected_children}` with expected
-child seats mapped to roles. Child observations carry `{seat, role, handle,
+Child readback uses `operation`, `target` and `expected_children` from the
+bound review, with expected child seats mapped to roles. Child observations carry `{seat, role, handle,
 operation, target, status, evidence}` and either the full `report` or a
 `native_reference` with `readable: true`. Verify each native handle and
 its output under the original review operation. A reused handle or native

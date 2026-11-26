@@ -756,6 +756,28 @@ def test_exact_accepted_composition_reaches_commit_without_provider_identity(bas
     assert value["grant"]["consumed"] is False
 
 
+def test_squad_commit_consumes_the_exact_structured_plan(basis):
+    repo, assignment, _ = basis
+    value = commit_input(basis)
+    raw = b"# P06 approved plan\n"
+    plan_path = repo / "approved.md"
+    plan_path.write_bytes(raw)
+    pin = {"path": "approved.md", "sha256": sha256(raw), "bytes": len(raw)}
+    assignment["target"]["squad"]["plan"] = pin
+    for scope, plan in value["plan_compositions"].items():
+        plan["target"] = pin
+        for ref in plan["assessments"]:
+            report = json.loads(Path(ref["path"]).read_text())
+            report["target"]["plan"] = pin
+            ref.update(
+                write_artifact(repo, f"{scope}-{ref['id']}-pinned", report), target=pin
+            )
+    assert commit_handoff(repo, value)["accepted_target"] == "candidate1"
+    plan_path.write_bytes(b"Different plan")
+    with pytest.raises(BundleError, match="Approved plan bytes differ"):
+        commit_handoff(repo, value)
+
+
 def mixed_commit_input(basis, *, assignment_artifact=False, value=None):
     if value is None:
         value = commit_input(basis)
@@ -2996,6 +3018,56 @@ def test_basis_alone_cannot_reclassify_a_current_finding_as_future(basis):
     )
     with pytest.raises(BundleError):
         composition(*basis)
+
+
+@pytest.mark.parametrize(
+    "node, scope, role, depth, reviewers",
+    [
+        ("task-plan-assessment", "task-plan", "Task Evaluator", "primary-only", 0),
+        ("task-plan-assessment", "task-plan", "Task Evaluator", "elevated", 2),
+        ("task-epic-plan-assessment", "epic-plan", "Epic Evaluator", "bounded", 0),
+    ],
+)
+def test_packaged_squad_replan_dispatches_on_declared_plan_slots(
+    basis, node, scope, role, depth, reviewers
+):
+    _, assignment, _ = basis
+    binding = execution.installed_package("adaptive/reusable/epic-squad-goal.yaml")[
+        "binding"
+    ]
+    original = commit_input(basis)["plan_compositions"][scope]["assessments"][0]
+    expected = [(role, scope, 0)] + [
+        ("Task Operator", scope, i) for i in range(reviewers)
+    ]
+    assignment["target"]["squad"].update(
+        correction={
+            "id": "plan-correction",
+            "phase": scope,
+            "depth": depth,
+            "epic_scope_changed": scope == "task-plan",
+            "basis": "Rework from the original negative plan judgment",
+            "original_assessments": [original],
+        },
+        reentry={
+            "attempt_id": "plan-reentry",
+            "basis": "Current attempt after revising the plan",
+            "assessments": [list(seat) for seat in expected],
+        },
+    )
+    declaration = binding["nodes"][node]
+    status = {
+        "current": {"attempt": {"attempt_id": "plan-reentry", "attempt_number": 2}}
+    }
+    seats, retained = execution.squad_role_seats(
+        assignment,
+        status,
+        node,
+        declaration,
+        declaration["role_slots"],
+        binding=binding,
+    )
+    assert seats == expected
+    assert retained == set()
 
 
 @pytest.mark.parametrize("scope", ["task-plan", "epic-plan"])

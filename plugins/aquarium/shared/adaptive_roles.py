@@ -1,10 +1,13 @@
 """Prepare roles and correlate assignment observations without runtime effects."""
 
 import json
+import os
 import re
+import stat
 import sys
+from contextlib import ExitStack
 from copy import deepcopy
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path, PurePosixPath
 from uuid import UUID
 
@@ -853,7 +856,7 @@ def _matches_writer(grant, expected, scope):
     paths = expected["paths"]
     return (
         _known(grant.get("reference"))
-        and _known(expected["plan"])
+        and _channel.valid_plan_reference(expected["plan"])
         and scope.get("plan") == expected["plan"]
         and _known(expected["attempt"])
         and type(expected["revision"]) is int
@@ -1097,9 +1100,16 @@ def _assignment_records(assignment):
     for key in ("role_execution", "writer_scope"):
         _optional_record(target, key)
     for record in (target, squad):
-        for key in ("base", "plan", "candidate"):
+        for key in ("base", "candidate"):
             if record.get(key) is not None and not isinstance(record[key], str):
                 raise TypeError(f"Assignment {key} must be a string")
+        if record.get("plan") is not None and not _channel.valid_plan_reference(
+            record["plan"]
+        ):
+            raise ValueError("Assignment plan needs a string or an exact file pin")
+    direct, owned = target.get("plan"), squad.get("plan")
+    if direct is not None and owned is not None and direct != owned:
+        raise ValueError("Assignment plan aliases differ")
     authority = _record(assignment.get("authority"), "Assignment authority")
     _optional_record(authority, "writer_grant")
     for key in ("effects", "allowed", "excluded"):
@@ -1728,7 +1738,7 @@ def _worker_is_current(assignment, context, frame, retained_grant):
             _retained_writer_dispatch(assignment, row, retained_grant)
             for row in dispatches
         )
-    return assignment in dispatches
+    return any(_same_issued_assignment(row, assignment) for row in dispatches)
 
 
 def _retained_writer(assignment):
@@ -1867,7 +1877,11 @@ def _channel_delivery(assignment, context, actor):
             or not _channel._channel_scope(state)
             or _channel.correlate_sender(
                 channel=channel,
-                reservation={"instance": actor, "assignment": assignment},
+                reservation={
+                    "instance": actor,
+                    "assignment": assignment,
+                    "channel_delivery": delivery,
+                },
                 receipt={"channel_id": channel["id"], "from": handle, "seq": 1},
             )["status"]
             != "matched"
@@ -1881,18 +1895,18 @@ def _channel_delivery(assignment, context, actor):
             "from": handle,
         }
         if "linked_review" in delivery:
-            review = delivery["linked_review"]
-            _channel.inspect_review_children(review=review, children=[])
-            binding["linked_review"] = review
+            binding["linked_review"] = delivery["linked_review"]
         return binding, None
     except (KeyError, TypeError, ValueError):
         return None, "channel-delivery-unverified"
 
 
-def reserve(assignment, context, instance, request):
+def reserve(assignment, context, instance, request, *, repository=None):
     """Compare a current dispatch with caller-owned pending operations."""
     assignment = _record(assignment, "Assignment")
     context = _record(context, "Execution context")
+    if repository is None:
+        repository = context.get("repository")
     instance = _record(instance, "Instance claim")
     request = _request_record(request)
     pending = _records(context.get("pending_operations"), "Pending operations")
@@ -1925,7 +1939,7 @@ def reserve(assignment, context, instance, request):
     actor = _actor_identity(observed)
     if actor is None:
         return held("actual-instance-unavailable")
-    if not _known(_channel._assigned_target(assignment)):
+    if _channel._assigned_target(assignment) is None:
         return held("assignment-target-unverified")
     native = _optional_record(assignment, "native")
     if any(
@@ -1973,13 +1987,25 @@ def reserve(assignment, context, instance, request):
     if another_writer:
         return held("unsettled-writer")
     if duplicate is not None:
+        if not _channel.linked_review_matches(
+            assignment, duplicate.get("channel_delivery", {})
+        ):
+            return held("linked-review-mismatch")
         if "channel_delivery" in context and (
             actor["route"] != "herdr"
             or not isinstance(context.get("channel_invocation"), dict)
             or context["channel_invocation"].get("contract") != "channel"
         ):
             return held("channel-delivery-inapplicable")
-        return deepcopy({"status": "recover-original", "reservation": duplicate})
+        checked_plan = _checked_plan_repository(
+            assignment,
+            repository if repository is not None else duplicate.get("repository"),
+        )
+        if checked_plan is None:
+            return held("approved-plan-unverified")
+        return deepcopy(
+            {"status": "recover-original", "reservation": {**duplicate, **checked_plan}}
+        )
 
     plan_owner = target.get("procedure_plan", {}).get("entrypoint")
     packaged_squad = claims_epic_package(assignment, entrypoint="epic-squad") or (
@@ -2029,6 +2055,8 @@ def reserve(assignment, context, instance, request):
     channel_delivery, refusal = _channel_delivery(assignment, context, actor)
     if refusal is not None:
         return held(refusal)
+    if channel_delivery is None and not _channel.linked_review_matches(assignment, {}):
+        return held("linked-review-mismatch")
     retained_grant = (
         active_grants[0]
         if _retained_writer(assignment) and len(active_grants) == 1
@@ -2078,6 +2106,9 @@ def reserve(assignment, context, instance, request):
 
     if not _writer_is_current(assignment, active_grants, revoked_grants, actor):
         return held("writer-authority-unverified")
+    checked_plan = _checked_plan_repository(assignment, repository)
+    if checked_plan is None:
+        return held("approved-plan-unverified")
     return deepcopy(
         {
             "status": "reserved",
@@ -2085,6 +2116,7 @@ def reserve(assignment, context, instance, request):
                 "assignment": assignment,
                 "instance": actor,
                 "request": request,
+                **checked_plan,
                 **({"channel_delivery": channel_delivery} if channel_delivery else {}),
             },
         }
@@ -2162,8 +2194,59 @@ def _selected_original(original, selection, assignment, actor, frame):
     )
 
 
+def _checked_plan_repository(assignment, repository):
+    """Verify a file-backed plan and carry its repository into intake."""
+    plan = _channel.selected_plan_reference(assignment["target"])
+    if not isinstance(plan, dict):
+        return {}
+    if repository is None:
+        return None
+    try:
+        root = Path(repository).resolve(strict=True)
+        if not Path(repository).is_absolute() or root != Path(
+            assignment["work"]["repository"]
+        ).resolve(strict=True):
+            return None
+        key = _output_key(root, plan["path"])
+        if key is None or key[0] != "repository" or key[1] == ".git":
+            return None
+        *directories, name = key[1:]
+        with ExitStack() as stack:
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+            parent = os.open(root, flags)
+            stack.callback(os.close, parent)
+            for directory in directories:
+                parent = os.open(directory, flags, dir_fd=parent)
+                stack.callback(os.close, parent)
+            fd = os.open(
+                name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
+            )
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_size != plan["bytes"]:
+                    return None
+                if (
+                    "sha256:" + file_digest(stream, "sha256").hexdigest()
+                    != plan["sha256"]
+                ):
+                    return None
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return None
+    return {"repository": str(root)}
+
+
+def _same_issued_assignment(reported, assignment):
+    if reported != assignment:
+        return False
+    plan = _channel.selected_plan_reference(assignment["target"])
+    return (
+        not isinstance(plan, dict)
+        or _channel.selected_plan_reference(reported["target"]) == plan
+    )
+
+
 def _matches_issued_assignment(reported, assignment, captured):
-    if reported == assignment:
+    if _same_issued_assignment(reported, assignment):
         return True
     if not isinstance(captured, dict):
         return False
@@ -2173,7 +2256,7 @@ def _matches_issued_assignment(reported, assignment, captured):
         and reported == reference
         and isinstance(body, str)
         and _byte_identity(reference, body)
-        and _loads(body) == assignment
+        and _same_issued_assignment(_loads(body), assignment)
     )
 
 
@@ -2415,7 +2498,7 @@ def _ordinary_report(body, original, assignment, actor, request):
         field = _channel._target_field(assignment)
         return (
             isinstance(target.get("squad", {}), dict)
-            and _known(_channel._assigned_target(assignment))
+            and _channel._assigned_target(assignment) is not None
             and _channel._target_alias(target, field)
             == _channel._assigned_target(assignment)
             and all(
@@ -2430,7 +2513,12 @@ def _ordinary_report(body, original, assignment, actor, request):
             )
             and _complete_assessment(report, assignment)
         )
-    if any(target.get(key) != value for key, value in assignment["target"].items()):
+    plan = _channel.selected_plan_reference(assignment["target"])
+    if (
+        any(target.get(key) != value for key, value in assignment["target"].items())
+        or isinstance(plan, dict)
+        and _channel.selected_plan_reference(target) != plan
+    ):
         return False
     return (
         report.get("schema") == "aquarium.executor-handoff/v3"
@@ -2824,7 +2912,7 @@ def _channel_intake(reservation, original, assignment, frame, request):
     return captured, None
 
 
-def intake(reservation, original, selection=None):
+def intake(reservation, original, selection=None, *, repository=None):
     """Retain a complete caller-observed original against its issued request."""
     reservation = _record(reservation, "Reservation")
     original = _record(original, "Original observation")
@@ -2878,7 +2966,7 @@ def intake(reservation, original, selection=None):
         else:
             complete = (
                 original.get("media_type") == "text/markdown"
-                and original.get("assignment") == assignment
+                and _same_issued_assignment(original.get("assignment"), assignment)
                 and (
                     not _compact_investigation(assignment)
                     or investigation_reference_protocol(
@@ -2892,8 +2980,18 @@ def intake(reservation, original, selection=None):
         complete = False
     if not complete:
         return held("original-report-unverified")
+    checked_plan = _checked_plan_repository(
+        assignment,
+        repository if repository is not None else reservation.get("repository"),
+    )
+    if checked_plan is None:
+        return held("approved-plan-unverified")
 
     channel_intake = None
+    if not _channel.linked_review_matches(
+        assignment, reservation.get("channel_delivery", {})
+    ):
+        return held("linked-review-mismatch")
     if "channel_delivery" in reservation:
         try:
             channel_intake, refusal = _channel_intake(
@@ -2960,13 +3058,20 @@ def intake(reservation, original, selection=None):
             )
         ) or (prior_selection is None) != (selection is None):
             return held("original-report-conflict")
-        return deepcopy({"status": "intaken", "reservation": reservation, **proof})
+        return deepcopy(
+            {
+                "status": "intaken",
+                "reservation": {**reservation, **checked_plan},
+                **proof,
+            }
+        )
     return deepcopy(
         {
             "status": "intaken",
             **proof,
             "reservation": {
                 **reservation,
+                **checked_plan,
                 "original": original,
                 "selection": selection,
                 **(

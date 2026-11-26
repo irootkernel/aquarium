@@ -3889,6 +3889,25 @@ def channel_role_case(*, route="herdr", linked_review=None):
         channel_delivery={"channel": state["channel"], "handle": "worker-1"},
     )
     if linked_review is not None:
+        assignment = case["assignment"]
+        work = assignment["work"]
+        assignment["authority"]["review"] = {"route": "herdr"}
+        assignment["target"]["candidate"] = "exact-review-head"
+        linked_review.update(
+            route="herdr",
+            ordinal=2,
+            session="workflow-1",
+            attempt="attempt-1",
+            scope={
+                "work": {
+                    k: work[k] for k in ("repository", "workflow_owner", "epic", "task")
+                },
+                "goal_revision": 1,
+                "candidate": "exact-review-head",
+            },
+        )
+        assignment["target"]["linked_review"] = deepcopy(linked_review)
+        case["context"]["dispatch"] = assignment
         case["context"]["channel_delivery"]["linked_review"] = linked_review
     return state, case
 
@@ -4181,6 +4200,186 @@ def test_linked_review_recovers_same_message_and_preserves_markdown_proof(
         )["status"]
         == "intent"
     )
+
+
+@pytest.mark.parametrize(
+    "fault", ["operation", "ordinal", "route", "target", "work", "scope", "attempt"]
+)
+def test_linked_review_rejects_previous_brief_and_its_child(fault):
+    from adaptive_channel import correlate_sender
+
+    review = {
+        "operation": "current-review",
+        "target": {"revision": "exact-review-head"},
+        "expected_children": {"code": "code reviewer"},
+    }
+    state, case = channel_role_case(linked_review=review)
+    reservation = reserve(**case)["reservation"]
+    earlier = deepcopy(review)
+    if fault == "work":
+        earlier["scope"]["work"]["task"] = "TASK-FOREIGN"
+    elif fault == "scope":
+        earlier["scope"]["goal_revision"] = 0
+    else:
+        earlier[fault] = 1 if fault == "ordinal" else "previous"
+    case["context"]["channel_delivery"]["linked_review"] = earlier
+    assert reserve(**case)["reason"] == "channel-delivery-unverified"
+
+    original = original_channel_report(state, reservation)
+    original["channel_observation"]["review_children"] = [
+        {
+            "seat": "code",
+            "role": "code reviewer",
+            "handle": "previous-child",
+            "operation": earlier["operation"],
+            "target": earlier["target"],
+            "status": "complete",
+            "evidence": "Read the previous child's output",
+            "report": "Previous review passed",
+        }
+    ]
+    reservation["channel_delivery"]["linked_review"] = earlier
+    assert intake(reservation, original)["reason"] == "linked-review-mismatch"
+    assert (
+        correlate_sender(
+            channel=state["channel"],
+            reservation=reservation,
+            receipt={
+                "channel_id": state["channel"]["id"],
+                "from": "worker-1",
+                "seq": 17,
+            },
+        )["reason"]
+        == "linked-review-mismatch"
+    )
+
+
+@pytest.mark.parametrize(
+    "field,prior",
+    [
+        ("candidate", "prior-head"),
+        ("revision", "prior-head"),
+        ("commit", "prior-head"),
+        ("head", "prior-head"),
+        ("range", "current-base..prior-head"),
+        ("base", "prior-base"),
+        ("paths", ["prior.md"]),
+        ("work", {"task": "TASK-PRIOR"}),
+    ],
+)
+def test_linked_review_rejects_prior_target_inside_matching_brief(field, prior):
+    declared = {
+        "candidate": "exact-review-head",
+        "head": "exact-review-head",
+        "base": "current-base",
+        "range": "current-base..exact-review-head",
+        "paths": ["current.md"],
+    }
+    review = {
+        "operation": "current-review",
+        "target": {
+            **declared,
+            "commit": "exact-review-head",
+            "revision": "exact-review-head",
+        },
+        "expected_children": {"code": "code reviewer"},
+    }
+    state, case = channel_role_case(linked_review=review)
+    target = case["assignment"]["target"]
+    target.update(declared)
+    review["target"]["work"] = review["scope"]["work"]
+    target["linked_review"] = deepcopy(review)
+    result = reserve(**case)
+    assert result["status"] == "reserved"
+
+    review["target"][field] = prior
+    target["linked_review"] = deepcopy(review)
+    assert reserve(**case)["reason"] == "channel-delivery-unverified"
+    stale = result["reservation"]
+    stale["assignment"]["target"]["linked_review"] = deepcopy(review)
+    stale["channel_delivery"]["linked_review"] = deepcopy(review)
+    original = original_channel_report(state, stale)
+    original["channel_observation"]["review_children"] = [
+        {
+            "seat": "code",
+            "role": "code reviewer",
+            "handle": "prior-child",
+            "operation": review["operation"],
+            "target": review["target"],
+            "status": "complete",
+            "evidence": "Observed original child",
+            "report": "Prior review passed",
+        }
+    ]
+    assert intake(stale, original)["reason"] == "linked-review-mismatch"
+
+
+@pytest.mark.parametrize("after", ["Edited Epic plan\n", "Changed\n"])
+def test_channel_role_rechecks_approved_plan_bytes_at_reserve_and_intake(
+    tmp_path, after
+):
+    from test_adaptive_channel_unit import plan
+
+    state, case = channel_role_case()
+    issued = case["assignment"]
+    issued["work"]["repository"] = str(tmp_path)
+    approved = "Pinned Epic plan\n"
+    path = tmp_path / "plan.md"
+    path.write_text(approved)
+    issued["target"]["plan"] = pin(approved, path.name)
+    case["context"].update(repository=str(tmp_path), dispatch=deepcopy(issued))
+    expected, observed = observations(brief_for(issued))
+    case["instance"].update(expected=expected, observation=observed)
+    result = reserve(**case)
+    assert result["status"] == "reserved"
+    reservation = result["reservation"]
+    original = original_channel_report(state, reservation)
+    intaken = intake(reservation, original)
+    assert intaken["status"] == "intaken"
+    without_root = {
+        key: value for key, value in reservation.items() if key != "repository"
+    }
+    assert intake(without_root, original)["reason"] == "approved-plan-unverified"
+    assert intake(without_root, original, repository=tmp_path)["status"] == "intaken"
+    item = {
+        **original["channel_observation"],
+        "intake_evidence": intaken["intake_evidence"],
+    }
+    assert plan("ack", state=state, items=[item])["status"] == "intent"
+
+    path.write_text(after)
+    assert reserve(**case)["reason"] == "approved-plan-unverified"
+    assert intake(reservation, original)["reason"] == "approved-plan-unverified"
+    case["context"].update(repository=None, pending_operations=[reservation])
+    assert reserve(**case)["reason"] == "approved-plan-unverified"
+    assert (
+        intake(without_root, original, repository=tmp_path)["reason"]
+        == "approved-plan-unverified"
+    )
+
+
+def test_role_requires_repository_for_a_file_backed_plan(
+    without_external_calls,
+):
+    case = reservation_case("native")
+    assignment = case["assignment"]
+    raw = b"Approved Epic plan\n"
+    pin = {
+        "path": "plan.md",
+        "sha256": "sha256:" + sha256(raw).hexdigest(),
+        "bytes": len(raw),
+    }
+    assignment["target"]["plan"] = pin
+    case["context"]["dispatch"] = deepcopy(assignment)
+    with without_external_calls():
+        reserved = reserve(**case)
+        assert reserved["status"] == "held"
+        assert reserved["reason"] == "approved-plan-unverified"
+        assignment["target"]["plan"] = {**pin, "sha256": "sha256:" + "0" * 64}
+        assert reserve(**case)["reason"] == "current-worker-assignment-unverified"
+        assignment["target"]["plan"] = {**pin, "bytes": True}
+        with pytest.raises(ValueError, match="exact file pin"):
+            reserve(**case)
 
 
 @pytest.mark.parametrize("same_sequence", [True, False])

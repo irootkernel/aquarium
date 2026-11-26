@@ -4,7 +4,8 @@ import copy
 import json
 from pathlib import Path
 
-from adaptive_bundles import BundleError, sha256
+from adaptive_bundles import BundleError, read_approved_plan, sha256
+from adaptive_channel import selected_plan_reference, valid_plan_reference
 from adaptive_preparation import (
     VALIDATION_STAGES,
     member_scope,
@@ -229,7 +230,15 @@ def assessment_execution(repository, assignment, report, reference, phase):
         original.get("authority"), "Original assignment authority"
     )
     report_work = object_value(report.get("work"), "Original report work")
-    target_field = "plan" if phase.endswith("plan") else "candidate"
+    plan = phase.endswith("-plan")
+    issued_target = (
+        selected_plan_reference(target) if plan else original_squad.get("candidate")
+    )
+    reported_target = (
+        selected_plan_reference(report_target)
+        if plan
+        else report_target.get("candidate")
+    )
     if (
         original.get("schema") != "aquarium.assignment/v3"
         or object_value(target.get("procedure_plan"), "Original assignment owner").get(
@@ -246,7 +255,8 @@ def assessment_execution(repository, assignment, report, reference, phase):
         )
         or work.get("repository") != assignment["work"].get("repository")
         or work.get("epic") != assignment["work"].get("epic")
-        or original_squad.get(target_field) != report_target.get(target_field)
+        or (plan and issued_target is None)
+        or issued_target != reported_target
         or original_authority.get("effects") != []
         or (
             not legacy_native
@@ -399,7 +409,13 @@ def artifact(repository, reference):
     return object_value(value, "Squad original artifact")
 
 
-def correction_roles(classification, repository):
+def correction_scope(role, *, packaged=False):
+    if role == "Epic Evaluator":
+        return "epic-plan" if packaged else "affected-epic"
+    return "task-plan" if packaged else "affected-result"
+
+
+def correction_roles(classification, repository, *, packaged=False):
     classification = object_value(classification, "Current correction classification")
     depth = classification.get("depth")
     phase = classification.get("phase")
@@ -424,18 +440,14 @@ def correction_roles(classification, repository):
             "not-established", "Actual correction depth and impact are required"
         )
     epic = phase in {"integration", "epic-closeout", "correction-group", "epic-plan"}
-    roles = [
-        ("Epic Evaluator", "affected-epic")
-        if epic
-        else ("Task Evaluator", "affected-result")
-    ]
-    roles += [("Task Operator", "affected-result")] * {
-        "primary-only": 0,
-        "bounded": 1,
-        "elevated": 2,
-    }[depth]
+    plan = packaged and phase in {"task-plan", "epic-plan"}
+    roles = ["Epic Evaluator" if epic else "Task Evaluator"]
+    if not (plan and epic):
+        roles += ["Task Operator"] * {"primary-only": 0, "bounded": 1, "elevated": 2}[
+            depth
+        ]
     if not epic and classification["epic_scope_changed"]:
-        roles.append(("Epic Evaluator", "affected-epic"))
+        roles.append("Epic Evaluator")
     originals = classification.get("original_assessments")
     if not isinstance(originals, list) or not originals:
         raise BundleError(
@@ -474,10 +486,9 @@ def correction_roles(classification, repository):
             raise BundleError(
                 "not-established", "Original judgment owner is not established"
             )
-        pair = role, "affected-epic" if role == "Epic Evaluator" else "affected-result"
-        if pair not in roles:
-            roles.append(pair)
-    return roles
+        if role not in roles:
+            roles.append(role)
+    return [(role, correction_scope(role, packaged=plan)) for role in roles]
 
 
 def owns_original(current, original, originals):
@@ -1054,9 +1065,20 @@ def composition(
         "correction-group",
     }:
         raise BundleError("invalid-input", "Unknown Squad composition scope")
-    target = squad.get("plan") if phase.endswith("plan") else squad.get("candidate")
-    if not isinstance(target, str) or not target or value.get("target") != target:
+    plan = phase.endswith("-plan")
+    target = (
+        selected_plan_reference(assignment["target"])
+        if plan
+        else squad.get("candidate")
+    )
+    if (
+        not target
+        or (not plan and not isinstance(target, str))
+        or value.get("target") != target
+    ):
         raise BundleError("source-drift", "Squad composition target is not current")
+    if plan:
+        read_approved_plan(repository, target)
     risk = squad.get("risk")
     if (not packaged or phase in {"task-plan", "task-result"}) and (
         not isinstance(risk, str) or risk not in {"standard", "elevated"}
@@ -1205,21 +1227,29 @@ def composition(
                 "Independent original producer and role are not established",
             )
         scope = ref.get("scope")
+        ref_target = ref.get("target")
         if (
             not isinstance(scope, str)
-            or not isinstance(ref.get("target"), str)
+            or not (
+                valid_plan_reference(ref_target)
+                if plan
+                else isinstance(ref_target, str)
+            )
             or not isinstance(ref.get("applicability"), str)
         ):
             raise BundleError(
                 "invalid-input",
-                "Assessment needs scope, target and applicability strings",
+                "Assessment needs exact scope, target and applicability",
             )
         execution = assessment_execution(repository, assignment, report, ref, phase)
         if execution is not None:
             execution_records[identity] = execution
-        source_target = object_value(
-            report.get("target"), "Original assessment target"
-        ).get("plan" if phase.endswith("plan") else "candidate")
+        report_target = object_value(report.get("target"), "Original assessment target")
+        source_target = (
+            selected_plan_reference(report_target)
+            if plan
+            else report_target.get("candidate")
+        )
         if (
             source_target != ref.get("target")
             or ref.get("applicability") not in {"current", "preserved"}
@@ -1521,7 +1551,11 @@ def composition(
             or source is None
             or not obligation
             or closure.get("before") != source["reference"]["target"]
-            or not isinstance(closure.get("after"), str)
+            or not (
+                valid_plan_reference(closure.get("after"))
+                if plan
+                else isinstance(closure.get("after"), str)
+            )
             or closure.get("disposition")
             not in {"local-verified-fix", "affected-assessment"}
             or not closure.get("basis")
@@ -1606,7 +1640,7 @@ def composition(
             classification = object_value(
                 proof.get("correction"), "Original correction classification"
             )
-            due = correction_roles(classification, repository)
+            due = correction_roles(classification, repository, packaged=packaged)
             identity_fields = (
                 "id",
                 "role",
@@ -1703,10 +1737,8 @@ def composition(
                     "Affected roles require distinct independent instances",
                 )
             original = source["reference"]
-            owner_scope = (
-                "affected-epic"
-                if original["role"] == "Epic Evaluator"
-                else "affected-result"
+            owner_scope = correction_scope(
+                original["role"], packaged=packaged and phase.endswith("-plan")
             )
             owner_present = any(
                 current_source["reference"]["scope"] == owner_scope
@@ -2050,16 +2082,18 @@ def _require_reentry_originals(assignment, omitted, references, *, partial):
             )
         native = object_value(report.get("native"), "Original assessment identity")
         producer = native.get("public_handle")
-        target_field = (
-            "plan" if correction.get("phase", scope).endswith("plan") else "candidate"
-        )
-        current = squad.get(target_field)
-        source = report_target.get(target_field)
+        plan = correction.get("phase", scope).endswith("-plan")
+        if plan:
+            current = selected_plan_reference(assignment["target"])
+            source = selected_plan_reference(report_target)
+            issued = selected_plan_reference(orig_target)
+        else:
+            current = squad.get("candidate")
+            source = report_target.get("candidate")
+            issued = orig_target.get("squad", {}).get("candidate")
         seat = role, scope, instance
         if seat not in omitted:
-            affected = (
-                "affected-epic" if role == "Epic Evaluator" else "affected-result"
-            )
+            affected = correction_scope(role)
             if any(
                 original_reference(ref) == original_reference(row)
                 for row in correction.get("original_assessments", [])
@@ -2100,11 +2134,11 @@ def _require_reentry_originals(assignment, omitted, references, *, partial):
             or original.get("authority", {}).get("effects") != []
             or report_target.get("role_execution") != original_profile
             or original_profile != execution_profile(original, role, scope, instance)
-            or not isinstance(current, str)
+            or (not plan and not isinstance(current, str))
             or not current
-            or not isinstance(source, str)
+            or (not plan and not isinstance(source, str))
             or not source
-            or orig_target.get("squad", {}).get(target_field) != source
+            or issued != source
             or ref.get("target") != source
             or ref.get("applicability") not in ("current", "preserved")
             or not ref.get("basis")
@@ -2171,7 +2205,13 @@ def _assignment_scopes(assignment, node, role, effects, reentry, *, family=None)
         and isinstance(correction, dict)
         and correction.get("phase") == scope
     ):
-        return correction_roles(correction, assignment["work"]["repository"])
+        due = correction_roles(
+            correction, assignment["work"]["repository"], packaged=family == "goal"
+        )
+        if family == "goal":
+            # Goal carries separate Task and Epic plan assessment Actions.
+            return [pair for pair in due if pair[1] == scope]
+        return due
     if scope == "affected-result":
         return correction_roles(
             squad.get("correction"), assignment["work"]["repository"]

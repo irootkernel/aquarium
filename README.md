@@ -87,7 +87,11 @@ The development source includes explicitly invoked `$aquarium:epic-squad` for on
 runs use dedicated Goal and Validation procedures. Mixed teams need compatible
 Sorage Channel support when the first Herdr role is due. Native-only and
 retained runs keep their existing transport, and explicit Podway opt-outs
-follow ordinary Squad execution. See the [collaboration contract](plugins/aquarium/references/epic-squad-collaboration.md) and [installed verification](tests/vm/README.md#native-squad-installed-cases) for workflow details and candidate/harness-specific results.
+follow ordinary Squad execution. See the [collaboration contract](plugins/aquarium/references/epic-squad-collaboration.md)
+and [installed verification results](tests/vm/README.md#native-squad-installed-cases).
+The [historical Epic Squad scenario](tests/vm/recipes/scenarios/epic-squad.md)
+preserves the original native and mixed cases. The [Squad Channel scenario](tests/vm/recipes/scenarios/squad-channel.md)
+covers the packaged EPIC-044 workflows, including default-policy Plan Mode.
 
 If an Epic needs a dossier before delivery, an executing `epic-handler` continues with `new-feature` in the same conversation for that Epic. The design still needs its own approvals and Podway session. Once its documents and any required commit are complete, start `epic-handler` in a new conversation using the updated roadmap.
 

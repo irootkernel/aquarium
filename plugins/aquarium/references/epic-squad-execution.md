@@ -9,45 +9,28 @@ is distinct from actual installed observations.
 
 ## Select an exact definition before work
 
-Use the [adaptive selection and suitability flow](adaptive-execution.md). The
-optional packaged sources are `assets/adaptive/reusable/squad-goal.yaml` and
-`squad-validation.yaml`, each with its sibling `.binding.json`. They are templates,
-not managed files or pre-admitted definitions. A target repository need not have
-Squad copies under `.podway/procedures`.
+New Squad runs start with the registered `epic-squad-goal.yaml` and
+`epic-squad-validation.yaml` packages and their exact bindings. Inspect both
+packages during [planning](plan-handoff.md#epic-squad-planning). At P07, follow
+`qualified-known` reuse and verify the approved source and binding, current fit,
+contributor mapping and selected review route before retaining each bundle. A
+target repository needs no Squad copy under `.podway/procedures`.
 
-The registry also provides `epic-squad-goal.yaml` and
-`epic-squad-validation.yaml` for new Squad planning and exact execution. When this entrypoint prepares an
-adaptation of a legacy `squad-*.yaml` template, `select()` discovers the
-same-family registered package. Consider its fit or record the concrete
-source disposition for the legacy adaptation. Already admitted bundles
-continue on their exact retained source and binding.
+Resume an admitted session with its retained source, binding and evidence.
+Legacy `assets/adaptive/reusable/squad-goal.yaml` (v3) and `squad-validation.yaml`
+(v5) are optional templates with sibling bindings. If a retained or legacy path
+needs a different boundary, use the [adaptive selection and suitability flow](adaptive-execution.md).
+Consider the registered same-family package and record the reason for any legacy
+adaptation. For an approved `kind=adapt`, copy the exact pair to the disclosed
+ignored root. Supply the `base`, complete `document` and binding `mapping`
+without `procedure`. Map each original criterion part and obtain an independent
+suitability assessment of the changed definition before native start. Keep
+admitted snapshots and adopted customizations at their original identities.
 
-During read-only selection, inspect these installed package bytes and their
-binding. Under the approved definition-preparation grant, copy the selected pair
-to a disclosed ignored local root. Supply an ordinary `procedure_plan` adaptation
-with `kind=adapt`, the copied source as its exact `base`, the complete source as
-`document`, and its binding without `procedure` as `mapping`. Map every original
-criterion part to an appropriate existing obligation. Explain why the
-Handler-owned managed Goal/Validation source cannot supply Squad's distinct
-planning and composition boundaries. Preserve actual adopted customizations.
-
-Run the existing preparation helper with that ordinary assignment. Obtain the
-actual independent exact suitability assessment, including any new semantic
-claims requested by the helper, and retain its self-contained qualified bundle
-before native start. A synthetic qualification fixture, source preview or a
-binding file supplies no actual agent assessment. Reuse a later retained bundle
-only with its original exact suitability and current fit evidence. Keep all
-legacy source/version mappings, binding bytes and admitted snapshots unchanged.
-
-The supplied Goal source is a member/remediation planning template. Use the
-retained Validation closeout scope for final lifecycle work when adequate; adapt
-only for a missing boundary. Do not recall a retired Task team for bookkeeping.
-The supplied Goal source exposes Task plan production, TE/panel intake, current
-Task-plan basis, scoped EE plan intake and current Epic-plan basis before Writer
-delivery. Candidate intake, complete correction classification, local correction,
-affected judgment, evidence recovery, current composition, exact acceptance and
-finalization have separate native boundaries. The Validation source independently
-assesses the assembled Epic. All Decisions belong to the Coordinator.
+Goal covers member and remediation planning, Task plan and Epic plan assessment,
+delivery, correction, evidence recovery, acceptance and finalization. Validation
+independently assesses the assembled Epic and owns final closeout. All Decisions
+belong to the Coordinator.
 
 A completed assessment Action records an actual assessment, including `rework` or
 `evidence-needed`. It does not declare success. Native rework invalidates its
@@ -83,6 +66,9 @@ original assessors also participate in their own corrected obligations; do not
 recall unrelated first-panel members. Resolve unknown depth or impact before
 dispatch. The same role derivation consumes the classification retained in each
 affected closure's verification. Local eligible closure requires no new panel.
+Packaged Goal re-entry uses the `task-plan` and `epic-plan` seats at their
+respective Actions. The Epic plan Action has one EE seat. Retained Goal and
+Validation correction paths use the affected scopes of their admitted bindings.
 
 Each affected closure must identify its actual original source in that
 classification. Current delta evidence comes from the original public producer
@@ -368,10 +354,10 @@ stays `not-achieved`. First assessments remain due at their original boundaries.
 
 ## Native integration and recovery
 
-The current packaged Goal template uses version 3 and Validation uses version 5. A selected retained
-older bundle keeps its exact source, binding and original contract. Never replace
-its snapshot with the new package bytes. A genuine missing boundary follows the
-existing qualified successor/consent path.
+For new runs, use the qualified registered Goal and Validation bundles. A retained
+session, including one based on the legacy Goal v3 or Validation v5 templates,
+continues on its original source and binding. A missing boundary follows the
+qualified successor and consent path.
 
 Validation selects integration, correction-group or closeout scope explicitly.
 First assembled integration requires the actual EE and two fresh nonauthoring TO

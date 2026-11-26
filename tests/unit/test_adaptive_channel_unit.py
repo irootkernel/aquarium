@@ -26,6 +26,7 @@ from test_adaptive_roles_unit import (
     assignment,
     brief_for,
     observations,
+    pin,
     reservation_case,
     without_external_calls,
 )
@@ -1830,6 +1831,12 @@ def test_child_inspection_cli_rejects_missing_and_reused_contributors():
             {"plan": "approved-plan", "base": "earlier-base"},
             "approved-plan",
         ),
+        (
+            "P04",
+            "epic-plan",
+            {"plan": pin("x", "plan.md")},
+            pin("x", "plan.md"),
+        ),
         ("POPT", "delivery", {"base": "approved-base"}, "approved-base"),
     ],
 )
@@ -1864,6 +1871,13 @@ def test_ack_for_assignment_without_delivery_session(
     received = inspect_upstream(**inspection)
     assert received["status"] == "matched"
     item["intake_evidence"] = received["intake_evidence"]
+    if isinstance(candidate, dict):
+        for wrong in (
+            {**candidate, "path": "old-plan.md"},
+            {**candidate, "bytes": True},
+        ):
+            changed = {**item, "decision": {**item["decision"], "candidate": wrong}}
+            assert plan("ack", state=state, items=[changed])["status"] == "held"
     missing = deepcopy(inspection)
     missing["messages_observation"]["envelope"]["data"]["items"] = []
     assert "intake_evidence" not in inspect_upstream(**missing)

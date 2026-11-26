@@ -16625,7 +16625,10 @@ def test_handler_validation_epic_worker_scope(packaged_handler_validation):
 
 
 @pytest.mark.parametrize("fault", [None, "wrong-decision", "wrong-producer"])
-def test_handler_goal_selected_support_reads_fenced_verbose(current_action, fault):
+@pytest.mark.parametrize("entrypoint", ["epic-handler", "epic-squad"])
+def test_handler_goal_selected_support_reads_fenced_verbose(
+    current_action, fault, entrypoint
+):
     import yaml
     from adaptive_definitions import ASSETS
     from test_adaptive_roles_unit import slot_claim
@@ -16635,10 +16638,16 @@ def test_handler_goal_selected_support_reads_fenced_verbose(current_action, faul
     package = ASSETS / "adaptive/reusable"
     f.binding.clear()
     f.binding.update(
-        json.loads((package / "epic-handler-goal.binding.json").read_bytes())
+        json.loads((package / f"{entrypoint}-goal.binding.json").read_bytes())
     )
     f.document.clear()
-    f.document.update(yaml.safe_load((package / "epic-handler-goal.yaml").read_bytes()))
+    f.document.update(
+        yaml.safe_load((package / f"{entrypoint}-goal.yaml").read_bytes())
+    )
+    f.assignment["work"]["workflow_owner"] = f"aquarium:{entrypoint}"
+    f.assignment["target"]["procedure_plan"]["entrypoint"] = entrypoint
+    if entrypoint == "epic-squad":
+        f.assignment["target"]["squad"] = {"profiles": {}}
     node, source = "task-verify-support", "task-verification-basis"
     decision = {
         "graph_node_id": "foreign-decision"
@@ -16680,8 +16689,13 @@ def test_handler_goal_selected_support_reads_fenced_verbose(current_action, faul
             }
         }
         ready = f.consume()
-        assert ready["dispatch"]["work"]["display_role"] == "Support Operator"
-        assert ready["dispatch"]["authority"]["effects"] == []
+        dispatch = (
+            ready["dispatch"]
+            if entrypoint == "epic-handler"
+            else ready["dispatches"][0]
+        )
+        assert dispatch["work"]["display_role"] == "Support Operator"
+        assert dispatch["authority"]["effects"] == []
     assert ("status", "--verbose") in f.calls
 
 
@@ -20388,7 +20402,9 @@ def packaged_early_entry(f, *, plan, handle, family="validation", member_commit=
         "successor",
         "foreign-successor",
         "entry-goal",
+        "entry-goal-pinned-plan",
         "entry-validation",
+        "entry-validation-pinned-plan",
         "entry-validation-support-independent",
         "entry-validation-support-author-alias",
         "entry-validation-support-missing-origin",
@@ -20424,6 +20440,11 @@ def test_handler_early_ee_continuity(current_action, monkeypatch, foreign):
         support_case = foreign.removeprefix("entry-validation-support-")
         foreign = "entry-validation"
     plan = "approved-early-plan"
+    if foreign in {"entry-goal-pinned-plan", "entry-validation-pinned-plan"}:
+        foreign = foreign.removesuffix("-pinned-plan")
+        raw = b"# Exact P06 approved Epic plan\n"
+        (f.repository / "approved-plan.md").write_bytes(raw)
+        plan = {"path": "approved-plan.md", "sha256": sha256(raw), "bytes": len(raw)}
     prepared_entry = handler_entry_originals(f, foreign, plan=plan)
     packaged, validation_entry = prepared_entry.packaged, prepared_entry.validation
     active_source, active_binding = prepared_entry.source, prepared_entry.binding
@@ -20727,6 +20748,15 @@ def test_handler_early_ee_continuity(current_action, monkeypatch, foreign):
             assert template["argv"][3] == prepared_entry.next_subject["source"]["path"]
             assert template["argv"][5] == active_native["digest"]
             assert template["argv"][-1] == "new-validation"
+            if isinstance(plan, dict):
+                plan_path = f.repository / plan["path"]
+                approved_bytes = plan_path.read_bytes()
+                try:
+                    plan_path.write_bytes(b"Different bytes at the approved plan path")
+                    with pytest.raises(BundleError, match="Approved plan bytes differ"):
+                        startup()
+                finally:
+                    plan_path.write_bytes(approved_bytes)
             facts.pop("handler_validation_start")
 
         prepared_status = {
@@ -21393,30 +21423,81 @@ def test_task211_validation_review_readback_gap_retains_unguarded_blocked(monkey
     assert result["option"] == "blocked"
 
 
-def test_squad_validation_context_keeps_blocked_when_review_evidence_is_unreadable(
-    current_action, monkeypatch
-):
+def packaged_squad_action(f, family):
     import yaml
     from adaptive_definitions import ASSETS
 
-    f = current_action
+    package = f"adaptive/reusable/epic-squad-{family}.yaml"
     f.binding.clear()
-    f.binding.update(
-        execution.installed_package("adaptive/reusable/epic-squad-validation.yaml")[
-            "binding"
-        ]
-    )
+    f.binding.update(execution.installed_package(package)["binding"])
     f.document.clear()
-    f.document.update(
-        yaml.safe_load(
-            (ASSETS / "adaptive/reusable/epic-squad-validation.yaml").read_bytes()
-        )
-    )
+    f.document.update(yaml.safe_load((ASSETS / package).read_bytes()))
     f.assignment["work"]["workflow_owner"] = "aquarium:epic-squad"
     f.assignment["target"]["procedure_plan"].update(
-        entrypoint="epic-squad", family="validation"
+        entrypoint="epic-squad", family=family
     )
     f.assignment["target"]["squad"] = {"profiles": {}}
+    f.assignment["target"]["candidate"] = "current-squad-candidate"
+    return f
+
+
+def test_packaged_squad_validation_dispatches_the_selected_support_slot(
+    current_action, monkeypatch
+):
+    from test_adaptive_roles_unit import slot_claim
+
+    f = packaged_squad_action(current_action, "validation")
+    node, source = "epic-check-support", "epic-check-plan"
+    validation_observe(
+        f,
+        node,
+        decisions=[
+            {
+                "graph_node_id": "epic-check-route",
+                "trace_sequence": 6,
+                "goal_revision": 1,
+                "option_id": "support",
+                "effect": "advance",
+                "target_graph_node_id": node,
+                "references": [
+                    {
+                        "source_graph_node_id": source,
+                        "source_attempt_id": f"{source}-attempt",
+                        "state": "resolved",
+                    }
+                ],
+            }
+        ],
+    )
+    select_validation_original(f, source, {"route": "support"})
+    # The selected check plan and its original transition are exercised separately.
+    monkeypatch.setattr(
+        execution, "validation_forward_receipt", lambda *args, **kwargs: None
+    )
+    monkeypatch.setattr(
+        execution, "validation_due_checks", lambda *args: {"focused": {}}
+    )
+    result = f.consume()
+    [initialization] = result["role_initializations"]
+    assert initialization["brief"]["display_role"] == "Support Operator"
+    [slot] = f.binding["nodes"][node]["role_slots"]
+    f.assignment["target"]["role_evidence"] = {
+        node: {
+            "instances": {
+                slot["selector"]: [slot_claim(f.assignment, slot, "actual-so")]
+            },
+        }
+    }
+    [dispatch] = f.consume()["dispatches"]
+    assert dispatch["work"]["display_role"] == "Support Operator"
+    assert dispatch["authority"]["effects"] == []
+
+
+@pytest.mark.parametrize("scope", [None, [], {}, "unreadable", {"goal_revision": 1}])
+def test_squad_validation_context_keeps_blocked_for_invalid_review_evidence(
+    current_action, monkeypatch, scope
+):
+    f = packaged_squad_action(current_action, "validation")
     f.assignment["authority"]["review"]["route"] = "not-required"
     node = "epic-review-route"
     validation_observe(f, node)
@@ -21431,16 +21512,144 @@ def test_squad_validation_context_keeps_blocked_when_review_evidence_is_unreadab
         suggestions=choices,
     )
 
-    def unreadable(*args):
-        raise BundleError("source-drift", "Original review evidence is unreadable")
+    if scope == "unreadable":
 
-    monkeypatch.setattr(execution, "read_current_values", unreadable)
+        def unreadable(*args):
+            raise BundleError("source-drift", "Original review evidence is unreadable")
+
+        monkeypatch.setattr(execution, "read_current_values", unreadable)
+    else:
+        source = "epic-review-basis"
+        f.select(source, "review-route", "choice", "not-required")
+        select_validation_check(f, source, "review-admission-current")
+        monkeypatch.setattr(
+            execution,
+            "validation_prior_original",
+            lambda *args: (
+                {"effective_route": "not-required", "review_scope": scope},
+                {},
+            ),
+        )
     resolved = f.consume()
     assert resolved["handler_validation"]["option"] == "blocked"
-    assert "unreadable" in resolved["handler_validation"]["reason"]
+    reason = resolved["handler_validation"]["reason"]
+    if scope == "unreadable":
+        assert "unreadable" in reason
+    elif isinstance(scope, dict):
+        assert "approved Squad policy" in reason
+    else:
+        assert "review scope" in reason
     assert resolved["guidance"]["allowed_option_ids"] == ["blocked"]
     assert resolved["mutation_templates"] == [choices[1]]
     assert resolved["dispatch"] is None
+
+
+@pytest.mark.parametrize("stage", ["policy", "policy-intake", "prior-review"])
+def test_packaged_squad_goal_review_reads_native_history(
+    current_action, monkeypatch, stage
+):
+    f = packaged_squad_action(current_action, "goal")
+    namespace = "task-review"
+    source, policy, route = (
+        f"{namespace}-{suffix}" for suffix in ("basis", "not-required", "route")
+    )
+    node = policy if stage == "policy" else "task-current-issues"
+    choice = "prior-applies" if stage == "prior-review" else "not-required"
+    f.assignment["authority"]["review"]["route"] = (
+        "herdr" if stage == "prior-review" else "not-required"
+    )
+    decision = {
+        "trace_sequence": 5,
+        "attempt_id": "selected-review-route",
+        "option_id": choice,
+        "target_graph_node_id": node if stage == "prior-review" else policy,
+        "goal_revision": 1,
+        "references": [
+            {
+                "source_graph_node_id": source,
+                "source_attempt_id": "review-basis",
+                "state": "resolved",
+            }
+        ],
+    }
+    history = [verification_trace(5, route, "selected-review-route")]
+    if stage == "policy-intake":
+        history.insert(0, verification_trace(6, policy, "policy-attempt"))
+    validation_observe(f, node, *history, decisions=[decision])
+    assert "decision_history" not in f.observation["status"]
+    basis = {
+        "review_scope": {
+            "work": execution.work_identity(f.assignment),
+            "goal_revision": 1,
+            "candidate": f.assignment["target"]["candidate"],
+        },
+        "effective_route": f.assignment["authority"]["review"]["route"],
+    }
+    facts = {(source, "review-route"): choice}
+    originals = {(source, "original-evidence"): basis}
+    values = [
+        {
+            "placement": source,
+            "attempt_id": "review-basis",
+            "item_id": "original-evidence",
+        }
+    ]
+    monkeypatch.setattr(execution, "read_current_values", lambda *args: values)
+    monkeypatch.setattr(
+        execution, "handler_control_inputs", lambda *args: (facts, originals)
+    )
+    if stage == "prior-review":
+        basis["technical_review"] = {"operation": "original-review"}
+
+        def ledger(*args, **kwargs):
+            raise BundleError(
+                "not-established", "Original prior review operation is due"
+            )
+
+        monkeypatch.setattr(execution, "handler_operation", ledger)
+        with pytest.raises(BundleError, match="Original prior review operation is due"):
+            f.consume()
+    else:
+        view = "task-first-view-basis"
+        pin = a6_original(f.repository, "first-view.json", {"composition": {}})
+        monkeypatch.setattr(execution, "verified_squad_first_view", lambda *args: None)
+        if stage == "policy":
+            monkeypatch.setattr(
+                execution,
+                "validation_latest_assessment",
+                lambda *args, **kwargs: ({}, None, pin),
+            )
+            control = f.consume()["handler_goal"]
+            assert control["status"] == "policy-current"
+            assert control["policy-not-required"]["attempt"] == "current"
+        else:
+            values.extend(
+                [
+                    {
+                        "placement": policy,
+                        "attempt_id": "policy-attempt",
+                        "item_id": "policy-not-required",
+                    },
+                    {
+                        "placement": view,
+                        "attempt_id": "first-view",
+                        "item_id": "original-evidence",
+                        "value": {
+                            "location": pin["path"],
+                            "location_type": "path",
+                            "media_type": pin["media_type"],
+                            "sha256_digest": pin["sha256"],
+                            "size_bytes": pin["bytes"],
+                        },
+                    },
+                ]
+            )
+            originals[view, "original-evidence"] = {}
+            originals[policy, "policy-not-required"] = execution.squad_review_policy(
+                f.assignment, f.observation["status"], basis, pin, "policy-attempt"
+            )
+            assert f.consume()["handler_goal"]["issue-route"] == "accept"
+    assert ("status", "--verbose") in f.calls
 
 
 def test_squad_reuse_original_restores_both_roadmap_candidate_aliases(monkeypatch):

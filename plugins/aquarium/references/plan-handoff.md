@@ -151,12 +151,14 @@ For `task-handler`, attach the artifact while `record-plan` is current, then com
 
 The legacy `squad-goal.yaml` template attaches at `baseline` and stops before
 its mapped first planning work. The legacy `squad-validation.yaml` template
-attaches at its baseline before audit work. The registered `epic-squad-*.yaml`
-graphs have no attachment endpoint. For a selected exact Squad definition,
-verify its attachment item and first-work evidence selector before start or
-file creation. PBEGIN_TASK execution handoff keeps its own source, plan and
-original EE pins. Across successors preserve the Squad owner, supplied and
-omitted profiles, original plan identity and remaining grants.
+attaches at its baseline before audit work. A retained or adapted definition
+supports `plan-handoff` when its approved binding exposes both the attachment
+item and the first-work evidence selector. Verify both before start or file
+creation. The unchanged registered `epic-squad-*.yaml` packages use PBEGIN_TASK
+with their own source, plan and original EE pins. These packages have no Markdown
+attachment endpoint. With an explicit Podway opt-out, use `plan-only` or agree on
+another continuation mechanism. Across successors, preserve the Squad owner,
+supplied and omitted profiles, original plan identity and remaining grants.
 
 The handoff file is temporary Aquarium execution context, not roadmap authority, project documentation, Podway evidence bytes, a Git artifact, or proof that any work is complete. Keep it untracked and never stage or commit it.
 

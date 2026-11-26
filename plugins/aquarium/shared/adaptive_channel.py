@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import sys
 from copy import deepcopy
 from hashlib import sha256
@@ -1372,6 +1373,10 @@ def correlate_sender(*, channel, reservation, receipt):
     expected = assignment_participant_role(reservation.get("assignment") or {})
     if expected is not None and participant["role"] != expected:
         return {"status": "stale", "reason": "participant-role-mismatch"}
+    if not linked_review_matches(
+        reservation.get("assignment") or {}, reservation.get("channel_delivery") or {}
+    ):
+        return {"status": "stale", "reason": "linked-review-mismatch"}
     return {"status": "matched", "reason": "same-participant"}
 
 
@@ -1590,8 +1595,39 @@ def inspect_upstream(
 
 
 def _target_alias(target, field):
+    if field == "plan":
+        return selected_plan_reference(target)
     top, owned = target.get(field), target.get("squad", {}).get(field)
     return (top or owned) if not (top and owned and top != owned) else None
+
+
+def valid_plan_reference(plan):
+    """Accept inline plans and the exact P06/P07 file identity."""
+    if _known(plan):
+        return True
+    if not isinstance(plan, dict) or plan.keys() != {"path", "sha256", "bytes"}:
+        return False
+    path, digest, size = plan["path"], plan["sha256"], plan["bytes"]
+    return (
+        _known(path)
+        and "\0" not in path
+        and normpath(path) == path
+        and path not in (".", "/")
+        and not path.startswith("//")
+        and ".." not in path.split("/")
+        and isinstance(digest, str)
+        and re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is not None
+        and type(size) is int
+        and size > 0
+    )
+
+
+def selected_plan_reference(target):
+    top, owned = target.get("plan"), target.get("squad", {}).get("plan")
+    if top is not None and owned is not None and top != owned:
+        return None
+    plan = top if top is not None else owned
+    return plan if valid_plan_reference(plan) else None
 
 
 def _target_field(assignment):
@@ -1628,7 +1664,9 @@ def _target_field(assignment):
 
 
 def _assigned_target(assignment):
-    return _target_alias(assignment["target"], _target_field(assignment))
+    field = _target_field(assignment)
+    value = _target_alias(assignment["target"], field)
+    return value if field == "plan" or _known(value) else None
 
 
 def _assessment_scope(assignment):
@@ -1648,6 +1686,7 @@ def _decision_matches(decision, uuid, row):
     assignment = decision.get("assignment")
     if not isinstance(assignment, dict):
         return False
+    candidate = decision.get("candidate")
     try:
         procedure = assignment.get("procedure")
         if procedure is None:
@@ -1663,7 +1702,8 @@ def _decision_matches(decision, uuid, row):
             decision.get("node") != node
             or decision.get("attempt") != attempt
             or decision.get("scope") != assignment["work"]["assignment_scope"]
-            or decision.get("candidate") != _assigned_target(assignment)
+            or not valid_plan_reference(candidate)
+            or candidate != _assigned_target(assignment)
         ):
             return False
     except (AttributeError, KeyError, TypeError):
@@ -1678,7 +1718,6 @@ def _decision_matches(decision, uuid, row):
             _known(decision.get(key))
             for key in (
                 "node",
-                "candidate",
                 "scope",
                 "original_operation",
                 "evidence",
@@ -2106,6 +2145,65 @@ def observe_participant_post(*, invocation, channel, participant, pending, obser
         },
         "duplicate": data["duplicate"] if data is not None else None,
     }
+
+
+def _linked_review_target_matches(observed, target, work, candidate):
+    if isinstance(observed, str):
+        return observed == candidate
+    revision_fields = {"candidate", "revision", "commit", "head", "range"}
+    if not any(observed.get(field) for field in revision_fields):
+        return False
+    owned = target.get("squad", {})
+    identity = {**work, "work": work, "candidate": candidate}
+    for field, value in observed.items():
+        if field in identity:
+            expected = identity[field]
+        elif field in target and field in owned and target[field] != owned[field]:
+            return False
+        elif field in target or field in owned:
+            expected = target.get(field, owned.get(field))
+        elif field in revision_fields:
+            expected = candidate
+        else:
+            return False
+        if type(value) is not type(expected) or value != expected:
+            return False
+    return True
+
+
+def linked_review_matches(assignment, delivery):
+    """Bind a Review Brief to the issued Action before using its child results."""
+    target = assignment.get("target", {})
+    if "linked_review" not in target and "linked_review" not in delivery:
+        return True
+    review = delivery.get("linked_review")
+    if not isinstance(review, dict) or review != target.get("linked_review"):
+        return False
+    try:
+        inspect_review_children(review=review, children=[])
+        native = assignment["procedure"]["native"]
+        work = {
+            key: assignment["work"][key]
+            for key in ("repository", "workflow_owner", "epic", "task")
+        }
+        scope = _record(review.get("scope"), "Current review scope")
+        candidate = _target_alias(target, "candidate")
+        return (
+            review.get("route") == "herdr"
+            and assignment["authority"]["review"]["route"] == "herdr"
+            and type(review.get("ordinal")) is int
+            and review["ordinal"] > 0
+            and review.get("session") == native["session"]["id"]
+            and review.get("attempt") == native["current"]["attempt"]["attempt_id"]
+            and scope.get("work") == work
+            and type(scope.get("goal_revision")) is int
+            and scope["goal_revision"] == native["goal_revision"]
+            and _known(candidate)
+            and scope.get("candidate") == candidate
+            and _linked_review_target_matches(review["target"], target, work, candidate)
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def inspect_review_children(*, review, children, recovery=None):

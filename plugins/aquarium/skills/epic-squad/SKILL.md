@@ -15,10 +15,13 @@ transport when its first role is due.
 
 ## Resolve the invocation
 
-Select `execute` by default. Use `plan-only` for static planning,
-`plan-handoff` when another agent will continue, and `resume` on an explicit
-continuation. Keep supplied CLI/model profiles, including explicit profiles
-matching the Coordinator. Omitted profiles inherit native configuration.
+Select `execute` by default. Use `plan-only` for static planning and `resume`
+for an explicit continuation. Use `plan-handoff` for another agent only when
+the selected Podway definition has an approved plan attachment and first-work
+evidence path. Unchanged registered Squad packages use the PBEGIN_TASK execution
+handoff. With an explicit Podway opt-out, use `plan-only` or agree on another
+continuation mechanism. Keep supplied CLI/model profiles, including explicit
+profiles matching the Coordinator. Omitted profiles inherit native configuration.
 Follow the [execution SOT contract](../../references/epic-execution-sot.md)
 when the Epic needs Design before delivery.
 

@@ -105,6 +105,19 @@ def read_regular(repository, path):
             return stream.read()
 
 
+def read_approved_plan(repository, plan):
+    from adaptive_channel import valid_plan_reference
+
+    if not valid_plan_reference(plan):
+        raise BundleError("authority-required", "Exact approved plan is unavailable")
+    if isinstance(plan, str):
+        return plan.encode("utf-8")
+    raw = read_regular(repository, Path(plan["path"]))
+    if sha256(raw) != plan["sha256"] or len(raw) != plan["bytes"]:
+        raise BundleError("source-drift", "Approved plan bytes differ from their pin")
+    return raw
+
+
 def git(repository, *arguments):
     result = subprocess.run(
         [
