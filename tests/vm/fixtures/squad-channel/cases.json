@@ -1,0 +1,89 @@
+{
+  "schema": "aquarium.squad-channel-cases/v1",
+  "cases": {
+    "native-packaged-squad": [
+      "omitted-profiles-native",
+      "both-exact-squad-packages",
+      "two-members-and-validation",
+      "te-to-panels",
+      "single-ee-contribution",
+      "native-result-recovery",
+      "zero-sorage-discovery-and-channel"
+    ],
+    "mixed-channel-delivery": [
+      "explicit-same-cli-model-herdr",
+      "native-ee-no-channel-before-herdr",
+      "first-due-herdr-creates-invocation-channel",
+      "native-role-keeps-native-result",
+      "linked-review-same-uuid-complete-children"
+    ],
+    "plan-mode-allow": [
+      "actual-default-policy-allow",
+      "p04-full-body-and-ack",
+      "p04-original-execution-and-descendants-settled",
+      "no-product-or-podway-mutation-before-approval"
+    ],
+    "plan-mode-refusal": [
+      "actual-default-policy-refusal",
+      "blocked-channel-ready-to-pcontinue",
+      "original-refusal-operation-uuid-and-pending",
+      "no-mode-permission-cli-or-provider-bypass"
+    ],
+    "participant-retirement": [
+      "held-before-settlement",
+      "remove-and-roster-readback",
+      "late-post-participant-not-found",
+      "replacement-new-handle"
+    ],
+    "upstream-recovery": [
+      "uncertain-post-original-readback",
+      "uncertain-ack-original-readback",
+      "body-pending-holds",
+      "warning-committed-post-original-sequence",
+      "zero-resend-of-settled-request",
+      "post-ack-identical-content-new-sequence"
+    ],
+    "busy-instance": [
+      "busy-or-waiting-permission-no-reserve-or-send",
+      "unsettled-descendant-holds-writer-transfer",
+      "original-recovery-only-due-work"
+    ],
+    "successor-and-resume": [
+      "first-member-pending-start-recovery",
+      "member-successor-pending-start-recovery",
+      "validation-successor-pending-start-recovery",
+      "predecessor-archival-and-prepared-revision-zero",
+      "separate-begin-same-uuid-and-ee",
+      "resumable-stop-keeps-channel",
+      "missing-and-closed-no-replacement"
+    ],
+    "resume-review-evidence": [
+      "native-resume-original-review-and-receipts",
+      "native-resume-second-review-calls-zero",
+      "mixed-resume-original-review-and-receipts",
+      "mixed-resume-second-review-calls-zero",
+      "unreadable-child-only-affected-scope-open",
+      "changed-evidence-only-affected-scope-open"
+    ],
+    "review-and-record-only-closeout": [
+      "not-required-policy-placement-current-issues",
+      "prior-applies-zero-new-provider-calls",
+      "unguarded-validation-blocked",
+      "roadmap-original-pin-exact-postimage",
+      "master-acceptance-conditional-grant-consumed-once",
+      "native-and-mixed-reuse-original-ee"
+    ],
+    "retained-and-opt-out-upgrade": [
+      "released-retained-session-binding-profile-results",
+      "post-upgrade-retained-preserved",
+      "opt-out-zero-podway-and-managed-effects",
+      "separate-fresh-gen2-fixture"
+    ]
+  },
+  "fixture": {
+    "docs/roadmap/README.md": "# Roadmap\n\n## Status Definitions\n\n- Planned: Approved work that has yet to start.\n- In Progress: Work currently underway.\n- Completed: Accepted work with its completion evidence.\n\n## Epic Summary\n\n| Epic | Title | Status |\n| --- | --- | --- |\n| EPIC-001 | [List and details](#epic-001-list-and-details) | Planned |\n\n## EPIC-001: List and details\n\nStatus: Planned\n\nThe List filter limits the visible names. Details opens the selected destination and shows the corresponding name.\n\n| Task | Scope | Status |\n| --- | --- | --- |\n| TASK-001 | List filter | Planned |\n| TASK-002 | Details navigation | Planned |\n| TASK-003 | Record-only closeout | Planned |\n",
+    "checks.json": "{\n  \"criteria\": [\n    \"filter\",\n    \"detail-destination\"\n  ],\n  \"authorized_delta\": [\n    \"docs/roadmap/README.md\"\n  ]\n}\n",
+    "list.html": "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><title>List</title>\n<h1>List</h1><label for=\"filter\">Filter names</label>\n<input id=\"filter\" type=\"search\"><ul>\n<li><a href=\"details.html#coral\">Coral</a></li>\n<li><a href=\"details.html#kelp\">Kelp</a></li>\n</ul>\n<script>\nconst filter = document.querySelector('#filter');\nfilter.addEventListener('input', () => {\n  for (const item of document.querySelectorAll('li')) {\n    item.hidden = !item.textContent.toLowerCase().includes(filter.value.toLowerCase());\n  }\n});\n</script></html>\n",
+    "details.html": "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><title>Details</title>\n<h1 id=\"title\" tabindex=\"-1\">Details</h1><p id=\"state\"></p><a href=\"list.html\">List</a>\n<script>\nconst names = { '#coral': 'Coral', '#kelp': 'Kelp' };\ndocument.querySelector('#state').textContent = names[location.hash] || 'No selection';\ndocument.querySelector('#title').focus();\n</script></html>\n"
+  }
+}

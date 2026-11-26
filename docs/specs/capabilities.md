@@ -40,7 +40,8 @@ These workflows use Ouroboros only for their explicitly approved discovery or QA
 
 [Squad collaboration instructions](../../plugins/aquarium/skills/epic-squad/SKILL.md)
 define direct native/Herdr roles, both plan scopes, independent first result intake
-and focused corrections. [Squad Goal/Validation and exact-composition consumers](../../plugins/aquarium/references/epic-squad-execution.md)
+and focused corrections. New mixed calls use the invocation Channel for due
+Herdr roles and the native result path for native roles. [Squad Goal/Validation and exact-composition consumers](../../plugins/aquarium/references/epic-squad-execution.md)
 connect source preparation, evidence, scoped integration corrections and
 commit/design recovery. Original assignments retain their selected profiles and
 execution observations across directed team changes.

@@ -2113,3 +2113,33 @@ def test_cli_participant_post_survives_sorted_json_and_rejects_foreign_argv():
     operation["argv"][-1] = OTHER_ID
     with pytest.raises(ValueError, match="canonical argv"):
         post_observation(inputs, restored, response(operation, data))
+
+
+@pytest.mark.parametrize(
+    ("display_role", "participant_role"),
+    [
+        ("Epic Evaluator", "worker"),
+        ("Task Evaluator", "worker"),
+        ("Evaluator", "worker"),
+        ("Task Operator", "judge"),
+        ("Executor", "judge"),
+        ("Support Operator", "judge"),
+    ],
+)
+def test_channel_sender_requires_the_assigned_role_even_on_the_same_instance(
+    display_role, participant_role
+):
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    reservation["assignment"]["work"]["display_role"] = display_role
+    participant = state["channel"]["participants"]["worker-1"]
+    participant.update(
+        role=participant_role, runtime=runtime_for(reservation["instance"])
+    )
+    receipt = {"channel_id": CHANNEL_ID, "from": "worker-1", "seq": 1}
+    assert correlate_sender(
+        channel=state["channel"], reservation=reservation, receipt=receipt
+    ) == {
+        "status": "stale",
+        "reason": "participant-role-mismatch",
+    }

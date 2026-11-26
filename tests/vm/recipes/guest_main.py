@@ -4851,7 +4851,7 @@ def main() -> int:
     )
 
     def finish_error(outcome: str, problem: str) -> int:
-        if arguments.suite == "epic-role-procedures":
+        if arguments.suite in {"epic-role-procedures", "squad-channel"}:
             # The recipe owns final receipts. Phase errors are reported through stdout.
             print(
                 json.dumps(
@@ -4924,6 +4924,10 @@ def main() -> int:
             import epic_role_procedures
 
             return epic_role_procedures.run(context, arguments.phase, arguments.fixture)
+        if arguments.suite == "squad-channel":
+            import squad_channel
+
+            return squad_channel.run(context, arguments.phase, arguments.fixture)
         if arguments.suite in {"podway-upgrade", "epic-squad"}:
             import podway_upgrade
 

@@ -23,6 +23,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -860,15 +861,94 @@ def _valid_listed_entry(item: Any) -> bool:
     )
 
 
+def _verify_squad_channel_originals(
+    directory, manifest, case_receipts, baseline, digest
+):
+    records = manifest.get("members")
+    if (
+        manifest.get("schema") != "aquarium.vm-evidence-archive/v1"
+        or manifest.get("archive") != "originals.tar"
+        or manifest.get("archive_present") is not True
+        or manifest.get("sha256") != digest
+        or manifest.get("missing_required") != []
+        or not isinstance(records, list)
+        or len(records) > 256
+    ):
+        return False
+    prefix = "results/squad-channel/originals/"
+    expected = {}
+    for row in records:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("path"), str)
+            or not row["path"].startswith(prefix)
+            or posixpath.normpath(row["path"]) != row["path"]
+            or row["path"] in expected
+            or type(row.get("size")) is not int
+            or row["size"] < 0
+            or not isinstance(row.get("sha256"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) is None
+        ):
+            return False
+        expected[row["path"]] = (row["size"], row["sha256"])
+    if (
+        manifest.get("required") != sorted(expected)
+        or sum(size for size, _ in expected.values()) > 64 * 1024 * 1024
+    ):
+        return False
+
+    receipts = {prefix + case + ".json": body for case, body in case_receipts.items()}
+    receipts[prefix + "released-baseline.json"] = {
+        key: value
+        for key, value in baseline.items()
+        if key not in {"aquarium", "podway_release"}
+    }
+    referenced = set()
+    try:
+        with tarfile.open(directory / "originals.tar", "r:") as archive:
+            seen = set()
+            for member in archive:
+                name = member.name
+                if not member.isfile() or name not in expected or name in seen:
+                    return False
+                seen.add(name)
+                size, pin = expected[name]
+                if member.size != size:
+                    return False
+                with archive.extractfile(member) as raw:
+                    if name in receipts:
+                        body = raw.read()
+                        if (
+                            hashlib.sha256(body).hexdigest() != pin
+                            or json.loads(body) != receipts[name]
+                        ):
+                            return False
+                        for observation in receipts[name]["observations"].values():
+                            for ref in observation["evidence"]:
+                                if expected.get(ref["path"]) != (
+                                    ref["bytes"],
+                                    ref["sha256"],
+                                ):
+                                    return False
+                                referenced.add(ref["path"])
+                    elif hashlib.file_digest(raw, "sha256").hexdigest() != pin:
+                        return False
+            return seen == expected.keys() == (receipts.keys() | referenced)
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError):
+        return False
+
+
 def _verify_epic_role_outputs(
     destination: Path,
     required_outputs: list[str],
     declared: dict[str, dict[str, Any]],
     consumed: dict[str, Any],
     terminal: dict[str, Any],
+    *,
+    suite: str = "epic-role-procedures",
 ) -> bool:
     """Reconcile the suite's frozen evidence with the native-collected bytes."""
-    prefix = "results/epic-role-procedures/"
+    prefix = f"results/{suite}/"
     receipts = {
         "prepared.json",
         "fixture.json",
@@ -950,7 +1030,33 @@ def _verify_epic_role_outputs(
         or {prefix + name + ".json" for name in cases} != case_paths
     ):
         return False
+    if suite == "squad-channel":
+        fixture_root = consumed["fixture"]
+        if (
+            not isinstance(fixture_root, str)
+            or not fixture_root.startswith("/")
+            or posixpath.normpath(fixture_root) != fixture_root
+            or not fixture_root.endswith("/fixtures/squad-channel")
+            or consumed.get("fixture_paths")
+            != {
+                "released": f"{fixture_root}/released",
+                "generation_2": f"{fixture_root}/gen2",
+            }
+        ):
+            return False
+        expected = {
+            key: consumed[key]
+            for key in (
+                "job",
+                "candidate",
+                "fixture",
+                "fixture_paths",
+                "fixture_sha256",
+                "profile_sha256",
+            )
+        }
     states = set()
+    case_receipts = {}
     for name, row in cases.items():
         if (
             not isinstance(row, dict)
@@ -960,6 +1066,61 @@ def _verify_epic_role_outputs(
         ):
             return False
         states.add(row["outcome"])
+        if suite == "squad-channel":
+            try:
+                body = receipt(name + ".json")
+            except (OSError, ValueError, KeyError):
+                return False
+            bound = {**expected, "case": name, "outcome": row["outcome"]}
+            if (
+                not isinstance(body, dict)
+                or any(body.get(key) != value for key, value in bound.items())
+                or row["outcome"] == "unobserved"
+                and body != bound
+            ):
+                return False
+            if row["outcome"] != "unobserved":
+                case_receipts[name] = body
+    if suite == "squad-channel":
+        try:
+            # Check the four frozen receipts by their semantic names.
+            prepared = receipt("prepared.json")
+            fixture = receipt("fixture.json")
+            baseline = receipt("released-baseline.json")
+            candidate = receipt("candidate.json")
+            inventories = receipt("inventories.json")
+            manifest = receipt("originals.manifest.json")
+            for row in (stage, cleanup, prepared, fixture, baseline, candidate):
+                if not isinstance(row, dict) or any(
+                    row.get(key) != value for key, value in expected.items()
+                ):
+                    return False
+            if (
+                not isinstance(manifest, dict)
+                or not isinstance(inventories, dict)
+                or inventories.get("before") != prepared.get("inventory")
+                or inventories.get("candidate") != candidate.get("inventory")
+                or prepared.get("aquarium") != baseline.get("aquarium")
+                or not _verify_squad_channel_originals(
+                    destination / "artifacts" / prefix,
+                    manifest,
+                    case_receipts,
+                    baseline,
+                    archive_pins["archive_sha256"],
+                )
+            ):
+                return False
+            if cleanup.get("consumer_cleanup") == "verified" and (
+                cleanup.get("aquarium") != baseline.get("aquarium")
+                or inventories.get("after") != inventories.get("before")
+                or any(
+                    cleanup["podway_tools"][key] != baseline["podway_release"][key]
+                    for key in ("binary_sha256", "skill_tree_sha256")
+                )
+            ):
+                return False
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
     restoration = cleanup.get("consumer_cleanup")
     if (
         restoration not in ("verified", "unverified")
@@ -1143,8 +1304,16 @@ def _verify_export(
         for key in ("git_sha", "development_version", "artifact_tree_sha256")
     ):
         return None
-    if entry["suite"] == "epic-role-procedures" and not _verify_epic_role_outputs(
-        destination, required_outputs, declared, consumed, terminal_result
+    if entry["suite"] in {
+        "epic-role-procedures",
+        "squad-channel",
+    } and not _verify_epic_role_outputs(
+        destination,
+        required_outputs,
+        declared,
+        consumed,
+        terminal_result,
+        suite=entry["suite"],
     ):
         return None
     return missing_guest_log, consumed

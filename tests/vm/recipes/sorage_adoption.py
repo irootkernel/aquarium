@@ -48,7 +48,7 @@ def storage_inventory() -> dict[str, Any]:
     }
 
 
-def observe(context: Any, candidate: bool = False) -> dict[str, Any]:
+def observe_installation(context: Any, candidate: bool = False) -> dict[str, Any]:
     selected = shutil.which("sorage")
     if not selected or Path(selected).is_symlink():
         raise lib.RecipeError(
@@ -86,6 +86,12 @@ def observe(context: Any, candidate: bool = False) -> dict[str, Any]:
         "version": version.get("version"),
         "binary_sha256": digest,
         "skill_tree_sha256": skill_digest,
+    }
+
+
+def observe(context: Any, candidate: bool = False) -> dict[str, Any]:
+    return {
+        **observe_installation(context, candidate=candidate),
         "storage_inventory": storage_inventory(),
     }
 

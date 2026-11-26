@@ -952,4 +952,4 @@ path rechecks the full binding, contributor mapping, review route, complete
 original-source fit and structural result. See [Squad planning](plan-handoff.md#epic-squad-planning).
 On a legacy adaptation, account for the now-discovered exact package with a
 work-specific fit disposition. Existing admitted bundles retain their original
-source and binding. The live switchover is TASK-211.
+source and binding. New Squad runs use these exact registered packages.

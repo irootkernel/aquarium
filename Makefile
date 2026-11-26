@@ -38,6 +38,8 @@ PYTHON_FILES := \
 	tests/unit/test_vm_release_orchestration_unit.py \
 	tests/e2e/test_release_orchestration_fixture_cli.py \
 	tests/vm/recipes/sorage_adoption.py \
+	tests/vm/recipes/epic_role_procedures.py \
+	tests/vm/recipes/squad_channel.py \
 	tests/vm/recipes/mulgae_adoption.py \
 	tests/unit/test_vm_squad_unit.py \
 	tests/unit/test_podway_release_bundle_unit.py \

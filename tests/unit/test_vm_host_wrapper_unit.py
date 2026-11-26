@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import types
@@ -2108,6 +2110,215 @@ class HostWrapperTest(unittest.TestCase):
         )
         entry = {"job_id": "job-fixture-synthetic", "suite": suite}
         return destination, entry, [relative for relative, _ in entries], sealed
+
+    def _squad_channel_export(self, fault):
+        suite = "squad-channel"
+        destination, entry, _, sealed = self._real_layout_export(fault, suite)
+        prefix = f"results/{suite}"
+        directory = destination / "artifacts" / prefix
+        (directory / "inventory-before.json").unlink()
+
+        def write(name, body):
+            path = directory / name
+            path.write_text(json.dumps(body))
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        case = "resume-review-evidence"
+        fixture = "/guest/job/fixtures/squad-channel"
+        binding = {
+            "job": {"job_id": entry["job_id"]},
+            "candidate": sealed,
+            "fixture": fixture,
+            "fixture_paths": {
+                "released": fixture + "/released",
+                "generation_2": fixture + "/gen2",
+            },
+            "fixture_sha256": "3" * 64,
+            "profile_sha256": "4" * 64,
+        }
+        if fault == "all-fixture-paths":
+            binding["fixture_paths"]["generation_2"] = fixture + "/released"
+        aquarium = {"version": "0.1.23", "registration": "prior"}
+        podway = {"binary_sha256": "5" * 64, "skill_tree_sha256": "6" * 64}
+        before, after_upgrade = [{"path": "original"}], [{"path": "upgraded"}]
+        paths = f"{prefix}/originals"
+        evidence = b"original native evidence"
+        evidence_ref = {
+            "path": f"{paths}/evidence.log",
+            "bytes": len(evidence),
+            "sha256": hashlib.sha256(evidence).hexdigest(),
+        }
+        observations = {"captured": {"status": "pass", "evidence": [evidence_ref]}}
+        baseline = {**binding, "outcome": "pass", "observations": observations}
+        case_receipt = {**baseline, "case": case}
+        if fault == "case-job":
+            case_receipt["job"] = {"job_id": "foreign-job"}
+        if fault == "case-fixture-paths":
+            case_receipt["fixture_paths"] = {
+                **binding["fixture_paths"],
+                "released": "/foreign",
+            }
+        receipts = {
+            "prepared.json": write(
+                "prepared.json", {**binding, "aquarium": aquarium, "inventory": before}
+            ),
+            "fixture.json": write("fixture.json", binding),
+            "released-baseline.json": write(
+                "released-baseline.json",
+                {**baseline, "aquarium": aquarium, "podway_release": podway},
+            ),
+            "candidate.json": write(
+                "candidate.json", {**binding, "inventory": after_upgrade}
+            ),
+        }
+        case_sha = write(f"{case}.json", case_receipt)
+        originals = {
+            f"{paths}/released-baseline.json": json.dumps(baseline).encode(),
+            f"{paths}/{case}.json": json.dumps(case_receipt).encode(),
+            evidence_ref["path"]: evidence,
+        }
+        members = [
+            {"path": name, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+            for name, raw in originals.items()
+        ]
+        if fault == "archive-count":
+            members.extend(
+                {"path": f"{paths}/{index}.log", "size": 0, "sha256": "7" * 64}
+                for index in range(254)
+            )
+        if fault == "archive-size":
+            members[0]["size"] = 64 * 1024 * 1024
+        archive = directory / "originals.tar"
+        with tarfile.open(archive, "w") as payload:
+            for name, raw in originals.items():
+                if fault == "archive-missing" and name == evidence_ref["path"]:
+                    continue
+                if fault == "archive-tamper" and name == evidence_ref["path"]:
+                    raw = b"x" * len(raw)
+                info = tarfile.TarInfo(name)
+                info.size = len(raw)
+                payload.addfile(info, io.BytesIO(raw))
+        archive_sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+        manifest_sha = write(
+            "originals.manifest.json",
+            {
+                "schema": "aquarium.vm-evidence-archive/v1",
+                "archive": "originals.tar",
+                "archive_present": True,
+                "sha256": archive_sha,
+                "members": members,
+                "missing_required": [],
+                "required": sorted(row["path"] for row in members),
+            },
+        )
+        stage_sha = write(
+            "stage-evidence.json",
+            {
+                **binding,
+                "receipts": receipts,
+                "originals": {
+                    "archive_sha256": archive_sha,
+                    "manifest_sha256": manifest_sha,
+                },
+                "cases": {case: {"outcome": "pass", "sha256": case_sha}},
+            },
+        )
+        cleanup_sha = write(
+            "consumer-cleanup.json",
+            {
+                **binding,
+                "stage_evidence_sha256": stage_sha,
+                "consumer_cleanup": "verified",
+                "aquarium": aquarium
+                if fault != "aquarium-restore"
+                else {"version": "candidate"},
+                "podway_tools": podway
+                if fault != "podway-restore"
+                else {**podway, "skill_tree_sha256": "foreign"},
+            },
+        )
+        inventories_sha = write(
+            "inventories.json",
+            {
+                "before": before,
+                "candidate": after_upgrade,
+                "after": before if fault != "inventory-restore" else after_upgrade,
+            },
+        )
+        write(
+            "result.json",
+            {
+                **binding,
+                "schema": "aquarium.vm-suite-result/v1",
+                "suite": suite,
+                "outcome": "pass",
+                "consumer_cleanup": "verified",
+                "evidence_sha256": {
+                    "stage-evidence.json": stage_sha,
+                    "consumer-cleanup.json": cleanup_sha,
+                    "inventories.json": inventories_sha,
+                },
+            },
+        )
+        native_manifest = json.loads((destination / "manifest.json").read_bytes())
+        native = native_manifest["result"]
+        artifacts = [
+            {
+                "path": f"{prefix}/{file.name}",
+                "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+                "size_bytes": file.stat().st_size,
+            }
+            for file in sorted(directory.iterdir())
+        ]
+        native["artifacts"] = artifacts
+        native_manifest["files"] = [
+            *(
+                {**artifact, "path": "artifacts/" + artifact["path"]}
+                for artifact in artifacts
+            ),
+            *native["logs"],
+        ]
+        (destination / "result.json").write_text(json.dumps(native))
+        (destination / "manifest.json").write_text(json.dumps(native_manifest))
+        if fault == "missing-output":
+            (directory / "originals.manifest.json").unlink()
+        return (
+            destination,
+            entry,
+            [artifact["path"] for artifact in artifacts],
+            sealed,
+            native,
+        )
+
+    def test_squad_channel_export_reconciles_originals_and_cleanup(self):
+        module = self._load_host_wrapper_module("hw_squad_channel_export")
+        for fault in (
+            "none",
+            "archive-count",
+            "archive-size",
+            "archive-tamper",
+            "archive-missing",
+            "missing-output",
+            "case-job",
+            "case-fixture-paths",
+            "all-fixture-paths",
+            "aquarium-restore",
+            "podway-restore",
+            "inventory-restore",
+        ):
+            with self.subTest(fault=fault):
+                args = self._squad_channel_export(fault)
+                with mock.patch.object(
+                    module.tarfile, "open", wraps=module.tarfile.open
+                ) as archive:
+                    result = module._verify_export(*args)
+                if fault in {"archive-count", "archive-size"}:
+                    archive.assert_not_called()
+                if fault == "none":
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result[1]["outcome"], "pass")
+                else:
+                    self.assertIsNone(result)
 
     def test_c21_real_layout_export_fixture_accepted(self):
         module = self._load_host_wrapper_module("hw_export_verify")

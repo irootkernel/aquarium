@@ -104,10 +104,16 @@ On mixed paths carry the EE's original operation, handle and report along
 with `checkpoint.native.squad_channel` and the separate
 `checkpoint.native.squad_channel_pending`. A pending P04 ack keeps the
 handoff unresolved and carries the original sequence into its continuation.
-For an uncertain plain start, `recover_squad_start()` reconciles the pending
-request with its native receipt and a fresh observation. It leaves the
-checkpoint intact on a mismatch. A matching prepared session makes begin due
-and carries both Channel fields forward.
+Carry the original `session.start` in `pending_operations` and retain its
+`squad_start` approval and subject pins and idempotency key. A successor also
+carries the pinned predecessor and terminal disposition request. Recover the
+pending first or successor plain start before checking for a missing session or a mismatching resume ID. A pending Channel operation holds start
+recovery without an outcome lookup. Match the original request, native receipt
+and fresh prepared revision-zero observation. For a successor, also match the
+disposed predecessor, terminal Git evidence, session/revision fences and
+archival. A match removes only the recovered start request and makes a separate
+begin due. Both Channel fields and the predecessor's original evidence carry
+forward through success or hold.
 
 ### Verify the Epic execution handoff
 

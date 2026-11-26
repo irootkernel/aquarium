@@ -423,17 +423,22 @@ def handler_validation_binding(binding):
 
 
 def _handler_package_binding(binding, family):
-    return _epic_package_binding(binding, "epic-handler", family)
+    return epic_package_binding(binding, "epic-handler", family)
 
 
 def squad_package_binding(binding):
     family = binding.get("family")
-    return family in {"goal", "validation"} and _epic_package_binding(
+    return family in {"goal", "validation"} and epic_package_binding(
         binding, "epic-squad", family
     )
 
 
-def _epic_package_binding(binding, entrypoint, family):
+def epic_package_binding(binding, entrypoint, family):
+    if entrypoint not in {"epic-handler", "epic-squad"} or family not in {
+        "goal",
+        "validation",
+    }:
+        return False
     procedure = binding.get("procedure", {})
     if (
         procedure.get("id") != f"aquarium-{entrypoint}-{family}"
@@ -1150,7 +1155,7 @@ def session_context(observation, binding):
     }
 
 
-def recover_squad_start(client, binding, checkpoint, original):
+def recover_squad_start(client, binding, checkpoint, original, *, predecessor=None):
     """Reconcile a pending plain start before offering the separate Squad begin."""
     hold = {"status": "hold-start", "checkpoint": checkpoint}
     pending = checkpoint.get("pending_operations", [])
@@ -1161,9 +1166,35 @@ def recover_squad_start(client, binding, checkpoint, original):
     preconditions = identity.get("preconditions", {})
     with_observation = identity.get("return_observation", False)
     native = dict(zip(("id", "version", "digest"), native_key(binding)))
+    previous = checkpoint.get("procedure")
+    previous_id = previous.get("session") if isinstance(previous, dict) else None
+    if previous is None:
+        if (
+            binding.get("family") != "goal"
+            or predecessor is not None
+            or {"session_id", "session_revision"} & preconditions.keys()
+        ):
+            return hold
+        archived = None
+    else:
+        if (
+            not previous_id
+            or not isinstance(predecessor, dict)
+            or predecessor.get("workspace_uuid") != workspace
+            or predecessor.get("session_id") != previous_id
+            or type(predecessor.get("session_revision")) is not int
+            or preconditions.get("session_id") != previous_id
+            or preconditions.get("session_revision") != predecessor["session_revision"]
+        ):
+            return hold
+        archived = {
+            "action": "archive",
+            "lifecycle": "completed",
+            "session_id": previous_id,
+            "session_revision": predecessor["session_revision"],
+        }
     if (
         not squad_package_binding(binding)
-        or checkpoint.get("procedure") is not None
         or pending.count(original) != 1
         or not isinstance(key, str)
         or not key.strip()
@@ -1218,6 +1249,8 @@ def recover_squad_start(client, binding, checkpoint, original):
         or type(started.get("revision")) is not int
         or started["revision"] != 0
         or started.get("goal_defined") is not False
+        or started.get("existing_session") != archived
+        or session_id == previous_id
         or started.get("procedure_digest") != native["digest"]
         or not isinstance(session_id, str)
         or not session_id.strip()
@@ -1239,7 +1272,10 @@ def recover_squad_start(client, binding, checkpoint, original):
     session = status.get("session") or {}
     procedure = status.get("procedure") or {}
     if (
-        (observed.get("workspace") or {}).get("uuid") != workspace
+        observed.get("schema") != "podway.output/v4"
+        or observed.get("command") != "session.observe"
+        or observed["result"].get("schema") != "podway.observation-result/v6"
+        or (observed.get("workspace") or {}).get("uuid") != workspace
         or any(procedure.get(field) != value for field, value in native.items())
         or session.get("id") != session_id
         or session.get("lifecycle") != "prepared"

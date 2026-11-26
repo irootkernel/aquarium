@@ -105,9 +105,10 @@ Current Handler, Squad, Release Handler and Validator entrypoints follow their
 existing role and execution contracts. A
 [shared workflow role reference](../../plugins/aquarium/references/workflow-roles.md)
 is available. [TASK-220](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution)
-delivers the packaged Handler path. The roadmap tracks later activation under
-[TASK-211](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
-and [TASK-212/TASK-198](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
+delivers the packaged Handler path. The
+[packaged Squad path](../../plugins/aquarium/references/epic-squad-execution.md)
+uses scoped panels, exact composition and invocation Channel delivery for
+due Herdr roles. The roadmap tracks Release adoption under [TASK-212/TASK-198](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
 
 ## Formal v1 delivery contract
 

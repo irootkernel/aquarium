@@ -19,6 +19,7 @@ ASSESSMENT_PHASES = {
     "assess-integration": "integration",
     "assess-affected": "affected-result",
 }
+PACKAGED_CLOSEOUT_SCOPE = "epic-closeout-assessment"
 PACKAGED_ASSESSMENT_PHASES = {
     "goal": {
         "task-plan-assessment": "task-plan",
@@ -30,7 +31,7 @@ PACKAGED_ASSESSMENT_PHASES = {
     "validation": {
         "epic-integration-assessment": "integration",
         "epic-correction-assessment": "epic-correction-assessment",
-        "epic-closeout-assessment": "epic-closeout-assessment",
+        "epic-closeout-assessment": PACKAGED_CLOSEOUT_SCOPE,
         "epic-goal-assessment": "epic-goal-assessment",
     },
 }
@@ -661,6 +662,7 @@ def assessment_rows(report, scope, expected, *, member=None, validation=False):
             "epic-contribution",
             "affected-result",
             "affected-epic",
+            PACKAGED_CLOSEOUT_SCOPE,
             "task-result",
             "integration",
         }
@@ -998,7 +1000,9 @@ def closeout_scope(repository, report, *, moved=False):
         moved
         and not closeout_phase
         and not any(
-            isinstance(work, dict) and work.get("assignment_scope") == "affected-epic"
+            isinstance(work, dict)
+            and work.get("assignment_scope")
+            in {"affected-epic", PACKAGED_CLOSEOUT_SCOPE}
             for work in work_contexts
         )
     ):
@@ -1015,7 +1019,13 @@ def original_reference(reference):
 
 
 def composition(
-    repository, assignment, value, *, plan_compositions=None, source_reader=None
+    repository,
+    assignment,
+    value,
+    *,
+    plan_compositions=None,
+    source_reader=None,
+    packaged=False,
 ):
     """Verify a current basis; never turn a source rework verdict into a new pass."""
     value = object_value(value, "Squad composition")
@@ -1032,6 +1042,7 @@ def composition(
             "incompatible",
             "Current composition belongs only to the real Squad owner and selected route",
         )
+    closeout_assignment_scope = PACKAGED_CLOSEOUT_SCOPE if packaged else "affected-epic"
     squad = object_value(assignment["target"].get("squad"), "target.squad")
     phase = value.get("phase")
     if not isinstance(phase, str) or phase not in {
@@ -1047,7 +1058,9 @@ def composition(
     if not isinstance(target, str) or not target or value.get("target") != target:
         raise BundleError("source-drift", "Squad composition target is not current")
     risk = squad.get("risk")
-    if not isinstance(risk, str) or risk not in {"standard", "elevated"}:
+    if (not packaged or phase in {"task-plan", "task-result"}) and (
+        not isinstance(risk, str) or risk not in {"standard", "elevated"}
+    ):
         raise BundleError(
             "not-established", "The Task risk and its assessment scope are required"
         )
@@ -1103,7 +1116,11 @@ def composition(
                 if (
                     len(matches) != 1
                     or composition(
-                        repository, assignment, matches[0], source_reader=source_reader
+                        repository,
+                        assignment,
+                        matches[0],
+                        source_reader=source_reader,
+                        packaged=packaged,
                     )["status"]
                     != "ready"
                 ):
@@ -1162,6 +1179,11 @@ def composition(
             or role not in {"Task Evaluator", "Epic Evaluator", "Task Operator"}
             or not isinstance(producer, str)
             or not producer
+            or (
+                packaged
+                and report.get("work", {}).get("workflow_owner")
+                != "aquarium:epic-squad"
+            )
             or producer in authors
             or object_value(report.get("work"), "Original assessment work").get(
                 "display_role"
@@ -1229,12 +1251,13 @@ def composition(
         validation_report = validation is not None and scope in {
             "integration",
             "affected-epic",
+            closeout_assignment_scope,
             "affected-result",
         }
         first_closeout = (
             phase == "epic-closeout"
             and role == "Epic Evaluator"
-            and scope == "affected-epic"
+            and scope == closeout_assignment_scope
         )
         original_scope = (
             closeout_scope(repository, report, moved=source_target != target)
@@ -1408,7 +1431,7 @@ def composition(
         "epic-closeout": [
             ("Epic Evaluator", "integration", 1),
             ("Task Operator", "integration", 2),
-            ("Epic Evaluator", "affected-epic", 1),
+            ("Epic Evaluator", closeout_assignment_scope, 1),
         ],
         "correction-group": [("Epic Evaluator", "integration", 1)],
     }[phase]
@@ -1441,7 +1464,7 @@ def composition(
                 "not-established",
                 "Required independent Squad assessment scope is missing",
             )
-        if phase == "epic-closeout" and scope == "affected-epic":
+        if phase == "epic-closeout" and scope == closeout_assignment_scope:
             if not any(
                 source["reference"]["role"] == role
                 and source["reference"]["scope"] == scope
@@ -1875,12 +1898,22 @@ def composition(
 
 
 def composition_record(
-    repository, assignment, value, *, availability=True, source_reader=None
+    repository,
+    assignment,
+    value,
+    *,
+    availability=True,
+    source_reader=None,
+    packaged=False,
 ):
     """Expose failed consumption for native recording without inventing counts."""
     try:
         current = composition(
-            repository, assignment, value, source_reader=source_reader
+            repository,
+            assignment,
+            value,
+            source_reader=source_reader,
+            packaged=packaged,
         )
         if availability:
             current["native_values"]["composition-evidence"] = "established"
@@ -1917,14 +1950,25 @@ def composition_record(
         }
 
 
-def assignments(assignment, node, role, effects=(), *, reentry=False, role_slots=None):
+def assignments(
+    assignment, node, role, effects=(), *, reentry=False, role_slots=None, binding=None
+):
     """Return direct assignment scopes; the Coordinator launches and joins them."""
+    from adaptive_admission import squad_package_binding
+
+    family = (
+        binding["family"]
+        if binding is not None and squad_package_binding(binding)
+        else None
+    )
     if role_slots is None:
-        return _assignment_scopes(assignment, node, role, effects, reentry)
+        return _assignment_scopes(
+            assignment, node, role, effects, reentry, family=family
+        )
     selected = [(slot["role"], slot["scope"]) for slot in role_slots]
     if role == "executor":
         return selected
-    due = _assignment_scopes(assignment, node, role, effects, reentry)
+    due = _assignment_scopes(assignment, node, role, effects, reentry, family=family)
     if any(pair not in selected for pair in due):
         raise BundleError(
             "not-established", "Slots must preserve all original assessment scopes"
@@ -2099,7 +2143,7 @@ def _require_reentry_originals(assignment, omitted, references, *, partial):
     return retained_keys
 
 
-def _assignment_scopes(assignment, node, role, effects, reentry):
+def _assignment_scopes(assignment, node, role, effects, reentry, *, family=None):
     squad = object_value(assignment["target"].get("squad"), "target.squad")
     resolve_profiles(squad.get("profiles", {}))
     support = squad.get("support_assignments", {})
@@ -2116,7 +2160,7 @@ def _assignment_scopes(assignment, node, role, effects, reentry):
             )
         return [("Support Operator", support[node])]
     phases = {
-        **ASSESSMENT_PHASES,
+        **(PACKAGED_ASSESSMENT_PHASES[family] if family else ASSESSMENT_PHASES),
         **assignment["target"]["procedure_plan"].get("squad_phases", {}),
     }
     scope = phases.get(node)
@@ -2138,11 +2182,17 @@ def _assignment_scopes(assignment, node, role, effects, reentry):
                 "not-established", "The Squad evaluator's actual scope is not mapped"
             )
         return [("Task Operator", node)]
-    if scope != "epic-plan" and squad.get("risk") not in {"standard", "elevated"}:
+    risk_required = (
+        scope in {"task-plan", "task-result"} if family else scope != "epic-plan"
+    )
+    risk = squad.get("risk")
+    if risk_required and (
+        not isinstance(risk, str) or risk not in {"standard", "elevated"}
+    ):
         raise BundleError(
             "not-established", "Current Task risk is required before panel dispatch"
         )
-    return _panel_scopes(scope, squad.get("risk"))
+    return _panel_scopes(scope, risk, packaged=family is not None)
 
 
 def _panel_scopes(scope, risk, *, packaged=False):
@@ -2159,20 +2209,38 @@ def _panel_scopes(scope, risk, *, packaged=False):
     return roles
 
 
-def commit_handoff(repository, value):
+def commit_handoff(repository, value, *, packaged=None):
     """Consume exact acceptance and an existing grant without executing a commit."""
+    return verify_commit_basis(repository, value, packaged=packaged)
+
+
+def verify_commit_basis(repository, value, *, verified_existing=False, packaged=None):
+    """Read the exact composition under a fresh or already-consumed grant."""
     value = object_value(value, "Squad commit input")
     from adaptive_execution import (
         EPIC_COMMIT_GRANT_KINDS,
         ordinary,
         require_exact_acceptance_grant,
     )
+    from adaptive_roles import claims_epic_package, epic_assignment_binding
 
     assignment = ordinary(object_value(value.get("assignment"), "Squad invocation"))
-    if assignment["target"]["procedure_plan"]["entrypoint"] != "epic-squad":
+    if (
+        assignment["target"]["procedure_plan"]["entrypoint"] != "epic-squad"
+        or assignment["work"].get("workflow_owner", "aquarium:epic-squad")
+        != "aquarium:epic-squad"
+    ):
         raise BundleError(
             "incompatible", "Squad commit consumption requires its real owner"
         )
+    if claims_epic_package(assignment):
+        if epic_assignment_binding(assignment) is None:
+            raise BundleError(
+                "incompatible", "Squad commit has a different packaged binding"
+            )
+        packaged = True
+    elif packaged is None:
+        packaged = False
     recovery = assignment["target"].get("applied_source_context")
     source_reader = None
     if recovery is not None:
@@ -2190,6 +2258,7 @@ def commit_handoff(repository, value):
         value.get("composition"),
         plan_compositions=value.get("plan_compositions"),
         source_reader=source_reader,
+        packaged=packaged,
     )
     if current["status"] != "ready" or current["phase"].endswith("plan"):
         raise BundleError(
@@ -2208,8 +2277,16 @@ def commit_handoff(repository, value):
         )
     acceptance = object_value(value.get("acceptance"), "Squad exact acceptance")
     grant = object_value(value.get("grant"), "Squad commit grant")
+    closeout = work_kind == "epic-closeout"
+    grant_acceptance = acceptance
+    if (
+        closeout
+        and grant.get("kind") == "conditional-closeout"
+        and acceptance.get("decision") == "accepted"
+    ):
+        grant_acceptance = {**acceptance, "decision": "approved"}
     require_exact_acceptance_grant(
-        acceptance,
+        grant_acceptance,
         grant,
         assignment["authority"].get("commit_grants", []),
         target=current["target"],
@@ -2217,7 +2294,8 @@ def commit_handoff(repository, value):
         epic=assignment["work"].get("epic"),
         task=assignment["work"].get("task"),
         kind=EPIC_COMMIT_GRANT_KINDS.get(work_kind),
-        closeout=current["phase"] == "epic-closeout",
+        closeout=closeout,
+        verified_existing=verified_existing,
     )
     if work_kind in {"member-task", "pre-validation-remediation"}:
         plans = object_value(
@@ -2225,7 +2303,11 @@ def commit_handoff(repository, value):
         )
         for scope in ("task-plan", "epic-plan"):
             plan = composition(
-                repository, assignment, plans.get(scope), source_reader=source_reader
+                repository,
+                assignment,
+                plans.get(scope),
+                source_reader=source_reader,
+                packaged=packaged,
             )
             if plan["phase"] != scope or plan["status"] != "ready":
                 raise BundleError(

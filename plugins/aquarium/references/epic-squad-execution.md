@@ -16,8 +16,7 @@ not managed files or pre-admitted definitions. A target repository need not have
 Squad copies under `.podway/procedures`.
 
 The registry also provides `epic-squad-goal.yaml` and
-`epic-squad-validation.yaml` for source-derived planning and exact admission.
-TASK-211 owns the live execution switchover. When this entrypoint prepares an
+`epic-squad-validation.yaml` for new Squad planning and exact execution. When this entrypoint prepares an
 adaptation of a legacy `squad-*.yaml` template, `select()` discovers the
 same-family registered package. Consider its fit or record the concrete
 source disposition for the legacy adaptation. Already admitted bundles
@@ -59,16 +58,16 @@ applicability checks and re-record them under fresh fences.
 
 Use `manage_adaptive_procedure.py context --entrypoint epic-squad` with the exact
 retained definition, ordinary qualification and current session. Squad returns
-`dispatches`, one ordinary v3 assignment per direct role/scope, while `dispatch`
-remains null. The Coordinator creates distinct instances on each resolved native
+`dispatches` for the direct Action seats. Shared current-issues Actions expose
+a due hosted EE review-evidence assessment as `dispatch`. The Coordinator creates distinct instances on each resolved native
 or Herdr route and joins their actual results at the one native cursor. TE,
 independent TO reviewers and EE
 never become one producer merely because they share an Action.
 
 Set `target.squad.risk` to the assessed `standard` or `elevated` scope. The default
-first Task panel contains TE plus one or two independent TOs; candidate intake
-also includes EE's distinct Task contribution. Integration uses EE plus at least
-two fresh non-authoring TOs. Keep this first-panel risk unchanged when a later
+first Task panel contains TE plus one or two independent TOs. The packaged
+Goal dispatches EE's Task contribution at its separate Action. Integration
+uses EE and two fresh non-authoring TOs without a Task risk requirement. Keep this first-panel risk unchanged when a later
 correction needs a different assessment depth.
 
 Before affected dispatch, record the actual `target.squad.correction` with its
@@ -545,7 +544,9 @@ obligations stay settled only while their current applicability is established.
 technical-review operation. It creates no waiver, provider identity or ordinal,
 and waives no collaboration assessment. Legacy callers reject it. A selected
 Mulgae, Herdr or Subagent Review operation keeps its own team, transmission,
-ordinal, current result and recovery contract. The minimal Squad templates need
+ordinal, current result and recovery contract. In the packaged definitions,
+the dedicated policy Action binds the exact candidate and completed independent
+first panel. Re-entry consumes its original artifact. The legacy templates need
 an adequately qualified review-control extension for such a selected route;
 never force them through a misleading `not-required` or waiver record.
 

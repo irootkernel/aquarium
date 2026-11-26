@@ -7355,3 +7355,153 @@ def test_p04d_preserves_the_original_ee_decision(verdict, checkpoint_result, sta
     key = ("plan-scope", "coverage")
     original, scoped = assessment_rows(report, "epic-plan", {key})
     assert original == scoped == {key: state}
+
+
+@pytest.mark.parametrize("risk, count", [(None, 0), ("standard", 1), ("elevated", 2)])
+def test_task211_packaged_task_panel_and_single_ee(basis, risk, count):
+    _, assignment, _ = basis
+    assignment["target"]["squad"]["risk"] = risk
+    binding = execution.installed_package("adaptive/reusable/epic-squad-goal.yaml")[
+        "binding"
+    ]
+    node = "task-result-assessment"
+    args = {"binding": binding, "role_slots": binding["nodes"][node]["role_slots"]}
+    if risk is None:
+        with pytest.raises(BundleError, match="Current Task risk"):
+            assignments(assignment, node, "evaluator", **args)
+    else:
+        assert assignments(assignment, node, "evaluator", **args) == [
+            ("Task Evaluator", "task-result"),
+            *[("Task Operator", "task-result")] * count,
+        ]
+    assert assignments(
+        assignment, "task-epic-contribution", "evaluator", binding=binding
+    ) == [("Epic Evaluator", "epic-contribution")]
+
+
+@pytest.mark.parametrize(
+    "family, node, scope",
+    [
+        ("goal", "task-epic-plan-assessment", "epic-plan"),
+        ("goal", "task-goal-assessment", "task-goal"),
+        ("validation", "epic-integration-assessment", "integration"),
+        ("validation", "epic-correction-assessment", "epic-correction-assessment"),
+        ("validation", "epic-closeout-assessment", "epic-closeout-assessment"),
+        ("validation", "epic-goal-assessment", "epic-goal-assessment"),
+    ],
+)
+def test_task211_due_scope_without_task_risk(basis, family, node, scope):
+    _, assignment, _ = basis
+    assignment["target"]["squad"].pop("risk", None)
+    binding = execution.installed_package(
+        f"adaptive/reusable/epic-squad-{family}.yaml"
+    )["binding"]
+    seats = assignments(
+        assignment,
+        node,
+        "evaluator",
+        binding=binding,
+        role_slots=binding["nodes"][node]["role_slots"],
+    )
+    expected = [("Epic Evaluator", scope)]
+    if scope == "integration":
+        expected += [("Task Operator", scope)] * 2
+    assert seats == expected
+
+
+def test_packaged_squad_commit_cli_detects_exact_mixed_closeout_without_task_risk(
+    basis, monkeypatch, capsys
+):
+    from adaptive_definitions import definition_id
+    from adaptive_squad import main
+
+    repo, assignment, _ = basis
+    value = commit_input(basis)
+    closeout = closeout_case(basis)
+    assignment["work"].update(workflow_owner="aquarium:epic-squad", task=None)
+    assignment["target"]["procedure_plan"]["family"] = "validation"
+    assignment["target"]["squad"]["work_unit_kind"] = "epic-closeout"
+    assignment["target"]["squad"].pop("risk")
+    closeout["scope"] = "epic-closeout-assessment"
+    actual = json.loads(Path(closeout["path"]).read_bytes())
+    actual["checkpoint_assessment"] = {
+        "phase": closeout["scope"],
+        "state": "met",
+        "basis": "Current lifecycle proof",
+        "criteria": report_rows(),
+    }
+    actual["checkpoint_result"] = "pass"
+    closeout.update(write_artifact(repo, "packaged-closeout-report", actual))
+    paths = ["docs/roadmap/README.md"]
+    value["grant"].update(kind="conditional-closeout", task=None, paths=paths)
+    assignment["authority"]["commit_grants"] = [copy.deepcopy(value["grant"])]
+    binding = execution.installed_package(
+        "adaptive/reusable/epic-squad-validation.yaml"
+    )["binding"]
+    assignment["procedure"] = {
+        "binding": binding["procedure"],
+        "bundle_id": definition_id(binding),
+        "native": {
+            "procedure": {
+                key: binding["procedure"][key] for key in ("id", "version", "digest")
+            }
+        },
+    }
+    value["plan_compositions"] = {}
+    mixed_commit_input(basis, value=value)
+    mixed = assignment["target"]["squad"]
+    mixed["profiles"]["Epic Evaluator"] = {"cli": "codex", "model": "opaque/ee"}
+    # Re-render the original EE and TO assignments with the actual configured profiles.
+    report = json.loads(Path(closeout["path"]).read_bytes())
+    report["assignment"]["target"]["squad"]["profiles"] = copy.deepcopy(
+        mixed["profiles"]
+    )
+    requested = execution_profile(
+        report["assignment"], "Epic Evaluator", closeout["scope"]
+    )
+    report["assignment"]["target"]["role_execution"] = requested
+    report["target"]["role_execution"] = requested
+    report["native"]["execution"].update(route="herdr", requested=requested)
+    closeout.update(write_artifact(repo, "herdr-closeout-report", report))
+    supplied = {key: value[key] for key in ("composition", "plan_compositions")}
+    acceptance = value["acceptance"]
+    acceptance.update(
+        source="user",
+        decision="accepted",
+        reference="master-closeout-acceptance",
+        composition_sha256=execution.sha256(execution.canonical_json(supplied)),
+        lifecycle_decision="Epic Completed",
+    )
+    assignment["authority"]["user_directions"] = [copy.deepcopy(acceptance)]
+    approval = execution.squad_commit_approval(
+        repo,
+        assignment,
+        {
+            "squad_commit": supplied,
+            "acceptance": acceptance,
+            "grant": value["grant"],
+            "proposal": {"closeout-effect": "records-due"},
+        },
+        paths,
+    )
+    value["acceptance"] = approval["acceptance"]
+    packet = repo / "closeout-commit-input.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["squad-commit", "--repository", str(repo), "--handoff", str(packet)],
+    )
+    packet.write_text(json.dumps(value))
+    assert main() == 0, capsys.readouterr().out
+    result = json.loads(capsys.readouterr().out)
+    assert result["acceptance"] == acceptance
+    assert result["role_execution"]["closeout-first"]["route"] == "herdr"
+    for decision in ("rejected", "changes-requested"):
+        invalid = {**value, "acceptance": {**acceptance, "decision": decision}}
+        packet.write_text(json.dumps(invalid))
+        assert main() == 2
+        assert json.loads(capsys.readouterr().out)["status"] == "authority-required"
+    assignment["procedure"]["bundle_id"] = "foreign"
+    packet.write_text(json.dumps(value))
+    assert main() == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "incompatible"

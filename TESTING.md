@@ -304,7 +304,7 @@ observations remain separate.
 
 `SUITE=all` selects aggregate-eligible suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
-Select the explicit-only `epic-role-procedures` suite by name in manual mode.
+Select `epic-role-procedures` or `squad-channel` by name in manual mode.
 Select explicit suites for a passing batch and retain deliberate failures or
 unobserved cases. Offline unit tests exercise the wrapper, sealing, recipes and
 queue/probe classification with native-envelope fakes, without a controller, VM,
@@ -1311,3 +1311,11 @@ helpers. The [installed EPIC-043 observations](tests/vm/README.md#epic-043-insta
 record the candidate-bound UTM outcomes, consumer restoration and exact scope
 limits; Master's separate skill functional verification, overall Epic
 acceptance and release acceptance (`SUITE=release-acceptance`) remain separate.
+
+
+### Epic Squad Channel verification
+
+Select the explicit manual `squad-channel` suite with `make test-vm-host`.
+The [scenario](tests/vm/recipes/scenarios/squad-channel.md) specifies the sealed
+baseline and candidate inputs, required observations, same-Job resume and
+restoration. The default local test stages do not submit this Job.

@@ -83,6 +83,8 @@ state or short tail cannot rule one out. Follow the installed permission contrac
 and wait for a required user answer without broadening access or queuing another
 work prompt.
 
+Use the current execution context's Channel invocation and active participant
+binding when reserving a due Herdr role. Native reservations keep native delivery.
 Recover the Channel by its retained UUID. Keep an uncertain operation in the
 separate Channel pending record. A later refusal or a matching display name
 cannot settle it. For a lost create, recover the exact call result or independent

@@ -4244,3 +4244,289 @@ def test_channel_role_direct_isolated_cli_matches_library():
         )
         assert run.stderr == ""
         assert json.loads(run.stdout) == function(**inputs)
+
+
+@pytest.mark.parametrize("owner", ["epic-handler", "epic-squad"])
+def test_task211_task_null_validation_seat_rejects_foreign_owner_or_duty(owner):
+    from adaptive_admission import installed_package
+    from adaptive_definitions import definition_id
+    from adaptive_roles import _handler_epic_worker
+
+    node = "epic-check-support"
+    binding = installed_package(f"adaptive/reusable/{owner}-validation.yaml")["binding"]
+    slot = binding["nodes"][node]["role_slots"][0]
+    subject = {
+        "role": "executor",
+        "checkpoint": node,
+        "work": {
+            "workflow_owner": f"aquarium:{owner}",
+            "task": None,
+            "display_role": slot["role"],
+            "assignment_scope": slot["scope"],
+        },
+        "target": {
+            "procedure_plan": {"entrypoint": owner, "family": "validation"},
+            "role_duty": slot["duty"],
+        },
+        "procedure": {
+            "node": node,
+            "binding": binding["procedure"],
+            "bundle_id": definition_id(binding),
+            "native": {
+                "session": {"id": "original"},
+                "goal_revision": 1,
+                "procedure": {
+                    key: binding["procedure"][key]
+                    for key in ("id", "version", "digest")
+                },
+                "current": {
+                    "node": {"graph_node_id": node, "node_type": "action"},
+                    "attempt": {"attempt_id": "actual-attempt"},
+                },
+            },
+        },
+        "authority": {"effects": []},
+    }
+    assert _handler_epic_worker(subject)
+    wrong = deepcopy(subject)
+    wrong["target"]["role_duty"] = "delivery"
+    assert not _handler_epic_worker(wrong)
+    wrong = deepcopy(subject)
+    wrong["work"]["assignment_scope"] = "other"
+    assert not _handler_epic_worker(wrong)
+    wrong = deepcopy(subject)
+    wrong["work"]["workflow_owner"] = "aquarium:foreign"
+    assert not _handler_epic_worker(wrong)
+
+
+@pytest.mark.parametrize("route", ["native", "herdr"])
+def test_task211_squad_compact_investigation_stays_read_only(route):
+    from adaptive_admission import installed_package
+    from adaptive_definitions import definition_id
+    from adaptive_roles import native_role_report_instructions
+
+    binding = installed_package("adaptive/reusable/epic-squad-goal.yaml")["binding"]
+    worker = assignment(scope="task-investigation")
+    worker["role"] = "executor"
+    worker["work"]["workflow_owner"] = "aquarium:epic-squad"
+    worker["checkpoint"] = "task-investigate"
+    worker["target"]["procedure_plan"] = {"entrypoint": "epic-squad", "family": "goal"}
+    worker["target"]["role_execution"] = {"route": route}
+    worker["target"]["role_duty"] = "investigation"
+    worker["authority"]["effects"] = []
+    worker["procedure"] = {
+        "node": worker["checkpoint"],
+        "binding": binding["procedure"],
+        "bundle_id": definition_id(binding),
+        "native": {"procedure": binding["procedure"]},
+    }
+    assert native_role_report_instructions(worker)
+    worker["authority"]["effects"] = ["work"]
+    assert native_role_report_instructions(worker) == ""
+    worker["authority"]["effects"] = []
+    worker["procedure"]["bundle_id"] = "foreign"
+    assert native_role_report_instructions(worker) == ""
+
+
+def packaged_squad_channel_case(role="Task Operator"):
+    from adaptive_admission import installed_package
+    from adaptive_definitions import definition_id
+    from test_adaptive_channel_unit import added, runtime_for
+
+    args = reservation_case("herdr")
+    issued = args["assignment"]
+    evaluator = role == "Epic Evaluator"
+    node = "task-epic-contribution" if evaluator else "task-investigate"
+    binding = installed_package("adaptive/reusable/epic-squad-goal.yaml")["binding"]
+    slot = binding["nodes"][node]["role_slots"][0]
+    status = issued["procedure"]["native"]
+    status["procedure"] = {
+        key: binding["procedure"][key] for key in ("id", "version", "digest")
+    }
+    status["current"]["node"].update(graph_node_id=node, node_definition_id=node)
+    issued.update(checkpoint=node, role="evaluator" if evaluator else "executor")
+    issued["procedure"].update(
+        node=node, binding=binding["procedure"], bundle_id=definition_id(binding)
+    )
+    issued["work"].update(display_role=role, assignment_scope=slot["scope"])
+    issued["target"].update(
+        candidate="approved-target",
+        procedure_plan={"entrypoint": "epic-squad", "family": "goal"},
+        role_duty=slot["duty"],
+    )
+    profiles = issued["target"]["squad"].setdefault("profiles", {})
+    profiles[role] = HERDR
+    issued["target"]["role_execution"] = execution_profile(issued, role, slot["scope"])
+    expected, observed = observations(brief_for(issued))
+    args["instance"].update(expected=expected, observation=observed)
+    state = added()
+    participants = state["channel"]["participants"]
+    participants["worker-1"]["runtime"] = runtime_for(observed)
+    participants["judge-1"] = {**participants["worker-1"], "role": "judge"}
+    args["context"].update(
+        role=issued["role"],
+        procedure=deepcopy(status),
+        guidance={
+            **status["current"],
+            "revision": 19,
+            "procedure_digest": status["procedure"]["digest"],
+        },
+        dispatches=[deepcopy(issued)],
+        native={
+            "squad_channel": {
+                "invocation": state["invocation"],
+                "channel": state["channel"],
+            }
+        },
+        channel_invocation=state["invocation"],
+        original_authors=[
+            {
+                "route": "native",
+                "public_handle": "author",
+                "runtime_session": "author-session",
+            }
+        ],
+    )
+    return state, args
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        ("pending", "channel-operation-unsettled"),
+        ("invocation-absent", "channel-invocation-required"),
+        ("invocation-invalid", "channel-invocation-unverified"),
+        ("invocation-mismatch", "channel-invocation-unverified"),
+        ("channel-absent", "channel-delivery-required"),
+        ("ambiguous-worker", "channel-delivery-required"),
+        ("foreign-delivery", "channel-delivery-unverified"),
+        ("closed", "channel-delivery-unverified"),
+    ],
+)
+def test_packaged_squad_channel_reserve_holds_on_unverified_delivery(fault, reason):
+    state, args = packaged_squad_channel_case()
+    context = args["context"]
+    if fault == "pending":
+        context["native"]["squad_channel_pending"] = {"operation": "original"}
+    elif fault == "invocation-absent":
+        del context["channel_invocation"]
+    elif fault == "invocation-invalid":
+        context["channel_invocation"] = {"contract": "retained"}
+    elif fault == "invocation-mismatch":
+        context["channel_invocation"] = {**state["invocation"], "id": "foreign"}
+    elif fault == "channel-absent":
+        context["native"]["squad_channel"]["channel"] = None
+    elif fault == "ambiguous-worker":
+        participants = state["channel"]["participants"]
+        participants["worker-2"] = deepcopy(participants["worker-1"])
+    elif fault == "foreign-delivery":
+        context["channel_delivery"] = {
+            "channel": {**state["channel"], "name": "foreign"},
+            "handle": "worker-1",
+        }
+    else:
+        state["channel"]["state"] = "closed"
+    assert reserve(**args) == {
+        "status": "held",
+        "reason": reason,
+        "pending_operations": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("role", "expected", "foreign"),
+    [
+        ("Epic Evaluator", "judge-1", "worker-1"),
+        ("Task Operator", "worker-1", "judge-1"),
+    ],
+)
+def test_packaged_squad_channel_selects_real_role_and_recovers_original(
+    role, expected, foreign
+):
+    state, args = packaged_squad_channel_case(role)
+    context = args["context"]
+    reservation = reserve(**args)["reservation"]
+    assert reservation["channel_delivery"]["from"] == expected
+    context["channel_delivery"] = {"channel": state["channel"], "handle": foreign}
+    assert reserve(**args)["reason"] == "channel-delivery-unverified"
+    context["channel_delivery"]["handle"] = expected
+    assert reserve(**args)["reservation"] == reservation
+    state["channel"]["state"] = "closed"
+    context["pending_operations"] = [reservation]
+    assert reserve(**args) == {"status": "recover-original", "reservation": reservation}
+
+
+def test_packaged_squad_channel_compact_investigation_settles_original_payload(
+    tmp_path,
+):
+    from adaptive_roles import prepare_role_dispatch, settled_role_report
+
+    state, args = packaged_squad_channel_case()
+    issued = args["assignment"]
+    issued["work"]["repository"] = str(tmp_path)
+    args["context"]["dispatches"] = [deepcopy(issued)]
+    expected, observed = observations(brief_for(issued))
+    args["instance"].update(expected=expected, observation=observed)
+    assignment_path = tmp_path / "issued.json"
+    assignment_body = json.dumps(issued, ensure_ascii=False)
+    assignment_path.write_text(assignment_body)
+    prepared = prepare_role_dispatch(
+        issued,
+        "channel-investigation",
+        {
+            "reference": pin(assignment_body, str(assignment_path)),
+            "body": assignment_body,
+        },
+    )
+    args["request"] = prepared["request"]
+    result = reserve(**args)
+    assert result["status"] == "reserved", result
+    reservation = result["reservation"]
+    original = make_original(reservation)
+    body = json.loads(original["body"])
+    for field in ("work", "procedure", "target", "authority"):
+        body.pop(field)
+    body.update(
+        assignment=prepared["issued_assignment"]["reference"],
+        evidence=["docs/roadmap/README.md", {"id": "retained-source"}],
+        results=[{"fact": "Read the approved investigation sources"}],
+        settlement={"outputs": []},
+        gaps=[],
+    )
+    original["body"] = json.dumps(body, ensure_ascii=False)
+    original["issued_assignment"] = prepared["issued_assignment"]
+
+    def capture(raw):
+        captured = original_channel_report(state, reservation, raw)
+        decision = captured["channel_observation"]["decision"]
+        decision.update(candidate="approved-target", attempt="attempt-1")
+        outcome = intake(reservation, captured)
+        assert outcome["status"] == "intaken", outcome
+        return captured, outcome["reservation"]
+
+    original, intaken = capture(original)
+    observed = channel_settlement(state, intaken)
+    observed["operation"]["status"] = "completed"
+    observed["outputs"] = []
+    settled = settle(intaken, observed)["reservation"]
+    assert settled["original"]["body"] == original["body"]
+    assert settled_role_report(body, settled)["work"] == issued["work"]
+    assert (
+        settle(intaken, {**observed, "channel_handling": None})["reason"]
+        == "channel-handling-unverified"
+    )
+
+    for unsafe in ("/preexisting.json", {"path": "preexisting.json"}):
+        changed = deepcopy(original)
+        changed["body"] = json.dumps({**body, "evidence": [unsafe]})
+        _, intaken = capture(changed)
+        observed = channel_settlement(state, intaken)
+        observed["operation"]["status"] = "completed"
+        observed["outputs"] = []
+        assert settle(intaken, observed)["reason"] == "owned-outputs-unsettled"
+
+
+def test_packaged_squad_channel_reserve_refuses_a_foreign_assignment_owner():
+    _, args = packaged_squad_channel_case()
+    args["assignment"]["work"]["workflow_owner"] = "aquarium:epic-handler"
+    assert reserve(**args)["reason"] == "packaged-assignment-unverified"

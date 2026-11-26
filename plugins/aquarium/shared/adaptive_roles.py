@@ -13,6 +13,8 @@ if __name__ != "__main__":
     from adaptive_bundles import BundleError
     from adaptive_squad import artifact, execution_profile
 
+    _assigned_target = _channel._assigned_target
+
 WRITE_EFFECTS = {"work", "covered-work"}
 SUPPORT_DECISIONS = {
     "verdict",
@@ -65,12 +67,13 @@ def _handler_epic_worker(assignment):
     active = native.get("current") or {}
     node = assignment.get("checkpoint")
     role = work.get("display_role")
+    entrypoint = plan.get("entrypoint")
     if (
         assignment.get("role") != "executor"
-        or work.get("workflow_owner") != "aquarium:epic-handler"
+        or work.get("workflow_owner") != f"aquarium:{entrypoint}"
         or work.get("task") is not None
         or role not in {"Task Operator", "Support Operator"}
-        or plan.get("entrypoint") != "epic-handler"
+        or entrypoint not in {"epic-handler", "epic-squad"}
         or plan.get("family") != "validation"
         or target.get("member_scope") is not None
         or plan.get("member_scope") is not None
@@ -83,46 +86,100 @@ def _handler_epic_worker(assignment):
     ):
         return False
 
-    from adaptive_admission import explicit_binding, source_records
-    from adaptive_definitions import definition_id
-
-    for version, record in source_records():
-        if version != 2 or record["id"] != "aquarium-epic-handler-validation":
-            continue
-        binding = explicit_binding(version, record)
-        if (
-            binding["procedure"] != procedure.get("binding")
-            or definition_id(binding) != procedure.get("bundle_id")
-            or any(
-                native.get("procedure", {}).get(key) != binding["procedure"][key]
-                for key in ("id", "version", "digest")
-            )
-        ):
-            return False
-        slots = binding["nodes"].get(node, {}).get("role_slots", [])
-        if any(
-            (slot["role"], slot["scope"], slot["duty"])
-            == (role, work["assignment_scope"], target.get("role_duty"))
+    binding = epic_assignment_binding(assignment)
+    if binding is None:
+        return False
+    slots = binding["nodes"].get(node, {}).get("role_slots", [])
+    if any(
+        (slot["role"], slot["scope"], slot["duty"])
+        == (role, work["assignment_scope"], target.get("role_duty"))
+        for slot in slots
+    ):
+        return True
+    auxiliary = target.get("auxiliary_support")
+    return (
+        role == "Support Operator"
+        and target.get("role_duty") == "factual-support"
+        and isinstance(auxiliary, dict)
+        and auxiliary.get("source") == "coordinator"
+        and auxiliary.get("node") == node
+        and auxiliary.get("session") == native["session"]["id"]
+        and auxiliary.get("attempt") == active["attempt"]["attempt_id"]
+        and assignment["authority"].get("effects") == []
+        and any(
+            slot["scope"] == work["assignment_scope"]
+            and slot["duty"] in {"delivery", "verification"}
             for slot in slots
-        ):
-            return True
-        auxiliary = target.get("auxiliary_support")
-        return (
-            role == "Support Operator"
-            and target.get("role_duty") == "factual-support"
-            and isinstance(auxiliary, dict)
-            and auxiliary.get("source") == "coordinator"
-            and auxiliary.get("node") == node
-            and auxiliary.get("session") == native["session"]["id"]
-            and auxiliary.get("attempt") == active["attempt"]["attempt_id"]
-            and assignment["authority"].get("effects") == []
-            and any(
-                slot["scope"] == work["assignment_scope"]
-                and slot["duty"] in {"delivery", "verification"}
-                for slot in slots
-            )
         )
-    return False
+    )
+
+
+EPIC_PACKAGE_IDS = frozenset(
+    f"aquarium-{owner}-{family}"
+    for owner in ("epic-handler", "epic-squad")
+    for family in ("goal", "validation")
+)
+
+
+def claims_epic_package(assignment, *, entrypoint=None):
+    procedure = assignment.get("procedure") or {}
+    return any(
+        (record or {}).get("id") in EPIC_PACKAGE_IDS
+        and (entrypoint is None or record["id"].startswith(f"aquarium-{entrypoint}-"))
+        for record in (
+            procedure.get("binding"),
+            (procedure.get("native") or {}).get("procedure"),
+        )
+    )
+
+
+def epic_assignment_binding(assignment):
+    """Resolve a packaged assignment from its issued binding and native tuple."""
+    plan = assignment["target"].get("procedure_plan", {})
+    entrypoint, family = plan.get("entrypoint"), plan.get("family")
+    if (
+        entrypoint not in {"epic-handler", "epic-squad"}
+        or family not in {"goal", "validation"}
+        or assignment["work"].get("workflow_owner", f"aquarium:{entrypoint}")
+        != f"aquarium:{entrypoint}"
+    ):
+        return None
+    procedure = assignment.get("procedure") or {}
+    native = (procedure.get("native") or {}).get("procedure") or {}
+    declared = procedure.get("binding") or {}
+    expected_id = f"aquarium-{entrypoint}-{family}"
+    if declared.get("id") != expected_id or native.get("id") != expected_id:
+        return None
+    assets = Path(__file__).resolve().parents[1] / "assets"
+    package = f"adaptive/reusable/{entrypoint}-{family}.yaml"
+    registry = json.loads((assets / "adaptive/known-sources-v2.json").read_bytes())
+    records = [
+        record
+        for record in registry["sources"]
+        if record["id"] == expected_id
+        and (record.get("package") or {}).get("source") == package
+    ]
+    if len(records) != 1:
+        return None
+    record = records[0]
+    binding = record["binding"]
+    canonical = json.dumps(
+        binding,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    if (
+        binding["entrypoints"] == [entrypoint]
+        and binding["family"] == record["family"] == family
+        and declared == binding["procedure"]
+        and declared["source_sha256"] == record["source_sha256"]
+        and procedure.get("bundle_id") == sha256(canonical).hexdigest()
+        and all(native.get(key) == declared[key] for key in ("id", "version", "digest"))
+    ):
+        return binding
+    return None
 
 
 def _work_scope(assignment):
@@ -681,6 +738,11 @@ def original_author_keys(work, authors, references, *, member_reports=None):
             or (
                 member_task is not None
                 and original.get("workflow_owner") != work.get("workflow_owner")
+            )
+            or (
+                work.get("workflow_owner")
+                in {"aquarium:epic-handler", "aquarium:epic-squad"}
+                and original.get("workflow_owner") not in (None, work["workflow_owner"])
             )
             or not isinstance(native, dict)
             or native.get("public_handle") != handle
@@ -1777,7 +1839,7 @@ def _writer_is_current(assignment, active, revoked, actor):
     return _matches_writer(grant, {**expected, **before}, scope)
 
 
-def _channel_delivery(context, actor):
+def _channel_delivery(assignment, context, actor):
     invocation = context.get("channel_invocation")
     delivery = context.get("channel_delivery")
     if invocation is None and "channel_delivery" not in context:
@@ -1805,7 +1867,7 @@ def _channel_delivery(context, actor):
             or not _channel._channel_scope(state)
             or _channel.correlate_sender(
                 channel=channel,
-                reservation={"instance": actor},
+                reservation={"instance": actor, "assignment": assignment},
                 receipt={"channel_id": channel["id"], "from": handle, "seq": 1},
             )["status"]
             != "matched"
@@ -1919,7 +1981,52 @@ def reserve(assignment, context, instance, request):
             return held("channel-delivery-inapplicable")
         return deepcopy({"status": "recover-original", "reservation": duplicate})
 
-    channel_delivery, refusal = _channel_delivery(context, actor)
+    plan_owner = target.get("procedure_plan", {}).get("entrypoint")
+    packaged_squad = claims_epic_package(assignment, entrypoint="epic-squad") or (
+        plan_owner == "epic-squad" and claims_epic_package(assignment)
+    )
+    if packaged_squad and (
+        plan_owner != "epic-squad" or epic_assignment_binding(assignment) is None
+    ):
+        return held("packaged-assignment-unverified")
+    if actor["route"] == "herdr" and packaged_squad:
+        native_context = context.get("native") or {}
+        if native_context.get("squad_channel_pending") is not None:
+            return held("channel-operation-unsettled")
+        invocation = context.get("channel_invocation")
+        if invocation is None:
+            return held("channel-invocation-required")
+        if not isinstance(invocation, dict) or invocation.get("contract") != "channel":
+            return held("channel-invocation-unverified")
+        carrier = native_context.get("squad_channel")
+        channel = carrier.get("channel") if isinstance(carrier, dict) else None
+        if not isinstance(channel, dict):
+            return held("channel-delivery-required")
+        if carrier.get("invocation") != context["channel_invocation"]:
+            return held("channel-invocation-unverified")
+        delivery = context.get("channel_delivery")
+        if delivery is None:
+            expected_role = _channel.assignment_participant_role(assignment)
+            participants = channel.get("participants")
+            if not isinstance(participants, dict):
+                return held("channel-delivery-unverified")
+            handles = [
+                handle
+                for handle, participant in participants.items()
+                if isinstance(participant, dict)
+                and participant.get("runtime") == _channel._actor_runtime(actor)
+                and participant.get("role") == expected_role
+                and participant.get("status") == "active"
+            ]
+            if len(handles) != 1:
+                return held("channel-delivery-required")
+            context = {
+                **context,
+                "channel_delivery": {"channel": channel, "handle": handles[0]},
+            }
+        elif not isinstance(delivery, dict) or delivery.get("channel") != channel:
+            return held("channel-delivery-unverified")
+    channel_delivery, refusal = _channel_delivery(assignment, context, actor)
     if refusal is not None:
         return held(refusal)
     retained_grant = (
@@ -2093,18 +2200,24 @@ def _compact_investigation(assignment):
         assignment["authority"],
     )
     plan = target.get("procedure_plan", {})
+    entrypoint = plan.get("entrypoint")
     return (
         assignment["role"] == "executor"
         and assignment["checkpoint"]
         == assignment["procedure"]["node"]
         == "task-investigate"
-        and work.get("workflow_owner") == "aquarium:epic-handler"
+        and work.get("workflow_owner") == f"aquarium:{entrypoint}"
         and work.get("display_role") == "Task Operator"
         and work.get("assignment_scope") == "task-investigation"
-        and plan.get("entrypoint") == "epic-handler"
+        and entrypoint in {"epic-handler", "epic-squad"}
         and plan.get("family") == "goal"
-        and target.get("role_execution", {}).get("route") == "native"
+        and target.get("role_execution", {}).get("route")
+        in ({"native", "herdr"} if entrypoint == "epic-squad" else {"native"})
         and target.get("role_duty") == "investigation"
+        and (
+            entrypoint == "epic-handler"
+            or epic_assignment_binding(assignment) is not None
+        )
         and authority.get("effects") == []
         and "writer_grant" not in authority
         and "writer_scope" not in target
@@ -2116,7 +2229,7 @@ def native_role_report_instructions(assignment):
         return ""
     return (
         "Return one complete aquarium.executor-handoff/v3 JSON body. Preserve your actual "
-        "native identity, original operation and readable evidence. If the published request "
+        "producer identity, original operation and readable evidence. If the published request "
         "includes an issued assignment reference, use it unchanged. You may then omit work, "
         "target, procedure and authority. Any of those fields you include must match the "
         "issued value exactly. Use the full inline assignment and required fields only "
@@ -2141,15 +2254,13 @@ def _issued_request_header(operation, reference):
 
 
 def prepare_role_dispatch(assignment, operation, issued_assignment):
-    """Render a native Handler request from the exact issued assignment bytes."""
+    """Render an investigation request from the exact issued assignment bytes."""
     assignment = _record(assignment, "Assignment")
     _assignment_records(assignment)
     _assignment_frame(assignment)
     instructions = native_role_report_instructions(assignment)
     if not instructions or not _known(operation):
-        raise ValueError(
-            "Expected the native Handler investigation assignment and operation"
-        )
+        raise ValueError("Expected the packaged investigation assignment and operation")
     original = _record(issued_assignment, "Frozen issued assignment")
     reference = _record(original.get("reference"), "Issued assignment reference")
     if (

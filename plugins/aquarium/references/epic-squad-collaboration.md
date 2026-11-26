@@ -15,11 +15,9 @@ plugin references own the Squad collaboration contract; a temporary development
 dossier is not required to interpret it. Existing Handler and Validator behavior,
 report schemas and admitted sessions retain their contracts.
 
-TASK-197 provides the [pure Channel helper](../shared/adaptive_channel.py).
-TASK-205 connects upstream intake and settlement, TASK-215 activates planning
-admission, and TASK-211 activates execution. Apply the Channel instructions
-below only on a route activated by its owning integration. Retained invocations
-use their original transport.
+New packaged Squad work uses the [Channel helper](../shared/adaptive_channel.py)
+for due Herdr roles and original upstream intake and settlement. Native roles
+keep their native result path. Retained invocations use their original transport.
 
 ## Product quality and scope
 
@@ -143,8 +141,7 @@ delivery in the design conversation. Report pending commit authority or other
 blockers. Other modes report the continuation. Refactor, diagnosis and new-project
 work keep their appropriate explicit routes. Missing meaning cannot be waived;
 the shared composite-SOT waiver and active-session recovery rules still apply,
-without a separate member-Task dossier waiver. Implement this caller/return path
-in the shared consumers before claiming it works.
+without a separate member-Task dossier waiver.
 
 ## Profiles and native readiness
 

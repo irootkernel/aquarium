@@ -21044,3 +21044,479 @@ def test_handler_early_ee_continuity(current_action, monkeypatch, foreign):
     assert association["original_operation"] == prepared_entry.operation
     assert association["eligible_successor"] is prepared_entry.successor_case
     assert prepared_entry.expected["workflow_session"] is None
+
+
+@pytest.mark.parametrize("entrypoint", ["epic-handler", "epic-squad"])
+def test_task211_owner_bound_packaged_final_reuse(entrypoint):
+    binding = execution.installed_package(
+        f"adaptive/reusable/{entrypoint}-validation.yaml"
+    )["binding"]
+    other = "epic-handler" if entrypoint == "epic-squad" else "epic-squad"
+    assignment = {
+        "work": {"workflow_owner": f"aquarium:{entrypoint}"},
+        "target": {"procedure_plan": {"entrypoint": entrypoint}},
+    }
+    assert execution.packaged_epic(assignment, binding, "validation")
+    assert not execution.packaged_epic(assignment, binding, "goal")
+    assignment["work"]["workflow_owner"] = f"aquarium:{other}"
+    assert not execution.packaged_epic(assignment, binding, "validation")
+    pin = {
+        "path": "report.json",
+        "sha256": "sha256:" + "0" * 64,
+        "bytes": 10,
+        "media_type": "application/json",
+    }
+    values = execution.validation_reuse_item_values({}, pin, binding=binding)
+    checks = [value for value in values.values() if value["type"] == "check_result"]
+    assert checks
+    assert all(
+        value["executor"]
+        == {"name": entrypoint.replace("epic-", "aquarium-"), "version": "1"}
+        for value in checks
+    )
+    if entrypoint == "epic-handler":
+        assert execution.canonical_json(values) == execution.canonical_json(
+            execution.validation_reuse_item_values({}, pin)
+        )
+
+
+def test_task211_pending_channel_holds_before_native_reads(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Unsettled Channel must hold before any native or retained read")
+
+    checkpoint = {
+        "procedure": {"session": "disposed-predecessor"},
+        "native": {
+            "squad_channel": {"invocation": {"id": "original"}},
+            "squad_channel_pending": {"operation": "ack"},
+        },
+        "pending_operations": [{"canonical_identity": {"command": "session.start"}}],
+    }
+    assignment = {
+        "work": {"workflow_owner": "aquarium:epic-squad"},
+        "target": {
+            "procedure_plan": {"entrypoint": "epic-squad", "family": "validation"}
+        },
+        "authority": {"review": {"route": "not-required"}},
+    }
+    monkeypatch.setattr(execution, "invocation_assignment", lambda _: assignment)
+    monkeypatch.setattr(execution, "recover_squad_start", unexpected)
+    monkeypatch.setattr(execution, "resume_selected", unexpected)
+
+    class Client:
+        health = unexpected
+
+    result = execution.execution_context(
+        tmp_path,
+        roots=[],
+        entrypoint="epic-squad",
+        client=Client(),
+        qualification={"current_action_checkpoint": checkpoint},
+        session="disposed-predecessor",
+    )
+    assert result == {"status": "hold-start", "checkpoint": checkpoint}
+
+
+def test_task211_policy_does_not_lower_a_review_operation():
+    assignment = {
+        "work": {
+            "repository": "/fixture",
+            "epic": "EPIC-044",
+            "task": None,
+            "roadmap": "docs/roadmap/README.md",
+            "workflow_owner": "aquarium:epic-squad",
+        },
+        "target": {
+            "procedure_plan": {"entrypoint": "epic-squad", "family": "validation"}
+        },
+        "authority": {"review": {"route": "not-required"}},
+    }
+    basis = {
+        "effective_route": "not-required",
+        "review_scope": {
+            "work": execution.work_identity(assignment),
+            "candidate": "candidate",
+            "goal_revision": 1,
+        },
+    }
+    pin = {
+        "path": "first-view.json",
+        "bytes": 10,
+        "sha256": "sha256:" + "a" * 64,
+        "media_type": "application/json",
+    }
+    status = {"goal_revision": 1, "session": {"id": "original"}}
+    policy = execution.squad_review_policy(
+        assignment, status, basis, pin, "policy-producer"
+    )
+    result = execution.handler_review_facts(
+        basis, policy, "not-required", "policy-not-required", policy=policy
+    )
+    assert result == {
+        "review-proof-path": "policy-not-required",
+        "review-evidence-kind": "not-required",
+        "review-mode": "not-applicable",
+        "assessment-kind": "not-applicable",
+        "prior-review-route": "not-applicable",
+        "prior-review-operation": "not-applicable",
+        "candidate": "candidate",
+        "policy-not-required": policy,
+    }
+    with pytest.raises(BundleError):
+        execution.handler_review_facts(
+            basis,
+            {**policy, "attempt": "different"},
+            "not-required",
+            "policy-not-required",
+            policy=policy,
+        )
+    assignment["work"]["workflow_owner"] = "aquarium:epic-handler"
+    assignment["target"]["procedure_plan"]["entrypoint"] = "epic-handler"
+    with pytest.raises(BundleError):
+        execution.squad_review_policy(assignment, status, basis, pin, "policy-producer")
+
+
+@pytest.mark.parametrize(
+    "successor, wrapped", [(False, False), (True, False), (True, True)]
+)
+@pytest.mark.parametrize("fault", [None, "receipt", "fresh-readback"])
+def test_task211_start_receipt_and_fresh_prepared_observation(
+    successor, wrapped, fault
+):
+    from unittest.mock import Mock
+
+    family = "validation" if successor else "goal"
+    binding = execution.installed_package(
+        f"adaptive/reusable/epic-squad-{family}.yaml"
+    )["binding"]
+    native = {key: binding["procedure"][key] for key in ("id", "version", "digest")}
+    previous = {
+        "workspace_uuid": "workspace",
+        "session_id": "prior",
+        "session_revision": 27,
+    }
+    identity = {
+        "command": "session.start",
+        "protocol_major": 1,
+        "workspace_id": "workspace",
+        "preconditions": {
+            "expected_procedure_digest": native["digest"],
+            "procedure_digest": native["digest"],
+        },
+    }
+    prior = None
+    archived = None
+    if successor:
+        identity["preconditions"].update(session_id="prior", session_revision=27)
+        prior = {"session": "prior", "id": "aquarium-epic-squad-goal"}
+        archived = {
+            "session_id": "prior",
+            "session_revision": 27,
+            "action": "archive",
+            "lifecycle": "completed",
+        }
+    if wrapped:
+        identity["return_observation"] = True
+    request = {
+        "idempotency_key": "original",
+        "canonical_identity": identity,
+        "request_digest": sha256(execution.canonical_json(identity)),
+    }
+    receipt = {
+        "schema": "podway.output/v4",
+        "command": "session.start",
+        "workspace": {"uuid": "workspace"},
+        "result": {
+            "schema": "podway.session-start-result/v4",
+            "session_id": "new",
+            "revision": 0,
+            "session_state": "prepared",
+            "goal_defined": False,
+            "procedure_digest": "foreign" if fault == "receipt" else native["digest"],
+            "existing_session": archived,
+        },
+    }
+    if wrapped:
+        receipt["result"] = {
+            "schema": "podway.mutation-observation-result/v1",
+            "workspace_sequence": 37,
+            "mutation_result": receipt["result"],
+            "observation": {
+                "schema": "podway.observation-result/v6",
+                "status": {
+                    "session": {"id": "new", "lifecycle": "prepared", "revision": 0},
+                    "procedure": native,
+                    "goal_revision": None,
+                    "current": None,
+                },
+            },
+        }
+    checkpoint = {
+        "procedure": prior,
+        "native": {
+            "squad_channel": {"channel": {"id": "original-channel"}},
+            "squad_channel_pending": None,
+        },
+        "pending_operations": [request, {"reference": "unrelated"}],
+    }
+    original = copy.deepcopy(checkpoint)
+    client = Mock()
+    client.read.side_effect = [
+        {
+            "found": True,
+            "idempotency_key": "original",
+            "outcome": {
+                "request_digest": request["request_digest"],
+                "response": receipt,
+            },
+        },
+        {
+            "schema": "podway.output/v4",
+            "command": "session.observe",
+            "workspace": {"uuid": "workspace"},
+            "result": {
+                "schema": "podway.observation-result/v6",
+                "status": {
+                    "session": {
+                        "id": "unmatched" if fault == "fresh-readback" else "new",
+                        "revision": 0,
+                        "lifecycle": "prepared",
+                    },
+                    "procedure": native,
+                    "goal_revision": None,
+                    "current": None,
+                },
+            },
+        },
+    ]
+    result = execution.recover_squad_start(
+        client,
+        binding,
+        checkpoint,
+        request,
+        predecessor=previous if successor else None,
+    )
+    assert checkpoint == original
+    assert result["checkpoint"]["native"] == original["native"]
+    assert client.read.call_count == (1 if fault == "receipt" else 2)
+    if fault:
+        assert result == {"status": "hold-start", "checkpoint": original}
+    else:
+        assert result["status"] == "begin-due"
+        assert result["checkpoint"]["procedure"] == {"session": "new", **native}
+        assert result["checkpoint"]["pending_operations"] == [
+            {"reference": "unrelated"}
+        ]
+
+
+def test_task211_commit_uses_new_intake_only_for_unused_grant(monkeypatch, tmp_path):
+    import adaptive_squad
+
+    calls = []
+
+    def new(repository, value, *, packaged):
+        calls.append(("new", value["grant"]["id"]))
+        assert packaged and value["grant"]["consumed"] is False
+        return {"current_composition": value["composition"]}
+
+    def existing(repository, value, *, verified_existing, packaged):
+        calls.append(("existing", value["grant"]["id"]))
+        assert verified_existing and packaged and value["grant"]["consumed"] is True
+        return {"current_composition": value["composition"]}
+
+    monkeypatch.setattr(adaptive_squad, "commit_handoff", new)
+    monkeypatch.setattr(adaptive_squad, "verify_commit_basis", existing)
+    composition = {"composition": {"phase": "task-result", "target": "candidate"}}
+    acceptance = {
+        "decision": "approved",
+        "composition_sha256": sha256(execution.canonical_json(composition)),
+    }
+    packet = {
+        "squad_commit": composition,
+        "acceptance": acceptance,
+        "grant": {"id": "original", "paths": ["changed"], "consumed": False},
+    }
+    assert (
+        execution.squad_commit_approval(tmp_path, {}, packet, ["changed"])["acceptance"]
+        == acceptance
+    )
+    packet["grant"]["consumed"] = True
+    assert (
+        execution.squad_commit_approval(
+            tmp_path, {}, packet, ["changed"], existing=True
+        )["acceptance"]
+        == acceptance
+    )
+    packet["squad_commit"] = {"composition": {"phase": "integration"}}
+    with pytest.raises(BundleError, match="exact approval"):
+        execution.squad_commit_approval(
+            tmp_path, {}, packet, ["changed"], existing=True
+        )
+    assert calls == [("new", "original"), ("existing", "original")]
+
+
+def test_task211_validation_review_readback_gap_retains_unguarded_blocked(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise BundleError("source-drift", "Original review evidence is unavailable")
+
+    status = {
+        "session": {"id": "validation-session", "lifecycle": "running", "revision": 8},
+        "current": {
+            "node": {"graph_node_id": "epic-review-route", "node_type": "decision"},
+            "attempt": {"attempt_id": "decision-attempt"},
+        },
+    }
+    monkeypatch.setattr(execution, "handler_control_inputs", unavailable)
+    binding = execution.installed_package(
+        "adaptive/reusable/epic-squad-validation.yaml"
+    )["binding"]
+    status["procedure"] = binding["procedure"]
+    observation = {
+        "status": status,
+        "guidance": {
+            **status["current"],
+            "revision": status["session"]["revision"],
+            "procedure_digest": status["procedure"]["digest"],
+        },
+    }
+    result = execution.validation_control(
+        Path("/fixture"),
+        {},
+        binding,
+        {},
+        observation,
+        ({}, []),
+        [],
+        None,
+    )
+    assert result["status"] == "checked-selection"
+    assert result["option"] == "blocked"
+
+
+def test_squad_validation_context_keeps_blocked_when_review_evidence_is_unreadable(
+    current_action, monkeypatch
+):
+    import yaml
+    from adaptive_definitions import ASSETS
+
+    f = current_action
+    f.binding.clear()
+    f.binding.update(
+        execution.installed_package("adaptive/reusable/epic-squad-validation.yaml")[
+            "binding"
+        ]
+    )
+    f.document.clear()
+    f.document.update(
+        yaml.safe_load(
+            (ASSETS / "adaptive/reusable/epic-squad-validation.yaml").read_bytes()
+        )
+    )
+    f.assignment["work"]["workflow_owner"] = "aquarium:epic-squad"
+    f.assignment["target"]["procedure_plan"].update(
+        entrypoint="epic-squad", family="validation"
+    )
+    f.assignment["target"]["squad"] = {"profiles": {}}
+    f.assignment["authority"]["review"]["route"] = "not-required"
+    node = "epic-review-route"
+    validation_observe(f, node)
+    choices = [
+        {"command": "session.decide", "argv": ["decide", "--option", option]}
+        for option in ("not-required", "blocked")
+    ]
+    f.observation["mutation_templates"] = choices
+    f.observation["guidance"].update(
+        allowed_actions=["session.decide"],
+        allowed_option_ids=["not-required", "blocked"],
+        suggestions=choices,
+    )
+
+    def unreadable(*args):
+        raise BundleError("source-drift", "Original review evidence is unreadable")
+
+    monkeypatch.setattr(execution, "read_current_values", unreadable)
+    resolved = f.consume()
+    assert resolved["handler_validation"]["option"] == "blocked"
+    assert "unreadable" in resolved["handler_validation"]["reason"]
+    assert resolved["guidance"]["allowed_option_ids"] == ["blocked"]
+    assert resolved["mutation_templates"] == [choices[1]]
+    assert resolved["dispatch"] is None
+
+
+def test_squad_reuse_original_restores_both_roadmap_candidate_aliases(monkeypatch):
+    class ReachedOriginalIntegration(Exception):
+        pass
+
+    assignment = {
+        "work": {"roadmap": "docs/roadmap/README.md"},
+        "target": {
+            "candidate": "postimage",
+            "squad": {"candidate": "postimage", "plan": "original-plan"},
+        },
+    }
+    proposal = {"closeout-effect": "records-due", "paths": ["docs/roadmap/README.md"]}
+    basis = {
+        "boundary": "completed",
+        "commit": "exact-commit",
+        "closeout": {"proposal": proposal},
+    }
+    selection = {
+        "scope": {"attempt": "scope"},
+        "scope_decision": "chosen",
+        "proposal": sha256(execution.canonical_json(proposal)),
+        "original_target": "preimage",
+    }
+    decision = {
+        "attempt_id": "chosen",
+        "graph_node_id": "epic-scope-decision",
+        "option_id": "record-only-closeout",
+        "effect": "advance",
+        "goal_revision": 1,
+        "target_graph_node_id": "epic-promotion-plan",
+        "references": [
+            {
+                "source_graph_node_id": "epic-scope-basis",
+                "source_attempt_id": "scope",
+                "state": "resolved",
+            }
+        ],
+    }
+    attempts = [{"attempt_id": "chosen", "validity": "valid", "lifecycle": "completed"}]
+    monkeypatch.setattr(
+        execution,
+        "handler_history",
+        lambda _, window, _client: (
+            [decision] if window == "decision_history" else attempts
+        ),
+    )
+    scope = {"integration_artifact": {"path": "original.json"}}
+    monkeypatch.setattr(
+        execution, "validation_prior_original", lambda *args, **kwargs: (scope, {})
+    )
+
+    def record_only(_repo, restored, _observation, _context, _client, original):
+        assert execution.approved_work_target(restored, "epic-closeout") == "preimage"
+        assert (
+            restored["target"]["candidate"] == restored["target"]["squad"]["candidate"]
+        )
+        assert restored["target"]["squad"]["plan"] == "original-plan"
+        assert original == scope
+        raise ReachedOriginalIntegration
+
+    monkeypatch.setattr(execution, "validation_record_only", record_only)
+    with pytest.raises(ReachedOriginalIntegration):
+        execution.validation_reuse_original(
+            Path("/fixture"),
+            assignment,
+            {},
+            {"goal_revision": 1},
+            ({}, []),
+            None,
+            basis,
+            selection,
+        )
+    assert (
+        assignment["target"]["candidate"]
+        == assignment["target"]["squad"]["candidate"]
+        == "postimage"
+    )

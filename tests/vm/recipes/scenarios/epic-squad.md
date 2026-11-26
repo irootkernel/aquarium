@@ -9,7 +9,9 @@ owns current role semantics; the temporary dossier is not a runtime dependency.
 Grouped cases pass only when all their original observations have actually been
 made. Keep per-row gaps when
 one interaction covers only part of a case. Preserve historical native results;
-they establish no mixed-route observation.
+they establish no mixed-route observation. EPIC-027/028 and TASK-151/156
+retain their original case ownership and candidate limits. EPIC-044's
+packaged Channel cases run in the separate [squad-channel suite](squad-channel.md).
 
 ## One held Job and exact inputs
 

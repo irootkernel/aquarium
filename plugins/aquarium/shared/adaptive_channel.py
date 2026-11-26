@@ -1326,6 +1326,16 @@ def observe_channel(*, invocation, channel, pending, observation):
     )
 
 
+def assignment_participant_role(assignment):
+    display_role = assignment.get("work", {}).get("display_role")
+    legacy = {"Evaluator": "judge", "Executor": "worker"}
+    if isinstance(display_role, str) and (
+        role := ROLES.get(display_role) or legacy.get(display_role)
+    ):
+        return role
+    return {"evaluator": "judge", "executor": "worker"}.get(assignment.get("role"))
+
+
 def correlate_sender(*, channel, reservation, receipt):
     """Match attribution with the existing role reservation."""
     _record(channel, "Channel")
@@ -1359,6 +1369,9 @@ def correlate_sender(*, channel, reservation, receipt):
         return {"status": "held", "reason": "identity-unverified"}
     if actor != runtime:
         return {"status": "stale", "reason": "identity-mismatch"}
+    expected = assignment_participant_role(reservation.get("assignment") or {})
+    if expected is not None and participant["role"] != expected:
+        return {"status": "stale", "reason": "participant-role-mismatch"}
     return {"status": "matched", "reason": "same-participant"}
 
 

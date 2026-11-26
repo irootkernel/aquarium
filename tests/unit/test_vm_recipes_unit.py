@@ -5451,3 +5451,303 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
             )
             is None
         )
+
+
+@pytest.mark.parametrize(
+    "version, allowed", [("herdr 0.9.2", False), ("herdr 0.9.3", True)]
+)
+def test_task211_squad_channel_herdr_floor(monkeypatch, version, allowed):
+    from types import SimpleNamespace
+
+    import squad_channel
+
+    monkeypatch.setattr(squad_channel.shutil, "which", lambda _: "/fixture/bin/herdr")
+    monkeypatch.setattr(
+        squad_channel.lib,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(stdout=version, returncode=0),
+    )
+    if allowed:
+        assert squad_channel.observe_herdr()["version"] == "0.9.3"
+    else:
+        with pytest.raises(squad_channel.lib.RecipeError, match="Herdr v0.9.3"):
+            squad_channel.observe_herdr()
+
+
+def test_task211_squad_channel_shares_original_case_validation(tmp_path):
+    import epic_role_procedures as recipe
+
+    suite = "squad-channel"
+    scope = tmp_path / "results" / suite
+    originals = scope / "originals"
+    originals.mkdir(parents=True)
+    path = originals / "native.txt"
+    path.write_bytes(b"original")
+    receipt = {
+        "outcome": "pass",
+        "observations": {
+            "native": {
+                "status": "pass",
+                "evidence": [
+                    {
+                        "path": path.relative_to(tmp_path).as_posix(),
+                        "bytes": 8,
+                        "sha256": hashlib.sha256(b"original").hexdigest(),
+                    }
+                ],
+            }
+        },
+    }
+    assert recipe.verify_case(tmp_path, receipt, ["native"], suite=suite)
+    with pytest.raises(recipe.lib.RecipeError, match="this Job"):
+        recipe.verify_case(tmp_path, receipt, ["native"])
+    path.write_bytes(b"tampered")
+    with pytest.raises(recipe.lib.RecipeError, match="differs from its pin"):
+        recipe.verify_case(tmp_path, receipt, ["native"], suite=suite)
+    receipt["observations"]["native"] = {"status": "unobserved", "evidence": []}
+    with pytest.raises(recipe.lib.RecipeError):
+        recipe.verify_case(tmp_path, receipt, ["native"], suite=suite)
+    receipt["outcome"] = "incomplete"
+    assert recipe.verify_case(tmp_path, receipt, ["native"], suite=suite) == {}
+
+
+def test_task211_squad_channel_guest_keeps_case_and_final_receipt(
+    epic_role_procedures_fixture, monkeypatch, capsys
+):
+    import guest_main
+    import squad_channel
+
+    recipe, context, _, _, _, _ = epic_role_procedures_fixture
+    harness = context.root / "harness"
+    harness.mkdir()
+    (harness / "inputs.json").write_text(
+        json.dumps({"schema": recipe.lib.INPUTS_SCHEMA, **context.inputs})
+    )
+    final = context.root / "results" / squad_channel.SUITE / "result.json"
+    final.parent.mkdir(parents=True)
+    final.write_bytes(b"frozen-result")
+    calls = []
+
+    def refuse(current, phase, case):
+        calls.append((current, phase, case))
+        raise recipe.lib.RecipeError("case evidence missing", "incomplete")
+
+    monkeypatch.chdir(harness)
+    monkeypatch.setenv("HAEPARI_PARENT_CONTEXT", "[{}]")
+    monkeypatch.setattr(guest_main, "Context", lambda: context)
+    monkeypatch.setattr(squad_channel, "run", refuse)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "guest_main.py",
+            "--suite",
+            "squad-channel",
+            "--phase",
+            "capture",
+            "--fixture",
+            "resume-review-evidence",
+        ],
+    )
+    assert guest_main.main() == recipe.lib.OUTCOME_EXITS["incomplete"]
+    assert calls == [(context, "capture", "resume-review-evidence")]
+    assert final.read_bytes() == b"frozen-result"
+    assert json.loads(capsys.readouterr().out)["problem"] == "case evidence missing"
+
+
+def test_task211_squad_channel_collects_same_job_and_requires_restoration(
+    epic_role_procedures_fixture,
+    monkeypatch,
+):
+    import squad_channel
+
+    recipe, context, _, binary, skill, _ = epic_role_procedures_fixture
+    manifest = json.loads(
+        (REPOSITORY / "tests/vm/fixtures/squad-channel/cases.json").read_bytes()
+    )
+    monkeypatch.setattr(
+        recipe,
+        "load_cases",
+        lambda *args, **kwargs: (manifest, "verified-fixture-digest"),
+    )
+    monkeypatch.setattr(recipe, "seed_squad_fixture", recipe.seed)
+
+    def environment(current, phase):
+        return {
+            "aquarium": {
+                "version": current.established_plugin_version(),
+                "registration": "released" if phase != "candidate" else "candidate",
+            }
+        }
+
+    monkeypatch.setattr(squad_channel, "observe_environment", environment)
+    assert squad_channel.run(context, "prepare") == 0
+    results = context.root / "results" / "squad-channel"
+    prepared = json.loads((results / "prepared.json").read_bytes())
+    binding = {
+        key: prepared[key]
+        for key in (
+            "job",
+            "candidate",
+            "fixture",
+            "fixture_paths",
+            "fixture_sha256",
+            "profile_sha256",
+        )
+    }
+    paths = binding["fixture_paths"]
+    assert Path(paths["released"]).is_dir()
+    assert not Path(paths["generation_2"]).exists()
+    originals = results / "originals"
+    originals.mkdir()
+    evidence = originals / "native.txt"
+    evidence.write_bytes(b"original")
+    pin = {
+        "path": evidence.relative_to(context.root).as_posix(),
+        "bytes": 8,
+        "sha256": hashlib.sha256(b"original").hexdigest(),
+    }
+
+    def publish(name, checks, *, case=None):
+        recipe.publish(
+            originals / f"{name}.json",
+            {
+                **binding,
+                **({"case": case} if case else {}),
+                "outcome": "pass",
+                "observations": {
+                    key: {"status": "pass", "evidence": [pin]} for key in checks
+                },
+            },
+        )
+
+    publish("released-baseline", ["released-retained-and-opt-out"])
+    assert squad_channel.run(context, "released-baseline") == 0
+    context.installed_version = context.dev_version.removeprefix("v")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+    assert squad_channel.run(context, "candidate") == 0
+    assert Path(paths["generation_2"]).is_dir()
+    case = "resume-review-evidence"
+    publish(case, manifest["cases"][case], case=case)
+    assert squad_channel.run(context, "capture", case) == 0
+    assert squad_channel.run(context, "stage-evidence") == 0
+    assert (results / "originals.tar").is_file()
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    context.installed_version = "0.1.23"
+    assert (
+        squad_channel.run(context, "consumer-cleanup")
+        == recipe.lib.OUTCOME_EXITS["incomplete"]
+    )
+    result = json.loads((results / "result.json").read_bytes())
+    assert (result["outcome"], result["consumer_cleanup"]) == ("incomplete", "verified")
+
+
+def test_squad_channel_same_job_resumes_git_seed_after_init_and_before_receipt(
+    epic_role_procedures_fixture, monkeypatch
+):
+    import squad_channel
+
+    recipe, context, _, binary, skill, _ = epic_role_procedures_fixture
+    manifest = json.loads(
+        (REPOSITORY / "tests/vm/fixtures/squad-channel/cases.json").read_bytes()
+    )
+    monkeypatch.setattr(
+        recipe, "load_cases", lambda *args, **kwargs: (manifest, "fixture")
+    )
+    monkeypatch.setattr(
+        squad_channel,
+        "observe_environment",
+        lambda *_: {"aquarium": {"identity": "sealed"}},
+    )
+    original_run = recipe.lib.run
+
+    def run(argv, **kwargs):
+        if argv[0] == "git":
+            return subprocess.run(
+                argv, text=True, capture_output=True, check=False, **kwargs
+            )
+        return original_run(argv, **kwargs)
+
+    monkeypatch.setattr(recipe.lib, "run", run)
+    suite_root = context.root / "fixtures" / "squad-channel"
+    released, gen2 = suite_root / "released", suite_root / "gen2"
+    released.mkdir(parents=True)
+    subprocess.run(
+        ["git", "init", "--initial-branch=main"],
+        cwd=released,
+        check=True,
+        capture_output=True,
+    )
+    assert squad_channel.run(context, "prepare") == 0
+    assert squad_channel.run(context, "prepare") == 0
+
+    results = context.root / "results" / "squad-channel"
+    prepared = json.loads((results / "prepared.json").read_bytes())
+    binding = {
+        key: prepared[key]
+        for key in (
+            "job",
+            "candidate",
+            "fixture",
+            "fixture_paths",
+            "fixture_sha256",
+            "profile_sha256",
+        )
+    }
+    recipe.publish(results / "released-baseline.json", binding)
+    context.installed_version = context.dev_version.removeprefix("v")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+    gen2.mkdir()
+    subprocess.run(
+        ["git", "init", "--initial-branch=main"],
+        cwd=gen2,
+        check=True,
+        capture_output=True,
+    )
+    publish = recipe.publish
+
+    def interrupted(path, body):
+        if path.name == "candidate.json":
+            raise OSError("interrupted before candidate receipt")
+        publish(path, body)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(recipe, "publish", interrupted)
+        with pytest.raises(OSError, match="interrupted"):
+            squad_channel.run(context, "candidate")
+    assert squad_channel.run(context, "candidate") == 0
+    assert squad_channel.run(context, "candidate") == 0
+    for fixture in (released, gen2):
+        assert run(["git", "status", "--porcelain"], cwd=fixture).stdout == ""
+        assert (
+            run(["git", "rev-list", "--count", "HEAD"], cwd=fixture).stdout.strip()
+            == "1"
+        )
+        assert (fixture / "docs/roadmap/README.md").read_text() == manifest["fixture"][
+            "docs/roadmap/README.md"
+        ]
+
+
+def test_squad_channel_payload_ignores_extra_cache_metadata_and_refuses_changed_files(
+    tmp_path,
+):
+    import squad_channel
+
+    bundle, installed = tmp_path / "sealed", tmp_path / "cache"
+    bundle.mkdir()
+    installed.mkdir()
+    (bundle / "plugin.json").write_text("sealed")
+    selected = installed / "plugin.json"
+    selected.write_text("sealed")
+    (installed / "cache-metadata.json").write_text("unrelated")
+    fingerprint = squad_channel.verify_installed_payload(bundle, installed)
+    assert fingerprint == squad_channel.lib.inventory_tree_sha256_from_directory(bundle)
+    selected.write_text("changed")
+    with pytest.raises(squad_channel.lib.RecipeError, match="differs from its seal"):
+        squad_channel.verify_installed_payload(bundle, installed)
+    selected.unlink()
+    with pytest.raises(squad_channel.lib.RecipeError, match="unsafe or missing"):
+        squad_channel.verify_installed_payload(bundle, installed)

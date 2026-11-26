@@ -14,8 +14,10 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 from adaptive_admission import (
-    handler_goal_binding,
-    handler_validation_binding,
+    epic_package_binding,
+    installed_package,
+    read_package,
+    recover_squad_start,
     resume_selected,
     selection_contract,
 )
@@ -129,6 +131,26 @@ def invocation_assignment(qualification):
             "invalid-input", "Execution review authority must be an object"
         )
     return assignment
+
+
+def epic_entrypoint(assignment):
+    entrypoint = assignment["target"]["procedure_plan"]["entrypoint"]
+    if (
+        entrypoint not in {"epic-handler", "epic-squad"}
+        or assignment["work"].get("workflow_owner", f"aquarium:{entrypoint}")
+        != f"aquarium:{entrypoint}"
+    ):
+        raise BundleError(
+            "incompatible", "Epic invocation has a different workflow owner"
+        )
+    return entrypoint
+
+
+def packaged_epic(assignment, binding, family):
+    entrypoint = assignment["target"]["procedure_plan"]["entrypoint"]
+    return assignment["work"].get(
+        "workflow_owner"
+    ) == f"aquarium:{entrypoint}" and epic_package_binding(binding, entrypoint, family)
 
 
 def evidence_applicability(original, obligation, *, unchanged=None):
@@ -3111,7 +3133,7 @@ def compose_current_action(
             if (
                 consumer["placement"]
                 in {"task-verification-basis", "task-focused-check"}
-                and handler_goal_binding(binding)
+                and packaged_epic(assignment, binding, "goal")
             )
             or (
                 consumer["placement"]
@@ -3120,7 +3142,7 @@ def compose_current_action(
                     "epic-correction-assessment",
                     "epic-correction-basis",
                 }
-                and handler_validation_binding(binding)
+                and packaged_epic(assignment, binding, "validation")
             )
             else "available"
         ),
@@ -3136,7 +3158,7 @@ def compose_current_action(
             checkpoint,
             supplied,
             consumer,
-            handler_validation=handler_validation_binding(binding),
+            handler_validation=packaged_epic(assignment, binding, "validation"),
             client=client,
         )
         if factual:
@@ -3647,7 +3669,7 @@ def handler_verified_low(repository, assignment, decision, selected, control):
     receipt = decision["published_receipt"]
     run = decision["run"]
     if (
-        decision["owner"] != "aquarium:epic-handler"
+        decision["owner"] not in {"aquarium:epic-handler", "aquarium:epic-squad"}
         or assignment["work"].get("workflow_owner") != decision["owner"]
         or publication.get("run_id") != run
         or publication.get("publication_receipt") != receipt
@@ -3720,8 +3742,200 @@ def handler_verified_low(repository, assignment, decision, selected, control):
     )
 
 
-def handler_review_facts(basis, selected, route, path, *, confirmation=None):
+def squad_review_policy(assignment, status, basis, first_view, producer):
+    """Build the policy record from the exact approved route and native producers."""
+    namespace = (
+        "task" if assignment["target"]["procedure_plan"]["family"] == "goal" else "epic"
+    )
+    scope = handler_object(basis.get("review_scope"), "the current review scope")
+    review = assignment["authority"]["review"]
+    validation_require(
+        epic_entrypoint(assignment) == "epic-squad"
+        and review["route"] == basis.get("effective_route") == "not-required"
+        and scope.get("work") == work_identity(assignment)
+        and scope.get("goal_revision") == status["goal_revision"]
+        and known(scope.get("candidate"))
+        and artifact_identity(first_view)
+        and known(producer),
+        "Policy route needs the current approved Squad candidate and independent first view",
+    )
+    return {
+        "route": "not-required",
+        "work": scope["work"],
+        "candidate": scope["candidate"],
+        "goal_revision": scope["goal_revision"],
+        "session": status["session"]["id"],
+        "placement": f"{namespace}-review-not-required",
+        "attempt": producer,
+        "first_view": first_view,
+        "authority": review,
+    }
+
+
+def review_route_selection(status, client, namespace, paths, values, *, option=None):
+    current = next(handler_history(status, "current_trace_history", client), {})
+    source, route_node = f"{namespace}-review-basis", f"{namespace}-review-route"
+    routed = handler_prior_attempt(
+        status,
+        client,
+        {route_node},
+        current.get("trace_sequence", 0),
+        include_current=True,
+    )
+    choices = [
+        row
+        for row in handler_history(status, "decision_history", client)
+        if row.get("attempt_id") == routed["attempt_id"]
+    ]
+    validation_require(
+        routed.get("validity") == "valid"
+        and len(choices) == 1
+        and choices[0].get("option_id") in paths
+        and (option is None or choices[0]["option_id"] == option)
+        and choices[0].get("target_graph_node_id") == paths[choices[0]["option_id"]]
+        and choices[0].get("goal_revision") == status["goal_revision"],
+        "Current Action lacks its actual native review choice",
+    )
+    references = [
+        row
+        for row in choices[0].get("references", [])
+        if row.get("source_graph_node_id") == source and row.get("state") == "resolved"
+    ]
+    validation_require(
+        len(references) == 1
+        and any(
+            row["placement"] == source
+            and row["attempt_id"] == references[0]["source_attempt_id"]
+            for row in values
+        ),
+        "Current Action selected a different review basis",
+    )
+    return choices[0]["option_id"]
+
+
+def verified_squad_first_view(repository, assignment, first_view, basis, namespace):
+    from adaptive_squad import composition
+
+    result = composition(
+        repository, assignment, first_view.get("composition"), packaged=True
+    )
+    validation_require(
+        result["status"] == "ready"
+        and result["phase"] == ("task-result" if namespace == "task" else "integration")
+        and result["target"] == basis["review_scope"]["candidate"],
+        "The not-required policy needs the exact independent first panel and all due original evidence",
+    )
+
+
+def squad_policy_action(
+    repository, assignment, observation, context, values, client, basis, namespace
+):
+    status = observation["status"]
+    node = f"{namespace}-review-not-required"
+    review_route_selection(status, client, namespace, {"not-required": node}, values)
+    first, _, pin = validation_latest_assessment(
+        repository,
+        assignment,
+        observation,
+        context,
+        client,
+        f"{namespace}-first-view-basis",
+        item="original-evidence",
+        with_pin=True,
+    )
+    verified_squad_first_view(repository, assignment, first, basis, namespace)
+    return {
+        "status": "policy-current",
+        "policy-not-required": squad_review_policy(
+            assignment, status, basis, pin, status["current"]["attempt"]["attempt_id"]
+        ),
+    }
+
+
+def squad_policy_current(
+    repository,
+    assignment,
+    status,
+    client,
+    basis,
+    selected,
+    values,
+    originals,
+    namespace,
+):
+    node = f"{namespace}-review-not-required"
+    review_route_selection(status, client, namespace, {"not-required": node}, values)
+    policy, first = (
+        [
+            row
+            for row in values
+            if (row["placement"], row["item_id"]) == (placement, item)
+        ]
+        for placement, item in (
+            (node, "policy-not-required"),
+            (f"{namespace}-first-view-basis", "original-evidence"),
+        )
+    )
+    current = next(handler_history(status, "current_trace_history", client), {})
+    producer = handler_prior_attempt(
+        status,
+        client,
+        {node},
+        current.get("trace_sequence", 0),
+        include_current=True,
+    )
+    validation_require(
+        len(policy) == len(first) == 1
+        and producer.get("validity") == "valid"
+        and policy[0]["attempt_id"] == producer["attempt_id"],
+        "Policy selection needs its actual completed producer and first view",
+    )
+    verified_squad_first_view(
+        repository,
+        assignment,
+        handler_original(originals, f"{namespace}-first-view-basis"),
+        basis,
+        namespace,
+    )
+    expected = squad_review_policy(
+        assignment,
+        status,
+        basis,
+        recorded_artifact(first[0]["value"]),
+        producer["attempt_id"],
+    )
+    return handler_review_facts(
+        basis, selected, "not-required", "policy-not-required", policy=expected
+    )
+
+
+def handler_review_facts(
+    basis, selected, route, path, *, confirmation=None, policy=None
+):
     """Read original selected review evidence and check its independent primitive facts."""
+    if path == "policy-not-required":
+        validation_require(
+            route == "not-required"
+            and policy is not None
+            and selected == policy
+            and basis.get("effective_route") == route
+            and policy.get("work", {}).get("workflow_owner") == "aquarium:epic-squad",
+            "The recorded not-required policy differs from its approved original",
+        )
+        return {
+            "review-proof-path": path,
+            "review-evidence-kind": "not-required",
+            "review-mode": "not-applicable",
+            "assessment-kind": "not-applicable",
+            "prior-review-route": "not-applicable",
+            "prior-review-operation": "not-applicable",
+            "candidate": policy["candidate"],
+            "policy-not-required": policy,
+        }
+    validation_require(
+        route in {"herdr", "mulgae", "subagent-review", "waived"},
+        "Technical review facts require a supported provider or authorized waiver",
+    )
     receipt = handler_object(
         selected.get("technical_review"), "a technical review receipt"
     )
@@ -3978,9 +4192,10 @@ def handler_work_author_records(
     )
     handles = authored.get("authors")
     references = authored.get("reports")
-    if authored.get("target") != control["candidate"] or handles != assignment[
-        "target"
-    ].get("authors"):
+    target = assignment["target"]
+    if authored.get("target") != control["candidate"] or handles != target.get(
+        "squad", {}
+    ).get("authors", target.get("authors")):
         raise BundleError(
             "source-drift",
             "Original candidate author inventory differs from the approved target",
@@ -4070,6 +4285,7 @@ def handler_review_dispatch(
     client=None,
 ):
     """Project the ordinary EE duty hosted by the current CO Action."""
+    from adaptive_definitions import definition_id
     from adaptive_roles import (
         _actor_identity,
         actor_keys,
@@ -4124,6 +4340,8 @@ def handler_review_dispatch(
         evidence=[],
         gaps=[],
     )
+    if epic_entrypoint(assignment) == "epic-squad":
+        scoped["procedure"]["bundle_id"] = definition_id(binding)
     slot_assignment(
         scoped,
         {"role": "Epic Evaluator", "scope": scope, "duty": "verification"},
@@ -4153,7 +4371,25 @@ def handler_review_dispatch(
         else None,
         client=client,
     )
-    actor = actual_slot_instance(scoped, hosted.get("instance"))
+    claim = hosted.get("instance")
+    if epic_entrypoint(assignment) == "epic-squad":
+        from adaptive_roles import current_role_evidence
+
+        handler_early_ee_required(assignment, checkpoint)
+        ee = handler_early_ee(
+            assignment["work"]["repository"],
+            assignment,
+            checkpoint,
+            status,
+            client,
+            current_role_evidence(assignment, node),
+        )
+        validation_require(
+            claim in (None, ee),
+            "Hosted review EE differs from the original continuous EE",
+        )
+        claim = ee
+    actor = actual_slot_instance(scoped, claim)
     if actor is None:
         return {"status": "instance-required", "frame": frame}
     actor = _actor_identity(actor)
@@ -4507,6 +4743,46 @@ def handler_decisions(repository, decisions, snapshot, base, head, *, existing):
                 )
 
 
+def squad_commit_approval(repository, assignment, packet, paths, *, existing=False):
+    from adaptive_squad import commit_handoff, verify_commit_basis
+
+    supplied = handler_object(
+        packet.get("squad_commit"), "the original Squad commit composition"
+    )
+    acceptance = packet["acceptance"]
+    grant = packet["grant"]
+    validation_require(
+        grant.get("paths") == paths
+        and acceptance.get("composition_sha256") == sha256(canonical_json(supplied))
+        and (
+            packet.get("proposal", {}).get("closeout-effect") != "records-due"
+            or handler_user_record(assignment, acceptance) == acceptance
+        ),
+        "The exact approval must bind the original Squad completion composition and paths",
+    )
+    # Validation's native Master acceptance records the decision as 'accepted'.
+    checked = (
+        {**acceptance, "decision": "approved"}
+        if acceptance.get("decision") == "accepted"
+        and grant.get("kind") == "conditional-closeout"
+        else acceptance
+    )
+    value = {
+        **supplied,
+        "assignment": assignment,
+        "acceptance": checked,
+        "grant": grant,
+    }
+    if existing:
+        approval = verify_commit_basis(
+            repository, value, verified_existing=True, packaged=True
+        )
+    else:
+        approval = commit_handoff(repository, value, packaged=True)
+    approval["acceptance"] = acceptance
+    return approval
+
+
 def handler_commit_resolution(
     repository, assignment, packet, mode, *, historical=False
 ):
@@ -4542,19 +4818,38 @@ def handler_commit_resolution(
     handler_decisions(
         repository, packet.get("decisions"), snapshot, base, head, existing=existing
     )
-    approval = handler_acceptance(
-        repository,
-        {**context, "assignment": assignment},
-        change_origin=handler_object(
-            packet.get("change_origin"), "the original change origin"
-        ),
-        assessments=handler_object(
-            packet.get("assessments"), "both independent original assessments"
-        ),
-        acceptance=acceptance,
-        grant=grant,
-        verified_existing=existing,
-    )
+    if epic_entrypoint(assignment) == "epic-squad":
+        work = assignment["work"]
+        change = handler_object(
+            packet.get("change_origin"), "the original Squad change origin"
+        )
+        expected = {
+            **{key: work.get(key) for key in ("repository", "roadmap", "epic", "task")},
+            "workflow-owner": work["workflow_owner"],
+            "candidate": context["candidate"],
+            "paths": context["paths"],
+        }
+        validation_require(
+            all(change.get(key) == value for key, value in expected.items()),
+            "The original Squad change origin differs from the accepted candidate",
+        )
+        approval = squad_commit_approval(
+            repository, assignment, packet, context["paths"], existing=existing
+        )
+    else:
+        approval = handler_acceptance(
+            repository,
+            {**context, "assignment": assignment},
+            change_origin=handler_object(
+                packet.get("change_origin"), "the original change origin"
+            ),
+            assessments=handler_object(
+                packet.get("assessments"), "both independent original assessments"
+            ),
+            acceptance=acceptance,
+            grant=grant,
+            verified_existing=existing,
+        )
     if existing:
         receipt = handler_object(
             packet.get("original_commit"), "the verified historical commit receipt"
@@ -4574,6 +4869,9 @@ def handler_commit_resolution(
                 "authority-required",
                 "Historical consumed grant and commit receipt differ",
             )
+        if epic_entrypoint(assignment) == "epic-squad":
+            work = assignment["work"]
+            handler_member_git_identity(repository, receipt, work, work["task"])
         approval["verified_commit"] = receipt
     return approval
 
@@ -5562,7 +5860,24 @@ def handler_review_leaf(
             "authority-required",
             "Fresh technical review lacks the selected operation authority",
         )
-    return {"status": "ready", "route": route, "ordinal": ordinal}
+    ready = {"status": "ready", "route": route, "ordinal": ordinal}
+    if route == "herdr" and epic_entrypoint(assignment) == "epic-squad":
+        native = checkpoint.get("native") or {}
+        carrier = native.get("squad_channel") or {}
+        channel = carrier.get("channel")
+        if (
+            native.get("squad_channel_pending") is not None
+            or not isinstance(channel, dict)
+            or channel.get("state") != "open"
+            or carrier.get("invocation", {}).get("contract") != "channel"
+        ):
+            return {
+                "status": "channel-required",
+                "route": route,
+                "reservation": reservation,
+            }
+        ready["channel_id"] = channel["id"]
+    return ready
 
 
 def handler_assessment_boundary(
@@ -6307,23 +6622,75 @@ def handler_control(
         else:
             raise BundleError("not-established", "Unknown terminal basis boundary")
         return {"status": "verified", "basis": proposed}
+    if node == "task-review-not-required":
+        return squad_policy_action(
+            repository,
+            assignment,
+            observation,
+            evidence_context,
+            values,
+            client,
+            handler_original(originals, "task-review-basis"),
+            "task",
+        )
     if node == "task-current-issues":
         basis = handler_original(originals, "task-review-basis")
-        path = (
-            "prior"
-            if facts["task-review-basis", "review-route"] == "prior-applies"
-            else "fresh"
-        )
+        choice = facts["task-review-basis", "review-route"]
+        route = assignment["authority"]["review"]["route"]
+        if (
+            packaged_epic(assignment, binding, "goal")
+            and epic_entrypoint(assignment) == "epic-squad"
+        ):
+            if choice == "not-required":
+                review = squad_policy_current(
+                    repository,
+                    assignment,
+                    status,
+                    client,
+                    basis,
+                    handler_original(
+                        originals, "task-review-not-required", "policy-not-required"
+                    ),
+                    values,
+                    originals,
+                    "task",
+                )
+                return {
+                    "status": "supported",
+                    "review": review,
+                    **{
+                        key: value
+                        for key, value in review.items()
+                        if key not in {"candidate", "policy-not-required"}
+                    },
+                    "review-control-current": "pass",
+                    "review-fidelity-current": "pass",
+                    "finding-set-current": "pass",
+                    "fresh-product-direction": "fail",
+                    "correction-authority-current": "fail",
+                    "issue-route": "accept",
+                }
+            review_route_selection(
+                status,
+                client,
+                "task",
+                {
+                    "prior-applies": node,
+                    **{kind: leaf for leaf, kind in HANDLER_REVIEW_LEAVES.items()},
+                },
+                values,
+                option=choice,
+            )
+        path = "prior" if choice == "prior-applies" else "fresh"
         selected = (
             basis
             if path == "prior"
             else handler_original(originals, "task-review-findings")
         )
-        route = assignment["authority"]["review"]["route"]
         if (
             route not in HANDLER_REVIEW_LEAVES.values()
             or path == "fresh"
-            and facts["task-review-basis", "review-route"] != route
+            and choice != route
             or basis.get("review_scope", {}).get("goal_revision")
             != status["goal_revision"]
             or basis.get("review_scope", {}).get("work") != work_identity(assignment)
@@ -6381,6 +6748,7 @@ def handler_control(
             {**selected, "review_scope": basis["review_scope"]},
             checkpoint,
             handler_original(originals, "task-delivery"),
+            client=client,
         )
         if hosted["status"] != "supported":
             return hosted
@@ -6492,10 +6860,11 @@ def handler_control(
                 packet = handler_original_operation_result(
                     repository, current, "commit_resolution"
                 )
-                if packet.get("acceptance") != approved_packet[
-                    "acceptance"
-                ] or packet.get("original_commit", {}).get("operation") != current.get(
-                    "operation"
+                if (
+                    packet.get("acceptance") != approved_packet["acceptance"]
+                    or packet.get("squad_commit") != approved_packet.get("squad_commit")
+                    or packet.get("original_commit", {}).get("operation")
+                    != current.get("operation")
                 ):
                     raise BundleError(
                         "source-drift",
@@ -6543,6 +6912,13 @@ def handler_control(
         }
     if node == "task-review-basis":
         proposed = checkpoint.get("next_confirmation")
+        if (
+            proposed is not None
+            and assignment["authority"]["review"]["route"] == "not-required"
+        ):
+            raise BundleError(
+                "incompatible", "The policy route grants no review confirmation"
+            )
         if proposed is None:
             return None
         proposed = handler_object(proposed, "the proposed next review")
@@ -7557,6 +7933,7 @@ def validation_correction_commit(
             original.get("proposal") == packet.get("proposal")
             and original.get("acceptance") == acceptance
             and original.get("group_result") == group
+            and original.get("squad_commit") == packet.get("squad_commit")
             and original.get("grant") == current_grant
             and current_grant.get("consumed") is True
             and current_grant.get("consumed_by")
@@ -7590,6 +7967,16 @@ def validation_correction_commit(
             ),
             "correction post-hook commit changed",
         )
+        if epic_entrypoint(assignment) == "epic-squad":
+            squad_commit_approval(
+                repository, assignment, original, grant["paths"], existing=True
+            )
+            handler_member_git_identity(
+                repository,
+                receipt,
+                assignment["work"],
+                assignment["work"].get("task") or "none",
+            )
         return {
             "status": "verified-existing",
             "mode": "verified-existing",
@@ -7606,7 +7993,12 @@ def validation_correction_commit(
         "consumed correction grant cannot expose another commit",
     )
     handler_candidate(repository, snapshot, grant["paths"], "new-commit")
-    return {"status": "new-commit", "mode": "new-commit", "grant": grant}
+    result = {"status": "new-commit", "mode": "new-commit", "grant": grant}
+    if epic_entrypoint(assignment) == "epic-squad":
+        result["approval"] = squad_commit_approval(
+            repository, assignment, packet, grant["paths"]
+        )
+    return result
 
 
 def validation_group_scope(repository, assignment, focused, pin):
@@ -8614,6 +9006,24 @@ def validation_record_only(repository, assignment, observation, context, client,
             bodies.append(body)
         plan, report = bodies
     issued, actor = validation_independent_assessment(original, report)
+    if epic_entrypoint(assignment) == "epic-squad":
+        from adaptive_squad import composition
+
+        panel = composition(
+            repository, assignment, scope.get("integration_composition"), packaged=True
+        )
+        validation_require(
+            panel["phase"] == "integration"
+            and panel["status"] == "ready"
+            and panel["target"] == target
+            and any(
+                ref.get("role") == "Epic Evaluator"
+                and ref.get("path") == pin["path"]
+                and ref.get("sha256") == pin["sha256"]
+                for ref in panel["assessments"]
+            ),
+            "Record-only closeout needs the original exact Squad integration panel",
+        )
     authors = handler_object(
         scope.get("integration_authors"), "the original integration author evidence"
     )
@@ -8651,6 +9061,66 @@ def validation_record_only(repository, assignment, observation, context, client,
         scope.get("review_basis"), "the actual approved review basis"
     )
     route = assignment["authority"]["review"]["route"]
+    if route == "not-required":
+        policy_status = status if current_session else previous
+        producer = handler_object(
+            scope.get("policy_producer"), "the original policy producer"
+        )
+        first_view = handler_object(
+            scope.get("policy_first_view"), "the original first-view producer"
+        )
+        validation_require(
+            producer.get("graph_node_id") == "epic-review-not-required"
+            and first_view.get("graph_node_id") == "epic-first-view-basis"
+            and first_view.get("trace_sequence", 0) < producer.get("trace_sequence", 0),
+            "record-only closeout lacks the exact policy and first-view placements",
+        )
+        policy_context = {**observation, "status": policy_status}
+        proof, _ = validation_prior_original(
+            repository,
+            assignment,
+            policy_context,
+            context,
+            [],
+            producer["graph_node_id"],
+            client,
+            producer["attempt_id"],
+            item="policy-not-required",
+            historical_attempt=None if current_session else producer,
+            successor=("epic-current-issues", None),
+        )
+        first, _ = validation_prior_original(
+            repository,
+            assignment,
+            policy_context,
+            context,
+            [],
+            first_view["graph_node_id"],
+            client,
+            first_view["attempt_id"],
+            historical_attempt=None if current_session else first_view,
+        )
+        pin = validation_scoped_original(
+            checkpoint,
+            first_view["graph_node_id"],
+            policy_status["session"]["id"],
+            work_identity(assignment),
+            attempt_id=first_view["attempt_id"],
+            item_id="original-evidence",
+        )["artifact"]
+        validation_require(
+            first.get("composition") == scope["integration_composition"]
+            and proof == selected
+            and basis["review_scope"]["candidate"] == target,
+            "record-only policy lacks the exact original first integration panel",
+        )
+        expected = squad_review_policy(
+            assignment, policy_status, basis, pin, producer["attempt_id"]
+        )
+        handler_review_facts(
+            basis, selected, route, "policy-not-required", policy=expected
+        )
+        return
     _, _, clear = validation_selected_review(
         repository,
         client,
@@ -8857,6 +9327,9 @@ def validation_reuse_original(
     validation_require(known(original_target), "missing original assessed target")
     original_assignment = copy.deepcopy(assignment)
     original_assignment["target"]["candidate"] = original_target
+    squad = original_assignment["target"].get("squad")
+    if isinstance(squad, dict) and "candidate" in squad:
+        squad["candidate"] = original_target
     validation_record_only(
         repository, original_assignment, observation, context, client, scope_body
     )
@@ -9108,13 +9581,18 @@ def validation_reuse_closeout(
     )
 
 
-def validation_reuse_item_values(packet, report, packet_pin=None):
+def validation_reuse_item_values(packet, report, packet_pin=None, *, binding=None):
     """Lower the final proof into the nine already-declared native items."""
-    source = (
-        Path(__file__).resolve().parents[1]
-        / "assets/adaptive/reusable/epic-handler-validation.yaml"
+    entrypoint = "epic-handler" if binding is None else binding["entrypoints"][0]
+    record = installed_package(f"adaptive/reusable/{entrypoint}-validation.yaml")
+    validation_require(
+        binding is None or epic_package_binding(binding, entrypoint, "validation"),
+        "final reuse requires the exact Validation package",
     )
-    declarations = yaml.safe_load(source.read_bytes())["node_definitions"][
+    executor_name = (
+        "aquarium-squad" if entrypoint == "epic-squad" else "aquarium-handler"
+    )
+    declarations = yaml.safe_load(read_package(record))["node_definitions"][
         FINAL_ASSESSMENT
     ]["items"]
     scalars = {
@@ -9147,7 +9625,7 @@ def validation_reuse_item_values(packet, report, packet_pin=None):
                     "descriptor": "Exact record-only Validation closeout",
                     "digest": sha256(canonical_json(packet)),
                 },
-                executor={"name": "aquarium-handler", "version": "1"},
+                executor={"name": executor_name, "version": "1"},
                 outcome="pass",
                 summary=item["prompt"],
                 output_digest=sha256(canonical_json({"item": name, "packet": packet})),
@@ -9177,7 +9655,7 @@ def validation_reuse_value(record, packet_pin, report_pin, name):
 
 
 def validation_reuse_submission(
-    repository, observation, client, status, selection, control
+    repository, observation, client, status, selection, control, *, binding=None
 ):
     from adaptive_roles import _item_batch
 
@@ -9189,7 +9667,7 @@ def validation_reuse_submission(
         "CO reuse packet differs from the current computed projection",
     )
     control["values"] = validation_reuse_item_values(
-        control["packet"], control["report"], packet_pin
+        control["packet"], control["report"], packet_pin, binding=binding
     )
     items = observation.get("active_items", [])
     current = {item["item_id"]: item for item in items}
@@ -9344,6 +9822,13 @@ def validation_reuse_receipts(
                 op["record"]["type"] != "artifact"
                 or op["record"] == expected[op["item_id"]]
             )
+            and (
+                op["record"]["type"] != "check_result"
+                or all(
+                    op["record"].get(field) == expected[op["item_id"]][field]
+                    for field in ("executor", "operation_id", "operation_digest")
+                )
+            )
             and any(
                 item.get("item_id") == op.get("item_id")
                 and item.get("expected_item_revision")
@@ -9442,6 +9927,17 @@ def validation_final_reuse(
     *,
     recorded=False,
 ):
+    entrypoint = epic_entrypoint(assignment)
+    binding = installed_package(f"adaptive/reusable/{entrypoint}-validation.yaml")[
+        "binding"
+    ]
+    validation_require(
+        native_key(binding)
+        == tuple(
+            status["procedure"].get(field) for field in ("id", "version", "digest")
+        ),
+        "final reuse belongs to a different Validation package",
+    )
     selected = {(row["placement"], row["item_id"]): row for row in values}
     source = selected.get(("epic-goal-basis", "terminal-candidate-basis"), {})
     assessment = selected.get((FINAL_ASSESSMENT, "original-evidence"), {})
@@ -9547,11 +10043,11 @@ def validation_final_reuse(
         "packet": packet,
         "report": report_pin,
         "rows": rows,
-        "values": validation_reuse_item_values(packet, report_pin),
+        "values": validation_reuse_item_values(packet, report_pin, binding=binding),
     }
     if not recorded:
         return validation_reuse_submission(
-            repository, observation, client, status, selection, result
+            repository, observation, client, status, selection, result, binding=binding
         )
     packet_pin = recorded_artifact(assessment.get("value"))
     report_row = selected.get((FINAL_ASSESSMENT, "evaluator-assessment"), {})
@@ -9579,7 +10075,7 @@ def validation_final_reuse(
         attempt,
         packet_pin,
         report_pin,
-        validation_reuse_item_values(packet, report_pin, packet_pin),
+        validation_reuse_item_values(packet, report_pin, packet_pin, binding=binding),
         proof_attempt=validation_reuse_proof_attempt(observation),
     )
     for item in items:
@@ -9791,6 +10287,11 @@ def validation_verified_boundary(
         == sha256(canonical_json(packet["acceptance"])),
         "post-hook original commit or consumption differs",
     )
+    if epic_entrypoint(assignment) == "epic-squad":
+        squad_commit_approval(
+            repository, assignment, packet, packet["proposal"]["paths"], existing=True
+        )
+        handler_member_git_identity(repository, receipt, assignment["work"], "none")
     if status is not None:
         operation = handler_operation(
             checkpoint, status, "commit", control["grant"]["id"], historical=True
@@ -10105,6 +10606,114 @@ def validation_trace_original(
     )
 
 
+def validation_history_policy(
+    repository, assignment, observation, context, client, issue, before
+):
+    status = observation["status"]
+    original = handler_object(
+        issue.get("review_original"), "the original policy selection"
+    )
+    policy = handler_object(
+        issue.get("policy-not-required"), "the original review policy"
+    )
+    trace = {
+        row["attempt_id"]: row
+        for window in ("stale_attempt_history", "current_trace_history")
+        for row in handler_history(status, window, client)
+        if row.get("lifecycle") == "completed"
+        and row.get("goal_revision") == status["goal_revision"]
+        and row["trace_sequence"] < before
+    }
+    producer = handler_object(
+        trace.get(policy.get("attempt")), "the original policy producer"
+    )
+    validation_require(
+        producer["graph_node_id"] == "epic-review-not-required",
+        "Policy evidence belongs to a different native producer",
+    )
+    routes = [
+        row
+        for row in handler_history(status, "decision_history", client)
+        if row.get("graph_node_id") == "epic-review-route"
+        and row.get("goal_revision") == status["goal_revision"]
+        and row["trace_sequence"] < producer["trace_sequence"]
+    ]
+    validation_require(
+        bool(routes)
+        and routes[0].get("option_id") == "not-required"
+        and routes[0].get("target_graph_node_id") == producer["graph_node_id"],
+        "Historical policy lacks its original native Decision",
+    )
+    selected, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        producer["graph_node_id"],
+        client,
+        producer["attempt_id"],
+        item="policy-not-required",
+        historical_attempt=producer,
+        successor=("epic-current-issues", None),
+    )
+    first = [
+        row
+        for row in trace.values()
+        if row["graph_node_id"] == "epic-first-view-basis"
+        and row["trace_sequence"] < producer["trace_sequence"]
+    ]
+    validation_require(
+        bool(first), "The original independent first view is unavailable"
+    )
+    first_view = max(first, key=lambda row: row["trace_sequence"])
+    pin = validation_scoped_original(
+        context[0],
+        first_view["graph_node_id"],
+        status["session"]["id"],
+        work_identity(assignment),
+        attempt_id=first_view["attempt_id"],
+        item_id="original-evidence",
+    )["artifact"]
+    first, _ = validation_prior_original(
+        repository,
+        assignment,
+        observation,
+        context,
+        [],
+        first_view["graph_node_id"],
+        client,
+        first_view["attempt_id"],
+        historical_attempt=first_view,
+    )
+    validation_require(
+        first.get("composition", {}).get("target") == policy["candidate"],
+        "Historical policy differs from its independent first-view candidate",
+    )
+    expected = squad_review_policy(
+        assignment, status, original["basis"], pin, producer["attempt_id"]
+    )
+    validation_require(
+        original.get("path") == "policy-not-required"
+        and original.get("selected") == selected == policy
+        and issue.get("technical_review") is None,
+        "The restored policy differs from its original selection",
+    )
+    control, _, _ = validation_selected_review(
+        repository,
+        client,
+        assignment,
+        status,
+        context[0],
+        original["basis"],
+        selected,
+        "not-required",
+        original["path"],
+        policy=expected,
+    )
+    return control["policy-not-required"]
+
+
 def validation_history_review(
     repository, assignment, observation, context, client, before
 ):
@@ -10122,14 +10731,25 @@ def validation_history_review(
     ]
     if not matches:
         return None
+    producer = max(matches, key=lambda row: row["trace_sequence"])
     issue, _ = validation_trace_original(
         repository,
         assignment,
         observation,
         context,
         client,
-        max(matches, key=lambda row: row["trace_sequence"]),
+        producer,
     )
+    if assignment["authority"]["review"]["route"] == "not-required":
+        return validation_history_policy(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            issue,
+            producer["trace_sequence"],
+        )
     review = handler_object(
         issue.get("technical_review"), "the original technical review"
     )
@@ -10552,7 +11172,11 @@ def validation_writer_control(
         (row for row in current_trace if row["attempt_id"] == writer_attempt), None
     )
     basis_pin = None
-    if restored is not None or first_view:
+    if (
+        restored is not None
+        or first_view
+        or assignment["authority"]["review"]["route"] == "not-required"
+    ):
         validation_require(
             writer is not None and writer["graph_node_id"] == "epic-correction-writer",
             "the current Writer attempt is absent from the native trace",
@@ -10597,7 +11221,13 @@ def validation_writer_control(
             issue.get("technical_review"),
             "the settled review authorizing the correction",
         )
-    if reviewed is not None:
+    if reviewed is not None and reviewed.get("route") == "not-required":
+        validation_require(
+            origin != "epic-issues-decision"
+            or reviewed.get("candidate") == scope["target"],
+            "The original review policy no longer applies to the approved correction target",
+        )
+    elif reviewed is not None:
         ordinal = reviewed.get("ordinal")
         validation_require(
             type(ordinal) is int
@@ -10678,8 +11308,24 @@ def validation_writer_control(
 
 
 def validation_selected_review(
-    repository, client, assignment, status, checkpoint, basis, selected, route, path
+    repository,
+    client,
+    assignment,
+    status,
+    checkpoint,
+    basis,
+    selected,
+    route,
+    path,
+    *,
+    policy=None,
 ):
+    if path == "policy-not-required":
+        return (
+            handler_review_facts(basis, selected, route, path, policy=policy),
+            [],
+            True,
+        )
     receipt = handler_object(
         selected.get("technical_review"), "the exact original settled review"
     )
@@ -10750,10 +11396,35 @@ def validation_selected_review(
 
 
 def validation_issue_closeout(
-    repository, assignment, status, checkpoint, client, issue, attempt
+    repository,
+    assignment,
+    status,
+    checkpoint,
+    client,
+    issue,
+    attempt,
+    *,
+    observation=None,
+    context=None,
 ):
     from adaptive_roles import intake, settle
 
+    if assignment["authority"]["review"]["route"] == "not-required":
+        validation_require(
+            observation is not None and context is not None,
+            "The policy route needs its native closeout selection",
+        )
+        current = next(handler_history(status, "current_trace_history", client), {})
+        validation_history_policy(
+            repository,
+            assignment,
+            observation,
+            context,
+            client,
+            issue,
+            current["trace_sequence"],
+        )
+        return
     original = handler_object(
         issue.get("review_original"), "the exact selected current review"
     )
@@ -11192,9 +11863,14 @@ def handler_member_author_origin(repository, member, work, terminal, receipt, cl
         member.get("author_origin"), "the member's original author evidence"
     )
     status = terminal["result"]["status"]
+    owner = work["workflow_owner"].removeprefix("aquarium:")
+    goal = installed_package(f"adaptive/reusable/{owner}-goal.yaml")["binding"]
     validation_require(
-        status["procedure"]["id"] == "aquarium-epic-handler-goal",
-        "member author origin is not a packaged Handler Task Goal",
+        native_key(goal)
+        == tuple(
+            status["procedure"].get(field) for field in ("id", "version", "digest")
+        ),
+        "Member author origin belongs to a different packaged Goal",
     )
     fences = validation_start_predecessor(
         repository,
@@ -11398,7 +12074,11 @@ def handler_archived_investigation(
 def validation_author_keys(repository, assignment, checkpoint, references, client=None):
     from adaptive_roles import original_author_keys
 
-    authors = assignment["target"].get("authors")
+    authors = (
+        assignment["target"]
+        .get("squad", {})
+        .get("authors", assignment["target"].get("authors"))
+    )
     reports = None
     if assignment["work"].get("task") is None:
         reports = {}
@@ -11478,6 +12158,18 @@ def validation_member_roster(
         )
         validation_require(
             terminal.get("command") == "session.observe"
+            and (
+                work["workflow_owner"] != "aquarium:epic-squad"
+                or native_key(
+                    installed_package("adaptive/reusable/epic-squad-goal.yaml")[
+                        "binding"
+                    ]
+                )
+                == tuple(
+                    status.get("procedure", {}).get(field)
+                    for field in ("id", "version", "digest")
+                )
+            )
             and lifecycle.get("lifecycle") == "completed"
             and status.get("latest_goal_outcome") == "achieved"
             and disposition.get("command") == "session.terminal_disposition"
@@ -11622,6 +12314,7 @@ def handler_validation_start(
     from adaptive_admission import selected_source
     from adaptive_suitability import retention_scope
 
+    entrypoint = epic_entrypoint(assignment)
     start = handler_object(
         checkpoint["handler_validation_start"], "Validation start evidence"
     )
@@ -11694,7 +12387,7 @@ def handler_validation_start(
         repository,
         Path(source_pin["path"]),
         roots=roots,
-        entrypoint="epic-handler",
+        entrypoint=entrypoint,
         route=route,
         runtime_ready=True,
         client=client,
@@ -11703,10 +12396,10 @@ def handler_validation_start(
     )
     retained = package["retention"]
     validation_require(
-        handler_validation_binding(package["binding"])
+        epic_package_binding(package["binding"], entrypoint, "validation")
         and retained["status"] == "resolved"
         and retained["bundle_id"] == subject.get("bundle_id")
-        and subject.get("entrypoint") == "epic-handler"
+        and subject.get("entrypoint") == entrypoint
         and subject.get("work") == work
         and subject.get("plan") == plan
         and known(subject.get("task_title"))
@@ -11833,7 +12526,16 @@ def handler_validation_start(
 
 
 def validation_control(
-    repository, assignment, binding, definition, observation, context, values, client
+    repository,
+    assignment,
+    binding,
+    definition,
+    observation,
+    context,
+    values,
+    client,
+    *,
+    read_error=None,
 ):
     checkpoint, _ = context
     status = observation["status"]
@@ -11841,6 +12543,12 @@ def validation_control(
     node = current["graph_node_id"]
     attempt_id = status["current"]["attempt"]["attempt_id"]
     slots = binding["nodes"][node].get("role_slots", [])
+    if node == "epic-review-route" and read_error is not None:
+        return {
+            "status": "checked-selection",
+            "option": "blocked",
+            "reason": str(read_error),
+        }
     try:
         facts, originals = handler_control_inputs(
             repository,
@@ -11851,6 +12559,12 @@ def validation_control(
             slots[0]["scope"] if slots else "coordinator",
         )
     except BundleError as error:
+        if node == "epic-review-route":
+            return {
+                "status": "checked-selection",
+                "option": "blocked",
+                "reason": str(error),
+            }
         if node == "epic-goal-proof-decision":
             return {
                 "status": "boundary-conflict",
@@ -11927,51 +12641,67 @@ def validation_control(
             client,
             node,
         )
+    if node == "epic-review-not-required":
+        return squad_policy_action(
+            repository,
+            assignment,
+            observation,
+            context,
+            values,
+            client,
+            handler_original(originals, "epic-review-basis"),
+            "epic",
+        )
     if node == "epic-current-issues":
         basis = handler_original(originals, "epic-review-basis")
-        current = next(handler_history(status, "current_trace_history", client), {})
-        routed = handler_prior_attempt(
+        route = assignment["authority"]["review"]["route"]
+        if route == "not-required":
+            selected = handler_original(
+                originals, "epic-review-not-required", "policy-not-required"
+            )
+            control = squad_policy_current(
+                repository,
+                assignment,
+                status,
+                client,
+                basis,
+                selected,
+                values,
+                originals,
+                "epic",
+            )
+            return {
+                "status": "supported",
+                "findings": [],
+                "findings_clear": True,
+                "review-findings-current": "pass",
+                "issue-route": "closeout",
+                "policy-not-required": control["policy-not-required"],
+                "review_original": {
+                    "basis": basis,
+                    "selected": selected,
+                    "path": "policy-not-required",
+                },
+            }
+        if route not in VALIDATION_REVIEW_LEAVES.values():
+            raise BundleError(
+                "route-unavailable", "Unsupported Validation review route"
+            )
+        choice = review_route_selection(
             status,
             client,
-            {"epic-review-route"},
-            current.get("trace_sequence", 0),
-            include_current=True,
+            "epic",
+            {
+                "prior-applies": node,
+                route: next(
+                    leaf
+                    for leaf, kind in VALIDATION_REVIEW_LEAVES.items()
+                    if kind == route
+                ),
+            },
+            values,
         )
-        decisions = [
-            row
-            for row in handler_history(status, "decision_history", client)
-            if row.get("attempt_id") == routed["attempt_id"]
-        ]
-        route = assignment["authority"]["review"]["route"]
-        paths = {
-            "prior-applies": "epic-current-issues",
-            **{kind: placement for placement, kind in VALIDATION_REVIEW_LEAVES.items()},
-        }
-        validation_require(
-            routed.get("validity") == "valid"
-            and len(decisions) == 1
-            and decisions[0].get("option_id") in {"prior-applies", route}
-            and decisions[0].get("target_graph_node_id")
-            == paths[decisions[0]["option_id"]]
-            and decisions[0].get("goal_revision") == status["goal_revision"],
-            "current issues lacks the actual native review choice",
-        )
-        decision_ref = [
-            row
-            for row in decisions[0].get("references", [])
-            if row.get("source_graph_node_id") == "epic-review-basis"
-            and row.get("state") == "resolved"
-        ]
-        validation_require(
-            len(decision_ref) == 1
-            and any(
-                row["placement"] == "epic-review-basis"
-                and row["attempt_id"] == decision_ref[0]["source_attempt_id"]
-                for row in values
-            ),
-            "current issues selected a different review basis",
-        )
-        path = "prior" if decisions[0]["option_id"] == "prior-applies" else "fresh"
+        path = "prior" if choice == "prior-applies" else "fresh"
         selected = (
             handler_object(
                 basis.get("prior_review"), "the exact retained review original"
@@ -12043,37 +12773,51 @@ def validation_control(
     if node == "epic-review-route":
         source = "epic-review-basis"
         route = facts.get((source, "review-route"))
+        blocked = {"status": "checked-selection", "option": "blocked"}
         if route == "blocked" or not handler_pass(
             facts, source, "review-admission-current"
         ):
-            return {"status": "checked-selection", "option": "blocked"}
-        basis, _ = validation_prior_original(
-            repository, assignment, observation, context, values, source, client
-        )
+            return blocked
         approved_route = assignment["authority"]["review"]["route"]
-        validation_require(
-            route in {"prior-applies", approved_route},
-            "review route differs from issued authority",
-        )
-        if route == "prior-applies":
-            selected = handler_object(
-                basis.get("prior_review"), "the retained review exact original"
+        try:
+            basis, _ = validation_prior_original(
+                repository, assignment, observation, context, values, source, client
             )
-            validation_selected_review(
-                repository,
-                client,
-                assignment,
-                status,
-                checkpoint,
-                basis,
-                selected,
-                approved_route,
-                "prior",
+            validation_require(
+                route in {"prior-applies", approved_route},
+                "review route differs from issued authority",
             )
-        else:
-            validation_review_scope(
-                repository, assignment, basis, basis.get("next_ordinal")
-            )
+            if route == "not-required":
+                validation_require(
+                    packaged_epic(assignment, binding, "validation")
+                    and epic_entrypoint(assignment) == "epic-squad"
+                    and basis.get("effective_route") == "not-required"
+                    and basis.get("review_scope", {}).get("work")
+                    == work_identity(assignment)
+                    and basis.get("review_scope", {}).get("goal_revision")
+                    == status["goal_revision"],
+                    "Only the approved Squad policy permits not-required",
+                )
+            elif route == "prior-applies":
+                validation_selected_review(
+                    repository,
+                    client,
+                    assignment,
+                    status,
+                    checkpoint,
+                    basis,
+                    handler_object(
+                        basis.get("prior_review"), "the retained review exact original"
+                    ),
+                    approved_route,
+                    "prior",
+                )
+            else:
+                validation_review_scope(
+                    repository, assignment, basis, basis.get("next_ordinal")
+                )
+        except BundleError as error:
+            return {**blocked, "reason": str(error)}
         return {"status": "checked-selection", "option": route}
     if node == "epic-issues-decision":
         source = "epic-current-issues"
@@ -12089,7 +12833,15 @@ def validation_control(
                     row["attempt_id"] for row in values if row["placement"] == source
                 )
                 validation_issue_closeout(
-                    repository, assignment, status, checkpoint, client, issue, producer
+                    repository,
+                    assignment,
+                    status,
+                    checkpoint,
+                    client,
+                    issue,
+                    producer,
+                    observation=observation,
+                    context=context,
                 )
         return {"status": "checked-selection", "option": option}
     if node == "epic-promotion-plan":
@@ -12140,7 +12892,15 @@ def validation_control(
                 row["attempt_id"] for row in values if row["placement"] == source
             )
             validation_issue_closeout(
-                repository, assignment, status, checkpoint, client, review, producer
+                repository,
+                assignment,
+                status,
+                checkpoint,
+                client,
+                review,
+                producer,
+                observation=observation,
+                context=context,
             )
         return {"status": "promotion-basis-current"}
     if node == "epic-integration-assessment":
@@ -12440,6 +13200,7 @@ def validation_control(
                 validation_require(
                     original["proposal"] == packet["proposal"]
                     and original["acceptance"] == packet["acceptance"]
+                    and original.get("squad_commit") == packet.get("squad_commit")
                     and original["grant"].get("consumed_by")
                     == operation.get("operation"),
                     "settled claim changed the accepted proposal or operation",
@@ -12480,6 +13241,14 @@ def validation_control(
             ),
             "selected closeout lane disagrees with the actual original proof",
         )
+        if (
+            node == "epic-closeout-commit"
+            and control["mode"] == "new-commit"
+            and epic_entrypoint(assignment) == "epic-squad"
+        ):
+            control["approval"] = squad_commit_approval(
+                repository, assignment, packet, packet["proposal"]["paths"]
+            )
         return {"status": control["mode"], **control}
     if node == "epic-postcommit":
         prior = handler_original(originals, "epic-closeout-commit")
@@ -13250,6 +14019,208 @@ def validation_affordances(
         guidance["allowed_manual_rework_targets"] = []
 
 
+def carry_squad_channel(result, checkpoint):
+    if "pending_operations" in checkpoint:
+        pending = checkpoint["pending_operations"]
+        validation_require(
+            not result.get("pending_operations")
+            or result["pending_operations"] == pending,
+            "Conflicting original Squad operation inventories",
+        )
+        result["pending_operations"] = copy.deepcopy(pending)
+    native = checkpoint.get("native") or {}
+    channel = native.get("squad_channel")
+    carried = {
+        key: copy.deepcopy(native[key])
+        for key in ("squad_channel", "squad_channel_pending")
+        if key in native
+    }
+    if carried:
+        result["native"] = carried
+    if isinstance(channel, dict) and isinstance(channel.get("invocation"), dict):
+        result["channel_invocation"] = copy.deepcopy(channel["invocation"])
+
+
+def squad_pending_start(
+    repository,
+    roots,
+    qualification,
+    assignment,
+    checkpoint,
+    client,
+    *,
+    session,
+    bootstrap,
+    route,
+):
+    family = assignment["target"]["procedure_plan"]["family"]
+    pending = [
+        row
+        for row in checkpoint.get("pending_operations", [])
+        if isinstance(row, dict)
+        and (row.get("canonical_identity") or {}).get("command") == "session.start"
+    ]
+    if not pending:
+        return None
+    hold = {"status": "hold-start", "checkpoint": checkpoint}
+    if (checkpoint.get("native") or {}).get("squad_channel_pending") is not None:
+        return hold
+    if family not in {"goal", "validation"} or len(pending) != 1:
+        return hold
+    from adaptive_definitions import definition_id
+    from adaptive_suitability import require_squad_planning_approval
+
+    try:
+        record = installed_package(f"adaptive/reusable/epic-squad-{family}.yaml")
+        binding = record["binding"]
+        resolved = resume_selected(
+            repository,
+            roots,
+            binding["procedure"],
+            client=client,
+            bootstrap=bootstrap,
+            qualification=qualification,
+        )
+        if resolved["binding"] != binding or resolved["source"] != read_package(record):
+            return hold
+        require_squad_planning_approval(
+            repository,
+            assignment,
+            {
+                "family": family,
+                "source_sha256": record["source_sha256"],
+                "binding_sha256": record["package"]["binding_sha256"],
+                "bundle_id": definition_id(binding),
+                "native": binding["procedure"],
+                "review_route": route,
+            },
+        )
+        original = pending[0]
+        recovery = handler_object(
+            checkpoint.get("squad_start"), "the approved Squad start subject"
+        )
+        approval = handler_user_record(
+            assignment, handler_pinned_body(repository, recovery.get("approval"))
+        )
+        subject = handler_pinned_body(repository, recovery.get("subject"))
+        work = work_identity(assignment)
+        identity = original["canonical_identity"]
+        payload = identity["payload"]
+        plan = approved_work_target(assignment, "epic-plan")
+        retained_path = Path(resolved["path"])
+        validation_require(
+            approval.get("source") == "user"
+            and approval.get("decision") == "approved"
+            and approval.get("plan") == plan == subject.get("plan")
+            and (
+                approval.get("handler_subject") == recovery["subject"]
+                or approval.get("planning_basis", {}).get(family, {}).get("bundle_id")
+                == resolved["bundle_id"]
+            )
+            and subject.get("entrypoint") == "epic-squad"
+            and subject.get("work") == work
+            and subject.get("bundle_id") == resolved["bundle_id"]
+            and subject.get("native")
+            == {
+                "schema": "podway.procedure/v2",
+                **dict(zip(("id", "version", "digest"), native_key(binding))),
+            }
+            and payload
+            == {
+                "source": {
+                    "procedure": (retained_path / "procedure.yaml")
+                    .relative_to(repository)
+                    .as_posix()
+                },
+                "task_title": subject["task_title"],
+            }
+            and recovery.get("idempotency_key") == original.get("idempotency_key"),
+            "Pending start differs from the exact approved Squad subject",
+        )
+        members = [
+            row["task"]
+            for row in handler_envelope_members(approval, work, plan)
+            if row["scope"] != "record-only-closeout"
+        ]
+        previous = checkpoint.get("procedure")
+        predecessor = None
+        if previous is None:
+            validation_require(
+                family == "goal" and members and work["task"] == members[0],
+                "Pending first start is outside the approved member order",
+            )
+        else:
+            member = handler_object(
+                recovery.get("predecessor"), "the approved predecessor"
+            )
+            terminal = handler_pinned_body(repository, member.get("terminal"))
+            terminal_status = terminal["result"]["status"]
+            previous_id = terminal_status["session"]["id"]
+            task = member["task"]
+            commit = handler_pinned_body(repository, member.get("commit"))
+            disposition = handler_pinned_body(repository, member.get("disposition"))
+            previous_binding = installed_package(
+                "adaptive/reusable/epic-squad-goal.yaml"
+            )["binding"]
+            native = dict(
+                zip(("id", "version", "digest"), native_key(previous_binding))
+            )
+            validation_require(
+                (session is None or session == previous_id)
+                and previous == {"session": previous_id, **native}
+                and all(
+                    terminal_status["procedure"].get(key) == value
+                    for key, value in native.items()
+                )
+                and task in members
+                and (
+                    family == "validation"
+                    and work["task"] is None
+                    and task == members[-1]
+                    or family == "goal"
+                    and members.index(task) + 1 < len(members)
+                    and work["task"] == members[members.index(task) + 1]
+                )
+                and disposition["result"]["disposition"].get("kind") == "handed_off"
+                and disposition["result"]["disposition"].get("reference")
+                == member["commit"]["path"]
+                and commit.get("reconciled_identity") is True
+                and commit.get("reconciled_diff") is True
+                and commit.get("commit")
+                == handler_git(repository, "rev-parse", "HEAD").decode().strip()
+                and not handler_git(
+                    repository,
+                    "status",
+                    "--porcelain=v1",
+                    "-z",
+                    "--untracked-files=all",
+                ),
+                "Pending successor lacks the approved terminal member and clean commit",
+            )
+            handler_member_git_identity(repository, commit, work, task)
+            if family == "validation":
+                validation_member_roster(
+                    repository,
+                    assignment,
+                    checkpoint,
+                    predecessor=(previous_id, member["disposition"]),
+                    start_approval=approval,
+                    base=commit["commit"],
+                )
+            predecessor = validation_start_predecessor(
+                repository,
+                terminal["result"],
+                member,
+                recovery.get("disposition_request"),
+                client,
+            )
+        return recover_squad_start(
+            client, binding, checkpoint, original, predecessor=predecessor
+        )
+    except (BundleError, KeyError, TypeError, ValueError):
+        return hold
+
+
 def execution_context(
     repository,
     *,
@@ -13292,6 +14263,28 @@ def execution_context(
             "route-unavailable",
             "Current selected review route differs from approved adaptive execution",
         )
+    checkpoint = evidence_context[0]
+    if (
+        entrypoint in {"epic-handler", "epic-squad"}
+        and epic_entrypoint(assignment) != entrypoint
+    ):
+        raise BundleError(
+            "incompatible", "Invocation belongs to another Epic entrypoint"
+        )
+    if entrypoint == "epic-squad":
+        start = squad_pending_start(
+            repository,
+            roots,
+            qualification,
+            assignment,
+            checkpoint,
+            client,
+            session=session,
+            bootstrap=bootstrap,
+            route=approved_route,
+        )
+        if start is not None:
+            return start
     observation = client.health()
     if observation is None:
         raise BundleError(
@@ -13306,11 +14299,11 @@ def execution_context(
         )
     if "handler_validation_start" in evidence_context[0]:
         validation_require(
-            entrypoint == "epic-handler"
+            entrypoint in {"epic-handler", "epic-squad"}
             and assignment["target"]["procedure_plan"].get("family") == "validation",
-            "Validation start is only available on its packaged Handler path",
+            "Validation start requires the matching packaged Epic owner",
         )
-        return handler_validation_start(
+        started = handler_validation_start(
             repository,
             roots,
             qualification,
@@ -13320,6 +14313,9 @@ def execution_context(
             client,
             approved_route,
         )
+        if entrypoint == "epic-squad":
+            carry_squad_channel(started, checkpoint)
+        return started
     recovery = qualification.get("finalization_recovery")
     continuation = qualification.get("applied_source_recovery")
     if recovery is not None and continuation is not None:
@@ -13357,8 +14353,8 @@ def execution_context(
         source_reader=source_reader,
     )
     binding = resolved["binding"]
-    handler_validation = handler_validation_binding(binding)
-    handler_goal = handler_goal_binding(binding)
+    handler_validation = packaged_epic(assignment, binding, "validation")
+    handler_goal = packaged_epic(assignment, binding, "goal")
     signatures = capability_signatures()
     scoped_digest = signatures["aquarium.design.application-approval/v3"]["fields"][
         "application-approval-result"
@@ -13437,6 +14433,12 @@ def execution_context(
     )
     mutation_templates = observation.get("mutation_templates", [])
     guidance = observation.get("guidance")
+    for owner in ("epic-handler", "epic-squad"):
+        for family in ("goal", "validation"):
+            if binding["procedure"]["id"] == f"aquarium-{owner}-{family}" and (
+                entrypoint != owner or not packaged_epic(assignment, binding, family)
+            ):
+                raise BundleError("incompatible", "Exact retained Epic package differs")
     if handler_goal or handler_validation:
         # Only the checked pre-start request can name a Validation successor.
         mutation_templates = [
@@ -13483,6 +14485,9 @@ def execution_context(
             "Native declarations and records do not establish independent execution or actual approval.",
         ],
     }
+
+    if entrypoint == "epic-squad":
+        carry_squad_channel(result, checkpoint)
 
     def checked_basis(reader):
         from adaptive_suitability import current_basis, reassessment_route
@@ -13642,6 +14647,7 @@ def execution_context(
                     assignment,
                     values[node],
                     source_reader=source_reader,
+                    packaged=handler_goal or handler_validation,
                     availability=any(
                         capability["fields"].get(
                             "composition-evidence", "composition-evidence"
@@ -13828,6 +14834,7 @@ def execution_context(
         "epic-promotion-plan",
         "epic-scope-decision",
         "epic-review-route",
+        "epic-review-not-required",
         "epic-issues-decision",
         "epic-correction-commit",
         "epic-correction-postcommit",
@@ -13842,27 +14849,33 @@ def execution_context(
         "epic-ui-review",
         "epic-delivery",
     }:
+        read_error = None
         try:
             values = read_current_values(document, placement, observation, client)
         except BundleError as error:
-            if node != "epic-goal-proof-decision" or error.code not in {
+            if node == "epic-review-route":
+                values, read_error = [], error
+            elif node != "epic-goal-proof-decision" or error.code not in {
                 "not-established",
                 "source-drift",
             }:
                 raise
-            disallow_worker_grants()
-            result["authority"].pop("commit_grants", None)
-            validation_affordances(result, controlled=True, option="boundary-conflict")
-            result.update(
-                status="coordinator-owned",
-                phase_skills=[],
-                handler_validation={
-                    "status": "boundary-conflict",
-                    "option": "boundary-conflict",
-                    "reason": str(error),
-                },
-            )
-            return checked(result)
+            else:
+                disallow_worker_grants()
+                result["authority"].pop("commit_grants", None)
+                validation_affordances(
+                    result, controlled=True, option="boundary-conflict"
+                )
+                result.update(
+                    status="coordinator-owned",
+                    phase_skills=[],
+                    handler_validation={
+                        "status": "boundary-conflict",
+                        "option": "boundary-conflict",
+                        "reason": str(error),
+                    },
+                )
+                return checked(result)
         current_action_checked = True
         control = validation_control(
             repository,
@@ -13873,6 +14886,7 @@ def execution_context(
             evidence_context,
             values,
             client,
+            read_error=read_error,
         )
         result.update(handler_validation=control, active_operation=definition)
         status_value = (control or {}).get("status")
@@ -14014,6 +15028,7 @@ def execution_context(
     if handler_goal and node in (
         *HANDLER_REVIEW_LEAVES,
         "task-review-basis",
+        "task-review-not-required",
         "task-current-issues",
         "task-acceptance",
         "task-commit-decision",
@@ -14050,6 +15065,10 @@ def execution_context(
             result["authority"].pop("commit_grants", None)
         if control is not None:
             if node == "task-commit" and control.get("mode") == "new-commit":
+                if entrypoint == "epic-squad":
+                    result["authority"]["commit_grants"] = [
+                        control["approval"]["grant"]
+                    ]
                 result["phase_skills"] = capability_skills(
                     definition, due_operations=["task-commit"]
                 )
@@ -14127,8 +15146,20 @@ def execution_context(
         return checked(result)
     if slots is not None:
         if entrypoint == "epic-squad":
+            if (handler_goal or handler_validation) and node in {
+                "task-verify-support",
+                "epic-check-support",
+            }:
+                handler_support_due(
+                    finalization_observation(client, observation)
+                    if handler_goal
+                    else observation,
+                    client,
+                    node,
+                    values,
+                )
             seats, retained_keys = squad_role_seats(
-                assignment, status, node, declaration, slots
+                assignment, status, node, declaration, slots, binding=binding
             )
         else:
             required_selector = None
@@ -14192,7 +15223,11 @@ def execution_context(
                 dispatched["target"][name] = copy.deepcopy(
                     result["handler_validation"][name]
                 )
-    if handler_validation and node == "epic-integration-assessment":
+    if (
+        handler_validation
+        and entrypoint == "epic-handler"
+        and node == "epic-integration-assessment"
+    ):
         dispatched["instructions"] += (
             "\nAssess the exact assembled integration as this Handler's single independent Epic Evaluator. "
             "Retain the complete issued criteria and applicable original receipt coverage. "
@@ -14261,6 +15296,60 @@ def execution_context(
 
         if slots is None:
             seats, _ = squad_role_seats(assignment, status, node, declaration, None)
+        if handler_goal or handler_validation:
+            from adaptive_roles import (
+                _same_occupancy,
+                current_role_evidence,
+                scoped_role_instance,
+            )
+
+            evidence = current_role_evidence(assignment, node)
+            if (
+                node in {"task-correct", "epic-correct"}
+                and evidence.get("correction_brief") is not None
+            ):
+                dispatched["target"]["correction_brief"] = handler_correction_brief(
+                    repository,
+                    assignment,
+                    checkpoint,
+                    status,
+                    evidence["correction_brief"],
+                )
+            if any(
+                role in {"Epic Evaluator", "Task Evaluator"} for role, _, _ in seats
+            ):
+                handler_early_ee_required(assignment, checkpoint)
+                ee = handler_early_ee(
+                    repository,
+                    assignment,
+                    checkpoint,
+                    status,
+                    client,
+                    evidence,
+                    bundle_id=resolved["bundle_id"],
+                )
+                assignment = copy.deepcopy(assignment)
+                evidence = current_role_evidence(assignment, node)
+                for display_role, scope, instance in seats:
+                    slot = next(
+                        row
+                        for row in slots
+                        if (row["role"], row["scope"]) == (display_role, scope)
+                    )
+                    claim = scoped_role_instance(evidence, slot, instance)
+                    if display_role == "Epic Evaluator":
+                        validation_require(
+                            claim is None or claim == ee,
+                            "Conflicting continuous EE claim",
+                        )
+                        evidence.setdefault("instances", {})[slot["selector"]] = [ee]
+                    elif claim is not None:
+                        validation_require(
+                            not _same_occupancy(
+                                ee["observation"], claim["observation"]
+                            ),
+                            "Task panel and continuous EE must have distinct actual instances",
+                        )
         dispatches = []
         for display_role, scope, instance in seats:
             scoped = copy.deepcopy(dispatched)
@@ -14282,6 +15371,7 @@ def execution_context(
             validation = plan.get("validation_scope")
             if validation is not None and scope in {
                 "integration",
+                "epic-closeout-assessment",
                 "affected-epic",
                 "affected-result",
             }:
@@ -14370,6 +15460,20 @@ def execution_context(
                         scoped["target"]["current_evidence"]["support"] = copy.deepcopy(
                             result["support_handoffs"]
                         )
+        if handler_validation and node == "epic-correct":
+            checked_scope = result["handler_validation"]
+            for scoped in dispatches:
+                if scoped["work"]["display_role"] == "Task Operator":
+                    validation_require(
+                        scoped["authority"].get("writer_grant")
+                        == assignment["authority"].get("writer_grant")
+                        and scoped["authority"].get("effects") == ["work"]
+                        and scoped["target"].get("writer_scope", {}).get("paths")
+                        == checked_scope["scope"]["paths"]
+                        and approved_work_target(scoped, "affected-epic")
+                        == checked_scope["scope"]["target"],
+                        "Rendered Squad correction has no exact current Writer grant",
+                    )
         result.update(
             status="dispatch-ready" if dispatches else "coordinator-owned",
             dispatch=None,
@@ -14484,7 +15588,7 @@ def execution_context(
     return checked(result)
 
 
-def squad_role_seats(assignment, status, node, declaration, slots):
+def squad_role_seats(assignment, status, node, declaration, slots, *, binding=None):
     from adaptive_squad import assignments, select_reentry_seats
 
     current = status["current"]["attempt"]
@@ -14496,6 +15600,7 @@ def squad_role_seats(assignment, status, node, declaration, slots):
         declaration["effects"],
         reentry=current["attempt_number"] > 1,
         role_slots=slots,
+        binding=binding,
     )
     if slots is not None:
         seats = current_role_seats(assignment, node, slots, scopes)
@@ -14711,12 +15816,84 @@ def handler_early_ee_required(assignment, checkpoint):
     )
 
 
+def verify_squad_early_channel(
+    repository, checkpoint, selected, issued, request, actor, original
+):
+    from adaptive_channel import inspect_upstream
+    from adaptive_roles import (
+        _actor_identity,
+        _channel_handled,
+        _same_request,
+        _settled_descendants,
+        _terminal_operation,
+    )
+
+    current = (checkpoint.get("native") or {}).get("squad_channel", {}).get("channel")
+    delivery = handler_object(
+        original.get("delivery"), "the original P04 Channel result"
+    )
+    reservation = handler_object(delivery.get("reservation"), "the P04 reservation")
+    raw = handler_object(delivery.get("original"), "the original upstream result")
+    channel = raw["channel_observation"]
+    observed = inspect_upstream(
+        channel=channel["channel"],
+        reservation=reservation,
+        **{
+            key: channel[key]
+            for key in (
+                "messages_observation",
+                "seq",
+                "body_readback",
+                "assignment_evidence",
+            )
+        },
+    )
+    settlement = delivery["settlement"]
+    decision = channel["decision"]
+    validation_require(
+        isinstance(current, dict)
+        and current["id"] == channel["channel"]["id"]
+        and current.get("state") in {"open", "closed"}
+        and reservation.get("assignment") == issued
+        and reservation.get("instance") == actor
+        and reservation.get("request") == request
+        and observed["status"] == "matched"
+        and observed["message"]["kind"] == "report"
+        and observed["message"]["body"] == raw["body"]
+        and isinstance(raw["body"], str)
+        and raw["body"].encode()
+        == read_regular(repository, Path(selected["report"]["path"]))
+        and decision.get("kind") == "final-result"
+        and decision.get("assignment") == issued
+        and decision.get("candidate") == approved_work_target(issued, "epic-plan")
+        and decision.get("original_operation") == request["reference"]
+        and _channel_handled(
+            {
+                **reservation,
+                "original": raw,
+                "channel_intake": {**observed["receipt"], "decision": decision},
+            },
+            settlement.get("channel_handling"),
+            observed["intake_evidence"],
+        )
+        and _actor_identity(settlement.get("instance")) == actor
+        and _same_request(settlement["request"], request)
+        and settlement.get("basis") == "current-observation"
+        and settlement.get("ready") is True
+        and _terminal_operation(settlement.get("operation"))
+        and settlement["operation"].get("reference") == request["reference"]
+        and _settled_descendants(raw, settlement.get("modifying_descendants")),
+        "Early EE's original P04 sender, body, acknowledgment or settlement differs",
+    )
+
+
 def handler_early_ee(
     repository, assignment, checkpoint, status, client, evidence, *, bundle_id=None
 ):
     """Anchor continuity to the actual read-only planning result and begun session."""
     from adaptive_definitions import definition_id
     from adaptive_roles import (
+        _actor_identity,
         _complete_assessment,
         actor_keys,
         correlate_role_instance,
@@ -14733,6 +15910,10 @@ def handler_early_ee(
     report = handler_pinned_body(repository, selected.get("report"))
     issued = ordinary(handler_pinned_body(repository, selected.get("assignment")))
     expected = handler_object(original.get("instance"), "the native early EE instance")
+    entrypoint = epic_entrypoint(assignment)
+    squad = entrypoint == "epic-squad"
+    role_route = role_slot_profile(assignment, "Epic Evaluator", "epic-plan")["route"]
+    actor = _actor_identity(expected)
     operation = original.get("reference")
     work = work_identity(assignment)
     validation_require(
@@ -14746,7 +15927,8 @@ def handler_early_ee(
         and original.get("report") == selected["report"]
         and original.get("settled") is True
         and expected.get("workflow_session") is None
-        and expected.get("route") == "native"
+        and actor is not None
+        and expected.get("route") == role_route
         and expected.get("display_role") == "Epic Evaluator"
         and issued.get("role") == "evaluator"
         and issued["work"].get("assignment_scope") == "epic-plan"
@@ -14760,13 +15942,15 @@ def handler_early_ee(
         and not (issued.get("procedure") or {}).get("native")
         and report.get("assignment") == issued
         and _complete_assessment(report, issued)
-        and all(
-            report["native"].get(k) == expected.get(k)
-            for k in ("route", "public_handle", "runtime_session")
-        )
+        and all(report["native"].get(k) == expected.get(k) for k in actor)
         and all(known(expected.get(k)) for k in ("public_handle", "runtime_session")),
         "early EE lacks its exact approved read-only operation and settled independent report",
     )
+
+    if role_route == "herdr":
+        verify_squad_early_channel(
+            repository, checkpoint, selected, issued, request, actor, original
+        )
 
     def begun(entry):
         envelopes = {}
@@ -14852,7 +16036,10 @@ def handler_early_ee(
                 for k in ("repository", "workflow_owner", "epic")
             )
             and subject.get("plan") == authority["plan"]
-            and subject.get("entrypoint") == "epic-handler"
+            and subject.get("entrypoint") == entrypoint
+            and epic_package_binding(
+                retained_binding, entrypoint, retained_binding["family"]
+            )
             and subject.get("native") == after["procedure"]
             and subject.get("bundle_id") == definition_id(retained_binding)
             and native_key(retained_binding)
@@ -14919,11 +16106,39 @@ def handler_early_ee(
     first_entry = handler_object(selected.get("first"), "first Handler entry proof")
     first, _, workspace, first_subject = begun(first_entry)
     validation_require(
-        first["procedure"]["id"] == "aquarium-epic-handler-goal"
+        first["procedure"]["id"] == f"aquarium-{entrypoint}-goal"
         and authority.get("procedure") == first["procedure"]
         and authority.get("handler_subject") == first_entry.get("subject"),
         "early EE original was not approved for this first Handler definition",
     )
+    if squad:
+        from adaptive_composition import graph_document, project_graph
+        from adaptive_suitability import require_squad_planning_approval
+
+        for family in ("goal", "validation"):
+            package = installed_package(f"adaptive/reusable/epic-squad-{family}.yaml")
+            pinned_binding = package["binding"]
+            source, binding_raw = read_package(package, with_binding=True)
+            basis = {
+                "family": family,
+                "source_sha256": sha256(source),
+                "binding_sha256": sha256(binding_raw),
+                "bundle_id": definition_id(pinned_binding),
+                "native": pinned_binding["procedure"],
+                "review_route": assignment["authority"]["review"]["route"],
+            }
+            require_squad_planning_approval(repository, assignment, basis)
+            approved = authority.get("planning_basis", {}).get(family, {})
+            validation_require(
+                all(approved.get(field) == value for field, value in basis.items())
+                and approved.get("graph_sha256")
+                == sha256(
+                    canonical_json(
+                        project_graph(graph_document(source), pinned_binding)
+                    )
+                ),
+                "Early EE belongs to a different approved Squad graph",
+            )
     last = first
     last_subject = first_subject
     for link in selected.get("successors", []):
@@ -14982,29 +16197,31 @@ def handler_early_ee(
             validation_require(
                 previous.get("latest_goal_outcome") == "achieved"
                 and disposition["result"]["disposition"]["kind"] == "handed_off"
-                and last["procedure"]["id"] == "aquarium-epic-handler-goal"
+                and last["procedure"]["id"] == f"aquarium-{entrypoint}-goal"
                 and prior_task in ordered
                 and (
-                    start_kind == "aquarium-epic-handler-goal"
+                    start_kind == f"aquarium-{entrypoint}-goal"
                     and next_task in ordered
                     and ordered.index(next_task) == ordered.index(prior_task) + 1
                     and following["procedure"] == last["procedure"]
                     and subject["root"] == last_subject["root"]
-                    or start_kind == "aquarium-epic-handler-validation"
+                    or start_kind == f"aquarium-{entrypoint}-validation"
                     and next_task is None
                     and prior_task == ordered[-1]
-                    and handler_validation_binding(
+                    and epic_package_binding(
                         parse_definition(
                             canonical_json(
                                 handler_pinned_body(repository, subject["binding"])
                             )
-                        )
+                        ),
+                        entrypoint,
+                        "validation",
                     )
                     and subject["root"] == last_subject["root"]
                 ),
                 "the early EE successor falls outside the original approved execution envelope",
             )
-        if not separate:
+        if squad or not separate:
             validation_start_predecessor(
                 repository,
                 final["result"],
@@ -15013,8 +16230,8 @@ def handler_early_ee(
                 client,
             )
         if (
-            following["procedure"]["id"] == "aquarium-epic-handler-validation"
-            and last["procedure"]["id"] == "aquarium-epic-handler-goal"
+            following["procedure"]["id"] == f"aquarium-{entrypoint}-validation"
+            and last["procedure"]["id"] == f"aquarium-{entrypoint}-goal"
         ):
             validation_member_roster(
                 repository,
@@ -15052,7 +16269,8 @@ def handler_early_ee(
     )
     validation_require(
         all(known(identity.get(key)) for key in ("public_handle", "runtime_session"))
-        and identity.get("route") == "native"
+        and _actor_identity(identity) is not None
+        and (squad or identity.get("route") == "native")
         and not actor_keys(expected) & actor_keys(identity)
         and correlate_role_instance(
             {

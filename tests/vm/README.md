@@ -2380,3 +2380,14 @@ Scope limits and separate gates:
   functional verification, Master's overall Epic acceptance, host installation,
   or release acceptance (`SUITE=release-acceptance`), and do not qualify
   successor EPIC-044 Squad Channel or EPIC-045 Release consumers.
+
+
+## Epic Squad Channel suite
+
+Use `SUITE=squad-channel MODE=manual` for EPIC-044 Validation under explicit
+VM-test authority. The [scenario](recipes/scenarios/squad-channel.md) lists the
+clean candidate, sealed released profile and Podway release inputs, the
+eleven installed cases and the evidence and restoration requirements. Reuse
+the held Job from baseline through revision-fenced manual completion.
+`SUITE=all` omits this suite. Default-policy Plan Mode remains unverified
+until observed in the guest.

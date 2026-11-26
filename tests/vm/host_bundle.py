@@ -899,9 +899,9 @@ def build_bundle(
     context = load_guest_context(context_path)
     declarations = load_suites()
     suite_map = declarations["suites"]
-    # The Epic Handler approval covers one explicitly selected manual Job.
+    # Role procedure qualification requires explicit manual selection.
     names = (
-        sorted(set(suite_map) - {"epic-role-procedures"})
+        sorted(set(suite_map) - {"epic-role-procedures", "squad-channel"})
         if suites_selection == "all"
         else [suites_selection]
         if suites_selection in suite_map
@@ -909,7 +909,9 @@ def build_bundle(
     )
     if not names:
         raise BundleError("select a consumer-declared suite or all")
-    exact_suites = {"role-foundations", "epic-role-procedures"} & set(names)
+    exact_suites = {"role-foundations", "epic-role-procedures", "squad-channel"} & set(
+        names
+    )
     exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
     if exact_harness:
@@ -928,6 +930,7 @@ def build_bundle(
         "haepari-combination",
         "role-foundations",
         "epic-role-procedures",
+        "squad-channel",
     }
     combination = None
     if "haepari-combination" in names:
@@ -997,9 +1000,12 @@ def build_bundle(
         raise BundleError("previous Podway release requires a manual dependency suite")
     if "podway-upgrade" in names and podway_previous_release is None:
         raise BundleError("podway-upgrade requires the sealed previous Podway release")
-    if {"release-acceptance", "role-foundations", "epic-role-procedures"}.intersection(
-        names
-    ):
+    if {
+        "release-acceptance",
+        "role-foundations",
+        "epic-role-procedures",
+        "squad-channel",
+    }.intersection(names):
         baseline_podway = next(
             row for row in stable_profile["components"] if row["name"] == "podway"
         )
@@ -1011,7 +1017,10 @@ def build_bundle(
             if version == "0.2.16" and podway_previous_release is not None
             else None
         )
-        if (version != "0.2.14" or "epic-role-procedures" in names) and (
+        if (
+            version != "0.2.14"
+            or {"epic-role-procedures", "squad-channel"}.intersection(names)
+        ) and (
             expected_binary is None
             or baseline_podway["executable_sha256"] != "sha256:" + expected_binary
         ):
@@ -1135,6 +1144,18 @@ def build_bundle(
                 PODWAY_PREVIOUS_RELEASE_FILES,
             )
         )
+    if "squad-channel" in names:
+        baseline_components = {row["name"]: row for row in stable_profile["components"]}
+        baseline_version = baseline_components["podway"]["version"].removeprefix("v")
+        release_skill = (
+            bundle / f"dependencies/podway-{baseline_version}/skills/use-podway"
+        )
+        if skill_tree_digest_from_directory(release_skill) != baseline_components.get(
+            "use-podway", {}
+        ).get("skill_tree", {}).get("sha256"):
+            raise BundleError(
+                "Squad baseline Podway skill differs from its matching sealed release"
+            )
     if combination is not None:
         combined = derive_candidate_profile(
             combination["profile"],

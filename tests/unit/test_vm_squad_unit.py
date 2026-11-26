@@ -561,3 +561,23 @@ def test_driver_staging_failure_preserves_invalid_original_inventory(
         == 2
     )
     assert (results / "inventories.json").read_bytes() == invalid
+
+
+def test_task211_historical_squad_case_inventory_keeps_its_own_suite():
+    historical = json.loads((VM / "fixtures/squad/cases.json").read_bytes())
+    channel = json.loads((VM / "fixtures/squad-channel/cases.json").read_bytes())
+    assert historical["schema"] != channel["schema"]
+    assert "resume-review-evidence" in channel["cases"]
+    assert (
+        "native-ee-no-channel-before-herdr"
+        in channel["cases"]["mixed-channel-delivery"]
+    )
+    assert (
+        "first-due-herdr-creates-invocation-channel"
+        in channel["cases"]["mixed-channel-delivery"]
+    )
+    registry = json.loads((VM / "host_suites.json").read_bytes())["suites"]
+    assert set(registry["epic-squad"]["manual"]["required_scenarios"]) == set(
+        historical["cases"]
+    )
+    assert registry["epic-squad"]["argv"] != registry["squad-channel"]["argv"]

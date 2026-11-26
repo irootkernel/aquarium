@@ -561,7 +561,9 @@ Supply the current `dispatch` or an entry in `dispatches`, its native
 the observation. An exact duplicate returns the pending reservation for
 recovery. Keep that reservation open while its original operation is unsettled.
 
-Channel-activated callers always pass `native.squad_channel.invocation` into
+The packaged Squad execution context carries both v3 checkpoint Channel
+fields through the current Action and successors. Channel-activated callers
+pass `native.squad_channel.invocation` into
 `reserve()` as `context.channel_invocation`. A new Herdr reservation with
 `contract: channel` also takes `context.channel_delivery = {channel, handle}`.
 The Channel must be open and its active handle must match the actual instance.

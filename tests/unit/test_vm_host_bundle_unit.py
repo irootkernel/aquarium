@@ -633,6 +633,65 @@ class HostBundleTest(unittest.TestCase):
         path.write_text(json.dumps(document, indent=2) + "\n")
         return path
 
+    def test_task211_squad_channel_rejects_dirty_harness_before_sealing(self):
+        with self.assertRaisesRegex(self.module.BundleError, "clean exact candidate"):
+            self.build("squad-channel", mode="manual", baseline_profile=None)
+
+    def test_squad_channel_refuses_older_or_unsealed_podway_baseline(self):
+        clean = Path(tempfile.mkdtemp(prefix="squad-baseline-", dir=self.work))
+        self.module._git(
+            self.repository, "clone", "-q", str(self.repository), str(clean)
+        )
+        profile = self.baseline()
+        baseline = json.loads(profile.read_text())
+        podway = next(row for row in baseline["components"] if row["name"] == "podway")
+        current_release = (self.work / "sealed-podway").resolve()
+        older_release = (self.work / "unsealed-podway").resolve()
+        older_release.mkdir()
+        for version, previous in (
+            ("v0.2.14", None),
+            ("v0.2.16", None),
+            ("v0.2.16", older_release),
+        ):
+            with self.subTest(version=version, input=previous):
+                podway.update(version=version, executable_sha256="sha256:" + "a" * 64)
+                profile.write_text(json.dumps(baseline))
+                with self.assertRaisesRegex(
+                    self.module.BundleError, "matching sealed Podway"
+                ):
+                    self.build(
+                        "squad-channel",
+                        mode="manual",
+                        repository=clean,
+                        baseline_profile=profile,
+                        podway_release=current_release,
+                        podway_previous_release=previous,
+                    )
+        podway["executable_sha256"] = (
+            "sha256:" + self.module.PODWAY_PREVIOUS_RELEASE_FILES["bin/podway"]
+        )
+        profile.write_text(json.dumps(baseline))
+        hashes = {}
+        for relative in self.module.PODWAY_RELEASE_FILES:
+            path = current_release / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"synthetic {relative}\n")
+            hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with (
+            mock.patch.object(self.module, "PODWAY_RELEASE_FILES", hashes),
+            self.assertRaisesRegex(
+                self.module.BundleError, "exact archive, provenance"
+            ),
+        ):
+            self.build(
+                "squad-channel",
+                mode="manual",
+                repository=clean,
+                baseline_profile=profile,
+                podway_release=current_release,
+                podway_previous_release=older_release,
+            )
+
     def test_upgrade_suites_require_explicit_released_baseline(self):
         for suite in (
             "podway-upgrade",
@@ -977,9 +1036,15 @@ class HostBundleTest(unittest.TestCase):
                 podway_release=release,
             )
             self.assertEqual(
-                record["declared_suites"], sorted(set(registry) - {dedicated})
+                record["declared_suites"],
+                sorted(set(registry) - {dedicated, "squad-channel"}),
             )
-            self.assertEqual(len(record["jobs"]), len(registry) - 1)
+            self.assertEqual(len(record["jobs"]), len(registry) - 2)
+            self.assertTrue(
+                {"epic-role-procedures", "squad-channel"}.isdisjoint(
+                    job["suite"] for job in record["jobs"]
+                )
+            )
             self.module._git(clean, "config", "status.showUntrackedFiles", "no")
             dirty = clean / "tests/vm/recipes/untracked-recipe.py"
             dirty.write_text("dirty aggregate harness\n")
@@ -1609,3 +1674,26 @@ def test_epic_role_procedures_mock_registration(tmp_path):
     assert enrolled["suites"].pop(name) == mock_row
     assert enrolled == pre_enrollment
     host.validate_suite(name, mock_row, files)
+
+
+def test_task211_squad_channel_registry_uses_exact_manual_authority():
+    host = load_module("squad_channel_bundle", REPOSITORY / "tests/vm/host_bundle.py")
+    cases = json.loads(
+        (REPOSITORY / "tests/vm/fixtures/squad-channel/cases.json").read_bytes()
+    )["cases"]
+    registry = host.load_suites()
+    row = registry["suites"]["squad-channel"]
+    assert row["modes"] == ["manual"]
+    assert (
+        row["authorization_reference"] == "epic-044-task211-explicit-vm-test-authority"
+    )
+    assert row["environment_profile"] == "podway-candidate"
+    assert row["manual"]["required_scenarios"] == list(cases)
+    assert {
+        f"results/squad-channel/{name}"
+        for name in (
+            "originals.tar",
+            "originals.manifest.json",
+            *(case + ".json" for case in cases),
+        )
+    } <= set(row["required_outputs"])

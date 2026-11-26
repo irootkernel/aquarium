@@ -93,11 +93,11 @@ Readiness requires a supported Apple Silicon CLI, compatible storage, doctor wit
 
 Project setup performs no broker discovery. Only successful unregistered_workspace permits a registration proposal; resolution errors preserve their native code. Creation, binding, rebind, unarchive and ignore changes require exact approved targets. Explicit setup permits bounded zero-write Project listing. Listing grants no mutation authority.
 
-Requested Handoff, Memo and Channel communication remains available in Plan Mode without per-tool approval overrides. All 35 native tools publish communication context and readOnlyHint true; physical zero-write guarantees apply only to covered reads. Message contents retain their separate execution authority. Actual tool denials must not be bypassed.
+The EPIC-035 adoption record at `b3c43ba` covers the scoped v0.1.4 integration. Default-policy Plan Mode and managed `sorage-adoption` observations remain unverified. Actual host permission governs communication. All 35 native tools publish communication context and readOnlyHint true; physical zero-write guarantees apply only to covered reads. Message contents retain their separate execution authority. Actual tool denials must not be bypassed.
 
 Updating compatible v0.1.3 storage needs no new migration; update the matching CLI and complete skill, reconnect MCP, and verify server identity, instructions and tool annotations. Older storage follows the approved backup/restore and migration procedure.
 
-Handoff reading, processing, feedback and document acceptance remain distinct; inline content can have null storageKey. Native Revision/Row Version fences and uncertain-request recovery belong to use-sorage. Memo or Channel content grants no work authority or roadmap completion. Aquarium does not add a broker, Channel scheduler or automatic Channel transport.
+Handoff reading, processing, feedback and document acceptance remain distinct; inline content can have null storageKey. Native Revision/Row Version fences and uncertain-request recovery belong to use-sorage. Memo or Channel content grants no work authority or roadmap completion. In [new packaged Epic Squad](../../plugins/aquarium/references/epic-squad-collaboration.md), due Herdr roles use one invocation Channel and native roles return native results. Sorage owns the broker and the current Aquarium Action coordinates assignment and handling. An invocation requires no separate scheduler, registry or Project registration. Standalone Herdr Review, Task Handler, Epic Validator, New Project, New Feature, Refactor and War Room retain their transport contracts.
 
 ## Podway Readiness
 

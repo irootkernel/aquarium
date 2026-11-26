@@ -992,3 +992,27 @@ Action. Keep these receipts in the existing evidence custody.
   recovery record. An authenticated wrong value can prove a semantic defect.
   Missing or foreign receipts cannot supply that proof. The output cites
   current evidence and preserves the earlier EE report's raw bytes and producer.
+
+
+## Packaged Squad execution
+
+The exact Squad Goal and Validation bindings share the packaged current Action,
+review, commit and final proof controls described above. Resolve the owner
+from the invocation, retained binding and native tuple. Standalone Validator
+keeps its own entrypoint. Squad consumes its independent panels and original
+continuous EE through the [Squad composition contract](epic-squad-execution.md).
+
+A selected `prior-applies` reuses the applicable original review. Provider
+and waiver leaves retain their approved operation, original findings and
+settlement. Squad's `not-required` Action records the approved policy,
+exact candidate, independent first-view reference and native producer
+attempt. Its current issues and Writer re-entry read that original policy
+without a provider operation, ordinal or waiver receipt. Validation's
+unguarded `blocked` option remains available when admission is inconclusive.
+
+Squad's new commit intake verifies the approved composition and unused grant.
+Successful recovery checks that composition, the consumed grant, original
+operation and post-hook Git result before native finalization. Final record
+reuse retains the original EE and uses the exact Validation package's
+operation identities and executor. Handler uses `aquarium-handler` version
+`1`. Squad uses `aquarium-squad` version `1`.

@@ -16,6 +16,7 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ### Changed
 
+- Epic Squad uses dedicated Goal and Validation procedures. New mixed teams require compatible Sorage Channel support for Herdr roles. Native-only and retained runs keep their existing transport, and explicit Podway opt-outs continue through the ordinary Squad workflow.
 - Epic Handler uses the shared Goal and Validation procedures with native Task and Epic Evaluators. Regenerate and requalify adopted bindings before switching to the new definitions. Retained sessions continue under their admitted definitions, and explicit opt-outs follow the retained Handler route.
 - Support Haepari v0.1.1 in managed VM verification, including release-service plan v2, same-release skill verification and verified partial exports that retain the original Job verdict. Set an absolute `HAEPARI_HOME` when invoking the host adapter.
 

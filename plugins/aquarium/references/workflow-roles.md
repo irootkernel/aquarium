@@ -38,10 +38,10 @@ requires fresh scenario Executors for full work and admitted confirmation work.
 Missing required fresh coverage leaves QA `INCOMPLETE`.
 
 On Channel-activated Squad routes, CO is Sorage `main`, EE/TE/EV are
-`judge`, and TO/EX/SO are `worker`. TASK-197 supplies the pure helper.
-TASK-205 connects upstream handling, TASK-215 activates planning admission,
-and TASK-211 activates execution. Existing and retained invocations keep their
-original role and transport contracts.
+`judge`, and TO/EX/SO are `worker`. New packaged Squad invocations create
+their Channel when the first Herdr role is due and keep the UUID through
+settlement and resume. Retained invocations keep their original role and
+transport contracts.
 
 ## Task duties and specialist selection
 
