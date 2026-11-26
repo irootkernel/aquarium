@@ -208,9 +208,9 @@ agent guides and records no functional acceptance.
 ## Role and Podway orchestration plan
 
 [Shared foundations (EPIC-042)](roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations)
-completed the shared foundation for v0.1.24. The remaining planned stages
-are [native Epic Procedures (EPIC-043)](roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
-[Channel-backed Epic Squad (EPIC-044)](roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
+and [native Epic Procedures (EPIC-043)](roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution)
+completed the first two stages for v0.1.24. The remaining planned stages
+are [Channel-backed Epic Squad (EPIC-044)](roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
 and [Release Procedures and Squad (EPIC-045)](roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
 Each owns its verification and closeout. EPIC-046 reserves six later workflows
 without a release commitment.

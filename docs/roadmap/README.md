@@ -94,7 +94,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-036 | Adopt Mulgae v0.1.26 | Completed |
 | EPIC-037 | Adopt Podway v0.2.17 | Completed |
 | EPIC-042 | Establish shared role-aware execution foundations | Completed |
-| EPIC-043 | Adopt common Epic Procedures and native Handler execution | In Progress |
+| EPIC-043 | Adopt common Epic Procedures and native Handler execution | Completed |
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
@@ -1218,23 +1218,46 @@ Planning identity migration: draft EPIC-037 through EPIC-041 become main EPIC-04
 
 ## EPIC-043: Adopt common Epic Procedures and native Handler execution
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** v0.1.24
 
 **Depends On:** EPIC-042
 
-Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+EPIC-043 delivered the owner-neutral common Epic Goal, Epic Validation and
+conditional UI authoring fragments, packaged `aquarium-epic-handler-goal` and
+`aquarium-epic-handler-validation` native sources and bindings (excluding
+`epic-validator`), source-derived `inspect --graph` and `--installed-package`
+projection with scoped native early Epic Evaluator planning, and native Epic
+Handler integration. Packaged Handler execution uses distinct native Task and
+Epic Evaluators, Task Operators and bounded Support Operators, current-attempt
+assessment citations, applicable verification, review and rendered-UI reuse,
+and finite record-only closeout with pinned original requirements.
 
-The common Epic Procedures will build assessment citations from the current
-attempt's resolved evidence. Each candidate will carry a record of which
-verification still applies and references to the complete original review
-reports. For an eligible record-only closeout, one independent assessment
-will cover the completed validation's applicability and the checked proposal.
-Handler will adopt these contracts first. User acceptance and commit
-authorization remain separate.
+This stage is breaking when adopting the new Handler definitions: regenerate
+and requalify existing adopted bindings for role-slot dispatch before switching
+consumers. Retained definitions, active sessions and explicit pre-session
+Podway opt-outs continue under their original Handler contracts without
+automatic migration. User acceptance and commit authorization remain separate.
 
-**Detailed SOT:** [Adopt common Epic Procedures and native Handler execution dossier](../todo/TODO-EPIC-PROCEDURES.md)
+**Canonical Outcomes:** [Packaged Handler Goal contract](../../plugins/aquarium/references/adaptive-procedures.md#packaged-epic-handler-task-goal), [packaged Handler Validation contract](../../plugins/aquarium/references/adaptive-procedures.md#packaged-handler-validation), [Epic Handler](../../plugins/aquarium/skills/epic-handler/SKILL.md), [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence), [Validation orchestration](../../plugins/aquarium/references/validation-orchestration.md#packaged-handler-closeout), [plan handoff](../../plugins/aquarium/references/plan-handoff.md#native-epic-handler-planning), [adaptive execution](../../plugins/aquarium/references/adaptive-execution.md#packaged-handler-entry-and-succession), [Procedure node contracts](../../plugins/aquarium/references/procedure-node-contracts.md#packaged-task-goal-in-epic-handler), [local interfaces](../specs/local-interfaces.md#adaptive-definition-interfaces), [testing contract](../../TESTING.md#epic-handler-role-procedures), and [installed Handler observations and limits](../../tests/vm/README.md#epic-043-installed-handler-observations).
+
+Installed verification applies to clean committed candidate
+`f40052ab7991d899a5fc2daab2a34dbbf58d0c17` (`v0.1.23-dev.f40052ab7991`) with
+official Podway `v0.2.17` and Codex `0.172.0`. The dedicated managed UTM suite
+`SUITE=epic-role-procedures MODE=manual` passed all six scenarios (`36/36`
+checks) with complete native export (`16/16` outputs) and verified zero-drift
+consumer restoration, subject to the recorded live-LLM, Herdr-CLI and
+pre-staging scope limits. All four local `make test` stages passed across
+configured Gaori runs on that exact commit; the combined `gaori run test`
+timeout remains tracked under
+[DF-010](../deferred-feedback/README.md#df-010-reconcile-full-gate-timing-before-unattended-release-checks).
+Master's separate skill functional verification, overall Epic acceptance, host
+installation and release acceptance (`SUITE=release-acceptance`) remain
+separate boundaries. [EPIC-044](#epic-044-integrate-channel-backed-epic-squad-collaboration)
+and [EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad) own
+Squad Channel and Release activation and verification. Git history retains the
+settled temporary dossier.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |

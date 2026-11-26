@@ -2277,7 +2277,7 @@ semantic assessment remains separate from both native results.
 These observations do not establish release qualification, host installation,
 Master's overall Epic acceptance or broader support beyond the exercised cases.
 
-### Epic Handler role procedures
+## Epic Handler role procedures
 
 The [epic-role-procedures scenario](recipes/scenarios/epic-role-procedures.md)
 uses the sealed committed harness and `podway-candidate` profile to check
@@ -2287,9 +2287,75 @@ Master-approved Epic VM envelope reference. Select the suite by name with
 `MODE=manual` to prepare the single authorized Job. The Job collects the
 original case files in a bounded archive with a manifest. Consumer cleanup
 checks the restored Podway executable and complete paired skill against the
-released profile. EPIC-043 Validation owns the installed results.
+released profile. The installed EPIC-043 observations follow below.
 
-For the opt-in Codex 0.169.0 follow-up observation, use the
+For the opt-in Codex 0.171.0 follow-up observation, use the
 [P04 operator runbook](recipes/scenarios/epic-role-procedures-p04.md).
 The previous external-history sealer remains held until the original owning
 channel supplies live evidence.
+
+### EPIC-043 installed Handler observations
+
+The dedicated Haepari UTM suite `SUITE=epic-role-procedures MODE=manual` passed
+on clean committed Aquarium candidate `f40052ab7991d899a5fc2daab2a34dbbf58d0c17`,
+development version `v0.1.23-dev.f40052ab7991`, with sealed artifact tree
+`sha256:a7fe7a5ebc9567b20ad6c90460557d534308a2cda35f5e30a90bfaca1a9a2a1a` and the
+clean committed harness (`dirty_harness_snapshot: false`). The run observed the
+released Aquarium `v0.1.23` baseline before installing the candidate against
+official Podway `v0.2.17` and Codex `0.172.0` under candidate profile
+`proposed-candidate-haepari-0.1.0-aquarium-0.1.23-codex-0.172.0-podway-0.2.17-dev-f40052ab7991-podway-upgrade`
+(`sha256:39ae8daf694fb399cb0319079947acb8690e3db6dcfa8b0d7ef76ebfd2e839e8`).
+
+The single held manual Job finished with native verdict `PASS` (`workload_outcome:
+pass`, `evidence_completeness: complete`, `cleanup_outcome: verified`,
+`consumer_cleanup: verified`, `partial: false`), and stock `make test-vm-host`
+reconnect exited `0`. All `16/16` required native outputs were collected and
+verified, including `originals.tar` containing `76` unique original files
+(`1,800,069` raw bytes, `1,863,680` tar bytes, within the 256-file and 64 MiB
+bounds). All six scenarios and all `36/36` declared checks passed.
+
+| Scenario | Checks | Actual observation and boundary |
+| --- | --- | --- |
+| `handler-admission-and-roles` | 6/6 pass | Installed `manage_adaptive_procedure.py inspect --graph --installed-package` exited `0` for both `epic-handler-goal.yaml` (59 placements) and `epic-handler-validation.yaml` (63 placements) through real Podway `procedure check` and `preview` with zero worktree writes, zero `.candidates/` residue, and exit `2` on mixed `--source` or non-handler `squad-goal.yaml`. Continuity EE, distinct TE, author/Coordinator overlap refusals, real Podway `epic-check-route` `support` decision with bounded factual SO intake, zero member Task-phase skill loads, host-denial holds, and foreign/busy/stale refusals passed. |
+| `planning-member-validation` | 6/6 pass | P01 through P06 planning, retention, plain start, separately fenced begin, and live installed Codex `0.172.0` read-only `task-investigate` returned a verbatim `7,442`-byte `aquarium.executor-handoff/v3` report with zero worktree writes, passing installed `adaptive_roles.py intake` (`intaken`) and `settle` (`settled`, zero hold), then advancing to running `task-team` with `investigation_author_proof` and zero dispatch or initialization. Uncertain begin preserved prepared revision `0`; member commit verified trailers and digest; the substantive roster gate blocked unfinished or open-correction members; 36-step member completion reached `completed`/`achieved`/`handed_off`; qualified `task=None` Validation successor archived the predecessor and verified archived author readbacks at `epic-check-plan`; and `handler_acceptance` refused delegated closeout while accepting actual user `conditional-closeout`. |
+| `criteria-and-roadmap-promotion` | 7/7 pass | Real Podway `v0.2.17` record-only closeout walked to `epic-goal-outcome`, rejected superseded and undeclared citations with `CRITERION_CITATION_INVALID`, resolved current citations with `validation_reuse_projection`, kept pinned `docs/roadmap/README.md` as original requirement source and sole delta through record check, closeout commit trailers, and `handler_tree_identity`, reused the unchanged Validation EE report with zero new dispatch, verified live `evidence read` plus historical `outcome lookup`, and refused postimage, coverage, and unauthorized-path drift. |
+| `verification-and-review-reuse` | 7/7 pass | First independent integration, `handler_review_facts` across `subagent-review`, `mulgae`, `herdr`, and `waived` with route and ordinal mismatch refusal, executed check receipt and `evidence_applicability` same-target and verified unchanged-slice reuse, due coverage on changed, unknown, and missing slices plus command, input, dependency, unverified, and exit-conflict deltas, `validation_shared_assignment` verification, and installed guest `herdr 0.9.5` CLI plus unsettled-operation same-ordinal recovery contracts passed. |
+| `rendered-ui-consumer` | 5/5 pass | Guest Chrome `158.0.8127.37` headless CDP rendered `list.html` filter and `details.html#coral` transition, focus, and state with PNG captures for unchanged reuse and changed `Details v2` review, blocked on failed observations, preserved browser-unavailable gaps before and during review, recorded documentation-only `not-applicable`, and refused author-conflicted, stale, and non-independent evidence. |
+| `retained-and-opt-out-upgrade` | 5/5 pass | Released Aquarium `v0.1.23` retained `aquarium-goal-v2.yaml` remained untouched under candidate `v0.1.23-dev.f40052ab7991` with single logical EE correlation; explicit `--podway-opt-out` returned `podway-inapplicable` on `epic-squad` and `new-feature` and rejected `epic-handler` pre-Podway with zero `.podway/` state; fresh generation-2 sessions stayed isolated; and preimage escrow preceded post-staging restoration. |
+
+After staging completed, consumer cleanup restored the exact pre-Job guest state
+byte-for-byte (`8,984` to `8,984` inventory entries, `0` violations, exact
+Codex configuration digest, and unchanged Podway `v0.2.17` binary and complete
+`use-podway` skill digests) and returned the shared `utm-macos` resource to
+`available` with `occupancy: 0`. Original Job receipts, exported manifests, and
+machine-local identities stay in local runtime custody.
+
+Scope limits and separate gates:
+
+- Live LLM execution through installed Codex `0.172.0` was exercised on
+  read-only `task-investigate` through `intake`, `settle`, and `task-team`
+  readback. The 36-step member completion to `task=None` Validation successor
+  (`epic-check-plan`) and record-only closeout flows drove the real Podway
+  `v0.2.17` CLI and installed candidate Python helpers directly without
+  additional LLM turns.
+- `herdr-original-ordinal-recovery` verified the installed guest `herdr 0.9.5`
+  CLI and installed `adaptive_roles` and `adaptive_execution` same-operation,
+  same-ordinal recovery contracts without spawning a live Herdr daemon pane.
+- The `consumer-restoration` check inside `retained-and-opt-out-upgrade.json`
+  was captured pre-staging to record that the preimage escrow was present
+  (`preimage_escrow_present: true`; its content fields were not captured at
+  that point). Actual post-staging restoration is verified in exported
+  `consumer-cleanup.json` (`consumer_cleanup: verified`, `0` violations)
+  alongside the `before`, `candidate`, and `after` inventory snapshots in
+  `inventories.json`.
+- On the same commit `f40052ab7991d899a5fc2daab2a34dbbf58d0c17`, all four local
+  `make test` stages passed across configured Gaori runs (`test-prepare`,
+  `test-unit` with `6,062` passed and `3` skipped for the explicitly selected
+  native authoring binary, `test-int`, and `test-e2e`), while the single
+  combined `gaori run test` invocation hit its configured `3600s` timeout during
+  `test-int` with zero observed test failures (tracked under
+  [DF-010](../../docs/deferred-feedback/README.md#df-010-reconcile-full-gate-timing-before-unattended-release-checks)).
+- These agent-executed observations do not replace Master's separate skill
+  functional verification, Master's overall Epic acceptance, host installation,
+  or release acceptance (`SUITE=release-acceptance`), and do not qualify
+  successor EPIC-044 Squad Channel or EPIC-045 Release consumers.

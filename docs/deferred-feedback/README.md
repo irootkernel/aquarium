@@ -56,7 +56,7 @@ This index owns small actionable findings intentionally postponed from current w
 
 ## DF-010: Reconcile full-gate timing before unattended release checks
 
-- Actionable issue: a configured full test run exhausted its existing timeout before an aggregate result was available. Passing completed stages do not establish a full-gate pass, and the cause of the overrun remains unresolved.
-- Owner: the [Make test authority](../../Makefile), [testing contract](../../TESTING.md) and configured Gaori full-test command.
-- Reason for deferral: isolated Epic corrections have focused behavioral and integrity evidence; the original timed-out aggregate remains a negative result. Timing diagnosis is separate from those corrections and does not waive a future required release gate.
-- Re-entry condition: before the next required unattended full release check, diagnose stage cost and environment, reconcile the authoritative command budget, and obtain an actual terminal aggregate result. Do not relabel a timeout as a pass or weaken required checks.
+- Actionable issue: a configured full test run exhausted its existing timeout before an aggregate result was available. Passing completed stages do not establish a full-gate pass, and the cause of the overrun remains unresolved. On EPIC-043 candidate `f40052ab7991d899a5fc2daab2a34dbbf58d0c17`, `gaori run test` again hit `.gaori/tester.yaml`'s `test.timeout_sec: 3600` during `test-int` with zero observed failures; measured stage durations (`test-prepare` 1s, `test-unit` 3,502s vs `test-unit.timeout_sec: 1800`, `test-int` 611s, `test-e2e` 21s) totaled about 4,135s.
+- Owner: the [Make test authority](../../Makefile), [testing contract](../../TESTING.md) and configured Gaori commands in [`.gaori/tester.yaml`](../../.gaori/tester.yaml).
+- Reason for deferral: isolated Epic corrections have focused behavioral and integrity evidence; the original timed-out aggregate remains a negative result. Timing diagnosis and budget reconciliation are separate from those corrections and do not waive a future required release gate.
+- Re-entry condition: before the next required unattended full release check, diagnose stage cost and environment, reconcile the authoritative `test` and `test-unit` command budgets, and obtain an actual terminal aggregate result. Do not relabel a timeout as a pass or weaken required checks.

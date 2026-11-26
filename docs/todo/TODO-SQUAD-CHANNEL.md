@@ -2,7 +2,7 @@
 
 ## Main integration and release target
 
-Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks. EPIC-043 through EPIC-045 have 19 Planned Tasks across stages of 5, 4 and 10. EPIC-046 has no v0.1.24 delivery commitment.
+Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks and EPIC-043 completed five Epic Procedure Tasks. EPIC-044 and EPIC-045 have 14 Planned Tasks across stages of 4 and 10. EPIC-046 has no v0.1.24 delivery commitment.
 
 The worktree draft identifiers map to main as follows: draft EPIC-037/038/039/040/041 become EPIC-042/043/044/045/046; draft TASK-189/190/191/192 become TASK-217/218/219/220. TASK-193 through TASK-216 keep their identities. Main's existing EPIC-037 and TASK-189 through TASK-192 still own Podway v0.2.17 adoption. Historical review reports keep their original source identities and scope; the mapping does not renew their approval.
 
@@ -27,7 +27,7 @@ Sole consumer: EPIC-044. All member Tasks remain Planned; no product implementat
 | Delivery Epic | Stage outcome | Tasks |
 | --- | --- | --- |
 | [EPIC-042](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations) | Completed shared role-aware execution foundations | 9 |
-| EPIC-043 | Adopt common Epic Procedures and native Handler execution | 5 |
+| [EPIC-043](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution) | Completed common Epic Procedures and native Handler execution | 5 |
 | EPIC-044 | Integrate Channel-backed Epic Squad collaboration | 4 |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | 10 |
 
@@ -114,8 +114,9 @@ records the current owners and load points. TASK-199 transferred the future
 instruction, support and failure-recovery obligations below in commit
 `51d2640b18cd87370f699ddfddc1fa69d51aa40a`. Git retains the original
 requirements and planning identity map at `953d2db32c3c5631f6084d8851612a5fb62b3eb5`.
-EPIC-044 owns the Squad changes and consumes the common Goal and Validation
-work after EPIC-043 accepts it. The
+EPIC-044 owns the Squad changes and consumes the accepted common Goal and
+Validation outcomes from
+[EPIC-043](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution). The
 [Squad instruction boundary](../architecture/components.md#squad-instruction-boundary)
 identifies the current role and execution owners.
 
@@ -179,9 +180,10 @@ handoff. TASK-215 consumes the EPIC-043 common fragments and projection, then
 owns the distinct Squad roots, full session controls, exact bindings and known
 records before Squad plan approval. Preserve first-view contributors, selected
 review policy, manual targets, and independent exact-source fit. Verify early
-EE and due Channel startup, provider and graph refusal, and simultaneous
-Handler/Squad retention without ambiguous lookup. Old templates and admitted
-bundles remain under their original contracts.
+EE and due Channel startup, provider and graph refusal (preserving `PCONTINUE`
+and holding `P04`/`P06` when a required native graph is unavailable), and
+simultaneous Handler/Squad retention without ambiguous lookup. Old templates
+and admitted bundles remain under their original contracts.
 
 Verify that the expanded Squad roots carry EPIC-043's current-attempt
 citations, candidate evidence references and record-only closeout guards.
@@ -619,13 +621,19 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
             "label_ko": "완료",
             "target": "P04",
             "effect": "advance"
+          },
+          {
+            "condition": "required-graph-unavailable",
+            "target": "PCONTINUE",
+            "effect": "advance",
+            "label_ko": "필수 그래프 불가"
           }
         ],
         "reentry": "Preserve unrelated accepted evidence; invalidate only the changed obligation and dependent evidence.",
-        "type": "action",
+        "type": "decision",
         "agent_slot": null,
         "native_role": "coordinator",
-        "pending_policy": "Keep this action and original assignment active until complete result intake and settlement; recover the same operation. Do not transition on idle/done or timeout.",
+        "dispatch": "consume-recorded-judgment-only",
         "native_id": "draft-complete-execution-graph",
         "planning_only": true
       },

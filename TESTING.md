@@ -1300,9 +1300,14 @@ a native PASS cannot supply missing consumer-scope proof or Master's overall
 acceptance. No VM suite or automated LLM evaluation runs inside ordinary
 `make test`.
 
-`epic-role-procedures` is a manual installed gate under EPIC-043 Validation.
+## Epic Handler role procedures
+
+`epic-role-procedures` is a manual installed gate for EPIC-043.
 Its [scenario](tests/vm/recipes/scenarios/epic-role-procedures.md) defines the
 sealed inputs, Handler cases, original evidence archive and Podway restoration
 checks. The named production route carries Master's authorization for one
 manual Job. Offline checks exercise the production registry and evidence
-helpers. EPIC-043 Validation records the installed observations.
+helpers. The [installed EPIC-043 observations](tests/vm/README.md#epic-043-installed-handler-observations)
+record the candidate-bound UTM outcomes, consumer restoration and exact scope
+limits; Master's separate skill functional verification, overall Epic
+acceptance and release acceptance (`SUITE=release-acceptance`) remain separate.
