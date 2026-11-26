@@ -90,7 +90,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-032 | Adopt Haepari across integrated tools | Completed |
 | EPIC-033 | Qualify the combined environment and retire the development channel | Completed |
 | EPIC-034 | Adopt Podway v0.2.15 and contract generation 2 | Completed |
-| EPIC-035 | Adopt Sorage v0.1.4 | In Progress |
+| EPIC-035 | Adopt Sorage v0.1.4 | Completed |
 | EPIC-036 | Adopt Mulgae v0.1.26 | Completed |
 | EPIC-037 | Adopt Podway v0.2.17 | Completed |
 | EPIC-042 | Establish shared role-aware execution foundations | Completed |
@@ -1099,23 +1099,27 @@ requirements; Git history retains the settled execution dossier.
 
 ## EPIC-035: Adopt Sorage v0.1.4
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 Raise the supported stable v0.1.x floor to v0.1.4, adopt native preflight and the
 one-way storage upgrade, and support optional MCP and explicit Handoff/Memo/Channel
 operations. This is breaking: existing users need a matching executable/skill update
-and, for older storage, a separately approved migration. Installed qualification
-belongs in the dedicated UTM VM before support acceptance; source and unit checks
-are insufficient.
+and, for older storage, a separately approved migration. Aquarium v0.1.22
+(`659e4a5`) and v0.1.23 (`fb55ce3`) shipped these changes, and `TASK-094` recorded
+scoped direct UTM observations against official Sorage v0.1.4. Master directed
+EPIC-035 to close on that shipped and recorded evidence on 2026-11-26. The managed
+`sorage-adoption` suite, default-policy Plan Mode admission and a separate Epic
+technical assessment retain the coverage limits recorded in the linked closeout
+record. Git history retains the settled temporary dossier.
 
-**Detailed SOT:** [Sorage adoption dossier](../todo/TODO-SORAGE-013.md)
+**Canonical Outcomes:** [Sorage readiness](../specs/tool-integrations.md#sorage-readiness), [local interfaces](../specs/local-interfaces.md), [tool catalog](../../plugins/aquarium/references/tool-catalog.md#sorage), [installed observations and directed closeout](../../tests/vm/README.md#epic-035-installed-observations-and-directed-closeout).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-181 | Adopt release identity and native preflight | Raise the floor, verify the complete paired skill and replace private SQLite diagnosis with native status and upgrade guidance. | In Progress | External Sorage v0.1.4 release |
-| TASK-182 | Integrate Sorage MCP and bundle scope | Support global/local/effective inspection and bundle v2 selection without borrowing another tool's command grammar. | In Progress | TASK-181 |
-| TASK-183 | Align integration documentation and regression scenarios | Update public and canonical contracts, executable checks and the managed VM scenario, including actual Plan Mode communication. | In Progress | TASK-182 |
-| TASK-184 | Qualify installed adoption and promote outcomes | Verify the exact committed candidate in UTM, complete independent review and actual acceptance, then promote outcomes and settle the dossier. | Planned | TASK-183 |
+| TASK-181 | Adopt release identity and native preflight | Raise the floor, verify the complete paired skill and replace private SQLite diagnosis with native status and upgrade guidance. | Completed | External Sorage v0.1.4 release |
+| TASK-182 | Integrate Sorage MCP and bundle scope | Support global/local/effective inspection and bundle v2 selection without borrowing another tool's command grammar. | Completed | TASK-181 |
+| TASK-183 | Align integration documentation and regression scenarios | Update public and canonical contracts, executable checks and the managed VM scenario, including actual Plan Mode communication. | Completed | TASK-182 |
+| TASK-184 | Qualify installed adoption and promote outcomes | Close on the shipped v0.1.23 implementation and scoped TASK-094 UTM observations at Master's direction, recording managed-suite and review limits. | Completed | TASK-183 |
 
 ## EPIC-036: Adopt Mulgae v0.1.26
 

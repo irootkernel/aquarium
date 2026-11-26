@@ -1520,10 +1520,10 @@ pass, and Master's final overall EPIC-028 acceptance remains separate.
 The [manual scenario](recipes/scenarios/sorage-adoption.md) defines the managed
 `sorage-adoption` suite for old-binary backup/restore, explicit upgrade, MCP and
 skill behavior, v0.1.3 update without migration, actual Plan Mode communication,
-and consumer restoration. Managed suite qualification remains pending. Submit only
-with exact candidate and guest installation authority; local checks do not establish
-an installed result. EPIC-035/TASK-184 may reuse the applicable observations below
-without changing its lifecycle or acceptance.
+and consumer restoration. Managed suite qualification remains unexecuted. Submit
+only with exact candidate and guest installation authority; local checks do not
+establish an installed result. The [EPIC-035 directed closeout](#epic-035-installed-observations-and-directed-closeout)
+records the shipped baseline, reused direct observations and remaining limits.
 
 ### TASK-094 direct UTM Sorage observations
 
@@ -1584,6 +1584,27 @@ scenario qualification, full Task/Epic/release-handler functionality or release
 readiness. The prior quarantine, EPIC-033 combination/shared retirement and
 Master's separate manual and overall acceptance remain unchanged. Applicable
 existing results are reused; additional Sorage regression work stopped.
+
+### EPIC-035 installed observations and directed closeout
+
+Aquarium v0.1.22 (`659e4a520e1ae0ddf4b1e4460d83da0463a5a59d`) and v0.1.23
+(`fb55ce3bf20274bfd6be76ed88a89b93c23b7616`) shipped the Sorage v0.1.4 floor,
+native zero-write preflight, optional global/local/bundle MCP configuration,
+one-way upgrade guidance, Plan Mode communication alignment, and the
+`sorage-adoption` scenario against official Sorage `v0.1.4`
+(`403dce7bcf33742a44ec7e923ff6fb5d6824a5ba`) and its complete four-file
+`use-sorage` tree (`15594b776f18229209eb3998df3eb209bcedb6776acd595037784596d962d628`).
+The scoped direct UTM observations in
+[TASK-094 direct UTM Sorage observations](#task-094-direct-utm-sorage-observations)
+remain the recorded installed evidence.
+
+On 2026-11-26, Master directed EPIC-035 to close on this shipped implementation
+and directly observed evidence. The standalone managed Haepari `sorage-adoption`
+suite (`SUITE=sorage-adoption`), Plan Mode admission under Codex's default
+approval policy, a separate EPIC-035 independent technical assessment, and
+Master's separate full workflow functional verification remain unverified. The
+roadmap `Completed` state records the directed closeout without asserting
+managed-suite qualification.
 
 ## Mulgae v0.1.27 adoption suite
 
