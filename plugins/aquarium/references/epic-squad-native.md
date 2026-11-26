@@ -45,6 +45,14 @@ model/effort telemetry remains unconfirmed. Changing a requested/defaulted profi
 or route needs user direction.
 Do not change host defaults or invent CLI flags, enforcement helpers or probes.
 
+On a Channel-activated Herdr route, observe the actual allocation and startup
+identity before sending the role initialization prompt. Verify the invocation
+UUID, register the actual judge or worker, then initialize the role. The
+Coordinator verifies its main row through `channel_create` or `channel_show`.
+Include the UUID and the role's own reporting handle in its initialization
+instructions. At early EE planning these steps span `PS_CHANNEL` and
+`PS_HERDR_EE`. Verify initialization settlement before sending node work.
+
 Use the same known agent for prompt submission, waiting and complete output
 retrieval under the installed Herdr contract. Acknowledged submission, idle or
 done is not a result. Inspect blocked startup, permission/question UI, uncertain
@@ -75,6 +83,15 @@ state or short tail cannot rule one out. Follow the installed permission contrac
 and wait for a required user answer without broadening access or queuing another
 work prompt.
 
+Recover the Channel by its retained UUID. Keep an uncertain operation in the
+separate Channel pending record. A later refusal or a matching display name
+cannot settle it. For a lost create, recover the exact call result or independent
+evidence binding the original invocation and create to its UUID, then verify
+that UUID. If recovery stays unresolved, preserve the continuation at
+`PCONTINUE` in planning or `CSTOP` in execution. A verified closed UUID blocks
+Herdr readiness. On resume from `stopped-resumable`, the Coordinator restores
+`invocation.disposition` to `active` before resuming Channel operations.
+
 Before replacing a participant, preserve original sources, candidate, findings,
 checks, closures, selected profile, actual observations and remaining authority.
 Use the same authorized route/profile unless the user directs a team change;
@@ -102,6 +119,11 @@ the Coordinator, continuous EE and tabs still used by other helpers or the user.
 Verify disposable/shared output cleanup or its retained-output handoff under the
 [cleanup contract](artifact-cleanup.md) before advancing the Task.
 
+On an activated route, confirm the outgoing handle's removal after intake and
+settlement. Reuse a retained handle only for the same verified active instance
+and role. Choose a fresh handle for each replacement. Keep the UUID through
+resumable stops, even when the current backlog is empty.
+
 ## Assign native roles
 
 Keep the Coordinator's CLI, model and session. Use its actual native subagent
@@ -112,6 +134,9 @@ current public tools and paired skills. Private backend telemetry may remain
 unknown; a missing required capability still blocks its affected operation.
 Do not add a probe program, universal launcher or permission harness for routine
 readiness. Finish unaffected preparation when a required action is unsupported.
+
+Native roles and their descendants continue to return results through their
+native tools. Their assignments omit Channel registration and waits.
 
 Directly manage a continuous Epic Evaluator and a distinct Task Evaluator for
 each Task. Start new delivery/review Task Operators at each Task and use fresh
@@ -273,6 +298,12 @@ Participants return actionable dependency/decision requests through supported
 messaging or their result channel. If only a completed turn exposes a request,
 end that turn instead of waiting in a circular dependency. No agent may inject
 results or questions into the Coordinator's interactive user input.
+
+On an activated Channel route, the Coordinator waits on the original UUID.
+`wait` selects unhandled messages. Use `timeout` and `interval` only with
+`wait`, and set the interval to at least one second when supplied. An empty
+successful timeout leaves intake and handling pending. A participant that posts
+a question ends its turn and receives the Coordinator's response through Herdr.
 
 Read complete actual reports and match assignment, plan/candidate and current
 inputs. Preserve failures, omissions and unknowns. Recover missing/truncated

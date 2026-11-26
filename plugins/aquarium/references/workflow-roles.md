@@ -37,6 +37,12 @@ for due criteria and dependent effects. [Release QA](../skills/release-qa/SKILL.
 requires fresh scenario Executors for full work and admitted confirmation work.
 Missing required fresh coverage leaves QA `INCOMPLETE`.
 
+On Channel-activated Squad routes, CO is Sorage `main`, EE/TE/EV are
+`judge`, and TO/EX/SO are `worker`. TASK-197 supplies the pure helper.
+TASK-205 connects upstream handling, TASK-215 activates planning admission,
+and TASK-211 activates execution. Existing and retained invocations keep their
+original role and transport contracts.
+
 ## Task duties and specialist selection
 
 | Default duty | Work and output |
@@ -128,6 +134,12 @@ same Task, including an explicitly authorized eligible successor workflow
 session. Refresh the Task team at the next Task. EE can continue within the
 same Epic across Task transitions or an eligible successor workflow session.
 
+For activated Squad Channel work, CO registers the actual Herdr participant
+before role initialization. Bind the Sorage handle to the observed runtime
+session and public handle, including the Herdr TUI session, pane and occupant.
+When reusing a binding, use the TASK-203 judgment for that same actual
+instance. Main comes from the broker's create or show result.
+
 Record requested, applied, observed and unconfirmed settings separately.
 Compare known applied and observed controls with the selected configuration.
 Use the producer's documented mapping if a model request resolves to a
@@ -190,6 +202,14 @@ current observation for a new action under the
 [Podway recovery contract](podway-integration.md#read-and-mutate-safely).
 CO records the helper's result. The native tool owner carries out any separately
 authorized action.
+
+For activated Squad Channel work, maintain the Channel call separately from
+the role's `pending_operations`. TASK-205 connects attributed Channel results
+to intake and settlement. CO removes the outgoing Sorage handle on Task-team
+retirement or failed-participant replacement after complete intake, handling
+and original execution settlement. Wait for removal confirmation before
+registering a replacement with a fresh handle. Native role reservations and
+native result intake keep their existing contracts.
 
 ### Placement role slots
 

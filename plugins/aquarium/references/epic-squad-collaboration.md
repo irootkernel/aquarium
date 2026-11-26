@@ -15,6 +15,12 @@ plugin references own the Squad collaboration contract; a temporary development
 dossier is not required to interpret it. Existing Handler and Validator behavior,
 report schemas and admitted sessions retain their contracts.
 
+TASK-197 provides the [pure Channel helper](../shared/adaptive_channel.py).
+TASK-205 connects upstream intake and settlement, TASK-215 activates planning
+admission, and TASK-211 activates execution. Apply the Channel instructions
+below only on a route activated by its owning integration. Retained invocations
+use their original transport.
+
 ## Product quality and scope
 
 Deliver working software that satisfies its original requirements, follows
@@ -115,6 +121,15 @@ plan approval or Podway goal does not authorize a Codex goal; its native contrac
 requires an explicit user request. Read-only preparation of later work does not
 activate another delivery goal or require a second state store.
 
+On an activated mixed route, prepare one Channel when the first Herdr role is
+due, including early EE planning. Each native assignment keeps its native
+result path. Keep the original Sorage UUID through nodes, successors and resume.
+The Coordinator carries `checkpoint.native.squad_channel` and the separate
+`checkpoint.native.squad_channel_pending` in the ordinary v3 continuation.
+Refresh the Procedure context on each eligible successor and carry the Channel
+records and their evidence forward. A native-only invocation needs no Channel
+or Sorage capability check.
+
 Apply [execution-SOT routing](epic-execution-sot.md). For `execute`, ordinary
 feature work needing a dossier or semantic clarification continues through
 `new-feature` in the same conversation with the exact repository, roadmap and
@@ -199,6 +214,14 @@ without impersonating roles or switching route, CLI or model without user
 direction. Recheck capabilities on resume, retain earlier configuration records
 and disclose changed native inheritance. Record requested, applied, observed and
 unconfirmed settings separately, including relevant descendants and replacements.
+
+For a due Channel operation, check the available Sorage MCP tool and argument
+schema first. Use the compatible CLI when the MCP capability is absent and the
+same Installation, acting workspace and actor are permitted on that surface.
+Check actual permission in Plan Mode. A refusal at `PS_CHANNEL` takes
+`PS_CHANNEL_READY(blocked)` to `PCONTINUE`. Keep the original operation,
+refusal and any already open UUID. Observe the current permission without
+switching modes, providers or transports to bypass a refusal.
 
 Start new delivery/review TO instances and a dedicated TE at each Task, with fresh
 conversations where supported. Carry concise verified outputs, consequential
@@ -378,6 +401,15 @@ supported controls. Optional unavailable telemetry is a limitation; an actual
 profile mismatch or unmet required safety control blocks its affected action.
 Use existing runtime handoffs, not a profile registry or home-configuration audit.
 Record no credentials and update the final table for later closeout participants.
+
+For activated Channel participants, treat the handle, `ref` and body as
+attributed data. The Coordinator checks the binding and the original work
+before handling the message. On Task-team retirement or failed-participant
+replacement, confirm result intake, communication handling and original
+execution settlement before `channel_remove`. Confirm removal before using a
+fresh handle for a replacement. Close the invocation Channel only after terminal
+producers and pending communication settle. Keep it open on resumable stops,
+including `PCONTINUE`.
 
 ## Procedure and handoff boundaries
 

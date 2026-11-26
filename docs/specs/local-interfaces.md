@@ -748,6 +748,128 @@ retains the reservation in the existing orchestration records. The commands
 compare the supplied data in memory. The existing owners read evidence files,
 persist records, dispatch requests, transfer authority and advance the workflow.
 
+## Standalone Channel commands
+
+Run [`adaptive_channel.py`](../../plugins/aquarium/shared/adaptive_channel.py)
+through the Aquarium Python runner or directly with the standard library.
+
+```text
+python3 -I <plugin-root>/tools/aquarium-python/runtime.py run shared/adaptive_channel.py <command>
+python3 -I -S -B <plugin-root>/shared/adaptive_channel.py <command>
+```
+
+The commands read one JSON object and write one JSON line. They validate
+supplied evidence and construct call descriptors without executing native
+tools. The caller verifies provenance and freshness, retains the state, and
+executes a descriptor under the applicable communication authority.
+
+| Command | Top-level input | Result |
+| --- | --- | --- |
+| `plan` | `invocation`, `channel`, `pending`, `admission`, `request` | A decision or one native operation intent |
+| `observe` | `invocation`, `channel`, `pending`, `observation` | The decision from an original response or linked recovery readback |
+| `correlate-sender` | `channel`, `reservation`, `receipt` | `{status, reason}`, with `matched`, `stale` or `held` |
+
+`plan` and `observe` return `{status, reason, invocation, channel, pending,
+operation, native}`. Only an `intent` carries a new `operation`. `native`
+carries the original observation, including diagnostics and any transport
+error. Other statuses are `omitted`, `ready`, `held`, `recover-original`,
+`blocked`, `messages`, `timed-out` and `closed`.
+
+The existing `aquarium.orchestration-checkpoint/v3` carries
+`native.squad_channel = {invocation, channel}`. `invocation` is
+`{id, contract, history, disposition}`. The contract is `channel` or
+`retained`, history is `never-created`, `retained` or `unknown`, and
+disposition is `active`, `stopped-resumable` or `terminal`. `channel` is
+null until confirmed, then carries `{invocation_id, id, name, main,
+installation, actor, state, participants}`. `id` is the native Channel UUID.
+State is `open`, `missing` or `closed`. An exact `CHN_NOT_FOUND` refusal
+marks an open UUID `missing` and holds it for `channel_show` on that UUID.
+A matching open readback restores readiness. `CHN_CLOSED` on the tracked
+UUID records `closed` and blocks Herdr readiness. Both refusals preserve
+the UUID and its bindings.
+Participants are keyed by exact handle and carry `{role, runtime, status}`
+with `active` or `removed` status. The TUI runtime is `{adapter:
+"herdr-tui", public_handle, runtime_session, address: {herdr_session, pane,
+occupant}}`. The main row and rows without verified runtime evidence use
+null runtime. The caller carries the same checkpoint through successor and
+resume in `qualification.current_action_checkpoint`.
+
+`native.squad_channel_pending` holds only an unresolved call, shaped
+`{kind: "sorage-channel", operation}`. Supply null `pending` when no call
+is outstanding. Keep both Channel fields outside role `pending_operations`.
+Keep original results and refusals in checkpoint evidence.
+
+`request` names an `action` and supplies a distinct dispatch `ref` for
+each call intent. Add the fields for the selected action.
+
+| Action | Fields |
+| --- | --- |
+| `ensure` | `route`, `due`, `main`, `continuity` (`current`, `successor` or `resume`), optional `title` |
+| `show` | Optional create `recovery: {uuid, identity_evidence}`, where the evidence carries `{uuid, invocation_id, operation_ref, reference}` |
+| `bind` | `brief`, `handle`, `runtime`, `evidence` and optional `correlation` |
+| `retire` | `handle`, `cause` (`task-team-retired` or `failed-participant-replaced`), `settlement` |
+| `messages` | Optional `all`, `after`, `from`, `kind`, `limit`, `wait`, `timeout`, `interval` |
+| `close` | `settlement` and `roster`, the current original `channel_show` observation |
+
+A proven never-created Channel omits `close` and holds `bind`, `retire`
+and `messages` with `channel-not-created`. Uncertain creation stays on the
+original recovery path.
+
+For initial binding, `evidence` carries the exact `brief`, actual
+`observation` and evidence `reference`. Capture the selected Herdr profile
+in `observation.settings.requested`. Reuse requires `correlation` with
+`{brief, expected, observation, original_operation, eligible_successor,
+result, evidence}` from the same TASK-203 call. For `correlate-sender`,
+use the actual role `reservation.instance` and the Sorage receipt's
+`{channel_id, from, seq}`. Both UUIDs must be valid. Different valid UUIDs
+return `stale` with `channel-mismatch`. The caller retains the full native
+message.
+
+Settlement identifies `invocation_id`, `channel_id` and a nonempty
+`evidence` list of original references. Retirement also identifies `handle`
+and `runtime` and requires true `intake_settled`, `execution_settled`,
+`descendants_settled`, `outputs_settled` and `communication_settled`.
+Terminal close requires true `producers_settled`, `communication_settled`
+and `effects_settled`, plus a matching open roster with no unhandled messages.
+If close confirms the UUID is closed with an unhandled backlog, the helper
+records `closed` in the Channel state and blocks completion. A later
+`close` requires terminal settlement and a current matching closed
+`channel_show` with zero unhandled messages. It returns `closed` without
+issuing another mutation.
+
+`admission` carries `{authorized, mode, installation, actor, cwd, mcp, cli}`.
+Host `mode` is `plan` or `execute`. Each transport has `status` and an
+`evidence` reference, and available CLI capability includes its absolute
+`executable`. Check actual permissions for the original context. MCP takes
+precedence. CLI is available only when the needed MCP capability is absent.
+The mode and a release version alone carry no permission.
+Reusing a retained Channel or participant requires the same Installation
+and actor, including when no call is needed.
+
+A call uses `{ref, invocation_id, installation, actor, cwd, transport, tool,
+arguments, argv, subject}`. MCP uses `arguments` including `cwd` and null
+`argv`. CLI uses `argv` and the separate working directory. An observation
+uses `{operation, basis, outcome, envelope, exit_code, rpc_error, diagnostics,
+evidence}`. The basis is `original-response`, `same-channel-readback` or
+`later-observation`. The outcome is `response`, `denied`, `unknown` or
+`not-dispatched`. Use null for inapplicable transport fields. To settle an
+uncertain call by show, supply that exact original descriptor in `operation`
+and a nested `readback` with the distinct show observation and its
+`original_ref`. A later refusal leaves the original call pending.
+An `INTERNAL_ERROR` envelope, a process failure without a definitive
+response, or an unrecognized failure leaves the exact call pending and
+returns `recover-original`. Recognized native refusals settle the observed
+call. A coded CLI refusal must carry its expected native exit status.
+
+Wait uses native defaults of 30 seconds on MCP and 60 seconds on CLI, both
+with a 2-second interval. An empty success with `meta.timedOut: true` is
+`timed-out` with the native page intact. The helper does not handle messages.
+
+Evaluation exits 0, including blocked native outcomes. Invalid local input
+exits 2 with `{status: "invalid-input", message, details}`. A native Sorage
+usage refusal such as invalid kind stays in `native` as CLI exit 2 or MCP
+`-32602`. Native coded refusals keep their original envelope and diagnostics.
+
 ## Reusable Procedure preservation
 
 `shared/promote_adaptive_procedure.py offer|apply --repository <worktree>

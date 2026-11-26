@@ -59,8 +59,10 @@ PYTHON_FILES := \
 	tests/unit/test_adaptive_squad_unit.py \
 	tests/unit/test_adaptive_design_unit.py \
 	plugins/aquarium/shared/adaptive_execution.py \
+	plugins/aquarium/shared/adaptive_channel.py \
 	plugins/aquarium/shared/adaptive_finalization.py \
 	tests/unit/test_adaptive_execution_unit.py \
+	tests/unit/test_adaptive_channel_unit.py \
 	plugins/aquarium/shared/adaptive_predicates.py \
 	plugins/aquarium/shared/adaptive_qualification.py \
 	plugins/aquarium/shared/adaptive_suitability.py \

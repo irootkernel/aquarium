@@ -95,7 +95,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-037 | Adopt Podway v0.2.17 | Completed |
 | EPIC-042 | Establish shared role-aware execution foundations | Completed |
 | EPIC-043 | Adopt common Epic Procedures and native Handler execution | Completed |
-| EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Planned |
+| EPIC-044 | Integrate Channel-backed Epic Squad collaboration | In Progress |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
@@ -1273,7 +1273,7 @@ settled temporary dossier.
 
 ## EPIC-044: Integrate Channel-backed Epic Squad collaboration
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** v0.1.24
 
@@ -1289,7 +1289,7 @@ judgments, recovering missing Herdr reports from the original operation.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-197 | Manage invocation Channel lifetime | Bind one Channel and actual participants across planning, nodes, successor sessions and resume. | Planned | TASK-203 |
+| TASK-197 | Manage invocation Channel lifetime | Bind one Channel and actual participants across planning, nodes, successor sessions and resume. | Completed | TASK-203 |
 | TASK-205 | Process Squad upstream messages | Read reports/questions/relays as data, reconcile ack and original operations, and inherit linked-review communication. | Planned | TASK-219; TASK-197 |
 | TASK-215 | Integrate Squad planning and approval | Prepare distinct Squad sources/bindings/admission before early EE, Channel planning and graph approval. | Planned | TASK-218; TASK-205 |
 | TASK-211 | Integrate Epic Squad execution | Integrate completed Squad admission/planning into execution and prepare installed scenarios. | Planned | TASK-207; TASK-208; TASK-215; TASK-205 |
