@@ -1793,3 +1793,195 @@ def test_preparation_rejects_invalid_phase_ownership_before_authoring(
     }
     assert client.mock_calls == []
     assert {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+@pytest.mark.parametrize(
+    "fault", [None, "mapping", "binding-bytes", "failed-structure"]
+)
+def test_qualify_prepared_uses_full_registered_squad_binding(
+    repository, monkeypatch, family, fault
+):
+    from adaptive_admission import read_package
+    from adaptive_bundles import sha256
+    from test_adaptive_preparation_unit import squad_package_assignment
+
+    value, record = squad_package_assignment(repository, family)
+    source, binding_bytes = read_package(record, with_binding=True)
+    native = record["binding"]["procedure"]
+
+    class PackageOracle(Oracle):
+        def preview(self, path):
+            assert Path(path).read_bytes() == source
+            return {
+                f"procedure_{key}": native[key] for key in ("id", "version", "digest")
+            }
+
+    oracle = PackageOracle(repository)
+    prepared = prepare(repository, value, client=oracle)["assignment"]
+    definition = prepared["target"]["prepared_definition"]
+    assert Path(definition["binding_path"]).read_bytes() == binding_bytes
+    if fault == "mapping":
+        first = (
+            "task-result-assessment" if family == "goal" else "epic-closeout-assessment"
+        )
+        prepared["target"]["procedure_plan"]["squad_phases"] = {first: "epic-plan"}
+    elif fault == "binding-bytes":
+        Path(definition["binding_path"]).write_bytes(binding_bytes + b"\n")
+    elif fault == "failed-structure":
+        import adaptive_qualification
+
+        monkeypatch.setattr(
+            adaptive_qualification,
+            "qualify",
+            lambda *args, **kwargs: {
+                "status": "incompatible",
+                "issues": [{"property": "fixture-proof"}],
+            },
+        )
+    if fault:
+        with pytest.raises(BundleError) as caught:
+            qualify_prepared(repository, prepared, client=oracle)
+        assert caught.value.code == (
+            "source-drift" if fault == "binding-bytes" else "incompatible"
+        )
+    else:
+        result = qualify_prepared(repository, prepared, client=oracle)
+        assert result["binding"] == record["binding"]
+        assert result["status"] == "qualified-known"
+        proof = result["structural"]
+        assert proof["status"] == "compatible", proof["issues"]
+        assert proof["basis"]["binding_sha256"] == sha256(binding_bytes)
+        assert proof["basis"]["source_sha256"] == sha256(source)
+        assert proof["basis"]["native"] == native
+        assert proof["basis"]["review_route"] == "not-required"
+
+
+def squad_p06_approval(plan, route, plan_raw):
+    from adaptive_admission import installed_package
+    from adaptive_bundles import sha256
+    from adaptive_definitions import definition_id
+
+    bases = {}
+    for family in ("goal", "validation"):
+        record = installed_package(f"adaptive/reusable/epic-squad-{family}.yaml")
+        binding = record["binding"]
+        bases[family] = {
+            "source_sha256": record["source_sha256"],
+            "binding_sha256": record["package"]["binding_sha256"],
+            "bundle_id": definition_id(binding),
+            "native": binding["procedure"],
+            "review_route": route,
+        }
+    return {
+        "source": "user",
+        "decision": "approved",
+        "plan": plan,
+        "plan_sha256": sha256(plan_raw),
+        "plan_bytes": len(plan_raw),
+        "planning_basis": bases,
+    }
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "inline-plan",
+        "missing-approval",
+        "missing-sibling",
+        "wrong-sibling",
+        "changed-plan-content",
+        "plan_sha256",
+        "plan_bytes",
+        "source_sha256",
+        "binding_sha256",
+        "bundle_id",
+        "native",
+        "review_route",
+        "due_capabilities",
+        "required_endpoints",
+    ],
+)
+def test_squad_p07_retention_requires_exact_p06_basis(
+    repository, monkeypatch, family, fault
+):
+    from unittest.mock import Mock
+
+    import adaptive_suitability
+    from adaptive_admission import read_package
+    from adaptive_bundles import sha256
+    from test_adaptive_preparation_unit import squad_package_assignment
+
+    value, record = squad_package_assignment(repository, family)
+    source = read_package(record)
+    binding = record["binding"]
+    native = binding["procedure"]
+
+    class PackageOracle(Oracle):
+        def preview(self, path):
+            assert Path(path).read_bytes() == source
+            return {
+                f"procedure_{key}": native[key] for key in ("id", "version", "digest")
+            }
+
+    oracle = PackageOracle(repository)
+    current = prepare(repository, value, client=oracle)["assignment"]
+    plan_raw = (
+        "# Epic plan\n\nConfirm scope and validation for café delivery.\n".encode()
+    )
+    plan_path = repository / "epic-plan.md"
+    plan_path.write_bytes(plan_raw)
+    plan = {"path": plan_path.name, "sha256": sha256(plan_raw), "bytes": len(plan_raw)}
+    if fault == "inline-plan":
+        plan = plan_raw.decode()
+    current["target"]["plan"] = plan
+    approval = squad_p06_approval(plan, "not-required", plan_raw)
+    basis = approval["planning_basis"][family]
+    sibling = "validation" if family == "goal" else "goal"
+    if fault != "missing-approval":
+        current["authority"]["user_directions"] = [approval]
+    if fault in basis:
+        basis[fault] = "foreign"
+    elif fault == "missing-sibling":
+        del approval["planning_basis"][sibling]
+    elif fault == "wrong-sibling":
+        approval["planning_basis"][sibling]["native"] = basis["native"]
+    elif fault == "changed-plan-content":
+        plan_path.write_bytes(plan_raw.replace(b"delivery", b"decision"))
+    elif fault == "plan_sha256":
+        approval[fault] = sha256(b"Different approved plan")
+    elif fault == "plan_bytes":
+        approval[fault] = len(plan_raw) - 1
+    elif fault == "due_capabilities":
+        current["target"]["qualification_context"] = {
+            "due_capabilities": ["application-approval"]
+        }
+    elif fault == "required_endpoints":
+        current["target"]["qualification_context"] = {
+            "required_endpoints": [{"node": "missing", "item": "original-evidence"}]
+        }
+    publish = Mock(return_value={"status": "resolved", "bundle_id": basis["bundle_id"]})
+    monkeypatch.setattr(adaptive_suitability, "publish_bundle", publish)
+    if fault in {None, "inline-plan"}:
+        result = qualify_prepared(repository, current, client=oracle, retain=True)
+        assert result["status"] == "qualified-known"
+        assert result["retention"] == publish.return_value
+        publish.assert_called_once()
+    else:
+        with pytest.raises(BundleError) as caught:
+            qualify_prepared(
+                repository,
+                current,
+                client=oracle,
+                retain=fault not in {"due_capabilities", "required_endpoints"},
+            )
+        assert caught.value.code == (
+            "authority-required"
+            if fault in {"missing-approval", "missing-sibling"}
+            else "not-established"
+            if fault in {"due_capabilities", "required_endpoints"}
+            else "source-drift"
+        )
+        publish.assert_not_called()

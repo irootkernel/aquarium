@@ -6,6 +6,7 @@ import platform
 import re
 import shutil
 import subprocess
+from copy import deepcopy
 from pathlib import Path
 
 import yaml
@@ -38,7 +39,7 @@ class NativeClient:
         self.timeout = timeout
         self.environment = environment
 
-    def read(self, arguments, command, schemas, *, cwd=None):
+    def read(self, arguments, command, schemas, *, cwd=None, include_envelope=False):
         executable = self.executable
         if cwd is not None and not Path(executable).is_absolute():
             if os.sep in executable:
@@ -175,7 +176,7 @@ class NativeClient:
             or (command == "workspace.doctor" and payload.get("healthy") is False)
         ):
             raise BundleError("runtime-failure", f"Native {command} did not succeed")
-        return payload
+        return envelope if include_envelope else payload
 
     def health(self):
         identity = self.read(
@@ -422,11 +423,22 @@ def handler_validation_binding(binding):
 
 
 def _handler_package_binding(binding, family):
+    return _epic_package_binding(binding, "epic-handler", family)
+
+
+def squad_package_binding(binding):
+    family = binding.get("family")
+    return family in {"goal", "validation"} and _epic_package_binding(
+        binding, "epic-squad", family
+    )
+
+
+def _epic_package_binding(binding, entrypoint, family):
     procedure = binding.get("procedure", {})
     if (
-        procedure.get("id") != f"aquarium-epic-handler-{family}"
+        procedure.get("id") != f"aquarium-{entrypoint}-{family}"
         or binding.get("family") != family
-        or binding.get("entrypoints") != ["epic-handler"]
+        or binding.get("entrypoints") != [entrypoint]
     ):
         return False
     matching = [
@@ -436,7 +448,12 @@ def _handler_package_binding(binding, family):
         and record.get("package")
         and record["source_sha256"] == procedure.get("source_sha256")
     ]
-    return len(matching) == 1 and explicit_binding(2, matching[0]) == binding
+    return (
+        len(matching) == 1
+        and matching[0]["package"]["source"]
+        == f"adaptive/reusable/{entrypoint}-{family}.yaml"
+        and explicit_binding(2, matching[0]) == binding
+    )
 
 
 def known_source(source):
@@ -619,6 +636,26 @@ def selection_contract(
         and not (entrypoint == "epic-squad" and route == "not-required")
     ):
         raise BundleError("route-unavailable", "A selected review route is required")
+    squad_package = entrypoint == "epic-squad" and squad_package_binding(binding)
+    if squad_package or handler_validation_binding(binding):
+        if document is None:
+            document = yaml.safe_load(source)
+        namespace = "task" if binding["family"] == "goal" else "epic"
+        items = (
+            document["node_definitions"]
+            .get(f"{namespace}-review-basis", {})
+            .get("items", [])
+        )
+        choices = [
+            item["choices"]
+            for item in items
+            if item["id"] == "review-route" and item["type"] == "choice"
+        ]
+        if len(choices) != 1 or route not in choices[0]:
+            raise BundleError(
+                "route-unavailable", "Selected route is absent from the exact package"
+            )
+        return
     if route == "not-required":
         if entrypoint != "epic-squad" or binding["entrypoints"] != ["epic-squad"]:
             raise BundleError(
@@ -650,18 +687,6 @@ def selection_contract(
                 for item in document["node_definitions"][node["use"]].get("items", [])
                 if item["id"] in names and item["type"] == "choice"
             )
-        if handler_validation_binding(binding):
-            declarations.extend(
-                item
-                for item in document["node_definitions"]
-                .get("epic-review-basis", {})
-                .get("items", [])
-                if item["id"] == "review-route" and item["type"] == "choice"
-            )
-            if len(declarations) != 1:
-                raise BundleError(
-                    "route-unavailable", "Handler Validation review basis is absent"
-                )
         required = not adaptive and binding["family"] in {"task", "goal", "validation"}
         if (required and not declarations) or any(
             route not in item["choices"] for item in declarations
@@ -669,6 +694,132 @@ def selection_contract(
             raise BundleError(
                 "route-unavailable", "Selected route is absent from the exact source"
             )
+
+
+def qualify_squad_package(
+    source, binding_bytes, binding, preview, route, *, context=None
+):
+    """Qualify the same immutable subject from inspection or prepared reuse."""
+    from adaptive_composition import graph_document, project_graph
+    from adaptive_qualification import qualify
+
+    record, _ = known_source(source)
+    if not squad_package_binding(binding):
+        raise BundleError("incompatible", "Exact Squad package binding is required")
+    qualify_known(source, binding, preview)
+    if sha256(binding_bytes) != record["package"]["binding_sha256"]:
+        raise BundleError("source-drift", "Squad package binding bytes changed")
+    context = {**(context or {}), "review": {"route": route}}
+    context.setdefault("workflow_owner", "epic-squad")
+    capabilities = context.get("due_capabilities", [])
+    endpoints = context.get("required_endpoints", [])
+    if (
+        not isinstance(capabilities, list)
+        or any(not isinstance(name, str) or not name.strip() for name in capabilities)
+        or not isinstance(endpoints, list)
+        or any(
+            not isinstance(endpoint, dict)
+            or set(endpoint) != {"node", "item"}
+            or any(
+                not isinstance(value, str) or not value.strip()
+                for value in endpoint.values()
+            )
+            for endpoint in endpoints
+        )
+    ):
+        raise BundleError(
+            "invalid-input",
+            "Squad qualification requires typed due capabilities and endpoints",
+        )
+    document = graph_document(source)
+    return {
+        **qualify(document, binding, context=context),
+        "basis": {
+            "entrypoint": "epic-squad",
+            "family": binding["family"],
+            "source_sha256": sha256(source),
+            "binding_sha256": sha256(binding_bytes),
+            "bundle_id": definition_id(binding),
+            "native": binding["procedure"],
+            "graph_sha256": sha256(canonical_json(project_graph(document, binding))),
+            "review_route": route,
+            "context": context,
+        },
+    }
+
+
+def squad_planning_basis(goal, validation, route):
+    """Check the exact structural readbacks before presenting the Squad envelope."""
+    result = {}
+    for family, inspection in (("goal", goal), ("validation", validation)):
+        graph = inspection.get("graph", {})
+        provenance = graph.get("provenance", {})
+        binding = provenance.get("binding", {})
+        structural = inspection.get("structural") or {}
+        basis = structural.get("basis", {})
+        native = basis.get("native")
+        if (
+            inspection.get("qualification_status") != "qualified-known"
+            or inspection.get("status") not in {"ready", "session-conflict"}
+            or provenance.get("installed_package")
+            != {
+                "locator": f"adaptive/reusable/epic-squad-{family}.yaml",
+                "status": "pinned",
+            }
+            or structural.get("status") != "compatible"
+            or basis.get("context")
+            != {"review": {"route": route}, "workflow_owner": "epic-squad"}
+        ):
+            raise BundleError(
+                "not-established",
+                "Squad planning needs both exact structural proofs",
+                {"family": family},
+            )
+        if (
+            any(
+                not isinstance(basis.get(key), str)
+                or re.fullmatch(r"sha256:[0-9a-f]{64}", basis[key]) is None
+                for key in ("source_sha256", "binding_sha256")
+            )
+            or not isinstance(basis.get("bundle_id"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", basis["bundle_id"]) is None
+            or not isinstance(native, dict)
+            or native.get("id") != f"aquarium-epic-squad-{family}"
+            or not isinstance(native.get("version"), str)
+            or not native["version"].strip()
+            or not isinstance(native.get("digest"), str)
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", native["digest"]) is None
+            or native.get("source_sha256") != basis["source_sha256"]
+            or basis.get("review_route")
+            not in ("mulgae", "herdr", "subagent-review", "waived", "not-required")
+        ):
+            raise BundleError(
+                "source-drift",
+                "Squad planning proof lacks exact identity fields",
+                {"family": family},
+            )
+        if basis != {
+            "entrypoint": "epic-squad",
+            "family": family,
+            "source_sha256": provenance.get("source", {}).get("sha256"),
+            "binding_sha256": binding.get("sha256"),
+            "bundle_id": binding.get("bundle_id"),
+            "native": provenance.get("native"),
+            "graph_sha256": sha256(
+                canonical_json(
+                    {key: value for key, value in graph.items() if key != "provenance"}
+                )
+            ),
+            "review_route": route,
+            "context": basis["context"],
+        }:
+            raise BundleError(
+                "source-drift",
+                "Squad graph differs from its structural proof",
+                {"family": family},
+            )
+        result[family] = basis
+    return result
 
 
 def selected_source(
@@ -687,14 +838,14 @@ def selected_source(
 ):
     if package_locator is not None and (
         not graph
-        or entrypoint != "epic-handler"
+        or entrypoint not in {"epic-handler", "epic-squad"}
         or any(
             value is not None for value in (source_path, binding_path, qualification)
         )
     ):
         raise BundleError(
             "invalid-arguments",
-            "Installed packages require an unmixed Epic Handler graph",
+            "Installed packages require an unmixed Epic Handler or Squad graph",
         )
     if qualification is not None:
         from adaptive_suitability import resolver_scope
@@ -719,12 +870,13 @@ def selected_source(
         family = record["family"]
         if (
             family not in {"goal", "validation"}
-            or record["id"] != f"aquarium-epic-handler-{family}"
-            or record["binding"]["entrypoints"] != ["epic-handler"]
+            or record["id"] != f"aquarium-{entrypoint}-{family}"
+            or record["binding"]["entrypoints"] != [entrypoint]
+            or package_locator != f"adaptive/reusable/{entrypoint}-{family}.yaml"
         ):
             raise BundleError(
                 "incompatible",
-                "Installed graph requires a registered Epic Handler package",
+                "Installed graph requires a registered package of the selected owner",
             )
         source_root = ASSETS
         source_path = ASSETS / record["package"]["source"]
@@ -873,6 +1025,10 @@ def selected_source(
                 "locator": package_locator,
                 "status": "pinned",
             }
+            if entrypoint == "epic-squad":
+                selected["structural"] = qualify_squad_package(
+                    source, binding_bytes, binding, preview, route
+                )
     return selected
 
 
@@ -994,6 +1150,116 @@ def session_context(observation, binding):
     }
 
 
+def recover_squad_start(client, binding, checkpoint, original):
+    """Reconcile a pending plain start before offering the separate Squad begin."""
+    hold = {"status": "hold-start", "checkpoint": checkpoint}
+    pending = checkpoint.get("pending_operations", [])
+    identity = original.get("canonical_identity", {})
+    key = original.get("idempotency_key")
+    digest = original.get("request_digest")
+    workspace = identity.get("workspace_id")
+    preconditions = identity.get("preconditions", {})
+    with_observation = identity.get("return_observation", False)
+    native = dict(zip(("id", "version", "digest"), native_key(binding)))
+    if (
+        not squad_package_binding(binding)
+        or checkpoint.get("procedure") is not None
+        or pending.count(original) != 1
+        or not isinstance(key, str)
+        or not key.strip()
+        or not isinstance(workspace, str)
+        or not workspace.strip()
+        or identity.get("command") != "session.start"
+        or identity.get("protocol_major") != 1
+        or type(with_observation) is not bool
+        or preconditions.get("expected_procedure_digest") != native["digest"]
+        or preconditions.get("procedure_digest") != native["digest"]
+        or digest != sha256(canonical_json(identity))
+    ):
+        return hold
+
+    lookup = client.read(
+        [
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            key,
+            "--if-workspace-uuid",
+            workspace,
+        ],
+        "outcome.lookup",
+        {"podway.outcome-lookup-result/v1"},
+    )
+    outcome = lookup.get("outcome") or {}
+    if (
+        lookup.get("found") is not True
+        or lookup.get("idempotency_key") != key
+        or outcome.get("request_digest") != digest
+    ):
+        return hold
+    receipt = outcome.get("response") or {}
+    started = receipt.get("result")
+    if with_observation:
+        if (
+            not isinstance(started, dict)
+            or started.get("schema") != "podway.mutation-observation-result/v1"
+        ):
+            return hold
+        started = started.get("mutation_result")
+    if not isinstance(started, dict):
+        return hold
+    session_id = started.get("session_id")
+    if (
+        receipt.get("schema") != "podway.output/v4"
+        or receipt.get("command") != "session.start"
+        or (receipt.get("workspace") or {}).get("uuid") != workspace
+        or started.get("schema") != "podway.session-start-result/v4"
+        or started.get("session_state") != "prepared"
+        or type(started.get("revision")) is not int
+        or started["revision"] != 0
+        or started.get("goal_defined") is not False
+        or started.get("procedure_digest") != native["digest"]
+        or not isinstance(session_id, str)
+        or not session_id.strip()
+    ):
+        return hold
+
+    try:
+        observed = client.read(
+            ["observe"],
+            "session.observe",
+            {"podway.observation-result/v6"},
+            include_envelope=True,
+        )
+    except BundleError as error:
+        if error.code == "SESSION_NOT_FOUND":
+            return hold
+        raise
+    status = observed["result"].get("status") or {}
+    session = status.get("session") or {}
+    procedure = status.get("procedure") or {}
+    if (
+        (observed.get("workspace") or {}).get("uuid") != workspace
+        or any(procedure.get(field) != value for field, value in native.items())
+        or session.get("id") != session_id
+        or session.get("lifecycle") != "prepared"
+        or type(session.get("revision")) is not int
+        or session["revision"] != 0
+        or status.get("current") is not None
+        or status.get("goal_revision") is not None
+    ):
+        return hold
+
+    successor = deepcopy(checkpoint)
+    successor["procedure"] = {"session": session_id, **native}
+    successor["pending_operations"].remove(original)
+    return {
+        "status": "begin-due",
+        "checkpoint": successor,
+        "start": {"request": original, "receipt": receipt, "observation": observed},
+    }
+
+
 def retain_selected(
     repository,
     source_path,
@@ -1018,6 +1284,12 @@ def retain_selected(
         binding_path=binding_path,
         qualification=qualification,
     )
+    packaged_squad = squad_package_binding(selected["binding"])
+    if packaged_squad and qualification is None:
+        raise BundleError(
+            "authority-required",
+            "Squad retention requires the original approved P06 planning basis",
+        )
 
     def check(source, binding):
         if qualification is None:
@@ -1036,9 +1308,11 @@ def retain_selected(
             combined_task_plan=qualification.get("combined_task_plan", False),
             source_path=source_path,
             binding_path=binding_path,
+            retain=packaged_squad,
         )
         if result["status"] not in {"qualified", "qualified-known"}:
             raise BundleError("not-established", "Suitability remains due")
+        return result
 
     if qualification is not None:
         from adaptive_suitability import retention_scope
@@ -1050,15 +1324,18 @@ def retain_selected(
             roots=roots,
             write_root=write_root,
         )
-    result = publish_bundle(
-        repository,
-        roots,
-        write_root,
-        selected["source"],
-        selected["binding"],
-        qualify=check,
-        native_identity=client.identity,
-    )
+    if packaged_squad:
+        result = check(selected["source"], selected["binding"])["retention"]
+    else:
+        result = publish_bundle(
+            repository,
+            roots,
+            write_root,
+            selected["source"],
+            selected["binding"],
+            qualify=check,
+            native_identity=client.identity,
+        )
     result["session"] = selected["session"]
     return result
 

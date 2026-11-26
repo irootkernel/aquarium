@@ -4,7 +4,11 @@ import copy
 import json
 from collections import defaultdict, deque
 
-from adaptive_admission import handler_goal_binding, handler_validation_binding
+from adaptive_admission import (
+    handler_goal_binding,
+    handler_validation_binding,
+    squad_package_binding,
+)
 from adaptive_bundles import BundleError, sha256
 from adaptive_composition import check_graph, check_shapes
 from adaptive_definitions import (
@@ -207,8 +211,13 @@ class Qualification:
         self.issues = []
         self.current_property = ("declarations", "nodes")
         self.operations = operation_contracts
-        self.handler_goal = handler_goal_binding(binding)
-        self.handler_validation = handler_validation_binding(binding)
+        self.squad_package = squad_package_binding(binding)
+        self.handler_goal = handler_goal_binding(binding) or (
+            self.squad_package and binding["family"] == "goal"
+        )
+        self.handler_validation = handler_validation_binding(binding) or (
+            self.squad_package and binding["family"] == "validation"
+        )
         self.verified_operation_contracts = verified_operation_contracts or {}
         self.established_operations = json.loads(
             (ASSETS / "adaptive/operation-contracts-v2.json").read_text()
@@ -427,6 +436,8 @@ class Qualification:
             "goal_kind": {"member-task", "pre-validation-remediation", "epic-closeout"},
             "workflow_owner": {"epic-handler", "epic-validator", "epic-squad"},
         }
+        if self.squad_package:
+            domains["workflow_owner"] = {"epic-squad"}
         for meaning, values in domains.items():
             if meaning in self.context and (
                 not isinstance(self.context[meaning], str)
@@ -495,8 +506,12 @@ class Qualification:
                 and basis.get("native_version") == "1"
                 and basis.get("definition") == node.replace("epic-", "task-", 1)
             )
+        native_id = self.binding["procedure"]["id"]
+        owners = {native_id}
+        if self.squad_package:
+            owners.add(native_id.replace("epic-squad", "epic-handler"))
         return (
-            basis.get("native_id") == self.binding["procedure"]["id"]
+            basis.get("native_id") in owners
             and basis.get("native_version") == self.binding["procedure"]["version"]
             and basis.get("definition") == self.nodes[node]["use"]
         )
@@ -505,6 +520,20 @@ class Qualification:
         if not self.handler_validation or not self.handler_operation(node):
             return condition
         logic = self.logic
+        if (
+            node == "epic-current-issues"
+            and self.squad_package
+            and self.context.get("review", {}).get("route") == "not-required"
+        ):
+            return logic.all(
+                condition,
+                logic.any(
+                    logic.negate(
+                        self.predicate(node, "review-findings-current", equals="pass")
+                    ),
+                    self.squad_not_required_proof("epic"),
+                ),
+            )
         if node == "epic-goal-basis":
             return logic.all(
                 condition,
@@ -601,6 +630,14 @@ class Qualification:
                 ),
             ),
         )
+        if self.squad_package and route == "not-required":
+            primitive = logic.all(
+                self.squad_not_required_proof("task"),
+                eq("review-evidence-kind", "not-required"),
+                eq("review-proof-path", "policy-not-required"),
+                eq("review-mode", "not-applicable"),
+                eq("assessment-kind", "not-applicable"),
+            )
         correction = logic.any(
             logic.negate(eq("review-mode", "confirmation-only")),
             eq("fresh-product-direction", "pass"),
@@ -1478,6 +1515,25 @@ class Qualification:
                     "due-capability-execution-path",
                     required,
                 )
+        if self.squad_package:
+            producers = {
+                (endpoint["node"], endpoint["item"])
+                for obligation in self.binding["obligations"].values()
+                for endpoint in obligation["producers"]
+            }
+            for endpoint in self.context.get("required_endpoints", []):
+                node, item = endpoint["node"], endpoint["item"]
+                if (node, item) not in producers or (node, item) not in self.items:
+                    self.issues.append(
+                        issue("not-established", "required-endpoint", endpoint)
+                    )
+                    continue
+                self.require(
+                    self.achieved,
+                    self.logic.all(self.conditions[node], self.present(node, item)),
+                    "required-endpoint-execution-path",
+                    endpoint,
+                )
 
     def inspect_squad_plans(self):
         if (
@@ -1493,6 +1549,28 @@ class Qualification:
             ):
                 continue
             for scope in ("task-plan", "epic-plan"):
+                if self.squad_package:
+                    prefix = "task-plan" if scope == "task-plan" else "task-epic-plan"
+                    assessor = f"{prefix}-assessment"
+                    decision = f"{prefix}-decision"
+                    self.require(
+                        self.conditions[work],
+                        self.logic.all(
+                            self.routes.get((decision, "ready"), 0),
+                            self.predicate(
+                                assessor, "evaluator-applicability", equals="pass"
+                            ),
+                            self.predicate(
+                                assessor, "evaluator-checkpoint-result", equals="pass"
+                            ),
+                            self.evidence_reaches(
+                                assessor, decision, "evaluator-assessment"
+                            ),
+                        ),
+                        "squad-plan-before-work",
+                        work + ":" + scope,
+                    )
+                    continue
                 ready = []
                 for node, fields, _ in self.capabilities["plan-composition"]:
                     ready.append(
@@ -1965,6 +2043,44 @@ class Qualification:
                 identifier,
             )
 
+    def squad_not_required_proof(self, namespace):
+        basis = f"{namespace}-review-basis"
+        decision = f"{namespace}-review-route"
+        proof = f"{namespace}-review-not-required"
+        issues = f"{namespace}-current-issues"
+        receipt = "policy-not-required"
+        fields = {
+            "original-evidence",
+            "review-route",
+            "review-authority" if namespace == "task" else "review-admission-current",
+        }
+        if (
+            not self.handler_operation(proof)
+            or self.nodes[decision]["routes"].get("not-required")
+            != {"to": proof, "effect": "advance"}
+            or self.nodes[proof].get("next") != issues
+            or not any(
+                row["node"] == basis
+                and row.get("required", True)
+                and fields <= set(row.get("items", []))
+                for row in self.nodes[proof].get("evidence_from", [])
+            )
+            or not any(
+                row["node"] == proof and receipt in row.get("items", [])
+                for row in self.nodes[issues].get("evidence_from", [])
+            )
+        ):
+            return 0
+        return self.logic.all(
+            self.routes.get((decision, "not-required"), 0),
+            self.predicate(basis, "review-route", equals="not-required"),
+            self.predicate(basis, "review-admission-current", equals="pass")
+            if namespace == "epic"
+            else 1,
+            self.conditions.get(proof, 0),
+            self.present(proof, receipt),
+        )
+
     def inspect_review(self, condition, location):
         if self.binding["family"] not in {
             "task",
@@ -1973,6 +2089,60 @@ class Qualification:
         } and not self.context.get("review_required"):
             return
         route = self.context.get("review", {}).get("route")
+        if route == "not-required" and self.squad_package:
+            logic = self.logic
+            namespace = "task" if self.handler_goal else "epic"
+            issues = f"{namespace}-current-issues"
+            first_view = f"{namespace}-first-view-basis"
+            producers = (
+                ("task-result-assessment", "task-epic-contribution")
+                if self.handler_goal
+                else ("epic-integration-assessment",)
+            )
+            decision = f"{namespace}-review-route"
+            basis = f"{namespace}-review-basis"
+            proof = self.squad_not_required_proof(namespace)
+            offered = logic.all(
+                self.conditions[decision],
+                self.predicate(decision, "@option", equals="not-required"),
+                self.predicate(basis, "review-route", equals="not-required"),
+                self.predicate(basis, "review-admission-current", equals="pass")
+                if self.handler_validation
+                else 1,
+            )
+            # Record-only closeout can bypass integration, but it cannot qualify
+            # an incomplete policy branch when integration is due.
+            self.require(offered, proof, "squad-policy-receipt", decision)
+            valid = logic.all(
+                proof,
+                *(
+                    logic.all(
+                        any(
+                            row["node"] == producer
+                            and row.get("required", True)
+                            and "original-evidence" in row.get("items", [])
+                            for row in self.nodes[first_view].get("evidence_from", [])
+                        ),
+                        self.evidence_reaches(
+                            producer, first_view, "original-evidence"
+                        ),
+                    )
+                    for producer in producers
+                ),
+                self.evidence_reaches(first_view, issues, "original-evidence"),
+            )
+            if self.handler_validation:
+                valid = logic.any(
+                    valid,
+                    self.routes.get(("epic-scope-decision", "record-only-closeout"), 0),
+                )
+            self.require(
+                condition,
+                valid,
+                "squad-collaboration-without-additional-review",
+                location,
+            )
+            return
         if route == "not-required" and self.binding["entrypoints"] == ["epic-squad"]:
             valid = self.logic.any(
                 *(
@@ -2171,6 +2341,8 @@ class Qualification:
                     policy = (
                         self.predicate(source, field, not_equals="epic-closeout")
                         if family == "goal"
+                        else self.predicate(source, field, equals="epic-squad")
+                        if self.squad_package
                         else logic.any(
                             self.predicate(source, field, equals="epic-handler"),
                             self.predicate(source, field, equals="epic-squad")

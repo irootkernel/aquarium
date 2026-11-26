@@ -1888,6 +1888,61 @@ def test_ack_for_assignment_without_delivery_session(
         )["status"]
         == "acknowledged"
     )
+    if checkpoint == "P04":
+        operation = intent["operation"]
+        unknown = observe(intent, response(operation, outcome="unknown"))
+        assert unknown["status"] == "recover-original"
+        assert unknown["pending"]["operation"] == operation
+        assert unknown["pending"]["operation"]["arguments"]["seq"] == [17]
+        continuation = json.loads(
+            json.dumps(
+                {
+                    "native": {
+                        "squad_channel": {
+                            "invocation": unknown["invocation"],
+                            "channel": unknown["channel"],
+                        },
+                        "squad_channel_pending": unknown["pending"],
+                    },
+                    "pending_operations": [reservation],
+                }
+            )
+        )
+        carried = continuation["native"]
+        lookup = plan(
+            "messages",
+            state={
+                **carried["squad_channel"],
+                "pending": carried["squad_channel_pending"],
+            },
+            ref="p04-ack-readback",
+            recovery={"original_ref": operation["ref"]},
+        )
+        assert continuation["pending_operations"] == [reservation]
+        assert lookup["pending"] == unknown["pending"]
+        assert lookup["channel"]["id"] == CHANNEL_ID
+        handled = {**upstream_message(), "handled": True, "handleNote": None}
+        recovered = observe(
+            intent,
+            response(
+                operation,
+                basis="same-channel-readback",
+                outcome="unknown",
+                first_handling=[
+                    {
+                        "decision": item["decision"],
+                        "evidence": "original handling",
+                        "note": None,
+                    }
+                ],
+                readback={
+                    "original_ref": operation["ref"],
+                    "pages": [response(lookup["operation"], {"items": [handled]})],
+                },
+            ),
+        )
+        assert recovered["status"] == "acknowledged"
+        assert recovered["pending"] is None
     for key, value in (("attempt", "attempt-1"), ("node", "foreign-checkpoint")):
         changed = deepcopy(item)
         changed["decision"][key] = value

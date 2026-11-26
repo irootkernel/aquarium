@@ -1269,7 +1269,10 @@ def test_packaged_template_adapts_and_qualifies_without_managed_squad_copy(
         source_dispositions={
             "aquarium-"
             + family
-            + "-v2.yaml": "Handler-owned reference lacks the distinct Squad planning and composition contract"
+            + "-v2.yaml": "Handler-owned reference lacks the distinct Squad planning and composition contract",
+            f"adaptive/reusable/epic-squad-{family}.yaml": (
+                "This case requires the legacy composition endpoints and its exact independent bootstrap."
+            ),
         },
         drafts=[
             {
@@ -7289,3 +7292,66 @@ def test_writer_and_factual_support_require_current_evidence(
     assert handoff["open_outputs"] == ([owned["path"]] if unresolved else [])
     assert handoff["report"] == report
     assert handoff["report"] is not report
+
+
+@pytest.mark.parametrize("kind", ["unmet", "unverified"])
+@pytest.mark.parametrize("has_reason", [True, False])
+def test_epic_plan_scoped_pass_preserves_negative_part_and_requires_rationale(
+    kind, has_reason
+):
+    from adaptive_squad import assessment_rows
+
+    part = {"id": "future", "state": kind}
+    if has_reason:
+        part["reason"] = "Final integration proof is required after the member tasks."
+    report = {
+        "verdict": "rework" if kind == "unmet" else "evidence-needed",
+        "criteria": [{"id": "integration", "parts": [part]}],
+        "checkpoint_result": "pass",
+        "checkpoint_assessment": {
+            "phase": "epic-plan",
+            "state": "met",
+            "basis": "Read the exact approved plan.",
+            "criteria": [
+                {"id": "integration", "parts": [{"id": "future", "state": "met"}]}
+            ],
+        },
+    }
+    key = ("integration", "future")
+    if has_reason:
+        original, scoped = assessment_rows(report, "epic-plan", {key})
+        assert original == {key: kind} and scoped == {key: "met"}
+    else:
+        with pytest.raises(BundleError, match="original scoped applicability"):
+            assessment_rows(report, "epic-plan", {key})
+
+
+@pytest.mark.parametrize(
+    "verdict,checkpoint_result,state",
+    [
+        ("pass", "pass", "met"),
+        ("rework", "fail", "unmet"),
+        ("evidence-needed", "inconclusive", "unverified"),
+    ],
+)
+def test_p04d_preserves_the_original_ee_decision(verdict, checkpoint_result, state):
+    from adaptive_squad import assessment_rows
+
+    report = {
+        "verdict": verdict,
+        "criteria": [
+            {"id": "plan-scope", "parts": [{"id": "coverage", "state": state}]}
+        ],
+        "checkpoint_result": checkpoint_result,
+        "checkpoint_assessment": {
+            "phase": "epic-plan",
+            "state": state,
+            "basis": "Independent assessment of the reviewed implementation plan.",
+            "criteria": [
+                {"id": "plan-scope", "parts": [{"id": "coverage", "state": state}]}
+            ],
+        },
+    }
+    key = ("plan-scope", "coverage")
+    original, scoped = assessment_rows(report, "epic-plan", {key})
+    assert original == scoped == {key: state}

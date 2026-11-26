@@ -39,7 +39,7 @@ def main():
     parser.add_argument("--source")
     parser.add_argument(
         "--installed-package",
-        help="Registered Epic Handler source locator for inspect --graph",
+        help="Registered Epic Handler or Squad source locator for inspect --graph",
     )
     parser.add_argument(
         "--graph",
@@ -75,6 +75,8 @@ def main():
         help="After native lookup and readback, replay only the original request/key",
     )
     arguments = parser.parse_args()
+    if arguments.installed_package is not None:
+        sys.dont_write_bytecode = True
     from adaptive_entrypoint import EntryPointError, branch
 
     try:
@@ -82,7 +84,8 @@ def main():
             raise EntryPointError("--graph requires inspect")
         if arguments.installed_package is not None and (
             not arguments.graph
-            or arguments.entrypoint != "epic-handler"
+            or arguments.entrypoint not in {"epic-handler", "epic-squad"}
+            or arguments.podway_opt_out
             or any(
                 value is not None
                 for value in (
@@ -93,8 +96,8 @@ def main():
             )
         ):
             raise EntryPointError(
-                "--installed-package requires Epic Handler graph inspection without "
-                "--source, --binding or --qualification"
+                "--installed-package requires Epic Handler or Squad graph inspection without "
+                "--source, --binding, --qualification or --podway-opt-out"
             )
         skipped = branch(
             arguments.repository, arguments.entrypoint, opt_out=arguments.podway_opt_out

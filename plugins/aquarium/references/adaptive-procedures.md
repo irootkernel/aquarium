@@ -686,7 +686,13 @@ Use `manage_adaptive_procedure.py inspect --graph` with the same repository, sou
 
 The graph keeps the native placement order, IDs and definition links. It shows control edges separately from selected evidence, preserves complete item conditions and option predicates, and lists manual rework targets outside the edge list. Role slots, capabilities, effects and owner entrypoints are declarations. The graph does not choose an option, dispatch work or grant authority.
 
-For the registered Epic Handler Goal or Validation, use `inspect --graph --entrypoint epic-handler --installed-package` with the registry locator `adaptive/reusable/epic-handler-goal.yaml` or `adaptive/reusable/epic-handler-validation.yaml`. Keep the owning repository, searched roots and selected review route. The locator supplies both source and binding. The command rejects a caller-supplied `--source`, `--binding` or `--qualification` in this form.
+Use `inspect --graph --installed-package` with `--entrypoint epic-handler` or
+`--entrypoint epic-squad` and the corresponding
+`adaptive/reusable/epic-handler-{goal,validation}.yaml` or
+`adaptive/reusable/epic-squad-{goal,validation}.yaml` locator. Supply the owning
+repository, searched roots and selected review route. The locator pins both source
+and binding. The command rejects a cross-owner or legacy locator, and rejects
+`--source`, `--binding`, `--qualification` or `--podway-opt-out` in this form.
 
 The inspector verifies both installed files against the registry and runs Podway's offline check and preview from the installed assets directory. Workspace health, session conflict and retained aliases still come from the owning worktree. The graph records the package locator as `pinned` under `provenance.installed_package`. This inspection creates no worktree copy or retained bundle. A `ready` result covers the inspected graph. After P06, P07 still verifies the actual prepared source and its qualification.
 
@@ -921,3 +927,29 @@ A4 merges native choices that have the same effect and destination. The
 underlying UI choice, the exact record and no-change proofs, and the cause of
 each stopped decision remain distinct. See the [execution fences](adaptive-execution.md#handler-validation-proof-recovery)
 and [Validation closeout contract](validation-orchestration.md#packaged-handler-closeout).
+
+
+### Packaged Epic Squad Goal and Validation
+
+The registered [Squad Goal](../assets/adaptive/reusable/epic-squad-goal.yaml)
+and [Squad Validation](../assets/adaptive/reusable/epic-squad-validation.yaml)
+use their exact sibling bindings and the common Epic fragments under `task`
+and `epic`. The registry binds native preview identity, source bytes, and
+binding bytes to `epic-squad`. Static qualification uses the approved contributor
+mapping and preserves the root proof, stop, closeout and manual reentry contracts.
+
+The `prior-applies` option carries the applicable original review directly to
+`*-current-issues`. The `not-required` option first visits
+`*-review-not-required` to record the approved policy for the exact candidate
+as a required `policy-not-required` artifact. Current issues reads that receipt
+alongside the independent first-view evidence. Validation requires its
+admission check to pass for any review continuation. Its unguarded `blocked`
+option remains available when admission fails or is inconclusive.
+
+The installed graph inspector returns the structural proof and its identity
+basis separately from the known-package match. At P07 the prepared exact reuse
+path rechecks the full binding, contributor mapping, review route, complete
+original-source fit and structural result. See [Squad planning](plan-handoff.md#epic-squad-planning).
+On a legacy adaptation, account for the now-discovered exact package with a
+work-specific fit disposition. Existing admitted bundles retain their original
+source and binding. The live switchover is TASK-211.

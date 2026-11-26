@@ -1291,7 +1291,7 @@ judgments, recovering missing Herdr reports from the original operation.
 | --- | --- | --- | --- | --- |
 | TASK-197 | Manage invocation Channel lifetime | Bind one Channel and actual participants across planning, nodes, successor sessions and resume. | Completed | TASK-203 |
 | TASK-205 | Process Squad upstream messages | Read reports/questions/relays as data, reconcile ack and original operations, and inherit linked-review communication. | Completed | TASK-219; TASK-197 |
-| TASK-215 | Integrate Squad planning and approval | Prepare distinct Squad sources/bindings/admission before early EE, Channel planning and graph approval. | Planned | TASK-218; TASK-205 |
+| TASK-215 | Integrate Squad planning and approval | Prepare distinct Squad sources/bindings/admission before early EE, Channel planning and graph approval. | Completed | TASK-218; TASK-205 |
 | TASK-211 | Integrate Epic Squad execution | Integrate completed Squad admission/planning into execution and prepare installed scenarios. | Planned | TASK-207; TASK-208; TASK-215; TASK-205 |
 
 ## EPIC-045: Adopt common Release Procedures and Release Squad

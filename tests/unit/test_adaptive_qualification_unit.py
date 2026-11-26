@@ -2710,3 +2710,167 @@ def test_a5_validation_mapped_obligations_preserve_retained_goal_evidence_kind()
         },
     )
     assert result["status"] == "compatible", result["issues"]
+
+
+@pytest.mark.parametrize("kind", ["member-task", "pre-validation-remediation"])
+@pytest.mark.parametrize(
+    "fault", [None, "first-panel", "epic-contribution", "epic-plan"]
+)
+def test_squad_goal_not_required_needs_original_assessments(kind, fault):
+    reusable = ASSETS / "adaptive/reusable"
+    path = reusable / "epic-squad-goal.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    binding = json.loads(path.with_suffix(".binding.json").read_bytes())
+    if fault == "epic-plan":
+        options = document["node_definitions"]["task-epic-plan-decision"]["options"]
+        ready = next(row for row in options if row["id"] == "ready")
+        ready["guards"] = [
+            guard
+            for guard in ready["guards"]
+            if guard["evidence"]["item"] != "evaluator-applicability"
+        ]
+    elif fault:
+        producer = (
+            "task-result-assessment"
+            if fault == "first-panel"
+            else "task-epic-contribution"
+        )
+        placement = next(
+            row
+            for row in document["graph"]["nodes"]
+            if row["id"] == "task-first-view-basis"
+        )
+        placement["evidence_from"] = [
+            row for row in placement["evidence_from"] if row["node"] != producer
+        ]
+    result = qualify(
+        document,
+        binding,
+        context={
+            "goal_kind": kind,
+            "workflow_owner": "epic-squad",
+            "review": {"route": "not-required"},
+        },
+    )
+    assert result["status"] == ("incompatible" if fault else "compatible"), result[
+        "issues"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("family", "namespace"), [("goal", "task"), ("validation", "epic")]
+)
+def test_packaged_squad_review_routes_are_mutually_exclusive(family, namespace):
+    from adaptive_qualification import Qualification
+
+    path = ASSETS / f"adaptive/reusable/epic-squad-{family}.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    binding = json.loads(path.with_suffix(".binding.json").read_bytes())
+    model = Qualification(
+        document,
+        binding,
+        {"workflow_owner": "epic-squad", "review": {"route": "not-required"}},
+        capability_signatures(),
+        json.loads((ASSETS / "adaptive/operation-contracts-v2.json").read_bytes()),
+        50000,
+    )
+    decision = f"{namespace}-review-route"
+    basis = f"{namespace}-review-basis"
+    options = model.definitions[decision]["options"]
+    assert all(
+        len(option.get("guards", []))
+        == (1 if family == "goal" else 0 if option["id"] == "blocked" else 2)
+        for option in options
+    )
+    guards = {
+        option["id"]: model.guards(option.get("guards", [])) for option in options
+    }
+    values = {
+        "prior-applies",
+        "not-required",
+        "waived",
+        "mulgae",
+        "herdr",
+        "subagent-review",
+        "blocked",
+    }
+    assert set(model.items[basis, "review-route"]["choices"]) == set(guards) == values
+    for route in values:
+        selected = model.predicate(basis, "review-route", equals=route)
+        for outcome in (
+            ("pass", "fail", "inconclusive") if family == "validation" else ("pass",)
+        ):
+            facts = selected
+            if family == "validation":
+                facts = model.logic.all(
+                    selected,
+                    model.predicate(
+                        basis,
+                        "review-admission-current",
+                        field="outcome",
+                        equals=outcome,
+                    ),
+                )
+            enabled = {
+                option
+                for option, guard in guards.items()
+                if model.logic.all(facts, guard)
+            }
+            if family == "goal":
+                assert enabled == {route}
+            else:
+                assert enabled == (
+                    {"blocked", route} if outcome == "pass" else {"blocked"}
+                )
+
+
+@pytest.mark.parametrize(
+    ("family", "namespace"), [("goal", "task"), ("validation", "epic")]
+)
+@pytest.mark.parametrize(
+    "fault", ["optional-receipt", "unselected-receipt", "wrong-basis"]
+)
+def test_squad_not_required_needs_policy_receipt_and_provenance(
+    family, namespace, fault
+):
+    path = ASSETS / f"adaptive/reusable/epic-squad-{family}.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    binding = json.loads(path.with_suffix(".binding.json").read_bytes())
+    proof = f"{namespace}-review-not-required"
+    nodes = {row["id"]: row for row in document["graph"]["nodes"]}
+    if fault == "optional-receipt":
+        document["node_definitions"][proof]["items"][0]["required"] = False
+    elif fault == "unselected-receipt":
+        nodes[f"{namespace}-current-issues"]["evidence_from"] = [
+            row
+            for row in nodes[f"{namespace}-current-issues"]["evidence_from"]
+            if row["node"] != proof
+        ]
+    else:
+        nodes[proof]["evidence_from"][0]["items"].remove("review-route")
+    result = qualify(
+        document,
+        binding,
+        context={"workflow_owner": "epic-squad", "review": {"route": "not-required"}},
+    )
+    assert result["status"] != "compatible", result["issues"]
+
+
+@pytest.mark.parametrize("outcome", ["achieved", "not_achieved", "superseded"])
+@pytest.mark.parametrize("owner", ["epic-squad", "epic-handler"])
+def test_squad_validation_checks_exact_owner_and_terminal_outcome(outcome, owner):
+    path = ASSETS / "adaptive/reusable/epic-squad-validation.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    binding = json.loads(path.with_suffix(".binding.json").read_bytes())
+    result = qualify(
+        document,
+        binding,
+        context={
+            "workflow_owner": owner,
+            "review": {"route": "not-required"},
+            "expected_outcome": outcome,
+        },
+    )
+    assert result["status"] == (
+        "compatible" if owner == "epic-squad" else "incompatible"
+    ), result["issues"]

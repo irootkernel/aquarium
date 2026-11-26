@@ -1786,7 +1786,7 @@ def test_launcher_inspection_timeout_has_typed_json_boundary(
     original = inspector.run_command
 
     def command(arguments, *args, **kwargs):
-        if arguments[:2] == ["git", "status"]:
+        if arguments[:3] == ["git", "--no-optional-locks", "status"]:
             return {
                 "attempted": True,
                 "ok": False,
@@ -1941,44 +1941,14 @@ def test_packaged_handler_explicit_duplicate_and_future_owner_isolation(
         qualify=lambda *_: None,
         native_identity=identity,
     )
-    package_assets = repository / "package"
-    reusable = package_assets / "adaptive/reusable"
-    reusable.mkdir(parents=True)
-    for name in (
-        "squad-goal.yaml",
-        "squad-goal.binding.json",
-        "epic-handler-goal.yaml",
-        "epic-handler-goal.binding.json",
-    ):
-        (reusable / name).write_bytes(
-            (source_root / "adaptive/reusable" / name).read_bytes()
-        )
-    future_raw = (reusable / "squad-goal.yaml").read_bytes()
-    future_binding_raw = (reusable / "squad-goal.binding.json").read_bytes()
-    future_binding = definitions.parse_definition(future_binding_raw)
-    assert future_binding["entrypoints"] == ["epic-squad"]
-    assert definitions.native_key(future_binding) != native
-    future = {
-        "id": future_binding["procedure"]["id"],
-        "version": future_binding["procedure"]["version"],
-        "family": "goal",
-        "source_sha256": bundles.sha256(future_raw),
-        "package": {
-            "source": "adaptive/reusable/squad-goal.yaml",
-            "binding": "adaptive/reusable/squad-goal.binding.json",
-            "binding_sha256": bundles.sha256(future_binding_raw),
-        },
-        "binding": future_binding,
-    }
-    monkeypatch.setattr(admission, "ASSETS", package_assets)
-    monkeypatch.setattr(
-        admission, "source_records", lambda: iter([*records, (2, future)])
-    )
-    monkeypatch.setattr(preparation, "source_records", admission.source_records)
-    assert admission.read_package(future) == future_raw
-    assert admission.known_source(future_raw)[0] == future
+    locator = "adaptive/reusable/epic-squad-goal.yaml"
+    squad = admission.installed_package(locator)
+    squad_raw = admission.read_package(squad)
+    assert squad["binding"]["entrypoints"] == ["epic-squad"]
+    assert definitions.native_key(squad["binding"]) != native
+    assert admission.known_source(squad_raw)[0] == squad
     assert admission.known_source(raw)[0] == original
-    for owner, expected in (("epic-handler", original), ("epic-squad", future)):
+    for owner, expected in (("epic-handler", original), ("epic-squad", squad)):
         candidates, _ = preparation.discover(
             repository,
             {"family": "goal", "entrypoint": owner, "discovery_roots": ["flows"]},
@@ -2994,3 +2964,199 @@ def test_graph_opt_out_and_mutating_mode_never_inspect(
     assert launcher.main() == 2
     invalid = json.loads(capsys.readouterr().out)
     assert invalid["status"] == "invalid-arguments" and "graph" not in invalid
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+def test_squad_installed_graph_does_not_refresh_git_index(
+    repository, runtime_probes, launcher, monkeypatch, capsys, family
+):
+    tracked = repository / "tracked.txt"
+    tracked.write_text("tracked fixture\n")
+    git(repository, "add", tracked.name)
+    git(
+        repository,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "Create an index fixture",
+    )
+    stat_before = tracked.stat()
+    os.utime(
+        tracked, ns=(stat_before.st_atime_ns, stat_before.st_mtime_ns - 2_000_000_000)
+    )
+    index = repository / ".git/index"
+    before = index.read_bytes(), index.stat().st_mtime_ns
+    control = repository.parent / "control.index"
+    shutil.copyfile(index, control)
+    subprocess.run(
+        ["git", "-C", str(repository), "status", "--porcelain=v1", "-z"],
+        env={**os.environ, "GIT_INDEX_FILE": str(control), "GIT_OPTIONAL_LOCKS": "1"},
+        check=True,
+        capture_output=True,
+    )
+    assert control.read_bytes() != before[0], "The test index must be refreshable"
+    monkeypatch.setenv("GIT_OPTIONAL_LOCKS", "1")
+
+    locator = f"adaptive/reusable/epic-squad-{family}.yaml"
+    record = admission.installed_package(locator)
+    source = admission.read_package(record)
+    client = GraphPreview(repository, source, record["binding"])
+    (repository / "untracked").write_bytes(b"preserve")
+    (repository / ".gitignore").write_text("ignored\n")
+    (repository / "ignored").write_bytes(b"preserve")
+
+    def inventory():
+        return {
+            path.relative_to(repository): path.read_bytes() if path.is_file() else None
+            for path in repository.rglob("*")
+        }
+
+    before_inventory = inventory()
+    code, result = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        None,
+        entrypoint="epic-squad",
+        route="not-required",
+        extra=("--installed-package", locator),
+    )
+    assert code == 0, result
+    assert result["structural"]["status"] == "compatible"
+    assert result["graph"]["provenance"]["installed_package"]["locator"] == locator
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == before
+    assert inventory() == before_inventory
+
+
+@pytest.mark.parametrize(
+    "owner,source",
+    [
+        ("epic-squad", "epic-squad-goal"),
+        ("epic-squad", "epic-handler-goal"),
+        ("epic-squad", "squad-goal"),
+        ("epic-handler", "epic-squad-validation"),
+    ],
+)
+def test_installed_package_rejects_opt_out_before_inspection(
+    repository, launcher, capsys, monkeypatch, owner, source
+):
+    client = Mock(executable="/synthetic/podway")
+    code, result = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        None,
+        entrypoint=owner,
+        extra=(
+            "--podway-opt-out",
+            "--installed-package",
+            f"adaptive/reusable/{source}.yaml",
+        ),
+    )
+    assert code == 2
+    assert result["status"] == "invalid-arguments"
+    assert "graph" not in result
+    client.preview.assert_not_called()
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+def test_exact_handler_and_squad_bundles_retain_and_resume_together(repository, family):
+    from adaptive_preparation import prepare
+    from test_adaptive_preparation_unit import squad_package_assignment
+    from test_adaptive_suitability_unit import Oracle as SuitabilityOracle
+    from test_adaptive_suitability_unit import squad_p06_approval
+
+    retained, keys = {}, {}
+
+    def identity(path):
+        return keys[Path(path).read_bytes()]
+
+    def preview(path):
+        return dict(
+            zip(
+                ("procedure_id", "procedure_version", "procedure_digest"),
+                identity(path),
+            )
+        )
+
+    client = Mock(repository=repository)
+    client.identity.side_effect = identity
+    client.preview.side_effect = preview
+    client.health.return_value = None
+    for owner in ("epic-handler", "epic-squad"):
+        record = admission.installed_package(f"adaptive/reusable/{owner}-{family}.yaml")
+        source = admission.read_package(record)
+        binding = record["binding"]
+        path = repository / f"{owner}.yaml"
+        path.write_bytes(source)
+        keys[source] = definitions.native_key(binding)
+        extra = {}
+        if owner == "epic-squad":
+            with pytest.raises(
+                bundles.BundleError, match="approved P06 planning basis"
+            ):
+                admission.retain_selected(
+                    repository,
+                    path,
+                    roots=["flows"],
+                    write_root="flows",
+                    entrypoint=owner,
+                    route="herdr",
+                    client=client,
+                )
+            value, _ = squad_package_assignment(repository, family)
+            value["authority"]["preparation"].update(
+                roots=["flows"], write_root="flows"
+            )
+            plan = value["target"]["procedure_plan"]
+            plan["discovery_roots"] = ["flows"]
+            value["authority"]["review"]["route"] = plan["review"]["route"] = "herdr"
+
+            class PackageOracle(SuitabilityOracle):
+                def preview(self, path):
+                    return preview(path)
+
+            assignment = prepare(repository, value, client=PackageOracle(repository))[
+                "assignment"
+            ]
+            target = assignment["target"]
+            target["plan"] = "# Approved Squad plan\n\nDeliver the selected work.\n"
+            assignment["authority"]["user_directions"] = [
+                squad_p06_approval(target["plan"], "herdr", target["plan"].encode())
+            ]
+            prepared = target["prepared_definition"]
+            path = Path(prepared["source_path"])
+            extra = {
+                "binding_path": Path(prepared["binding_path"]),
+                "qualification": {"assignment": assignment},
+            }
+        retained[owner] = admission.retain_selected(
+            repository,
+            path,
+            roots=["flows"],
+            write_root="flows",
+            entrypoint=owner,
+            route="herdr",
+            client=client,
+            **extra,
+        )
+    assert retained["epic-handler"]["bundle_id"] != retained["epic-squad"]["bundle_id"]
+    for owner, result in retained.items():
+        selected = admission.selected_session(
+            repository,
+            result["binding"]["procedure"],
+            roots=["flows"],
+            entrypoint=owner,
+            route="herdr",
+            client=client,
+        )
+        assert selected["status"] == "ready"
+        assert selected["retention"]["bundle_id"] == result["bundle_id"]
+        assert selected["binding"]["entrypoints"] == [owner]

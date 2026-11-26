@@ -2289,3 +2289,46 @@ def test_a5_validation_package_prepares_actual_staged_binding(repository):
             }
         )
     )
+
+
+def squad_package_assignment(repository, family):
+    value = assignment(repository, mode="prepare")
+    plan = value["target"]["procedure_plan"]
+    review = {"route": "not-required", "team": [], "transmission": []}
+    plan.update(family=family, entrypoint="epic-squad", review=review, drafts=[])
+    value["authority"]["review"] = review
+    value["work"]["workflow_owner"] = "aquarium:epic-squad"
+    locator = f"adaptive/reusable/epic-squad-{family}.yaml"
+    coverage = [
+        {
+            "criterion": criterion,
+            "part": part["id"],
+            "obligation": "task-result"
+            if family == "goal"
+            else "validation-integration",
+            "reason": "Use the exact independent result assessment for the original requirements.",
+        }
+        for criterion, row in prep.requirements(repository, value).items()
+        for part in row["parts"]
+    ]
+    plan["candidates"] = [
+        {
+            "installed": locator,
+            "coverage": coverage,
+            "reason": "Reuse the exact Squad definition for this approved scope.",
+        }
+    ]
+    return value, prep.installed_package(locator)
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+def test_exact_squad_package_is_considered_before_generation(repository, family):
+    value, record = squad_package_assignment(repository, family)
+    selected = prep.select(repository, value)
+    assert selected["kind"] == "reuse"
+    assert selected["mapping"] == record["binding"]
+    value["target"]["procedure_plan"]["candidates"] = []
+    with pytest.raises(bundles.BundleError) as caught:
+        prep.select(repository, value)
+    assert caught.value.code == "not-established"
+    assert "Known reuse needs current fit consideration" in str(caught.value)

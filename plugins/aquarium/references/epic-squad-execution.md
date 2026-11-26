@@ -15,6 +15,14 @@ optional packaged sources are `assets/adaptive/reusable/squad-goal.yaml` and
 not managed files or pre-admitted definitions. A target repository need not have
 Squad copies under `.podway/procedures`.
 
+The registry also provides `epic-squad-goal.yaml` and
+`epic-squad-validation.yaml` for source-derived planning and exact admission.
+TASK-211 owns the live execution switchover. When this entrypoint prepares an
+adaptation of a legacy `squad-*.yaml` template, `select()` discovers the
+same-family registered package. Consider its fit or record the concrete
+source disposition for the legacy adaptation. Already admitted bundles
+continue on their exact retained source and binding.
+
 During read-only selection, inspect these installed package bytes and their
 binding. Under the approved definition-preparation grant, copy the selected pair
 to a disclosed ignored local root. Supply an ordinary `procedure_plan` adaptation

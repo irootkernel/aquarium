@@ -19,6 +19,21 @@ ASSESSMENT_PHASES = {
     "assess-integration": "integration",
     "assess-affected": "affected-result",
 }
+PACKAGED_ASSESSMENT_PHASES = {
+    "goal": {
+        "task-plan-assessment": "task-plan",
+        "task-epic-plan-assessment": "epic-plan",
+        "task-result-assessment": "task-result",
+        "task-epic-contribution": "epic-contribution",
+        "task-goal-assessment": "task-goal",
+    },
+    "validation": {
+        "epic-integration-assessment": "integration",
+        "epic-correction-assessment": "epic-correction-assessment",
+        "epic-closeout-assessment": "epic-closeout-assessment",
+        "epic-goal-assessment": "epic-goal-assessment",
+    },
+}
 GLOBAL_REMAINING = "global-remaining::"
 
 
@@ -275,6 +290,7 @@ def assessment_execution(repository, assignment, report, reference, phase):
 
 def validate_mappings(binding, assignment, *, role_slots=None):
     """Check custom placement scopes before source preparation or dispatch."""
+    from adaptive_admission import squad_package_binding
     from adaptive_roles import validate_role_slots, validate_slot_profiles
 
     if role_slots is None:
@@ -283,12 +299,17 @@ def validate_mappings(binding, assignment, *, role_slots=None):
         validate_slot_profiles(assignment, slots)
     resolve_profiles(assignment["target"].get("squad", {}).get("profiles", {}))
     configured = assignment["target"]["procedure_plan"].get("squad_phases", {})
-    scopes = set(ASSESSMENT_PHASES.values())
+    packaged = squad_package_binding(binding)
+    defaults = (
+        PACKAGED_ASSESSMENT_PHASES[binding["family"]] if packaged else ASSESSMENT_PHASES
+    )
+    scopes = set(defaults.values())
     if not isinstance(configured, dict) or any(
         node not in binding["nodes"]
         or binding["nodes"][node]["role"] != "evaluator"
         or not isinstance(scope, str)
         or scope not in scopes
+        or (packaged and defaults.get(node) != scope)
         for node, scope in configured.items()
     ):
         raise BundleError(
@@ -296,21 +317,24 @@ def validate_mappings(binding, assignment, *, role_slots=None):
             "Squad assessment scopes must map actual evaluator placements",
         )
     if any(
-        row["role"] == "evaluator"
-        and node not in ASSESSMENT_PHASES
-        and node not in configured
+        row["role"] == "evaluator" and node not in defaults and node not in configured
         for node, row in binding["nodes"].items()
     ):
         raise BundleError(
             "not-established",
             "A custom Squad evaluator placement needs its actual scope mapping",
         )
-    phases = {**ASSESSMENT_PHASES, **configured}
+    phases = {**defaults, **configured}
+    if packaged and not defaults.keys() <= role_slots.keys():
+        raise BundleError(
+            "not-established", "Packaged Squad assessment slots are incomplete"
+        )
     for node, slots in role_slots.items():
         scope = phases.get(node)
         if binding["nodes"][node]["role"] == "evaluator" and scope != "affected-result":
             selected = {(slot["role"], slot["scope"]) for slot in slots}
-            if not set(_panel_scopes(scope, "standard")) <= selected:
+            required = set(_panel_scopes(scope, "standard", packaged=packaged))
+            if not required <= selected or (packaged and required != selected):
                 raise BundleError(
                     "not-established",
                     "Slots must preserve all original assessment scopes",
@@ -2121,14 +2145,16 @@ def _assignment_scopes(assignment, node, role, effects, reentry):
     return _panel_scopes(scope, squad.get("risk"))
 
 
-def _panel_scopes(scope, risk):
-    if scope == "epic-plan":
+def _panel_scopes(scope, risk, *, packaged=False):
+    if scope == "epic-plan" or (
+        packaged and scope not in {"task-plan", "task-result", "integration"}
+    ):
         return [("Epic Evaluator", scope)]
     roles = [("Epic Evaluator" if scope == "integration" else "Task Evaluator", scope)]
     roles += [("Task Operator", scope)] * (
         2 if risk == "elevated" or scope == "integration" else 1
     )
-    if scope == "task-result":
+    if scope == "task-result" and not packaged:
         roles.append(("Epic Evaluator", "epic-contribution"))
     return roles
 

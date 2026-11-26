@@ -20,7 +20,9 @@ from adaptive_admission import (
     read_package,
     reference_binding,
     reference_mapping,
+    selection_contract,
     source_records,
+    squad_package_binding,
 )
 from adaptive_bundles import (
     BundleError,
@@ -613,6 +615,11 @@ def review_fit(document, mapping, review):
     }
     placements = {node["id"]: node for node in document["graph"]["nodes"]}
     checked = []
+    squad_package = squad_package_binding(mapping)
+    if squad_package:
+        selection_contract(
+            None, mapping, "epic-squad", review["route"], None, document=document
+        )
     for identifier, node in mapping["nodes"].items():
         placement = placements.get(identifier)
         if placement is None:
@@ -628,6 +635,13 @@ def review_fit(document, mapping, review):
                 actual = aliases.get(logical, logical)
                 item = items.get(actual)
                 if item is None or item.get("type") != "choice":
+                    continue
+                if (
+                    squad_package
+                    and review["route"] == "not-required"
+                    and {"item": "review-evidence-kind", "equals": "native-review"}
+                    in item.get("required_when", [])
+                ):
                     continue
                 if review["route"] != "not-applicable" and review[
                     "route"
@@ -700,6 +714,10 @@ def fit(assignment, criteria, document, mapping, coverage):
             "Selected review, team or transmission differs from the envelope",
         )
     review_continuity = review_fit(document, mapping, review)
+    if squad_package_binding(mapping):
+        from adaptive_squad import validate_mappings
+
+        validate_mappings(mapping, assignment)
     expected = {
         (identifier, part["id"])
         for identifier, row in criteria.items()

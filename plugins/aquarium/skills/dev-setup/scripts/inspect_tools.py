@@ -1142,7 +1142,9 @@ def resolve_repository(requested_path: str, timeout_seconds: float) -> Path:
 
 def worktree_counts(repository: Path, timeout_seconds: float) -> dict[str, int]:
     probe = run_command(
-        ["git", "status", "--porcelain=v1", "-z"], repository, timeout_seconds
+        ["git", "--no-optional-locks", "status", "--porcelain=v1", "-z"],
+        repository,
+        timeout_seconds,
     )
     if not probe["ok"]:
         raise InspectionError("git_status_failed", "unable to inspect Git worktree", 1)
@@ -5610,6 +5612,11 @@ def inspect_selected_podway(
                 **(
                     {"assessment": admission["assessment"]}
                     if "assessment" in admission
+                    else {}
+                ),
+                **(
+                    {"structural": admission["structural"]}
+                    if "structural" in admission
                     else {}
                 ),
             )

@@ -5,7 +5,14 @@ import json
 from pathlib import Path
 
 import yaml
-from adaptive_admission import known_source, qualify_known, selection_contract
+from adaptive_admission import (
+    installed_package,
+    known_source,
+    qualify_known,
+    qualify_squad_package,
+    selection_contract,
+    squad_package_binding,
+)
 from adaptive_bundles import (
     BundleError,
     contained,
@@ -506,6 +513,79 @@ def operation_proofs(report, document, binding):
     return verified
 
 
+def require_squad_planning_approval(repository, assignment, current):
+    """Reconcile the P06 user record with the package selected for P07 retention."""
+    target = assignment["target"]
+    direct, squad = target.get("plan"), target.get("squad", {}).get("plan")
+    plan = (direct or squad) if not (direct and squad and direct != squad) else None
+    directions = assignment["authority"].get("user_directions", [])
+    approvals = (
+        [
+            row
+            for row in directions
+            if isinstance(row, dict)
+            and row.get("source") == "user"
+            and row.get("decision") == "approved"
+            and row.get("plan") == plan
+            and isinstance(row.get("planning_basis"), dict)
+        ]
+        if isinstance(directions, list) and plan
+        else []
+    )
+    approval = approvals[0] if len(approvals) == 1 else {}
+    approved = approval.get("planning_basis", {})
+    if not all(
+        isinstance(approved.get(family), dict) for family in ("goal", "validation")
+    ):
+        raise BundleError(
+            "authority-required",
+            "Squad retention requires the original approved P06 planning basis for Goal and Validation",
+        )
+    if isinstance(plan, str) and plan.strip():
+        plan_raw = plan.encode("utf-8")
+    elif isinstance(plan, dict) and isinstance(plan.get("path"), str) and plan["path"]:
+        plan_raw = read_regular(repository, Path(plan["path"]))
+    else:
+        raise BundleError(
+            "authority-required", "P06 lacks the exact reviewed Squad plan"
+        )
+    digest, size = sha256(plan_raw), len(plan_raw)
+    if (
+        not size
+        or approval.get("plan_sha256") != digest
+        or type(approval.get("plan_bytes")) is not int
+        or approval["plan_bytes"] != size
+        or (
+            isinstance(plan, dict)
+            and (plan.get("sha256"), plan.get("bytes")) != (digest, size)
+        )
+    ):
+        raise BundleError(
+            "source-drift", "The Squad plan bytes differ from the P06 approval"
+        )
+
+    fields = ("source_sha256", "binding_sha256", "bundle_id", "native", "review_route")
+    for family in ("goal", "validation"):
+        if family == current["family"]:
+            expected = current
+        else:
+            record = installed_package(f"adaptive/reusable/epic-squad-{family}.yaml")
+            binding = record["binding"]
+            expected = {
+                "source_sha256": record["source_sha256"],
+                "binding_sha256": record["package"]["binding_sha256"],
+                "bundle_id": definition_id(binding),
+                "native": binding["procedure"],
+                "review_route": current["review_route"],
+            }
+        if any(approved[family].get(field) != expected[field] for field in fields):
+            raise BundleError(
+                "source-drift",
+                "The approved P06 planning basis differs from the current Squad package",
+                {"family": family},
+            )
+
+
 def qualify_prepared(
     repository,
     assignment,
@@ -572,9 +652,8 @@ def qualify_prepared(
                 error.code, str(error), reassessment_route(document, binding)
             ) from error
         raise
-    mapping = {key: value for key, value in binding.items() if key != "procedure"}
     coverage = prepared["coverage_plan"]["coverage"]
-    fit(assignment, basis["criteria"], document, mapping, coverage)
+    fit(assignment, basis["criteria"], document, binding, coverage)
 
     def recheck_target(raw, actual):
         if (
@@ -637,6 +716,43 @@ def qualify_prepared(
         )
         reuse = True
     if unchanged or reuse:
+        structural = reused["structural"] if reuse else None
+        packaged_squad = unchanged and squad_package_binding(binding)
+        if packaged_squad:
+            structural = qualify_squad_package(
+                source,
+                binding_bytes,
+                binding,
+                preview,
+                assignment["authority"]["review"]["route"],
+                context={
+                    **{
+                        key: value
+                        for key, value in basis["qualification_context"].items()
+                        if key
+                        in {
+                            "goal_kind",
+                            "expected_outcome",
+                            "workflow_owner",
+                            "due_capabilities",
+                            "required_endpoints",
+                        }
+                    },
+                    "required_obligations": sorted(
+                        {row["obligation"] for row in coverage}
+                    ),
+                },
+            )
+            if structural["status"] != "compatible":
+                raise BundleError(
+                    structural["status"],
+                    "Squad package structure is unqualified",
+                    structural,
+                )
+            if retain:
+                require_squad_planning_approval(
+                    repository, assignment, structural["basis"]
+                )
         if design_review:
             reviewed = qualify(
                 document,
@@ -662,6 +778,10 @@ def qualify_prepared(
 
             def recheck_reuse(raw, actual):
                 recheck_target(raw, actual)
+                if packaged_squad:
+                    require_squad_planning_approval(
+                        repository, assignment, structural["basis"]
+                    )
                 if not reuse:
                     return qualify_known(raw, actual, preview)
                 return established_reuse(
@@ -694,7 +814,7 @@ def qualify_prepared(
             "status": "qualified-known",
             "retention": retained,
             "binding": binding,
-            "structural": reused["structural"] if reuse else None,
+            "structural": structural,
             "assessment": "existing-first-due-checkpoint-preserved",
             "bootstrap": reuse_import(document, binding, assignment, basis, prior)
             if reuse

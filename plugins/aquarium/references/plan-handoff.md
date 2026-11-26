@@ -1,6 +1,6 @@
 # Plan Handoff
 
-Read this reference when `task-handler`, `epic-handler` or `epic-squad` selects `plan-handoff` or resumes a session with a plan handoff. For pre-approval `epic-handler` planning, read only [Native Epic Handler planning](#native-epic-handler-planning).
+Read this reference when `task-handler`, `epic-handler` or `epic-squad` selects `plan-handoff` or resumes a session with a plan handoff. For planning before approval, use the section for [Epic Handler](#native-epic-handler-planning) or [Epic Squad](#epic-squad-planning).
 
 ## Select the Mode Explicitly
 
@@ -27,11 +27,93 @@ The EE returns its complete attributed original report with findings on missing 
 
 Permission covers the disclosed EE request and its host effect. It excludes repository writes, tests, builds, linters, goals, delivery sessions, nested dispatch, technical review transport and Channel activity. `task-handler`, `epic-squad` and other owners retain their existing permissions. If the caller stays in `plan-only`, return the plan and any exact continuation and stop there.
 
+## Epic Squad planning
+
+Squad `mode=plan-only` permits reads and static inspection. It creates no files,
+goals, delivery sessions or provider requests. Host Plan Mode governs tool
+permissions independently of the workflow mode. In other Squad modes, use
+early EE, Herdr or Channel only when the user's grant and actual host permission
+cover the call. Follow an actual refusal to its blocked continuation. A
+supported CLI fallback is for unavailable MCP capability on the same permitted
+Installation and actor.
+
+At P01, pin the original requirements and starting state. At PS_PROFILE and
+PS_ROLE_ROUTE, preserve the requested profile, observed configuration and
+original handles. An omitted EE profile uses native P02 without a Channel.
+An incomplete explicit profile, configuration conflict or unavailable required
+provider leaves an exact PCONTINUE. The selected Herdr route goes through
+PS_CHANNEL and PS_CHANNEL_READY for the first due Herdr role. Reuse the
+invocation Channel and bind the actual judge participant. Follow the
+[Herdr initialization contract](epic-squad-native.md#execute-resolved-roles)
+at PS_HERDR_EE. Record a refused Channel as
+`PS_CHANNEL_READY(blocked) -> PCONTINUE`, with the original operation, UUID
+when available, and pending state. P02D checks actual readiness for both routes.
+A host permission or prerequisite gap leads to PCONTINUE.
+
+At P03, read the exact Goal and Validation [installed package projections](adaptive-procedures.md#inspect-a-selected-graph).
+A missing or mismatched required graph holds P04 and P06 at PCONTINUE.
+An observed session conflict can accompany a verified graph. Carry it to P08.
+Before P06, use `adaptive_admission.squad_planning_basis` to require both
+compatible structural results against the exact graph, source, binding,
+native tuple and selected review route. A matching graph can still carry a
+failed or missing structural result. Keep the relevant diagnostic and withhold
+the approval brief. For an explicit Podway opt-out, use the original planning
+sources and the existing POPT path.
+
+At P04, reserve the disclosed assignment from the original Coordinator to
+the actual `EE.{epic}.continuous` handle. Verify output-only startup readiness
+and input availability before the follow-up. Preserve the original reservation
+on another coordinator's request, a child follow-up, a duplicate or an
+uncertain submission. Idle, timeout or startup output alone supplies no P04
+result. Bind the exact plan, original criterion and part IDs, source and graph
+pins, and permitted reads into the report-only v3 dispatch. Set
+`procedure: null` and leave the attempt inapplicable. Use the
+[epic-plan report requirements above](#native-epic-handler-planning) for both
+structured dispatch and instructions, including a readable `reason` or
+`applicability` on every original negative part resolved by the scoped result.
+Preserve the original verdict and global negatives.
+
+For Herdr, correlate the full upstream report with its original sender,
+assignment, operation, exact plan and sequence using `inspect-upstream`.
+Pass its intake evidence to `plan ack` on the exact final-result decision.
+Require `observe` to confirm `acknowledged` from the original response or
+same-Channel readback. An uncertain ack keeps the original request, sequence,
+and reservation. An open Channel permits new delivery. A closed Channel can
+settle its existing backlog. A missing Channel or pending body holds intake.
+Before P04D, require complete intake, the confirmed ack when due, original
+execution and descendant settlement, and input readiness.
+
+CO records P04D from the original `EE.global` option and reason without
+dispatching. `complete` advances to P05. `design-invalid` returns to P03 and
+requires judgment on the changed plan. `blocked-or-authority-withheld` goes to
+PSTOP. P05 preserves original findings and applicable judgments. P06 binds
+the actual user decision to the reviewed bytes, structural proofs, original
+report, mode, roles and distinct effect grants.
+
+At P07, verify current original-source fit, the exact contributor mapping and
+a new structural result for the approved source, binding and route before
+retention. The original approved user direction carries both inspected
+`planning_basis` entries, `goal` and `validation`, and the reviewed plan's
+`plan_sha256` and `plan_bytes`. Use the exact inline UTF-8 plan or a local plan
+reference with `path`, `sha256` and `bytes`. Retention reads the plan bytes and
+checks both package identities and the approved review route before publication.
+Refresh affected judgment and return to P06 on changed semantics.
+At P08 preserve the actual worktree, approved Git state and session fences.
+PBEGIN_TASK uses the [exact start and begin handoff](#verify-the-epic-execution-handoff).
+On mixed paths carry the EE's original operation, handle and report along
+with `checkpoint.native.squad_channel` and the separate
+`checkpoint.native.squad_channel_pending`. A pending P04 ack keeps the
+handoff unresolved and carries the original sequence into its continuation.
+For an uncertain plain start, `recover_squad_start()` reconciles the pending
+request with its native receipt and a fresh observation. It leaves the
+checkpoint intact on a mismatch. A matching prepared session makes begin due
+and carries both Channel fields forward.
+
 ### Verify the Epic execution handoff
 
 Record actual approval against the exact reviewed plan bytes (path when applicable, size and SHA-256), the original EE report and dispositions, selected mode, source and binding, roles and distinct effect grants. A change in verified source semantics returns to actual approval with the due affected judgment. Before a fresh start, check the approved Git base and required cleanliness, current source, workspace/session fences and predecessor disposition. On matching resume, verify native identity, the approved plan, original grants and staged, unstaged and untracked state against the accepted work record. Preserve authorized residue and stop before work on unexplained drift.
 
-Keep plain start and begin as separate operations. Before start, preserve the approval, exact request/key and original native EE operation. Reconcile an uncertain start by original outcome lookup and fresh observation before continuing. A successful start establishes a specific prepared revision-zero session with no active attempt and, where applicable, archives the disposed predecessor. Retain its exact request, receipt and observed identity. Use the wrapped successor on a verified first submission. After a replay, conflict or uncertain submission, obtain fresh native observation.
+Keep plain start and begin as separate operations. Before start, preserve the approval, exact request/key and original native EE operation. For an uncertain start, look up the original key and verify the request digest, workspace scope and exact Procedure tuple. Compare the receipt to a fresh native observation before continuing. A lookup miss or foreign receipt leaves start unresolved. Replay requires evidence that the original request was unaccepted, unchanged fences and the native same-request rule. A successful start establishes a specific prepared revision-zero session with no active attempt and, where applicable, archives the disposed predecessor. Retain its exact request, receipt and observed identity. Use the wrapped successor on a verified first submission. After a replay, conflict or uncertain submission, obtain fresh native observation.
 
 For the separate fenced begin, use the actual current prepared session and remaining authority. A refused, stale or uncertain begin keeps the original start receipt, prepared-session identity and EE operation. Do not start again. Hold attachment, first dispatch and Writer work until begin is settled. On uncertainty, look up the original key. Match the successful outcome's request digest, scope and `session.begin` result to the retained request, including its workspace, session, revision fences and response mode. Re-observe separately and verify the returned running session, goal revision and attempt against current state before proceeding. Keep the outcome unresolved if lookup is missing or belongs to another request. For a proven unaccepted request on a still-matching prepared session, follow the current begin template and applicable approval. Identical replay requires the native same-request rule and unchanged fences.
 
@@ -61,7 +143,14 @@ For an admitted adaptive Task, Goal or internal Validation, follow the approved 
 
 For `task-handler`, attach the artifact while `record-plan` is current, then complete that action. At `prepare-implementation`, read the selected plan and artifact metadata, verify the complete file digest and byte size, and record the approved first-entry basis. Advance to `implement`, verify its selected artifact metadata and running node, and stop before loading `$aquarium:task-implement`. For `epic-handler`, attach the plan at the active `complete-work` node and leave its required work evidence unrecorded. Every later member-task, validation, remediation, and closeout session in that epic execution must attach and verify the same initial plan path and digest before work so the current session remains independently resumable.
 
-For `epic-squad`, use its exact qualified Goal/Validation mapping. The packaged Goal template attaches at `baseline` and stops before its mapped first planning work; the Validation template attaches at its baseline before audit work. Bind every actual first-work placement through the adaptive handoff contract. Preserve the Squad owner, profiles and omissions, the same original plan identity and all remaining grants across successor sessions.
+The legacy `squad-goal.yaml` template attaches at `baseline` and stops before
+its mapped first planning work. The legacy `squad-validation.yaml` template
+attaches at its baseline before audit work. The registered `epic-squad-*.yaml`
+graphs have no attachment endpoint. For a selected exact Squad definition,
+verify its attachment item and first-work evidence selector before start or
+file creation. PBEGIN_TASK execution handoff keeps its own source, plan and
+original EE pins. Across successors preserve the Squad owner, supplied and
+omitted profiles, original plan identity and remaining grants.
 
 The handoff file is temporary Aquarium execution context, not roadmap authority, project documentation, Podway evidence bytes, a Git artifact, or proof that any work is complete. Keep it untracked and never stage or commit it.
 

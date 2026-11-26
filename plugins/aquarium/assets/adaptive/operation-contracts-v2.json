@@ -3728,5 +3728,95 @@
     "delivery_items": [
       "original-evidence"
     ]
+  },
+  "sha256:62ce19421b15d4b0d638b42ecdaa2a69604b0c46d2b753b6bcbe012e1f600919": {
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal",
+      "native_version": "1",
+      "definition": "task-review-basis",
+      "authority": "Common Epic authoring fragment and exact Squad review policy"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "effect": "evidence",
+    "relay_outputs": [
+      "original-evidence"
+    ],
+    "roles": [
+      "coordinator"
+    ]
+  },
+  "sha256:9573964ad500a0aab71b09e4174fafec1f4976303c54a1199eddadc0cde1e433": {
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal",
+      "native_version": "1",
+      "definition": "task-review-route",
+      "authority": "Common Epic authoring fragment and exact Squad review policy"
+    },
+    "effect": "control",
+    "roles": [
+      "coordinator"
+    ]
+  },
+  "sha256:a9e637aa4ffd7f64efaa80678101349ac34053189ce8c586a396a610703024e8": {
+    "effect": "evidence",
+    "delivery_items": [
+      "policy-not-required"
+    ],
+    "roles": [
+      "coordinator"
+    ],
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal",
+      "native_version": "1",
+      "definition": "task-review-not-required",
+      "authority": "Common Epic authoring fragment and exact Squad review policy"
+    }
+  },
+  "sha256:3fbffa766fb80aaeb03737dda4d8a15b5c031f1eb8e2624c0041b9cbd3bf57a1": {
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation",
+      "native_version": "1",
+      "definition": "epic-review-basis",
+      "authority": "Common Epic authoring fragment and exact Squad review policy"
+    },
+    "delivery_items": [
+      "original-evidence"
+    ],
+    "effect": "evidence",
+    "relay_outputs": [
+      "original-evidence"
+    ],
+    "roles": [
+      "coordinator"
+    ]
+  },
+  "sha256:591f194eac260e46f8b28cb978e57c33993d9b088a333ada3c251eea474efb0f": {
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation",
+      "native_version": "1",
+      "definition": "epic-review-route",
+      "authority": "Common Epic authoring fragment and exact Squad review policy"
+    },
+    "effect": "control",
+    "roles": [
+      "coordinator"
+    ]
+  },
+  "sha256:f446e5562edce0d74ac6e2ace99edadf3514e9d5e6cec7c7fadc4dff51f00d4e": {
+    "effect": "evidence",
+    "delivery_items": [
+      "policy-not-required"
+    ],
+    "roles": [
+      "coordinator"
+    ],
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation",
+      "native_version": "1",
+      "definition": "epic-review-not-required",
+      "authority": "Common Epic authoring fragment and exact Squad review policy"
+    }
   }
 }

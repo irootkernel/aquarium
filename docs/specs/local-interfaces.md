@@ -183,7 +183,19 @@ separately. Selected-provider readiness stays with its existing review-route own
 
 `inspect --graph` adds a read-only [source projection](../../plugins/aquarium/references/adaptive-procedures.md#inspect-a-selected-graph) through the selected inspector. Its `graph` carries the entry, ordered placements and definitions, evidence selectors, typed predicates, routed edges, manual targets, role and effect declarations, and exact source/binding/native and retention provenance. Exit 0 `ready` means the inspected selection passed its checked qualification basis (or, for `--installed-package`, known-source package identity) and has no observed session conflict. Exit 2 `assessment-required` includes the exact pending scope and a graph for planning. Exit 2 `session-conflict` includes the observed session, `qualification_status` and the graph of the inspected source. Hard failures omit `graph`, including a sole retained native-tuple match with a different canonical binding ID (`source-drift`). The flag is specific to `inspect`. No-flag launcher and dev-setup output schemas are unchanged.
 
-`inspect --graph --installed-package <registry-locator>` selects a registered Epic Handler Goal or Validation without materializing it in the worktree. Use `--entrypoint epic-handler` and omit `--source`, `--binding` and `--qualification`. Graph provenance includes `installed_package` with its `locator` and `status: pinned`. In this form, `ready` and `qualification_status: qualified-known` signify known-source package identity and match only and do not report Epic suitability, which remains due at P07. The locator form is unavailable for retain, resume and ordinary inspection.
+`inspect --graph --installed-package <registry-locator>` selects a registered
+Epic Handler or Squad Goal or Validation without writing worktree files or
+refreshing the Git index. Pair `--entrypoint epic-handler` or
+`--entrypoint epic-squad` with its own `adaptive/reusable/epic-*-{goal,validation}.yaml`
+locator. Cross-owner and legacy locators are refused. The locator form rejects
+`--source`, `--binding`, `--qualification` and `--podway-opt-out`.
+Graph provenance includes `installed_package` with its `locator` and
+`status: pinned`. Here `ready` and `qualification_status: qualified-known`
+report package identity and current session scope. The Squad response also
+includes `structural` with the current proof status and exact source, binding,
+graph, native tuple, review route and context basis. Use both compatible
+results before P06 and recheck current suitability at P07. Retain and resume
+use their original interfaces.
 
 The shared [atomic transition interface](../../plugins/aquarium/references/adaptive-execution.md#consented-atomic-supersede) uses `--transition-input <json>`, `--qualification <ordinary-context.json>` and, for execution/recovery, `--consent <json>`, with the same repository, roots, entrypoint and Podway executable. Planning returns exit 0 `replacement-consent-required` and an exact checkpoint/disclosure without native mutation. Actual approved `transition` performs only native preserve-start; `transition-recover` looks up that original key and reconciles lineage/current state before optional identical replay with `--replay`. Success returns exit 0 `superseded-prepared-resolved`, no dispatch and separately authorized begin pending. A lookup miss with unchanged predecessor readback and no `--replay` returns exit 0 `same-request-replay-available`, the retained `checkpoint` and no dispatch or mutation; it is not a completed transition. Explicit `--replay` is required to submit the original request. Failures exit 2 with typed status, including absent consent, stale consent, native conflicts and `outcome-unknown`. Checkpoint/request data stays in ordinary local orchestration records; no central database, universal report or new authority is created.
 
@@ -192,10 +204,11 @@ The shared [atomic transition interface](../../plugins/aquarium/references/adapt
 The repository inspector enters selected mode only with one of
 `--selected-podway-source <path>` or `--resume-selected-podway`. Supply
 `--repository <path-inside-worktree>`, repeated `--podway-root <root>` for every
-approved searched root, and `--podway-entrypoint <handler>`. The seven entrypoint
-values are `task-handler`, `epic-handler`, `epic-validator`, `new-feature`,
+approved searched root, and `--podway-entrypoint <handler>`. The eight entrypoint
+values are `task-handler`, `epic-handler`, `epic-squad`, `epic-validator`, `new-feature`,
 `new-project`, `refactor` and `war-room`. Task, Goal and Validation also require
 `--podway-review-route` with `mulgae`, `herdr`, `subagent-review` or `waived`.
+The applicable Squad path also accepts `not-required`.
 `--podway-bootstrap <binding-path>` optionally cross-checks native-tuple recovery;
 `--podway-customization-basis <existing-envelope-disposition>` carries the current
 adopted-customization decision. `--timeout-seconds` retains the inspector's

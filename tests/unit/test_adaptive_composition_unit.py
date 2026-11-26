@@ -2313,3 +2313,221 @@ def test_packaged_handler_validation_projection():
         for row in fragment["node_definitions"]["review-route"]["options"]
     )
     assert "not-required" not in nodes["epic-review-route"]["routes"]
+
+
+def compose_squad_package(repository, family):
+    from adaptive_definitions import ASSETS, canonical_json
+
+    namespace = "task" if family == "goal" else "epic"
+    reusable = ASSETS / "adaptive/reusable"
+    handler = reusable / f"epic-handler-{family}.yaml"
+    source = yaml.safe_load(handler.read_bytes())
+    binding = parse_definition(handler.with_suffix(".binding.json").read_bytes())
+    fragment_file = reusable / f"common-epic-{family}.fragment.yaml"
+    fragment_raw = fragment_file.read_bytes()
+    fragment = parse_definition(fragment_raw)
+    common = {f"{namespace}-{name}" for name in fragment["node_definitions"]}
+    basis = f"{namespace}-goal-basis"
+    root = copy.deepcopy(source)
+    root.update(
+        id=f"aquarium-epic-squad-{family}",
+        name=source["name"].replace("Handler", "Squad"),
+    )
+    root["graph"]["entry"] = basis
+    root["graph"]["nodes"] = [
+        row for row in source["graph"]["nodes"] if row["id"] not in common
+    ]
+    root["node_definitions"] = {
+        name: value
+        for name, value in source["node_definitions"].items()
+        if name not in common
+    }
+    mapping = {key: value for key, value in binding.items() if key != "procedure"}
+    mapping["entrypoints"] = ["epic-squad"]
+    mapping["origins"] = binding["origins"][:1]
+    mapping["nodes"] = {
+        name: value for name, value in binding["nodes"].items() if name not in common
+    }
+    inherited = {
+        name: binding["nodes"][f"{namespace}-{name}"]
+        for name in fragment["node_definitions"]
+    }
+    if family == "goal":
+        for node, scope in (
+            ("plan-assessment", "task-plan"),
+            ("result-assessment", "task-result"),
+        ):
+            inherited[node]["role_slots"].append(
+                {
+                    "role": "Task Operator",
+                    "scope": scope,
+                    "duty": "verification",
+                    "selector": f"{node}-operator",
+                }
+            )
+    else:
+        slots = inherited["integration-assessment"]["role_slots"]
+        slots[0]["scope"] = "integration"
+        slots.append(
+            {
+                "role": "Task Operator",
+                "scope": "integration",
+                "duty": "verification",
+                "selector": "integration-assessment-operator",
+            }
+        )
+    composed = composition.compose(
+        repository,
+        {
+            "document": root,
+            "mapping": mapping,
+            "composition": {
+                "entry": {"component": namespace},
+                "components": [
+                    {
+                        "kind": "fragment",
+                        "namespace": namespace,
+                        "source": {
+                            "asset": f"adaptive/reusable/{fragment_file.name}",
+                            "sha256": bundles.sha256(fragment_raw),
+                        },
+                        "mapping": {"nodes": inherited},
+                        **(
+                            {"public_targets": {"plan": "plan"}}
+                            if family == "goal"
+                            else {}
+                        ),
+                    }
+                ],
+                "control": [
+                    {
+                        "from": {
+                            "component": namespace,
+                            "exit": exit_name,
+                            **(
+                                {"option": "applicable"}
+                                if exit_name == "postcommit"
+                                else {}
+                            ),
+                        },
+                        "to": {"component": "root", "node": basis},
+                    }
+                    for exit_name in ("postcommit", "stopped")
+                ],
+            },
+        },
+    )
+    document = composed["document"]
+    definitions = document["node_definitions"]
+    nodes = document["graph"]["nodes"]
+    review_basis = f"{namespace}-review-basis"
+    decision = f"{namespace}-review-route"
+    proof = f"{namespace}-review-not-required"
+    issues = f"{namespace}-current-issues"
+    receipt = "policy-not-required"
+    options = {row["id"]: row for row in definitions[decision]["options"]}
+    if family == "validation":
+        options["not-required"]["guards"].append(
+            copy.deepcopy(options["prior-applies"]["guards"][1])
+        )
+    placement = next(row for row in nodes if row["id"] == decision)
+    assert placement["routes"]["prior-applies"] == placement["routes"]["not-required"]
+    placement["routes"]["not-required"]["to"] = proof
+    definitions[proof] = {
+        "type": "action",
+        "title": f"Confirm {namespace.capitalize()} review is not required",
+        "intent": "Record the approved policy for the exact candidate and current independent first coverage.",
+        "instructions": [
+            "Bind the approved not-required policy to the exact candidate and original independent first-view evidence."
+        ],
+        "items": [
+            {
+                "id": receipt,
+                "type": "artifact",
+                "prompt": "Record the original policy confirmation for this candidate.",
+                "required": True,
+                "allowed_media_types": ["application/json"],
+            }
+        ],
+    }
+    nodes.insert(
+        nodes.index(placement) + 1,
+        {
+            "id": proof,
+            "use": proof,
+            "evidence_from": [
+                {
+                    "node": review_basis,
+                    "required": True,
+                    "items": [
+                        "original-evidence",
+                        "review-route",
+                        "review-authority"
+                        if family == "goal"
+                        else "review-admission-current",
+                    ],
+                }
+            ],
+            "next": issues,
+        },
+    )
+    next(row for row in nodes if row["id"] == issues)["evidence_from"].append(
+        {"node": proof, "required": False, "items": [receipt]}
+    )
+    mapping = composed["mapping"]
+    mapping["nodes"][proof] = copy.deepcopy(
+        mapping["nodes"][f"{namespace}-review-waiver"]
+    )
+    composition.check_graph(document)
+    contracts = mapping["semantic_contracts"]
+    new_contracts = {}
+
+    def register(node, contract):
+        contract["basis"] = {
+            "native_id": document["id"],
+            "native_version": document["version"],
+            "definition": node,
+            "authority": "Common Epic authoring fragment and exact Squad review policy",
+        }
+        digest = bundles.sha256(canonical_json(definitions[node]))
+        contracts[digest] = new_contracts[digest] = contract
+
+    for node in (review_basis, decision):
+        old = bundles.sha256(canonical_json(source["node_definitions"][node]))
+        assert bundles.sha256(canonical_json(definitions[node])) != old
+        register(node, contracts.pop(old))
+    register(
+        proof,
+        {"effect": "evidence", "delivery_items": [receipt], "roles": ["coordinator"]},
+    )
+    return document, mapping, new_contracts
+
+
+@pytest.mark.parametrize(
+    "family,placements,edges", [("goal", 60, 93), ("validation", 64, 102)]
+)
+def test_packaged_squad_exact_composition(repository, family, placements, edges):
+    from adaptive_definitions import ASSETS, canonical_json
+
+    asset = ASSETS / f"adaptive/reusable/epic-squad-{family}.yaml"
+    raw = asset.read_bytes()
+    binding = parse_definition(asset.with_suffix(".binding.json").read_bytes())
+    document, mapping, new_contracts = compose_squad_package(repository, family)
+    assert yaml.safe_load(raw) == document
+    assert {
+        key: value for key, value in binding.items() if key != "procedure"
+    } == mapping
+    assert binding["procedure"]["source_sha256"] == bundles.sha256(raw)
+    nodes = document["graph"]["nodes"]
+    assert len(nodes) == placements
+    assert sum(len(row.get("routes", {})) + ("next" in row) for row in nodes) == edges
+    registry = json.loads(
+        (ASSETS / "adaptive/operation-contracts-v2.json").read_bytes()
+    )
+    assert {key: registry[key] for key in new_contracts} == new_contracts
+    namespace = "task" if family == "goal" else "epic"
+    current_issues = f"{namespace}-current-issues"
+    digest = bundles.sha256(
+        canonical_json(document["node_definitions"][current_issues])
+    )
+    assert registry[digest]["basis"]["native_id"] == f"aquarium-epic-handler-{family}"
