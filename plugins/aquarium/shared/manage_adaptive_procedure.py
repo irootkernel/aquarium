@@ -38,6 +38,10 @@ def main():
     parser.add_argument("--root", action="append", default=[])
     parser.add_argument("--source")
     parser.add_argument(
+        "--installed-package",
+        help="Registered Epic Handler source locator for inspect --graph",
+    )
+    parser.add_argument(
         "--graph",
         action="store_true",
         help="Project selected source declarations with inspect",
@@ -76,6 +80,22 @@ def main():
     try:
         if arguments.graph and arguments.action != "inspect":
             raise EntryPointError("--graph requires inspect")
+        if arguments.installed_package is not None and (
+            not arguments.graph
+            or arguments.entrypoint != "epic-handler"
+            or any(
+                value is not None
+                for value in (
+                    arguments.source,
+                    arguments.binding,
+                    arguments.qualification,
+                )
+            )
+        ):
+            raise EntryPointError(
+                "--installed-package requires Epic Handler graph inspection without "
+                "--source, --binding or --qualification"
+            )
         skipped = branch(
             arguments.repository, arguments.entrypoint, opt_out=arguments.podway_opt_out
         )
@@ -128,7 +148,11 @@ def main():
             raise BundleError(
                 "missing-prerequisite", "Podway executable is unavailable"
             )
-        if arguments.action in {"inspect", "retain"} and not arguments.source:
+        if (
+            arguments.action in {"inspect", "retain"}
+            and not arguments.source
+            and arguments.installed_package is None
+        ):
             raise BundleError(
                 "invalid-arguments", "Source is required for inspect or retain"
             )
@@ -257,6 +281,11 @@ def main():
                 binding_path=arguments.binding,
                 qualification=qualification,
                 **({"graph": True} if arguments.graph else {}),
+                **(
+                    {"package_locator": arguments.installed_package}
+                    if arguments.installed_package is not None
+                    else {}
+                ),
             )
         except inspector.InspectionError as error:
             raise BundleError(

@@ -861,7 +861,7 @@ actual predecessor and reject a missing, copied or contradictory record.
 
 Resolve explicit opt-out before native discovery. For the packaged Goal and
 Validation, check the exact source, canonical binding ID, raw bytes, native
-tuple and entrypoint. Use read-only graph inspection for planning when suitability is pending or a session conflicts. After the exact plan and retention
+tuple and entrypoint. For pre-approval planning, use the [installed-package graph form](adaptive-procedures.md#inspect-a-selected-graph) and carry any observed session conflict into planning. Its `ready` and `qualified-known` result verifies only the registered known-source package match and does not report Epic suitability, which remains due at P07 against the actual prepared source under the approved plan. After the exact plan and retention
 effect are approved, use `manage_adaptive_procedure.py retain` with the selected
 source and binding, approved qualification and review route, complete
 `--root` set and exact `--write-root`. Read back the retained physical

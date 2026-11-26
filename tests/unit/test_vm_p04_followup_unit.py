@@ -834,7 +834,7 @@ def native_capture(args, packet):
 
 
 def test_owned_before_pins_output_only_p02_and_one_typed_send(operation, owned_startup):
-    fixture, proof, journal, _, before_parent, before, parent, after, pre, post, _ = (
+    fixture, _, journal, _, before_parent, before, parent, after, pre, post, _ = (
         operation
     )
     args, snapshot = owned_startup

@@ -1,8 +1,10 @@
 """Selected known-source admission alongside existing legacy handler contracts."""
 
 import json
+import os
 import platform
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -36,11 +38,25 @@ class NativeClient:
         self.timeout = timeout
         self.environment = environment
 
-    def read(self, arguments, command, schemas):
+    def read(self, arguments, command, schemas, *, cwd=None):
+        executable = self.executable
+        if cwd is not None and not Path(executable).is_absolute():
+            if os.sep in executable:
+                executable = str(self.repository / executable)
+            else:
+                search = os.pathsep.join(
+                    str(self.repository / path)
+                    for path in os.get_exec_path(self.environment)
+                )
+                executable = shutil.which(executable, path=search)
+            if not executable:
+                raise BundleError(
+                    "missing-prerequisite", "Selected Podway executable is unavailable"
+                )
         try:
             result = subprocess.run(
                 [
-                    self.executable,
+                    executable,
                     "--contract-generation",
                     "2",
                     *(
@@ -56,7 +72,7 @@ class NativeClient:
                 timeout=self.timeout,
                 check=False,
                 env=self.environment,
-                cwd=self.repository,
+                cwd=self.repository if cwd is None else cwd,
             )
             envelope = json.loads(result.stdout)
         except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
@@ -246,14 +262,17 @@ class NativeClient:
                 raise
             return None
 
-    def preview(self, path):
-        path = contained(self.repository, path)
-        read_regular(self.repository, path)
-        relative = str(path.relative_to(self.repository))
+    def preview(self, path, *, installed=False):
+        root = ASSETS if installed else self.repository
+        path = contained(root, path)
+        read_regular(root, path)
+        relative = str(path.relative_to(root))
+        directory = {"cwd": root} if installed else {}
         check = self.read(
             ["procedure", "check", "--warnings-as-errors", "--", relative],
             "procedure.check",
             {"podway.procedure-diagnostics-result/v1"},
+            **directory,
         )
         if check.get("valid") is not True:
             raise BundleError(
@@ -266,6 +285,7 @@ class NativeClient:
                 "podway.procedure-preview-result/v1",
                 "podway.procedure-preview-result/v2",
             },
+            **directory,
         )
         if not isinstance(preview.get("admissible"), bool):
             raise BundleError(
@@ -353,7 +373,24 @@ def explicit_binding(version, record):
     return binding
 
 
-def read_package(record):
+def installed_package(name):
+    matches = [
+        (version, record)
+        for version, record in source_records()
+        if isinstance(record.get("package"), dict)
+        and record["package"].get("source") == name
+    ]
+    if len(matches) != 1:
+        raise BundleError(
+            "ambiguous" if matches else "incompatible",
+            "Installed package must name one explicit known source",
+        )
+    version, record = matches[0]
+    explicit_binding(version, record)
+    return record
+
+
+def read_package(record, *, with_binding=False):
     expected = explicit_binding(2, record)
     package = record["package"]
     raw = read_regular(ASSETS, Path(package["source"]))
@@ -371,7 +408,7 @@ def read_package(record):
         ) from error
     if actual != expected:
         raise BundleError("source-drift", "Known-source package binding changed")
-    return raw
+    return (raw, binding_raw) if with_binding else raw
 
 
 def handler_goal_binding(binding):
@@ -646,7 +683,19 @@ def selected_source(
     binding_path=None,
     qualification=None,
     graph=False,
+    package_locator=None,
 ):
+    if package_locator is not None and (
+        not graph
+        or entrypoint != "epic-handler"
+        or any(
+            value is not None for value in (source_path, binding_path, qualification)
+        )
+    ):
+        raise BundleError(
+            "invalid-arguments",
+            "Installed packages require an unmixed Epic Handler graph",
+        )
     if qualification is not None:
         from adaptive_suitability import resolver_scope
 
@@ -664,16 +713,35 @@ def selected_source(
             "runtime-unavailable",
             "Selected admission requires healthy compatible native runtime/workspace state",
         )
-    source_path = (
-        contained(repository, Path(source_path)) if graph else Path(source_path)
-    )
-    source = read_regular(repository, source_path)
-    binding_bytes = (
-        read_regular(repository, Path(binding_path))
-        if graph and binding_path is not None
-        else None
-    )
-    preview = client.preview(source_path)
+    source_root = repository
+    if package_locator is not None:
+        record = installed_package(package_locator)
+        family = record["family"]
+        if (
+            family not in {"goal", "validation"}
+            or record["id"] != f"aquarium-epic-handler-{family}"
+            or record["binding"]["entrypoints"] != ["epic-handler"]
+        ):
+            raise BundleError(
+                "incompatible",
+                "Installed graph requires a registered Epic Handler package",
+            )
+        source_root = ASSETS
+        source_path = ASSETS / record["package"]["source"]
+        binding_path = ASSETS / record["package"]["binding"]
+        source, binding_bytes = read_package(record, with_binding=True)
+        preview = client.preview(source_path, installed=True)
+    else:
+        source_path = (
+            contained(repository, Path(source_path)) if graph else Path(source_path)
+        )
+        source = read_regular(repository, source_path)
+        binding_bytes = (
+            read_regular(repository, Path(binding_path))
+            if graph and binding_path is not None
+            else None
+        )
+        preview = client.preview(source_path)
     document = None
     if graph:
         from adaptive_composition import graph_document
@@ -744,7 +812,7 @@ def selected_source(
         selection_contract(
             source, binding, entrypoint, route, qualification, document=document
         )
-    if read_regular(repository, Path(source_path)) != source:
+    if read_regular(source_root, source_path) != source:
         raise BundleError("corrupt", "Selected source changed during admission")
     resolved = resolve_bundle(
         repository,
@@ -792,17 +860,30 @@ def selected_source(
             )
         selected["graph"] = selected_graph(
             repository,
+            source_root,
             source_path,
             binding_path,
             binding_bytes,
             selected,
             document,
         )
+        if package_locator is not None:
+            selected["source_path"] = str(source_path)
+            selected["graph"]["provenance"]["installed_package"] = {
+                "locator": package_locator,
+                "status": "pinned",
+            }
     return selected
 
 
 def selected_graph(
-    repository, source_path, binding_path, binding_bytes, selected, document
+    repository,
+    source_root,
+    source_path,
+    binding_path,
+    binding_bytes,
+    selected,
+    document,
 ):
     from adaptive_composition import project_graph
 
@@ -844,7 +925,7 @@ def selected_graph(
             "Selected Procedure preview did not verify admission checks",
         )
     if "file" in preview and preview["file"] != str(
-        source_path.relative_to(Path(repository).resolve())
+        source_path.relative_to(Path(source_root).resolve())
     ):
         raise BundleError(
             "source-drift", "Native preview names a different source file"
@@ -879,13 +960,13 @@ def selected_graph(
     if binding_path is None:
         binding_identity["basis"] = "known-source-reference"
     else:
-        path = contained(repository, Path(binding_path))
-        if read_regular(repository, path) != binding_bytes:
+        path = contained(source_root, Path(binding_path))
+        if read_regular(source_root, path) != binding_bytes:
             raise BundleError(
                 "source-drift", "Selected binding changed during inspection"
             )
         binding_identity.update(artifact(path, binding_bytes))
-    if read_regular(repository, source_path) != source:
+    if read_regular(source_root, source_path) != source:
         raise BundleError("source-drift", "Selected source changed during inspection")
     graph["provenance"] = {
         "source": artifact(source_path, source),

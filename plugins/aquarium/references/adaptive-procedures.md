@@ -686,6 +686,10 @@ Use `manage_adaptive_procedure.py inspect --graph` with the same repository, sou
 
 The graph keeps the native placement order, IDs and definition links. It shows control edges separately from selected evidence, preserves complete item conditions and option predicates, and lists manual rework targets outside the edge list. Role slots, capabilities, effects and owner entrypoints are declarations. The graph does not choose an option, dispatch work or grant authority.
 
+For the registered Epic Handler Goal or Validation, use `inspect --graph --entrypoint epic-handler --installed-package` with the registry locator `adaptive/reusable/epic-handler-goal.yaml` or `adaptive/reusable/epic-handler-validation.yaml`. Keep the owning repository, searched roots and selected review route. The locator supplies both source and binding. The command rejects a caller-supplied `--source`, `--binding` or `--qualification` in this form.
+
+The inspector verifies both installed files against the registry and runs Podway's offline check and preview from the installed assets directory. Workspace health, session conflict and retained aliases still come from the owning worktree. The graph records the package locator as `pinned` under `provenance.installed_package`. This inspection creates no worktree copy or retained bundle. A `ready` result covers the inspected graph. After P06, P07 still verifies the actual prepared source and its qualification.
+
 An identity-checked source awaiting independent suitability returns `assessment-required` with the graph and pending assessment scope. A conflicting session returns `session-conflict` with the graph, observed session and separate qualification status. Both return exit 2. Qualified non-conflicting inspection returns `ready` and exit 0. Hard source, binding, preview, policy or retained-identity failures return no graph. Only `inspect` accepts this flag. Ordinary inspection, adoption, recovery and resume keep their existing admission gates.
 
 ### Admit or recover a selection
@@ -693,7 +697,7 @@ An identity-checked source awaiting independent suitability returns `assessment-
 [manage_adaptive_procedure.py](../shared/manage_adaptive_procedure.py) exposes
 `inspect`, `retain`, `resume` and mapped `context`. Supply the owning `--repository`, every approved
 searched `--root` on the native path, the invoking `--entrypoint` and applicable `--review-route`. Design `--podway-opt-out` and non-Git `new-project` instead return exit 0 / `podway-inapplicable` before native imports, discovery or source work, without roots, source, qualification, binary or session. Missing or unsupported entrypoints with the Design-only flag fail as `invalid-arguments` JSON / exit 2. Native arguments remain required after that early branch.
-`inspect` and `retain` also need `--source`; retention needs an approved
+`inspect` and `retain` also need `--source`, except for the installed-package graph form above. Retention needs an approved
 `--write-root`. `--podway` selects an available executable explicitly. The CLI
 performs native identity, workspace health, source checks and selected-route
 checks. These admission/context actions never start, begin, replace or advance a session. The separate `transition-plan`, `transition` and `transition-recover` actions use the [explicitly consented atomic transition contract](adaptive-execution.md#consented-atomic-supersede), with exact ordinary checkpoint, successor qualification and actual user consent inputs. Current native

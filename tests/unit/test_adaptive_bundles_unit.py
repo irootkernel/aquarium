@@ -2043,6 +2043,7 @@ class GraphPreview(admission.NativeClient):
         self.source = source
         self.key = definitions.native_key(binding)
         self.commands = []
+        self.source_roots = []
         self.observation = None
         self.preview_changes = {}
         self.check_valid = True
@@ -2051,10 +2052,12 @@ class GraphPreview(admission.NativeClient):
     def health(self):
         return self.observation
 
-    def read(self, arguments, command, schemas):
+    def read(self, arguments, command, schemas, *, cwd=None):
         self.commands.append(command)
+        root = self.repository if cwd is None else cwd
+        self.source_roots.append(root)
         assert command in {"procedure.check", "procedure.preview"}
-        assert (self.repository / arguments[-1]).read_bytes() == self.source
+        assert (root / arguments[-1]).read_bytes() == self.source
         if command == "procedure.check":
             assert "--warnings-as-errors" in arguments
             return {
@@ -2076,6 +2079,78 @@ class GraphPreview(admission.NativeClient):
         return result
 
 
+@pytest.mark.parametrize(
+    "executable,environment",
+    [
+        ("bin/podway", None),
+        ("podway", {"PATH": "bin"}),
+    ],
+)
+def test_native_installed_handler_preview_uses_package_cwd(
+    repository, monkeypatch, executable, environment
+):
+    locator = "adaptive/reusable/epic-handler-goal.yaml"
+    package = admission.ASSETS / locator
+    if environment is not None:
+        binary = repository / "bin/podway"
+        binary.parent.mkdir()
+        binary.write_text("#!/bin/sh\n")
+        binary.chmod(0o755)
+    responses = {
+        "check": (
+            "procedure.check",
+            {"schema": "podway.procedure-diagnostics-result/v1", "valid": True},
+        ),
+        "preview": (
+            "procedure.preview",
+            {
+                "schema": "podway.procedure-preview-result/v2",
+                "procedure_id": "aquarium-epic-handler-goal",
+                "procedure_version": "1",
+                "procedure_digest": "sha256:" + "1" * 64,
+                "admissible": True,
+            },
+        ),
+    }
+
+    def run(argv, *, cwd, env, **kwargs):
+        assert cwd == admission.ASSETS
+        assert env == environment
+        assert argv[:5] == [
+            str(repository / "bin/podway"),
+            "--contract-generation",
+            "2",
+            "--json",
+            "procedure",
+        ]
+        assert argv[-2:] == ["--", locator]
+        command, payload = responses.pop(argv[5])
+        stdout = json.dumps(
+            {"schema": "podway.output/v4", "command": command, "result": payload}
+        ).encode()
+        return subprocess.CompletedProcess(argv, 0, stdout, b"")
+
+    monkeypatch.setattr(admission.subprocess, "run", run)
+    client = admission.NativeClient(repository, executable, environment=environment)
+    assert client.preview(package, installed=True)["admissible"] is True
+    assert not responses
+
+
+def test_native_installed_handler_preview_rejects_missing_binary_without_subprocess(
+    repository, monkeypatch
+):
+    package = admission.ASSETS / "adaptive/reusable/epic-handler-goal.yaml"
+    run = Mock(side_effect=AssertionError("missing binary must not invoke subprocess"))
+    monkeypatch.setattr(admission.subprocess, "run", run)
+    client = admission.NativeClient(
+        repository, "podway", environment={"PATH": "missing-bin"}
+    )
+    with pytest.raises(bundles.BundleError) as error:
+        client.preview(package, installed=True)
+    assert error.value.code == "missing-prerequisite"
+    run.assert_not_called()
+
+
 def inspect_graph_cli(
     launcher,
     repository,
@@ -2088,6 +2163,7 @@ def inspect_graph_cli(
     qualification=None,
     assessment=None,
     entrypoint="task-handler",
+    route="herdr",
     root="flows",
     extra=(),
 ):
@@ -2097,18 +2173,18 @@ def inspect_graph_cli(
         "--graph",
         "--repository",
         str(repository),
-        "--source",
-        str(source),
         "--root",
         root,
         "--entrypoint",
         entrypoint,
         "--review-route",
-        "herdr",
+        route,
         "--podway",
         client.executable,
         *extra,
     ]
+    if source is not None:
+        args += ["--source", str(source)]
     if binding is not None:
         args += ["--binding", str(binding)]
     if qualification is not None:
@@ -2134,6 +2210,322 @@ def retain_graph_fixture(repository, root, source, binding):
     (path / "procedure.yaml").write_bytes(source)
     (path / "binding.json").write_bytes(definitions.canonical_json(binding))
     return path
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("goal", "ready"),
+        ("validation", "ready"),
+        ("retained", "ready"),
+        ("session-conflict", "session-conflict"),
+        ("external-path", "unsafe"),
+        ("external-locator", "incompatible"),
+        ("mixed-source", "invalid-arguments"),
+        ("mixed-binding", "invalid-arguments"),
+        ("mixed-qualification", "invalid-arguments"),
+        ("wrong-owner", "invalid-arguments"),
+        ("source-drift", "source-drift"),
+        ("binding-drift", "source-drift"),
+        ("symlink", "unsafe"),
+        ("native-refusal", "native-invalid"),
+        ("preview-drift", "source-drift"),
+        ("source-race", "corrupt"),
+        ("binding-race", "source-drift"),
+    ],
+)
+def test_graph_inspects_exact_installed_handler_package(
+    repository, runtime_probes, launcher, monkeypatch, capsys, tmp_path, case, expected
+):
+    subject = "validation" if case == "validation" else "goal"
+    locator = f"adaptive/reusable/epic-handler-{subject}.yaml"
+    binding_locator = locator.removesuffix(".yaml") + ".binding.json"
+    assets = tmp_path / "installed" / "assets"
+    package = assets / locator
+    binding_path = assets / binding_locator
+    package.parent.mkdir(parents=True)
+    source = (admission.ASSETS / locator).read_bytes()
+    binding_raw = (admission.ASSETS / binding_locator).read_bytes()
+    package.write_bytes(source)
+    binding_path.write_bytes(binding_raw)
+    shutil.copyfile(
+        admission.ASSETS / "adaptive/known-sources-v2.json",
+        assets / "adaptive/known-sources-v2.json",
+    )
+    monkeypatch.setattr(admission, "ASSETS", assets)
+    binding = definitions.parse_definition(binding_raw)
+    client = GraphPreview(repository, source, binding)
+    selected_source = selected_binding = None
+    extra = ("--installed-package", locator)
+    entrypoint = "epic-handler"
+    alias = None
+    if case == "retained":
+        alias = retain_graph_fixture(repository, ".podway/procedures", source, binding)
+    elif case == "session-conflict":
+        client.observation = {
+            "status": {
+                "procedure": {
+                    "id": "another-procedure",
+                    "version": "2",
+                    "digest": "sha256:" + "7" * 64,
+                },
+                "session": {
+                    "id": "00000000-0000-4000-8000-000000000021",
+                    "lifecycle": "running",
+                    "revision": 3,
+                },
+            }
+        }
+    elif case == "external-path":
+        selected_source, selected_binding = package, binding_path
+        extra = ()
+    elif case == "external-locator":
+        extra = ("--installed-package", str(package))
+    elif case == "mixed-source":
+        selected_source = package
+    elif case == "mixed-binding":
+        selected_binding = binding_path
+    elif case == "mixed-qualification":
+        qual_path = tmp_path / "qualification.json"
+        qual_path.write_text(json.dumps({"assignment": {}}))
+        extra = (*extra, "--qualification", str(qual_path))
+    elif case == "wrong-owner":
+        entrypoint = "task-handler"
+    elif case == "source-drift":
+        package.write_bytes(source + b"\n")
+    elif case == "binding-drift":
+        binding_path.write_bytes(binding_raw + b"\n")
+    elif case == "symlink":
+        foreign = tmp_path / package.name
+        package.rename(foreign)
+        package.symlink_to(foreign)
+    elif case == "native-refusal":
+        client.check_valid = False
+    elif case == "preview-drift":
+        client.preview_changes["procedure_digest"] = "sha256:" + "0" * 64
+    elif case == "source-race":
+        client.after_preview = lambda: package.write_bytes(source + b"\n")
+    elif case == "binding-race":
+        client.after_preview = lambda: binding_path.write_bytes(binding_raw + b"\n")
+
+    runtime = repository / ".podway/runtime"
+    runtime.mkdir()
+    (repository / ".podway/.gitignore").write_text("runtime/\n")
+    (runtime / "existing.txt").write_bytes(b"existing ignored state\n")
+
+    def inventory():
+        return {
+            path.relative_to(repository): (
+                path.lstat().st_mode,
+                os.readlink(path)
+                if path.is_symlink()
+                else path.read_bytes()
+                if path.is_file()
+                else None,
+            )
+            for path in repository.rglob("*")
+        }
+
+    before = inventory()
+    code, result = inspect_graph_cli(
+        launcher,
+        repository,
+        monkeypatch,
+        capsys,
+        client,
+        selected_source,
+        binding=selected_binding,
+        entrypoint=entrypoint,
+        root=".podway/procedures",
+        route="subagent-review",
+        extra=extra,
+    )
+    assert inventory() == before
+    if case != "retained":
+        assert not (repository / ".podway/procedures").exists()
+    assert result["status"] == expected
+    if expected in {"ready", "session-conflict"}:
+        assert code == (0 if expected == "ready" else 2)
+        assert client.commands == ["procedure.check", "procedure.preview"] * (
+            2 if case == "retained" else 1
+        )
+        assert client.source_roots == (
+            [assets, assets, repository, repository]
+            if case == "retained"
+            else [assets, assets]
+        )
+        assert result["source"] == str(package)
+        assert result["qualification_status"] == "qualified-known"
+        if expected == "session-conflict":
+            assert result["session"]["definition_conflict"] is True
+            assert result["session"]["id"] == "00000000-0000-4000-8000-000000000021"
+            assert result["session"]["revision"] == 3
+            assert result["work_identity_reconciliation_required"] is True
+        else:
+            assert result["session"]["state"] == "none"
+        graph = result["graph"]
+        assert (
+            graph["entry"]
+            == {"goal": "task-context", "validation": "epic-context"}[subject]
+        )
+        provenance = graph["provenance"]
+        assert provenance["installed_package"] == {
+            "locator": locator,
+            "status": "pinned",
+        }
+        assert provenance["source"]["sha256"] == bundles.sha256(source)
+        assert provenance["binding"]["sha256"] == bundles.sha256(binding_raw)
+        assert provenance["native"] == binding["procedure"]
+        expected_retention = (
+            {
+                "status": "resolved",
+                "bundle_id": definitions.definition_id(binding),
+                "aliases": [str(alias)],
+            }
+            if case == "retained"
+            else {"status": "missing"}
+        )
+        assert provenance["retention"] == expected_retention
+    else:
+        assert (
+            code == 2
+            and "graph" not in result
+            and "graph" not in result.get("details", {})
+        )
+        if case not in {
+            "native-refusal",
+            "preview-drift",
+            "source-race",
+            "binding-race",
+        }:
+            assert client.commands == []
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"source_path": Path("sources/task.yaml"), "graph": True},
+        {"binding_path": Path("sources/binding.json"), "graph": True},
+        {"qualification": {"assignment": {}}, "graph": True},
+        {"entrypoint": "task-handler", "graph": True},
+        {"graph": False},
+    ],
+)
+def test_selected_source_rejects_invalid_installed_package_arguments(
+    repository, kwargs
+):
+    client = Mock()
+    client.health.side_effect = AssertionError("invalid arguments must fail first")
+    params = {
+        "source_path": None,
+        "roots": [".podway/procedures"],
+        "entrypoint": "epic-handler",
+        "route": "subagent-review",
+        "client": client,
+        "package_locator": "adaptive/reusable/epic-handler-goal.yaml",
+        **kwargs,
+    }
+    source_path = params.pop("source_path")
+    with pytest.raises(bundles.BundleError) as error:
+        admission.selected_source(repository, source_path, **params)
+    assert error.value.code == "invalid-arguments"
+    client.health.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("non-handler", "incompatible"),
+        ("duplicate-locator", "ambiguous"),
+    ],
+)
+def test_selected_source_installed_package_registry_guards(
+    repository, tmp_path, monkeypatch, case, expected
+):
+    assets = tmp_path / "installed" / "assets"
+    reusable = assets / "adaptive/reusable"
+    reusable.mkdir(parents=True)
+    registry_path = assets / "adaptive/known-sources-v2.json"
+    registry = json.loads(
+        (admission.ASSETS / "adaptive/known-sources-v2.json").read_text()
+    )
+    if case == "non-handler":
+        for name in ("squad-goal.yaml", "squad-goal.binding.json"):
+            shutil.copyfile(
+                admission.ASSETS / "adaptive/reusable" / name, reusable / name
+            )
+        raw = (reusable / "squad-goal.yaml").read_bytes()
+        binding_raw = (reusable / "squad-goal.binding.json").read_bytes()
+        binding = definitions.parse_definition(binding_raw)
+        locator = "adaptive/reusable/squad-goal.yaml"
+        registry["sources"] = [
+            {
+                "id": binding["procedure"]["id"],
+                "version": binding["procedure"]["version"],
+                "family": binding["family"],
+                "source_sha256": bundles.sha256(raw),
+                "package": {
+                    "source": locator,
+                    "binding": "adaptive/reusable/squad-goal.binding.json",
+                    "binding_sha256": bundles.sha256(binding_raw),
+                },
+                "binding": binding,
+            }
+        ]
+    else:
+        locator = "adaptive/reusable/epic-handler-goal.yaml"
+        goal = next(
+            row
+            for row in registry["sources"]
+            if row.get("package", {}).get("source") == locator
+        )
+        registry["sources"] = [goal, copy.deepcopy(goal)]
+    registry_path.write_text(json.dumps(registry))
+    monkeypatch.setattr(admission, "ASSETS", assets)
+    if case == "non-handler":
+        assert admission.installed_package(locator)["binding"]["entrypoints"] == [
+            "epic-squad"
+        ]
+    client = Mock()
+    client.preview.side_effect = AssertionError(
+        "registry guard must reject before preview"
+    )
+    with pytest.raises(bundles.BundleError) as error:
+        admission.selected_source(
+            repository,
+            None,
+            roots=[".podway/procedures"],
+            entrypoint="epic-handler",
+            route="subagent-review",
+            runtime_ready=True,
+            client=client,
+            graph=True,
+            package_locator=locator,
+        )
+    assert error.value.code == expected
+    client.preview.assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["inspect", "retain"])
+def test_installed_handler_locator_requires_graph(
+    launcher, repository, monkeypatch, capsys, action
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "manage_adaptive_procedure",
+            action,
+            "--repository",
+            str(repository),
+            "--entrypoint",
+            "epic-handler",
+            "--installed-package",
+            "adaptive/reusable/epic-handler-goal.yaml",
+        ],
+    )
+    assert launcher.main() == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "invalid-arguments"
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 from adaptive_admission import (
     explicit_binding,
+    installed_package,
     known_source,
     qualify_known,
     read_package,
@@ -473,23 +474,6 @@ def requirements(repository, assignment, *, verify_sources=True, source_reader=N
     member_scope(assignment, result)
     validation_scope(assignment, result)
     return result
-
-
-def installed_package(name):
-    matches = [
-        (version, record)
-        for version, record in source_records()
-        if isinstance(record.get("package"), dict)
-        and record["package"].get("source") == name
-    ]
-    if len(matches) != 1:
-        raise BundleError(
-            "ambiguous" if matches else "incompatible",
-            "Installed package must name one explicit known source",
-        )
-    version, record = matches[0]
-    explicit_binding(version, record)
-    return record
 
 
 def document(repository, entry):

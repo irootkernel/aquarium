@@ -7632,13 +7632,19 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
             "label_ko": "완료",
             "target": "P04",
             "effect": "advance"
+          },
+          {
+            "condition": "required-graph-unavailable",
+            "target": "PCONTINUE",
+            "effect": "advance",
+            "label_ko": "필수 그래프 불가"
           }
         ],
         "reentry": "Preserve unrelated accepted evidence; invalidate only the changed obligation and dependent evidence.",
-        "type": "action",
+        "type": "decision",
         "agent_slot": null,
         "native_role": "coordinator",
-        "pending_policy": "Keep this action and original assignment active until complete result intake and settlement; recover the same operation. Do not transition on idle/done or timeout.",
+        "dispatch": "consume-recorded-judgment-only",
         "native_id": "draft-complete-execution-graph",
         "planning_only": true
       },
@@ -8011,6 +8017,17 @@ Planning data only. Work/Decision/guard semantics must receive actual native low
           "PCONTINUE"
         ],
         "EE를 생략하거나 모드를 우회하지 않습니다. 원래 요청·대상·남은 권한·정리 책임과 정확한 계속 요청을 보존합니다."
+      ],
+      [
+        "필수 네이티브 그래프 확인 불가",
+        [
+          "P01",
+          "P02",
+          "P02D",
+          "P03",
+          "PCONTINUE"
+        ],
+        "필수 그래프를 확인하지 못하면 거부 결과와 원래 EE 작업을 PCONTINUE에 보존하고, 그래프가 확보될 때까지 P04와 P06을 보류합니다."
       ]
     ]
   }

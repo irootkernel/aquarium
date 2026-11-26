@@ -52,7 +52,7 @@ Produce one concise, decision-complete epic plan: goal and non-goals, dependency
 
 ### Native planning and approval
 
-Use the [scoped Epic Evaluator planning clause](../../references/plan-handoff.md#native-epic-handler-planning) for the early native EE request. At P03 on the Podway path, use `inspect --graph` for the selected Goal and Validation sources. Show their binding provenance, evidence selectors, guards, role slots and dependencies. A verified graph can inform critique while suitability is due or the workspace has another session. Keep the non-ready status for P07/P08. For an already opted-out epic, draft the dependency and responsibility plan from canonical sources without native projection. Keep detailed Task plans with TO.
+Use the [scoped Epic Evaluator planning clause](../../references/plan-handoff.md#native-epic-handler-planning) for the early native EE request. At P03 on the Podway path, use [`inspect --graph`](../../references/adaptive-procedures.md#inspect-a-selected-graph) for the selected Goal and Validation sources. For the registered Handler packages, use `--installed-package adaptive/reusable/epic-handler-goal.yaml` and `--installed-package adaptive/reusable/epic-handler-validation.yaml` in separate inspections. Show binding provenance, evidence selectors, guards, role slots and dependencies. A verified graph can inform critique while suitability is due or the workspace has another session. Carry the non-ready status into P07/P08. If a required graph is unavailable, preserve the refusal and the original EE operation, if any, at PCONTINUE. Hold P04 and P06 until the graph is available. For an opted-out Epic, draft the dependency and responsibility plan from canonical sources without native projection. Keep detailed Task plans with TO.
 
 These are pre-session planning activities. `advance` and `rework` describe planning continuations. CO records the Decisions, including the attributed EE judgment and the actual Master decision.
 
@@ -61,7 +61,7 @@ These are pre-session planning activities. `advance` and `rework` describe plann
 | P01 | CO reads original requirements and starting state | `complete` advance to P02 |
 | P02 | CO binds the original independent native EE operation | `result-recorded` advance to P02D |
 | P02D | CO checks readiness | `ready` advance to P03, `host-permission-or-prerequisite-gap` advance to PCONTINUE |
-| P03 | CO drafts the plan and adds the native graph when Podway applies | `complete` advance to P04 |
+| P03 | CO drafts the plan and adds the native graph when Podway applies | `complete` advance to P04, `required-graph-unavailable` advance to PCONTINUE |
 | PCONTINUE | CO returns exact blocked continuation and preserves the operation | `blocked-planning-continuation` |
 | P04 | EE critiques through `EE.{epic}.continuous` | `result-recorded` advance to P04D |
 | P04D | CO records `EE.global` judgment, `consume-recorded-judgment-only` | `complete` advance to P05, `design-invalid` rework to P03, `blocked-or-authority-withheld` advance to PSTOP |

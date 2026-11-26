@@ -5421,6 +5421,7 @@ def inspect_selected_podway(
     binding_path=None,
     qualification=None,
     graph=False,
+    package_locator=None,
 ):
     """Inspect only selected Podway capabilities; keep broad library diagnostics."""
     shared = Path(__file__).resolve().parents[3] / "shared"
@@ -5518,7 +5519,7 @@ def inspect_selected_podway(
         else:
             admission = selected_source(
                 repository,
-                Path(source),
+                Path(source) if source is not None else None,
                 roots=roots,
                 entrypoint=entrypoint,
                 route=route,
@@ -5527,7 +5528,13 @@ def inspect_selected_podway(
                 binding_path=binding_path,
                 qualification=qualification,
                 **({"graph": True} if graph else {}),
+                **(
+                    {"package_locator": package_locator}
+                    if package_locator is not None
+                    else {}
+                ),
             )
+            source = admission.get("source_path", source)
         family = admission["binding"]["family"]
         adopted = [
             entry
