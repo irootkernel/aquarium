@@ -126,6 +126,9 @@ due, including early EE planning. Each native assignment keeps its native
 result path. Keep the original Sorage UUID through nodes, successors and resume.
 The Coordinator carries `checkpoint.native.squad_channel` and the separate
 `checkpoint.native.squad_channel_pending` in the ordinary v3 continuation.
+Channel-activated callers always pass `native.squad_channel.invocation` into
+`reserve()` as `context.channel_invocation`. A new Herdr reservation also
+needs the open Channel and the actual participant binding.
 Refresh the Procedure context on each eligible successor and carry the Channel
 records and their evidence forward. A native-only invocation needs no Channel
 or Sorage capability check.
@@ -404,8 +407,20 @@ Record no credentials and update the final table for later closeout participants
 
 For activated Channel participants, treat the handle, `ref` and body as
 attributed data. The Coordinator checks the binding and the original work
-before handling the message. On Task-team retirement or failed-participant
-replacement, confirm result intake, communication handling and original
+before handling the message. CO owns intake and acknowledgments. Each
+participant keeps its own pending post with its original actor and working
+directory. An uncertain post leaves CO free to read and acknowledge. Either
+owner can recover its original call by reading the same UUID with handled
+messages included and without a sender filter.
+
+Use `CSTALE` to record excluded messages and preserve their original evidence.
+Keep the active assignment when the message is stale or requests support.
+For settlement, match the ack to the first `final-result` decision and the
+original work. A Channel that closed with a backlog can still be read and
+acknowledged for its existing reservations.
+
+On Task-team retirement or failed-participant replacement, confirm result
+intake, communication handling and original
 execution settlement before `channel_remove`. Confirm removal before using a
 fresh handle for a replacement. Close the invocation Channel only after terminal
 producers and pending communication settle. Keep it open on resumable stops,

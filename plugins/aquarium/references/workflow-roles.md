@@ -203,13 +203,17 @@ current observation for a new action under the
 CO records the helper's result. The native tool owner carries out any separately
 authorized action.
 
-For activated Squad Channel work, maintain the Channel call separately from
-the role's `pending_operations`. TASK-205 connects attributed Channel results
-to intake and settlement. CO removes the outgoing Sorage handle on Task-team
-retirement or failed-participant replacement after complete intake, handling
-and original execution settlement. Wait for removal confirmation before
-registering a replacement with a fresh handle. Native role reservations and
-native result intake keep their existing contracts.
+For activated Squad Channel work, keep CO's Channel call and the participant's
+post outside role `pending_operations`. CO records a handling decision for the
+exact assignment, attempt, target, scope and message. Only a complete
+`final-result` with confirmed handling can enter the existing work settlement
+checks. A support request reported and acknowledged on the Channel leaves the
+original Action open. Preserve its full failure and support evidence.
+
+On Task-team retirement or failed-participant replacement, CO removes the
+outgoing Sorage handle after intake, handling and original execution settlement.
+Wait for removal confirmation before registering a replacement with a fresh
+handle. Native and retained Herdr reservations use their original result paths.
 
 ### Placement role slots
 

@@ -3874,3 +3874,373 @@ def test_handler_epic_role_scope_and_anchor(node, role, duty):
     assignment["procedure"]["bundle_id"] = definition_id(binding)
     assignment["target"]["procedure_plan"]["family"] = "goal"
     assert _work_scope(assignment)["task"] is None
+
+
+def channel_role_case(*, route="herdr", linked_review=None):
+    from test_adaptive_channel_unit import added, runtime_for
+
+    state = added()
+    case = reservation_case(route)
+    actor = reserve(**case)["reservation"]["instance"]
+    if route == "herdr":
+        state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(actor)
+    case["context"].update(
+        channel_invocation=state["invocation"],
+        channel_delivery={"channel": state["channel"], "handle": "worker-1"},
+    )
+    if linked_review is not None:
+        case["context"]["channel_delivery"]["linked_review"] = linked_review
+    return state, case
+
+
+def original_channel_report(
+    state, reservation, original=None, *, seq=17, kind="final-result"
+):
+    from test_adaptive_channel_unit import (
+        upstream_decision,
+        upstream_message,
+        upstream_page,
+        upstream_pin,
+        upstream_readback,
+    )
+
+    original = make_original(reservation) if original is None else original
+    row = upstream_message(original["body"], seq=seq)
+    observation = {
+        "channel": state["channel"],
+        "messages_observation": upstream_page(state, row),
+        "seq": seq,
+        "body_readback": upstream_readback(state["channel"], row),
+        "assignment_evidence": {
+            **upstream_pin(state["channel"], row),
+            "operation_ref": reservation["request"]["reference"],
+            "assignment": reservation["assignment"],
+            "evidence": "existing role handoff links this message",
+        },
+        "decision": upstream_decision(reservation, state["channel"], row, kind),
+    }
+    return {**original, "channel_observation": observation}
+
+
+def channel_settlement(state, reservation, *, already=False):
+    from test_adaptive_channel_unit import plan, response
+
+    original = reservation["original"]["channel_observation"]
+    intaken = intake(reservation, reservation["original"], reservation.get("selection"))
+    ack = plan(
+        "ack",
+        state=state,
+        items=[
+            {
+                **original,
+                "intake_evidence": intaken["intake_evidence"],
+            }
+        ],
+    )["operation"]
+    seq = original["seq"]
+    return {
+        **observation_for(reservation),
+        "channel_handling": {
+            "channel": state["channel"],
+            "operation": ack,
+            "decision": original["decision"],
+            "observation": response(
+                ack,
+                {
+                    "handled": [] if already else [seq],
+                    "alreadyHandled": [seq] if already else [],
+                    "note": None,
+                },
+            ),
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "route,contract,condition,expected",
+    [
+        ("herdr", "channel", "no-delivery", "channel-delivery-required"),
+        ("herdr", "channel", "closed", "channel-delivery-unverified"),
+        ("herdr", "channel", "missing", "channel-delivery-unverified"),
+        ("herdr", "retained", "open", "channel-delivery-inapplicable"),
+        ("native", "channel", "open", "channel-delivery-inapplicable"),
+        ("herdr", "channel", "no-invocation", "channel-invocation-unverified"),
+    ],
+)
+def test_channel_reservation_requires_admitted_open_herdr_delivery(
+    route, contract, condition, expected
+):
+    state, case = channel_role_case(route=route)
+    case["context"]["channel_invocation"]["contract"] = contract
+    if condition in ("closed", "missing"):
+        state["channel"]["state"] = condition
+    elif condition == "no-delivery":
+        del case["context"]["channel_delivery"]
+    elif condition == "no-invocation":
+        del case["context"]["channel_invocation"]
+    assert reserve(**case)["reason"] == expected
+
+
+def test_channel_reservation_drains_after_close_and_still_checks_work_settlement(
+    without_external_calls,
+):
+    state, case = channel_role_case()
+    reservation = reserve(**case)["reservation"]
+    state["channel"]["state"] = "closed"
+    case["context"]["pending_operations"] = [reservation]
+    assert reserve(**case) == {"status": "recover-original", "reservation": reservation}
+    original = original_channel_report(state, reservation)
+    with without_external_calls():
+        result = intake(reservation, original)
+    assert result["status"] == "intaken"
+    reservation = result["reservation"]
+    assert intake(reservation, original) == result
+    assert (
+        settle(reservation, observation_for(reservation))["reason"]
+        == "channel-handling-unverified"
+    )
+    observed = channel_settlement(state, reservation, already=True)
+    assert settle(reservation, observed)["reason"] == "channel-handling-unverified"
+    delivery = observed["channel_handling"]
+    delivery["observation"]["first_handling"] = [
+        {
+            "decision": {**delivery["decision"], "kind": "support-request"},
+            "evidence": "wrong original decision",
+        },
+    ]
+    assert settle(reservation, observed)["reason"] == "channel-handling-unverified"
+    delivery["observation"]["first_handling"][0] = {
+        "decision": delivery["decision"],
+        "evidence": "original final ack",
+    }
+    with without_external_calls():
+        assert settle(reservation, observed)["status"] == "settled"
+    altered = deepcopy(observed)
+    altered_handling = altered["channel_handling"]
+    altered_handling["operation"]["subject"]["items"][0]["intake_evidence"][
+        "evidence"
+    ] = "different intake proof"
+    assert settle(reservation, altered)["reason"] == "channel-handling-unverified"
+    assert (
+        settle(
+            reservation,
+            {
+                **observed,
+                "modifying_descendants": [
+                    {"reference": "write-child", "settled": False}
+                ],
+            },
+        )["reason"]
+        == "modifying-descendants-unsettled"
+    )
+    assert (
+        settle(reservation, {**observed, "outputs": []})["reason"]
+        == "owned-outputs-unsettled"
+    )
+    for key in ("attempt", "candidate", "scope"):
+        changed = deepcopy(original)
+        changed["channel_observation"]["decision"][key] = "other"
+        assert intake(reservation, changed)["status"] == "held"
+    assert (
+        intake(reservation, original_channel_report(state, reservation, seq=18))[
+            "reason"
+        ]
+        == "channel-original-conflict"
+    )
+
+
+def test_acknowledged_support_report_retains_original_assignment():
+    from test_adaptive_channel_unit import observe, plan, response
+
+    state, case = channel_role_case()
+    reservation = reserve(**case)["reservation"]
+    original = make_original(reservation)
+    raw = json.loads(original["body"])
+    raw["results"][0].update(requested_support="Reproduce the observed failure")
+    original["body"] = json.dumps(raw)
+    original = original_channel_report(
+        state, reservation, original, kind="support-request"
+    )
+    channel_observation = original["channel_observation"]
+    intent = plan("ack", state=state, items=[channel_observation])
+    assert (
+        observe(
+            intent,
+            response(
+                intent["operation"],
+                {
+                    "handled": [17],
+                    "alreadyHandled": [],
+                    "note": None,
+                },
+            ),
+        )["status"]
+        == "acknowledged"
+    )
+    result = intake(reservation, original)
+    assert result == {
+        "status": "held",
+        "reason": "channel-final-result-unverified",
+        "reservation": reservation,
+    }
+    assert settle(reservation, observation_for(reservation))["status"] == "held"
+
+
+def test_linked_review_recovers_same_message_and_preserves_markdown_proof(
+    without_external_calls,
+):
+    from test_adaptive_channel_unit import plan
+
+    review = {
+        "operation": "review-op-9",
+        "target": {"revision": "exact-review-head"},
+        "expected_children": {
+            "code": "code reviewer",
+            "requirements": "requirements reviewer",
+        },
+    }
+    state, case = channel_role_case(linked_review=review)
+    reservation = reserve(**case)["reservation"]
+    assert reservation["channel_delivery"]["linked_review"] == review
+    body = "# Result\n\nChecks passed.\n"
+    original = with_producer_proof(
+        {
+            **make_original(reservation),
+            "media_type": "text/markdown",
+            "body": body,
+            "assignment": reservation["assignment"],
+        }
+    )
+    original = original_channel_report(state, reservation, original)
+    held = intake(reservation, original)
+    assert held["review_recovery"] == {
+        "state": "pending",
+        "missing": ["code", "requirements"],
+    }
+    retained = held["reservation"]
+    assert (
+        retained["channel_intake"]["body"] == body
+        and retained["channel_intake"]["seq"] == 17
+    )
+    assert "original" not in retained
+    observation = original["channel_observation"]
+    assert "intake_evidence" not in held
+    assert (
+        plan("ack", state=state, items=[{**observation, "intake_evidence": held}])[
+            "status"
+        ]
+        == "held"
+    )
+    child = {
+        "seat": "code",
+        "handle": "native-child-1",
+        "role": "code reviewer",
+        "status": "complete",
+        "operation": review["operation"],
+        "target": review["target"],
+        "report": "Native report.",
+        "evidence": "correlated child report",
+    }
+    second = {
+        **child,
+        "seat": "requirements",
+        "handle": "native-child-2",
+        "role": "requirements reviewer",
+        "report": None,
+        "native_reference": "native-report-2",
+        "readable": False,
+    }
+    observation["review_children"] = [child, second]
+    assert intake(retained, original)["review_recovery"]["missing"] == ["requirements"]
+    observation["review_recovery"] = {
+        "state": "unavailable",
+        "operation": review["operation"],
+        "target": review["target"],
+        "missing": ["requirements"],
+        "evidence": "same reviewer cannot recover the native child",
+    }
+    unavailable = intake(retained, original)
+    assert unavailable["review_recovery"]["state"] == "unavailable"
+    assert "original" not in unavailable["reservation"]
+    del observation["review_recovery"]
+    second["readable"] = True
+    second["operation"] = "other-review"
+    assert intake(retained, original)["status"] == "held"
+    second["operation"] = review["operation"]
+    second["target"] = {"revision": "other"}
+    assert intake(retained, original)["status"] == "held"
+    second["target"] = review["target"]
+    with without_external_calls():
+        done = intake(retained, original)
+    assert done["status"] == "intaken" and done["reservation"]["original"] == original
+    assert (
+        plan(
+            "ack",
+            state=state,
+            items=[{**observation, "intake_evidence": done["intake_evidence"]}],
+        )["status"]
+        == "intent"
+    )
+
+
+@pytest.mark.parametrize("same_sequence", [True, False])
+def test_earlier_markdown_message_cannot_use_current_assignment_evidence(same_sequence):
+    state, case = channel_role_case()
+    reservation = reserve(**case)["reservation"]
+
+    def markdown(body, seq):
+        original = with_producer_proof(
+            {
+                **make_original(reservation),
+                "media_type": "text/markdown",
+                "body": body,
+                "assignment": reservation["assignment"],
+            }
+        )
+        return original_channel_report(state, reservation, original, seq=seq)
+
+    current = markdown("# Current result\n", 18)
+    assert intake(reservation, current)["status"] == "intaken"
+    # Even with the current envelope and producer proof, the original message's
+    # bytes and sequence must match the current assignment evidence.
+    earlier = markdown("# Previous attempt result\n", 18 if same_sequence else 17)
+    earlier["channel_observation"]["assignment_evidence"] = current[
+        "channel_observation"
+    ]["assignment_evidence"]
+    result = intake(reservation, earlier)
+    assert result == {
+        "status": "held",
+        "reason": "assignment-mismatch",
+        "reservation": reservation,
+    }
+
+
+def test_channel_role_direct_isolated_cli_matches_library():
+    plugin = Path(__file__).resolve().parents[2] / "plugins/aquarium"
+    state, case = channel_role_case()
+    reservation = reserve(**case)["reservation"]
+    original = original_channel_report(state, reservation)
+    intaken = intake(reservation, original)["reservation"]
+    observed = channel_settlement(state, intaken)
+    for command, function, inputs in (
+        ("reserve", reserve, case),
+        ("intake", intake, {"reservation": reservation, "original": original}),
+        ("settle", settle, {"reservation": intaken, "observation": observed}),
+    ):
+        run = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                "-B",
+                str(plugin / "shared/adaptive_roles.py"),
+                command,
+            ],
+            input=json.dumps(inputs),
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        assert run.stderr == ""
+        assert json.loads(run.stdout) == function(**inputs)

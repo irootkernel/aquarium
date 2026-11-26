@@ -303,7 +303,17 @@ On an activated Channel route, the Coordinator waits on the original UUID.
 `wait` selects unhandled messages. Use `timeout` and `interval` only with
 `wait`, and set the interval to at least one second when supplied. An empty
 successful timeout leaves intake and handling pending. A participant that posts
-a question ends its turn and receives the Coordinator's response through Herdr.
+a question ends its turn. Confirm that turn ended before sending a response
+through Herdr. For a relay, check the exact target's readiness. Defer a busy or
+uncertain target, or record an explicit decline. Recover uncertain Herdr
+delivery from its original operation before recording Channel handling.
+
+Participants post from their own bound workspaces. A removed handle cannot
+start a new post. To recover an already submitted post, retain the participant
+descriptor and use authorized `channel_messages` readback on the same UUID,
+including handled messages and omitting the sender filter. Match the row to
+evidence from the original submission. Keep the post pending if the evidence
+cannot establish its sequence or complete body.
 
 Read complete actual reports and match assignment, plan/candidate and current
 inputs. Preserve failures, omissions and unknowns. Recover missing/truncated

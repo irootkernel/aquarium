@@ -4,13 +4,22 @@ import json
 import subprocess
 import sys
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
-from adaptive_channel import correlate_sender, observe_channel, plan_channel
+from adaptive_channel import (
+    correlate_sender,
+    inspect_review_children,
+    inspect_upstream,
+    observe_channel,
+    observe_participant_post,
+    plan_channel,
+    plan_participant_post,
+)
 from adaptive_roles import correlate_role_instance, reserve
 from test_adaptive_roles_unit import (
     HERDR,
@@ -1311,3 +1320,741 @@ def test_native_invalid_kind_usage_stays_in_observation(transport):
     exit_code, result = run_cli("observe", json.dumps(payload))
     assert exit_code == 0 and result["status"] == "blocked"
     assert result["native"] == observation
+
+
+def upstream_message(body="report\n", *, seq=17, **fields):
+    return {
+        "seq": seq,
+        "from": "worker-1",
+        "kind": "report",
+        "to": None,
+        "ref": None,
+        "body": body,
+        "bodyPath": None,
+        "bodyPending": False,
+        "handled": False,
+        "handleNote": None,
+        **fields,
+    }
+
+
+def upstream_readback(channel, row):
+    return {
+        "channel_id": channel["id"],
+        "from": row["from"],
+        "seq": row["seq"],
+        "body": row["body"],
+        "body_path": row["bodyPath"],
+        "evidence": "captured full body",
+    }
+
+
+def upstream_pin(channel, row):
+    return {
+        "channel_id": channel["id"],
+        "from": row["from"],
+        "seq": row["seq"],
+        "sha256": sha256(row["body"].encode("utf-8")).hexdigest(),
+    }
+
+
+def upstream_page(state, row):
+    intent = plan("messages", state=state, ref="read")
+    return response(intent["operation"], {"items": [row]})
+
+
+def upstream_decision(reservation, channel, row, kind="final-result"):
+    assignment = reservation["assignment"]
+    return {
+        "kind": kind,
+        "assignment": assignment,
+        "node": assignment["checkpoint"],
+        "attempt": reservation["request"].get("fences", {}).get("attempt_id"),
+        "candidate": assignment["target"].get("plan"),
+        "scope": assignment["work"]["assignment_scope"],
+        "original_operation": reservation["request"]["reference"],
+        "channel_id": channel["id"],
+        "from": row["from"],
+        "seq": row["seq"],
+        "evidence": "original Coordinator decision",
+    }
+
+
+def ack_item(state, row, kind="final-result", *, reservation=None):
+    if reservation is None:
+        reservation = reserve(**reservation_case())["reservation"]
+    pin = upstream_pin(state["channel"], row)
+    return {
+        "decision": upstream_decision(reservation, state["channel"], row, kind),
+        "messages_observation": upstream_page(state, row),
+        "body_readback": upstream_readback(state["channel"], row),
+        "assignment_evidence": {
+            **pin,
+            "assignment": reservation["assignment"],
+            "operation_ref": reservation["request"]["reference"],
+            "evidence": "observed original assignment",
+        },
+        "intake_evidence": {
+            **pin,
+            "status": "intaken",
+            "operation_ref": reservation["request"]["reference"],
+            "evidence": "verified final intake",
+        },
+    }
+
+
+def participant_post_inputs(transport="mcp"):
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(
+        reservation["instance"]
+    )
+    return {
+        "invocation": state["invocation"],
+        "channel": state["channel"],
+        "participant": {
+            "handle": "worker-1",
+            "instance": reservation["instance"],
+            "installation": ADMISSION["installation"],
+            "actor": "worker-actor",
+            "cwd": "/sender/workspace",
+            "evidence": "observed worker workspace",
+        },
+        "pending": None,
+        "admission": {
+            **ADMISSION,
+            "actor": "worker-actor",
+            "cwd": "/sender/workspace",
+            "mcp": {
+                **ADMISSION["mcp"],
+                "status": "available" if transport == "mcp" else "unavailable",
+            },
+        },
+        "request": {
+            "action": "post",
+            "ref": "participant-post",
+            "from": "worker-1",
+            "kind": "report",
+            "body": "report\n",
+            "original_operation": "issued-operation",
+        },
+    }
+
+
+def post_observation(inputs, intent, observation):
+    return observe_participant_post(
+        **{key: inputs[key] for key in ("invocation", "channel", "participant")},
+        pending={"kind": "sorage-participant-post", "operation": intent["operation"]},
+        observation=observation,
+    )
+
+
+@pytest.mark.parametrize("transport", ["mcp", "cli"])
+def test_post_and_ack_use_independent_actors_and_pending_records(
+    transport, channel_io_guard
+):
+    inputs = participant_post_inputs(transport)
+    with channel_io_guard():
+        post = plan_participant_post(**inputs)
+    assert run_cli("plan-participant-post", json.dumps(inputs)) == (0, post)
+    operation = post["operation"]
+    assert (
+        operation["actor"] == "worker-actor" and operation["cwd"] == "/sender/workspace"
+    )
+    state = {**post, "pending": None}
+    row = upstream_message()
+    unknown = post_observation(inputs, post, response(operation, outcome="unknown"))
+    assert unknown["status"] == "recover-original"
+    ack = plan("ack", state=state, items=[ack_item(state, row)])
+    assert ack["operation"]["actor"] == ADMISSION["actor"]
+    assert ack["operation"]["cwd"] == ADMISSION["cwd"]
+    assert (
+        observe(
+            ack,
+            response(
+                ack["operation"],
+                {
+                    "handled": [17],
+                    "alreadyHandled": [],
+                    "note": None,
+                },
+            ),
+        )["status"]
+        == "acknowledged"
+    )
+    assert unknown["pending"]["operation"] == operation
+    with pytest.raises(ValueError):
+        plan("messages", state=unknown)
+    forbidden = deepcopy(inputs)
+    forbidden["participant"]["actor"] = forbidden["admission"]["actor"] = ADMISSION[
+        "actor"
+    ]
+    assert plan_participant_post(**forbidden)["status"] == "blocked"
+    forbidden = deepcopy(inputs)
+    forbidden["participant"]["handle"] = forbidden["request"]["from"] = inputs[
+        "channel"
+    ]["main"]
+    assert plan_participant_post(**forbidden)["status"] == "blocked"
+
+
+def test_lost_post_recovers_after_removal_but_new_post_is_blocked(channel_io_guard):
+    inputs = participant_post_inputs()
+    post = plan_participant_post(**inputs)
+    operation = post["operation"]
+    unknown = post_observation(inputs, post, response(operation, outcome="unknown"))
+    inputs["channel"]["participants"]["worker-1"]["status"] = "removed"
+    inputs["channel"]["participants"]["worker-1"]["runtime"] = None
+    assert plan_participant_post(**inputs)["reason"] == "participant-unavailable"
+    read = plan_participant_post(
+        **{
+            **inputs,
+            "pending": unknown["pending"],
+            "request": {
+                "action": "readback",
+                "ref": "post-read",
+                "recovery": {"original_ref": operation["ref"]},
+            },
+        }
+    )
+    assert read["pending"] == unknown["pending"]
+    assert read["operation"]["arguments"] == {
+        "all": True,
+        "channel": CHANNEL_ID,
+        "cwd": "/sender/workspace",
+    }
+    row = upstream_message()
+    page = response(read["operation"], {"items": [row]})
+    recovery = response(
+        operation,
+        basis="same-channel-readback",
+        outcome="unknown",
+        readback={"original_ref": operation["ref"], "pages": [page]},
+        body_readback=upstream_readback(inputs["channel"], row),
+    )
+    assert post_observation(inputs, post, recovery)["pending"] == unknown["pending"]
+    recovery["post_provenance"] = {
+        **{
+            key: operation[key]
+            for key in ("invocation_id", "installation", "actor", "cwd")
+        },
+        "original_ref": operation["ref"],
+        "channel_id": CHANNEL_ID,
+        "from": row["from"],
+        "seq": row["seq"],
+        "evidence": "recovered original transport result",
+    }
+    other = deepcopy(recovery)
+    other_operation = other["readback"]["pages"][0]["operation"]
+    other_operation["arguments"]["channel"] = other_operation["subject"][
+        "channel_id"
+    ] = OTHER_ID
+    assert post_observation(inputs, post, other)["pending"] == unknown["pending"]
+    with channel_io_guard():
+        recovered = post_observation(inputs, post, recovery)
+    assert recovered["status"] == "posted" and recovered["pending"] is None
+    assert recovered["receipt"] == {
+        "channel_id": CHANNEL_ID,
+        "from": "worker-1",
+        "seq": 17,
+    }
+    cli_inputs = {
+        **{key: inputs[key] for key in ("invocation", "channel", "participant")},
+        "pending": unknown["pending"],
+        "observation": recovery,
+    }
+    assert run_cli("observe-participant-post", json.dumps(cli_inputs)) == (0, recovered)
+    direct = post_observation(
+        inputs, post, response(operation, {"message": row, "duplicate": False})
+    )
+    assert direct["status"] == "posted"
+
+
+@pytest.mark.parametrize(
+    "pending,duplicate", [(True, False), (False, False), (False, True)]
+)
+def test_warning_post_keeps_native_diagnostics_and_actual_sequence(pending, duplicate):
+    inputs = participant_post_inputs()
+    post = plan_participant_post(**inputs)
+    if duplicate:
+        inputs["channel"]["state"] = "closed"
+    row = upstream_message(None if pending else "report\n", bodyPending=pending)
+    result = post_observation(
+        inputs,
+        post,
+        response(
+            post["operation"],
+            {"message": row, "duplicate": duplicate},
+            diagnostics=["warning"],
+        ),
+    )
+    assert result["status"] == "posted" and result["pending"] is None
+    assert result["reason"] == ("body-pending" if pending else "post-observed")
+    assert result["duplicate"] is duplicate and result["receipt"]["seq"] == 17
+    assert result["native"]["diagnostics"] == ["warning"]
+
+
+def test_post_body_file_is_bound_to_worker_workspace_and_native_refusal():
+    for mode in ("cli", "mcp"):
+        inputs = participant_post_inputs(mode)
+        request = inputs["request"]
+        del request["body"]
+        request.update(
+            bodyFile="body.md",
+            source={
+                "path": "body.md",
+                "cwd": "/sender/workspace",
+                "resolved_cwd": "/sender/workspace",
+                "resolved_path": "/sender/workspace/body.md",
+                "body": "report\n",
+                "evidence": "file readback",
+            },
+        )
+        post = plan_participant_post(**inputs)
+        assert post["status"] == "intent"
+        if mode == "cli":
+            assert "--body-file=body.md" in post["operation"]["argv"]
+        else:
+            rejected = post_observation(
+                inputs,
+                post,
+                native_refusal(post["operation"], "SOURCE_OUTSIDE_WORKSPACE"),
+            )
+            assert rejected["status"] == "blocked" and rejected["pending"] is None
+            assert rejected["channel"] == inputs["channel"]
+        for outside in ("/workspace/body.md", "/sender/workspace-sibling/body.md"):
+            request["source"]["resolved_path"] = outside
+            assert (
+                plan_participant_post(**inputs)["reason"] == "source-outside-workspace"
+            )
+
+
+@pytest.mark.parametrize("size", [65536, 65537])
+def test_body_readback_uses_exact_bytes_and_native_uuid(size, channel_io_guard):
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(
+        reservation["instance"]
+    )
+    row = upstream_message(
+        "é" * 32768 + "x" * (size - 65536),
+        bodyPath=None if size == 65536 else "/vault/channels/17",
+    )
+    inputs = {
+        "channel": state["channel"],
+        "reservation": reservation,
+        "messages_observation": upstream_page(state, row),
+        "seq": row["seq"],
+        "body_readback": upstream_readback(state["channel"], row),
+        "assignment_evidence": {
+            **upstream_pin(state["channel"], row),
+            "assignment": reservation["assignment"],
+            "operation_ref": reservation["request"]["reference"],
+            "evidence": "observed original assignment",
+        },
+    }
+    with channel_io_guard():
+        assert inspect_upstream(**inputs)["status"] == "matched"
+    for field, value in (("body", "truncated"), ("body_path", "/other"), ("seq", 18)):
+        changed = deepcopy(inputs)
+        changed["body_readback"][field] = value
+        assert inspect_upstream(**changed)["status"] == "held"
+    foreign = deepcopy(inputs)
+    operation = foreign["messages_observation"]["operation"]
+    operation["arguments"]["channel"] = operation["subject"]["channel_id"] = OTHER_ID
+    assert inspect_upstream(**foreign)["status"] == "stale"
+    pending = deepcopy(inputs)
+    pending["messages_observation"]["envelope"]["data"]["items"][0].update(
+        body=None, bodyPath=None, bodyPending=True
+    )
+    assert inspect_upstream(**pending)["reason"] == "body-pending"
+
+
+def test_closed_ack_batch_recovers_all_rows_and_preserves_state_on_refusal():
+    state = added()
+    state["channel"]["state"] = "closed"
+    rows = [upstream_message(seq=17), upstream_message(seq=19)]
+    items = [ack_item(state, row) for row in rows]
+    admission = {**ADMISSION, "mcp": {**ADMISSION["mcp"], "status": "unavailable"}}
+    note = "retry-note"
+    intent = plan(
+        "ack", state=state, ref="ack", admission=admission, items=items, note=note
+    )
+    operation = intent["operation"]
+    assert operation["argv"][-3:] == [CHANNEL_ID, "17", "19"]
+    at_limit = "é" * 4000
+    assert plan("ack", state=state, items=items, note=at_limit)["status"] == "intent"
+    with pytest.raises(ValueError, match="8000"):
+        plan("ack", state=state, items=items, note=at_limit + "x")
+    refused = observe(
+        intent, native_refusal(operation, "CHN_MESSAGE_NOT_FOUND", exit_code=66)
+    )
+    assert refused["status"] == "blocked" and refused["pending"] is None
+    assert refused["channel"] == state["channel"]
+    unknown = observe(intent, response(operation, outcome="unknown"))
+    read = plan(
+        "messages",
+        state=unknown,
+        admission=admission,
+        ref="ack-read",
+        recovery={"original_ref": "ack"},
+    )
+    assert read["pending"] == unknown["pending"]
+    data = {"handled": [19], "alreadyHandled": [17], "note": note}
+    proof = [
+        {"decision": item["decision"], "evidence": "original handling"}
+        for item in items
+    ]
+    proof[0]["note"] = "first-note"
+    assert observe(intent, response(operation, data))["status"] == "recover-original"
+    assert (
+        observe(intent, response(operation, data, first_handling=proof))["status"]
+        == "acknowledged"
+    )
+    for bad in ([17, 19], [17, 20], []):
+        assert observe(
+            intent, response(operation, {**data, "handled": bad}, first_handling=proof)
+        )["pending"]
+    handled = [
+        {**rows[0], "handled": True, "handleNote": "first-note"},
+        {**rows[1], "handled": True, "handleNote": note},
+    ]
+    recovery = response(
+        operation,
+        basis="same-channel-readback",
+        outcome="unknown",
+        first_handling=proof,
+        readback={
+            "original_ref": "ack",
+            "pages": [response(read["operation"], {"items": handled[:1]})],
+        },
+    )
+    assert observe(intent, recovery)["pending"] == unknown["pending"]
+    second = plan(
+        "messages",
+        state=unknown,
+        ref="ack-read-2",
+        after=17,
+        recovery={"original_ref": "ack"},
+    )
+    recovery["readback"]["pages"].append(
+        response(second["operation"], {"items": handled[1:]})
+    )
+    assert observe(intent, recovery)["status"] == "acknowledged"
+    for bad_note in ("wrong-first-note", None):
+        incorrect = deepcopy(recovery)
+        incorrect["first_handling"][0]["note"] = bad_note
+        assert observe(intent, incorrect)["pending"] == unknown["pending"]
+    ambiguous = deepcopy(recovery)
+    ambiguous["first_handling"].append({**proof[0], "note": "another-note"})
+    assert observe(intent, ambiguous)["pending"] == unknown["pending"]
+    other_uuid = deepcopy(recovery)
+    other_uuid["readback"]["pages"][0]["operation"]["argv"][-1] = OTHER_ID
+    assert observe(intent, other_uuid)["pending"] == unknown["pending"]
+
+
+@pytest.mark.parametrize(
+    "kind,wire", [("question", "question"), ("relay-request", "relay_request")]
+)
+def test_question_turn_end_and_relay_readiness_before_ack(kind, wire):
+    state = added()
+    row = upstream_message(kind=wire, to="Main" if wire == "relay_request" else None)
+    item = ack_item(state, row, kind)
+    effect = {
+        "status": "completed",
+        "original_operation": item["decision"]["original_operation"],
+        "seq": row["seq"],
+        "evidence": "Herdr response",
+        "target": row["to"],
+    }
+    item["effect"] = effect
+    assert plan("ack", state=state, items=[item])["status"] == "held"
+    if kind == "question":
+        item["turn_end"] = {
+            "ended": True,
+            "from": row["from"],
+            "original_operation": effect["original_operation"],
+            "seq": row["seq"],
+            "evidence": "same participant turn ended",
+        }
+    else:
+        effect["status"] = "declined"
+    assert plan("ack", state=state, items=[item])["status"] == "intent"
+
+
+def test_child_inspection_cli_rejects_missing_and_reused_contributors():
+    review = {
+        "operation": "review",
+        "target": "head",
+        "expected_children": {"a": "code", "b": "requirements"},
+    }
+    child = {
+        "seat": "a",
+        "role": "code",
+        "target": "head",
+        "operation": "review",
+        "status": "complete",
+        "handle": "native-a",
+        "native_reference": "result-a",
+        "readable": True,
+        "evidence": "child readback",
+    }
+    children = [child, {**child, "seat": "b", "role": "requirements"}]
+    assert inspect_review_children(review=review, children=children)["missing"] == [
+        "a",
+        "b",
+    ]
+    children[1]["handle"] = "native-b"
+    assert inspect_review_children(review=review, children=children) == {
+        "status": "pending",
+        "missing": ["a", "b"],
+    }
+    children[1]["readable"] = False
+    assert inspect_review_children(review=review, children=children)["missing"] == [
+        "a",
+        "b",
+    ]
+    children[1]["readable"] = True
+    children[1]["native_reference"] = "result-b"
+    expected = {"status": "complete", "missing": []}
+    assert run_cli(
+        "inspect-review-children", json.dumps({"review": review, "children": children})
+    ) == (0, expected)
+
+
+@pytest.mark.parametrize(
+    "checkpoint,scope,target,candidate",
+    [
+        (
+            "P04",
+            "epic-plan",
+            {"plan": "approved-plan", "base": "earlier-base"},
+            "approved-plan",
+        ),
+        ("POPT", "delivery", {"base": "approved-base"}, "approved-base"),
+    ],
+)
+def test_ack_for_assignment_without_delivery_session(
+    checkpoint, scope, target, candidate
+):
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(
+        reservation["instance"]
+    )
+    reservation["assignment"].update(
+        procedure=None, checkpoint=checkpoint, target=target
+    )
+    if checkpoint == "P04":
+        reservation["assignment"]["role"] = "evaluator"
+    reservation["assignment"]["work"]["assignment_scope"] = scope
+    reservation["request"].pop("fences")
+    item = ack_item(state, upstream_message(), reservation=reservation)
+    item["decision"]["candidate"] = candidate
+    del item["intake_evidence"]
+    assert plan("ack", state=state, items=[item])["status"] == "held"
+    inspection = {
+        "channel": state["channel"],
+        "reservation": reservation,
+        "seq": 17,
+        **{
+            key: item[key]
+            for key in ("messages_observation", "body_readback", "assignment_evidence")
+        },
+    }
+    received = inspect_upstream(**inspection)
+    assert received["status"] == "matched"
+    item["intake_evidence"] = received["intake_evidence"]
+    missing = deepcopy(inspection)
+    missing["messages_observation"]["envelope"]["data"]["items"] = []
+    assert "intake_evidence" not in inspect_upstream(**missing)
+    unmatched = deepcopy(inspection)
+    unmatched["assignment_evidence"]["operation_ref"] = "different-operation"
+    stale = inspect_upstream(**unmatched)
+    assert stale["status"] == "stale"
+    assert "intake_evidence" not in stale
+    intent = plan("ack", state=state, items=[item])
+    assert intent["status"] == "intent"
+    assert (
+        observe(
+            intent,
+            response(
+                intent["operation"],
+                {
+                    "handled": [17],
+                    "alreadyHandled": [],
+                    "note": None,
+                },
+            ),
+        )["status"]
+        == "acknowledged"
+    )
+    for key, value in (("attempt", "attempt-1"), ("node", "foreign-checkpoint")):
+        changed = deepcopy(item)
+        changed["decision"][key] = value
+        assert plan("ack", state=state, items=[changed])["status"] == "held"
+
+
+@pytest.mark.parametrize(
+    "scope,assigned,rejected",
+    [
+        ("epic-plan", "exact-plan", "earlier-base"),
+        ("task-result", "exact-candidate", "exact-plan"),
+    ],
+)
+def test_ack_requires_running_attempt_and_exact_assigned_target(
+    scope, assigned, rejected
+):
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    assignment = reservation["assignment"]
+    assignment["work"]["assignment_scope"] = scope
+    assignment["checkpoint"] = assignment["procedure"]["node"] = "test-placement"
+    assignment["procedure"]["native"]["current"]["node"]["graph_node_id"] = (
+        "test-placement"
+    )
+    assignment["target"].update(
+        candidate="exact-candidate", plan="exact-plan", base="earlier-base"
+    )
+    item = ack_item(state, upstream_message(), reservation=reservation)
+    item["decision"]["candidate"] = assigned
+    assert plan("ack", state=state, items=[item])["status"] == "intent"
+    for key, value in (("attempt", None), ("candidate", rejected)):
+        changed = deepcopy(item)
+        changed["decision"][key] = value
+        assert plan("ack", state=state, items=[changed])["status"] == "held"
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("status", "held"),
+        ("seq", 18),
+        ("sha256", "wrong-digest"),
+        ("operation_ref", "foreign-operation"),
+        ("channel_id", OTHER_ID),
+        ("from", "other-worker"),
+    ],
+)
+def test_final_ack_requires_message_bound_completed_intake(key, value):
+    state = added()
+    item = ack_item(state, upstream_message())
+    item["intake_evidence"][key] = value
+    assert plan("ack", state=state, items=[item])["status"] == "held"
+    item["intake_evidence"] = "bare proof"
+    assert plan("ack", state=state, items=[item])["status"] == "held"
+
+
+def test_upstream_checks_cli_target_options_sender_and_assignment():
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(
+        reservation["instance"]
+    )
+    row = upstream_message()
+    item = ack_item(state, row, reservation=reservation)
+    cli = {**ADMISSION, "mcp": {**ADMISSION["mcp"], "status": "unavailable"}}
+    read = plan("messages", state=state, admission=cli, ref="cli-read", after=16)
+    inputs = {
+        "channel": state["channel"],
+        "reservation": reservation,
+        "messages_observation": response(read["operation"], {"items": [row]}),
+        "seq": row["seq"],
+        "body_readback": item["body_readback"],
+        "assignment_evidence": item["assignment_evidence"],
+    }
+    matched = inspect_upstream(**inputs)
+    assert matched["status"] == "matched"
+    assert "intake_evidence" not in matched
+    for index, value in ((-1, OTHER_ID), (3, "--after=0"), (0, "relative-sorage")):
+        changed = deepcopy(inputs)
+        changed["messages_observation"]["operation"]["argv"][index] = value
+        assert inspect_upstream(**changed)["reason"] == "message-readback-unverified"
+    changed = deepcopy(inputs)
+    changed["reservation"]["channel_delivery"] = {"from": "other-worker"}
+    outcome = inspect_upstream(**changed)
+    assert (outcome["status"], outcome["reason"]) == ("stale", "sender-mismatch")
+    changed = deepcopy(inputs)
+    changed["assignment_evidence"]["operation_ref"] = "other-operation"
+    outcome = inspect_upstream(**changed)
+    assert (outcome["status"], outcome["reason"]) == ("stale", "assignment-mismatch")
+    item["assignment_evidence"]["sha256"] = "foreign-digest"
+    assert plan("ack", state=state, items=[item])["status"] == "held"
+
+
+def test_mutated_body_file_returns_committed_receipt_without_pending():
+    inputs = participant_post_inputs()
+    request = inputs["request"]
+    body = request.pop("body")
+    request.update(
+        bodyFile="body.md",
+        source={
+            "path": "body.md",
+            "cwd": "/sender/workspace",
+            "resolved_cwd": "/sender/workspace",
+            "resolved_path": "/sender/workspace/body.md",
+            "body": body,
+            "evidence": "captured source before dispatch",
+        },
+    )
+    post = plan_participant_post(**inputs)
+    observed = response(
+        post["operation"],
+        {"message": upstream_message("changed after plan"), "duplicate": False},
+    )
+    result = post_observation(inputs, post, observed)
+    assert (result["status"], result["reason"], result["pending"]) == (
+        "blocked",
+        "body-mismatch",
+        None,
+    )
+    assert result["receipt"] == {
+        "channel_id": CHANNEL_ID,
+        "from": "worker-1",
+        "seq": 17,
+    }
+    assert result["duplicate"] is False and result["native"] == observed
+
+
+def test_cli_messages_and_ack_survive_sorted_json_and_reject_foreign_argv():
+    state = added()
+    cli = {**ADMISSION, "mcp": {**ADMISSION["mcp"], "status": "unavailable"}}
+    row = upstream_message()
+    item = ack_item(state, row)
+    messages = plan("messages", state=state, admission=cli, all=True, after=16)
+    ack = plan("ack", state=state, admission=cli, items=[item], note="recorded")
+    for intent, data, expected in (
+        (messages, {"items": [row]}, "messages"),
+        (
+            ack,
+            {"handled": [17], "alreadyHandled": [], "note": "recorded"},
+            "acknowledged",
+        ),
+    ):
+        restored = json.loads(json.dumps(intent, sort_keys=True))
+        operation = restored["operation"]
+        assert observe(restored, response(operation, data))["status"] == expected
+        # Both copies name the same original descriptor. Structured fields still
+        # point to our channel, while the actual command points elsewhere.
+        operation["argv"][operation["argv"].index(CHANNEL_ID)] = OTHER_ID
+        payload = {
+            "invocation": restored["invocation"],
+            "channel": restored["channel"],
+            "pending": outstanding(restored),
+            "observation": response(operation, data),
+        }
+        code, result = run_cli("observe", json.dumps(payload))
+        assert (code, result["status"]) == (2, "invalid-input")
+
+
+def test_cli_participant_post_survives_sorted_json_and_rejects_foreign_argv():
+    inputs = participant_post_inputs(transport="cli")
+    inputs["request"]["message_ref"] = "post-reference"
+    intent = plan_participant_post(**inputs)
+    restored = json.loads(json.dumps(intent, sort_keys=True))
+    operation = restored["operation"]
+    data = {"message": upstream_message(ref="post-reference"), "duplicate": False}
+    result = post_observation(inputs, restored, response(operation, data))
+    assert result["status"] == "posted"
+    operation["argv"][-1] = OTHER_ID
+    with pytest.raises(ValueError, match="canonical argv"):
+        post_observation(inputs, restored, response(operation, data))

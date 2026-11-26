@@ -5,7 +5,7 @@ import math
 import sys
 from copy import deepcopy
 from hashlib import sha256
-from posixpath import isabs
+from posixpath import commonpath, isabs, normpath
 from unicodedata import category
 from uuid import UUID
 
@@ -22,12 +22,22 @@ ROLES = {
 TUI_ADDRESS = ("herdr_session", "pane", "occupant")
 ACTOR_FIELDS = ("public_handle", "runtime_session", *TUI_ADDRESS)
 MESSAGE_KINDS = ("report", "question", "relay_request")
+INLINE_BYTES = 65_536
+ACK_NOTE_BYTES = 8_000
+# ECMAScript trim characters used by the native body and reference checks.
+NATIVE_WHITESPACE = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+DECISION_KINDS = {
+    "report": ("final-result", "support-request"),
+    "question": ("question",),
+    "relay_request": ("relay-request",),
+}
 TOOL_OPTIONS = {
     "channel_create": ("name",),
     "channel_show": ("channel",),
     "channel_add": ("channel", "handle"),
     "channel_remove": ("channel", "handle"),
     "channel_messages": ("channel",),
+    "channel_ack": ("channel", "seq"),
     "channel_close": ("channel",),
 }
 OPERATION_FIELDS = {
@@ -177,17 +187,31 @@ def _context(invocation, channel, pending):
     return {"invocation": invocation, "channel": channel, "pending": pending}
 
 
-def _operation(value):
+def _operation(value, *, participant=False):
     operation = _record(value, "Channel call")
     if operation.keys() != OPERATION_FIELDS or not all(
         _known(operation[key])
         for key in ("ref", "invocation_id", "installation", "actor", "cwd", "tool")
     ):
         raise ValueError("Channel call needs its exact descriptor")
-    _choice(operation["tool"], TOOL_OPTIONS, "Sorage Channel tool")
+    _choice(
+        operation["tool"],
+        ("channel_post", "channel_messages") if participant else TOOL_OPTIONS,
+        "Sorage Channel tool",
+    )
     _choice(operation["transport"], ("mcp", "cli"), "transport")
-    _record(operation["arguments"], "Native arguments")
+    arguments = _record(operation["arguments"], "Native arguments")
     _record(operation["subject"], "Call subject")
+    if operation["transport"] == "cli":
+        argv = operation["argv"]
+        if (
+            not isinstance(argv, list)
+            or not argv
+            or not all(isinstance(arg, str) for arg in argv)
+            or not isabs(argv[0])
+            or argv != _cli_argv(argv[0], operation["tool"], arguments)
+        ):
+            raise ValueError("CLI operation arguments must match its canonical argv")
     return operation
 
 
@@ -209,15 +233,19 @@ def _channel_scope(state):
 
 
 def _cli_argv(executable, tool, arguments):
-    positionals = TOOL_OPTIONS[tool]
+    positionals = ("channel",) if tool == "channel_post" else TOOL_OPTIONS[tool]
+    if any(key not in arguments for key in positionals):
+        raise ValueError("CLI operation is missing positional arguments")
     options = []
-    for key, value in arguments.items():
+    for key in sorted(arguments):
         if key in positionals:
             continue
+        value = arguments[key]
         if value is True:
             options.append(f"--{key}")
         elif value is not False:
-            options.append(f"--{key}={value}")
+            flag = "body-file" if key == "bodyFile" else key
+            options.append(f"--{flag}={value}")
     return [
         executable,
         "channel",
@@ -225,7 +253,8 @@ def _cli_argv(executable, tool, arguments):
         *options,
         "--json",
         "--",
-        *(arguments[key] for key in positionals),
+        *(arguments[key] for key in positionals if key != "seq"),
+        *(str(seq) for seq in arguments.get("seq", ())),
     ]
 
 
@@ -263,7 +292,7 @@ def _same_acting_identity(owner, context):
     )
 
 
-def _intent(state, admission, ref, tool, arguments, subject):
+def _intent(state, admission, ref, tool, arguments, subject, *, owner=None):
     _record(admission, "Channel admission")
     _choice(admission.get("mode"), ("plan", "execute"), "host mode")
     if type(admission.get("authorized")) is not bool:
@@ -279,7 +308,7 @@ def _intent(state, admission, ref, tool, arguments, subject):
         cwd
     ):
         raise ValueError("Channel intent needs a dispatch reference and acting context")
-    owner = state["channel"]
+    owner = state["channel"] if owner is None else owner
     pending = state["pending"]
     if pending is not None:
         original = pending["operation"]
@@ -676,6 +705,93 @@ def _plan_messages(state, admission, request):
     )
 
 
+def _plan_message_readback(state, admission, request, *, owner=None):
+    original = state["pending"]["operation"]
+    recovery = _record(request["recovery"], "Message recovery")
+    if (
+        recovery != {"original_ref": original["ref"]}
+        or request.keys()
+        - {
+            "action",
+            "ref",
+            "recovery",
+            "after",
+            "limit",
+            "all",
+            "wait",
+        }
+        or request.get("all", True) is not True
+        or request.get("wait", False) is not False
+    ):
+        return _result(state, "recover-original", "readback-request-mismatch")
+    channel = state["channel"]
+    options = _message_arguments({**request, "all": True})
+    return _intent(
+        state,
+        admission,
+        request.get("ref"),
+        "channel_messages",
+        {"channel": channel["id"], **options},
+        {**_subject(channel), "original_ref": original["ref"]},
+        owner=owner,
+    )
+
+
+def _plan_ack(state, admission, request):
+    channel = state["channel"]
+    items = request["items"]
+    note = request.get("note")
+    if not isinstance(items, list) or not items:
+        raise ValueError("Ack needs at least one observed message")
+    if note is not None and (
+        not isinstance(note, str) or len(note.encode("utf-8")) > ACK_NOTE_BYTES
+    ):
+        raise ValueError("Ack note must be at most 8000 UTF-8 bytes")
+    if isinstance(note, str) and "\0" in note:
+        raise ValueError("Ack note cannot contain NUL")
+    records = {}
+    for item in items:
+        _record(item, "Ack item")
+        decision = _record(item.get("decision"), "Handling decision")
+        seq = decision.get("seq")
+        messages = item.get("messages_observation")
+        rows = _message_page(channel, messages)
+        row = rows.get(seq) if rows is not None and _bounded_integer(seq, 1) else None
+        if row is None or not _body_matches(
+            channel["id"], row, item.get("body_readback")
+        ):
+            return _result(state, "held", "handling-decision-unverified")
+        message = _message_identity(row)
+        pin = _message_pin(channel["id"], message)
+        if (
+            not _decision_matches(decision, channel["id"], row)
+            or not _assignment_evidence_matches(
+                item.get("assignment_evidence"),
+                decision["assignment"],
+                decision["original_operation"],
+                pin,
+            )
+            or not _handling_ready(item, row, decision, pin)
+        ):
+            return _result(state, "held", "handling-decision-unverified")
+        record = {"decision": decision, "message": message}
+        if decision["kind"] == "final-result":
+            record["intake_evidence"] = item["intake_evidence"]
+        if records.setdefault(seq, record) != record:
+            return _result(state, "held", "handling-decision-conflict")
+    arguments = {"channel": channel["id"], "seq": sorted(records)}
+    if note is not None:
+        arguments["note"] = note
+    return _intent(
+        state,
+        admission,
+        request.get("ref"),
+        "channel_ack",
+        arguments,
+        {**_subject(channel), "items": [records[seq] for seq in sorted(records)]},
+    )
+
+
 def _plan_close(state, admission, request):
     invocation, channel = state["invocation"], state["channel"]
     if invocation["disposition"] != "terminal":
@@ -715,8 +831,19 @@ REQUESTS = {
     "messages": (
         _plan_messages,
         set(),
-        {"all", "after", "from", "kind", "limit", "wait", "timeout", "interval"},
+        {
+            "all",
+            "after",
+            "from",
+            "kind",
+            "limit",
+            "wait",
+            "timeout",
+            "interval",
+            "recovery",
+        },
     ),
+    "ack": (_plan_ack, {"items"}, {"note"}),
     "close": (_plan_close, {"settlement", "roster"}, set()),
 }
 
@@ -740,6 +867,15 @@ def plan_channel(*, invocation, channel, pending, admission, request):
         return _result(state, "omitted", "channel-not-due")
     if action == "show":
         return planner(state, admission, request)
+    if action == "messages" and "recovery" in request:
+        if (
+            pending is not None
+            and pending["operation"]["tool"] == "channel_ack"
+            and channel is not None
+            and channel["state"] in ("open", "closed")
+        ):
+            return _plan_message_readback(state, admission, request)
+        return _result(state, "held", "ack-readback-unavailable")
     if pending is not None:
         return _result(state, "recover-original", RECOVERY_REASON)
     if channel is None:
@@ -833,13 +969,13 @@ def _same_call_context(first, second):
     )
 
 
-def _matches_channel(operation, channel):
+def _matches_channel(operation, channel, *, participant=False):
     return (
         channel is not None
         and all(
-            operation[key] == channel[key]
-            for key in ("invocation_id", "installation", "actor")
+            operation[key] == channel[key] for key in ("invocation_id", "installation")
         )
+        and (participant or operation["actor"] == channel["actor"])
         and all(
             operation["subject"].get(key) == value
             for key, value in _subject(channel).items()
@@ -991,6 +1127,16 @@ def _participant_result(state, operation, row, observation):
 
 
 def _recover_readback(state, original, observation):
+    if original["tool"] == "channel_ack":
+        records = _recovery_messages(state["channel"], original, observation)
+        if records is None or not _handled_readback(original, records, observation):
+            return _unresolved(state, observation)
+        return _result(
+            {**state, "pending": None},
+            "acknowledged",
+            "ack-readback",
+            native=observation,
+        )
     readback = observation.get("readback")
     if not isinstance(readback, dict):
         return _unresolved(state, observation)
@@ -1156,6 +1302,15 @@ def observe_channel(*, invocation, channel, pending, observation):
         return _participant_result(
             state, operation, _native_participant(data.get("participant")), observation
         )
+    if tool == "channel_ack":
+        if not _ack_result(operation, data, observation):
+            return _unresolved(state, observation)
+        return _result(
+            {**state, "pending": None},
+            "acknowledged",
+            "ack-observed",
+            native=observation,
+        )
 
     items, meta = data.get("items"), observation["envelope"].get("meta", {})
     if not isinstance(items, list) or not isinstance(meta, dict):
@@ -1207,6 +1362,796 @@ def correlate_sender(*, channel, reservation, receipt):
     return {"status": "matched", "reason": "same-participant"}
 
 
+def _message_page(channel, observation, *, original=None, participant=False):
+    if not isinstance(observation, dict):
+        return None
+    try:
+        operation = _operation(observation.get("operation"), participant=participant)
+    except (TypeError, ValueError):
+        return None
+    arguments = operation["arguments"]
+    if (
+        operation["tool"] != "channel_messages"
+        or not _matches_channel(operation, channel, participant=participant)
+        or (
+            operation["transport"] == "mcp" and arguments.get("cwd") != operation["cwd"]
+        )
+        or observation.get("basis") != "original-response"
+        or not _known(observation.get("evidence"))
+    ):
+        return None
+    if original is not None and (
+        operation["ref"] == original["ref"]
+        or not _same_call_context(original, operation)
+        or operation["subject"].get("original_ref") != original["ref"]
+        or arguments.get("all") is not True
+        or arguments.get("wait", False) is not False
+        or {"from", "kind", "timeout", "interval"} & arguments.keys()
+    ):
+        return None
+    data = _native_data(operation, observation)
+    if data is None or not isinstance(data.get("items"), list):
+        return None
+    rows = {}
+    after = operation["arguments"].get("after", 0)
+    if not _bounded_integer(after):
+        return None
+    for row in data["items"]:
+        if not _message_row(row) or row["seq"] <= after or row["seq"] in rows:
+            return None
+        rows[row["seq"]] = row
+        after = row["seq"]
+    return rows
+
+
+def _message_row(row):
+    return (
+        isinstance(row, dict)
+        and {"body", "bodyPath", "bodyPending", "handled", "handleNote", "to", "ref"}
+        <= row.keys()
+        and _bounded_integer(row.get("seq"), 1)
+        and _valid_handle(row.get("from"))
+        and row.get("kind") in MESSAGE_KINDS
+        and (row["to"] is None or _valid_handle(row["to"]))
+        and (row["ref"] is None or isinstance(row["ref"], str))
+        and type(row["bodyPending"]) is bool
+        and type(row["handled"]) is bool
+        and (row["handleNote"] is None or isinstance(row["handleNote"], str))
+    )
+
+
+def _body_bytes(body):
+    if not isinstance(body, str) or not body.strip(NATIVE_WHITESPACE) or "\0" in body:
+        return None
+    try:
+        return body.encode("utf-8")
+    except UnicodeError:
+        return None
+
+
+def _body_matches(channel_id, row, readback):
+    raw = _body_bytes(row["body"])
+    path = row["bodyPath"]
+    if (
+        row["bodyPending"]
+        or raw is None
+        or not _body_path_matches(path, len(raw))
+        or not isinstance(readback, dict)
+    ):
+        return False
+    return (
+        _known(readback.get("evidence"))
+        and all(
+            readback.get(key) == value
+            for key, value in {
+                "channel_id": channel_id,
+                "from": row["from"],
+                "seq": row["seq"],
+                "body": row["body"],
+                "body_path": path,
+            }.items()
+        )
+        and _bounded_integer(readback.get("seq"), 1)
+    )
+
+
+def _body_path_matches(path, size):
+    if size <= INLINE_BYTES:
+        return path is None
+    return isinstance(path, str) and isabs(path)
+
+
+def _message_identity(row):
+    return {
+        **{key: row[key] for key in ("seq", "from", "kind", "to", "ref")},
+        "sha256": sha256(row["body"].encode("utf-8")).hexdigest(),
+    }
+
+
+def _message_pin(uuid, identity):
+    return {
+        "channel_id": uuid,
+        **{key: identity[key] for key in ("from", "seq", "sha256")},
+    }
+
+
+def _matches_message_pin(evidence, pin):
+    return _bounded_integer(evidence.get("seq"), 1) and all(
+        evidence.get(key) == value for key, value in pin.items()
+    )
+
+
+def _assignment_evidence_matches(evidence, issued_assignment, operation, pin):
+    return (
+        isinstance(evidence, dict)
+        and _known(evidence.get("evidence"))
+        and evidence.get("assignment") == issued_assignment
+        and evidence.get("operation_ref") == operation
+        and _matches_message_pin(evidence, pin)
+    )
+
+
+def inspect_upstream(
+    *,
+    channel,
+    reservation,
+    messages_observation,
+    seq,
+    body_readback,
+    assignment_evidence,
+):
+    """Read a verified native message against the original role assignment."""
+    _record(channel, "Channel")
+    _record(reservation, "Role reservation")
+    _record(messages_observation, "Messages observation")
+    _record(assignment_evidence, "Assignment evidence")
+    if not _bounded_integer(seq, 1):
+        raise ValueError("Expected a positive safe-integer sequence")
+    if channel.get("state") not in ("open", "closed"):
+        return {"status": "held", "reason": "channel-unavailable"}
+    try:
+        operation = _operation(messages_observation.get("operation"))
+    except (TypeError, ValueError):
+        return {"status": "held", "reason": "message-readback-unverified"}
+    uuid = operation["arguments"].get("channel")
+    if (
+        operation["tool"] == "channel_messages"
+        and _uuid(uuid)
+        and uuid == operation["subject"].get("channel_id")
+        and uuid != channel["id"]
+    ):
+        rows = _message_page({**channel, "id": uuid}, messages_observation)
+        if rows is not None and seq in rows:
+            return {"status": "stale", "reason": "channel-mismatch"}
+    rows = _message_page(channel, messages_observation)
+    row = rows.get(seq) if rows is not None else None
+    if row is None:
+        return {"status": "held", "reason": "message-readback-unverified"}
+    receipt = {"channel_id": uuid, "from": row["from"], "seq": row["seq"]}
+    result = correlate_sender(channel=channel, reservation=reservation, receipt=receipt)
+    proof = {}
+    if not _body_matches(uuid, row, body_readback):
+        result = {
+            "status": "held",
+            "reason": "body-pending" if row["bodyPending"] else "body-unverified",
+        }
+    elif result["status"] == "matched":
+        binding = reservation.get("channel_delivery", {})
+        assignment = reservation.get("assignment")
+        operation_ref = reservation.get("request", {}).get("reference")
+        pin = _message_pin(uuid, _message_identity(row))
+        if binding and row["from"] != binding.get("from"):
+            result = {"status": "stale", "reason": "sender-mismatch"}
+        elif not _known(assignment_evidence.get("evidence")):
+            result = {"status": "held", "reason": "assignment-evidence-unverified"}
+        elif not _assignment_evidence_matches(
+            assignment_evidence,
+            assignment,
+            operation_ref,
+            pin,
+        ):
+            result = {"status": "stale", "reason": "assignment-mismatch"}
+        elif (
+            row["kind"] == "report"
+            and isinstance(assignment, dict)
+            and "procedure" in assignment
+            and assignment["procedure"] is None
+            and _known(assignment.get("checkpoint"))
+            and _known(operation_ref)
+        ):
+            proof["intake_evidence"] = {
+                "status": "intaken",
+                **pin,
+                "operation_ref": operation_ref,
+                "evidence": assignment_evidence["evidence"],
+            }
+    return deepcopy(
+        {
+            **result,
+            "receipt": receipt,
+            "message": row,
+            "body_readback": body_readback,
+            **proof,
+        }
+    )
+
+
+def _target_alias(target, field):
+    top, owned = target.get(field), target.get("squad", {}).get(field)
+    return (top or owned) if not (top and owned and top != owned) else None
+
+
+def _target_field(assignment):
+    target = assignment["target"]
+    scope = assignment["work"]["assignment_scope"]
+    procedure = assignment.get("procedure")
+    node = assignment["checkpoint"] if procedure is None else procedure["node"]
+    phase = target.get("procedure_plan", {}).get("squad_phases", {}).get(node)
+    if (
+        scope.startswith("affected-")
+        or phase == "affected-result"
+        or node == "assess-affected"
+    ):
+        phase = target.get("squad", {}).get("correction", {}).get("phase") or phase
+    if (
+        scope.endswith("-plan")
+        or phase in ("task-plan", "epic-plan")
+        or node in ("deliver-work", "assess-task-plan", "assess-epic-plan")
+    ):
+        return "plan"
+    if _assessment_scope(assignment) or scope in (
+        "affected-correction",
+        "local-correction",
+    ):
+        return "candidate"
+    return next(
+        (
+            field
+            for field in ("candidate", "plan", "base")
+            if field in target or field in target.get("squad", {})
+        ),
+        "base",
+    )
+
+
+def _assigned_target(assignment):
+    return _target_alias(assignment["target"], _target_field(assignment))
+
+
+def _assessment_scope(assignment):
+    scope = assignment["work"]["assignment_scope"]
+    return assignment["role"] == "evaluator" or scope in (
+        "task-plan",
+        "epic-plan",
+        "task-result",
+        "epic-contribution",
+        "affected-result",
+        "affected-epic",
+        "integration",
+    )
+
+
+def _decision_matches(decision, uuid, row):
+    assignment = decision.get("assignment")
+    if not isinstance(assignment, dict):
+        return False
+    try:
+        procedure = assignment.get("procedure")
+        if procedure is None:
+            node = assignment.get("checkpoint")
+            attempt = None
+        else:
+            native = procedure["native"]["current"]
+            node = native["node"]["graph_node_id"]
+            attempt = native["attempt"]["attempt_id"]
+            if procedure["node"] != node or not _known(attempt):
+                return False
+        if (
+            decision.get("node") != node
+            or decision.get("attempt") != attempt
+            or decision.get("scope") != assignment["work"]["assignment_scope"]
+            or decision.get("candidate") != _assigned_target(assignment)
+        ):
+            return False
+    except (AttributeError, KeyError, TypeError):
+        return False
+    return (
+        decision.get("kind") in (*DECISION_KINDS[row["kind"]], "stale-excluded")
+        and decision.get("channel_id") == uuid
+        and decision.get("from") == row["from"]
+        and _bounded_integer(decision.get("seq"), 1)
+        and decision["seq"] == row["seq"]
+        and all(
+            _known(decision.get(key))
+            for key in (
+                "node",
+                "candidate",
+                "scope",
+                "original_operation",
+                "evidence",
+            )
+        )
+    )
+
+
+def _handling_ready(item, row, decision, pin):
+    kind = decision["kind"]
+    if kind == "final-result":
+        intake = item.get("intake_evidence")
+        return (
+            isinstance(intake, dict)
+            and intake.get("status") == "intaken"
+            and _known(intake.get("evidence"))
+            and intake.get("operation_ref") == decision["original_operation"]
+            and _matches_message_pin(intake, pin)
+        )
+    if kind not in ("question", "relay-request"):
+        return True
+    effect = item.get("effect")
+    if (
+        not isinstance(effect, dict)
+        or not _known(effect.get("evidence"))
+        or effect.get("status") not in ("completed", "declined")
+        or effect.get("original_operation") != decision["original_operation"]
+        or not _bounded_integer(effect.get("seq"), 1)
+        or effect["seq"] != row["seq"]
+    ):
+        return False
+    if kind == "relay-request":
+        return effect.get("target") == row["to"] and (
+            effect["status"] == "declined" or effect.get("target_ready") is True
+        )
+    turn = item.get("turn_end")
+    return (
+        isinstance(turn, dict)
+        and turn.get("ended") is True
+        and turn.get("from") == row["from"]
+        and turn.get("original_operation") == decision["original_operation"]
+        and _bounded_integer(turn.get("seq"), 1)
+        and turn["seq"] == row["seq"]
+        and _known(turn.get("evidence"))
+    )
+
+
+def _recovery_messages(channel, original, observation, *, participant=False):
+    readback = observation.get("readback")
+    if (
+        not isinstance(readback, dict)
+        or readback.get("original_ref") != original["ref"]
+    ):
+        return None
+    pages = readback.get("pages")
+    if not isinstance(pages, list) or not pages:
+        return None
+    records, refs = {}, set()
+    for page in pages:
+        rows = _message_page(channel, page, original=original, participant=participant)
+        if (
+            rows is None
+            or records.keys() & rows.keys()
+            or page["operation"]["ref"] in refs
+        ):
+            return None
+        records.update(rows)
+        refs.add(page["operation"]["ref"])
+    return records
+
+
+def _ack_items(operation):
+    sequences = operation["arguments"].get("seq")
+    items = operation["subject"].get("items")
+    if (
+        not isinstance(sequences, list)
+        or not sequences
+        or not all(_bounded_integer(seq, 1) for seq in sequences)
+        or sequences != sorted(set(sequences))
+        or not isinstance(items, list)
+        or len(items) != len(sequences)
+    ):
+        return None
+    for seq, item in zip(sequences, items):
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(key), dict)
+            and _bounded_integer(item[key].get("seq"), 1)
+            and item[key]["seq"] == seq
+            for key in ("message", "decision")
+        ):
+            return None
+    return dict(zip(sequences, items))
+
+
+def _first_handling(observation, item):
+    proofs = observation.get("first_handling")
+    if not isinstance(proofs, list):
+        return None
+    decision = item["decision"]
+    matches = [
+        proof
+        for proof in proofs
+        if isinstance(proof, dict)
+        and isinstance(proof.get("decision"), dict)
+        and proof["decision"].get("channel_id") == decision["channel_id"]
+        and _bounded_integer(proof["decision"].get("seq"), 1)
+        and proof["decision"].get("seq") == decision["seq"]
+    ]
+    if len(matches) != 1:
+        return None
+    proof = matches[0]
+    if (
+        proof["decision"] != decision
+        or not _known(proof.get("evidence"))
+        or (proof.get("note") is not None and not isinstance(proof["note"], str))
+    ):
+        return None
+    return proof
+
+
+def _ack_result(operation, data, observation):
+    items = _ack_items(operation)
+    handled, already = data.get("handled"), data.get("alreadyHandled")
+    if (
+        items is None
+        or not all(
+            isinstance(rows, list)
+            and all(_bounded_integer(seq, 1) for seq in rows)
+            and len(set(rows)) == len(rows)
+            for rows in (handled, already)
+        )
+        or set(handled) & set(already)
+        or set(handled) | set(already) != items.keys()
+        or "note" not in data
+        or data["note"] != operation["arguments"].get("note")
+    ):
+        return False
+    return all(_first_handling(observation, items[seq]) is not None for seq in already)
+
+
+def _handled_readback(operation, rows, observation):
+    items = _ack_items(operation)
+    if items is None:
+        return False
+    retry_note = operation["arguments"].get("note")
+    for seq, item in items.items():
+        row = rows.get(seq)
+        proof = _first_handling(observation, item)
+        if (
+            row is None
+            or proof is None
+            or not row["handled"]
+            or row["handleNote"] != proof.get("note", retry_note)
+            or row["bodyPending"]
+            or _body_bytes(row["body"]) is None
+            or _message_identity(row) != item["message"]
+        ):
+            return False
+    return True
+
+
+def _participant_post_context(invocation, channel, participant, pending):
+    state = _context(invocation, channel, None)
+    _record(participant, "Posting participant")
+    handle = _handle(participant.get("handle"))
+    if pending is not None:
+        _record(pending, "Pending participant post")
+        if pending.get("kind") != "sorage-participant-post":
+            raise ValueError("Expected a pending participant post")
+        original = _operation(pending.get("operation"), participant=True)
+        if original["tool"] != "channel_post":
+            raise ValueError("Expected the original participant post descriptor")
+    state["pending"] = pending
+    if (
+        channel is None
+        or invocation["contract"] != "channel"
+        or channel["invocation_id"] != invocation["id"]
+        or channel["state"] not in ("open", "closed")
+        or participant.get("installation") != channel["installation"]
+        or not all(_known(participant.get(key)) for key in ("actor", "cwd", "evidence"))
+        or not isabs(participant["cwd"])
+        or participant["actor"] == channel["actor"]
+        or handle == channel["main"]
+        or _actor_runtime(participant.get("instance")) is None
+    ):
+        return state, False
+    if pending is None:
+        return state, True
+    return state, (
+        _matches_channel(original, channel, participant=True)
+        and all(
+            original[key] == participant[key]
+            for key in ("installation", "actor", "cwd")
+        )
+        and original["arguments"].get("from") == handle
+        and original["subject"].get("instance") == participant["instance"]
+    )
+
+
+def _post_input(request, cwd):
+    required = {"action", "ref", "original_operation"}
+    native_fields = {"from", "kind", "to", "message_ref", "body", "bodyFile"}
+    if request.keys() - required - native_fields - {"source"}:
+        raise ValueError("Unexpected participant post fields")
+    if not _known(request.get("original_operation")):
+        raise ValueError("Post needs its original role operation")
+    kind = _choice(request.get("kind"), MESSAGE_KINDS, "message kind")
+    if (kind == "relay_request") != ("to" in request):
+        raise ValueError("A relay request alone takes a target")
+    if "to" in request:
+        _handle(request["to"])
+    if ("body" in request) == ("bodyFile" in request):
+        raise ValueError("Post needs exactly one body source")
+    arguments = {
+        key: request[key]
+        for key in ("from", "kind", "to", "body", "bodyFile")
+        if key in request
+    }
+    if "message_ref" in request:
+        reference = request["message_ref"]
+        if not isinstance(reference, str) or any(
+            category(char) in ("Cc", "Cs", "Zl", "Zp") for char in reference
+        ):
+            raise ValueError("Expected a single-line message reference")
+        reference = reference.strip(NATIVE_WHITESPACE)
+        if not 1 <= len(reference) <= 200 or len(reference.encode("utf-8")) > 800:
+            raise ValueError("Message reference exceeds its bound")
+        arguments["ref"] = reference
+    body = arguments.get("body")
+    if "bodyFile" in arguments:
+        source = _record(request.get("source"), "Body file observation")
+        root, path = source.get("resolved_cwd"), source.get("resolved_path")
+        if (
+            not _known(arguments["bodyFile"])
+            or "\0" in arguments["bodyFile"]
+            or source.get("path") != arguments["bodyFile"]
+            or source.get("cwd") != cwd
+            or not _known(source.get("evidence"))
+            or not all(
+                isinstance(part, str) and isabs(part) and normpath(part) == part
+                for part in (root, path)
+            )
+        ):
+            raise ValueError("Body file needs an attributable resolved path")
+        if commonpath((root, path)) != root or path == root:
+            return None, None
+        body = source.get("body")
+    raw = _body_bytes(body)
+    if raw is None:
+        raise ValueError("Expected a nonempty UTF-8 message body")
+    return arguments, sha256(raw).hexdigest()
+
+
+def plan_participant_post(
+    *, invocation, channel, participant, pending, admission, request
+):
+    """Plan a new participant post or a read of its own unresolved post."""
+    state, matched = _participant_post_context(
+        invocation, channel, participant, pending
+    )
+    _record(request, "Participant post request")
+    _record(admission, "Participant post admission")
+    action = _choice(request.get("action"), ("post", "readback"), "participant action")
+    if not matched or any(
+        admission.get(key) != participant[key]
+        for key in ("installation", "actor", "cwd")
+    ):
+        return _result(state, "blocked", "participant-identity-mismatch")
+    if action == "readback":
+        if pending is None:
+            return _result(state, "held", "post-readback-unavailable")
+        return _plan_message_readback(state, admission, request, owner=participant)
+    if pending is not None:
+        return _unresolved(state, None)
+    handle = participant["handle"]
+    roster = channel["participants"]
+    sender = correlate_sender(
+        channel=channel,
+        reservation={"instance": participant["instance"]},
+        receipt={"channel_id": channel["id"], "from": handle, "seq": 1},
+    )
+    if sender["status"] != "matched" or request.get("from") != handle:
+        return _result(state, "blocked", "participant-unavailable")
+    if channel["state"] != "open" or invocation["disposition"] != "active":
+        return _result(state, "blocked", "channel-inactive")
+    arguments, digest = _post_input(request, participant["cwd"])
+    if arguments is None:
+        return _result(state, "blocked", "source-outside-workspace")
+    if "to" in arguments and roster.get(arguments["to"], {}).get("status") != "active":
+        return _result(state, "blocked", "relay-target-unavailable")
+    return _intent(
+        state,
+        admission,
+        request.get("ref"),
+        "channel_post",
+        {"channel": channel["id"], **arguments},
+        {
+            **_subject(channel),
+            "sha256": digest,
+            "instance": participant["instance"],
+            "original_operation": request["original_operation"],
+        },
+        owner=participant,
+    )
+
+
+def _post_metadata_matches(operation, row):
+    arguments = operation["arguments"]
+    return _message_row(row) and all(
+        row[key] == arguments.get(key) for key in ("kind", "from", "to", "ref")
+    )
+
+
+def _post_body_status(operation, row):
+    if row["bodyPending"]:
+        return (
+            "body-pending" if row["body"] is None and row["bodyPath"] is None else None
+        )
+    raw = _body_bytes(row["body"])
+    if raw is None or not _body_path_matches(row["bodyPath"], len(raw)):
+        return None
+    if sha256(raw).hexdigest() != operation["subject"].get("sha256"):
+        return "body-mismatch"
+    return "post-observed"
+
+
+def _recover_post(channel, operation, observation):
+    rows = _recovery_messages(channel, operation, observation, participant=True)
+    proof = observation.get("post_provenance")
+    if rows is None or not isinstance(proof, dict) or not _known(proof.get("evidence")):
+        return None
+    seq = proof.get("seq")
+    if not _bounded_integer(seq, 1) or any(
+        proof.get(key) != value
+        for key, value in {
+            "original_ref": operation["ref"],
+            "invocation_id": operation["invocation_id"],
+            "installation": operation["installation"],
+            "actor": operation["actor"],
+            "cwd": operation["cwd"],
+            "channel_id": channel["id"],
+            "from": operation["arguments"]["from"],
+        }.items()
+    ):
+        return None
+    row = rows.get(seq)
+    if (
+        not _post_metadata_matches(operation, row)
+        or _post_body_status(operation, row) != "post-observed"
+        or not _body_matches(channel["id"], row, observation.get("body_readback"))
+    ):
+        return None
+    return row
+
+
+def observe_participant_post(*, invocation, channel, participant, pending, observation):
+    """Observe the retained post without reapplying new-post roster admission."""
+    state, matched = _participant_post_context(
+        invocation, channel, participant, pending
+    )
+    _record(observation, "Participant post observation")
+    if (
+        not matched
+        or pending is None
+        or json.dumps(observation.get("operation"), sort_keys=True, allow_nan=False)
+        != json.dumps(pending["operation"], sort_keys=True, allow_nan=False)
+        or not _known(observation.get("evidence"))
+    ):
+        return _unresolved(state, observation)
+    original = pending["operation"]
+    basis = observation.get("basis")
+    data = None
+    reason = "post-observed"
+    if basis == "same-channel-readback":
+        row = _recover_post(channel, original, observation)
+        if row is None:
+            return _unresolved(state, observation)
+    elif basis == "original-response":
+        data = _native_data(original, observation)
+        if data is None:
+            envelope = observation.get("envelope")
+            error = envelope.get("error") if isinstance(envelope, dict) else None
+            if (
+                original["transport"] == "mcp"
+                and "bodyFile" in original["arguments"]
+                and observation.get("outcome") == "response"
+                and observation.get("rpc_error") is None
+                and isinstance(error, dict)
+                and envelope.get("ok") is False
+                and error.get("code") == "SOURCE_OUTSIDE_WORKSPACE"
+                and _known(error.get("message"))
+            ):
+                return _result(
+                    {**state, "pending": None},
+                    "blocked",
+                    "source-outside-workspace",
+                    native=observation,
+                )
+            # A participant refusal cannot change CO's Channel state.
+            result = _refusal(state, original, observation)
+            return {**result, "channel": deepcopy(channel)}
+        row = data.get("message")
+        if type(data.get("duplicate")) is not bool or not _post_metadata_matches(
+            original, row
+        ):
+            return _unresolved(state, observation)
+        reason = _post_body_status(original, row)
+        if reason is None or (
+            reason == "body-mismatch" and "bodyFile" not in original["arguments"]
+        ):
+            return _unresolved(state, observation)
+    else:
+        return _unresolved(state, observation)
+    return {
+        **_result(
+            {**state, "pending": None},
+            "blocked" if reason == "body-mismatch" else "posted",
+            reason,
+            native=observation,
+        ),
+        "receipt": {
+            "channel_id": channel["id"],
+            "from": row["from"],
+            "seq": row["seq"],
+        },
+        "duplicate": data["duplicate"] if data is not None else None,
+    }
+
+
+def inspect_review_children(*, review, children, recovery=None):
+    """Check every required native child of the exact linked review."""
+    _record(review, "Linked review")
+    expected = review.get("expected_children")
+    if (
+        not _known(review.get("operation"))
+        or not (isinstance(review.get("target"), dict) or _known(review.get("target")))
+        or not isinstance(expected, dict)
+        or not expected
+        or not all(_known(seat) and _known(role) for seat, role in expected.items())
+        or not isinstance(children, list)
+    ):
+        raise ValueError("Expected a review operation, target and required child seats")
+    found, handles, references, invalid = set(), {}, {}, set()
+    for child in children:
+        _record(child, "Native review child")
+        seat = child.get("seat")
+        if not isinstance(seat, str) or seat not in expected:
+            continue
+        handle = child.get("handle")
+        reference = child.get("native_reference")
+        if seat in found or (
+            child.get("operation") != review["operation"]
+            or child.get("target") != review["target"]
+            or child.get("role") != expected[seat]
+            or not all(
+                _known(child.get(key)) for key in ("status", "handle", "evidence")
+            )
+            or (reference is not None and not _known(reference))
+        ):
+            invalid.add(seat)
+            continue
+        for seen, identity in ((handles, handle), (references, reference)):
+            if identity is not None:
+                prior = seen.setdefault(identity, seat)
+                if prior != seat:
+                    invalid.update((seat, prior))
+        if _known(child.get("report")) or (
+            reference is not None and child.get("readable") is True
+        ):
+            found.add(seat)
+        else:
+            invalid.add(seat)
+    missing = sorted(expected.keys() - found | invalid)
+    if not missing:
+        return {"status": "complete", "missing": []}
+    unavailable = (
+        isinstance(recovery, dict)
+        and recovery.get("state") == "unavailable"
+        and recovery.get("operation") == review["operation"]
+        and recovery.get("target") == review["target"]
+        and recovery.get("missing") == missing
+        and _known(recovery.get("evidence"))
+    )
+    return {"status": "unavailable" if unavailable else "pending", "missing": missing}
+
+
 def _unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -1232,10 +2177,14 @@ def main():
         "plan": plan_channel,
         "observe": observe_channel,
         "correlate-sender": correlate_sender,
+        "inspect-upstream": inspect_upstream,
+        "plan-participant-post": plan_participant_post,
+        "observe-participant-post": observe_participant_post,
+        "inspect-review-children": inspect_review_children,
     }
     try:
         if len(sys.argv) != 2 or sys.argv[1] not in commands:
-            raise ValueError("Expected plan, observe, or correlate-sender")
+            raise ValueError(f"Expected one command: {', '.join(commands)}")
         payload = json.loads(
             sys.stdin.read(),
             object_pairs_hook=_unique_object,

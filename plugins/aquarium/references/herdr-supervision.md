@@ -76,6 +76,16 @@ without requiring hidden executor telemetry.
 
 ## Complete output and uncertain results
 
+For an approved Squad Channel context, bind the actual main reviewer to the
+original review operation, exact target and expected native child seats. The
+main reviewer collects and synthesizes the child results through native handles,
+then uses the inherited Channel for upstream delivery. Read every required
+child report or native reference under the original review operation. Preserve
+the Channel body and sequence while recovering missing or mismatched evidence
+from that reviewer. Record `unavailable` only when the original recovery has
+established the gap cannot be filled. The existing Herdr output path serves
+standalone review.
+
 Use [result handoff](review-result-handoff.md) for production, submission and
 recipient readback. Native output or host-returned reports need no extra file.
 File fallback preserves the existing result and is not another assessment.

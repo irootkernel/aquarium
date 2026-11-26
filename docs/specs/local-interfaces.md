@@ -548,6 +548,16 @@ Supply the current `dispatch` or an entry in `dispatches`, its native
 the observation. An exact duplicate returns the pending reservation for
 recovery. Keep that reservation open while its original operation is unsettled.
 
+Channel-activated callers always pass `native.squad_channel.invocation` into
+`reserve()` as `context.channel_invocation`. A new Herdr reservation with
+`contract: channel` also takes `context.channel_delivery = {channel, handle}`.
+The Channel must be open and its active handle must match the actual instance.
+The reservation pins `{invocation_id, channel_id, installation, actor, from}`
+as `channel_delivery`. An approved embedded Review Brief may also supply
+`linked_review: {operation, target, expected_children}`. Native and retained
+callers omit `channel_delivery`. An existing reservation keeps its delivery
+route through recovery, including when the Channel has since closed.
+
 The instance claim carries `expected`, `observation`, `original_operation`
 and, for eligible reuse, `eligible_successor`. The observation establishes
 initialization, readiness and actual identity. An identity has `route`
@@ -650,6 +660,18 @@ includes its issued assignment or a reference to it. For the reference form,
 provide `issued_assignment: {reference, body}` with the captured assignment
 bytes. For Markdown, provide the attributed `assignment` alongside the body.
 
+For a Channel reservation, add `original.channel_observation` with `channel`,
+`messages_observation`, `seq`, `body_readback`, `assignment_evidence` and
+`decision`. Intake checks the complete message, the reservation binding and a
+`final-result` decision. A replay must match the original `channel_id`, `from`,
+`seq`, `body` and decision. Role intake requires a running Action. The Channel
+may be open or closed. Successful Channel intake returns `intake_evidence`
+for the ack planner.
+For linked review, also supply `review_children` and, when established,
+`review_recovery`. A missing child holds intake with
+`review_recovery.state: pending` and retains the original body and sequence.
+An established unrecoverable gap returns `review_recovery.state: unavailable`.
+
 The native read-only `task-investigate` Task Operator can omit `work`,
 `target`, `procedure` and `authority` when the report repeats the published
 assignment reference and intake can verify the captured issued bytes. Any
@@ -732,6 +754,13 @@ Supply the completed intake and an observation with
 when empty. Descendant rows carry `reference` and `settled`. A failed native
 operation holds settlement for a published investigation reference.
 
+For a Channel reservation, supply `channel_handling = {channel, operation,
+observation, decision}`. The helper revalidates intake and the original ack,
+including an ack confirmed by readback. Settlement requires the original
+`final-result` decision, including for `alreadyHandled`. The ack must carry the
+same `intake_evidence` returned by the complete role intake. Handling a support
+request, question, relay request or stale message keeps the role reservation open.
+
 Record output ownership in original evidence or output rows. Use
 `{path, creator}` for an owned output and include `sha256` and `bytes` for
 borrowed evidence. A contained repository-relative path matches its absolute
@@ -768,12 +797,16 @@ executes a descriptor under the applicable communication authority.
 | `plan` | `invocation`, `channel`, `pending`, `admission`, `request` | A decision or one native operation intent |
 | `observe` | `invocation`, `channel`, `pending`, `observation` | The decision from an original response or linked recovery readback |
 | `correlate-sender` | `channel`, `reservation`, `receipt` | `{status, reason}`, with `matched`, `stale` or `held` |
+| `inspect-upstream` | `channel`, `reservation`, `messages_observation`, `seq`, `body_readback`, `assignment_evidence` | Correlation with the observed receipt, message and readback, plus `intake_evidence` for a matched report outside a session |
+| `plan-participant-post` | `invocation`, `channel`, `participant`, `pending`, `admission`, `request` | Participant post or recovery read intent, or a held decision |
+| `observe-participant-post` | `invocation`, `channel`, `participant`, `pending`, `observation` | Post outcome with actual receipt and duplicate status when known |
+| `inspect-review-children` | `review`, `children`, optional `recovery` | `{status, missing}`, with `complete`, `pending` or `unavailable` |
 
 `plan` and `observe` return `{status, reason, invocation, channel, pending,
 operation, native}`. Only an `intent` carries a new `operation`. `native`
 carries the original observation, including diagnostics and any transport
 error. Other statuses are `omitted`, `ready`, `held`, `recover-original`,
-`blocked`, `messages`, `timed-out` and `closed`.
+`blocked`, `messages`, `timed-out`, `acknowledged` and `closed`.
 
 The existing `aquarium.orchestration-checkpoint/v3` carries
 `native.squad_channel = {invocation, channel}`. `invocation` is
@@ -796,7 +829,9 @@ resume in `qualification.current_action_checkpoint`.
 
 `native.squad_channel_pending` holds only an unresolved call, shaped
 `{kind: "sorage-channel", operation}`. Supply null `pending` when no call
-is outstanding. Keep both Channel fields outside role `pending_operations`.
+is outstanding. This record belongs to CO. A participant keeps its own
+`{kind: "sorage-participant-post", operation}` with its original work
+evidence. Keep these Channel fields outside role `pending_operations`.
 Keep original results and refusals in checkpoint evidence.
 
 `request` names an `action` and supplies a distinct dispatch `ref` for
@@ -809,6 +844,7 @@ each call intent. Add the fields for the selected action.
 | `bind` | `brief`, `handle`, `runtime`, `evidence` and optional `correlation` |
 | `retire` | `handle`, `cause` (`task-team-retired` or `failed-participant-replaced`), `settlement` |
 | `messages` | Optional `all`, `after`, `from`, `kind`, `limit`, `wait`, `timeout`, `interval` |
+| `ack` | Nonempty `items` of verified messages with CO decisions, optional `note` |
 | `close` | `settlement` and `roster`, the current original `channel_show` observation |
 
 A proven never-created Channel omits `close` and holds `bind`, `retire`
@@ -848,9 +884,13 @@ and actor, including when no call is needed.
 
 A call uses `{ref, invocation_id, installation, actor, cwd, transport, tool,
 arguments, argv, subject}`. MCP uses `arguments` including `cwd` and null
-`argv`. CLI uses `argv` and the separate working directory. An observation
-uses `{operation, basis, outcome, envelope, exit_code, rpc_error, diagnostics,
-evidence}`. The basis is `original-response`, `same-channel-readback` or
+`argv`. CLI uses `argv` and the separate working directory. Each CLI
+descriptor uses an absolute executable and must match the command rendered
+from `tool` and `arguments`, including positional IDs and option values.
+The renderer sorts option keys and preserves the order of positional values,
+including ack sequences. Reordering JSON keys leaves the command unchanged.
+An observation uses `{operation, basis, outcome, envelope, exit_code, rpc_error,
+diagnostics, evidence}`. The basis is `original-response`, `same-channel-readback` or
 `later-observation`. The outcome is `response`, `denied`, `unknown` or
 `not-dispatched`. Use null for inapplicable transport fields. To settle an
 uncertain call by show, supply that exact original descriptor in `operation`
@@ -863,12 +903,113 @@ call. A coded CLI refusal must carry its expected native exit status.
 
 Wait uses native defaults of 30 seconds on MCP and 60 seconds on CLI, both
 with a 2-second interval. An empty success with `meta.timedOut: true` is
-`timed-out` with the native page intact. The helper does not handle messages.
+`timed-out` with the native page intact.
 
 Evaluation exits 0, including blocked native outcomes. Invalid local input
 exits 2 with `{status: "invalid-input", message, details}`. A native Sorage
 usage refusal such as invalid kind stays in `native` as CLI exit 2 or MCP
 `-32602`. Native coded refusals keep their original envelope and diagnostics.
+
+### Participant posting and lost-call recovery
+
+Supply the observed participant context as
+`{handle, installation, actor, cwd, instance, evidence}`. A `post` request adds
+`from`, `kind`, `original_operation`, and exactly one of `body` and `bodyFile`
+to `action` and `ref`. Use `to` only for a relay request. The optional
+`message_ref` maps to native `ref`. Post admission checks the active participant
+binding, open Channel and distinct participant actor. With `bodyFile`, supply
+`source: {path, cwd, resolved_cwd, resolved_path, body, evidence}` from the
+participant's workspace. An original MCP `SOURCE_OUTSIDE_WORKSPACE` response
+ends only that post call. The role remains reserved. Retain the original
+success and any warnings, including a committed post with a pending body.
+Sorage's configured `artifact.maxBytes` bounds body size.
+If the successful response identifies a committed message whose body differs
+from the planned `bodyFile` bytes, the helper clears post pending and returns
+`blocked` with reason `body-mismatch`. Retain the actual receipt and duplicate
+flag. The altered body is ineligible for intake under the original assignment
+evidence, and the committed post must not be retried.
+
+For a pending ack, plan `messages` with `recovery: {original_ref}`. For a
+pending participant post, use the same recovery field with action `readback`
+in `plan-participant-post`. Give each page a distinct `ref`. The helper sets
+`all: true`, omits `from` and accepts omitted or false `wait`. Page with
+`after` and `limit` as needed. Send the original descriptor and
+`basis: same-channel-readback` to the owner-specific observer, with
+`readback: {original_ref, pages}`. Each page carries its descriptor and
+original response. The read uses the original UUID, Installation, actor and
+working directory. A removed handle can recover its original post using
+current read admission. It cannot emit a new post.
+
+Lost post recovery also takes `body_readback` and `post_provenance`.
+Provenance carries `{original_ref, invocation_id, installation, actor, cwd,
+channel_id, from, seq, evidence}` from the original submission. Matching text
+alone does not identify a post. Failed, partial or unverified recovery keeps
+the original call pending.
+
+### Message evidence and acknowledgment
+
+Sorage message rows supply `from` and `seq`. Take `channel_id` from the
+verified `channel_messages` descriptor. `body_readback` carries
+`{channel_id, from, seq, body, body_path, evidence}` and
+`assignment_evidence` carries
+`{operation_ref, assignment, channel_id, from, seq, sha256, evidence}`.
+Use the lowercase hexadecimal SHA-256 of the full UTF-8 message body. Both
+intake and ack planning compare the pin with the observed row.
+Inline bodies are at most 65,536 UTF-8 bytes with null `body_path`. For a
+larger materialized body, read the managed `bodyPath` without changing it.
+Compare the complete readback with the native body. A message with
+`bodyPending: true` remains pending for intake, even when its post succeeded.
+
+An ack item supplies `messages_observation`, `body_readback`, `assignment_evidence`
+and `decision`.
+The decision carries `{kind, assignment, node, attempt, candidate, scope,
+original_operation, channel_id, from, seq, evidence}`. Its kind is
+`final-result`, `support-request`, `question`, `relay-request` or
+`stale-excluded`. With a running Procedure, `node` and `attempt` match its
+current native graph node and attempt. With `procedure: null`, as in pre-session
+P04 or the non-Podway path, use the issued `checkpoint` for `node` and null
+for `attempt`. Match the issued assignment scope and the target selected by
+that assignment. An assigned plan or candidate must match exactly even when
+the assignment also has a base.
+
+For a final result, supply the completed intake's
+`intake_evidence: {status: intaken, channel_id, from, seq, sha256, operation_ref, evidence}`.
+The proof identifies the exact message and original operation. For a
+pre-session P04 or non-Podway POPT assignment with `procedure: null`, use the
+`intake_evidence` returned by `inspect-upstream`. It returns that proof after
+matching the sender, complete report body and assignment evidence to the
+original operation. Pending, missing and unmatched reports yield no proof.
+For a running Action, use the proof from complete role intake. Pending role
+intake, including a linked review awaiting child reports, yields no proof.
+The CO's handling decision still determines whether the report is a final result.
+
+For a question, supply `turn_end: {ended, from, original_operation, seq, evidence}` from
+before the response. For questions and relays, also supply
+`effect: {status, original_operation, seq, evidence}` with `completed` or
+`declined`. A relay effect includes `target` and completed delivery also
+needs `target_ready: true`.
+
+The helper emits actual sequences, deduplicated and sorted. Native ack is
+atomic on an unknown sequence. `CHN_MESSAGE_NOT_FOUND` ends the ack call and
+leaves the Channel state unchanged. Reads and ack remain available after
+close. `note` is at most 8,000 UTF-8 bytes. For `alreadyHandled` and lost-ack
+readback, supply exactly one `first_handling` entry per applicable sequence
+with `{decision, evidence}`. Include `note` when the first handling recorded
+an earlier value, including null. Readback compares each row's `handleNote`
+with that proof's `note`, using the current request note when the proof omits
+it. Recovery requires all requested sequences and holds on a mismatch or
+conflicting proofs.
+
+### Linked review child readback
+
+`review` carries `{operation, target, expected_children}` with expected
+child seats mapped to roles. Child observations carry `{seat, role, handle,
+operation, target, status, evidence}` and either the full `report` or a
+`native_reference` with `readable: true`. Verify each native handle and
+its output under the original review operation. A reused handle or native
+reference across seats leaves both seats missing. Unrecoverable gaps carry
+`recovery: {state: unavailable, operation, target, missing, evidence}` for
+that same review and its missing seats.
 
 ## Reusable Procedure preservation
 

@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 if __name__ != "__main__":
+    import adaptive_channel as _channel
     from adaptive_bundles import BundleError
     from adaptive_squad import artifact, execution_profile
 
@@ -832,7 +833,7 @@ def writer_assignment(invocation, scoped, slot, declaration, evidence, actor):
     if not isinstance(scope, dict):
         scope = {}
     paths = scope.get("paths")
-    plan = _target_alias(target, "plan")
+    plan = _channel._target_alias(target, "plan")
     grant = active[0]
     expected = _writer_fence(scoped, actor, plan, paths, slot["selector"])
     effects = [
@@ -1715,7 +1716,7 @@ def _writer_before(assignment, scope):
     """Use the correction's separately selected source candidate."""
     if assignment["checkpoint"] not in ("local-correction", "affected-correction"):
         return {} if "before" not in scope else None
-    before = _target_alias(assignment["target"], "candidate")
+    before = _channel._target_alias(assignment["target"], "candidate")
     if not _known(before) or scope.get("before") != before:
         return None
     return {"before": before}
@@ -1767,9 +1768,63 @@ def _writer_is_current(assignment, active, revoked, actor):
     ):
         return False
     expected = _writer_fence(
-        assignment, actor, _target_alias(target, "plan"), scope.get("paths"), selector
+        assignment,
+        actor,
+        _channel._target_alias(target, "plan"),
+        scope.get("paths"),
+        selector,
     )
     return _matches_writer(grant, {**expected, **before}, scope)
+
+
+def _channel_delivery(context, actor):
+    invocation = context.get("channel_invocation")
+    delivery = context.get("channel_delivery")
+    if invocation is None and "channel_delivery" not in context:
+        return None, None
+    if not isinstance(invocation, dict) or invocation.get("contract") not in (
+        "channel",
+        "retained",
+    ):
+        return None, "channel-invocation-unverified"
+    if invocation["contract"] == "retained" or actor["route"] != "herdr":
+        return (
+            None,
+            "channel-delivery-inapplicable" if "channel_delivery" in context else None,
+        )
+    if not isinstance(delivery, dict):
+        return None, "channel-delivery-required"
+    channel = delivery.get("channel")
+    handle = delivery.get("handle")
+    try:
+        state = _channel._context(invocation, channel, None)
+        if (
+            channel is None
+            or channel["state"] != "open"
+            or invocation["disposition"] != "active"
+            or not _channel._channel_scope(state)
+            or _channel.correlate_sender(
+                channel=channel,
+                reservation={"instance": actor},
+                receipt={"channel_id": channel["id"], "from": handle, "seq": 1},
+            )["status"]
+            != "matched"
+        ):
+            return None, "channel-delivery-unverified"
+        binding = {
+            "invocation_id": invocation["id"],
+            "channel_id": channel["id"],
+            "installation": channel["installation"],
+            "actor": channel["actor"],
+            "from": handle,
+        }
+        if "linked_review" in delivery:
+            review = delivery["linked_review"]
+            _channel.inspect_review_children(review=review, children=[])
+            binding["linked_review"] = review
+        return binding, None
+    except (KeyError, TypeError, ValueError):
+        return None, "channel-delivery-unverified"
 
 
 def reserve(assignment, context, instance, request):
@@ -1808,7 +1863,7 @@ def reserve(assignment, context, instance, request):
     actor = _actor_identity(observed)
     if actor is None:
         return held("actual-instance-unavailable")
-    if not _known(_assigned_target(assignment)):
+    if not _known(_channel._assigned_target(assignment)):
         return held("assignment-target-unverified")
     native = _optional_record(assignment, "native")
     if any(
@@ -1856,8 +1911,17 @@ def reserve(assignment, context, instance, request):
     if another_writer:
         return held("unsettled-writer")
     if duplicate is not None:
+        if "channel_delivery" in context and (
+            actor["route"] != "herdr"
+            or not isinstance(context.get("channel_invocation"), dict)
+            or context["channel_invocation"].get("contract") != "channel"
+        ):
+            return held("channel-delivery-inapplicable")
         return deepcopy({"status": "recover-original", "reservation": duplicate})
 
+    channel_delivery, refusal = _channel_delivery(context, actor)
+    if refusal is not None:
+        return held(refusal)
     retained_grant = (
         active_grants[0]
         if _retained_writer(assignment) and len(active_grants) == 1
@@ -1884,7 +1948,7 @@ def reserve(assignment, context, instance, request):
         return held("actual-instance-unverified")
 
     if (
-        _assessment_scope(assignment)
+        _channel._assessment_scope(assignment)
         or context.get("role") == "evaluator"
         or target.get("role_duty") == "verification"
     ):
@@ -1914,14 +1978,10 @@ def reserve(assignment, context, instance, request):
                 "assignment": assignment,
                 "instance": actor,
                 "request": request,
+                **({"channel_delivery": channel_delivery} if channel_delivery else {}),
             },
         }
     )
-
-
-def _target_alias(target, field):
-    top, owned = target.get(field), target.get("squad", {}).get(field)
-    return (top or owned) if not (top and owned and top != owned) else None
 
 
 def _declared_authors(target):
@@ -1935,55 +1995,6 @@ def _declared_authors(target):
     if len(sets) == 2 and sets[0] != sets[1]:
         return set()
     return sets[0] if sets else None
-
-
-def _target_field(assignment):
-    target = assignment["target"]
-    scope = assignment["work"]["assignment_scope"]
-    node = assignment["procedure"]["node"]
-    phase = target.get("procedure_plan", {}).get("squad_phases", {}).get(node)
-    if (
-        scope.startswith("affected-")
-        or phase == "affected-result"
-        or node == "assess-affected"
-    ):
-        phase = target.get("squad", {}).get("correction", {}).get("phase") or phase
-    if (
-        scope.endswith("-plan")
-        or phase in ("task-plan", "epic-plan")
-        or node in ("deliver-work", "assess-task-plan", "assess-epic-plan")
-    ):
-        return "plan"
-    if _assessment_scope(assignment) or scope in (
-        "affected-correction",
-        "local-correction",
-    ):
-        return "candidate"
-    return next(
-        (
-            field
-            for field in ("candidate", "plan", "base")
-            if field in target or field in target.get("squad", {})
-        ),
-        "base",
-    )
-
-
-def _assigned_target(assignment):
-    return _target_alias(assignment["target"], _target_field(assignment))
-
-
-def _assessment_scope(assignment):
-    scope = assignment["work"]["assignment_scope"]
-    return assignment["role"] == "evaluator" or scope in (
-        "task-plan",
-        "epic-plan",
-        "task-result",
-        "epic-contribution",
-        "affected-result",
-        "affected-epic",
-        "integration",
-    )
 
 
 def _terminal_operation(operation):
@@ -2032,7 +2043,7 @@ def _selected_original(original, selection, assignment, actor, frame):
             key: assignment["work"].get(key)
             for key in ("repository", "workflow_owner", "epic", "task")
         }
-        and source.get("target") == _assigned_target(assignment)
+        and source.get("target") == _channel._assigned_target(assignment)
         and source.get("scope") == assignment["work"]["assignment_scope"]
         and all(
             _known(consumer.get(key))
@@ -2288,13 +2299,14 @@ def _ordinary_report(body, original, assignment, actor, request):
     ):
         return False
 
-    if _assessment_scope(assignment):
+    if _channel._assessment_scope(assignment):
         issued = assignment["target"]
-        field = _target_field(assignment)
+        field = _channel._target_field(assignment)
         return (
             isinstance(target.get("squad", {}), dict)
-            and _known(_assigned_target(assignment))
-            and _target_alias(target, field) == _assigned_target(assignment)
+            and _known(_channel._assigned_target(assignment))
+            and _channel._target_alias(target, field)
+            == _channel._assigned_target(assignment)
             and all(
                 target.get(key) == issued[key]
                 for key in ("member_scope", "role_execution")
@@ -2635,6 +2647,72 @@ def _report_matches_actor(native, actor, original, request):
     return _actor_identity({**native, "route": route}) == actor
 
 
+def _matches_delivery(binding, channel):
+    return (
+        isinstance(binding, dict)
+        and isinstance(channel, dict)
+        and channel.get("state") in ("open", "closed")
+        and all(
+            binding.get(key) == channel.get(key)
+            for key in ("invocation_id", "installation", "actor")
+        )
+        and binding.get("channel_id") == channel.get("id")
+    )
+
+
+def _channel_intake(reservation, original, assignment, frame, request):
+    binding = reservation["channel_delivery"]
+    observation = original.get("channel_observation")
+    if not isinstance(observation, dict) or not _matches_delivery(
+        binding, observation.get("channel")
+    ):
+        return None, "channel-delivery-unverified"
+    observed = _channel.inspect_upstream(
+        channel=observation["channel"],
+        reservation=reservation,
+        messages_observation=observation.get("messages_observation"),
+        seq=observation.get("seq"),
+        body_readback=observation.get("body_readback"),
+        assignment_evidence=observation.get("assignment_evidence"),
+    )
+    if observed["status"] != "matched":
+        return None, observed["reason"]
+    receipt, message = observed["receipt"], observed["message"]
+    decision = observation.get("decision")
+    if (
+        message["kind"] != "report"
+        or message["body"] != original["body"]
+        or not isinstance(decision, dict)
+        or not _channel._decision_matches(decision, receipt["channel_id"], message)
+        or any(
+            decision.get(key) != value
+            for key, value in {
+                "kind": "final-result",
+                "assignment": assignment,
+                "node": frame["node"]["graph_node_id"],
+                "attempt": frame["attempt"]["attempt_id"],
+                "candidate": _channel._assigned_target(assignment),
+                "scope": assignment["work"]["assignment_scope"],
+                "original_operation": request["reference"],
+            }.items()
+        )
+    ):
+        return None, "channel-final-result-unverified"
+    captured = {
+        **receipt,
+        "body": message["body"],
+        "sha256": _channel._message_identity(message)["sha256"],
+        "decision": decision,
+    }
+    previous = reservation.get("channel_intake")
+    if previous is not None and any(
+        previous.get(key) != captured[key]
+        for key in ("channel_id", "from", "seq", "body", "decision")
+    ):
+        return None, "channel-original-conflict"
+    return captured, None
+
+
 def intake(reservation, original, selection=None):
     """Retain a complete caller-observed original against its issued request."""
     reservation = _record(reservation, "Reservation")
@@ -2704,6 +2782,57 @@ def intake(reservation, original, selection=None):
     if not complete:
         return held("original-report-unverified")
 
+    channel_intake = None
+    if "channel_delivery" in reservation:
+        try:
+            channel_intake, refusal = _channel_intake(
+                reservation, original, assignment, frame, request
+            )
+            if refusal is not None:
+                return held(refusal)
+            review = reservation["channel_delivery"].get("linked_review")
+            if review is not None:
+                observation = original["channel_observation"]
+                recovery = observation.get("review_recovery")
+                children = _channel.inspect_review_children(
+                    review=review,
+                    children=observation.get("review_children", []),
+                    recovery=recovery,
+                )
+                if children["status"] != "complete":
+                    unavailable = children["status"] == "unavailable"
+                    report = held(
+                        "review-children-unavailable"
+                        if unavailable
+                        else "review-children-pending"
+                    )
+                    report["reservation"]["channel_intake"] = deepcopy(channel_intake)
+                    report["review_recovery"] = deepcopy(
+                        {
+                            "state": children["status"],
+                            "missing": children["missing"],
+                            **(
+                                {"evidence": recovery["evidence"]}
+                                if unavailable
+                                else {}
+                            ),
+                        }
+                    )
+                    return report
+        except (KeyError, TypeError, ValueError):
+            return held("channel-observation-unverified")
+
+    proof = {}
+    if channel_intake is not None:
+        proof["intake_evidence"] = {
+            "status": "intaken",
+            **{
+                key: channel_intake[key]
+                for key in ("channel_id", "from", "seq", "sha256")
+            },
+            "operation_ref": request["reference"],
+            "evidence": channel_intake["decision"]["evidence"],
+        }
     previous = reservation.get("original")
     prior_selection = reservation.get("selection")
     if previous is not None:
@@ -2720,14 +2849,20 @@ def intake(reservation, original, selection=None):
             )
         ) or (prior_selection is None) != (selection is None):
             return held("original-report-conflict")
-        return deepcopy({"status": "intaken", "reservation": reservation})
+        return deepcopy({"status": "intaken", "reservation": reservation, **proof})
     return deepcopy(
         {
             "status": "intaken",
+            **proof,
             "reservation": {
                 **reservation,
                 "original": original,
                 "selection": selection,
+                **(
+                    {"channel_intake": channel_intake}
+                    if channel_intake is not None
+                    else {}
+                ),
             },
         }
     )
@@ -2877,6 +3012,53 @@ def _settled_descendants(original, descendants):
     return True
 
 
+def _channel_handled(reservation, handling, intake_evidence):
+    if not isinstance(handling, dict) or not _matches_delivery(
+        reservation["channel_delivery"], handling.get("channel")
+    ):
+        return False
+    captured = reservation.get("channel_intake")
+    if (
+        not isinstance(captured, dict)
+        or handling.get("decision") != captured["decision"]
+    ):
+        return False
+    operation = _channel._operation(handling.get("operation"))
+    if operation["tool"] != "channel_ack":
+        return False
+    items = _channel._ack_items(operation)
+    item = items.get(captured["seq"]) if items is not None else None
+    original = reservation["original"]["channel_observation"]
+    rows = _channel._message_page(original["channel"], original["messages_observation"])
+    if (
+        item is None
+        or rows is None
+        or item
+        != {
+            "decision": captured["decision"],
+            "message": _channel._message_identity(rows[captured["seq"]]),
+            "intake_evidence": intake_evidence,
+        }
+    ):
+        return False
+    channel = handling["channel"]
+    invocation = {
+        "id": channel["invocation_id"],
+        "contract": "channel",
+        "history": "retained",
+        "disposition": "active",
+    }
+    return (
+        _channel.observe_channel(
+            invocation=invocation,
+            channel=channel,
+            pending={"kind": "sorage-channel", "operation": operation},
+            observation=handling.get("observation"),
+        )["status"]
+        == "acknowledged"
+    )
+
+
 def settle(reservation, observation):
     """Release only the matching original operation after attributable settlement."""
     reservation = _record(reservation, "Reservation")
@@ -2896,12 +3078,21 @@ def settle(reservation, observation):
             {"status": "held", "reason": reason, "reservation": reservation}
         )
 
-    if (
-        not isinstance(original, dict)
-        or intake(reservation, original, reservation.get("selection"))["status"]
-        != "intaken"
-    ):
+    if not isinstance(original, dict):
         return held("original-intake-unverified")
+    intaken = intake(reservation, original, reservation.get("selection"))
+    if intaken["status"] != "intaken":
+        return held("original-intake-unverified")
+    if "channel_delivery" in reservation:
+        try:
+            if not _channel_handled(
+                reservation,
+                observation.get("channel_handling"),
+                intaken["intake_evidence"],
+            ):
+                return held("channel-handling-unverified")
+        except (KeyError, TypeError, ValueError):
+            return held("channel-handling-unverified")
     operation = observation.get("operation")
     if (
         actor != _actor_identity(observation.get("instance"))
@@ -2942,6 +3133,15 @@ def main():
         if len(sys.argv) != 2 or sys.argv[1] not in commands:
             raise ValueError(f"Expected one command: {', '.join(commands)}")
         args = _record(_loads(sys.stdin.read()), "Command input")
+        if __name__ == "__main__":
+            from importlib.util import module_from_spec, spec_from_file_location
+
+            global _channel
+            spec = spec_from_file_location(
+                "adaptive_channel", Path(__file__).with_name("adaptive_channel.py")
+            )
+            _channel = module_from_spec(spec)
+            spec.loader.exec_module(_channel)
         result = commands[sys.argv[1]](**args)
         payload = json.dumps(result, ensure_ascii=True, allow_nan=False)
         status = 0
