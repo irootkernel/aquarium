@@ -99,6 +99,8 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
+| EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Planned |
+| EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Planned |
 
 ## EPIC-000: Independent Tasks
 
@@ -945,6 +947,8 @@ to other projects.
 
 **Status:** `Planned`
 
+**Depends On:** EPIC-048; EPIC-049
+
 Deliver Codex, Claude Code, Grok, ZCode/GLM and AGY packages from one Aquarium
 development and distribution repository. Share workflow meaning, role instructions,
 authority and evidence contracts; keep native invocation, configuration, agent
@@ -952,7 +956,10 @@ lifecycle and package layout in host-specific implementations. Each generated
 package must be self-contained and reproducible without an installation-time
 generator or a separately maintained edition source repository.
 
-This is a breaking migration for existing edition users. Preserve existing Codex
+This is a breaking migration for existing edition users. Execute after
+`EPIC-048` and `EPIC-049` complete so `TASK-162` freezes the post-Mulgae-v0.1.28,
+`herdr-zcode`, and dual-runtime Herdr baseline once across all five hosts.
+Preserve existing Codex
 behavior, public workflow names, retained Procedure bytes and admitted sessions;
 verify those requirements against exact candidates. Initial qualification covers
 all five hosts in the dedicated UTM VM. Model agreement and source checks do not
@@ -966,12 +973,12 @@ cutover and Master's overall acceptance.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-162 | Freeze host capabilities and migration acceptance | Record exact sources and native versions, capability and paired-tool availability, installation/authentication feasibility, edition differences and required migration evidence; expose blocking gaps. | Planned | None |
+| TASK-162 | Freeze host capabilities and migration acceptance | Record exact sources and native versions (including completed `EPIC-048` and `EPIC-049` baselines for Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, and dual-runtime Herdr), capability and paired-tool availability, installation/authentication feasibility, edition differences and required migration evidence; expose blocking gaps. | Planned | EPIC-048; EPIC-049 |
 | TASK-163 | Separate shared instructions from host invocation | Define host-neutral entrypoint, implicit-selection and delegation semantics; factor reusable role/phase instructions while preserving public names, native permissions, Procedure bytes and recovery. | Planned | TASK-162 |
 | TASK-164 | Build host packages and preserve Codex behavior | Allocate all five package identities and roots, implement deterministic self-contained packaging, preserve Codex behavior and extend version/full-light release contracts across outputs. | Planned | TASK-163 |
 | TASK-165 | Integrate Claude Code | Implement and verify native skill gates, delegation, agents, MCP, hooks and host-scoped discovery without imposing edition workarounds on shared workflows. | Planned | TASK-164 |
 | TASK-166 | Integrate Grok | Implement and verify native invocation, setup, hooks, agent lifecycle and scoped discovery, including Claude auto-discovery and name collisions. | Planned | TASK-164 |
-| TASK-167 | Integrate ZCode | Implement and verify native packaging, setup, discoverability and supported roles; apply the Herdr ZCode Executor policy only within its integration scope. | Planned | TASK-164 |
+| TASK-167 | Integrate ZCode | Implement and verify native packaging, setup, discoverability and supported roles; keep the Herdr ZCode `executor-only` policy scoped strictly to `$use-herdr-zcode` within its Herdr integration scope. | Planned | TASK-164 |
 | TASK-168 | Integrate AGY | Implement and verify version-grounded native plugin, staging, hooks, configuration, delegation and skill-limit behavior without assuming Claude parity. | Planned | TASK-164 |
 | TASK-169 | Qualify five-host installation and recovery | Observe all five exact candidate packages in the dedicated UTM VM, covering discovery, workflow progression, authority failures, coexistence, prior-edition upgrade, state preservation and recovery. | Planned | TASK-165, TASK-166, TASK-167, TASK-168 |
 | TASK-170 | Cut over single-repository distribution | Extend installed release acceptance, publish through the authorized release lifecycle and migrate legacy distribution to temporary mirrors or redirects followed by authorized archival or read-only retention. | Planned | TASK-169 |
@@ -1363,7 +1370,7 @@ gates.
 | TASK-196 | Integrate the Release family and admission | Activate and qualify Release Handler with complete acceptance/finalization/recovery gates; Squad activation is TASK-198. | Planned | TASK-209; TASK-210; TASK-214 |
 | TASK-216 | Integrate Release planning and approval | Deliver shared Release planning, native Handler plan-only and a pre-entrypoint Squad fixture. | Planned | TASK-218; TASK-196; TASK-205; TASK-214 |
 | TASK-212 | Integrate Release Handler execution | Connect native CO/EX/EV/SO and shared Release work while preserving original policy and assessment boundaries. | Planned | TASK-216; TASK-196 |
-| TASK-198 | Add Release Squad execution | Create/register Release Squad with distinct source/binding, role dispatch, mixed planning and execution. | Planned | TASK-216; TASK-196; TASK-205; TASK-214 |
+| TASK-198 | Add Release Squad execution | Create/register Release Squad with distinct source/binding, role dispatch, mixed planning and execution; between TASK-198 and EPIC-049's TASK-231, whichever lands second reconciles Release Squad dual-runtime (`herdr-tui`/`herdr-core`) adoption and installed observations. | Planned | TASK-216; TASK-196; TASK-205; TASK-214 |
 | TASK-213 | Complete reference migration and compatibility | Finish Release reference migration and remaining changed shared-consumer compatibility. | Planned | TASK-220; TASK-211; TASK-212; TASK-198; TASK-201 |
 | TASK-194 | Qualify integrated execution and installed upgrade | Verify remaining Release installed/integration behavior; reuse earlier Epic receipts. | Planned | TASK-213 |
 | TASK-195 | Promote outcomes and close the Epic | Promote Release outcomes and close EPIC-045 after actual overall acceptance. | Planned | TASK-194 |
@@ -1410,3 +1417,86 @@ owns its focused checks and affected documentation.
 | TASK-222 | Unify Make entrypoints and native test output | Align Make-owned, existing Bun-adapter and polyglot handlers; standardize language tools, native output and Gaori mappings with behavioral checks and documentation. | Completed | TASK-221 |
 | TASK-223 | Add single-project setup orchestration | Coordinate dev, docs and test phases with bounded context, scoped approvals and separate outcomes; preserve standalone/bundle behavior and prepare installed scenarios. | Completed | TASK-222 |
 | TASK-224 | Qualify setup upgrade and promote outcomes | Verify the committed candidate in UTM, record actual functional results and limits, promote accepted outcomes and prepare Epic closeout. | Completed | TASK-223 |
+
+## EPIC-048: Adopt Mulgae v0.1.28 and herdr-zcode global support
+
+**Status:** `Planned`
+
+**Target Release:** Unscheduled
+
+**Depends On:** External Mulgae `v0.1.28` release; external `herdr-zcode` stable release bundling `skills/use-herdr-zcode` and explicit license metadata
+
+Raise the supported stable Mulgae floor to `>=v0.1.28` without an upper bound,
+aligning `command-result` v26, `doctor` v9, `preflight` v13, `heartbeat` v6,
+active `zcode`/`grok` defaults (`GLM-5.4`/`max`, `grok-4.7`/`high`), and
+fail-closed retired-provider (`cursor`, `codex`, `agy`) refusal and manual
+migration guidance. Add `herdr-zcode` as a lightweight user-global Aquarium tool
+in `$aquarium:dev-setup-global` (verified CLI + complete `use-herdr-zcode`
+paired skill) and `$aquarium:version`, expand repository `trusted_global_skills`
+presence inspection to 14 entries, route `mulgae doctor` `herdr_zcode_*` gaps to
+global setup, and define upstream `herdr-core` (`hc`) diagnostic boundaries
+without adding a repository-local `herdr-zcode` component, bundle manifest tool,
+status-ledger scope, or `~/HERDR.md` management.
+
+This change is breaking: existing Config v5 projects naming retired providers
+require manual `.mulgae/config.yaml` updates and `mulgae init --refresh-local`,
+and ZCode reviews require host `herdr-zcode` and `herdr-core` (`hc`)
+installations alongside ZCode Desktop `>= 3.18.2`. Verify installed setup,
+upgrade, migration, and restoration in the dedicated UTM VM before release.
+
+**Detailed SOT:** [Mulgae v0.1.28 and `herdr-zcode` adoption dossier](../todo/TODO-MULGAE-028-HERDR-ZCODE.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-225 | Adopt Mulgae v0.1.28 contracts and repository setup | Raise the Mulgae floor to `>=v0.1.28`, bump ZCode Desktop minimum to `>= 3.18.2`, verify `MULGAE_SKILL_FILES`, align `command-result` v26, `doctor` v9, `preflight` v13, `heartbeat` v6, `zcode`/`grok` defaults, retired-provider refusal/migration guidance, and component-neutral `dev-setup` Doctor v9 `herdr_zcode_*`/`herdr_core_*` gap reporting. | Planned | External Mulgae v0.1.28 release |
+| TASK-226 | Add `herdr-zcode` global CLI, paired skill, and version inventory | Add `herdr-zcode` (`SHA256SUMS`-verified `.tgz`, Node/npm prerequisites, offline `--version --json`/`--check-desktop --json`, complete `use-herdr-zcode` skill tree, `aquarium-dev-setup-global-inspection.v9`) to `dev-setup-global` and `$aquarium:version`, wire `dev-setup` `herdr_zcode_*` doctor gaps to `--component herdr-zcode`, add `use-herdr-zcode` to `trusted_global_skills`, and establish upstream `herdr-core` diagnostic boundaries without repo-local, bundle, or ledger scope expansion. | Planned | External `herdr-zcode` release with `use-herdr-zcode` and license; TASK-225 |
+| TASK-227 | Align documentation, privacy/terms, and local/VM regression suites | Synchronize canonical specs (`tool-integrations.md`, `local-interfaces.md`, `review-routing.md`, `workflow-contracts.md`, including `retired_provider_artifact` read-refusal semantics), public docs, privacy/terms (including npm install registry disclosure), unit/inspector tests, `TESTING.md`, and UTM `mulgae-adoption` / `host_bundle.py` inputs with guest-prerequisite boundaries. | Planned | TASK-226 |
+| TASK-228 | Qualify installed adoption in UTM VM and close out | Verify installed Mulgae `v0.1.28` + `herdr-zcode` + `use-herdr-zcode` setup, retired-provider migration, and consumer restoration in the dedicated UTM VM; record exact guest-prerequisite/`unverified` limits, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Planned | TASK-227 |
+
+## EPIC-049: Support Herdr TUI and Core runtimes across review and Squad
+
+**Status:** `Planned`
+
+**Target Release:** Unscheduled
+
+**Depends On:** EPIC-044; EPIC-048
+
+Introduce a shared runtime selector and dual-adapter handle contract for Herdr
+TUI (`herdr`, `adapter: "herdr-tui"`) and Herdr Core (`hc`,
+`adapter: "herdr-core"`) so users can run Aquarium review and Squad workflows
+from inside a verified Herdr TUI session or from an external terminal. Pilot the
+selector in `$aquarium:herdr-review`, handler-delegated Herdr review checkpoints
+(`task-handler`, `task-review`, `epic-handler`, `epic-validator`,
+`herdr-migration.md`), and standalone `$aquarium:herdr-review-repeat` while
+preserving committed `fec27ba` standalone `staged`-default, unique-naming,
+pane/terminal-retention, and strict standalone-consensus invariants. Adopt the
+shared selector and Core handles across `epic-squad` (`adaptive_channel.py`,
+`adaptive_roles.py`, `adaptive_execution.py`, `adaptive_squad.py`) while keeping
+omitted profiles native and retained `herdr-tui` records intact, and integrate
+`$use-herdr-zcode` (`--runtime core` / `--runtime tui`) strictly for explicitly
+profiled `Support Operators` (`cli: "herdr-zcode"` only, failing closed on all
+non-`Support Operators` profile keys — `Evaluator`, `Epic Evaluator`,
+`Task Evaluator`, `Task Operator`, `Task Operators` — while preserving
+`Unknown Squad profile role` rejection for non-profile keys such as
+`Coordinator`) with read-only scoping, permission guardrails, and Sorage Channel
+reporting. Between `EPIC-045` (`TASK-198`) and `EPIC-049` (`TASK-231`),
+whichever lands second reconciles Release Squad dual-runtime
+(`herdr-tui`/`herdr-core`) adoption and installed observations so neither Epic
+blocks the other.
+
+This change is breaking for callers adopting `herdr-core` helper/Channel
+contracts while preserving retained `herdr-tui` sessions. Record runtime
+selection and upstream ownership in an accepted ADR and verify exact installed
+TUI, Core, handler checkpoint, recovery, and `herdr-zcode` SO scenarios in the
+dedicated UTM VM before release (with separate live-request authorization and
+explicit `unverified` reporting for unavailable guest prerequisites).
+
+**Detailed SOT:** [Herdr TUI and Core support dossier](../todo/TODO-HERDR-RUNTIMES.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-229 | Define shared Herdr TUI and Core runtime selector and handle contract | Specify positive TUI vs external Core selection inputs, fail-closed refusal on unverified `HERDR_ENV=1` or missing readiness, dual-adapter `herdr-tui`/`herdr-core` handles, non-terminal `blocked` handling, same-operation recovery, and upstream `herdr-core` readiness boundaries. | Planned | EPIC-044; EPIC-048 |
+| TASK-230 | Pilot dual runtimes in `herdr-review`, handler checkpoints, and `herdr-review-repeat` | Wire the shared selector into `$aquarium:herdr-review`, handler-delegated Herdr gates (`task-handler`, `task-review`, `epic-handler`, `epic-validator`, `herdr-migration.md`), `herdr-supervision.md`, and standalone `$aquarium:herdr-review-repeat`, preserving `fec27ba` standalone/embedded lifecycle invariants and observer-timeout recovery across TUI and Core. | Planned | TASK-229 |
+| TASK-231 | Adopt dual runtimes and `herdr-zcode` SO execution in `epic-squad` | Extend `adaptive_channel.py`, `adaptive_roles.py`, `adaptive_execution.py`, `adaptive_squad.py`, and Squad contracts for `herdr-core` alongside preserved `herdr-tui`, integrate `$use-herdr-zcode` (`--runtime core`/`tui`) strictly for explicitly profiled `Support Operators` (`cli: "herdr-zcode"`, fail-closed on all non-`Support Operators` profile keys `Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, `Task Operators` while preserving unknown-role rejection for non-profile keys such as `Coordinator`), and apply the symmetric `TASK-198` Release Squad dual-runtime reconciliation rule. | Planned | TASK-230 |
+| TASK-232 | Add regression tests, VM scenarios, and runtime-selection ADR | Add dual-runtime identity/Channel/recovery unit tests covering Epic and Release Squad roles plus `herdr-zcode` non-`Support Operators` profile-key (`Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, `Task Operators`), unknown-role (`Coordinator`), and inferred-mapping refusals, author the runtime-selection and ownership ADR, and register dedicated UTM VM scenarios preserving existing `squad-channel` and `epic-squad` suites. | Planned | TASK-231 |
+| TASK-233 | Qualify dual-runtime execution in UTM VM and close out | Verify installed TUI and Core standalone/handler review, repeat recovery, mixed native/TUI/Core Squad, `herdr-zcode` SO execution and non-`Support Operators` profile-key refusal, and zero-drift restoration in the dedicated UTM VM under separate live-request authorization; record `unverified`/guest-prerequisite limits, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Planned | TASK-232 |

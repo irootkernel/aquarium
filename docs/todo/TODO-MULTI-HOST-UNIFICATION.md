@@ -88,9 +88,14 @@ successor path. Candidate development must not edit installed managed copies.
 
 Keep the present ownership and behavior of `aquarium-dev` and `status`; this Epic
 does not automatically expand either to five hosts. EPIC-033 retirement and
-EPIC-027/EPIC-028 collaboration retain their separate scope. ZCode's native roles
-follow verified capabilities; the global Herdr ZCode Executor-only rule applies
-when that integration is used, not as a product-wide ZCode restriction.
+EPIC-027/EPIC-028 collaboration retain their separate scope. Execute this Epic
+after [`EPIC-048`](../roadmap/README.md#epic-048-adopt-mulgae-v0128-and-herdr-zcode-global-support)
+and [`EPIC-049`](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
+complete so `TASK-162` freezes the post-Mulgae-v0.1.28, `herdr-zcode`, and
+dual-runtime Herdr baseline once for all five hosts. ZCode's native roles
+follow verified capabilities; the Herdr ZCode `executor-only` policy owned by
+`$use-herdr-zcode` applies only when using that Herdr integration, not as a
+product-wide ZCode restriction.
 
 If this Epic's installed checks use Aquarium's shared VM after the accepted
 Haepari cutover, follow the current canonical managed-occupancy contract at the
@@ -122,10 +127,10 @@ does not supply them.
 
 ### TASK-162: Freeze host capabilities and migration acceptance
 
-- [ ] Refresh source provenance and record exact CLI/runtime and paired-tool versions for all five hosts.
+- [ ] Refresh source provenance and record exact CLI/runtime and paired-tool versions for all five hosts, consuming completed `EPIC-048` and `EPIC-049` Canonical Outcomes (Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, and `herdr` TUI / `herdr-core` runtime boundaries).
 - [ ] Map native entrypoint gates, implicit selection, delegation, questions/goals, agents, hooks, MCP, skill roots and package discovery to primary native sources and observed behavior.
 - [ ] Confirm dedicated UTM installation, authentication and session feasibility, including a supported explicit local-root route where needed.
-- [ ] Record availability of required paired skills and tools, including Podway, Mulgae, Gaori, Sanho, Sorage and Ouroboros. Missing prerequisites remain explicit blockers; do not vendor or silently substitute them.
+- [ ] Record availability of required paired skills and tools, including Podway, Mulgae, `herdr-zcode`, Gaori, Sanho, Sorage and Ouroboros. Missing prerequisites remain explicit blockers; do not vendor or silently substitute them.
 - [ ] Classify edition differences and define per-host support scope, migration scenarios, blockers and candidate-bound acceptance evidence.
 
 ### TASK-163: Separate shared instructions from host invocation
@@ -157,7 +162,7 @@ does not supply them.
 ### TASK-167: Integrate ZCode
 
 - [ ] Implement native packaging, setup, discovery and supported role behavior with focused checks and installed observations.
-- [ ] Preserve native Coordinator use where supported; apply the Herdr ZCode policy only when using that integration.
+- [ ] Preserve native Coordinator use where supported; keep the Herdr ZCode `executor-only` policy scoped strictly to `$use-herdr-zcode` when using the Herdr integration.
 
 ### TASK-168: Integrate AGY
 

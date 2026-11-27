@@ -43,7 +43,7 @@ Predecessors: EPIC-044 Canonical Outcomes, including transitive accepted foundat
 | TASK-196 | Integrate the Release family and admission | Activate and qualify Release Handler with complete acceptance/finalization/recovery gates; Squad activation is TASK-198. | Planned | TASK-209; TASK-210; TASK-214 |
 | TASK-216 | Integrate Release planning and approval | Deliver shared Release planning, native Handler plan-only and a pre-entrypoint Squad fixture. | Planned | TASK-218; TASK-196; TASK-205; TASK-214 |
 | TASK-212 | Integrate Release Handler execution | Connect native CO/EX/EV/SO and shared Release work while preserving original policy and assessment boundaries. | Planned | TASK-216; TASK-196 |
-| TASK-198 | Add Release Squad execution | Create/register Release Squad with distinct source/binding, role dispatch, mixed planning and execution. | Planned | TASK-216; TASK-196; TASK-205; TASK-214 |
+| TASK-198 | Add Release Squad execution | Create/register Release Squad with distinct source/binding, role dispatch, mixed planning and execution; between TASK-198 and EPIC-049's TASK-231, whichever lands second reconciles Release Squad dual-runtime (`herdr-tui`/`herdr-core`) adoption and installed observations. | Planned | TASK-216; TASK-196; TASK-205; TASK-214 |
 | TASK-213 | Complete reference migration and compatibility | Finish Release reference migration and remaining changed shared-consumer compatibility. | Planned | TASK-220; TASK-211; TASK-212; TASK-198; TASK-201 |
 | TASK-194 | Qualify integrated execution and installed upgrade | Verify remaining Release installed/integration behavior; reuse earlier Epic receipts. | Planned | TASK-213 |
 | TASK-195 | Promote outcomes and close the Epic | Promote Release outcomes and close EPIC-045 after actual overall acceptance. | Planned | TASK-194 |
@@ -273,6 +273,7 @@ retained and opt-out entrypoints reachable.
 - **Boundary:** No separate business Release DAG is authored here. Existing active null-procedure runs finish under their original installed workflow; new opt-out remains explicit and uses Podway-independent role helpers.
 - **Support and failure handling:** Connect the same EX support contract to native/Herdr Release Squad assignments and its existing Channel; preserve EV independence and original QA limits.
 - **Review reconciliation:** Compare full manual target declarations where present; this Release amendment adds no manual target.
+- **Herdr dual-runtime reconciliation:** Between `TASK-198` and [`EPIC-049`](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)'s `TASK-231`, whichever lands second reconciles Release Squad dual-runtime (`herdr-tui` and `herdr-core`) adoption, shared Channel/role handles, and installed observations; if `EPIC-049` has already landed, consume its Canonical Outcomes directly instead of introducing a TUI-only Release Squad path.
 
 The current package has no Release Squad entrypoint or
 binding. The [Release contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md)

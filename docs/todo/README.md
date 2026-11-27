@@ -24,6 +24,8 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
   migration for `EPIC-030` and `TASK-162` through `TASK-171`.
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
+- [Mulgae v0.1.28 and `herdr-zcode` adoption dossier](TODO-MULGAE-028-HERDR-ZCODE.md) defines Mulgae `v0.1.28` contract adoption, `herdr-zcode` global CLI and `use-herdr-zcode` paired-skill setup, version inventory, and `herdr-core` prerequisite boundaries for `EPIC-048` and `TASK-225` through `TASK-228`. Sole consumer `EPIC-048`; settle the dossier and entry at its accepted closeout.
+- [Herdr TUI and Core support dossier](TODO-HERDR-RUNTIMES.md) defines shared `herdr` TUI and `herdr-core` (`hc`) runtime selection, `herdr-review`, handler-delegated Herdr checkpoint, and `herdr-review-repeat` pilot supervision, `epic-squad` dual-adapter handles, and `herdr-zcode` Support Operator (SO)-only integration for `EPIC-049` and `TASK-229` through `TASK-233` (with symmetric Release Squad dual-runtime reconciliation between `TASK-198` and `TASK-231`). Sole consumer `EPIC-049`; settle the dossier and entry at its accepted closeout.
 
 EPIC-045 remains Planned for v0.1.24. It consumes the
 [EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),
@@ -35,10 +37,9 @@ planning identity map and baseline compatibility requirements.
 
 ## Unadopted TODO Candidates
 
-- [Herdr TUI and Core support](TODO-HERDR-RUNTIMES.md) pilots runtime selection
-  in Herdr Review, then applies it to Epic Squad and Release Squad.
 - [Stop and resume Aquarium work across projects](TODO-HERDR-STOP-RESUME.md)
-  follows Herdr TUI and Core support and adds host-wide maintenance commands.
+  follows [`EPIC-049`](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
+  (Herdr TUI and Core support) and adds host-wide maintenance commands.
 
 ### Dolgorae and Gul adoption
 
