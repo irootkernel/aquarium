@@ -45,7 +45,7 @@ limits do not narrow a `completion` review's criterion assessment.
 
 ## Selection and consent
 
-For a task or epic, read the canonical roadmap and linked authority, resolve one unambiguous source scope and revision, and otherwise ask the user to choose among concrete eligible targets. For a special request, establish the exact question and require confirmation of one scope and applicable revision. An explicit request naming the target and selected route authorizes review of that scope only; Herdr also requires a named reviewer. An approved handler envelope may supply the same authority when it records the exact target, route, Review Brief, and source-transmission scope. The delegated review remains report-only and returns its result to the handler; it does not acquire handler remediation, staging, commit, or lifecycle authority.
+For a task or epic, read the canonical roadmap and linked authority, resolve one unambiguous source scope and revision, and otherwise ask the user to choose among concrete eligible targets. For a special request, establish the exact question and require confirmation of one scope and applicable revision. An explicit request naming the target and selected route authorizes review of that scope only; Herdr also requires a named reviewer. An explicit standalone `$aquarium:herdr-review` invocation naming its reviewer defaults to `staged` when the target is omitted, discloses the resolved `staged` scope and included/excluded state in the Review Brief, stops without staging when `staged` is empty (listing exact unstaged and untracked paths), and remains strictly static and report-only; implicit Herdr selection continues to require both an explicit target and an explicit reviewer. An approved handler envelope may supply the same authority when it records the exact target, route, Review Brief, and source-transmission scope. The delegated review remains report-only and returns its result to the handler; it does not acquire handler remediation, staging, commit, or lifecycle authority.
 
 Inspect and report staged, unstaged, non-ignored untracked, and conflicted state before transmission. Subagent Review also reports ignored state outside its final projection. Herdr Review does not inventory ignored runtime files or compare them before and after review. Do not stage, edit, clean, stash, checkout, or otherwise normalize it. A conflict or unsafe candidate stops the review. State outside the selected scope is excluded but remains technically readable by same-user processes; disclose that boundary.
 
@@ -94,11 +94,16 @@ fallback. Never request file delivery in the initial prompt.
 Timeout, stalled submission, blocked UI or lost observation preserves the same
 operation. Inspect that agent and output before supported recovery; never
 blindly resend, replace it or answer approval/question UI without the user's
-decision. Aquarium adds no retry quota or wait budget. Preserve active, failed,
-blocked and unknown panes. Close only the pane this operation created after
-successful admission and evidence recording, and verify its disposition. If this
-operation created its tab and it is now empty, close that tab under the upstream
-skill. Preserve every pane and tab this operation did not create.
+decision. Aquarium adds no retry quota or wait budget. Preserve working, failed,
+blocked and unknown panes. Pane closure follows [herdr-supervision.md](herdr-supervision.md):
+handler-delegated, approved-envelope, and direct `$aquarium:task-review`
+checkpoints close only the pane this operation created (and any empty created
+tab) immediately after successful admission, evidence recording, and any linked
+Squad Channel child recovery, while direct standalone `$aquarium:herdr-review`
+retains its uniquely named created pane open by default for optional
+`$aquarium:herdr-review-repeat` follow-up and closes it separately when repeat
+is not used or completes. Preserve every pane and tab this review lifecycle did
+not create.
 
 ## Result contract
 

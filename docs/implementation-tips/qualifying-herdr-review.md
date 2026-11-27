@@ -32,12 +32,16 @@ bounded eligible artifacts under the evidence-residency contract.
 | Embedded workflows | Task, Epic and validation preserve route selection, complete staged preparation, assessment kind and ordinal, finding lineage, correction authority, closeout acceptance and commit handoff, including after context restoration. |
 | Legacy migration | Prior canonical and custom sources, completed Orca evidence, incomplete checkpoints, active or unknown executors and old snapshots follow the documented preservation or refusal path. Verify terminal settlement before another review and eligible archival before a successor. |
 | Peer routes | Mulgae, Subagent Review and waiver keep their native prerequisites, evidence, recovery, verification and acceptance contracts. No Herdr readiness requirement reaches them. |
+| Pane lifecycle, naming, staged default, and orphan handling | Explicit standalone `$aquarium:herdr-review` defaults to `staged` while staying report-only/no-stage (partial staging runs directly without an extra gate and discloses excluded state; empty `staged` stops and lists exact unstaged/untracked paths; implicit selection still requires explicit target and reviewer). Unique per-operation helper/agent names prevent collisions across two consecutive standalone reviews. Direct standalone admission retains the pane open with exact `pane_id` and options reported, closes it when follow-up is skipped or moved past, and leaves an undecided abandoned-session pane open for the user to close with that reported `pane_id`. Handler-delegated, approved-envelope, and direct `$aquarium:task-review` checkpoints (Task, Epic, Squad including linked Channel recovery, Validation) close their created pane immediately after admission. |
+| Iterative consensus follow-up (`herdr-review-repeat`) | Binds strictly from the three allowed sources via `herdr agent get` (no pane-list scan or central state), asking once if multiple retained standalone reviews exist and refusing invocation inside embedded handlers. On both originally `staged` and committed (`head`/`commit`/`range`)-to-`staged` transitions in `edit-and-converge`, enforces `HEAD`-tip and clean-index checks on committed transitions, pre-edit `git diff -- <path>` (`index != worktree`) stop with explicit safe user options, separate approval for untracked files, cumulative post-stage plus mid-round `git diff --cached` drift checks, and `index == worktree` verification before claiming staged-byte check coverage (no `dirty`/`workspace` review or commit amend). Exercises `discussion-only` read-only planning, evidence-backed `Withdrawn`, immediate semantic `DEADLOCKED` (retaining pane until user-confirmed close), `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, `INCOMPLETE`/`FAILED` (including mid-dialogue pane exit and `--wait` user cancellation), bind-time `working`/`blocked`/`unknown` recovery, one-confirmation seeded restart when closed, deterministic `change-origin`, separation of `AGREED` from Static Review `APPROVE`/ordinals, and owned-pane closure on `AGREED`. |
 
-Every required observation needs its actual outcome for the exact candidate.
-Fixture receipts prove only the recording and graph behavior they execute.
-Static contract review cannot substitute for a live reviewer, and the
-implementer's report cannot substitute for Master's required manual outcomes.
-Leave missing, conflicting or unreadable evidence unverified.
+Every required observation needs its actual outcome for the exact installed
+candidate in the dedicated UTM macOS VM at host baseline (never developing in
+the VM or installing unverified candidates on the host). Fixture receipts prove
+only the recording and graph behavior they execute. Static contract review
+cannot substitute for a live reviewer, and the implementer's report cannot
+substitute for Master's required manual outcomes. Leave missing, conflicting or
+unreadable evidence unverified.
 
 ## Checks and handoff
 

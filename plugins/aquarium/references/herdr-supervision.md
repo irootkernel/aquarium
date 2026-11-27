@@ -43,12 +43,17 @@ on another client's focused pane or infer IDs from examples.
 Follow the current installed upstream skill's layout and geometry rules and
 the user's explicit topology instructions. Aquarium prescribes no separate
 split or new-tab policy. Preserve the caller's workspace, cwd and `--no-focus`
-unless the user explicitly requests a change. Retain the native returned pane
-and any created tab IDs. Verify the returned pane is an available shell and
-record which pane and tab this operation created. Start one fresh uniquely
-named agent of the explicitly selected kind in that pane. Pass requested native
-model or effort arguments through the supported native interface, after `--`
-where required. Verify the kind and identity actually established.
+unless the user explicitly requests a change. Allocate the helper pane and start
+its live agent with a unique per-operation name matching `[a-z][a-z0-9_-]{0,31}`
+(for example `herdr-rev-<short-id>`); never reuse a static shared name such as
+`reviewer`, because retained standalone panes would otherwise cause
+`dev-herdr --subagent-pane` to return an already occupied pane. Retain the
+native returned pane and any created tab IDs. Verify the returned pane is an
+available shell and record which pane and tab this operation created. Start one
+fresh uniquely named agent of the explicitly selected kind in that pane. Pass
+requested native model or effort arguments through the supported native
+interface, after `--` where required. Verify the kind and identity actually
+established.
 
 A startup-blocked or not-ready agent remains available for observation. Inspect
 it, preserve the operation, and ask the user before answering approval or
@@ -141,13 +146,46 @@ Record bounded native references and outcomes separately from technical findings
 and workflow acceptance. Use `backend-check-result=not-provided`; Herdr provides
 no backend CI or Aquarium immutable-capture guarantee.
 
-After successful result admission and evidence recording, close only the pane
-created by this operation, using the native pane command and its exact returned
-ID. Verify its disposition. If this operation also created the tab and it is now
-empty, close that tab under the upstream skill; it may already have closed with
-the last pane. While active, failed, blocked or uncertain, leave the pane intact
-for same-operation recovery or the user's decision. Preserve the caller's pane
-and every pane or tab this operation did not create. Never close a workspace or
+Pane disposition after successful result admission and evidence recording
+depends on the invocation path:
+
+- **Delegated, handler-envelope, and `task-review` checkpoints** (any review
+  dispatched through an approved handler envelope or Review Brief, including
+  `task-handler`, `epic-handler`, `epic-squad`, `epic-validator`, and direct
+  `$aquarium:task-review` on the `herdr` route, as well as EPIC-044 linked
+  Squad Channel delivery after any required child-evidence recovery completes):
+  these checkpoints do not invoke `$aquarium:herdr-review-repeat` and require
+  fresh reviewers on later ordinals. Close only the pane created by this
+  operation immediately after successful admission and evidence recording,
+  using the native pane command and its exact returned ID, and verify its
+  disposition. If this operation also created the tab and it is now empty,
+  close that tab under the upstream skill; it may already have closed with the
+  last pane.
+- **Direct standalone `$aquarium:herdr-review`**: retain the created reviewer
+  pane (and any created tab) open by default after successful admission and
+  evidence recording so the user can continue in the same reviewer context via
+  `$aquarium:herdr-review-repeat` ([herdr-review-repeat.md](herdr-review-repeat.md)).
+  Report that the pane remains open together with its exact `session`,
+  `pane_id`, optional created `tab_id`, and live `agent` name. If a standalone
+  conversation ends without a follow-up decision, the retained pane stays open
+  until the user closes it using the exact `pane_id` already reported in the
+  review summary. Close only that review-owned `pane_id` (and any empty created
+  `tab_id`), verifying its disposition, once no further prompting of that
+  reviewer will occur:
+  1. *No repeat*: the initial standalone request asked for one-shot immediate
+     closure, or on a subsequent turn the user explicitly closes or declines
+     follow-up or moves past the review to unrelated or post-review work (such
+     as local-only edits or committing), after confirming `idle` or `done`
+     status and review ownership.
+  2. *Repeat completed*: `$aquarium:herdr-review-repeat` finishes with `AGREED`,
+     or the user confirms concluding after `DEADLOCKED`, `NEEDS_USER_DECISION`,
+     or `USER_LIMIT_REACHED`.
+
+While `working`, failed, `blocked`, or `unknown`, while the user is still
+deciding whether to run `$aquarium:herdr-review-repeat`, or when the user
+explicitly asks to keep the pane open, leave the pane intact for
+same-operation recovery or user control. Preserve the caller's pane and every
+pane or tab this review lifecycle did not create. Never close a workspace or
 session, and never stop or restart the server.
 
 Keep reports and transient identities under the [evidence residency contract](evidence-residency.md).

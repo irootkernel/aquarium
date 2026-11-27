@@ -8,7 +8,7 @@ requests retain their selected components. Global setup owns the optional mise
 executable, outside production-binary readiness. Local adoption, runtime
 preparation and status-runtime migration retain separate effect authority.
 
-Public orchestration skills require an explicit matching request. `version` also supports natural-language version lookup. `task-commit` may be selected when the user asks to commit in a roadmap repository or when an Aquarium workflow hands off an approved commit. The bounded `epic-handler` to `new-feature` design route described below is another exception.
+Public orchestration skills require an explicit matching request. `version` also supports natural-language version lookup. `task-commit` may be selected when the user asks to commit in a roadmap repository or when an Aquarium workflow hands off an approved commit. `herdr-review-repeat` may be selected implicitly after an admitted standalone `herdr-review` when the user asks to apply valid feedback and iterate with the reviewer to consensus or negotiate a read-only consensus plan. The bounded `epic-handler` to `new-feature` design route described below is another exception.
 
 ## Design and Discovery
 
@@ -61,13 +61,17 @@ On an `execute` entry, `epic-handler` routes an ordinary feature epic with a req
 | `$aquarium:epic-validator` | Explicit | Cold-validates one completed epic, remediates confirmed gaps, and runs one bounded confirmation path | It does not create new requirements, rewrite history, or publish changes |
 | `$aquarium:subagent-review` | Explicit | Runs one static review with three fresh host-native base reviewers plus a UI/UX specialist when applicable for a selected exact target | Standalone or explicitly selected in Task, Epic, and validation workflows; requires fresh host delegation and has no automatic fallback |
 | `$aquarium:mulgae-review` | Explicit | Runs one report-only standalone Mulgae review for an exact change or Task or Epic completion target | `$use-mulgae` owns source admission, execution, publication reconciliation and retention; Aquarium owns intent delivery and local adjudication |
-| `$aquarium:herdr-review` | Explicit target and reviewer request | Uses one fresh reviewer in the current local Herdr session with the shared Review Brief and criterion assessment | Supports staged, HEAD, commit and range targets; requires native readiness and complete output, with no backend CI or immutable capture claim |
+| `$aquarium:herdr-review` | Explicit standalone request (`staged` default with explicit reviewer) or implicit target-and-reviewer request | Uses one fresh uniquely named reviewer in the current local Herdr session with the shared Review Brief and criterion assessment | Strictly report-only and no-stage; supports `staged`, `HEAD`, commit and range targets (empty `staged` stops without staging); direct standalone retains its reviewer pane open by default for optional follow-up or separate closure while handler-delegated and direct `task-review` checkpoints close immediately after admission and Squad Channel recovery; no backend CI or immutable capture claim |
+| `$aquarium:herdr-review-repeat` | Implicit follow-up after standalone `herdr-review` or explicit | Continues a standalone Herdr Review through an iterative evidence-backed consensus dialogue with the retained reviewer (`edit-and-converge` on `staged` or `discussion-only`) | Standalone-only consensus dialogue outside Static Review Contract operations and embedded handlers; `AGREED` is not technical `APPROVE`, acceptance, or an ordinal; enforces `index == worktree` hunk protection on `staged` and committed-to-`staged` transitions, never reads `dirty`/`workspace`, never commits/amends/pushes, and closes its owned pane on clean consensus or user-confirmed conclusion |
 
 Standalone [Herdr Review](../../plugins/aquarium/skills/herdr-review/SKILL.md) and
-embedded workflow routing use the same review contract.
+embedded workflow routing use the same review contract, while standalone
+[Herdr Review Repeat](../../plugins/aquarium/skills/herdr-review-repeat/SKILL.md)
+follows the separate [consensus contract](../../plugins/aquarium/references/herdr-review-repeat.md).
 The [supervision contract](../../plugins/aquarium/references/herdr-supervision.md)
-uses the upstream Herdr skill for control and recovery. Actual native and manual
-qualification follows the [qualification guide](../implementation-tips/qualifying-herdr-review.md);
+uses the upstream Herdr skill for control, unique per-operation naming, pane
+retention/closure, and recovery. Actual native and manual qualification follows
+the [qualification guide](../implementation-tips/qualifying-herdr-review.md);
 structural checks alone do not prove skill behavior.
 
 Enabled static review workflows bind the reviewer to one declared source scope and purpose. Mulgae reviews the original workspace, index or resolved Git objects from a neutral reviewer home under native read-only restrictions. It retains reports and selected evidence under `.mulgae/`, without a full-source snapshot or replay archive. Callers maintain workspace/index consistency, and native source identity describes selection metadata. Herdr reads the selected target in its current local checkout. All Herdr reviewers may retain review-related temporary files, native state, tool output, and reports outside the worktree or in Git-ignored runtime paths within it. External locations include `/tmp` or `/private/tmp`. Permitted external files and ignored runtime writes do not require warnings, extra checks, approval, or another review. Subagent Review gives one exact target and Review Brief to the expected fresh base and UI reviewers, checks mutable target state after their reports, and retains separate host provenance without claiming immutable capture.

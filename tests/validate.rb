@@ -88,6 +88,10 @@ skill_directories.each do |directory|
     assert(ui.fetch("policy").fetch("allow_implicit_invocation") == false,
            "standalone Mulgae review must require explicit invocation: #{ui_path}")
   end
+  if directory.basename.to_s == "herdr-review-repeat"
+    assert(ui.fetch("policy").fetch("allow_implicit_invocation") == true,
+           "standalone Herdr review follow-up must support implicit invocation: #{ui_path}")
+  end
 end
 
 # Parse package data without inspecting Python source or duplicating workflow prose.

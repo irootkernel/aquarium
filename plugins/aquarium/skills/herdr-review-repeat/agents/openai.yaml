@@ -1,0 +1,6 @@
+interface:
+  display_name: "Herdr Review Repeat"
+  short_description: "Iterate with a Herdr reviewer to reach consensus"
+  default_prompt: "Use $aquarium:herdr-review-repeat after a standalone Herdr Review to iterate on staged fixes and evidence-backed rebuttals with the reviewer until reaching consensus."
+policy:
+  allow_implicit_invocation: true

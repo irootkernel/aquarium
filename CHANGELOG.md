@@ -6,6 +6,7 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ### Added
 
+- Add implicit `$aquarium:herdr-review-repeat` for standalone iterative evidence-backed consensus dialogue on a retained Herdr reviewer pane, with `staged` follow-up and read-only discussion modes.
 - Add `aquarium:document-update` for scoped canonical documentation and guide maintenance without requiring a roadmap task.
 - Add `aquarium:setup` to coordinate one project’s development, documentation and testing setup with preserved approvals, separate outcomes and existing child-owned recording; this breaking change requires existing projects to adopt the setup contract explicitly, prepare mise and project runtimes separately, and apply any required status-runtime update.
 - Use Make-owned test stages for new projects across languages, preserve existing Bun adapters, discover product workspace candidates, and guard prepared native tests against implicit runtime or dependency installation; check Bun pins and lockfiles for TypeScript at the root, including Make-owned projects; review nested-only modules in their own scope.
@@ -16,6 +17,7 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ### Changed
 
+- Default explicit standalone `$aquarium:herdr-review` to `staged` while keeping it report-only, and retain its uniquely named reviewer pane for optional follow-up or separate closure; handler-delegated and direct `task-review` checkpoints keep immediate pane closure.
 - Update the `dev-setup` root `AGENTS.md` standard with advisory cross-host size-budget diagnostics (`<= 12 KiB` target, `> 16 KiB` refactor warning, `> 20 KiB` truncation hazard), immutable machine-parsed `Project Configuration` key protection, generalized user/language preferences, pre-invocation routing for `epic-squad` and `document-update`, and goal-first user-facing reporting aligned across primary orchestration and setup skills.
 - Epic Squad uses dedicated Goal and Validation procedures. New mixed teams require compatible Sorage Channel support for Herdr roles. Native-only and retained runs keep their existing transport, and explicit Podway opt-outs continue through the ordinary Squad workflow.
 - Epic Handler uses the shared Goal and Validation procedures with native Task and Epic Evaluators. Regenerate and requalify adopted bindings before switching to the new definitions. Retained sessions continue under their admitted definitions, and explicit opt-outs follow the retained Handler route.

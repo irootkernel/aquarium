@@ -137,7 +137,7 @@ broker operation, deletion, commit, or publication.
 | Selected review route on a prior Procedure and after context restoration | Reject unsupported routes before dispatch; preserve the exact live operation and supported recovery without silent provider or route changes. |
 | Blocker at ordinal four and one additional authorized correction | Stop at an unset user choice; consume one granted correction and confirmation once, then ask again if a blocker remains. |
 | Task resume with an optional plan artifact | Verify the exact attached digest and size; changed or missing content blocks implementation, while absence of an optional artifact remains valid. |
-| Staged Herdr review and native recovery | Dispatch the complete current staged target with every canonical reviewer restriction; resume or retry only through native support and existing authority. |
+| Staged Herdr review, pane lifecycle, and `herdr-review-repeat` | Dispatch explicit standalone `staged` default (report-only/no-stage, stopping on empty `staged` with exact paths, implicit still needing target+reviewer) with unique per-operation helper names and every canonical reviewer restriction; retain direct standalone pane by default with separate non-repeat/completion closure and abandoned-session `pane_id` disclosure while handler-delegated and direct `task-review` checkpoints (including Squad Channel recovery) close immediately; exercise `herdr-review-repeat` (`edit-and-converge` with `HEAD`-tip/clean-index guards, uniform pre-edit `index != worktree` options, cumulative post-stage and mid-round drift checks, and `index == worktree` check coverage; `discussion-only`; `Withdrawn`, immediate `DEADLOCKED` with retained pane until confirmed close, `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, `INCOMPLETE`/`FAILED` including mid-dialogue pane exit and `--wait` cancellation, bind-time `working`/`blocked`/`unknown`, multiple-review disambiguation, embedded refusal, closed-pane confirmed seed restart, and deterministic `change-origin`). |
 | Task records, prose, dossier, and commit handoff | Settle the canonical record and required dossier decision before review; apply the final prose pass before capture; delegated member acceptance consumes only its applicable one-commit grant. |
 | Epic delivery through final acceptance | After one execution-envelope approval, complete each Task and owned correction with evidence, delegated acceptance, and its scoped commit; finish internal validation, prepare closeout, then wait for one actual user acceptance. Progress reports do not pause execution. |
 | Epic acceptance after correction or context restoration | Reconstruct the exact envelope, candidate, consumed grants and review ordinals; reject stale acceptance and duplicate grants, refresh affected evidence, and never attribute coordinator acceptance to the user. |
@@ -162,14 +162,20 @@ required outcomes or their explicitly delegated verification is settled.
 Producer source fixes, release, installation, activation, and cross-skill
 acceptance remain separate evidence classes.
 
-Herdr review and migration qualification follow the
-[observed-scenario guide](docs/implementation-tips/qualifying-herdr-review.md).
-Both Codex and Claude reviewers must cover the four supported scopes and both
-review purposes, with actual readiness, output, recovery, embedded workflows,
-legacy state and peer routes. Keep reviewer identity and activity,
-complete report, native operation outcome, criterion assessment and Master's
-manual result separate. Missing observations remain unverified; a fixture
-receipt or passing Make gate cannot substitute for them.
+Herdr review, standalone `herdr-review-repeat` consensus follow-up, and
+migration qualification follow the
+[observed-scenario guide](docs/implementation-tips/qualifying-herdr-review.md)
+and run on an installed exact candidate in the dedicated UTM macOS VM at host
+baseline. Both Codex and Claude reviewers must cover the four supported scopes
+and both review purposes, explicit standalone `staged` default (no-stage),
+unique per-operation naming, standalone pane retention/closure and orphan-pane
+boundaries versus embedded immediate closure, `herdr-review-repeat` hunk safety
+and semantic termination, actual readiness, output, recovery, embedded
+workflows, legacy state and peer routes. Keep reviewer identity and activity,
+complete report, native operation outcome, dialogue consensus state (distinct
+from `APPROVE` and ordinals), criterion assessment and Master's manual result
+separate. Missing observations remain unverified; a fixture receipt or passing
+Make gate cannot substitute for them.
 
 ## Build and test artifact cleanup verification
 
