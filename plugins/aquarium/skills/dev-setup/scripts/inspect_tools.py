@@ -30,14 +30,28 @@ SCHEMA_VERSION = "aquarium-dev-setup-inspection.v25"
 DOLGORAE_INVOCATION_ID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 )
-MULGAE_MINIMUM_VERSION = (0, 1, 27)
+MULGAE_MINIMUM_VERSION = (0, 1, 28)
 MULGAE_NATIVE_CONTRACT: dict[str, Any] = {
-    "minimum_command_schema": 23,
-    "minimum_doctor_schema": 7,
+    "minimum_command_schema": 26,
+    "minimum_doctor_schema": 9,
     "provider_compatibility_fields": (
         "cli_compatible",
         "application_compatible",
     ),
+}
+MULGAE_PREREQUISITE_CODES = {
+    "herdr_zcode": {
+        "herdr_zcode_missing",
+        "herdr_zcode_unsafe_identity",
+        "herdr_zcode_observation_failed",
+        "herdr_zcode_cli_observation_failed",
+        "herdr_zcode_desktop_observation_failed",
+    },
+    "herdr_core": {
+        "herdr_core_missing",
+        "herdr_core_unsafe_identity",
+        "herdr_core_observation_failed",
+    },
 }
 MULGAE_MCP_TOOL_TIMEOUT_SEC = 7501
 MAX_COMMAND_TIMEOUT_SECONDS = 86_400.0
@@ -2816,7 +2830,7 @@ def normalize_mulgae_command_envelope(
     if not isinstance(envelope, dict):
         return normalized, None
     schema = envelope.get("schema_version")
-    if isinstance(schema, str):
+    if numbered_schema_at_least(schema, "mulgae-command-result.v", 0):
         normalized["output_schema"] = schema
     if not numbered_schema_at_least(
         schema,
@@ -2841,15 +2855,20 @@ def numbered_schema_at_least(value: Any, prefix: str, minimum: int) -> bool:
     )
 
 
-def mulgae_reason_codes(envelope: Any) -> list[str]:
-    if not isinstance(envelope, dict) or not isinstance(envelope.get("reasons"), list):
+def valid_mulgae_reason_code(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", value) is not None
+    )
+
+
+def mulgae_reason_codes(entries: Any) -> list[str]:
+    if not isinstance(entries, list):
         return []
     return [
-        reason["code"]
-        for reason in envelope["reasons"]
-        if isinstance(reason, dict)
-        and isinstance(reason.get("code"), str)
-        and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", reason["code"])
+        entry["code"]
+        for entry in entries
+        if isinstance(entry, dict) and valid_mulgae_reason_code(entry.get("code"))
     ]
 
 
@@ -2858,12 +2877,15 @@ def normalize_mulgae_diagnostic_check(value: Any) -> dict[str, Any] | None:
         return None
     status = value.get("status")
     reason_codes = value.get("reason_codes")
-    if status not in {"verified", "failed", "unverifiable", "not_applicable"}:
+    if not isinstance(status, str) or status not in {
+        "verified",
+        "failed",
+        "unverifiable",
+        "not_applicable",
+    }:
         return None
     if not isinstance(reason_codes, list) or not all(
-        isinstance(reason, str)
-        and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", reason) is not None
-        for reason in reason_codes
+        valid_mulgae_reason_code(reason) for reason in reason_codes
     ):
         return None
     return {"status": status, "reason_codes": reason_codes}
@@ -2875,18 +2897,14 @@ def normalize_mulgae_readiness(value: Any) -> dict[str, Any] | None:
     state = value.get("state")
     exit_code = value.get("exit_code")
     reason_codes = value.get("reason_codes")
-    if state not in {"ready", "degraded", "unverified", "unsafe"}:
-        return None
+    exits = {"ready": 0, "degraded": 0, "unverified": 4, "unsafe": 8}
     if (
-        exit_code not in {0, 4, 8}
-        or isinstance(exit_code, bool)
+        not isinstance(state, str)
+        or type(exit_code) is not int
+        or exits.get(state) != exit_code
         or not isinstance(reason_codes, list)
-    ):
-        return None
-    if not all(
-        isinstance(reason, str)
-        and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", reason) is not None
-        for reason in reason_codes
+        or bool(reason_codes) != (state != "ready")
+        or not all(valid_mulgae_reason_code(reason) for reason in reason_codes)
     ):
         return None
     return {"state": state, "exit_code": exit_code, "reason_codes": reason_codes}
@@ -2896,7 +2914,12 @@ def normalize_mulgae_cli_compatibility(value: Any) -> dict[str, Any] | None:
     if not isinstance(value, dict):
         return None
     status = value.get("status")
-    if status not in {"verified", "failed", "unverifiable", "not_applicable"}:
+    if not isinstance(status, str) or status not in {
+        "verified",
+        "failed",
+        "unverifiable",
+        "not_applicable",
+    }:
         return None
     fields = (
         "observed_version",
@@ -2968,15 +2991,8 @@ def normalize_mulgae_provider_inventory(
                 for role in referenced_by_roles
             )
             or len(set(referenced_by_roles)) != len(referenced_by_roles)
-            or state
-            not in {
-                "eligible",
-                "unavailable",
-                "not_configured",
-                "not_observed",
-            }
-            or not isinstance(reason, str)
-            or re.fullmatch(r"[a-z][a-z0-9_]{0,63}", reason) is None
+            or not isinstance(state, str)
+            or not valid_mulgae_reason_code(reason)
             or binary_available is None
             or any(value is None for value in compatibility.values())
         ):
@@ -2987,7 +3003,10 @@ def normalize_mulgae_provider_inventory(
                 "family": family,
                 "configured": configured,
                 "referenced_by_roles": referenced_by_roles,
-                "state": state,
+                "state": state
+                if state
+                in {"eligible", "unavailable", "not_configured", "not_observed"}
+                else "not_observed",
                 "reason": reason,
                 "binary_available": binary_available,
                 **compatibility,
@@ -2996,143 +3015,182 @@ def normalize_mulgae_provider_inventory(
     return inventory
 
 
+def normalize_mulgae_doctor_payload(
+    doctor: dict[str, Any], compatibility_fields: tuple[str, ...], process_exit: Any
+) -> dict[str, Any] | None:
+    raw_config = doctor.get("config")
+    if not isinstance(raw_config, dict):
+        return None
+    config: dict[str, Any] = {}
+    for name, allowed in (
+        ("status", {"ready", "missing", "invalid", "unsafe", "drifted"}),
+        ("locality", {"verified", "rejected", "not_observed", "drifted"}),
+        ("provenance_state", {"accepted", "rejected", "not_observed"}),
+    ):
+        if name in raw_config:
+            value = raw_config[name]
+            if not isinstance(value, str):
+                return None
+            if value in allowed:
+                config[name] = value
+    if "reason_codes" in raw_config:
+        reasons = raw_config["reason_codes"]
+        if not isinstance(reasons, list):
+            return None
+        safe_reasons = [code for code in reasons if valid_mulgae_reason_code(code)]
+        if not reasons or safe_reasons:
+            config["reason_codes"] = safe_reasons
+
+    inventory = normalize_mulgae_provider_inventory(
+        doctor.get("provider_inventory"), compatibility_fields
+    )
+    configured = doctor.get("configured_provider_ids")
+    if inventory is None or configured != [
+        row["family"] for row in inventory if row["configured"]
+    ]:
+        return None
+    safe: dict[str, Any] = {
+        "schema_version": doctor["schema_version"],
+        "provider_inventory": inventory,
+        "configured_provider_ids": configured,
+    }
+    if config:
+        safe["config"] = config
+    for name in ("config_v3", "local_configuration", "provider_identity"):
+        check = normalize_mulgae_diagnostic_check(doctor.get(name))
+        if check is None:
+            return None
+        safe[name] = check
+    for name in ("readiness", "configured_readiness", "role_route_readiness"):
+        readiness = normalize_mulgae_readiness(doctor.get(name))
+        if readiness is None:
+            return None
+        safe[name] = readiness
+    if type(process_exit) is not int or safe["readiness"]["exit_code"] != process_exit:
+        return None
+
+    if "assignment" in doctor:
+        raw_assignment = doctor["assignment"]
+        if not isinstance(raw_assignment, dict):
+            return None
+        assignment = {}
+        for name in ("state", "resilience"):
+            if name in raw_assignment:
+                value = raw_assignment[name]
+                if not isinstance(value, str):
+                    return None
+                if value in {"ready", "unavailable", "not_observed"}:
+                    assignment[name] = value
+        if assignment:
+            safe["assignment"] = assignment
+
+    if "platform_evidence" in doctor:
+        platform_evidence = doctor["platform_evidence"]
+        if not isinstance(platform_evidence, list):
+            return None
+        cells = []
+        for evidence in platform_evidence:
+            if not isinstance(evidence, dict):
+                return None
+            cell, native = evidence.get("cell"), evidence.get("native")
+            if not isinstance(cell, str) or not isinstance(native, bool):
+                return None
+            if cell in {"darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"}:
+                cells.append({"cell": cell, "native": native})
+        safe["platform_evidence"] = cells
+    return safe
+
+
 def normalize_mulgae_doctor(
     probe: dict[str, Any], contract: dict[str, Any] | None
 ) -> dict[str, Any]:
     normalized, envelope = normalize_mulgae_command_envelope(probe, contract)
-    if not isinstance(envelope, dict):
+    if envelope is None or contract is None:
         return normalized
     result = envelope.get("result")
-    doctor = result.get("doctor") if isinstance(result, dict) else None
     if isinstance(result, dict):
-        safe: dict[str, Any] = {}
+        normalized["result"] = {}
+        normalized["doctor_capability"] = "unsupported"
+        doctor = result.get("doctor")
         if isinstance(doctor, dict):
             schema = doctor.get("schema_version")
-            if isinstance(schema, str):
+            if numbered_schema_at_least(schema, "mulgae-doctor-result.v", 0):
                 normalized["result_schema"] = schema
             if not numbered_schema_at_least(
-                schema,
-                "mulgae-doctor-result.v",
-                contract["minimum_doctor_schema"],
+                schema, "mulgae-doctor-result.v", contract["minimum_doctor_schema"]
             ):
-                normalized["doctor_capability"] = "unsupported"
-                normalized["result"] = safe
                 return normalized
-            safe_doctor: dict[str, Any] = {"schema_version": schema}
-            raw_config = doctor.get("config")
-            config: dict[str, Any] = {}
-            if isinstance(raw_config, dict):
-                allowed_config_values = {
-                    "status": {"ready", "missing", "invalid", "unsafe", "drifted"},
-                    "locality": {
-                        "verified",
-                        "rejected",
-                        "not_observed",
-                        "drifted",
-                    },
-                    "provenance_state": {"accepted", "rejected", "not_observed"},
-                }
-                for name, allowed in allowed_config_values.items():
-                    value = raw_config.get(name)
-                    if value in allowed:
-                        config[name] = value
-                reason_codes = raw_config.get("reason_codes")
-                if isinstance(reason_codes, list):
-                    safe_reason_codes = [
-                        code
-                        for code in reason_codes
-                        if isinstance(code, str)
-                        and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code) is not None
-                    ]
-                    if not reason_codes or safe_reason_codes:
-                        config["reason_codes"] = safe_reason_codes
-            if config:
-                safe_doctor["config"] = config
-            inventory = doctor.get("provider_inventory")
-            if isinstance(inventory, list):
-                safe_inventory = normalize_mulgae_provider_inventory(
-                    inventory,
-                    contract["provider_compatibility_fields"],
-                )
-                if safe_inventory is not None:
-                    safe_doctor["provider_inventory"] = safe_inventory
-            configured = doctor.get("configured_provider_ids")
-            if (
-                isinstance(configured, list)
-                and len(configured) <= 64
-                and all(
-                    isinstance(provider, str)
-                    and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", provider) is not None
-                    for provider in configured
-                )
-                and len(set(configured)) == len(configured)
-                and "provider_inventory" in safe_doctor
-                and configured
-                == [
-                    row["family"]
-                    for row in safe_doctor["provider_inventory"]
-                    if row["configured"]
-                ]
-            ):
-                safe_doctor["configured_provider_ids"] = configured
-            for name in (
-                "config_v3",
-                "local_configuration",
-                "provider_identity",
-            ):
-                selected = normalize_mulgae_diagnostic_check(doctor.get(name))
-                if selected is not None:
-                    safe_doctor[name] = selected
-            raw_assignment = doctor.get("assignment")
-            assignment = {}
-            if isinstance(raw_assignment, dict):
-                for name in ("state", "resilience"):
-                    value = raw_assignment.get(name)
-                    if value in {"ready", "unavailable", "not_observed"}:
-                        assignment[name] = value
-            if assignment:
-                safe_doctor["assignment"] = assignment
-            for name in (
-                "readiness",
-                "configured_readiness",
-                "role_route_readiness",
-            ):
-                selected = normalize_mulgae_readiness(doctor.get(name))
-                if selected is not None:
-                    safe_doctor[name] = selected
-            platform_evidence = doctor.get("platform_evidence")
-            if isinstance(platform_evidence, list):
-                safe_doctor["platform_evidence"] = [
-                    {"cell": evidence["cell"], "native": evidence["native"]}
-                    for evidence in platform_evidence
-                    if isinstance(evidence, dict)
-                    and evidence.get("cell")
-                    in {"darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"}
-                    and isinstance(evidence.get("native"), bool)
-                ]
-            required_fields = {
-                "config_v3",
-                "local_configuration",
-                "provider_identity",
-                "configured_provider_ids",
-                "provider_inventory",
-                "readiness",
-                "configured_readiness",
-                "role_route_readiness",
-            }
-            if not required_fields.issubset(safe_doctor):
+            safe = normalize_mulgae_doctor_payload(
+                doctor,
+                contract["provider_compatibility_fields"],
+                normalized["exit_code"],
+            )
+            if safe is None:
                 normalized["doctor_capability"] = "invalid"
-                normalized["result"] = safe
                 return normalized
             normalized["doctor_capability"] = "supported"
-            safe["doctor"] = safe_doctor
-        else:
-            normalized["doctor_capability"] = "unsupported"
-        normalized["result"] = safe
-    reason_codes = mulgae_reason_codes(envelope)
+            normalized["result"] = {"doctor": safe}
+    reason_codes = mulgae_reason_codes(envelope.get("reasons"))
     if reason_codes:
         normalized["reason_codes"] = reason_codes
     return normalized
+
+
+def mulgae_prerequisite_gaps(
+    doctor: dict[str, Any], diagnostic_codes: list[str]
+) -> dict[str, list[str]]:
+    codes = set(diagnostic_codes)
+    codes.update(doctor["readiness"]["reason_codes"])
+    for row in doctor["provider_inventory"]:
+        codes.add(row["reason"])
+        codes.update(row["binary_available"]["reason_codes"])
+        codes.add(row["cli_compatible"]["reason_code"])
+        codes.add(row["application_compatible"]["reason_code"])
+    return {
+        family: sorted(allowed & codes)
+        for family, allowed in MULGAE_PREREQUISITE_CODES.items()
+    }
+
+
+def mulgae_provider_offline_ready(row: dict[str, Any]) -> bool:
+    cli = row["cli_compatible"]
+    application = row["application_compatible"]
+    return (
+        row["state"] == "eligible"
+        and row["binary_available"]["status"] == "verified"
+        and cli["status"] == "verified"
+        and cli["eligibility"] == "eligible"
+        and (
+            (
+                application["status"] == "verified"
+                and application["eligibility"] == "eligible"
+            )
+            or (
+                row["family"] != "zcode"
+                and application["status"] == "not_applicable"
+                and application["eligibility"] == "not_evaluated"
+            )
+        )
+    )
+
+
+def mulgae_offline_ready(doctor: dict[str, Any], reason_codes: list[str]) -> bool:
+    retired = "config_provider_retired"
+    configured = [row for row in doctor["provider_inventory"] if row["configured"]]
+    return (
+        doctor.get("config", {}).get("status") == "ready"
+        and doctor["local_configuration"]["status"] == "verified"
+        and retired not in reason_codes
+        and not any(
+            retired in dimension.get("reason_codes", [])
+            for dimension in doctor.values()
+            if isinstance(dimension, dict)
+        )
+        and doctor["readiness"]["state"] == "ready"
+        and doctor["configured_readiness"]["state"] == "ready"
+        and bool(configured)
+        and all(mulgae_provider_offline_ready(row) for row in configured)
+    )
 
 
 def inspect_mulgae_installation_prerequisites(
@@ -3731,7 +3789,17 @@ def inspect_mulgae(
         health["doctor_contract"] = doctor_capability
     else:
         health["doctor_contract"] = "not_observed"
+    offline_ready = False
     if doctor_supported and isinstance(doctor_payload, dict):
+        diagnostic_codes = mulgae_reason_codes(
+            doctor_probe["result"]["result"]["doctor"].get("diagnostics")
+        )
+        health["prerequisite_gaps"] = mulgae_prerequisite_gaps(
+            doctor_payload, diagnostic_codes
+        )
+        offline_ready = mulgae_offline_ready(
+            doctor_payload, diagnostic_codes + normalized_doctor.get("reason_codes", [])
+        )
         for name in (
             "config_v3",
             "local_configuration",
@@ -3769,11 +3837,6 @@ def inspect_mulgae(
         health["configured_readiness"] = unsupported_readiness.copy()
         health["role_route_readiness"] = unsupported_readiness.copy()
 
-    configured_readiness = health["configured_readiness"]
-    offline_ready = (
-        configured_readiness.get("state") == "ready"
-        and configured_readiness.get("exit_code") == 0
-    )
     mcp_status = tool["mcp_registration"]["status"]
     mcp_blocks = (expected_mcp_scope != "none" and mcp_status == "degraded") or (
         require_mcp and mcp_status != "configured"

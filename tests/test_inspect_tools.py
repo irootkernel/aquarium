@@ -279,15 +279,15 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         malformed_sanho: bool = False,
         sanho_version: str = "v0.2.10",
         sanho_doctor_warnings: int = 0,
-        mulgae_version: str = "v0.1.27",
-        mulgae_output_schema: str = "mulgae-command-result.v23",
-        mulgae_doctor_schema: str = "mulgae-doctor-result.v7",
+        mulgae_version: str = "v0.1.28",
+        mulgae_output_schema: str = "mulgae-command-result.v26",
+        mulgae_doctor_schema: str = "mulgae-doctor-result.v9",
         mulgae_config_version: int = 5,
         mulgae_provider_families: tuple[str, ...] = (
             "zcode",
             "grok",
-            "codex",
         ),
+        mulgae_configured_families: tuple[str, ...] = ("zcode",),
         mulgae_application_compatibility_case: str = "valid",
         mulgae_doctor_case: str = "ready",
         mulgae_mcp_mode: str | None = None,
@@ -414,7 +414,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 if arguments == ["doctor", "--output", "json"]:
                     doctor_case = "binary_missing" if {failing_mulgae_providers!r} else {mulgae_doctor_case!r}
                     diagnostic = lambda status, *reasons: {{"status": status, "reason_codes": list(reasons)}}
-                    compatible = lambda status, eligibility, compatibility, reason, version="", minimum="0.16.5", latest="0.16.5": {{
+                    compatible = lambda status, eligibility, compatibility, reason, version="", minimum="0.2.0", latest="0.2.0": {{
                         "status": status,
                         "observed_version": version,
                         "eligibility": eligibility,
@@ -423,10 +423,10 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                         "verified_latest": latest,
                         "reason_code": reason,
                     }}
-                    not_applicable_cli = compatible("not_applicable", "not_evaluated", "not_observed", "")
+                    not_applicable_cli = compatible("not_applicable", "not_evaluated", "not_observed", "", minimum="", latest="")
                     not_applicable_application = compatible("not_applicable", "not_evaluated", "not_observed", "", minimum="", latest="")
-                    application_compatible = compatible("verified", "eligible", "verified", "zcode_application_version_supported", "3.12.3", "3.12.3", "3.12.3")
-                    application_required = {inspect_tools.numbered_schema_at_least(mulgae_doctor_schema, "mulgae-doctor-result.v", 7)!r}
+                    application_compatible = compatible("verified", "eligible", "verified", "zcode_application_version_supported", "4.0.0", "3.18.2", "4.0.0")
+                    application_required = {inspect_tools.numbered_schema_at_least(mulgae_doctor_schema, "mulgae-doctor-result.v", 9)!r}
                     application_case = {mulgae_application_compatibility_case!r}
 
                     def add_application_compatibility(row, configured):
@@ -541,7 +541,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
 
                     provider_issue = doctor_case if config_ready and not invalid_identity else ""
                     binary = diagnostic("verified")
-                    cli = compatible("verified", "eligible", "verified", "provider_cli_version_supported", "0.16.5")
+                    cli = compatible("verified", "eligible", "verified", "provider_cli_version_supported", "0.2.0")
                     provider_state = "eligible"
                     provider_reason = "zcode_application_version_supported" if application_required else "provider_cli_version_supported"
                     if provider_issue in {{"binary_missing", "binary_nonexecutable"}}:
@@ -567,10 +567,13 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                     if config_observed:
                         inventory = []
                         for family in {mulgae_provider_families!r}:
-                            if family == "zcode":
+                            if family not in {mulgae_configured_families!r}:
+                                inventory.append(add_application_compatibility({{"family": family, "configured": False, "referenced_by_roles": [], "state": "not_configured", "reason": "not_configured", "binary_available": diagnostic("not_applicable"), "cli_compatible": not_applicable_cli}}, False))
+                            elif family == "zcode":
                                 inventory.append(add_application_compatibility({{"family": family, "configured": True, "referenced_by_roles": ["logic"], "state": provider_state, "reason": provider_reason, "binary_available": binary, "cli_compatible": cli, "executable": "/private/zcode"}}, True))
                             else:
-                                inventory.append(add_application_compatibility({{"family": family, "configured": False, "referenced_by_roles": [], "state": "not_configured", "reason": "not_configured", "binary_available": diagnostic("not_applicable"), "cli_compatible": not_applicable_cli, "credential_home": "/private/codex-home" if family == "codex" else ""}}, False))
+                                grok_cli = compatible("verified", "eligible", "verified", "provider_cli_version_supported", "1.0.89", "1.0.89", "1.0.89")
+                                inventory.append(add_application_compatibility({{"family": family, "configured": True, "referenced_by_roles": ["security"], "state": "eligible", "reason": "provider_cli_version_supported", "binary_available": diagnostic("verified"), "cli_compatible": grok_cli}}, False))
                     else:
                         inventory = [not_observed_row(family) for family in {mulgae_provider_families!r}]
                     ready = config_observed and provider_state == "eligible"
@@ -587,26 +590,36 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                             "readiness": readiness_state,
                             "doctor": {{
                                 "schema_version": {mulgae_doctor_schema!r},
+                                "checked_at": "2026-11-27T00:00:00Z",
+                                "project_root_uri": ".",
                                 "config": {{
                                     "status": config_status,
                                     "uri": ".mulgae/config.yaml",
+                                    "authority": "project_local",
                                     "locality": config_locality,
                                     "native_home_identity": native_home_identity,
                                     "provenance_state": provenance_state,
                                     "reason_codes": [] if config_status == "ready" else [config_reason],
-                                    "sha256": "secret-digest",
+                                    "sha256": "sha256:" + "a" * 64,
+                                    "checkout_head_oid": "b" * 40,
+                                    "index_entries_sha256": "sha256:" + "c" * 64,
+                                    "target_commit_oids": ["b" * 40],
                                 }},
                                 "config_v3": config_v3,
                                 "local_configuration": local_configuration,
                                 "provider_identity": provider_identity,
-                                "configured_provider_ids": ["zcode"] if config_observed else [],
+                                "configured_provider_ids": [row["family"] for row in inventory if row["configured"]],
                                 "provider_inventory": inventory,
                                 "assignment": {{"state": "ready" if ready else "unavailable" if config_observed else "not_observed", "resilience": "ready" if ready else "unavailable" if config_observed else "not_observed"}},
                                 "readiness": readiness,
                                 "configured_readiness": readiness,
                                 "role_route_readiness": readiness,
                                 "platform_evidence": [{{"cell": "darwin-arm64", "native": True}}],
-                                "diagnostics": [{{"message": "secret detail /private/home"}}],
+                                "tools_lock": {{"state": "not_observed"}},
+                                "diagnostics": [] if ready else [{{
+                                    "code": readiness_reason, "category": "readiness",
+                                    "message": "secret detail /private/home", "redacted": True
+                                }}],
                                 "provider_stdout": "secret complete stdout",
                                 "provider_stderr": "secret complete stderr",
                             }},
@@ -3327,7 +3340,7 @@ else:
             ],
             1,
         )
-        self.assertEqual(tools["mulgae"]["version"], "v0.1.27")
+        self.assertEqual(tools["mulgae"]["version"], "v0.1.28")
         self.assertTrue(tools["mulgae"]["version_supported"])
         expected_mulgae_status = (
             "configured"
@@ -6606,7 +6619,7 @@ else:
         self.assertTrue(tools["gaori"]["probes"]["version"]["timed_out"])
         self.assertIsNone(tools["gaori"]["version"])
         self.assertEqual(tools["gaori"]["status"], "degraded")
-        self.assertEqual(tools["mulgae"]["version"], "v0.1.27")
+        self.assertEqual(tools["mulgae"]["version"], "v0.1.28")
         self.assertFalse(tools["mulgae"]["probes"]["doctor"]["ok"])
         self.assertEqual(tools["mulgae"]["probes"]["doctor"]["exit_code"], 4)
         self.assertEqual(
@@ -6736,10 +6749,14 @@ else:
             ("v0.1.25", False, "degraded"),
             ("v0.1.26", False, "degraded"),
             ("0.1.26", False, "degraded"),
-            ("v0.1.27", True, "installed"),
-            ("0.1.27", True, "installed"),
-            ("v0.1.27+build.1", True, "installed"),
-            ("v0.1.27+darwin-arm64", True, "installed"),
+            ("v0.1.27", False, "degraded"),
+            ("0.1.27", False, "degraded"),
+            ("v0.1.27+build.1", False, "degraded"),
+            ("v0.1.28", True, "installed"),
+            ("0.1.28", True, "installed"),
+            ("v0.1.28+build.1", True, "installed"),
+            ("v0.1.28+darwin-arm64", True, "installed"),
+            ("v0.1.28-rc.1", False, "degraded"),
             ("0.1.99", True, "installed"),
             ("v0.2.0", True, "installed"),
             ("v1.0.0", True, "installed"),
@@ -6788,12 +6805,12 @@ else:
         self.assertTrue(inspect_tools.supported_mulgae_version(version))
         self.assertTrue(
             inspect_tools.numbered_schema_at_least(
-                command_schema, "mulgae-command-result.v", 19
+                command_schema, "mulgae-command-result.v", 26
             )
         )
         self.assertTrue(
             inspect_tools.numbered_schema_at_least(
-                doctor_schema, "mulgae-doctor-result.v", 5
+                doctor_schema, "mulgae-doctor-result.v", 9
             )
         )
         self.assertTrue(
@@ -6819,16 +6836,25 @@ else:
         self.assertEqual(mulgae["probes"]["doctor"]["doctor_capability"], "supported")
         self.assertEqual(mulgae["status"], "configured")
 
-    def test_mulgae_v0126_five_family_inventory(self) -> None:
-        self.install_fake_tools(
-            mulgae_provider_families=("zcode", "grok", "codex", "cursor", "agy")
-        )
+    def test_mulgae_v0128_both_providers_are_configured(self) -> None:
+        self.install_fake_tools(mulgae_configured_families=("zcode", "grok"))
         self.install_mulgae_config()
         mulgae = json.loads(self.inspect().stdout)["tools"]["mulgae"]
         self.assertTrue(mulgae["version_supported"])
+        self.assertEqual(mulgae["status"], "configured")
         self.assertEqual(
-            [row["family"] for row in mulgae["provider_inventory"]],
-            ["zcode", "grok", "codex", "cursor", "agy"],
+            [
+                (row["family"], row["configured"], row["state"])
+                for row in mulgae["provider_inventory"]
+            ],
+            [("zcode", True, "eligible"), ("grok", True, "eligible")],
+        )
+        grok = mulgae["provider_inventory"][1]
+        self.assertEqual(grok["cli_compatible"]["observed_version"], "1.0.89")
+        self.assertEqual(grok["application_compatible"]["status"], "not_applicable")
+        self.assertEqual(grok["application_compatible"]["eligibility"], "not_evaluated")
+        self.assertEqual(
+            mulgae["health"]["prerequisite_gaps"], {"herdr_zcode": [], "herdr_core": []}
         )
 
     def test_mulgae_go_installation_floor(self) -> None:
@@ -6995,7 +7021,7 @@ else:
             )
         self.assertEqual(tracked["status"], "degraded")
 
-    def test_mulgae_doctor_v5_dimensions_are_independent_and_observable(
+    def test_mulgae_doctor_v9_dimensions_are_independent_and_observable(
         self,
     ) -> None:
         self.install_fake_tools()
@@ -7020,7 +7046,7 @@ else:
         self.assertNotIn("live_review", health)
         self.assertNotIn("review_qualified", health)
 
-    def test_mulgae_v0126_contract_and_provider_inventory_are_supported(self) -> None:
+    def test_mulgae_v0128_contract_and_provider_inventory_are_supported(self) -> None:
         self.install_fake_tools()
         self.install_mulgae_config(version=5)
         with (
@@ -7034,15 +7060,15 @@ else:
         self.assertEqual(mulgae["status"], "configured")
         self.assertEqual(
             mulgae["probes"]["doctor"]["output_schema"],
-            "mulgae-command-result.v23",
+            "mulgae-command-result.v26",
         )
         self.assertEqual(
             mulgae["probes"]["doctor"]["result_schema"],
-            "mulgae-doctor-result.v7",
+            "mulgae-doctor-result.v9",
         )
         self.assertEqual(
             [row["family"] for row in mulgae["provider_inventory"]],
-            ["zcode", "grok", "codex"],
+            ["zcode", "grok"],
         )
         self.assertEqual(
             mulgae["provider_inventory"][0]["cli_compatible"]["eligibility"],
@@ -7052,11 +7078,11 @@ else:
             mulgae["provider_inventory"][0]["application_compatible"],
             {
                 "status": "verified",
-                "observed_version": "3.12.3",
+                "observed_version": "4.0.0",
                 "eligibility": "eligible",
                 "compatibility": "verified",
-                "minimum_version": "3.12.3",
-                "verified_latest": "3.12.3",
+                "minimum_version": "3.18.2",
+                "verified_latest": "4.0.0",
                 "reason_code": "zcode_application_version_supported",
             },
         )
@@ -7115,7 +7141,12 @@ else:
             mulgae_doctor_case="config_retired",
         )
         self.install_mulgae_config(version=5)
+        pair = [
+            self.repository / ".mulgae" / path for path in ("config.yaml", "local.yaml")
+        ]
+        before = [path.read_bytes() for path in pair]
         mulgae = json.loads(self.inspect().stdout)["tools"]["mulgae"]
+        self.assertEqual([path.read_bytes() for path in pair], before)
         self.assertEqual(mulgae["status"], "degraded")
         self.assertEqual(mulgae["health"]["doctor_contract"], "supported")
         config = mulgae["probes"]["doctor"]["result"]["doctor"]["config"]
@@ -7144,7 +7175,7 @@ else:
         self.assertEqual(raw.returncode, 0)
         envelope = json.loads(raw.stdout)
         config = envelope["result"]["doctor"]["config"]
-        contract = inspect_tools.mulgae_native_contract("v0.1.27")
+        contract = inspect_tools.mulgae_native_contract("v0.1.28")
 
         config["reason_codes"] = ["future_config_reason"]
         normalized = inspect_tools.normalize_mulgae_doctor(
@@ -7172,7 +7203,7 @@ else:
             {
                 "attempted": True,
                 "ok": True,
-                "exit_code": 8,
+                "exit_code": 0,
                 "timed_out": False,
                 "result": mixed_envelope,
             },
@@ -7353,6 +7384,8 @@ else:
             "mulgae-command-result.v22",
             "mulgae-command-result.v019",
             "mulgae-command-result.v23-rc",
+            "mulgae-command-result.v25",
+            "mulgae-command-result.v26-rc",
         ):
             with self.subTest(schema=schema):
                 self.install_fake_tools(mulgae_output_schema=schema)
@@ -7373,83 +7406,40 @@ else:
 
     def test_mulgae_contract_uses_minimum_schemas_without_an_upper_bound(self) -> None:
         cases = (
-            (
-                "v0.1.23",
-                "mulgae-command-result.v23",
-                "mulgae-doctor-result.v7",
-                "unsupported_native_version",
-                "degraded",
-            ),
-            (
-                "v0.1.26",
-                "mulgae-command-result.v23",
-                "mulgae-doctor-result.v7",
-                "unsupported_native_version",
-                "degraded",
-            ),
-            (
-                "v0.1.27",
-                "mulgae-command-result.v17",
-                "mulgae-doctor-result.v7",
-                "unsupported_output_schema",
-                "degraded",
-            ),
-            (
-                "v0.1.27",
-                "mulgae-command-result.v23",
-                "mulgae-doctor-result.v4",
-                None,
-                "degraded",
-            ),
-            (
-                "v0.1.27",
-                "mulgae-command-result.v23",
-                "mulgae-doctor-result.v05",
-                None,
-                "degraded",
-            ),
-            (
-                "v0.1.27",
-                "mulgae-command-result.v23",
-                "mulgae-doctor-result.v7.0",
-                None,
-                "degraded",
-            ),
-            (
-                "v0.1.27",
-                "mulgae-command-result.v23",
-                "mulgae-doctor-result.v7",
-                None,
-                "configured",
-            ),
-            (
-                "v0.1.27",
-                "mulgae-command-result.v24",
-                "mulgae-doctor-result.v8",
-                None,
-                "configured",
-            ),
+            ("v0.1.27", 26, "9", "unsupported_native_version", "degraded"),
+            ("v0.1.28", 25, "9", "unsupported_output_schema", "degraded"),
+            ("v0.1.28", 26, "8", None, "degraded"),
+            ("v0.1.28", 26, "09", None, "degraded"),
+            ("v0.1.28", 26, "9.0", None, "degraded"),
+            ("v0.1.28", 26, "9", None, "configured"),
+            ("v0.1.28+build.1", 26, "9", None, "configured"),
+            ("v0.2.0", 27, "10", None, "configured"),
         )
         for (
             version,
-            command_schema,
-            doctor_schema,
+            command_version,
+            doctor_version,
             error,
             status,
         ) in cases:
-            with self.subTest(version=version, doctor_schema=doctor_schema):
+            with self.subTest(
+                version=version, command=command_version, doctor=doctor_version
+            ):
                 for executable in self.bin_directory.iterdir():
                     executable.unlink()
                 shutil.rmtree(self.repository / ".mulgae", ignore_errors=True)
                 self.install_fake_tools(
                     mulgae_version=version,
-                    mulgae_output_schema=command_schema,
-                    mulgae_doctor_schema=doctor_schema,
+                    mulgae_output_schema=f"mulgae-command-result.v{command_version}",
+                    mulgae_doctor_schema=f"mulgae-doctor-result.v{doctor_version}",
                 )
                 self.install_mulgae_config()
                 mulgae = json.loads(self.inspect().stdout)["tools"]["mulgae"]
                 self.assertEqual(mulgae["status"], status)
                 probe = mulgae["probes"]["doctor"]
+                self.assertEqual(
+                    "prerequisite_gaps" in mulgae["health"], status == "configured"
+                )
                 if error:
                     self.assertEqual(probe["error_code"], error)
                     self.assertEqual(
@@ -7480,9 +7470,9 @@ else:
         self,
     ) -> None:
         self.install_fake_tools(
-            mulgae_version="v0.1.27",
-            mulgae_output_schema="mulgae-command-result.v11",
-            mulgae_doctor_schema="mulgae-doctor-result.v4",
+            mulgae_version="v0.1.28",
+            mulgae_output_schema="mulgae-command-result.v25",
+            mulgae_doctor_schema="mulgae-doctor-result.v9",
         )
         global_mulgae = json.loads(self.inspect_global().stdout)["tools"]["mulgae"]
         self.assertTrue(global_mulgae["cli"]["version_supported"])
@@ -7498,17 +7488,17 @@ else:
 
     def test_mulgae_future_provider_family_is_preserved(self) -> None:
         self.install_fake_tools(
-            mulgae_version="v0.1.27",
-            mulgae_output_schema="mulgae-command-result.v23",
-            mulgae_doctor_schema="mulgae-doctor-result.v8",
-            mulgae_provider_families=("zcode", "grok", "codex", "future_provider"),
+            mulgae_version="v0.2.0",
+            mulgae_output_schema="mulgae-command-result.v27",
+            mulgae_doctor_schema="mulgae-doctor-result.v10",
+            mulgae_provider_families=("zcode", "grok", "future_provider"),
         )
         self.install_mulgae_config()
         mulgae = json.loads(self.inspect().stdout)["tools"]["mulgae"]
         self.assertEqual(mulgae["status"], "configured")
         self.assertEqual(
             [row["family"] for row in mulgae["provider_inventory"]],
-            ["zcode", "grok", "codex", "future_provider"],
+            ["zcode", "grok", "future_provider"],
         )
 
     def test_mulgae_provider_inventory_accepts_native_reorder_and_retirement(
@@ -7526,10 +7516,8 @@ else:
         )
         envelope = json.loads(raw.stdout)
         doctor = envelope["result"]["doctor"]
-        zcode, _grok, _codex = doctor["provider_inventory"]
-        grok = copy.deepcopy(zcode)
-        grok["family"] = "grok"
-        grok["referenced_by_roles"] = ["security"]
+        zcode, grok = doctor["provider_inventory"]
+        grok.update(configured=True, referenced_by_roles=["security"], state="future")
         doctor["provider_inventory"] = [grok, zcode]
         doctor["configured_provider_ids"] = ["grok", "zcode"]
 
@@ -7541,7 +7529,7 @@ else:
                 "timed_out": False,
                 "result": envelope,
             },
-            inspect_tools.mulgae_native_contract("v0.1.27"),
+            inspect_tools.mulgae_native_contract("v0.1.28"),
         )
         self.assertEqual(normalized["doctor_capability"], "supported")
         safe_doctor = normalized["result"]["doctor"]
@@ -7550,6 +7538,8 @@ else:
             ["grok", "zcode"],
         )
         self.assertEqual(safe_doctor["configured_provider_ids"], ["grok", "zcode"])
+        self.assertEqual(safe_doctor["provider_inventory"][0]["state"], "not_observed")
+        self.assertEqual(safe_doctor["provider_inventory"][1]["state"], "eligible")
 
         mismatched = copy.deepcopy(envelope)
         mismatched["result"]["doctor"]["configured_provider_ids"] = [
@@ -7564,7 +7554,7 @@ else:
                 "timed_out": False,
                 "result": mismatched,
             },
-            inspect_tools.mulgae_native_contract("v0.1.27"),
+            inspect_tools.mulgae_native_contract("v0.1.28"),
         )
         self.assertEqual(normalized["doctor_capability"], "invalid")
 
@@ -8125,7 +8115,7 @@ else:
                 "exit_code": 0,
                 "timed_out": False,
                 "result": {
-                    "schema_version": "mulgae-command-result.v23",
+                    "schema_version": "mulgae-command-result.v26",
                     "result": {
                         "kind": secret,
                         "readiness": secret,
@@ -8135,13 +8125,13 @@ else:
                             "provider_session_fingerprint": secret,
                         },
                         "doctor": {
-                            "schema_version": "mulgae-doctor-result.v7",
+                            "schema_version": "mulgae-doctor-result.v9",
                             "config": {"status": secret, "uri": secret},
                         },
                     },
                 },
             },
-            inspect_tools.mulgae_native_contract("v0.1.27"),
+            inspect_tools.mulgae_native_contract("v0.1.28"),
         )
         podway, _ = inspect_tools.normalize_podway_envelope(
             {
@@ -8867,7 +8857,7 @@ else:
         self.assertFalse(probe["ok"])
         self.assertEqual(probe["error_code"], "invalid_json")
 
-    def test_mulgae_doctor_v5_provider_outcomes_gate_offline_readiness(self) -> None:
+    def test_mulgae_doctor_v9_provider_outcomes_gate_offline_readiness(self) -> None:
         self.install_mulgae_config()
         cases = (
             ("ready", "configured", "verified", "eligible", "verified"),
@@ -8924,7 +8914,7 @@ else:
                     zcode["cli_compatible"]["compatibility"], compatibility
                 )
 
-    def test_mulgae_doctor_v5_rejects_invalid_identity_and_role_mapping(self) -> None:
+    def test_mulgae_doctor_v9_rejects_invalid_identity_and_role_mapping(self) -> None:
         self.install_mulgae_config()
         for case, reason in (
             ("identity_invalid", "config_provider_identity_invalid"),
@@ -8964,7 +8954,7 @@ else:
         self.assertNotIn("provider_static_admission", mulgae["health"])
         self.assertNotIn("live_review", mulgae["health"])
 
-    def test_mulgae_doctor_v5_missing_required_dimensions_is_invalid(self) -> None:
+    def test_mulgae_doctor_v9_missing_required_dimensions_is_invalid(self) -> None:
         normalized = inspect_tools.normalize_mulgae_doctor(
             {
                 "attempted": True,
@@ -8972,17 +8962,397 @@ else:
                 "exit_code": 0,
                 "timed_out": False,
                 "result": {
-                    "schema_version": "mulgae-command-result.v23",
+                    "schema_version": "mulgae-command-result.v26",
                     "result": {
                         "kind": "diagnosed",
-                        "doctor": {"schema_version": "mulgae-doctor-result.v7"},
+                        "doctor": {"schema_version": "mulgae-doctor-result.v9"},
                     },
                 },
             },
-            inspect_tools.mulgae_native_contract("v0.1.27"),
+            inspect_tools.mulgae_native_contract("v0.1.28"),
         )
         self.assertEqual(normalized["doctor_capability"], "invalid")
         self.assertNotIn("doctor", normalized["result"])
+
+    def mulgae_doctor_probe(self) -> dict:
+        self.install_fake_tools(mulgae_configured_families=("zcode", "grok"))
+        self.install_mulgae_config()
+        raw = subprocess.run(
+            ["mulgae", "doctor", "--output", "json"],
+            cwd=self.repository,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return {
+            "attempted": True,
+            "ok": True,
+            "exit_code": raw.returncode,
+            "timed_out": False,
+            "result": json.loads(raw.stdout),
+        }
+
+    def inspect_with_mulgae_doctor(self, doctor_probe: dict) -> dict:
+        json_probe = inspect_tools.json_probe
+
+        def probe(arguments, *args, **kwargs):
+            if Path(arguments[0]).name == "mulgae" and arguments[1:] == [
+                "doctor",
+                "--output",
+                "json",
+            ]:
+                return doctor_probe
+            return json_probe(arguments, *args, **kwargs)
+
+        with (
+            mock.patch.dict(os.environ, self.environment),
+            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
+            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
+            mock.patch.object(inspect_tools, "json_probe", side_effect=probe),
+        ):
+            return inspect_tools.inspect(
+                str(self.repository), NORMAL_PROBE_TIMEOUT_SECONDS
+            )["tools"]
+
+    def test_mulgae_prerequisite_allowlist_covers_each_doctor_location(self) -> None:
+        probe = self.mulgae_doctor_probe()
+        contract = inspect_tools.mulgae_native_contract("v0.1.28")
+        families = {
+            "herdr_zcode": (
+                "herdr_zcode_missing",
+                "herdr_zcode_unsafe_identity",
+                "herdr_zcode_observation_failed",
+                "herdr_zcode_cli_observation_failed",
+                "herdr_zcode_desktop_observation_failed",
+            ),
+            "herdr_core": (
+                "herdr_core_missing",
+                "herdr_core_unsafe_identity",
+                "herdr_core_observation_failed",
+            ),
+        }
+        locations = (
+            ("provider_inventory", 0, "reason"),
+            ("provider_inventory", 0, "binary_available", "reason_codes"),
+            ("provider_inventory", 0, "cli_compatible", "reason_code"),
+            ("provider_inventory", 0, "application_compatible", "reason_code"),
+            ("readiness", "reason_codes"),
+            ("diagnostics",),
+        )
+        for family, codes in families.items():
+            for code in codes:
+                for path in locations:
+                    with self.subTest(code=code, path=path):
+                        case = copy.deepcopy(probe)
+                        doctor = case["result"]["result"]["doctor"]
+                        node = doctor
+                        for key in path[:-1]:
+                            node = node[key]
+                        if path[0] == "diagnostics":
+                            node[path[-1]] = [{"code": code}]
+                        elif path[-1] == "reason_codes":
+                            node[path[-1]] = [code]
+                            if path[0] == "readiness":
+                                node["state"] = "degraded"
+                        else:
+                            node[path[-1]] = code
+                        normalized = inspect_tools.normalize_mulgae_doctor(
+                            case, contract
+                        )
+                        self.assertEqual(normalized["doctor_capability"], "supported")
+                        gaps = inspect_tools.mulgae_prerequisite_gaps(
+                            normalized["result"]["doctor"],
+                            inspect_tools.mulgae_reason_codes(doctor["diagnostics"]),
+                        )
+                        expected = {
+                            name: [code] if name == family else [] for name in families
+                        }
+                        self.assertEqual(gaps, expected)
+
+    def test_mulgae_retains_composite_prerequisite_gaps_and_redacts_diagnostics(
+        self,
+    ) -> None:
+        probe = self.mulgae_doctor_probe()
+        probe.update(ok=False, exit_code=4)
+        doctor = probe["result"]["result"]["doctor"]
+        doctor["readiness"] = doctor["configured_readiness"] = {
+            "state": "unverified",
+            "exit_code": 4,
+            "reason_codes": ["provider_offline_readiness_failed"],
+        }
+        grok = doctor["provider_inventory"][1]
+        grok.update(
+            state="unavailable",
+            reason="provider_cli_version_below_minimum",
+            binary_available={
+                "status": "failed",
+                "reason_codes": ["herdr_core_missing"],
+            },
+        )
+        grok["cli_compatible"].update(
+            status="failed",
+            eligibility="ineligible",
+            compatibility="below_minimum",
+            observed_version="1.0.88",
+            reason_code="provider_cli_version_below_minimum",
+        )
+        doctor["diagnostics"] = [
+            {
+                "code": code,
+                "category": "readiness",
+                "redacted": True,
+                "message": "SECRET_MESSAGE",
+                "path": "/private/SECRET_PATH",
+                "details": ["SECRET_DETAILS"],
+            }
+            for code in (
+                "herdr_zcode_observation_failed",
+                "herdr_zcode_missing",
+                "herdr_zcode_observation_failed",
+                "herdr_zcode_future",
+                ["herdr_core_observation_failed"],
+            )
+        ]
+        doctor["provider_stdout"] = "SECRET_STDOUT"
+        doctor["provider_stderr"] = "SECRET_STDERR"
+        mulgae = self.inspect_with_mulgae_doctor(probe)["mulgae"]
+        self.assertEqual(mulgae["status"], "degraded")
+        self.assertEqual(mulgae["health"]["doctor_contract"], "supported")
+        self.assertEqual(mulgae["probes"]["doctor"]["exit_code"], 4)
+        self.assertEqual(
+            mulgae["health"]["prerequisite_gaps"],
+            {
+                "herdr_zcode": [
+                    "herdr_zcode_missing",
+                    "herdr_zcode_observation_failed",
+                ],
+                "herdr_core": ["herdr_core_missing"],
+            },
+        )
+        self.assertNotIn("SECRET_", json.dumps(mulgae))
+
+    def test_mulgae_doctor_bad_scalar_types_are_invalid_and_isolated(self) -> None:
+        probe = self.mulgae_doctor_probe()
+        contract = inspect_tools.mulgae_native_contract("v0.1.28")
+        paths = (
+            ("provider_inventory", 0, "state"),
+            ("provider_inventory", 0, "binary_available", "status"),
+            ("provider_inventory", 0, "cli_compatible", "status"),
+            ("provider_inventory", 0, "cli_compatible", "eligibility"),
+            ("provider_inventory", 0, "application_compatible", "status"),
+            ("provider_inventory", 0, "application_compatible", "compatibility"),
+            ("readiness", "state"),
+            ("readiness", "exit_code"),
+            ("configured_readiness", "state"),
+            ("role_route_readiness", "exit_code"),
+            ("config", "status"),
+            ("config", "locality"),
+            ("config", "provenance_state"),
+            ("assignment", "state"),
+            ("platform_evidence", 0, "cell"),
+        )
+        for path in paths:
+            for value in ([], {}):
+                with self.subTest(path=path, value=value):
+                    case = copy.deepcopy(probe)
+                    node = case["result"]["result"]["doctor"]
+                    for key in path[:-1]:
+                        node = node[key]
+                    node[path[-1]] = value
+                    normalized = inspect_tools.normalize_mulgae_doctor(case, contract)
+                    self.assertEqual(normalized["doctor_capability"], "invalid")
+        probe["result"]["result"]["doctor"]["provider_inventory"][0]["state"] = []
+        tools = self.inspect_with_mulgae_doctor(probe)
+        self.assertEqual(tools["mulgae"]["health"]["doctor_contract"], "invalid")
+        self.assertNotIn("prerequisite_gaps", tools["mulgae"]["health"])
+        self.assertEqual(tools["sanho"]["version"], "v0.2.10")
+        self.assertEqual(tools["gaori"]["version"], "v0.1.20")
+
+    def test_mulgae_doctor_readiness_pairs_and_process_exit_must_agree(self) -> None:
+        probe = self.mulgae_doctor_probe()
+        contract = inspect_tools.mulgae_native_contract("v0.1.28")
+        for state, exit_code, process_exit, reasons, expected in (
+            ("degraded", 0, 0, ["diagnostic_gap"], "supported"),
+            ("unverified", 4, 4, ["diagnostic_gap"], "supported"),
+            ("unsafe", 8, 8, ["diagnostic_gap"], "supported"),
+            ("ready", False, 0, [], "invalid"),
+            ("ready", 0.0, 0, [], "invalid"),
+            ("ready", 0, 0, ["diagnostic_gap"], "invalid"),
+            ("degraded", 0, 0, [], "invalid"),
+            ("unverified", 8, 8, ["diagnostic_gap"], "invalid"),
+            ("unsafe", 8, 0, ["diagnostic_gap"], "invalid"),
+        ):
+            with self.subTest(
+                state=state, exit_code=exit_code, process_exit=process_exit
+            ):
+                case = copy.deepcopy(probe)
+                case.update(ok=process_exit == 0, exit_code=process_exit)
+                case["result"]["result"]["doctor"]["readiness"] = {
+                    "state": state,
+                    "exit_code": exit_code,
+                    "reason_codes": reasons,
+                }
+                normalized = inspect_tools.normalize_mulgae_doctor(case, contract)
+                self.assertEqual(normalized["doctor_capability"], expected)
+
+    def test_mulgae_configured_readiness_cannot_override_conflicting_doctor_evidence(
+        self,
+    ) -> None:
+        probe = self.mulgae_doctor_probe()
+        for conflict in (
+            "unavailable",
+            "unknown",
+            "none_configured",
+            "retired",
+            "invalid",
+            "unsafe",
+            "unsafe_readiness",
+        ):
+            with self.subTest(conflict=conflict):
+                case = copy.deepcopy(probe)
+                doctor = case["result"]["result"]["doctor"]
+                if conflict in {"unavailable", "unknown"}:
+                    doctor["provider_inventory"][1]["state"] = conflict
+                elif conflict == "none_configured":
+                    doctor["configured_provider_ids"] = []
+                    for row in doctor["provider_inventory"]:
+                        row.update(configured=False, state="not_configured")
+                elif conflict == "retired":
+                    doctor["config"]["reason_codes"] = ["config_provider_retired"]
+                elif conflict in {"invalid", "unsafe"}:
+                    doctor["config"]["status"] = conflict
+                else:
+                    case.update(ok=False, exit_code=8)
+                    doctor["readiness"] = {
+                        "state": "unsafe",
+                        "exit_code": 8,
+                        "reason_codes": ["herdr_zcode_unsafe_identity"],
+                    }
+                mulgae = self.inspect_with_mulgae_doctor(case)["mulgae"]
+                self.assertEqual(mulgae["health"]["doctor_contract"], "supported")
+                self.assertEqual(
+                    mulgae["health"]["configured_readiness"]["state"], "ready"
+                )
+                self.assertEqual(mulgae["status"], "degraded")
+                if conflict == "unknown":
+                    self.assertEqual(
+                        mulgae["provider_inventory"][1]["state"], "not_observed"
+                    )
+                elif conflict == "unsafe_readiness":
+                    self.assertEqual(
+                        mulgae["health"]["prerequisite_gaps"]["herdr_zcode"],
+                        ["herdr_zcode_unsafe_identity"],
+                    )
+
+    def test_mulgae_preserves_failed_local_configuration_when_doctor_reports_ready(
+        self,
+    ) -> None:
+        probe = self.mulgae_doctor_probe()
+        doctor = probe["result"]["result"]["doctor"]
+        doctor["local_configuration"] = {
+            "status": "failed",
+            "reason_codes": ["local_configuration_invalid"],
+        }
+
+        mulgae = self.inspect_with_mulgae_doctor(probe)["mulgae"]
+
+        self.assertEqual(mulgae["status"], "degraded")
+        self.assertEqual(mulgae["health"]["doctor_contract"], "supported")
+        self.assertEqual(
+            mulgae["health"]["local_configuration"], doctor["local_configuration"]
+        )
+
+    def test_mulgae_preserves_failed_checks_on_configured_eligible_provider(
+        self,
+    ) -> None:
+        probe = self.mulgae_doctor_probe()
+        for check, changes in (
+            (
+                "binary_available",
+                {"status": "failed", "reason_codes": ["binary_missing"]},
+            ),
+            ("cli_compatible", {"status": "failed", "eligibility": "ineligible"}),
+            (
+                "application_compatible",
+                {"status": "failed", "eligibility": "ineligible"},
+            ),
+        ):
+            with self.subTest(check=check):
+                case = copy.deepcopy(probe)
+                row = case["result"]["result"]["doctor"]["provider_inventory"][0]
+                row[check].update(changes)
+
+                mulgae = self.inspect_with_mulgae_doctor(case)["mulgae"]
+
+                self.assertEqual(mulgae["status"], "degraded")
+                self.assertEqual(mulgae["health"]["doctor_contract"], "supported")
+                self.assertEqual(mulgae["provider_inventory"][0]["state"], "eligible")
+                self.assertEqual(mulgae["provider_inventory"][0][check], row[check])
+
+    def test_mulgae_grok_application_compatibility_is_required(self) -> None:
+        probe = self.mulgae_doctor_probe()
+        grok = probe["result"]["result"]["doctor"]["provider_inventory"][1]
+        del grok["application_compatible"]
+
+        mulgae = self.inspect_with_mulgae_doctor(probe)["mulgae"]
+
+        self.assertEqual(mulgae["status"], "degraded")
+        self.assertEqual(mulgae["health"]["doctor_contract"], "invalid")
+        self.assertNotIn("prerequisite_gaps", mulgae["health"])
+
+    def test_mulgae_top_level_degraded_blocks_configured_on_successful_process(
+        self,
+    ) -> None:
+        probe = self.mulgae_doctor_probe()
+        doctor = probe["result"]["result"]["doctor"]
+        doctor["readiness"] = {
+            "state": "degraded",
+            "exit_code": 0,
+            "reason_codes": ["doctor_degraded"],
+        }
+
+        mulgae = self.inspect_with_mulgae_doctor(probe)["mulgae"]
+        normalized = mulgae["probes"]["doctor"]
+
+        self.assertTrue(normalized["ok"])
+        self.assertEqual(normalized["exit_code"], 0)
+        self.assertEqual(mulgae["health"]["doctor_contract"], "supported")
+        self.assertEqual(mulgae["health"]["configured_readiness"]["state"], "ready")
+        self.assertEqual(
+            normalized["result"]["doctor"]["readiness"], doctor["readiness"]
+        )
+        self.assertEqual(mulgae["status"], "degraded")
+
+    def test_mulgae_rejected_schema_versions_do_not_reflect_raw_values(self) -> None:
+        probe = self.mulgae_doctor_probe()
+        contract = inspect_tools.mulgae_native_contract("v0.1.28")
+        for schema_source, field, sentinel in (
+            (
+                "command",
+                "output_schema",
+                "mulgae-command-result.v26/SECRET_COMMAND_PATH",
+            ),
+            ("doctor", "result_schema", "mulgae-doctor-result.v9/SECRET_DOCTOR_PATH"),
+        ):
+            with self.subTest(schema_source=schema_source):
+                case = copy.deepcopy(probe)
+                envelope = case["result"]
+                target = (
+                    envelope
+                    if schema_source == "command"
+                    else envelope["result"]["doctor"]
+                )
+                target["schema_version"] = sentinel
+                normalized = inspect_tools.normalize_mulgae_doctor(case, contract)
+                self.assertNotIn(field, normalized)
+                self.assertNotIn(sentinel, json.dumps(normalized))
+                if schema_source == "command":
+                    self.assertEqual(
+                        normalized["error_code"], "unsupported_output_schema"
+                    )
+                else:
+                    self.assertEqual(normalized["doctor_capability"], "unsupported")
 
     def test_default_inspection_does_not_call_podway_inspector(self) -> None:
         with mock.patch("inspect_tools.inspect_podway") as podway_inspector:

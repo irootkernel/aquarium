@@ -1420,7 +1420,7 @@ owns its focused checks and affected documentation.
 
 ## EPIC-048: Adopt Mulgae v0.1.28 and herdr-zcode global support
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** Unscheduled
 
@@ -1448,7 +1448,7 @@ upgrade, migration, and restoration in the dedicated UTM VM before release.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-225 | Adopt Mulgae v0.1.28 contracts and repository setup | Raise the Mulgae floor to `>=v0.1.28`, bump ZCode Desktop minimum to `>= 3.18.2`, verify `MULGAE_SKILL_FILES`, align `command-result` v26, `doctor` v9, `preflight` v13, `heartbeat` v6, `zcode`/`grok` defaults, retired-provider refusal/migration guidance, and component-neutral `dev-setup` Doctor v9 `herdr_zcode_*`/`herdr_core_*` gap reporting. | Planned | External Mulgae v0.1.28 release |
+| TASK-225 | Adopt Mulgae v0.1.28 contracts and repository setup | Raise the Mulgae floor to `>=v0.1.28`, bump ZCode Desktop minimum to `>= 3.18.2`, verify `MULGAE_SKILL_FILES`, align `command-result` v26, `doctor` v9, `preflight` v13, `heartbeat` v6, `zcode`/`grok` defaults, retired-provider refusal/migration guidance, and component-neutral `dev-setup` Doctor v9 `herdr_zcode_*`/`herdr_core_*` gap reporting. | Completed | External Mulgae v0.1.28 release |
 | TASK-226 | Add `herdr-zcode` global CLI, paired skill, and version inventory | Add `herdr-zcode` (`SHA256SUMS`-verified `.tgz`, Node/npm prerequisites, offline `--version --json`/`--check-desktop --json`, complete `use-herdr-zcode` skill tree, `aquarium-dev-setup-global-inspection.v9`) to `dev-setup-global` and `$aquarium:version`, wire `dev-setup` `herdr_zcode_*` doctor gaps to `--component herdr-zcode`, add `use-herdr-zcode` to `trusted_global_skills`, and establish upstream `herdr-core` diagnostic boundaries without repo-local, bundle, or ledger scope expansion. | Planned | External `herdr-zcode` release with `use-herdr-zcode` and license; TASK-225 |
 | TASK-227 | Align documentation, privacy/terms, and local/VM regression suites | Synchronize canonical specs (`tool-integrations.md`, `local-interfaces.md`, `review-routing.md`, `workflow-contracts.md`, including `retired_provider_artifact` read-refusal semantics), public docs, privacy/terms (including npm install registry disclosure), unit/inspector tests, `TESTING.md`, and UTM `mulgae-adoption` / `host_bundle.py` inputs with guest-prerequisite boundaries. | Planned | TASK-226 |
 | TASK-228 | Qualify installed adoption in UTM VM and close out | Verify installed Mulgae `v0.1.28` + `herdr-zcode` + `use-herdr-zcode` setup, retired-provider migration, and consumer restoration in the dedicated UTM VM; record exact guest-prerequisite/`unverified` limits, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Planned | TASK-227 |

@@ -62,20 +62,21 @@ below; do not reconstruct a Mulgae lifecycle from memory or Aquarium examples.
 Aquarium supports this minimum release and later stable releases that preserve
 or advance its machine contracts:
 
-| Mulgae release | Command envelope | Doctor | Review preflight | Configuration |
-| --- | --- | --- | --- | --- |
-| Stable `>=v0.1.27` | `mulgae-command-result.v23` or later | `mulgae-doctor-result.v7` or later | `mulgae-review-preflight.v11` or later | Native supported configuration, Config v5 at the minimum |
+| Mulgae release | Command envelope | Doctor | Review preflight | Provider heartbeat | Configuration |
+| --- | --- | --- | --- | --- | --- |
+| Stable `>=v0.1.28` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | `mulgae-review-preflight.v13` or later | `mulgae-provider-heartbeat-result.v6` or later | Native supported configuration, Config v5 at the minimum |
 
 Reject prereleases and releases below the minimum. SemVer build metadata does
 not make an otherwise stable release ineligible. Do not impose an upper release
 bound: a later stable CLI remains eligible when its command, Doctor, and
-preflight schemas meet these floors. Accept additive fields, reason codes,
+preflight schemas meet these floors. The heartbeat floor applies to separately
+authorized live heartbeat requests. Accept additive fields, reason codes,
 and canonical provider family identifiers while preserving the required typed
 fields on every reported provider row. Provider membership and order remain
 native Doctor authority. A breaking removal of a required field or another
 incompatible shape remains an unsupported contract, not a reason to reject a
 release number by itself.
-Doctor v7 still exposes the field named
+Doctor v9 still exposes the field named
 `config_v3`; consume that native field name without treating it as the project
 configuration version.
 
@@ -195,7 +196,7 @@ failure remains an explicit owned residue with its exact recovery path.
 
 Use CLI `--requirements PATH` or MCP `requirements_path` with identical path,
 roles, target, objective and independent binding in preflight and execution.
-Require preflight v11 and `requirements_assessment: v1`; non-Git requirements
+Require preflight v13 and `requirements_assessment: v1`; non-Git requirements
 execution is unsupported. Preserve native admission limits (100 items, 32 criteria
 per item), without truncation, hidden splitting or extra provider calls. Match
 preflight's `input_sha256` to the prepared bytes and completed receipt-bound
@@ -225,7 +226,7 @@ runtime and existing orchestration handoffs.
 
 Mulgae v0.1.27 reconciles the initial requirements and extraction output
 contracts so accepted role assessments survive extraction as native v3
-requirement answers. For new runs at or above the v0.1.27 minimum, the former
+requirement answers. For new runs at the v0.1.28 minimum and later supported releases, the former
 v0.1.26 report-based override for derived `answer_omitted` rows is retired:
 consume the receipt-bound native requirement answers directly, and treat any
 derived `answer_omitted` row in a new supported run as missing native coverage
@@ -239,7 +240,16 @@ as recorded.
 
 Delegate uncertain outcomes and provider-free publication reconciliation to the same-release `$use-mulgae` skill. Preserve one pending invocation and await it before terminal inspection. Inspect only the exact returned run; an unknown identity or `run_status_unavailable` remains an operational gap. Publication reconciliation follows native P0/P1/P2 classification and does not replay source or complete missing role coverage.
 
-New execution has no followup, delta, rerun, recovery-provider replay or compose operation. Historical `failed_run_recovery`, accepted roles, attempts, manifests and composite lineage are verified inspection facts only. They grant no new execution authority. Preserve historical artifacts and use their supported reads without reconstructing inputs from private logs.
+New execution has no followup, delta, rerun, recovery-provider replay or
+compose operation. Historical `failed_run_recovery`, accepted roles, attempts,
+manifests, and composite lineage provide inspection evidence only. Preserve
+historical artifacts and use supported verified reads for records whose
+provider lineage is entirely active. Public reads and exports of artifacts
+with direct or transitive retired-provider lineage fail closed with
+`retired_provider_artifact`, including after shared configuration migration.
+Record the resulting evidence gap without falling back to private logs.
+`mulgae clean` remains available under native cleanup protections and separate
+authority. See the [Mulgae migration guidance](tool-catalog.md#mulgae).
 
 An authoritatively not-started preflight or prerequisite failure retains the unused review grant and pending ordinal. `resume-current` returns to preflight and first execution on that same route, preserving the selected arrangement and source-transmission scope. Require native evidence that no invocation or run was created; an uncertain start or `review_preparation_failed` cannot use this path. Refresh the Brief, target, affected verification and applicable staged content binding before the new preflight.
 

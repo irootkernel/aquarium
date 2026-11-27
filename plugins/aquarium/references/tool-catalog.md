@@ -222,7 +222,7 @@ separate authorization through its upstream owner.
 
 Official source: `https://github.com/irootkernel/mulgae`
 
-Supported releases: stable `v0.1.27` or newer, native Apple Silicon macOS only. Resolve the newest non-draft, non-prerelease release at or above that minimum. SemVer build metadata does not make an otherwise stable release ineligible. Use the same exact tag for the CLI and its optional `use-mulgae` skill. Do not impose an upper version bound or reject a later stable `v0.1.x`, `v0.2+`, or major release solely because its version is newer. Installation requires Go `1.27.1` or newer.
+Supported releases: stable `v0.1.28` or newer, native Apple Silicon macOS only. Resolve the newest non-draft, non-prerelease release at or above that minimum. SemVer build metadata does not make an otherwise stable release ineligible. Use the same exact tag for the CLI and its optional `use-mulgae` skill. Do not impose an upper version bound or reject a later stable `v0.1.x`, `v0.2+`, or major release solely because its version is newer. Installation requires Go `1.27.1` or newer.
 
 Install an approved tag:
 
@@ -234,13 +234,15 @@ The binary does not install the agent skill. Repository setup diagnosis uses onl
 
 | Mulgae | Command envelope | Doctor | Configuration | Provider inventory |
 | --- | --- | --- | --- | --- |
-| Stable `>=v0.1.27` | `mulgae-command-result.v23` or later | `mulgae-doctor-result.v7` or later | Native supported configuration, Config v5 at the minimum | ZCode, Grok, Codex, Cursor, and AGY at v0.1.27; later canonical families are accepted as reported by the native Doctor contract |
+| Stable `>=v0.1.28` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | Native supported configuration, Config v5 at the minimum | ZCode and Grok at v0.1.28. Later canonical families are accepted as reported by the native Doctor contract. |
 
 Reject prereleases, versions below the minimum, and responses below a machine-contract floor. Accept later numbered schemas, additive fields, bounded reason codes, and canonical provider family identifiers while continuing to require the baseline typed fields on every reported provider row. Provider membership and order remain native Doctor authority so a later stable release may add, reorder, or retire families without an Aquarium-only version block. If the minimum Doctor contract is absent, report the capability as unsupported; never fabricate failed dimensions or reconstruct them from `.mulgae/config.yaml` or `.mulgae/local.yaml`.
 
-User-global setup intentionally observes only the stable release floor and Apple Silicon platform. Its `version_supported` result does not claim that a repository's command, Doctor, configuration, or review contracts have been verified. Repository setup owns command and Doctor verification after the native configuration pair is available. Review execution separately requires `mulgae-review-preflight.v11` or later through the same-release `$use-mulgae` skill and the shared review contract.
+User-global setup intentionally observes only the stable release floor and Apple Silicon platform. Its `version_supported` result does not claim that a repository's command, Doctor, configuration, or review contracts have been verified. Repository setup owns command and Doctor verification after the native configuration pair is available. Review execution separately requires `mulgae-review-preflight.v13` or later through the same-release `$use-mulgae` skill and the shared review contract.
 
-The supported Doctor contract reports `config_v3`, `local_configuration`, `provider_identity`, `configured_readiness`, and `role_route_readiness` independently. The `config_v3` field name remains present in Doctor v7 and does not identify the project's Config version. Preserve each Doctor's `verified`, `failed`, `unverifiable`, and `not_applicable` states and each configured `provider_inventory[]` row's `binary_available`, `cli_compatible`, and `application_compatible` fields. Preserve application compatibility separately because it is independent from CLI or protocol compatibility. Treat an applicable compatibility result as ready only when its `eligibility` is `eligible`; `newer_than_verified` remains ready under that eligibility. Treat setup as configured only when `configured_readiness.state=ready` and `exit_code=0`. Do not gate or report setup on static evidence, heartbeat, historical reviews, or `review_qualified`, and never report native homes, executable paths, credential-profile homes, credentials, diagnostic messages, request IDs, timestamps, or raw provider output.
+Doctor v9 reports `config_v3`, `local_configuration`, `provider_identity`, `configured_readiness`, and `role_route_readiness` independently. `config_v3` is the native check name. Preserve the individual check states and each `provider_inventory` row's `binary_available`, `cli_compatible`, and `application_compatible` fields. Consume CLI and application eligibility independently. An applicable compatibility result with `eligibility=eligible` remains eligible when its `compatibility` is `newer_than_verified`.
+
+Report setup as configured only when the admitted config is ready, top-level and configured readiness are both `ready/0` with a matching process exit, and at least one provider row is configured and every configured row is `eligible`. A configured `unavailable` row or a configured row whose unfamiliar state was normalized to `not_observed` blocks configured status. Preserve native refusal codes and report bounded prerequisite codes from supported Doctor results. Keep native homes, executable paths, credentials, diagnostic messages, request IDs, timestamps, and raw provider output private. Static evidence, heartbeat, historical reviews, and live review qualification are outside the setup decision.
 
 Setup does not need `mulgae providers --output json`. If that command is explicitly inspected outside the default setup flow, keep `offline_ready_provider_count` and `static_evidence_ready_provider_count` distinct; missing static evidence is not a generic unavailable provider.
 
@@ -248,9 +250,9 @@ Install `use-mulgae` from the complete verified `skills/use-mulgae/` subtree at 
 
 If the target already exists, compare it with the verified source, show the complete diff, follow the shared backup policy, and obtain separate replacement approval. Under the no-backup policy, remove only the exact approved target after the incoming file set is fully verified; disclose that local modifications will not be recoverable from the release ref. Never overwrite, merge, delete, or repair another discovered copy silently. After installation or replacement, tell the user to restart Codex so a new session loads the skill snapshot.
 
-Mulgae configuration has two authorities. `.mulgae/config.yaml` is Git-shareable project policy; `.mulgae/local.yaml` is untracked mode-`0600` machine configuration. Load the installed same-release `$use-mulgae` authoring guidance before proposing configuration. At the v0.1.27 minimum, Config v5 supports ZCode, Grok, Codex, Cursor, and AGY; ZCode requires app version 3.12.3 or newer, Grok requires CLI 1.0.34 or newer, and Codex requires CLI 0.154.0 or newer. Consume the selected Doctor's `cli_compatible` and `application_compatible` results instead of reproducing Mulgae's version decisions. Show discovered executable, app-bundle, launcher, data-home, and credential-home paths only in the exact private setup proposal, never in the diagnostic report.
+Mulgae configuration has two authorities. `.mulgae/config.yaml` holds Git-shareable project policy, and `.mulgae/local.yaml` holds untracked mode-`0600` machine configuration. Load the installed same-release `$use-mulgae` authoring guidance before proposing configuration. Mulgae v0.1.28 supports ZCode and Grok in Config v5. ZCode requires `herdr-zcode >=0.2.0`, `herdr-core` (`hc`), and ZCode Desktop `>=3.18.2` (verified through `4.0.0`). Grok requires CLI `>=1.0.89` and `hc`. Use the selected Doctor's `cli_compatible` and `application_compatible` results for version decisions. Show resolved machine-local paths only in the private setup proposal.
 
-Before proposing initialization, resolve one effective setup selection: the provider portfolio, enabled roles, provider-specific shared policy, and intended role assignments. A new project with no explicit selection uses ZCode, Grok, and Codex with the six non-UI roles enabled and ZCode as every role's primary provider. Its shared policy pins Grok to `grok-4.7` with `medium` reasoning effort and Codex to `gpt-5.6-sol` with `medium` reasoning effort.
+Before proposing initialization, resolve the provider portfolio, enabled roles, shared policy, and intended assignments. A new project with no explicit selection uses ZCode and Grok. Native initialization defaults ZCode to `account:zai-individual-coding-plan/GLM-5.4` and `max`, and Grok to `grok-4.7` and `high`.
 
 An explicit user selection becomes the effective setup selection. Complete any omitted dimensions through the same-release `$use-mulgae` authoring contract, preserving native provider defaults where the user did not request a pin. Do not add an unselected default provider, role, model, or assignment to that selection.
 
@@ -258,25 +260,20 @@ Resolve the exact machine-local paths for the effective selection before the pro
 
 ```bash
 mulgae init \
-  --providers zcode,grok,codex \
+  --providers zcode,grok \
   --roles logic,security,maintainability,product,documentation,testing \
   --zcode-app-bundle <canonical-zcode-app-bundle> \
   --grok-executable <canonical-grok-executable> \
-  --grok-model grok-4.7 \
-  --grok-reasoning-effort medium \
-  --codex-executable <canonical-codex-executable> \
-  --codex-model gpt-5.6-sol \
-  --codex-reasoning-effort medium \
   --output json
 ```
 
-Mulgae's `auto` selection requires ZCode and Grok and includes AGY when installed; it does not satisfy Aquarium's explicit default portfolio. When AGY is explicitly included, preserve native documentation-role preference for AGY. Cursor remains an explicit text-role selection. AGY uses the OS user's default Gemini account; do not invent credential-profile or credential-home options. Both families use the release-matched authoring skill and native compatibility results. With Aquarium's explicit ZCode/Grok/Codex portfolio, native role preferences assign all six roles to ZCode. Verify those assignments from admitted configuration rather than rewriting the generated file. Add `artist` only for an explicitly declared UI project.
+Mulgae's `auto` selection requires ZCode and Grok. The default six non-UI roles prefer ZCode. Verify assignments from admitted configuration. For an explicitly declared UI project, add `--project-kind ui` and include `artist` in the roles. `artist` uses ZCode only.
 
-ZCode uses the user's v2 Individual Coding Plan state. Config v5 may declare a project model and reasoning effort independently; an omitted value preserves the app-server default for that dimension. Use the same-release authoring guidance for an explicitly selected ZCode policy. Setup must not read or edit ZCode account state, expose selected values, or authenticate the user. Consume only Mulgae's redacted provider identity and readiness results. Explicit ZCode, Grok, and Codex model and reasoning selections remain shared project policy bound through qualification and execution.
+ZCode uses the user's v2 Individual Coding Plan state. In an existing Config v5 pair, preserve explicitly configured model and effort values independently. An omitted field continues to use the ZCode session or Grok provider default for that dimension. Use the same-release authoring guidance for explicit overrides. Consume Mulgae's redacted provider identity and readiness when diagnosing setup. Explicit model and effort selections remain shared project policy bound through qualification and execution.
 
 After initialization, require verified `config_v3`, `local_configuration`, and `provider_identity` checks plus ready `configured_readiness` and `role_route_readiness` with exit code `0`. Compare the structured initialization result and redacted Doctor output with the effective setup selection. The result's configured provider IDs must match the selected portfolio. Every selected provider row must be configured and eligible, every applicable compatibility result must be eligible, and the provider inventory's role references must match the intended assignments. Every explicitly pinned model or reasoning-effort value must also remain identical in the approved request and returned command envelope.
 
-Do not require an unselected provider or role. For the default selection, these rules require all three providers to be eligible and all six roles to route to ZCode. If any applicable condition fails, a Mulgae-scoped setup is `failed` and an otherwise successful full setup is `partial`; neither may report Mulgae as ready. Preserve any native initialization failure without hand-editing a partial result. Provider CLI installation and authentication remain outside both setup skills.
+Do not require an unselected provider or role. For the default selection, require ZCode and Grok to be eligible and all six roles to route to ZCode. If any applicable condition fails, a Mulgae-scoped setup is `failed` and an otherwise successful full setup is `partial`; neither may report Mulgae as ready. Preserve any native initialization failure without hand-editing a partial result. Provider CLI installation and authentication remain outside both setup skills.
 
 Initialization creates the selected release's Config pair and does not edit Git ignore state. For an existing valid Config v5 file, derive the effective setup selection from Mulgae's redacted Doctor inventory and role references; do not apply the new-project defaults or read raw configuration during diagnosis, bootstrap, refresh, or unrelated repair. When a clone contains only shared `config.yaml`, plain `mulgae init --output json` bootstraps only `local.yaml` and rejects project-policy options.
 
@@ -290,39 +287,15 @@ Under the no-backup policy, disclose that legacy project policy, private paths, 
 
 If initialization fails, preserve the failure and do not partially edit either authority. Offer the disclosed restoration only when a verified backup exists; otherwise report that no rollback copy is available. Never reinterpret legacy provider policy or private paths automatically.
 
-When the user selects Codex, require the minimum for the selected Mulgae release and let Mulgae diagnose its authenticated readiness; never sign in, read `auth.json`, or accept an API-key environment variable on the user's behalf. A single-profile configuration uses the selected native Codex login with `mulgae init --providers codex --roles <roles> --output json`. Optional model and reasoning-effort values are shared project policy; omission preserves Codex CLI defaults.
+Config v5 policies that name `cursor`, `codex`, `agy`, or legacy `kimi` fail closed with `config_provider_retired`. Under the existing approval and backup rules, manually edit only shared `.mulgae/config.yaml`. Remove the retired provider blocks and role references and any obsolete `default_credential_profile` and `roles.*.credential_profile` fields, which can fail strict decoding under `KnownFields(true)`. Ensure the shared policy contains the required active `zcode` and/or `grok` blocks and reassign each affected role's `primary_provider` to a configured active provider. Remove legacy `fallback_provider` and `fallback_repair_attempts` fields so the shared policy conforms to Config v5.
 
-For several Codex identities, keep the two authorities separate using the selected release's native configuration shape; it is sufficient for the active setup session even when a newly replaced `$use-mulgae` skill will not load until Codex restarts:
-
-```yaml
-# .mulgae/config.yaml project policy (relevant fields)
-providers:
-  codex:
-    default_credential_profile: "personal"
-roles:
-  logic: {enabled: true, primary_provider: "codex"}
-  security: {enabled: true, primary_provider: "codex", credential_profile: "work"}
-```
-
-```yaml
-# .mulgae/local.yaml private machine mapping (relevant fields)
-providers:
-  codex:
-    executable: "/absolute/path/to/the/common/codex"
-    credential_homes:
-      - profile: "personal"
-        home: "/absolute/private/CODEX_HOME"
-      - profile: "work"
-        home: "/absolute/private/work-CODEX_HOME"
-```
-
-Use operator-chosen lowercase kebab-case aliases, map exactly the default and role override aliases in lexical order, and use one common real Codex executable. Obtain separate approval for the shared policy and private local mapping, show the exact proposed YAML privately, and preserve unrelated fields in the selected Config version. Mulgae may project only the selected home's `auth.json` into a disposable runtime; do not expose profile paths or credential material. After writing, require the selected Doctor contract to verify provider identity, report the intended role-to-profile aliases through redacted role references, and mark Codex binary and CLI compatibility ready without returning any home or executable path.
+After that shared edit, run the approved `mulgae init --refresh-local --output json` and rerun offline Doctor. The native refresh preserves the edited shared policy and replaces `.mulgae/local.yaml` from that policy and newly discovered paths, replacing legacy machine-local `credential_homes` in the process. Migration restores future active-provider use. Public reads and exports of artifacts with direct or transitive retired-provider lineage still return `retired_provider_artifact`. `mulgae clean` remains available under its native cleanup protections and separate authority. See [Mulgae review consumption](mulgae-review-contract.md#reconcile-incomplete-reviews).
 
 Review execution, extraction, and provider-free publication reconciliation belong to the paired `$use-mulgae` skill. [mulgae-review-contract.md](mulgae-review-contract.md) defines how Aquarium consumes published reports and structured findings; setup does not run or inspect extraction artifacts. Live-provider reviews (`mulgae review`, `run_review`, and `start_review`) additionally require an existing selected private `HAEPARI_HOME` with Haepari `advisory-lock/v1` and a registered capacity-one `mulgae-review` lock resource whose hold policy covers the admitted native review budget. The selected `HAEPARI_HOME` must reach the actual CLI or MCP server process; a validated inherited `HAEPARI_LOCK_GRANT` is borrowed read-only within that installation. Local `--preflight`, receipt-bound inspection, and no-change reviews remain provider-free and lock-free. Route CLI or paired-skill gaps to `$aquarium:dev-setup-global` and repository MCP configuration to `$aquarium:dev-setup`. Controller/resource diagnosis or configuration follows the Haepari component's separately approved setup scope.
 
 Repository setup verification remains limited to version, the minimum command and Doctor contracts, and effective MCP registration. Do not infer new setup probes from extraction, recovery, runtime diagnostics, Haepari lock coordination, or lifecycle support; offline Mulgae Doctor and the separate opt-in Haepari setup component retain their distinct meanings, and neither claims live-review lock readiness. Doctor's adapter-owned local version command is offline: it uses no credential projection, project working directory, provider API, or network request. Do not inspect config contents or runs, and do not invoke heartbeat, qualification, preflight, review, source transmission, or MCP startup to validate setup.
 
-Heartbeat is outside setup. Only after a separate explicit user request acknowledging possible authentication, network access, cost, and remote logging may an agent propose `mulgae heartbeat --provider <family> --authorize-live-request --output json`, adding `--credential-profile <profile>` only for an explicitly selected named Codex configuration. Never add `--authorize-live-request` automatically. Require `mulgae-provider-heartbeat-result.v3` or later and preserve its typed outcome without retry. Do not promote success into offline readiness or review qualification. Without authorization, preserve Mulgae's `attempted=false` and `live_authorization_required` result.
+Heartbeat is outside setup. Only after a separate explicit user request acknowledging possible authentication, network access, cost, and remote logging may an agent propose `mulgae heartbeat --provider <family> --authorize-live-request --output json`. Never add `--authorize-live-request` automatically. Require `mulgae-provider-heartbeat-result.v6` or later and preserve its typed outcome without retry. Do not promote success into offline readiness or review qualification. Without authorization, preserve Mulgae's `attempted=false` and `live_authorization_required` result.
 
 Propose these root-anchored Git ignore rules through an exact reviewed diff:
 
@@ -331,7 +304,7 @@ Propose these root-anchored Git ignore rules through an exact reviewed diff:
 !/.mulgae/config.yaml
 ```
 
-Verify that only `.mulgae/config.yaml` is trackable and that `.mulgae/local.yaml` and all runtime state remain untracked and ignored. Do not generate or propose `.mulgaeignore`: v0.1.27 neither generates nor processes it. Leave existing user files untouched and reassess paths previously excluded by them before an authorized review. Git ignore rules select workspace candidates, include tracked files even when patterns match, and do not deny provider reads. Source selection and read access follow the same-release native contract.
+Verify that only `.mulgae/config.yaml` is trackable and that `.mulgae/local.yaml` and all runtime state remain untracked and ignored. Mulgae v0.1.28 neither generates nor processes `.mulgaeignore`. Leave it out of setup proposals. Leave existing user files untouched and reassess paths previously excluded by them before an authorized review. Git ignore rules select workspace candidates, include tracked files even when patterns match, and do not deny provider reads. Source selection and read access follow the same-release native contract.
 
 Treat MCP as an optional, separately approved component and prefer one user-global registration in the active Codex home (`$CODEX_HOME/config.toml`, default `~/.codex/config.toml`). A global registration inherits the active Codex session's working directory, so do not pin a repository path or `cwd`:
 
