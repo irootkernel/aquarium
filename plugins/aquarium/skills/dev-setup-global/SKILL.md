@@ -122,4 +122,6 @@ Accept a bounded `dev-setup-bundle` handoff containing the manifest digest and u
 
 ## Report
 
+Lead the user-facing report with the global setup goal targeted and whether it was achieved and verified, the concrete outcome (including failures, skipped checks, or gaps), and any remaining next step naming who acts, then provide the per-component evidence below.
+
 Report every selected component as current, missing, incompatible, different, duplicated, unsafe, or freshness-unverifiable; include resolved versions and sources, exact canonical targets, actions and exit status, backup and restoration evidence, cleanup, restart requirements, and remaining gaps. State explicitly that no repository configuration, staging, commit, or publication was performed.

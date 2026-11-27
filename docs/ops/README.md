@@ -24,7 +24,7 @@ reenable installation before adopting the handler. The
 [test profile](../../plugins/aquarium/skills/test-setup/references/profiles.md#runtime-and-dependency-preparation)
 defines the guard and language-specific offline dependency policies.
 
-This directory owns maintainer and operator guidance for configuring, diagnosing, recovering, and safely updating Aquarium's real development and local runtime environments. It does not replace the user-facing installation and upgrade guidance in the root README, implementation-changing guidance in `docs/implementation-tips/`, or executable authority in skills, Procedures, the Makefile, and repository instructions.
+This directory owns maintainer and operator guidance for configuring, diagnosing, recovering, and safely updating Aquarium's real development and local runtime environments. It does not replace the user-facing installation and upgrade guidance in the root README, implementation-changing guidance in `docs/implementation-tips/`, or executable authority in skills, Procedures, the Makefile, and repository instructions (except [`release-policy.md`](release-policy.md), which root [`AGENTS.md`](../../AGENTS.md) explicitly designates as Aquarium's normative repository release policy).
 
 ## Current Operational Surface
 
@@ -50,6 +50,11 @@ The [integrated tool rollout runbook](integrated-tool-rollout.md) owns the
 Aquarium-owned Haepari workflow routing, verification through existing tool
 commands, conditional producer correction protocol, reusable cleanup and [Podway qualification outcomes](../../tests/vm/README.md#podway-v0216-managed-qualification-and-epic-032-reuse),
 and the handoff to `EPIC-033`.
+
+The [release policy](release-policy.md) owns Aquarium's normative repository
+release rules, prerequisites, compatibility and managed installed-VM gates,
+Full/Light release commands, and publication order designated by root
+[`AGENTS.md`](../../AGENTS.md).
 
 ## Runbook Requirements
 

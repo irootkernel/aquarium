@@ -7,7 +7,7 @@ restoration. The persistent guest is not reset.
 
 The [consumer contract](../../plugins/aquarium/references/haepari-integration.md),
 [VM guide](../../tests/vm/README.md) and [testing authority](../../TESTING.md)
-own the interfaces and scenarios. [Release policy](../../AGENTS.md#release-policy)
+own the interfaces and scenarios. [Release policy](release-policy.md)
 selects one managed `release-acceptance` Job. TASK-090 qualified this path
 against its exact installed candidate; the [VM guide](../../tests/vm/README.md#qualified-pilot-and-limits)
 records the observed outcomes and limits. Each release retains its own

@@ -65,7 +65,7 @@ available without the shared environment. Use the shared
 [Aquarium Python runtime](../../references/python-runtime.md). A missing or
 broken environment needs the scoped `dev-setup-global` continuation for
 `aquarium-python`; do not install packages into the target project or select a
-project interpreter as a dependency workaround. Preserve managed canonical copies, adopted repository obligations, ignored exact local bundles and optional reusable library sources as distinct roles under [agents guidance](references/agents-guidance.md).
+project interpreter as a dependency workaround. Preserve managed canonical copies, adopted repository obligations, ignored exact local bundles and optional reusable library sources as distinct roles under [the tool catalog](../../references/tool-catalog.md) and [adaptive procedures](../../references/adaptive-procedures.md).
 
 Never read credential values or open `.env*`, authentication, key, token, secret, or credential files. Use repository authorities, safe placeholders, and redacted native readiness only. Do not create or read `.aquarium` or another central selection file.
 
@@ -131,17 +131,17 @@ An explicit diagnosis-only request suppresses mutation proposals. A scoped conti
 
 ## Reconcile Repository Guidance
 
-Review the complete AGENTS.md and any existing root CLAUDE.md during general setup or an explicit guidance request. Reuse verified repository facts while assessing structure, behavior, duplication, and project-specific constraints. Check for Claude instruction files from the requested working directory through the Git root and its ancestors that prevent default AGENTS.md loading. Read only the root CLAUDE.md for migration; check other blocking files by existence alone. If a blocker would remain after root CLAUDE.md removal, report it, withhold that removal proposal, and do not report guidance ready. Continue independent setup components. An explicit diagnosis-only request reports findings without drafting a proposal.
+Review the complete AGENTS.md and any existing root CLAUDE.md during general setup or an explicit guidance request. Reuse verified repository facts while assessing structure, behavior, duplication, root byte size against the advisory cross-host thresholds in `agents-guidance.md` (`<= 12 KiB` target, `> 16 KiB` refactor warning, `> 20 KiB` AGY truncation hazard), immutable machine-parsed `Project Configuration` declarations (`## Project Configuration`, `Aquarium release notes:`, `Aquarium evidence root:`), and project-specific constraints. Check for Claude instruction files from the requested working directory through the Git root and its ancestors that prevent default AGENTS.md loading. Read only the root CLAUDE.md for migration; check other blocking files by existence alone. If a blocker would remain after root CLAUDE.md removal, report it, withhold that removal proposal, and do not report guidance ready. Continue independent setup components. An explicit diagnosis-only request reports findings without drafting a proposal.
 
 When a change is needed:
 
-1. Preserve the meaning of repository-specific rules, applicable stricter constraints, unrelated content, and tool-managed blocks. Resolve actual semantic conflicts with the user.
-2. Reorganize the full instruction body around the standard in `agents-guidance.md`, including its seven core behaviors and mandatory commit-message authority. Rewrite and consolidate common prose, move rules to their proper sections, and remove duplication; do not limit the proposal to small additions or preserve the old arrangement for its own sake.
-3. Include tool references only for evidenced repository integrations and canonical global skills that exist. Do not inspect those global skill contents.
+1. Preserve the meaning of repository-specific rules, established user addressing/language sections, immutable machine-parsed `Project Configuration` declarations, applicable stricter constraints, unrelated content, and tool-managed blocks. Resolve actual semantic conflicts with the user.
+2. Reorganize the full instruction body around the standard in `agents-guidance.md`, including its seven core behaviors, advisory size budget, and mandatory commit-message authority. Rewrite and consolidate common prose, move rules to their proper sections, keep pointers compact instead of copying manuals or bulky runbooks (replacing inline normative runbooks with a pointer only when the destination canonical document already contains them; otherwise retain them and recommend externalizing first via `$aquarium:document-update`, `$aquarium:docs-setup`, or a separately approved doc change), and remove duplication; do not limit the proposal to small additions or preserve the old arrangement for its own sake.
+3. Include pre-invocation routing and guardrail references only for evidenced repository integrations and canonical global skills that exist. Do not inspect those global skill contents.
 4. Show one complete AGENTS.md diff together with the proposed removal of an existing root CLAUDE.md only when no other loading blocker remains.
 5. Apply only that exact diff under authorization that covers it and after a fresh target snapshot and loading-blocker check from the requested working directory. Use existing approval when it covers the displayed changes; otherwise obtain approval once.
 
-When the full review establishes that AGENTS.md already satisfies the standard and root CLAUDE.md is absent, report no guidance change and any loading blocker as an unresolved gap. Equivalent wording does not require a rewrite. Guidance approval never authorizes tool setup, staging, commit, or publication.
+When the full review establishes that AGENTS.md already satisfies the standard and root CLAUDE.md is absent, report no guidance change along with any advisory root size warning (`> 16 KiB` / `> 20 KiB`) and any loading blocker as an unresolved gap. Equivalent wording does not require a rewrite. Guidance approval never authorizes tool setup, staging, commit, or publication.
 
 ## Bundle and Continuation Intake
 
@@ -182,6 +182,8 @@ fields, nullability rules, and closed problem codes in the
 [production-status specification](../../references/production-status.md).
 
 ## Report
+
+Lead the user-facing report with the setup goal targeted and whether it was achieved and verified, the concrete outcome (including failures, skipped checks, or gaps), and any remaining next step naming who acts, then provide the required workflow evidence below; keep `change-origin` and closed JSON result schemas unchanged.
 
 When approved repository files changed, include their verified `change-origin` in the workflow result for a later separately authorized commit. Preserve an inherited coordinator owner when applicable. Report the origin separately from native receipts and closed JSON result schemas; it grants no staging or commit authority.
 

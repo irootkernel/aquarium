@@ -198,7 +198,7 @@ A non-canonical admission fails without creating a terminal record. A canonical 
 
 A malformed request that cannot authenticate the exact claim is rejected before admission. Any nonzero helper result is `INCOMPLETE` for the release workflow even when its immutable terminal record says `REJECTED`.
 
-Return the intended version, previous release or confirmed first-release state, candidate SHA, commit range, Design Gate enrollment state, active-gate matrix, commit-to-scenario release-delta matrix, authoritative frozen confirmation record, scenario commands and outcomes, source-repository status, retained `/tmp` evidence root, verified findings, and evidence gaps.
+For user-facing QA reports, lead with the QA goal targeted and overall verdict (`INCOMPLETE`, `FINDINGS`, or `PASS`), the concrete outcome (including verified findings or evidence gaps), and any remaining next step naming who acts, while keeping verdict precedence, frozen records, enclosing-handler handoffs, and closed helper schemas unchanged. Return the intended version, previous release or confirmed first-release state, candidate SHA, commit range, Design Gate enrollment state, active-gate matrix, commit-to-scenario release-delta matrix, authoritative frozen confirmation record, scenario commands and outcomes, source-repository status, retained `/tmp` evidence root, verified findings, and evidence gaps.
 
 Classify verified findings as:
 

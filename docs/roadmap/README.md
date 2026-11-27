@@ -28,7 +28,7 @@ Epic status is independent of child task status. Completing every child does not
 
 ## v0.1.23 release prerequisite
 
-Aquarium v0.1.23 must not be released until `aquarium-dev` retirement is complete and verified under EPIC-033. The [repository release policy](../../AGENTS.md#release-policy) applies this condition to both full and light releases. Completion requires all of the following:
+Aquarium v0.1.23 must not be released until `aquarium-dev` retirement is complete and verified under EPIC-033. The [repository release policy](../ops/release-policy.md) applies this condition to both full and light releases. Completion requires all of the following:
 
 - Every actual consumer, including Aquarium, has removed its channel-specific integration and detached its owned hooks and development services, or verified their absence.
 - The v0.1.23 candidate removes the common manager, launcher, MCP declaration, development-channel setup/status consumers and obsolete producer interfaces. Supported build, test and ordinary tool workflows work without the channel.

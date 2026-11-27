@@ -202,6 +202,8 @@ Before drafting the next-cycle change, reconcile the branch state left by public
 
 ## Report
 
+Lead the user-facing report with the release goal targeted and whether it was achieved and verified, the concrete outcome (including failures, skipped checks, or gaps), and any remaining next step naming who acts, then provide the required release evidence below; keep closed machine schemas and inter-agent handoffs unchanged.
+
 Return the intended version, mode, previous release or confirmed first-release baseline, every candidate and release commit SHA including the distinct direct-QA, release-basis, and correction commit identities, QA binding, exact reuse-attempt fact and approval, changelog path and decision, release-qa result and evidence root, frozen gate checkpoints, and suffix and final aggregate commands and exit codes.
 
 Also return publication-state classification and per-object status, push, tag, hosted Release and peeled-target verification, next planned version and its separate commit or gap, current Git state, and any remaining uncertainty.

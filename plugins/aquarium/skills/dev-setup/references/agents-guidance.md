@@ -1,8 +1,8 @@
 # Repository Operating Guidance
 
-This reference is the `dev-setup` standard for root AGENTS.md guidance and migration of an existing root CLAUDE.md. General setup always reviews the complete instruction body against it and prepares a full reorganization where needed. Tool-limited requests and scoped continuations stay within their requested component and direct prerequisites. Honor explicit guidance exclusions, including `agents_guidance: skip`; diagnosis-only requests report findings without drafting a proposal.
+This reference is the `dev-setup` standard for root `AGENTS.md` guidance and migration of an existing root `CLAUDE.md`. General setup always reviews the complete instruction body against it and prepares a full reorganization where needed. Tool-limited requests and scoped continuations stay within their requested component and direct prerequisites. Honor explicit guidance exclusions, including `agents_guidance: skip`; diagnosis-only requests report findings without drafting a proposal.
 
-Aim for the standard's full structure and behavior while preserving project-specific meaning. Rewrite, regroup, and consolidate common guidance as needed. If AGENTS.md already meets the standard and root CLAUDE.md is absent, report no guidance change; equivalent wording alone is not a reason to rewrite.
+Aim for the standard's full structure and behavior while preserving project-specific meaning. Rewrite, regroup, and consolidate common guidance as needed. If `AGENTS.md` already meets the standard and root `CLAUDE.md` is absent, report no guidance change; equivalent wording alone is not a reason to rewrite.
 
 The scope and root-cause principles incorporate guidance adapted from `multica-ai/andrej-karpathy-skills` commit `2c606141936f1eeef17fa3043a72095b4765b9c2`. Do not contact that repository or fetch its text while preparing a proposal. The seven-part core behavior below and this repository's instructions are the proposal authority.
 
@@ -19,15 +19,17 @@ Use this order for both new and existing files. Reorganize the complete body to 
 
 ### 1. Lead with Conclusions
 
-- State the result or current finding first, followed by useful evidence and material limits.
-- Do not repeatedly restate requirements or narrate routine work.
+- Lead with the result or current finding. For questions, answer directly with only the evidence and limits needed for accuracy; a question is not a request to start work unless the user intends action.
+- For requested work reported to the user (changes, investigations, or reviews), communicate in proportion to task size: the goal targeted and whether it was achieved and verified (met, partly met, unverified, or blocked); the concrete outcome including failures, skipped checks with reasons, and remaining uncertainty; and any remaining next step naming who acts (or state clearly when nothing remains; never invent unrelated follow-up work).
+- Omit step-by-step mechanics unless the user asks or the detail is required for approval, safety, failure diagnosis, a departure from the request, or an active workflow or agent handoff contract.
+- Do not restate requirements, narrate routine work, or expose private chain-of-thought.
 
 ### 2. Reuse Verified Information
 
-- Inspect the requested code and its named authorities before changing anything. Resolve discoverable facts before asking Master.
-- Before changing a feature, read applicable directory AGENTS.md files and the canonical documents relevant to the change. Respect the selected harness's native instruction scope and precedence.
+- Inspect the requested code and its named authorities before changing anything. Resolve discoverable facts before asking the user.
+- Before changing a feature, read applicable directory `AGENTS.md` files and the canonical documents relevant to the change. Respect the selected harness's native instruction scope and precedence.
 - Reuse established facts instead of reading or searching for them again. Recheck only the affected information when relevant state changes, evidence conflicts, or missing context makes it unreliable.
-- State material assumptions and surface meaningful trade-offs. Ask when unresolved ambiguity would materially change the result, and push back on conflicts with repository authority, safety, or Master's goal.
+- State material assumptions and surface meaningful trade-offs. Ask when unresolved ambiguity would materially change the result, and push back on conflicts with repository authority, safety, or the user's goal.
 
 ### 3. Act on Sufficient Evidence
 
@@ -35,8 +37,8 @@ Use this order for both new and existing files. Reorganize the complete body to 
 - Weigh correctness, performance, maintainability, and structural fit rather than diff size alone. If a broader design exceeds scope, complete a bounded step that satisfies current acceptance criteria.
 - Reuse established patterns. Avoid speculative features, abstractions, configurability, compatibility layers, and handling for states repository invariants make impossible. Simplify complexity that the required behavior does not justify.
 - Touch only what the outcome and its verification require. Preserve unrelated user work, match local style, and remove only artifacts made obsolete by this change.
-- Read directory-guide adoption coverage in the root documentation index. Maintain affected canonical documents and existing applicable guides, including guides outside that coverage. Within adopted coverage, add guides for new feature boundaries as part of the authorized work. Report uncovered areas without unrelated backfill; guide absence alone adds no workflow blocker. Finish affected documentation before candidate review.
-- Record only independent remaining work in the canonical `deferred-feedback` owner. If none exists, propose the entry and obtain approval before creating an owner. Promote epic-sized work to a TODO candidate or roadmap unit; never defer current correctness or acceptance work.
+- Maintain affected canonical documents and existing applicable guides before review; follow any declared directory-guide adoption coverage without unrelated backfill.
+- Defer only independent future work to the repository's deferred-work or roadmap owner; never defer current correctness or acceptance work.
 
 ### 4. Carry Authorization Forward
 
@@ -52,28 +54,27 @@ Use this order for both new and existing files. Reorganize the complete body to 
 ### 6. Finish When Complete
 
 - Continue until deliverables and required verification are complete or a concrete blocker prevents progress.
-- Once material constraints are resolved or clearly reported, provide the handoff and stop. Report the result, necessary evidence, skipped checks and their reasons, and remaining uncertainty without opening unrelated work.
+- Once material constraints are resolved or clearly reported, provide any required handoff and stop without opening unrelated work.
 
 ### 7. Delegate Selectively
 
 - Use a sub-agent only for an independent task when the expected benefit outweighs coordination cost.
 - Honor explicitly required independent reviews and any restrictions on delegation. Keep tightly coupled work local.
 
-## Master Preferences
+## User and Language Preferences
 
-- Respond to Master in Korean using polite speech. When directly addressing the user, use exactly `Master`.
-- Keep repository artifacts in the repository's established language and style. When no convention exists, use English unless Master requests otherwise.
-- Report concise conclusions and useful evidence without exposing private chain-of-thought.
+- Keep repository artifacts in the repository's established language and style. When no convention exists, use English unless the user requests otherwise.
+- Preserve any verified repository-specific user addressing or response-language preferences already established in the project; do not inject personal addressing defaults into unrelated repositories.
 
 ## Aquarium Development Guide
 
-<references only for selected and installed Aquarium or paired skills, plus repository-specific command routing>
+<pre-invocation routing and guardrails only for selected and installed Aquarium or paired skills>
 
 ## Project Configuration
 
 ### Repository Index and Authorities
 
-<project purpose, authority documents, key components or entrypoints, and canonical build, generation, lint, and test commands>
+<project purpose, authority documents, immutable machine-parsed keys, key entrypoints, and canonical build, lint, test, and release-policy pointers>
 
 ### Commit Messages
 
@@ -81,69 +82,75 @@ Use this order for both new and existing files. Reorganize the complete body to 
 
 ### Project-Specific Operating Rules
 
-<only verified repository-specific constraints and exceptions>
+<only verified repository-specific constraints, invariants, and exceptions>
 ```
 
-Every applied root AGENTS.md must contain all four top-level sections and all three `Project Configuration` subsections. Keep `Commit Messages` inside `Project Configuration`; never promote it to a separate top-level section or omit it because no rule was discovered.
+Every applied root `AGENTS.md` must contain all four top-level sections and all three `Project Configuration` subsections. Keep `Commit Messages` inside `Project Configuration`; never promote it to a separate top-level section or omit it because no rule was discovered. Keep `Project Configuration` strictly to its three standard subsections rather than adding bulky fourth subsections such as inline multi-page release runbooks; place detailed policies in canonical repository docs and link them from `Repository Index and Authorities` (if bulky normative rules are not yet externalized, retain them under `### Project-Specific Operating Rules` until moved in a separate documentation change).
 
-This structure applies to root guidance. Under the
-[directory agent guidance contract](../../../references/directory-agent-guidance.md),
-directory files contain local responsibilities, useful canonical-source links
-and necessary local instructions. Do not copy the full root template or create
-competing Project Configuration, evidence-root, release or commit declarations.
-`docs-setup` owns explicit nested-guide adoption and migration. Root setup alone
-does not declare coverage or run repository-wide feature discovery. Preserve
-existing local exceptions, other instruction formats and tool-managed blocks;
-keep root CLAUDE migration and loading-blocker checks below unchanged.
+When a repository already has an established personal preference section (such as `## Master Preferences` with a specific response language and addressing style), preserve that section heading, addressing style, and meaning during reorganization instead of replacing it with generic wording. For new or unconfigured repositories, use `## User and Language Preferences` and `the user` without injecting personal addressing defaults.
+
+This structure applies to root guidance. Under the [directory agent guidance contract](../../../references/directory-agent-guidance.md), directory files contain local responsibilities, useful canonical-source links, and necessary local instructions. Do not copy the full root template or create competing Project Configuration, evidence-root, release, or commit declarations. `docs-setup` owns explicit nested-guide adoption and migration. Root setup alone does not declare coverage or run repository-wide feature discovery. Preserve existing local exceptions, other instruction formats, and tool-managed blocks; keep root `CLAUDE.md` migration and loading-blocker checks below unchanged.
+
+## Size Budget and Cross-Host Truncation
+
+Root `AGENTS.md` is injected into every session across multiple agent harnesses with different native ceilings:
+
+- **AGY**: Truncates a single root `AGENTS.md` around `~24 KiB` at a line boundary, silently dropping rules at the bottom of the file.
+- **Codex**: Enforces a `32 KiB` combined cap (`project_doc_max_bytes`) across user-global, root, and nested directory `AGENTS.md` files.
+
+Use these **advisory** diagnostic thresholds grounded in those native limits (these are sizing diagnostics for reorganization proposals, not an Aquarium-only refusal quota):
+
+- **Target (`<= 12 KiB` / `12,288 bytes`)**: Healthy root size that keeps safe margin below AGY's single-file ceiling and preserves room for global and nested directory `AGENTS.md` files on Codex. Aim for roughly `5–7 KiB` of common boilerplate before project-specific rules.
+- **Refactor warning (`> 16 KiB` / `16,384 bytes`)**: Flag during diagnosis and check whether lengthy runbooks, release procedures, architecture prose, or detailed checklists already live in canonical repository documents linked from `Repository Index and Authorities`.
+- **Truncation hazard (`> 20 KiB` / `20,480 bytes`)**: Warn explicitly about active tail-truncation risk on AGY and combined-budget squeeze on Codex; prioritize slimming bulky bottom-of-file sections so critical project rules are never silently dropped.
+
+**Root-only externalization boundary**: For guidance changes, `dev-setup` edits only root `AGENTS.md` (and removes root `CLAUDE.md` when eligible); it does not create or edit nested `docs/` files. Replace inline normative prose in `AGENTS.md` with a compact pointer **only** when the destination canonical document already contains that content. When bulky normative rules are not yet externalized, retain them under `### Project-Specific Operating Rules` in `AGENTS.md`, report the advisory size warning (including on an otherwise conforming no-op), and recommend relocating the runbook first through `$aquarium:document-update`, `$aquarium:docs-setup`, or a separately approved documentation change before slimming root `AGENTS.md`.
+
+## Immutable Machine-Parsed Contract
+
+Aquarium scripts and shared contracts parse specific headings and declarations directly from root `AGENTS.md`. Never rename, relocate outside `## Project Configuration`, or reformat these entries when reorganizing or slimming guidance:
+
+- `## Project Configuration` — exact H2 heading parsed by `release-handler/scripts/inspect_release_notes.py`.
+- `Aquarium release notes: <repository-relative-path>` — exact declaration under `## Project Configuration` (optional `- ` bullet prefix allowed) naming the enrolled changelog/release-notes authority.
+- `Aquarium evidence root: <repository-relative-path>` — optional exact declaration under `## Project Configuration` overriding the default `evidence/aquarium/` root under [evidence-residency.md](../../../references/evidence-residency.md).
 
 ## Build the Project Configuration From Evidence
 
 Before drafting, establish the relevant facts from root `AGENTS.md` and `CLAUDE.md`, README files, task runners such as Makefiles or package scripts, manifests, CI configuration, roadmap and specification indexes, generated-file notices, and other repository-local authorities that materially affect agent work. Reuse facts already verified during setup; read or search further only to resolve a gap, conflict, or relevant state change. Use recent commit subjects only as evidence of a possible convention, never as authority by themselves.
 
-Keep the index compact and point to authorities rather than copying domain design into AGENTS.md. Include only facts that affect navigation or decisions:
+Apply the compact-pointer rule across **all** of `Project Configuration` — point to canonical authorities rather than copying domain design, release runbooks, or workflow manuals into `AGENTS.md`. Include only facts that affect navigation or pre-action decisions:
 
 - the project's purpose and major components or entrypoints;
-- authoritative roadmap, specification, lifecycle, and task sources, including an explicit precedence only when the repository defines one;
+- authoritative roadmap, specification, lifecycle, release-policy, and task sources, including an explicit precedence only when the repository defines one;
 - canonical build, generation, lint, test, and release entrypoints;
 - generated or sensitive paths, evidence artifacts, unavailable gates, and destructive or externally mutating boundaries;
 - repository-specific tool routing, command IDs, version pins, timeouts, or approval rules.
 
 Do not insert placeholders, guessed commands, exhaustive file inventories, copied architecture prose, or facts inferred only from directory names. Omit optional facts that cannot be established. Use [commit-attribution.md](../../../references/commit-attribution.md) for the common commit format and origin rules. Propose its eight purpose headers, exact release title, and three required attribution trailers when no local rule exists. A conflicting established rule requires an explicit migration or exception decision before applying guidance; recent history cannot choose the rule. Once the user has selected the common format, carry that choice into the exact proposal without asking again. Preserve native IDs and tool-generated message exceptions.
 
-Include the common message rules in `Project Configuration > Commit Messages`: an English imperative subject with one approved header, one final trailer block, exactly one `Aquarium-Workflow`, `Aquarium-Epic`, and `Aquarium-Task`, verified `none` values, resolution of a Task's canonical parent Epic, and preservation of the original skill through later commits. Lore context remains optional; native provenance and explicit personal-attribution restrictions remain intact. The change origin belongs in the workflow report or handoff, outside native status-record schemas.
+Keep `Project Configuration > Commit Messages` concise: state the English imperative subject with the eight approved headers, exact release title (`[REL] Release v<version>`), one final trailer block with `Aquarium-Workflow`, `Aquarium-Epic`, and `Aquarium-Task` (including verified `none` semantics, canonical parent-Epic resolution, and preservation of the original skill owner), optional Lore context, and a pointer to `commit-attribution.md` or `$aquarium:task-commit` for parsing and verification mechanics.
 
 ## Add Aquarium References Without Copying Manuals
+
+Include a rule in root `AGENTS.md` **only** when an agent needs it **before** invoking a skill: (1) which skill or paired tool to select (routing), or (2) a pre-invocation guardrail preventing unauthorized discovery, misrouting, privacy/untracked-file leaks, content corruption, or misuse before the skill is loaded. Leave execution-time mechanics (adaptive-procedure promotion steps, trailer-parsing commands, and promoted-evidence field lists) in their owning skills and references.
 
 Adapt names only when the installed skill namespace differs. Include only references for selected and installed skills:
 
 - Use `$aquarium:task-handler` for one named roadmap task.
-- Use `$aquarium:epic-handler` to implement one roadmap epic as sequential task goals with Task Operators and one continuous Epic Evaluator.
+- Use `$aquarium:epic-handler` to deliver one roadmap epic sequentially with Task Operators and an Epic Evaluator.
+- Use `$aquarium:epic-squad` for explicitly invoked collaborative epic delivery with separate Task/Epic Evaluators and native or Channel-backed mixed Herdr Task Operators.
 - Use `$aquarium:epic-validator` to cold-validate and remediate one completed roadmap epic.
-- Use `$aquarium:new-project`, `$aquarium:new-feature`, or `$aquarium:refactor` for an explicitly requested Ouroboros-assisted project or epic design workflow. When an ordinary feature Epic needs a dossier or semantic clarification before execution, `$aquarium:epic-handler` may continue through `$aquarium:new-feature` in the same conversation. When `$aquarium:epic-squad` is installed and selected, it may use the same Design continuation and return to its original collaboration owner under the Squad execution caller contract. Design approvals still apply.
-- Use `$aquarium:war-room` to diagnose one difficult bug and stop at a task, epic, incomplete-investigation proposal, or evidence-backed no-work outcome.
-- Use `$aquarium:dev-setup-global` to diagnose, install, or update supported user-global development tools, paired skills, services, and global MCP state. Requests to install or update only the Aquarium plugin belong to the host's plugin-management flow; do not load this skill or run global setup diagnostics for those requests.
-- Use `$aquarium:setup` to coordinate one repository’s development, documentation and testing setup; the three child skills remain independently usable.
-- Use `$aquarium:dev-setup` to diagnose or configure repository-local tooling and operating guidance, including explicitly requested Sorage Project setup.
-- Use `$aquarium:docs-setup` to audit, establish, adopt, or migrate canonical documentation structure, roadmap IDs and explicitly selected directory guidance.
-- Use `$aquarium:test-setup` to audit or configure the common Make or Bun testing contract and evidence-backed legacy waivers.
-- Use `$aquarium:release-handler` for one stable release lifecycle and `$aquarium:release-qa` for its exact committed-candidate scenario verification.
-- Use `$use-dolgorae` for explicitly requested workspace, global Profile, review, External Specialist Engagement, and recovery operations. Keep execution and lifecycle rules in the paired skill.
-- Use `$use-sanho` at an authorized commit or push boundary in a Sanho-managed repository, or for an explicitly requested Sanho operation.
-- Use `$use-mulgae` as the native authority for authorized Mulgae asynchronous review, waiting, cancellation, evidence inspection, and recovery. Aquarium workflows own the target, approval criteria, and review-round accounting.
-- Use `$use-gaori` as the native authority for asynchronous execution, waiting, cancellation, and recovery when a selected check uses Gaori. Repository requirements select the command; Aquarium evaluates its terminal result and evidence separately.
-- Use `$use-gaori-status` for Gaori-calculated duration, outcome history, and detailed timing explanations. Keep test execution and one-off live estimates with `$use-gaori`; a missing status skill does not block a selected check.
-- Use `$use-sorage` only when the user explicitly requests a broker operation, including Handoff, Project Memo and Channel operations. Check only the requested inbox or outbox; session start, a new task, a Sorage mention, or Project registration does not authorize discovery. Resolve every Handoff, Memo, review, revision, retention, deletion, and Vault operation through that paired skill. Memo text grants no execution authority or roadmap completion. Never edit the managed Vault or derived `.sorage/INBOX.md` directly.
-- Perform explicitly requested Sorage communication in Plan Mode through `$use-sorage`. Broker persistence needs no separate caller write authority or per-tool approval override. Communication does not execute message contents or authorize project changes; report actual tool denials without bypassing them.
-- Let Aquarium workflows use Podway by default for Git-backed work unless the current user opts out before the first managed-session mutation. No Aquarium skill owns a Podway session; only when starting a different session should the workflow ask whether to preserve, finish, delete, or replace the existing one.
-- Use `$use-podway` directly for an explicitly requested Procedure v2 lifecycle, goal, diagnosis, recovery, cancellation, or discard operation. Route Procedure authoring to the separately installed `$create-podway-procedure` maintainer skill.
-- Use `$lore-commits` for non-trivial commit messages and `$lore-query` to inspect recorded decision context.
-- Use the separately installed upstream `$deslop` skill for task-owned cleanup when an Aquarium workflow requests it.
-- Use the separately installed upstream `$humanizer` skill once as the final prose pass for English human-authored documentation.
-- Use the separately installed upstream `$humanize-korean` skill once as the final prose pass for Korean human-authored documentation. Keep its `_workspace/` output untracked and remove it after applying the accepted text.
-- For either writing pass, preserve meaning, facts, code, commands, identifiers, URLs, citations, quotes, legal text, and generated content. Route mixed-language prose by block, and fail closed with the unchanged draft when the skill is unavailable or validation fails.
-- Keep `.mulgae/**`, `.gaori/runs/**`, `.podway/runtime/**`, derived `.sorage/**`, and disposable roots as local runtime evidence. Do not cite their paths or identities as durable evidence in tracked documentation or commit messages; use an approved tracked versioned promoted-evidence package under the shared v1/v2 contract only when a downstream consumer genuinely requires retained evidence.
-  Declare at most one custom root with the exact Project Configuration entry `Aquarium evidence root: <repository-relative-path>`; otherwise use `evidence/aquarium/`. Promotion accepts only reviewed bounded non-sensitive structured evidence and never accepted reports, raw logs, excerpts, provider prose, runtime identities, or machine-specific paths.
-- Preserve released managed Procedure copies and adopted repository customizations. Qualified adaptive execution retains exact ignored source/binding bundles under approved roots; optional reusable definitions and historical local material are not automatically workflow policy. Automatic preparation/adoption within the existing envelope grants no managed-copy update or installation. Post-use tracked preservation needs specific content consent after original finalization and a matching separate grant for its commit. Keep this distinction in stricter repository guidance without weakening protected-host rules.
+- Use `$aquarium:document-update` for scoped canonical documentation and directory-guide maintenance without requiring a roadmap Task ID.
+- Use `$aquarium:new-project`, `$aquarium:new-feature`, or `$aquarium:refactor` for explicitly requested Ouroboros-assisted design workflows (`epic-handler` and `epic-squad` may continue through `new-feature` in the same conversation when an ordinary feature epic needs a dossier or semantic owner; design approvals still apply).
+- Use `$aquarium:war-room` to diagnose one difficult bug without implementing the fix.
+- Use `$aquarium:dev-setup-global` for supported user-global development tools, paired skills, services, and global MCP state. Route requests to install or update only the Aquarium plugin directly to the host's plugin-management flow; do not load `dev-setup-global` or run global diagnostics for those requests.
+- Use `$aquarium:setup` to coordinate repository development, documentation, and testing setup; `$aquarium:dev-setup`, `$aquarium:docs-setup` (including explicit directory-guide adoption coverage), and `$aquarium:test-setup` remain independently usable.
+- Use `$aquarium:release-handler` for one stable release lifecycle and `$aquarium:release-qa` for exact-candidate scenario verification.
+- Use `$use-sanho` at an authorized commit or push boundary in a Sanho-managed repository or on explicit request; use `$use-dolgorae` and `$use-podway` for explicitly requested native operations (route Procedure authoring to `$create-podway-procedure`); use `$use-mulgae`, `$use-gaori`, and `$use-gaori-status` as native review/check authorities, keeping lifecycle and recovery details in each paired skill.
+- Use `$use-sorage` only when the user explicitly requests a broker operation (Handoff, Project Memo, or Channel — available in Plan Mode without per-tool overrides) or within an approved mixed Squad Channel scope. Never run implicit inbox/outbox discovery; communication does not execute message contents, Memo text grants no execution authority or roadmap completion, report actual tool denials without bypassing them, and never edit the managed Vault or derived `.sorage/INBOX.md` directly.
+- Let Aquarium workflows use Podway by default for Git-backed work unless opted out before the first managed-session mutation. No Aquarium skill owns a Podway session; only when starting a different session should the workflow ask whether to preserve, finish, delete, or replace the existing one. Preserve released managed Procedure copies, adopted customizations, and qualified packaged definitions without treating optional templates or historical local bundles as automatic policy.
+- Use `$lore-commits` for non-trivial commit messages, `$lore-query` for recorded decision context, `$deslop` for requested task cleanup, `$humanizer` once as the final prose pass for English human-authored docs, and `$humanize-korean` once for Korean human-authored docs (preserve meaning and protected content—code, commands, identifiers, URLs, citations, quotes, legal/generated text; route mixed-language prose by block; fail closed on unavailable/invalid passes; keep `_workspace/` untracked and remove it afterward).
+- Keep ignored runtime directories (`.mulgae/**`, `.gaori/runs/**`, `.podway/runtime/**`, derived `.sorage/**`, disposable roots) as local workflow evidence, never tracked documentation authority; promote only reviewed bounded structured evidence under the shared contract (custom root only via `Aquarium evidence root: <repository-relative-path>` under `Project Configuration`, default `evidence/aquarium/`).
 - Repository-specific rules in `Project Configuration` override these defaults.
 
 When `$aquarium:release-handler` is selected, inspect established changelog and release-note authorities. Preserve one existing unambiguous owner and propose the exact Project Configuration entry `Aquarium release notes: <repository-relative-path>`. When no owner exists, ask before proposing a new root `CHANGELOG.md`; never infer enrollment from a filename, create release history from commit subjects alone, or replace an established changelog. Keep the selected path regular, non-symlinked, tracked, and inside the repository.
@@ -152,36 +159,36 @@ Omit `$use-*`, Lore, Deslop, Humanizer, im-not-ai, or Aquarium workflow referenc
 
 ## Reconcile Existing Instruction Files
 
-Classify existing AGENTS.md and substantive CLAUDE.md text as:
+Classify existing `AGENTS.md` and substantive `CLAUDE.md` text as:
 
 - common behavior already covered by the required structure;
-- repository-specific guidance to retain under `Project Configuration`;
+- repository-specific guidance to retain under `Project Configuration` (or replace with a pointer when an existing canonical doc already owns that content; otherwise retain it and flag any advisory size warning for a separate documentation change);
 - a stricter rule that must override a common default;
 - an actual conflict or ambiguity requiring a focused user decision;
 - unrelated content that must remain unchanged.
 
-Use this classification to rebuild the instruction body around the required hierarchy. Rewrite common guidance to express the seven core behaviors, merge duplicates without weakening them, and place project-specific rules under `Project Configuration`. Preserve the meaning of user-authored rules and applicable stricter constraints; ask only about actual semantic conflicts. Preserve unrelated content and tool-managed blocks, including their markers. Do not add generated markers or rewrite equivalent wording solely to match the template byte-for-byte.
+Use this classification to rebuild the instruction body around the required hierarchy. Rewrite common guidance to express the seven core behaviors, merge duplicates without weakening them, and place project-specific rules under `Project Configuration`. Preserve the meaning of user-authored rules, established user addressing/language sections, immutable machine-parsed keys, and applicable stricter constraints; ask only about actual semantic conflicts. Preserve unrelated content and tool-managed blocks, including their markers. Do not add generated markers or rewrite equivalent wording solely to match the template byte-for-byte.
 
-AGENTS.md is the sole repository-managed root instruction file. Handle root CLAUDE.md as follows:
+`AGENTS.md` is the sole repository-managed root instruction file. Handle root `CLAUDE.md` as follows:
 
 - If absent, leave it absent. Never create a delegation file, import, or symlink.
-- If it only delegates to or imports AGENTS.md, or is a symlink to AGENTS.md, propose removing it only when no other loading blocker remains. For a symlink, remove only the link, not its target.
-- If it contains substantive guidance, merge every non-duplicate or stricter rule into AGENTS.md and resolve conflicts with the user before proposing its removal, subject to the same blocker check. Keep any content whose disposition is unresolved until the user decides where it belongs.
-- Never remove substantive CLAUDE.md until its retained guidance is visible in the same complete proposal.
+- If it only delegates to or imports `AGENTS.md`, or is a symlink to `AGENTS.md`, propose removing it only when no other loading blocker remains. For a symlink, remove only the link, not its target.
+- If it contains substantive guidance, merge every non-duplicate or stricter rule into `AGENTS.md` and resolve conflicts with the user before proposing its removal, subject to the same blocker check. Keep any content whose disposition is unresolved until the user decides where it belongs.
+- Never remove substantive `CLAUDE.md` until its retained guidance is visible in the same complete proposal.
 
-Claude Code directly reads AGENTS.md on v2.1.277 or later, although some sessions before v2.1.281 cannot do so. Under the default project-instructions setting, a CLAUDE.md, CLAUDE.local.md, or .claude/CLAUDE.md in the working directory or an ancestor takes precedence. Starting at the requested working directory (or current working directory when omitted), check each directory through the Git root and its ancestors. Read the root CLAUDE.md for migration; check only the existence of the other blocking files. If any blocker would remain after root CLAUDE.md removal, report its path and withhold that removal proposal without changing the blocker. Do not report guidance ready while a blocker remains. User-global ~/.claude/CLAUDE.md does not block project AGENTS.md. A custom project-instructions setting remains a manual verification concern. Do not edit nested AGENTS.md, nested CLAUDE.md, or other agent instruction formats by default. See [Claude Code project memory](https://code.claude.com/docs/en/memory).
+Claude Code directly reads `AGENTS.md` on v2.1.277 or later, although some sessions before v2.1.281 cannot do so. Under the default project-instructions setting, a `CLAUDE.md`, `CLAUDE.local.md`, or `.claude/CLAUDE.md` in the working directory or an ancestor takes precedence. Starting at the requested working directory (or current working directory when omitted), check each directory through the Git root and its ancestors. Read the root `CLAUDE.md` for migration; check only the existence of the other blocking files. If any blocker would remain after root `CLAUDE.md` removal, report its path and withhold that removal proposal without changing the blocker. Do not report guidance ready while a blocker remains. User-global `~/.claude/CLAUDE.md` does not block project `AGENTS.md`. A custom project-instructions setting remains a manual verification concern. Do not edit nested `AGENTS.md`, nested `CLAUDE.md`, or other agent instruction formats by default. See [Claude Code project memory](https://code.claude.com/docs/en/memory).
 
 ## Diagnose, Propose, and Apply
 
-Report the complete review's findings: standard structure and behavior coverage, missing commit-message authority, duplicated or conflicting guidance, root CLAUDE.md migration state, any loading blocker on the checked path, and the evidence for project indexing. An explicit diagnosis-only request stops after this report. Otherwise, when reorganization or migration is needed:
+Report the complete review's findings: standard structure and behavior coverage, root byte size against the advisory cross-host thresholds (`<= 12 KiB` target, `> 16 KiB` refactor warning, `> 20 KiB` AGY truncation hazard), immutable machine-parsed key presence and placement, missing commit-message authority, duplicated or conflicting guidance, root `CLAUDE.md` migration state, any loading blocker on the checked path, and the evidence for project indexing. An explicit diagnosis-only request stops after this report. Otherwise, when reorganization or migration is needed:
 
-1. Record the exact root AGENTS.md and CLAUDE.md paths and their current bytes, object hashes, link target, or explicit absence as applicable.
+1. Record the exact root `AGENTS.md` and `CLAUDE.md` paths and their current bytes, object hashes, link target, or explicit absence as applicable.
 2. Resolve every conflict and the mandatory commit-message rule before presenting an applicable proposal.
-3. Show one complete AGENTS.md diff and, only when no other loading blocker remains, the removal of the existing root CLAUDE.md. Label retained repository rules through their final placement.
+3. Show one complete `AGENTS.md` diff and, only when no other loading blocker remains, the removal of the existing root `CLAUDE.md`. Label retained repository rules through their final placement and note the resulting `AGENTS.md` byte size against the advisory budget.
 4. Explain ambiguous text left unchanged and every fact omitted for lack of authority.
 5. Use existing authorization when it covers the exact displayed diff; otherwise ask for approval once. The user may request revision or decline it.
-6. Immediately before writing, re-read both targets and require them to match the snapshots used for the proposal. A change to either target invalidates approval for the combined diff. Recheck Claude loading-blocker existence from the preserved requested working directory through the Git root and its ancestors. If the approved diff removes root CLAUDE.md and another blocker would remain after that removal, invalidate approval for the combined diff, write neither target, preserve root CLAUDE.md, and keep guidance unready. If the approved diff changes only AGENTS.md, apply it under its existing approval even when a blocker remains; report the blocker and keep guidance unready. Continue independent setup components.
-7. Apply only the approved diff, then show the actual diff and verify the required structure, mandatory commit-message subsection, retained overrides, and unrelated content. Verify root CLAUDE.md is absent when its removal was approved; otherwise verify that the deferred file remains and report the blocker.
+6. Immediately before writing, re-read both targets and require them to match the snapshots used for the proposal. A change to either target invalidates approval for the combined diff. Recheck Claude loading-blocker existence from the preserved requested working directory through the Git root and its ancestors. If the approved diff removes root `CLAUDE.md` and another blocker would remain after that removal, invalidate approval for the combined diff, write neither target, preserve root `CLAUDE.md`, and keep guidance unready. If the approved diff changes only `AGENTS.md`, apply it under its existing approval even when a blocker remains; report the blocker and keep guidance unready. Continue independent setup components.
+7. Apply only the approved diff, then show the actual diff and verify the required structure, mandatory commit-message subsection, immutable machine-parsed `Project Configuration` keys, resulting byte size, retained overrides, and unrelated content. Verify root `CLAUDE.md` is absent when its removal was approved; otherwise verify that the deferred file remains and report the blocker.
 
 Proposal approval covers only the exact displayed root instruction-file diff. It does not authorize nested-file edits, tool setup, staging, committing, or publication.
 
@@ -192,15 +199,19 @@ These scenarios describe expected outcomes for Master's separate verification of
 | Scenario | Expected behavior |
 | --- | --- |
 | General setup with fragmented or repetitive guidance | Review the complete body and propose one combined diff that reorganizes it around the standard, even when tool configuration is healthy. |
-| New repository without root guidance | Propose AGENTS.md only; leave CLAUDE.md absent. |
+| Oversized root `AGENTS.md` (`> 16 KiB` or `> 20 KiB`) | Report the current byte size and advisory warning or AGY truncation hazard (including on an otherwise conforming no-op). Replace inline prose with a pointer only when an existing canonical doc already owns it; otherwise retain the normative rules in `AGENTS.md` without editing nested `docs/` files and recommend externalizing first via `$aquarium:document-update`, `$aquarium:docs-setup`, or a separate doc change while preserving `Project Configuration` machine keys. |
+| New repository without root guidance | Propose a lean `AGENTS.md` (`<= 12 KiB`) using `## User and Language Preferences` without personal addressing defaults; leave `CLAUDE.md` absent. |
+| Existing repository with custom addressing or language section (e.g., `## Master Preferences`) | Preserve that heading, addressing style, and meaning during reorganization while still consolidating reporting rules and removing duplication. |
+| Reorganization with enrolled `Aquarium release notes:` or `Aquarium evidence root:` | Preserve the exact `## Project Configuration` heading and exact machine-parsed declaration syntax unchanged. |
 | Guidance already meets the standard | Finish the full review and report no change; do not rewrite equivalent wording. |
 | Project-specific constraints or tool-managed blocks | Preserve their meaning and managed content; ask only about actual semantic conflicts. |
-| Existing delegation or import in root CLAUDE.md | Propose removing the file when no other loading blocker remains; never recreate it. |
-| Substantive root CLAUDE.md | Retain every non-duplicate or stricter rule in AGENTS.md before proposing removal; resolve conflicts first. |
-| Another loading blocker on the requested-directory-to-ancestor path | Report its path, retain root CLAUDE.md, leave the blocker untouched, and keep guidance unready. |
-| Loading blocker appears after approval of root CLAUDE.md removal | Recheck before writing, invalidate the combined approval, preserve root CLAUDE.md, and keep guidance unready. |
-| Existing blocker with an approved AGENTS.md-only diff | Apply the unchanged approved diff, retain root CLAUDE.md, report the blocker, and keep guidance unready. |
+| Existing delegation or import in root `CLAUDE.md` | Propose removing the file when no other loading blocker remains; never recreate it. |
+| Substantive root `CLAUDE.md` | Retain every non-duplicate or stricter rule in `AGENTS.md` before proposing removal; resolve conflicts first. |
+| Another loading blocker on the requested-directory-to-ancestor path | Report its path, retain root `CLAUDE.md`, leave the blocker untouched, and keep guidance unready. |
+| Loading blocker appears after approval of root `CLAUDE.md` removal | Recheck before writing, invalidate the combined approval, preserve root `CLAUDE.md`, and keep guidance unready. |
+| Existing blocker with an approved `AGENTS.md`-only diff | Apply the unchanged approved diff, retain root `CLAUDE.md`, report the blocker, and keep guidance unready. |
 | Bundle target names a nested directory | Check loading blockers from that directory through its ancestors, even though the canonical root remains the target identity. |
 | Tool-limited request, scoped continuation, or guidance `skip` | Keep the requested scope without adding a whole-file guidance proposal. |
-| Diagnosis-only request | Report the review findings without drafting or applying a proposal. |
+| Diagnosis-only request | Report the review findings (including root byte size) without drafting or applying a proposal. |
 | Approved proposal or changed target snapshot | Reuse approval for the unchanged diff; if either target changes, invalidate the combined approval and prepare a current proposal. |
+| Goal-first reporting on simple questions, completed work, and partial/blocked work | Answer simple questions directly without starting work; report requested work proportionally with goal/achievement+verification status, concrete outcome/limits, and next step naming who acts, omitting routine mechanics unless asked or required for safety/approval/departure/handoff. |

@@ -52,7 +52,7 @@ Distinguish the
 committed pre-metadata candidate identity verified inside the guest from the
 final distribution commit, tag and archive verified after release-metadata edits
 ([final distribution identity](../../../references/haepari-integration.md#final-distribution-identity)).
-For Aquarium's own release gate, follow `AGENTS.md`, `TESTING.md`,
+For Aquarium's own release gate, follow `AGENTS.md` (and its linked release policy), `TESTING.md`,
 `tests/vm/README.md`, and `docs/ops/haepari-vm-verification.md` without imposing
 Aquarium's `Makefile`, SSH alias or controller on other repositories. Failures,
 missing required observations, unverified exports and incomplete cleanup remain

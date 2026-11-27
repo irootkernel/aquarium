@@ -84,4 +84,6 @@ codes against the same specification. Continue independent targets.
 
 ## Report
 
+Lead the user-facing report with the bundle setup goal targeted and whether it was achieved and verified, the concrete outcome (including partial, failed, or skipped targets), and any remaining next step naming who acts, then provide the full target evidence below; keep closed recording-result schemas unchanged.
+
 Report global actions once, then every target as `ready`, `partial`, `failed`, `declined`, or `skipped`. Include the manifest digest, commands and exits, changed paths, verification, preserved worktree state, unmet dependencies, cleanup, and exact resumption requests. State staging, commit, push, and publication separately.

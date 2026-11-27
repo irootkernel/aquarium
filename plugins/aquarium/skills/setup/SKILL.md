@@ -27,10 +27,14 @@ This skill creates no project state, status scope or synthetic aggregate receipt
    facts. A planning-only project can finish development and documentation setup;
    report missing testable implementation and its exact continuation instead of
    proposing a passing test facade.
-5. Return separate development, documentation and testing outcomes with applied
+5. Lead the user-facing summary with the setup goal targeted and whether it was
+   achieved and verified across areas, the concrete outcome (including failures,
+   skipped checks, or gaps), and any remaining next step naming who acts, then
+   return separate development, documentation and testing outcomes with applied
    paths, verification, remaining prerequisites and the next action for each.
-   Preserve partial, failed, declined and unverified child results. Claim complete
-   project setup only when all three areas meet their own completion conditions.
+   Preserve partial, failed, declined and unverified child results, child
+   recording ownership, and `change-origin` handoffs. Claim complete project
+   setup only when all three areas meet their own completion conditions.
 
 Reuse concrete approvals covering the current actions. Reconcile overlapping
 proposals before writing; refresh affected facts and target snapshots before

@@ -91,6 +91,8 @@ After authorized checks, compare the worktree with the pre-run snapshot. Classif
 
 ## Report
 
+Lead the user-facing report with the test-setup goal targeted and whether it was achieved and verified, the concrete outcome (including failures, skipped/unauthorized checks, or gaps), and any remaining next step naming who acts, then provide the required workflow evidence below; keep `change-origin` and closed JSON result schemas unchanged.
+
 When approved repository files changed, include their verified `change-origin` in the workflow result for a later separately authorized commit. Preserve an inherited coordinator owner when applicable. Report the origin separately from native receipts and closed JSON result schemas; it grants no staging or commit authority.
 
 Return the repository and selected profile, structural inspection schema and status, rule matrix, exact handlers, applied files, approved waivers and triggers, test environment isolation, commands and exit codes, formatter changes, skipped or unauthorized checks, remaining evidence gaps, and separate staging, commit, and publication state.

@@ -60,5 +60,4 @@ request, upstream handling, execution and descendants before redispatch or
 Writer transfer. Use the original transport for retained work and follow the
 explicit opt-out or stopped continuation as applicable.
 
-Report completed work, settled effects, outstanding original evidence and
-the exact continuation at the current boundary.
+For user-facing boundary reports, lead with the goal targeted and whether it was achieved and verified, the concrete outcome (including failures, skipped checks, or gaps), and any remaining next step naming who acts, while keeping Sorage Channel and native-role handoffs unchanged. Report completed work, settled effects, outstanding original evidence and the exact continuation at the current boundary.
