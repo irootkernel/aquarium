@@ -2,7 +2,7 @@
 
 ## Main integration and release target
 
-Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks and EPIC-043 completed five Epic Procedure Tasks. EPIC-044 and EPIC-045 have 14 Planned Tasks across stages of 4 and 10. EPIC-046 has no v0.1.24 delivery commitment.
+Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks, EPIC-043 completed five Epic Procedure Tasks, and EPIC-044 completed four Squad Channel Tasks. EPIC-045 has 10 Planned Tasks. EPIC-046 has no v0.1.24 delivery commitment.
 
 The worktree draft identifiers map to main as follows: draft EPIC-037/038/039/040/041 become EPIC-042/043/044/045/046; draft TASK-189/190/191/192 become TASK-217/218/219/220. TASK-193 through TASK-216 keep their identities. Main's existing EPIC-037 and TASK-189 through TASK-192 still own Podway v0.2.17 adoption. Historical review reports keep their original source identities and scope; the mapping does not renew their approval.
 
@@ -28,7 +28,7 @@ Sole consumer: EPIC-045. All member Tasks remain Planned; no product implementat
 | --- | --- | --- |
 | [EPIC-042](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations) | Completed shared role-aware execution foundations | 9 |
 | [EPIC-043](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution) | Completed common Epic Procedures and native Handler execution | 5 |
-| EPIC-044 | Integrate Channel-backed Epic Squad collaboration | 4 |
+| [EPIC-044](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration) | Completed Channel-backed Epic Squad collaboration | 4 |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | 10 |
 
 Predecessors: EPIC-044 Canonical Outcomes, including transitive accepted foundations.

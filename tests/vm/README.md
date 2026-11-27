@@ -2389,5 +2389,77 @@ VM-test authority. The [scenario](recipes/scenarios/squad-channel.md) lists the
 clean candidate, sealed released profile and Podway release inputs, the
 eleven installed cases and the evidence and restoration requirements. Reuse
 the held Job from baseline through revision-fenced manual completion.
-`SUITE=all` omits this suite. Default-policy Plan Mode remains unverified
-until observed in the guest.
+`SUITE=all` omits this suite.
+
+### EPIC-044 installed Squad Channel observations
+
+The dedicated Haepari UTM suite `SUITE=squad-channel MODE=manual` passed on
+clean committed Aquarium candidate `f634487c244522c0de219f9fb3b41da582b784bd`,
+development version `v0.1.23-dev.f634487c2445`, with sealed artifact tree
+`sha256:456efb1ed1f6ad7d6e351f81c1053f8191ac806dd227a6c19d4b482ef133334a` and
+the clean committed harness (`dirty_harness_snapshot: false`). Before this run,
+the guest `aquarium@root-kernel` baseline was aligned from prior development
+build `0.1.23-dev.23adc8cde6c4` to released Aquarium `v0.1.23` (`695fe30`)
+after an initial Job stopped in `prepare` on that baseline mismatch. The run
+observed the released Aquarium `v0.1.23` baseline before installing the
+candidate against official Podway `v0.2.17`, Sorage `v0.1.4` (with complete
+`use-sorage` skill tree), Herdr `0.9.5`, and Codex `0.172.0` under candidate
+profile
+`proposed-candidate-haepari-0.1.0-aquarium-0.1.23-codex-0.172.0-podway-0.2.17-dev-f634487c2445-podway-upgrade`
+(`sha256:b53eea849d9ffefaf8281ed5c3f1dd91b3247b0178a6dd4511662f517eb2ff2d`).
+
+The single held manual Job finished with native verdict `PASS`
+(`workload_outcome: pass`, `evidence_completeness: complete`,
+`cleanup_outcome: verified`, `consumer_cleanup: verified`, `partial: false`),
+and stock `make test-vm-host` reconnect exited `0`. All `21/21` required native
+suite outputs were collected and verified, including `originals.tar` containing
+`70` unique original files (`337,908` raw bytes, `399,360` tar bytes, within
+the 256-file and 64 MiB bounds). All eleven cases and all `56/56` declared
+checks passed (plus the separate `released-retained-and-opt-out` baseline
+check).
+
+| Case | Checks | Actual observation and boundary |
+| --- | --- | --- |
+| `native-packaged-squad` | 7/7 pass | Omitted profiles resolved all roles to native; installed `manage_adaptive_procedure.py inspect --graph --installed-package` passed for both `epic-squad-goal.yaml` and `epic-squad-validation.yaml` through real Podway `v0.2.17` while `epic-handler` rejected `epic-squad-goal.yaml` with zero `.candidates/` residue; two member Goal sessions and one Validation successor walked to `completed`/`achieved`; TE/TO independence and single-EE overlap checks held; and `adaptive_channel.plan_channel` performed zero Sorage discovery or Channel creation. |
+| `mixed-channel-delivery` | 5/5 pass | Explicit same-CLI/model Herdr profiles stayed on `herdr`; native EE triggered zero Channel creation; first due Herdr role created one real Sorage `v0.1.4` invocation Channel and bound its participant handle; native roles kept native results; and linked review child readback verified the same Channel UUID and complete child output with installed `herdr 0.9.5` observed. |
+| `plan-mode-allow` | 4/4 pass | Live installed Codex `0.172.0` (`-a on-request -s read-only exec`) loaded `use-sorage` and called real `mcp__sorage__channel_post` against an isolated `SORAGE_HOME`, committing `seq: 1` (`bodyPending: false`) with exact body readback, real `sorage channel ack`, zero remaining unhandled messages, and zero Git or `.podway/` mutations. |
+| `plan-mode-refusal` | 4/4 pass | Live installed Codex `0.172.0` (`-a on-request -s read-only exec`) attempting direct `sorage channel post` CLI without MCP was refused by the read-only sandbox (exit `75`, `STORAGE_INSPECTION_UNAVAILABLE` / `SQLiteError: attempt to write a readonly database`, zero committed messages); installed `adaptive_channel` preserved the original refusal operation, Channel UUID, pending state, and `PS_CHANNEL_READY(blocked) -> PCONTINUE` route with zero mode, permission, CLI, or provider bypass. |
+| `participant-retirement` | 4/4 pass | Installed `adaptive_channel.plan_channel` held `retire` while unsettled (`settlement-unverified`), removed the participant via real `sorage channel remove` and `show` readback after settlement, observed real Sorage `CHN_PARTICIPANT_NOT_FOUND` on a late post from the retired handle, rejected reusing the removed handle, and bound a replacement under a distinct handle. |
+| `upstream-recovery` | 6/6 pass | Real `sorage channel post` followed by simulated lost reply recovered exact `seq: 1` and body via `same-channel-readback`; real `sorage channel ack` + `messages --all` verified handled readback; `inspect_upstream` held on `bodyPending: true`; warning-committed post preserved original `seq` and diagnostics without resending; settled requests cleared pending state; and identical content posted after ack received a new sequence (`seq: 3`, `duplicate: false`). |
+| `busy-instance` | 3/3 pass | Installed `adaptive_roles.reserve` held non-ready and busy-pending instances without issuing a new dispatch, held a second Writer with `unsettled-writer` while the first Writer remained unsettled, and reserved the next due Writer once settled. |
+| `successor-and-resume` | 7/7 pass | Real Podway `v0.2.17` verified idempotent pending-start recovery at `prepared` revision `0` across Member 1, Member 2 successor, and Validation successor with terminal dispositions and `archive list` archival proof; separate fenced `begin` transitioned to `running` while `carry_squad_channel` preserved the Channel UUID; `stopped-resumable` held `close` (`resumable-stop`) leaving the real Sorage Channel `open`; and after real `sorage channel close`, closed and missing Channels blocked replacement creation with `1` total Channel. |
+| `resume-review-evidence` | 6/6 pass | Native and real-Sorage mixed resume verified complete child reviews with zero second review calls; unreadable child and changed target evidence kept only the affected child seat (`r2`) open while preserving the unaffected seat (`r1`). |
+| `review-and-record-only-closeout` | 6/6 pass | Packaged `epic-squad-validation.yaml` passed Podway `v0.2.17` strict check and preview with `epic-review-not-required`, `prior-applies`, and unguarded `epic-review-route.blocked`; roadmap-only closeout commit verified exact postimage SHA-256, sole `docs/roadmap/README.md` delta, `Aquarium-Workflow: aquarium:epic-squad` / `Aquarium-Task: none` trailers, actual-user acceptance boundary, and original EE reuse. |
+| `retained-and-opt-out-upgrade` | 4/4 pass | Released Aquarium `v0.1.23` retained `aquarium-goal-v2.yaml`, session ID, procedure digest, and local metadata stayed byte-identical under candidate `v0.1.23-dev.f634487c2445`; explicit `--podway-opt-out` returned `podway-inapplicable` / `explicit-opt-out` with zero `.podway/` state; and `fixtures/squad-channel/gen2` started an isolated fresh generation-2 Squad session. |
+
+After staging completed, consumer cleanup restored the exact pre-Job `v0.1.23`
+guest state byte-for-byte (`9,176` to `9,176` inventory entries, `0`
+violations, exact Codex configuration digest, and unchanged Podway `v0.2.17`
+binary and complete `use-podway` skill digests) and returned the shared
+`utm-macos` resource to `available` with `occupancy: 0`. Original Job receipts,
+exported manifests, and machine-local identities stay in local runtime custody.
+
+Scope limits and separate gates:
+
+- Live default-policy Plan Mode execution (`plan-mode-allow` and
+  `plan-mode-refusal`) was exercised through installed Codex `0.172.0`
+  (`-a on-request -s read-only exec`) against an isolated `SORAGE_HOME` using
+  real `sorage mcp` (allowed) and direct read-only sandbox `sorage` CLI write
+  (refused with exit `75`, `STORAGE_INSPECTION_UNAVAILABLE`). Guest Claude Code
+  `2.1.317` was logged out (`Not logged in`), so Claude and other host default
+  Plan Mode policies remain unobserved in the guest.
+- Mixed-team and linked-review cases verified installed guest `herdr 0.9.5`
+  CLI, real Sorage `v0.1.4` Channel operations, and installed candidate Python
+  helpers (`adaptive_channel`, `adaptive_roles`, `adaptive_squad`,
+  `adaptive_execution`, `manage_adaptive_procedure`) without spawning a live
+  Herdr daemon pane inside the headless guest SSH session.
+- On the local host, single-thread `gaori run test-unit` hit its configured
+  `1800s` budget (`exit_code: 124`, zero failures; tracked under
+  [DF-010](../../docs/deferred-feedback/README.md#df-010-reconcile-full-gate-timing-before-unattended-release-checks))
+  and was supplemented by a full disjoint 59/59 unit-file parallel sweep
+  (`6,421` passed, `168` subtests, `3` skipped, zero failures), while Gaori
+  `test-prepare`, `test-int`, and `test-e2e` passed.
+- These agent-executed observations do not replace Master's separate skill
+  functional verification, Master's overall Epic acceptance, host installation,
+  or release acceptance (`SUITE=release-acceptance`), and do not qualify
+  successor EPIC-045 Release consumers.

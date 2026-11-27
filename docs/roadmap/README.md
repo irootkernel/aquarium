@@ -95,7 +95,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-037 | Adopt Podway v0.2.17 | Completed |
 | EPIC-042 | Establish shared role-aware execution foundations | Completed |
 | EPIC-043 | Adopt common Epic Procedures and native Handler execution | Completed |
-| EPIC-044 | Integrate Channel-backed Epic Squad collaboration | In Progress |
+| EPIC-044 | Integrate Channel-backed Epic Squad collaboration | Completed |
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
@@ -1273,19 +1273,62 @@ settled temporary dossier.
 
 ## EPIC-044: Integrate Channel-backed Epic Squad collaboration
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** v0.1.24
 
 **Depends On:** EPIC-043
 
-Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+Delivers only this stage of the four-Epic role-aware workflow change. EPIC-044
+bound one Sorage invocation Channel and actual participant set across Squad
+planning, Task Goal nodes, Validation, successor sessions, and resume; added
+data-only upstream message intake, lost-call recovery, and linked-review
+readback; packaged distinct `epic-squad-goal` and `epic-squad-validation`
+Procedure sources, bindings, and admission contracts; integrated packaged Squad
+execution with strict Handler/Squad isolation and structured plan-pin
+verification; and registered the 11-case manual UTM VM `squad-channel` suite.
 
-The Squad binding will use EPIC-043's evidence and closeout contracts. Native
-and mixed runs will retain the required first panels and Epic Evaluator
-judgments, recovering missing Herdr reports from the original operation.
+This stage is breaking when adopting the new packaged Squad definitions:
+regenerate and requalify existing adopted Squad bindings for role-slot and
+Channel dispatch before switching consumers. Retained definitions, active
+sessions, and explicit pre-session Podway opt-outs continue under their
+original Squad contracts without automatic migration. User acceptance and
+commit authorization remain separate.
 
-**Detailed SOT:** [Integrate Channel-backed Epic Squad collaboration dossier](../todo/TODO-SQUAD-CHANNEL.md)
+**Canonical Outcomes:** [Packaged Epic Squad Goal and Validation contract](../../plugins/aquarium/references/adaptive-procedures.md#packaged-epic-squad-goal-and-validation), [Epic Squad](../../plugins/aquarium/skills/epic-squad/SKILL.md), [Epic Squad execution](../../plugins/aquarium/references/epic-squad-execution.md#select-an-exact-definition-before-work), [Squad planning and approval](../../plugins/aquarium/references/plan-handoff.md#epic-squad-planning), [adaptive execution](../../plugins/aquarium/references/adaptive-execution.md#packaged-squad-execution), [standalone Channel commands](../specs/local-interfaces.md#standalone-channel-commands), [testing contract](../../TESTING.md#epic-squad-channel-verification), [installed Squad Channel observations and limits](../../tests/vm/README.md#epic-044-installed-squad-channel-observations), [Squad Channel scenarios](../../tests/vm/recipes/scenarios/squad-channel.md), and [CHANGELOG](../../CHANGELOG.md).
+
+Installed and source verification applies to clean committed candidate
+`f634487c244522c0de219f9fb3b41da582b784bd` (`v0.1.23-dev.f634487c2445`; member
+Task commits `519d539a8b6c23eaa59254a91e425f6cb0210176`,
+`890fefcec8edb44c722e990dfbe0720f7892e796`,
+`28901a2c340804f828c03305a99d418ee9663ee7`, and
+`a7179cb368691dcdba0c369be2aa8657e1af76ce`, plus integration correction
+`f634487c244522c0de219f9fb3b41da582b784bd`). The dedicated managed UTM suite
+`SUITE=squad-channel MODE=manual` passed all eleven cases (`56/56` declared
+case checks plus the separate released-baseline check)
+against official Podway `v0.2.17`, Sorage `v0.1.4`, Herdr `0.9.5`, and Codex
+`0.172.0` with complete native export (`21/21` required suite outputs,
+`70` staged originals in `originals.tar`, `partial: false`) and verified
+zero-drift `v0.1.23` consumer restoration (`9,176` to `9,176` entries, `0`
+violations), including live Codex `0.172.0` default-policy read-only MCP allow
+and CLI sandbox refusal observations, subject to the recorded guest Claude
+login and headless Herdr-CLI scope limits. Both packaged Squad Procedure
+definitions passed official Podway `v0.2.17` strict check and preview
+(`admissible: true`, zero diagnostics). Local Gaori `test-prepare`, `test-int`,
+and `test-e2e` stages passed on the Task delivery commit, while single-thread
+`gaori run test-unit` hit its 1800s budget (`exit_code: 124`, zero failures;
+tracked under
+[DF-010](../deferred-feedback/README.md#df-010-reconcile-full-gate-timing-before-unattended-release-checks))
+and was supplemented by a full disjoint 59/59 unit-file parallel sweep
+(`6,421` passed, `168` subtests, `3` skipped, zero failures); post-fix checks
+on `f634487c244522c0de219f9fb3b41da582b784bd` passed all affected unit suites
+(`1,524+` tests), `inspect_docs.py`, `ruby tests/validate.rb`, and Gaori
+`test-prepare` and `test-e2e`. Master's separate skill functional verification,
+overall Epic acceptance, host installation, and release acceptance
+(`SUITE=release-acceptance`) remain separate boundaries.
+[EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad) owns
+Release Procedure and Release Squad activation and verification. Git history
+retains the settled temporary dossier.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |

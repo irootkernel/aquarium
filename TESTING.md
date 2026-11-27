@@ -1318,4 +1318,8 @@ acceptance and release acceptance (`SUITE=release-acceptance`) remain separate.
 Select the explicit manual `squad-channel` suite with `make test-vm-host`.
 The [scenario](tests/vm/recipes/scenarios/squad-channel.md) specifies the sealed
 baseline and candidate inputs, required observations, same-Job resume and
-restoration. The default local test stages do not submit this Job.
+restoration. The default local test stages do not submit this Job. The
+[installed EPIC-044 observations](tests/vm/README.md#epic-044-installed-squad-channel-observations)
+record the candidate-bound UTM outcomes, consumer restoration, and exact scope
+limits; Master's separate skill functional verification, overall Epic
+acceptance, and release acceptance (`SUITE=release-acceptance`) remain separate.

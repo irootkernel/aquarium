@@ -23,14 +23,14 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
   instructions, host packages, five-host qualification and the single-repository
   migration for `EPIC-030` and `TASK-162` through `TASK-171`.
 
-- [EPIC-044 dossier](TODO-SQUAD-CHANNEL.md): Channel-backed Epic Squad collaboration. Sole consumer EPIC-044; settle the dossier and entry at its accepted closeout.
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
 
-EPIC-044 and EPIC-045 remain Planned for v0.1.24. They consume the
-[EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations)
-and [EPIC-043 Canonical Outcomes](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution)
+EPIC-045 remains Planned for v0.1.24. It consumes the
+[EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),
+[EPIC-043 Canonical Outcomes](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
+and [EPIC-044 Canonical Outcomes](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
 directly or through their accepted predecessors. EPIC-046 reserves six later
-workflows without a release commitment. The active dossiers retain the
+workflows without a release commitment. The active dossier retains the
 planning identity map and baseline compatibility requirements.
 
 ## Unadopted TODO Candidates
