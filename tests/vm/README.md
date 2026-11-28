@@ -1683,11 +1683,13 @@ backup. The sealed input contained 507 files and 41,797,691 bytes.
 | Record | SHA-256 |
 | --- | --- |
 | Job identity | `588a852fcacadaf96ae5d0115e8240ab835ff632d58a01199b66bc3ac45c0eda` |
+| Sealed checkout bundle | `2b1b089d71b3ada9c8515d610fc976af50062d59bf83f5296a9be799087557dd` |
 | Sealed bundle inventory | `d71144c02ee0694ffe304fea06ed7f9e61a309defaf3e46e0d48eb3a071dd9ff` |
 | Candidate artifact tree | `85440a5de5c06aba983062f9e3ea5f65ff4f1867922b6335a006f23aada6af49` |
 | Guest harness tree | `6ee241349412c587904d30a11a6469d7e9456473a5da4861f0e01065349935be` |
 | Candidate profile | `c27dd6b7d65c95d1c9b75c76e448446f7a70a52b238e5fdf8f0accfe0d83f263` |
 | Stable baseline profile | `e6244119e92a7ac44f78540907cf5d6747bfd912a8637e96c35c6a393ede2048` |
+| Baseline Mulgae v0.1.27 executable | `af8ccf5014e4f391d90489f24c85f009bce0eefc3a7647276e524bbff9714ac2` |
 | Candidate verification receipt | `9138a9a3a1981774153fc182c23e121d95a2b723180020b42d0415517fc44433` |
 | Gated completion input | `729f5173420246ed2815d9a06f1b9d38496c5cdfd35cdcc102b8871cfa2063bd` |
 | Canonical native terminal receipt | `43041b27294c06717e6840fdf345f0d62c37b1c34035e74568c3387b836664c7` |
