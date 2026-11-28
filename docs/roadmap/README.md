@@ -99,7 +99,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
-| EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | In Progress |
+| EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
 | EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Planned |
 
 ## EPIC-000: Independent Tasks
@@ -1420,7 +1420,7 @@ owns its focused checks and affected documentation.
 
 ## EPIC-048: Adopt Mulgae v0.1.28 and herdr-zcode global support
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled
 
@@ -1444,7 +1444,7 @@ and ZCode reviews require host `herdr-zcode` and `herdr-core` (`hc`)
 installations alongside ZCode Desktop `>= 3.18.2`. Verify installed setup,
 upgrade, migration, and restoration in the dedicated UTM VM before release.
 
-**Detailed SOT:** [Mulgae v0.1.28 and `herdr-zcode` adoption dossier](../todo/TODO-MULGAE-028-HERDR-ZCODE.md)
+**Canonical Outcomes:** [Tool integrations](../specs/tool-integrations.md), [local interfaces](../specs/local-interfaces.md), [review routing](../specs/review-routing.md), [workflow contracts](../specs/workflow-contracts.md), [tool catalog](../../plugins/aquarium/references/tool-catalog.md), [Mulgae review contract](../../plugins/aquarium/references/mulgae-review-contract.md), and [installed UTM observations and limits](../../tests/vm/README.md#task-228-managed-utm-observations).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
