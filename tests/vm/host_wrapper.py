@@ -10,6 +10,7 @@ candidate on the host.
 
 from __future__ import annotations
 
+import argparse
 import fcntl
 import hashlib
 import json
@@ -18,6 +19,7 @@ import posixpath
 import queue
 import re
 import select
+import shlex
 import shutil
 import signal
 import stat
@@ -737,7 +739,9 @@ def manual_hold(
         state=receipt.get("job_state"),
         revision=receipt.get("job_revision"),
         scenario=(
-            "stage case evidence in the Job's declared output paths, finish "
+            "finalize the Mulgae evidence and use host_wrapper.py submit-complete"
+            if entry["suite"] == host_bundle.MULGAE.SUITE
+            else "stage case evidence in the Job's declared output paths, finish "
             "consumer cleanup and verify its inventory, then submit the closed "
             "haepari.manual-result/v1 record through: "
             f"{args.haepari} manual complete {entry['job_id']} --input <record.json> "
@@ -1316,6 +1320,35 @@ def _verify_export(
         suite=entry["suite"],
     ):
         return None
+    if entry["suite"] == host_bundle.MULGAE.SUITE:
+        try:
+            exported_job = consumed["job"]
+            profile = sealed_candidate["environment"]
+            if (
+                required_outputs is None
+                or set(required_outputs)
+                != {
+                    f"results/mulgae-adoption/{name}"
+                    for name in host_bundle.MULGAE.OUTPUTS
+                }
+                or exported_job
+                != {
+                    "job_id": result["job_id"],
+                    "lease_generation": str(result["lease_generation"]),
+                }
+                or consumed["profile_id"] != profile["profile_id"]
+                or consumed["profile_sha256"] != profile["profile_digest"]
+            ):
+                return None
+            actual = host_bundle.MULGAE.verify_final_outputs(
+                destination / "artifacts/results/mulgae-adoption", consumed
+            )
+            if result.get("final_verdict") == "PASS" and (
+                actual != "pass" or missing_guest_log
+            ):
+                return None
+        except (OSError, KeyError, ValueError, TypeError, tarfile.TarError):
+            return None
     return missing_guest_log, consumed
 
 
@@ -1412,6 +1445,8 @@ def settle_suite_result(
             "development_version": binding.get("development_version"),
             "artifact_tree_sha256": binding.get("artifact_tree_sha256"),
         }
+        if entry["suite"] == host_bundle.MULGAE.SUITE:
+            sealed_candidate["environment"] = spec["environment"]
         suite_result = export_results(
             binary, run, entry, required_outputs, sealed_candidate, detail
         )
@@ -1586,7 +1621,483 @@ def run_probe(binary: str, run: Path, record: dict[str, Any], args: Any) -> int:
     return 0 if observation["ok"] else 2
 
 
+def check_mulgae_verifier(binary, run, spec, receipt, workspace):
+    """Bind the SSH route to the native preparation and the original input seal."""
+    job_id = receipt["job_id"]
+    waited, response = invoke(binary, "events", job_id, "--limit", "1000", "--json")
+    try:
+        batch = response["data"]
+        current = batch["snapshot"]
+        preparations = [
+            event["payload"]["workspace"]
+            for event in batch["events"]
+            if event["kind"] == "manual_preparation_stopped"
+            and event["job_id"] == job_id
+            and event["payload"]["backend"] == "utm-macos"
+        ]
+        if (
+            waited
+            or not response["ok"]
+            or any(
+                receipt[key] != current[key]
+                for key in ("job_id", "job_revision", "job_state", "lease_generation")
+            )
+            or not preparations
+            or preparations[-1] != workspace
+            or not workspace.endswith(f"/{job_id}/workspace")
+        ):
+            raise ValueError("native manual workspace or revision differs")
+        seal = spec["input"]
+        admission = receipt["admission"]
+        if (
+            admission["input_digest"].removeprefix("sha256:")
+            != seal["inventory_digest"]
+            or admission["resource_id"] != spec["resource_id"]
+            or admission["environment_profile_id"] != spec["environment"]["profile_id"]
+            or admission["environment_profile_digest"].removeprefix("sha256:")
+            != spec["environment"]["profile_digest"]
+            or current["admission"] != admission
+        ):
+            raise ValueError(
+                "native Job admission differs from the saved verifier seal"
+            )
+        bundle = host_bundle.MULGAE.physical(seal["root"])
+        if (
+            bundle != run / "bundle"
+            or host_bundle.tree_sha256(bundle, seal["selected_files"])
+            != seal["inventory_digest"]
+        ):
+            raise ValueError("original verifier input seal differs")
+        files = {
+            name: host_bundle.MULGAE.file_digest(bundle, name)
+            for name in seal["selected_files"]
+            if name.startswith("harness/tests/vm/recipes/")
+            or name == "harness/inputs.json"
+        }
+        if (
+            not {
+                "harness/tests/vm/recipes/guest_entry.sh",
+                "harness/tests/vm/recipes/guest_main.py",
+                "harness/tests/vm/recipes/mulgae_adoption.py",
+                "harness/inputs.json",
+            }
+            <= files.keys()
+        ):
+            raise ValueError("original verifier files are missing from the seal")
+        return files
+    except (
+        KeyError,
+        ValueError,
+        OSError,
+        TypeError,
+        host_bundle.TreeDigestError,
+    ) as error:
+        raise Refusal(
+            "cannot bind the native Job workspace and sealed verifier"
+        ) from error
+
+
+def verify_mulgae_guest(args, spec, files):
+    """Use the operator's existing pinned guest route for one read-only phase."""
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*", args.guest_ssh_target):
+        raise Refusal("select the existing pinned guest SSH target")
+    if not args.guest_workspace.startswith("/"):
+        raise Refusal("select the native absolute guest workspace")
+    host_bundle.MULGAE.relative(args.guest_workspace.removeprefix("/"))
+    environment = spec["workload"]["environment"]
+    assignments = " ".join(
+        shlex.quote(f"{key}={value}") for key, value in environment.items()
+    )
+    workspace = shlex.quote(args.guest_workspace)
+    verifier = Path("harness/tests/vm/recipes")
+    sealed_paths = {verifier}
+    pin_checks = []
+    for name, digest in sorted(files.items()):
+        relative = Path(host_bundle.MULGAE.relative(name))
+        if relative.is_relative_to(verifier):
+            sealed_paths.add(relative)
+            sealed_paths.update(
+                parent for parent in relative.parents if parent.is_relative_to(verifier)
+            )
+        directory = shlex.quote(f"{args.guest_workspace}/{relative.parent}")
+        quoted = shlex.quote(name)
+        pin_checks.extend(
+            (
+                f'test "$(cd -P {directory} && /bin/pwd -P)" = {directory}',
+                f"test -f {quoted} && test ! -L {quoted} || exit 2",
+                f"printf '%s  %s\\n' {digest} {quoted} | /usr/bin/shasum -a 256 -c -s",
+            )
+        )
+    allowed = " -o ".join(
+        "-path " + shlex.quote(re.sub(r"([\\*?\[\]])", r"\\\1", path.as_posix()))
+        for path in sorted(sealed_paths)
+    )
+    command = (
+        "set -eu\n"
+        f"cd -P {workspace}\n"
+        f'test "$(/bin/pwd -P)" = {workspace}\n' + "\n".join(pin_checks) + "\n"
+        f"unexpected=$(/usr/bin/find {verifier} ! \\( {allowed} \\) -print)\n"
+        'test -z "$unexpected" || exit 2\n'
+        "test -f operator-parent-context.json\n"
+        "test ! -L operator-parent-context.json\n"
+        "parent=$(/bin/cat operator-parent-context.json)\n"
+        "cd harness\n"
+        f'exec /usr/bin/env -i {assignments} HAEPARI_PARENT_CONTEXT="$parent" '
+        "/bin/sh tests/vm/recipes/guest_entry.sh --suite mulgae-adoption "
+        "--phase verify-completion\n"
+    )
+    return subprocess.run(
+        [
+            "ssh",
+            "-T",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "--",
+            args.guest_ssh_target,
+            "/bin/sh",
+            "-s",
+        ],
+        input=command,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+
+def mulgae_manual_events(binary, receipt):
+    job_id = receipt["job_id"]
+    after = 0
+    while True:
+        try:
+            code, envelope = invoke(
+                binary,
+                "events",
+                job_id,
+                "--after",
+                str(after),
+                "--limit",
+                "1000",
+                "--json",
+            )
+        except Refusal:
+            return
+        if code or not envelope["ok"]:
+            return
+        page = envelope["data"]
+        snapshot = page.get("snapshot", {})
+        if (
+            snapshot.get("job_id") != job_id
+            or type(snapshot.get("job_revision")) is not int
+            or snapshot["job_revision"] < receipt["job_revision"]
+        ):
+            return
+        for event in page.get("events") or []:
+            if event.get("job_id") == job_id:
+                yield event
+        cursor = page.get("next_cursor")
+        if not page.get("more") or type(cursor) is not int or cursor <= after:
+            return
+        after = cursor
+
+
+def reconcile_mulgae_completion(binary, run, record, previous, receipt, result):
+    name = previous.get("input", "mulgae-manual-completion.json")
+    job_id = receipt["job_id"]
+    if name != Path(name).name:
+        raise Refusal("saved completion input path differs")
+    raw = host_bundle.MULGAE.read(run, name)[0]
+    if host_bundle.MULGAE.digest(raw) != previous["input_sha256"]:
+        raise Refusal("saved completion input bytes differ")
+    canon = host_bundle.MULGAE.canonical
+    saved = canon(host_bundle.MULGAE.document(raw))
+    reasons = set()
+    for event in mulgae_manual_events(binary, receipt):
+        body = event.get("payload", {})
+        kind = event.get("kind")
+        if kind == "manual_completed" and canon(body) == saved:
+            previous.update(
+                state="acknowledged",
+                observed_job_state=receipt["job_state"],
+                completion_event_cursor=event.get("cursor"),
+            )
+            save(run / "run.json", record)
+            report(
+                "manual-complete-reconciled",
+                job_id=job_id,
+                job_state=receipt["job_state"],
+            )
+            return 0
+        if kind in {"manual_aborted", "manual_abandonment_intent"}:
+            reasons.add(body.get("reason"))
+        elif kind == "cancel_requested" and body.get("before_outcome") is True:
+            reasons.add("manual_cancelled")
+    native_verdict = receipt.get("verdict")
+    if result.get("job_id") == job_id:
+        reasons.add(result.get("reason"))
+        native_verdict = result.get("final_verdict") or native_verdict
+    if "manual_deadline" in reasons:
+        status, fallback = "deadline-expired", 3
+    elif "manual_cancelled" in reasons or native_verdict == "CANCELLED":
+        status, fallback = "cancelled", 4
+    else:
+        status, fallback = "job-advanced", 2
+    exit_code = VERDICT_EXITS.get(native_verdict) or fallback
+    previous.update(
+        state=status,
+        observed_job_state=receipt["job_state"],
+        native_verdict=native_verdict,
+        exit_code=exit_code,
+    )
+    save(run / "run.json", record)
+    report(
+        "manual-completion-unconfirmed",
+        job_id=job_id,
+        state=status,
+        native_verdict=native_verdict,
+    )
+    return exit_code
+
+
+def submit_mulgae_completion(binary, run, record, args):
+    jobs = record.get("jobs", [])
+    if len(jobs) != 1 or record.get("suite") != host_bundle.MULGAE.SUITE:
+        raise Refusal("completion requires the original Mulgae adoption run")
+    entry = jobs[0]
+    if (
+        entry.get("suite") != host_bundle.MULGAE.SUITE
+        or entry.get("mode") != "manual"
+        or not entry.get("job_id")
+    ):
+        raise Refusal("completion requires an admitted Mulgae manual Job")
+    spec = read_spec(run, entry)
+    if spec.get("suite") != host_bundle.MULGAE.SUITE or spec.get("mode") != "manual":
+        raise Refusal("saved spec is not the original Mulgae manual Job")
+    waited, response = invoke(binary, "inspect", entry["job_id"], "--json")
+    receipt = response.get("data", {}).get("receipt", {})
+    if waited or not response.get("ok") or receipt.get("job_id") != entry["job_id"]:
+        raise Refusal("native Mulgae Job receipt unavailable")
+    previous = entry.get("mulgae_manual_completion")
+    revision = receipt.get("job_revision")
+    lease = receipt.get("lease_generation")
+    state = receipt.get("job_state")
+    if type(revision) is not int or not isinstance(state, str) or not state:
+        raise Refusal("native Mulgae Job revision or state unavailable")
+    if previous is not None:
+        if previous["state"] == "acknowledged":
+            report("manual-complete-already-acknowledged", job_id=entry["job_id"])
+            return 0
+        if state != "awaiting_manual" and revision >= previous["revision"]:
+            return reconcile_mulgae_completion(
+                binary,
+                run,
+                record,
+                previous,
+                receipt,
+                response["data"].get("result") or {},
+            )
+        latest_hold = {"revision": revision, "lease_generation": lease}
+        if (
+            any(previous[key] != value for key, value in latest_hold.items())
+            and previous.get("renew_at") != latest_hold
+        ):
+            previous["state"] = "renewal-required"
+            previous["renew_at"] = latest_hold
+            save(run / "run.json", record)
+            raise Refusal(
+                "native revision or lease changed; renew the guest completion admission"
+            )
+    if state != "awaiting_manual" or type(lease) is not int or lease <= 0:
+        raise Refusal("native Mulgae Job is not held for this completion")
+    files = check_mulgae_verifier(binary, run, spec, receipt, args.guest_workspace)
+    try:
+        probe = verify_mulgae_guest(args, spec, files)
+    except (OSError, subprocess.TimeoutExpired):
+        probe = None
+    if probe is None or probe.returncode == 255:
+        # Network-only failures never advance admission or amend any guest receipt.
+        with (run / "mulgae-completion-transport.jsonl").open(
+            "a", encoding="utf-8"
+        ) as stream:
+            stream.write(
+                json.dumps(
+                    {
+                        "job_id": entry["job_id"],
+                        "lease_generation": lease,
+                        "revision": revision,
+                        "retryable": True,
+                        "reason": "guest_verification_transport_unavailable",
+                    }
+                )
+                + "\n"
+            )
+        raise Refusal("guest verification transport unavailable; retry on the same Job")
+    refusal_generation = None
+    try:
+        evidence = host_bundle.MULGAE.document(probe.stdout.encode())
+        if evidence.get("binding", {}).get("job") == {
+            "job_id": entry["job_id"],
+            "lease_generation": str(lease),
+        }:
+            generation = evidence.get("generation")
+            if isinstance(generation, str) and re.fullmatch(
+                r"[0-9a-f]{32}", generation
+            ):
+                refusal_generation = generation
+        if probe.returncode:
+            raise ValueError("guest preflight refused")
+
+        template = evidence["template"]
+        bind = evidence["binding"]
+        admitted = evidence["admission"]
+        profile = spec["environment"]
+        candidate = record["installation_binding"]
+        expected_job = {"job_id": entry["job_id"], "lease_generation": str(lease)}
+        generation = admitted["generation"]
+        if not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("guest admission generation is invalid")
+        for path in run.glob("mulgae-completion-refusal-*.json"):
+            original = host_bundle.MULGAE.document(path.read_bytes())
+            if (
+                original["job_id"] == entry["job_id"]
+                and original["lease_generation"] == lease
+                and original.get("admission_generation") == generation
+            ):
+                raise ValueError("refresh the refused guest admission before retrying")
+        if (
+            probe.returncode
+            or evidence["status"] != "verified"
+            or bind["job"] != expected_job
+            or bind["profile_id"] != profile["profile_id"]
+            or bind["profile_sha256"] != profile["profile_digest"]
+            or bind["candidate"]["git_sha"] != candidate["candidate_git_sha"]
+            or bind["candidate"]["artifact_tree_sha256"]
+            != candidate["artifact_tree_sha256"]
+            or bind["candidate"]["development_version"]
+            != candidate["development_version"]
+            or admitted["binding"] != bind
+            or host_bundle.MULGAE.digest(host_bundle.MULGAE.canonical(template) + b"\n")
+            != host_bundle.MULGAE.sha_pin(admitted["template_sha256"])
+            or template.keys()
+            != {"schema", "job_id", "profile_id", "profile_digest", "scenarios"}
+            or template["schema"] != "haepari.manual-result/v1"
+            or template["job_id"] != entry["job_id"]
+            or template["profile_id"] != profile["profile_id"]
+            or template["profile_digest"] != profile["profile_digest"]
+            or sorted(row["id"] for row in template["scenarios"])
+            != sorted(spec["manual"]["required_scenarios"])
+        ):
+            raise ValueError("guest admission or template binding differs")
+    except (KeyError, ValueError, TypeError, AttributeError) as error:
+        save(
+            run / f"mulgae-completion-refusal-{time.time_ns()}.json",
+            {
+                "job_id": entry["job_id"],
+                "lease_generation": lease,
+                "revision": revision,
+                "admission_generation": refusal_generation,
+                "reason": "guest_completion_precondition_unverified",
+            },
+        )
+        raise Refusal(
+            "guest did not verify current settlement, custody and completion"
+        ) from error
+    if not args.observer.strip() or any(ord(char) < 32 for char in args.observer):
+        raise Refusal("an authorized observer label is required")
+    completion = {
+        **template,
+        "installation_id": record["installation_id"],
+        "expected_revision": revision,
+        "observer": args.observer,
+    }
+    path = run / (
+        previous.get("input", "mulgae-manual-completion.json")
+        if previous
+        else "mulgae-manual-completion.json"
+    )
+    if previous and previous["state"] == "submission-uncertain":
+        raw = host_bundle.MULGAE.read(run, path.name)[0]
+        if (
+            host_bundle.MULGAE.digest(raw) != previous["input_sha256"]
+            or host_bundle.MULGAE.document(raw) != completion
+        ):
+            raise Refusal("the exact saved completion cannot be replayed")
+    else:
+        if previous:
+            if generation == previous["admission_generation"]:
+                raise Refusal(
+                    "renew the guest completion admission before the new revision"
+                )
+            raw = host_bundle.MULGAE.read(run, path.name)[0]
+            if host_bundle.MULGAE.digest(raw) != previous["input_sha256"]:
+                raise Refusal("the previous completion bytes differ")
+            path = run / f"mulgae-manual-completion-r{revision}-l{lease}.json"
+        save(path, completion)
+        entry["mulgae_manual_completion"] = {
+            "revision": revision,
+            "lease_generation": lease,
+            "admission_generation": generation,
+            "state": "submission-uncertain",
+            "input": path.name,
+            "input_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+        save(run / "run.json", record)
+    waited, response = invoke(
+        binary,
+        "manual",
+        "complete",
+        entry["job_id"],
+        "--input",
+        str(path),
+        "--expected-revision",
+        str(revision),
+        "--json",
+    )
+    if waited or not response.get("ok"):
+        raise Refusal("native completion not acknowledged; inspect the original Job")
+    if response.get("data", {}).get("job_id") != entry["job_id"]:
+        raise Refusal("native completion receipt names another Job")
+    entry["mulgae_manual_completion"]["state"] = "acknowledged"
+    save(run / "run.json", record)
+    report("manual-complete", job_id=entry["job_id"], revision=revision)
+    return 0
+
+
+def submit_completion_command():
+    parser = argparse.ArgumentParser(prog="host_wrapper.py submit-complete")
+    parser.add_argument("--run-dir", required=True)
+    parser.add_argument("--guest-ssh-target", required=True)
+    parser.add_argument("--guest-workspace", required=True)
+    parser.add_argument("--observer", required=True)
+    args = parser.parse_args(sys.argv[2:])
+    if os.environ.get("HAEPARI_PARENT_CONTEXT"):
+        raise Refusal("Mulgae completion submission requires the host context")
+    run = require_run_dir(args.run_dir)
+    if not (run / "run.json").is_file():
+        raise Refusal("completion requires the original run")
+    binary = shutil.which(os.environ.get("HAEPARI", ""))
+    if not binary:
+        raise Refusal("select the installed Haepari CLI")
+    lock = os.open(run / "caller.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(lock, "a+") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refusal("another caller owns the original run") from None
+        record = load_record(run)
+        if record.get("controller_home") != os.environ.get("HAEPARI_HOME"):
+            raise Refusal("select the original Haepari controller home")
+        verify_installation_binding(binary, record)
+        return submit_mulgae_completion(binary, run, record, args)
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["submit-complete"]:
+        return submit_completion_command()
     args = parse_arguments()
     if os.environ.get("HAEPARI_PARENT_CONTEXT"):
         raise Refusal("the host wrapper cannot enqueue from a managed guest context")
@@ -1715,6 +2226,8 @@ def main() -> int:
                 baseline_profile=Path(args.baseline_profile)
                 if getattr(args, "baseline_profile", None)
                 else None,
+                mulgae_adoption_input=getattr(args, "mulgae_adoption_input", None),
+                use_herdr_zcode_source=getattr(args, "use_herdr_zcode_source", None),
             )
             record = {
                 "schema": RUN_SCHEMA,
@@ -1801,6 +2314,12 @@ def parse_arguments() -> Any:
         os.environ.get("AQUARIUM_VM_FIXTURE_REQUIREMENTS") or None
     )
     arguments.baseline_profile = os.environ.get("AQUARIUM_VM_BASELINE_PROFILE") or None
+    arguments.mulgae_adoption_input = os.environ.get(
+        "AQUARIUM_VM_MULGAE_ADOPTION_INPUT"
+    )
+    arguments.use_herdr_zcode_source = os.environ.get(
+        "AQUARIUM_VM_USE_HERDR_ZCODE_SOURCE"
+    )
     arguments.combination_profile = (
         os.environ.get("AQUARIUM_VM_COMBINATION_PROFILE") or None
     )

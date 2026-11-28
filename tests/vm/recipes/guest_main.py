@@ -4851,7 +4851,11 @@ def main() -> int:
     )
 
     def finish_error(outcome: str, problem: str) -> int:
-        if arguments.suite in {"epic-role-procedures", "squad-channel"}:
+        if arguments.suite in {
+            "epic-role-procedures",
+            "squad-channel",
+            "mulgae-adoption",
+        }:
             # The recipe owns final receipts. Phase errors are reported through stdout.
             print(
                 json.dumps(
@@ -4887,6 +4891,10 @@ def main() -> int:
         )
 
     try:
+        if arguments.suite == "mulgae-adoption":
+            import mulgae_adoption
+
+            return mulgae_adoption.run(context, arguments.phase, arguments.fixture)
         release = context.inputs.get("podway_upgrade", {})
         if release.get("extract_binary"):
             import podway_upgrade
@@ -4908,10 +4916,6 @@ def main() -> int:
             return release_orchestration.run(
                 context, arguments.phase, arguments.fixture or ""
             )
-        if arguments.suite == "mulgae-adoption":
-            import mulgae_adoption
-
-            return mulgae_adoption.run(context, arguments.phase)
         if arguments.suite == "sorage-adoption":
             import sorage_adoption
 
@@ -4960,10 +4964,10 @@ def main() -> int:
         return finish_error("incomplete", f"TreeDigestError: {error}")
     except OSError as error:
         return finish_error("incomplete", f"OSError: {error}")
-    except ValueError as error:
+    except (ValueError, KeyError, TypeError) as error:
         # Defense in depth for decoding paths outside the structured
         # readers, for example subprocess text decoding and the ledger.
-        return finish_error("incomplete", f"ValueError: {error}")
+        return finish_error("incomplete", f"{type(error).__name__}: {error}")
 
 
 if __name__ == "__main__":

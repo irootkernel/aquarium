@@ -172,15 +172,59 @@ def ensure_checkout(root: Path) -> Path:
     return checkout
 
 
-def guard(root: Path, expected_uuid: str | None = None) -> dict[str, Any]:
-    """Identity check first, then the committed driver's own guard contract."""
+def guard(
+    root: Path,
+    expected_uuid: str | None = None,
+    *,
+    clean_checkout: bool = False,
+    bootstrap: bool = True,
+) -> dict[str, Any]:
+    """Verify guest and checkout before the caller uses candidate code."""
     identity = verify_guest_identity(expected_uuid)
+    if clean_checkout:
+        checkout = root / "checkout"
+        if checkout.is_symlink() or checkout.exists() and not checkout.is_dir():
+            raise RecipeError("sealed checkout root is unsafe", "incomplete")
+        if not checkout.exists() and not bootstrap:
+            raise RecipeError("the original sealed checkout is missing", "incomplete")
     checkout = ensure_checkout(root)
-    if (
-        run(["git", "rev-parse", "HEAD"], cwd=checkout).stdout.strip()
-        != load_inputs()["candidate"]["git_sha"]
+    if not clean_checkout:
+        if (
+            run(["git", "rev-parse", "HEAD"], cwd=checkout).stdout.strip()
+            != load_inputs()["candidate"]["git_sha"]
+        ):
+            raise RecipeError("cloned candidate does not match the sealed identity")
+        return identity
+    if (checkout / ".git").is_symlink() or not (checkout / ".git").is_dir():
+        raise RecipeError("sealed checkout Git directory is unsafe", "incomplete")
+    env = {
+        **{
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_")
+        },
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+    }
+    checks = (
+        (("rev-parse", "HEAD"), load_inputs()["candidate"]["git_sha"]),
+        (
+            ("status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"),
+            "",
+        ),
+    )
+    for argv, expected in checks:
+        probe = run(["git", "-c", "core.fsmonitor=false", *argv], cwd=checkout, env=env)
+        if probe.returncode or probe.stdout.strip() != expected:
+            raise RecipeError(
+                "sealed checkout identity or worktree differs", "incomplete"
+            )
+    entries = run(["git", "ls-files", "-v", "-z"], cwd=checkout, env=env)
+    if entries.returncode or any(
+        not item.startswith("H ") for item in entries.stdout.split("\0") if item
     ):
-        raise RecipeError("cloned candidate does not match the sealed identity")
+        raise RecipeError("sealed checkout index contains hidden entries", "incomplete")
     return identity
 
 
@@ -707,7 +751,7 @@ def read_owner_sidecar(home: Path, kind: str) -> dict[str, Any] | None:
     return document
 
 
-def marketplace_registrations(codex: str) -> dict[str, str]:
+def marketplace_registrations(codex: str, *, strict: bool = False) -> dict[str, str]:
     """The active native registrations: marketplace name -> source path."""
     result = run([codex, "plugin", "marketplace", "list", "--json"], timeout=300)
     try:
@@ -717,7 +761,20 @@ def marketplace_registrations(codex: str) -> dict[str, str]:
             f"native marketplace inventory unavailable: {result.stderr[-300:]}"
         )
     registrations: dict[str, str] = {}
-    for row in payload.get("marketplaces", []):
+    rows = payload.get("marketplaces") if isinstance(payload, dict) else None
+    if strict and (result.returncode or not isinstance(rows, list)):
+        raise RecipeError("native marketplace registration list is unverified")
+    for row in rows or []:
+        if strict and (
+            not isinstance(row, dict)
+            or not isinstance(row.get("name"), str)
+            or not row["name"]
+            or row["name"] in registrations
+            or not isinstance(row.get("marketplaceSource"), dict)
+            or not isinstance(row["marketplaceSource"].get("source"), str)
+            or not row["marketplaceSource"]["source"]
+        ):
+            raise RecipeError("native marketplace registration identity is unverified")
         name = row.get("name")
         source = row.get("marketplaceSource", {})
         if isinstance(name, str) and isinstance(source, dict):
@@ -1039,7 +1096,12 @@ def skill_tree_digest(checkout: Path, tree: Path) -> str:
 
 
 def stage_evidence_archive(
-    archive: Path, source_root: Path, members: list[str], required: list[str]
+    archive: Path,
+    source_root: Path,
+    members: list[str],
+    required: list[str],
+    *,
+    aliases: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Write one fixed-name evidence archive and its content manifest.
 
@@ -1053,6 +1115,7 @@ def stage_evidence_archive(
     members, zeroed ownership and timestamps) so the manifest digests can be
     reproduced from any copy of the originals.
     """
+    aliases = aliases or {}
     present = sorted(
         relative
         for relative in set(members)
@@ -1065,7 +1128,7 @@ def stage_evidence_archive(
         source = source_root / relative
         records.append(
             {
-                "path": relative,
+                "path": aliases.get(relative, relative),
                 "size": source.stat().st_size,
                 "sha256": sha256_file(source),
             }
@@ -1075,8 +1138,8 @@ def stage_evidence_archive(
     # a case with only gaps still travels as a declared output.
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive, "w") as handle:
-        for record in records:
-            source = source_root / record["path"]
+        for original, record in zip(present, records, strict=True):
+            source = source_root / original
             info = tarfile.TarInfo(record["path"])
             info.size = record["size"]
             info.mtime = 0
@@ -1094,8 +1157,8 @@ def stage_evidence_archive(
         "sha256": sha256_file(archive),
         "algorithm": "sha256",
         "members": records,
-        "required": sorted(set(required)),
-        "missing_required": missing,
+        "required": sorted({aliases.get(name, name) for name in required}),
+        "missing_required": sorted(aliases.get(name, name) for name in missing),
     }
     manifest_name = document["archive"].replace(".tar", ".manifest.json")
     if not archive.name.endswith(".partial"):

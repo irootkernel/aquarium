@@ -1606,10 +1606,18 @@ Master's separate full workflow functional verification remain unverified. The
 roadmap `Completed` state records the directed closeout without asserting
 managed-suite qualification.
 
+## Current Mulgae v0.1.28 adoption suite
+
+Select `mulgae-adoption` directly in manual mode. The
+[scenario](recipes/scenarios/mulgae-adoption.md) owns exact offline inputs,
+guest prerequisites, evidence and the retain-upgraded cleanup flow. The
+[host runbook](../../docs/ops/haepari-vm-verification.md#epic-048-mulgae-adoption-job)
+owns gated submission and collection. Actual installed results belong to
+TASK-228.
+
 ## Mulgae v0.1.27 adoption suite
 
-The [manual scenario](recipes/scenarios/mulgae-adoption.md) and
-[recipe](recipes/mulgae_adoption.py) define the managed `mulgae-adoption` suite
+The historical manual scenario and recipe defined the managed `mulgae-adoption` suite
 from the released `v0.1.26` baseline to official Mulgae `v0.1.27`
 (`c611e2ba16d0f0e873e948b2251f5bc5bda84cad`) and its complete six-file
 `use-mulgae` skill (`01a202819ec58cf1adbb4d88dcf92ab0bc85d446`,

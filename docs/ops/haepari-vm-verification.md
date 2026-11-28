@@ -225,8 +225,7 @@ Select suites explicitly. `baseline`, `install`, `upgrade` and
 product-absent state, while upgrade restores its declared prior stable.
 `guard-failure-probe` intentionally fails and leaves a declared residue.
 `manual-hold` intentionally retains an unobserved discovery case.
-`SUITE=all` omits `epic-role-procedures` and `squad-channel`. Both require named selection in
-manual mode. It runs the remaining suites alphabetically in their first
+`SUITE=all` omits `epic-role-procedures`, `squad-channel` and `mulgae-adoption`. Select each by name in manual mode. It runs the remaining suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
 
 ## Manual occupancy and completion
@@ -459,3 +458,48 @@ relabel the original admission, negative assessment or cleanup scope. The
 [recorded TASK-224 deviation](../../tests/vm/README.md#task-224-installed-setup-observations)
 illustrates this distinction without adding a new installed qualification.
 No host setup or VM power operation is authorized by this guidance.
+
+## EPIC-048 Mulgae adoption Job
+
+Use explicit `SUITE=mulgae-adoption MODE=manual` with the exact committed
+candidate, original resource context and a matching released baseline profile
+in `AQUARIUM_VM_BASELINE_PROFILE`. Supply the physical
+`AQUARIUM_VM_MULGAE_ADOPTION_INPUT` root and optionally
+`AQUARIUM_VM_USE_HERDR_ZCODE_SOURCE` for the approved two-file tree. The
+[scenario](../../tests/vm/recipes/scenarios/mulgae-adoption.md) defines the
+offline payload, optional previous binary and exact cases. Check the guest
+version first. The 48 MiB cap applies to the entire selected bundle.
+
+External custody is derived from guest home, Job ID and lease generation.
+Keep pending inputs, recovery files and refusal originals there from
+creation. This location is outside native Job-directory cleanup even when
+the manual deadline expires. Clean the disposable subtrees only after
+settlement. Retain the upgraded installation and the external recovery ledger.
+
+After the guest stages evidence and completes `complete-template`, use the
+host's gated submission with the original run directory, selected Haepari
+installation and separately authorized, already host-key-pinned operator SSH
+target. Set `guest_workspace` from the original Job's native
+`manual_preparation_stopped` event and use the
+authorized observer label.
+
+~~~sh
+HAEPARI_HOME="$haepari_home" HAEPARI="$haepari_bin" \
+  .venv/bin/python -B tests/vm/host_wrapper.py submit-complete \
+  --run-dir "$run_dir" --guest-ssh-target "$guest_ssh_target" \
+  --guest-workspace "$guest_workspace" --observer "$observer"
+~~~
+
+The wrapper verifies the native revision, workspace and admitted input seal
+before SSH. It checks the sealed verifier bytes in the guest before running
+the verifier, re-verifies the guest's original
+template and current refusal, settlement and custody facts, then submits.
+A transient SSH error records a host-only retryable log. Retry the same
+command on the same Job after reconnect. A blocked gate preserves external
+custody for recovery. After resolving a substantive refusal, run the guest
+`complete-template --fixture renew-admission` to bind a fresh admission
+without rewriting completed evidence. An uncertain native response is
+reconciled against the original Job. The wrapper replays the exact saved
+bytes after re-verifying an unchanged hold. A new revision or lease requires
+renewal. Reconnect the original wait/collection command for native result and
+export verification.

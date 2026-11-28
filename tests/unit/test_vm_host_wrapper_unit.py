@@ -687,6 +687,55 @@ class HostWrapperTest(unittest.TestCase):
             return []
         return [json.loads(line) for line in log.read_text().splitlines() if line]
 
+    def test_mulgae_make_refuses_symlinked_input_ancestor_before_submit(self):
+        for field in (
+            "AQUARIUM_VM_MULGAE_ADOPTION_INPUT",
+            "AQUARIUM_VM_USE_HERDR_ZCODE_SOURCE",
+        ):
+            with self.subTest(field=field):
+                run_dir, state = self.scenario("mulgae-linked-input")
+                self.doctor_ok(state)
+                root = Path(tempfile.mkdtemp(dir=self.work)).resolve()
+                (root / "real/source").mkdir(parents=True)
+                (root / "linked").symlink_to(root / "real", target_is_directory=True)
+                env = {
+                    **os.environ,
+                    "HAEPARI_HOME": str(self.work / "controller"),
+                    "FAKE_HAEPARI_STATE": str(state),
+                    "AQUARIUM_VM_BASELINE_PROFILE": str(self.manifest_path),
+                    "AQUARIUM_VM_MULGAE_ADOPTION_INPUT": str(root / "real/source"),
+                    "AQUARIUM_VM_USE_HERDR_ZCODE_SOURCE": str(root / "real/source"),
+                    field: str(root / "linked/source"),
+                }
+                env.pop("HAEPARI_PARENT_CONTEXT", None)
+                result = subprocess.run(
+                    [
+                        "make",
+                        "test-vm-host",
+                        "SUITE=mulgae-adoption",
+                        "MODE=manual",
+                        f"HAEPARI={self.fake}",
+                        "RESOURCE=synthetic-resource",
+                        f"RUN_DIR={run_dir}",
+                        f"GUEST_CONTEXT={self.context}",
+                    ],
+                    cwd=REPOSITORY,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "unsafe linked or nonregular input path",
+                    result.stdout + result.stderr,
+                )
+                self.assertFalse((run_dir / "run.json").exists())
+                self.assertFalse(
+                    any(row["argv"][0] == "submit" for row in self.log_entries(state))
+                )
+
     def test_fresh_submission_persisted_before_submit(self):
         run_dir, state = self.scenario("fresh")
         self.doctor_ok(state)

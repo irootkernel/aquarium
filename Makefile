@@ -41,6 +41,7 @@ PYTHON_FILES := \
 	tests/vm/recipes/epic_role_procedures.py \
 	tests/vm/recipes/squad_channel.py \
 	tests/vm/recipes/mulgae_adoption.py \
+	tests/vm/recipes/mulgae_payload.py \
 	tests/unit/test_vm_squad_unit.py \
 	tests/unit/test_podway_release_bundle_unit.py \
 	tests/unit/test_podway_upgrade_unit.py \

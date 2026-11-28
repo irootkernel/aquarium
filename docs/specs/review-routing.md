@@ -42,7 +42,7 @@ preferred route.
 
 | Route | Availability and behavior |
 | --- | --- |
-| `mulgae` | Economical specialist review, the starting recommendation for small bounded work. It owns live-source admission, selected-role execution, provider-free publication reconciliation, findings, CI and retention under the Mulgae contract. A new root after terminal failure requires explicit authority; historical composites remain readable. |
+| `mulgae` | Economical specialist review, the starting recommendation for small bounded work. It owns live-source admission, selected-role execution, provider-free publication reconciliation, findings, CI and retention under the Mulgae contract. A new root after terminal failure requires explicit authority; verified active-provider composites remain readable under their original lineage. Public reads and exports refuse direct or transitive retired-provider lineage with `retired_provider_artifact`. |
 | `herdr` | Requires an explicitly selected reviewer and a Herdr-supported target. Herdr supervises one fresh main reviewer in the current local session. The main uses multiple native subagents and adds UI expertise when applicable; admission requires actual team reports, submission/activity correlation and the complete synthesis. |
 | `subagent-review` | Requires explicit selection and three fresh base host reviewers, plus one UI/UX specialist for UI-related work. The expected team reviews one target and Brief; Aquarium aggregates their reports. |
 | `waived` | Launches no delegated reviewer. The coordinator performs the required criterion assessment from current authorized evidence and records `review waived`, its authority, reason, and assurance limitation. |
@@ -250,6 +250,8 @@ correction set and direct regression surface. Current audit evidence remains
 separate from stale attempts and provider findings.
 
 ## Recovery and compatibility
+
+Preserve recorded Mulgae dispositions and ordinals when a historical read is refused. `retired_provider_artifact` leaves the dependent evidence unavailable even after shared configuration migration. Active-provider history remains usable through supported receipt-bound reads. `mulgae clean` retains its separate native cleanup authority.
 
 The effective route, prior operations, evidence references, assessment ordinals,
 findings, and remaining authority are part of workflow recovery. Selecting a

@@ -18,6 +18,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -219,12 +220,12 @@ def _copy_git_visible(repository: Path, source: Path, target: Path) -> list[str]
     return copied
 
 
-def _load_tree_digest() -> Any:
+def _load_recipe_module(name: str) -> Any:
     spec = importlib.util.spec_from_file_location(
-        "aquarium_vm_tree_digest", REPOSITORY / "tests/vm/recipes/tree_digest.py"
+        f"aquarium_vm_{name}", REPOSITORY / "tests/vm/recipes" / f"{name}.py"
     )
     if spec is None or spec.loader is None:
-        raise BundleError("the shared tree digest module is unavailable")
+        raise BundleError("the shared recipe module is unavailable")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -245,7 +246,9 @@ def _load_profile_validator() -> Any:
     return module
 
 
-_TREE_DIGEST = _load_tree_digest()
+_TREE_DIGEST = _load_recipe_module("tree_digest")
+TreeDigestError = _TREE_DIGEST.TreeDigestError
+MULGAE = _load_recipe_module("mulgae_payload")
 tree_sha256 = _TREE_DIGEST.tree_sha256
 _PROFILE_VALIDATOR = _load_profile_validator()
 skill_tree_digest_from_directory = _PROFILE_VALIDATOR.tree_digest_from_directory
@@ -321,6 +324,7 @@ def validate_suite(name: str, suite: Any, selected_files: set[str]) -> None:
         "candidate",
         "podway-candidate",
         "combination-candidate",
+        MULGAE.PROFILE,
         "retained",
     }:
         raise BundleError(f"{label} environment_profile must select a declared profile")
@@ -876,6 +880,182 @@ def load_combination(profile_path: Path, source: Path) -> dict[str, Any]:
     }
 
 
+def mulgae_baseline(profile: dict[str, Any]) -> str:
+    components = {row["name"]: row for row in profile["components"]}
+    plugin = components.get("aquarium-plugin", {})
+    cli = components.get("mulgae", {})
+    skill = components.get("use-mulgae", {})
+    commit, _, skill_sha = MULGAE.RELEASES[MULGAE.OLD]
+    if (
+        plugin.get("version") != "0.1.23"
+        or plugin.get("provenance", {}).get("tag_commit")
+        != "695fe30cd403daaea88c81156340c4aa546127f3"
+        or plugin.get("skill_tree", {}).get("sha256")
+        != "abf0156d80b7030755ed4aa0185701508d177ec206aa5a8724d39170fc702337"
+        or cli.get("version", "").removeprefix("v") != "0.1.27"
+        or cli.get("role") != "guest"
+        or cli.get("provenance", {}).get("release_tag") != MULGAE.OLD
+        or cli.get("provenance", {}).get("tag_commit") != commit
+        or skill.get("role") != "guest"
+        or skill.get("pin", {}).get("commit") != commit
+        or skill.get("skill_tree", {}).get("name") != "use-mulgae"
+        or skill.get("skill_tree", {}).get("sha256") != skill_sha
+        or not cli.get("executable_sha256", "").startswith("sha256:")
+    ):
+        raise BundleError(
+            "Mulgae adoption needs the exact released Aquarium and Mulgae baseline"
+        )
+    return MULGAE.sha_pin(cli["executable_sha256"].removeprefix("sha256:"))
+
+
+def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
+    if MULGAE.inventory(skill) != MULGAE.HERDR_SKILL.keys():
+        raise BundleError(
+            "use-herdr-zcode source must contain exactly the approved two files"
+        )
+    source_files = MULGAE.inventory(source)
+    historical = MULGAE.corpus(source)
+    expected = {
+        "provenance.json",
+        MULGAE.BINARY,
+        MULGAE.HERDR_ARCHIVE,
+        "SHA256SUMS",
+        "historical/corpus.json",
+        *("skills/use-mulgae/" + name for name in MULGAE.SKILL),
+        *(
+            "historical/" + row["data"]
+            for case in historical.values()
+            for row in case["files"]
+        ),
+    }
+    has_prior = (source / "baseline").exists()
+    if has_prior:
+        expected |= {
+            "baseline/provenance.json",
+            "baseline/" + MULGAE.BINARY,
+            *("baseline/skills/use-mulgae/" + name for name in MULGAE.SKILL),
+        }
+    if source_files != expected:
+        raise BundleError("Mulgae adoption input inventory differs")
+    target = bundle / MULGAE.PAYLOAD
+    files = {}
+    for root, names, prefix in (
+        (source, expected, ""),
+        (skill, MULGAE.HERDR_SKILL, "skills/use-herdr-zcode/"),
+    ):
+        for name in sorted(names):
+            raw, executable = MULGAE.read(root, name)
+            sha = MULGAE.digest(raw)
+            if prefix and (
+                sha != MULGAE.sha_pin(MULGAE.HERDR_SKILL[name]) or executable
+            ):
+                raise BundleError("approved local use-herdr-zcode bytes or mode differ")
+            path = target / (prefix + name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as stream:
+                stream.write(raw)
+            path.chmod(0o755 if executable else 0o644)
+            if MULGAE.read(target, prefix + name) != (raw, executable):
+                raise BundleError("Mulgae adoption input changed while copying")
+            files[prefix + name] = sha
+        if MULGAE.inventory(root) != set(names):
+            raise BundleError("Mulgae adoption source membership changed")
+    if MULGAE.corpus(target) != historical:
+        raise BundleError("Mulgae historical inputs changed while copying")
+    release = MULGAE.provenance(target, MULGAE.NEW)
+    prior = MULGAE.provenance(target, MULGAE.OLD, "baseline/") if has_prior else None
+    if prior and prior["binary_sha256"] != baseline_sha:
+        raise BundleError(
+            "sealed previous Mulgae executable differs from baseline profile"
+        )
+    package = MULGAE.herdr_package(target)
+    with tempfile.TemporaryDirectory(
+        prefix="mulgae-build-info-", dir=bundle.parent
+    ) as tmp:
+        for prefix, version in (("", release), ("baseline/", prior)):
+            if version is None:
+                continue
+            binary = Path(tmp) / "mulgae"
+            with binary.open("wb") as stream:
+                MULGAE.unpack_binary(target, version, stream, prefix)
+            MULGAE.verify_go_build(binary, version)
+    profile = json.loads(json.dumps(candidate_profile))
+    profile["profile_id"] += "-mulgae-adoption"
+    components = {row["name"]: row for row in profile["components"]}
+    components["mulgae"].update(
+        version=MULGAE.NEW,
+        executable_sha256="sha256:" + release["binary_sha256"],
+        provenance={
+            "release_tag": MULGAE.NEW,
+            "tag_commit": release["mulgae_tag_commit"],
+        },
+    )
+    components["use-mulgae"]["pin"] = {"commit": release["mulgae_tag_commit"]}
+    components["use-mulgae"]["skill_tree"]["sha256"] = release[
+        "mulgae_skill_tree_sha256"
+    ]
+    for name in ("herdr-zcode", "use-herdr-zcode"):
+        if name in components:
+            profile["components"].remove(components[name])
+    profile["components"].extend(
+        [
+            {
+                "name": "herdr-zcode",
+                "role": "guest",
+                "installation_scope": "user-global",
+                "version": "0.2.0",
+                "archive_sha256": MULGAE.HERDR_ARCHIVE_SHA,
+                "executable_sha256": "sha256:" + package["bin/herdr-zcode"],
+                "provenance": {
+                    "release_tag": MULGAE.HERDR_TAG,
+                    "tag_commit": MULGAE.HERDR_COMMIT,
+                },
+            },
+            {
+                "name": "use-herdr-zcode",
+                "role": "guest",
+                "installation_scope": "shared-agents-skills",
+                "pin": {"commit": MULGAE.HERDR_SKILL_COMMIT},
+                "skill_tree": {
+                    "name": "use-herdr-zcode",
+                    "installation_scope": "shared-agents-skills",
+                    "sha256": MULGAE.skill_digest(
+                        target, "skills/use-herdr-zcode", MULGAE.HERDR_SKILL
+                    ),
+                    "digest_algorithm": "aquarium-skill-tree-sha256/v1",
+                },
+            },
+        ]
+    )
+    if "absent_components" in profile:
+        profile["absent_components"] = [
+            row
+            for row in profile["absent_components"]
+            if row["name"] not in {"herdr-zcode", "use-herdr-zcode"}
+        ]
+    errors = _PROFILE_VALIDATOR.validate_profile(profile)
+    if errors:
+        raise BundleError("invalid Mulgae candidate profile: " + "; ".join(errors))
+    return profile, {
+        "payload_root": MULGAE.PAYLOAD,
+        "files": files,
+        "target": release,
+        "baseline": prior,
+        "baseline_binary_sha256": baseline_sha,
+        "package_files": package,
+        "historical_cases": list(MULGAE.CORPUS_CASES),
+        "local_skill_commit": MULGAE.HERDR_SKILL_COMMIT,
+    }
+
+
+def require_selected_size(bundle: Path, paths: list[str], suite: str) -> None:
+    selected_bytes = sum((bundle / name).stat().st_size for name in paths)
+    if selected_bytes > 48 * 1024 * 1024:
+        raise BundleError(
+            f"{suite} selected input is {selected_bytes} bytes; native aggregate maximum is 50331648; preserve this unsubmitted preparation"
+        )
+
+
 def build_bundle(
     run_dir: Path,
     context_path: Path,
@@ -895,13 +1075,15 @@ def build_bundle(
     baseline_profile: Path | None = None,
     combination_profile: Path | None = None,
     combination_input: Path | None = None,
+    mulgae_adoption_input: str | None = None,
+    use_herdr_zcode_source: str | None = None,
 ) -> dict[str, Any]:
     context = load_guest_context(context_path)
     declarations = load_suites()
     suite_map = declarations["suites"]
     # Role procedure qualification requires explicit manual selection.
     names = (
-        sorted(set(suite_map) - {"epic-role-procedures", "squad-channel"})
+        sorted(set(suite_map) - {"epic-role-procedures", "squad-channel", MULGAE.SUITE})
         if suites_selection == "all"
         else [suites_selection]
         if suites_selection in suite_map
@@ -909,9 +1091,30 @@ def build_bundle(
     )
     if not names:
         raise BundleError("select a consumer-declared suite or all")
-    exact_suites = {"role-foundations", "epic-role-procedures", "squad-channel"} & set(
-        names
-    )
+    mulgae_selected = MULGAE.SUITE in names
+    if mulgae_selected:
+        if baseline_profile is None or not mulgae_adoption_input:
+            raise BundleError(
+                "Mulgae adoption requires a released baseline profile and exact input"
+            )
+        try:
+            mulgae_source = MULGAE.physical(mulgae_adoption_input)
+            local_skill = MULGAE.physical(
+                use_herdr_zcode_source
+                or os.fspath(Path.home() / ".agents/skills/use-herdr-zcode")
+            )
+        except (OSError, ValueError) as error:
+            raise BundleError(f"Mulgae adoption input refused: {error}") from error
+    elif mulgae_adoption_input is not None or use_herdr_zcode_source is not None:
+        raise BundleError(
+            "Mulgae adoption inputs require explicit mulgae-adoption selection"
+        )
+    exact_suites = {
+        "role-foundations",
+        "epic-role-procedures",
+        "squad-channel",
+        MULGAE.SUITE,
+    } & set(names)
     exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
     if exact_harness:
@@ -988,6 +1191,11 @@ def build_bundle(
             repository, "rev-parse", prior_tag + "^{commit}"
         ).strip() != provenance.get("tag_commit"):
             raise BundleError("baseline release tag commit differs from profile")
+    if mulgae_selected:
+        try:
+            baseline_mulgae_sha = mulgae_baseline(stable_profile)
+        except (TypeError, ValueError) as error:
+            raise BundleError(f"invalid Mulgae baseline profile: {error}") from error
     if podway_release is not None and not dependency_suites.intersection(names):
         raise BundleError(
             "Podway release inputs require an explicit manual dependency suite"
@@ -1212,6 +1420,32 @@ def build_bundle(
         dependency_files.extend(
             ["profile/combination-original.json", "profile/combination-candidate.json"]
         )
+    mulgae_delivery = None
+    if mulgae_selected:
+        try:
+            mulgae_profile, mulgae_delivery = seal_mulgae(
+                mulgae_source,
+                local_skill,
+                bundle,
+                baseline_mulgae_sha,
+                candidate_profile,
+            )
+        except (OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+            raise BundleError(f"Mulgae adoption input refused: {error}") from error
+        profile_name = f"profile/{MULGAE.PROFILE}.json"
+        (bundle / profile_name).write_text(
+            json.dumps(mulgae_profile, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        dependency_files.extend(
+            f"{MULGAE.PAYLOAD}/{path}" for path in mulgae_delivery["files"]
+        )
+        dependency_files.append(profile_name)
+        mulgae_delivery.update(
+            profile_sha256=MULGAE.file_digest(bundle, profile_name),
+            stable_profile_sha256=MULGAE.file_digest(bundle, "profile/stable.json"),
+            checkout_bundle_sha256=MULGAE.file_digest(bundle, "checkout.bundle"),
+        )
     (bundle / "profile/candidate.json").write_text(
         json.dumps(candidate_profile, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -1272,7 +1506,9 @@ def build_bundle(
         "harness_tree_sha256": harness_tree,
         "fixture_requirements": lock_relative,
     }
-    if combination is not None:
+    if mulgae_delivery is not None:
+        inputs["mulgae_adoption"] = mulgae_delivery
+    if combination is not None or mulgae_delivery is not None:
         inputs["host_harness_sha256"] = {
             name: hashlib.sha256(
                 (Path(__file__).parent / name).read_bytes()
@@ -1314,12 +1550,8 @@ def build_bundle(
     for name in selected:
         if (bundle / name).is_symlink() or not (bundle / name).is_file():
             raise BundleError(f"sealed input is missing or unsafe: {name}")
-    if combination is not None:
-        selected_bytes = sum((bundle / name).stat().st_size for name in selected)
-        if selected_bytes > 48 * 1024 * 1024:
-            raise BundleError(
-                f"combination selected input is {selected_bytes} bytes; native aggregate maximum is 50331648; preserve this unsubmitted preparation"
-            )
+    if combination is not None or mulgae_delivery is not None:
+        require_selected_size(bundle, selected, suites_selection)
     for name in names:
         validate_suite(name, suite_map[name], set(selected))
     inventory_digest = tree_sha256(bundle, selected)
@@ -1440,6 +1672,8 @@ def main() -> int:
     parser.add_argument("--baseline-profile", type=Path)
     parser.add_argument("--combination-profile", type=Path)
     parser.add_argument("--combination-input", type=Path)
+    parser.add_argument("--mulgae-adoption-input")
+    parser.add_argument("--use-herdr-zcode-source")
     arguments = parser.parse_args()
     try:
         record = build_bundle(
@@ -1467,6 +1701,8 @@ def main() -> int:
             baseline_profile=arguments.baseline_profile,
             combination_profile=arguments.combination_profile,
             combination_input=arguments.combination_input,
+            mulgae_adoption_input=arguments.mulgae_adoption_input,
+            use_herdr_zcode_source=arguments.use_herdr_zcode_source,
         )
     except (BundleError, OSError, subprocess.SubprocessError) as error:
         print(f"aquarium host bundle: {error}", file=sys.stderr)

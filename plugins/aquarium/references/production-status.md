@@ -444,7 +444,7 @@ null action. Launcher state is `unsafe` before all other launcher states, then
 `unknown`, `missing`, `managed_outdated`, and `managed_current`.
 
 The global inspector advances to
-`aquarium-dev-setup-global-inspection.v8`. Version 4 added the default-selected
+`aquarium-dev-setup-global-inspection.v9`. Version 4 added the default-selected
 and explicitly selectable `tools.aquarium-status` member whose value is the
 runtime inspection envelope above. Version 5 removes Dolgorae's dedicated
 release-verification fields and CLI option. Version 6 replaces Podway daemon diagnosis with Direct CLI identity and its normalized probe. Version 7 adds the

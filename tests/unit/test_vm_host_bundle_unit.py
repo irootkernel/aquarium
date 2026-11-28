@@ -1037,9 +1037,9 @@ class HostBundleTest(unittest.TestCase):
             )
             self.assertEqual(
                 record["declared_suites"],
-                sorted(set(registry) - {dedicated, "squad-channel"}),
+                sorted(set(registry) - {dedicated, "squad-channel", "mulgae-adoption"}),
             )
-            self.assertEqual(len(record["jobs"]), len(registry) - 2)
+            self.assertEqual(len(record["jobs"]), len(registry) - 3)
             self.assertTrue(
                 {"epic-role-procedures", "squad-channel"}.isdisjoint(
                     job["suite"] for job in record["jobs"]
@@ -1697,3 +1697,327 @@ def test_task211_squad_channel_registry_uses_exact_manual_authority():
             *(case + ".json" for case in cases),
         )
     } <= set(row["required_outputs"])
+
+
+def write_herdr_package(mulgae, root, monkeypatch, fault=None):
+    import io
+    import tarfile
+
+    metadata = {
+        "name": "herdr-zcode",
+        "version": "0.2.0",
+        "private": True,
+        "license": "UNLICENSED",
+        "engines": {"node": ">=20"},
+        "bin": {"herdr-zcode": "bin/herdr-zcode"},
+    }
+    if fault == "lifecycle":
+        metadata["scripts"] = {"preinstall": "unexpected"}
+    elif fault == "dependencies":
+        metadata["dependencies"] = {"external": "1.0.0"}
+    elif fault == "metadata":
+        metadata["license"] = "MIT"
+    members = {
+        "package/package.json": mulgae.canonical(metadata),
+        "package/bin/herdr-zcode": b"#!/bin/sh\n",
+    }
+    if fault == "traversal":
+        members["package/../escape"] = b"unexpected"
+    elif fault == "casefold":
+        members["package/BIN/another"] = b"aliasing directory"
+    root.mkdir(parents=True, exist_ok=True)
+    archive = root / mulgae.HERDR_ARCHIVE
+    with tarfile.open(archive, "w:gz") as tar:
+        for name, data in members.items():
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            tar.addfile(entry, io.BytesIO(data))
+        if fault == "link":
+            link = tarfile.TarInfo("package/linked")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "../target"
+            tar.addfile(link)
+    pin = mulgae.digest(archive.read_bytes())
+    sums = f"{pin}  {mulgae.HERDR_ARCHIVE}\n".encode()
+    (root / "SHA256SUMS").write_bytes(sums)
+    monkeypatch.setattr(mulgae, "HERDR_ARCHIVE_SIZE", archive.stat().st_size)
+    monkeypatch.setattr(mulgae, "HERDR_ARCHIVE_SHA", pin)
+    monkeypatch.setattr(mulgae, "HERDR_SUMS_SHA", mulgae.digest(sums))
+
+
+def go_build_text(mulgae, path, tag, fault=None):
+    return "\n".join(
+        (
+            f"{path}: {'go1.27.0' if fault == 'go-version' else 'go1.27.1'}",
+            f"\tpath\t{mulgae.MODULE}",
+            f"\tmod\t{mulgae.MODULE}\t{'v0.1.26' if fault == 'mod' else tag}\th1:{'a' * 43}=",
+            f"\tbuild\tGOOS={'linux' if fault == 'goos' else 'darwin'}",
+            f"\tbuild\tGOARCH={'amd64' if fault == 'goarch' else 'arm64'}",
+            "\tbuild\tCGO_ENABLED=0",
+            "",
+        )
+    )
+
+
+@pytest.mark.parametrize("fault", [None, "mod", "goos", "goarch", "go-version"])
+def test_real_mulgae_go_build_provenance(tmp_path, monkeypatch, fault):
+    mulgae = load_module("mulgae_go_build_fixture", BUNDLE_PATH).MULGAE
+    path = tmp_path / "sealed binary"
+
+    def run(argv, **kwargs):
+        assert argv == ["go", "version", "-m", str(path)]
+        assert (
+            kwargs["env"]["GOTOOLCHAIN"] == "local" and kwargs["env"]["GOWORK"] == "off"
+        )
+        return subprocess.CompletedProcess(
+            argv, 0, go_build_text(mulgae, path, mulgae.NEW, fault), ""
+        )
+
+    monkeypatch.setattr(subprocess, "run", run)
+    info = {
+        "mulgae_tag": mulgae.NEW,
+        "mulgae_module_sum": "h1:" + "a" * 43 + "=",
+        "go_version": "go1.27.1",
+    }
+    if fault:
+        with pytest.raises(ValueError, match="Go build provenance"):
+            mulgae.verify_go_build(path, info)
+    else:
+        mulgae.verify_go_build(path, info)
+
+
+@pytest.mark.parametrize(
+    ("fault", "diagnostic"),
+    [
+        (None, None),
+        ("traversal", "relative path"),
+        ("casefold", "archive inventory"),
+        ("link", "archive inventory"),
+        ("lifecycle", "npm package"),
+        ("dependencies", "npm package"),
+        ("metadata", "npm package"),
+    ],
+)
+def test_real_herdr_package_archive_refusals(tmp_path, monkeypatch, fault, diagnostic):
+    mulgae = load_module("herdr_archive_fixture", BUNDLE_PATH).MULGAE
+    root = tmp_path.resolve()
+    write_herdr_package(mulgae, root, monkeypatch, fault)
+    if fault:
+        with pytest.raises(ValueError, match=diagnostic):
+            mulgae.herdr_package(root)
+    else:
+        assert mulgae.herdr_package(root).keys() == {"package.json", "bin/herdr-zcode"}
+
+
+@pytest.fixture
+def mulgae_input(tmp_path, monkeypatch):
+    import gzip
+
+    host = load_module("mulgae_host_payload_test", BUNDLE_PATH)
+    mulgae = host.MULGAE
+    root = tmp_path.resolve()
+    source = root / "input"
+    local = root / "skill"
+
+    def put(tree, name, data):
+        path = tree / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    digest = mulgae.digest
+    entry = b"fixture historical blob"
+    blob = digest(entry)
+    cases = [
+        {
+            "id": name,
+            "files": [
+                {
+                    "path": "run/example.json",
+                    "data": f"bytes/{blob}",
+                    "sha256": "sha256:" + blob,
+                    "byte_length": len(entry),
+                }
+            ],
+        }
+        for name in mulgae.CORPUS_CASES
+    ]
+    corpus = mulgae.canonical({"cases": cases})
+    monkeypatch.setattr(mulgae, "CORPUS_SHA", digest(corpus))
+    monkeypatch.setattr(
+        mulgae,
+        "CORPUS_CASES",
+        {case["id"]: digest(mulgae.canonical(case)) for case in cases},
+    )
+    put(source, "historical/corpus.json", corpus)
+    put(source, f"historical/bytes/{blob}", entry)
+    monkeypatch.setattr(
+        mulgae,
+        "HERDR_SKILL",
+        {name: digest(name.encode()) for name in mulgae.HERDR_SKILL},
+    )
+    for name in mulgae.HERDR_SKILL:
+        put(local, name, name.encode())
+    write_herdr_package(mulgae, source, monkeypatch)
+    native_run = subprocess.run
+
+    def process(argv, **kwargs):
+        if argv[:3] == ["go", "version", "-m"]:
+            path = Path(argv[3])
+            tag = path.read_bytes()[8:].decode()
+            return subprocess.CompletedProcess(
+                argv, 0, go_build_text(mulgae, path, tag), ""
+            )
+        return native_run(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", process)
+    releases = {}
+    pins = {}
+    for tag, prefix in ((mulgae.NEW, ""), (mulgae.OLD, "baseline/")):
+        binary = bytes.fromhex("cffaedfe0c000001") + tag.encode()
+        packed = gzip.compress(binary, mtime=0)
+        put(source, prefix + mulgae.BINARY, packed)
+        for name in mulgae.SKILL:
+            put(
+                source,
+                prefix + "skills/use-mulgae/" + name,
+                tag.encode() + name.encode(),
+            )
+        commit, tree, _ = mulgae.RELEASES[tag]
+        skill = mulgae.skill_digest(source, prefix + "skills/use-mulgae", mulgae.SKILL)
+        releases[tag] = (commit, tree, skill)
+        info = {
+            "mulgae_tag": tag,
+            "mulgae_tag_commit": commit,
+            "mulgae_module": mulgae.MODULE,
+            "mulgae_module_sum": "h1:" + "a" * 43 + "=",
+            "go_version": "go1.27.1",
+            "platform": "darwin-arm64",
+            "binary_gzip_sha256": digest(packed),
+            "binary_sha256": digest(binary),
+            "binary_size": len(binary),
+            "mulgae_skill_git_tree": tree,
+            "mulgae_skill_tree_sha256": skill,
+        }
+        if tag == mulgae.NEW:
+            info.update(
+                herdr_zcode_tag=mulgae.HERDR_TAG,
+                herdr_zcode_tag_commit=mulgae.HERDR_COMMIT,
+            )
+        put(source, prefix + "provenance.json", mulgae.canonical(info))
+        pins[tag] = info["binary_sha256"]
+    monkeypatch.setattr(mulgae, "RELEASES", releases)
+    stable = json.loads((PROFILES_ROOT / STABLE_PROFILE_NAME).read_text())
+    stable["components"].extend(
+        [
+            {
+                "name": "mulgae",
+                "role": "guest",
+                "installation_scope": "guest-path",
+                "version": mulgae.OLD,
+                "executable_sha256": "sha256:" + pins[mulgae.OLD],
+                "provenance": {
+                    "release_tag": mulgae.OLD,
+                    "tag_commit": releases[mulgae.OLD][0],
+                },
+            },
+            {
+                "name": "use-mulgae",
+                "role": "guest",
+                "installation_scope": "shared-agents-skills",
+                "pin": {"commit": releases[mulgae.OLD][0]},
+                "skill_tree": {
+                    "name": "use-mulgae",
+                    "installation_scope": "shared-agents-skills",
+                    "sha256": releases[mulgae.OLD][2],
+                    "digest_algorithm": "aquarium-skill-tree-sha256/v1",
+                },
+            },
+        ]
+    )
+    return host, source, local, root / "bundle", stable, pins
+
+
+def test_mulgae_payload_seals_optional_baseline_and_local_skill(mulgae_input):
+    host, source, local, bundle, stable, pins = mulgae_input
+    mulgae = host.MULGAE
+    profile, input_data = host.seal_mulgae(
+        source, local, bundle, pins[mulgae.OLD], stable
+    )
+    assert input_data["baseline"]["binary_sha256"] == pins[mulgae.OLD]
+    assert input_data["target"]["binary_sha256"] == pins[mulgae.NEW]
+    assert input_data["local_skill_commit"] == mulgae.HERDR_SKILL_COMMIT
+    copied = bundle / input_data["payload_root"]
+    assert mulgae.inventory(copied) == input_data["files"].keys()
+    assert all(
+        mulgae.file_digest(copied, name) == pin
+        for name, pin in input_data["files"].items()
+    )
+    components = {row["name"]: row for row in profile["components"]}
+    assert components["mulgae"]["version"] == mulgae.NEW
+    assert components["use-herdr-zcode"]["pin"]["commit"] == mulgae.HERDR_SKILL_COMMIT
+    assert {row["name"] for row in stable["components"]}.isdisjoint({"herdr-zcode"})
+
+
+@pytest.mark.parametrize(
+    "fault", ["baseline", "malformed-pin", "retired-blob", "skill-extra"]
+)
+def test_mulgae_payload_rejects_invalid_inputs(mulgae_input, fault):
+    host, source, local, bundle, stable, pins = mulgae_input
+    mulgae = host.MULGAE
+    if fault == "baseline":
+        pins[mulgae.OLD] = "f" * 64
+    elif fault == "malformed-pin":
+        path = source / "provenance.json"
+        info = json.loads(path.read_bytes())
+        info["binary_sha256"] = "A" * 64
+        path.write_bytes(mulgae.canonical(info))
+    elif fault == "retired-blob":
+        next((source / "historical/bytes").iterdir()).write_text("changed")
+    else:
+        (local / "SHA256SUMS").touch()
+    with pytest.raises((host.BundleError, ValueError)):
+        host.seal_mulgae(source, local, bundle, pins[mulgae.OLD], stable)
+
+
+def test_mulgae_baseline_gate_requires_plain_independent_profile(mulgae_input):
+    host, _, _, _, profile, pins = mulgae_input
+    mulgae = host.MULGAE
+    plugin = next(
+        row for row in profile["components"] if row["name"] == "aquarium-plugin"
+    )
+    plugin.update(
+        version="0.1.23",
+        provenance={
+            "release_tag": "v0.1.23",
+            "tag_commit": "695fe30cd403daaea88c81156340c4aa546127f3",
+        },
+    )
+    plugin["skill_tree"] = {
+        "name": "aquarium",
+        "installation_scope": "codex-plugin-cache",
+        "sha256": "abf0156d80b7030755ed4aa0185701508d177ec206aa5a8724d39170fc702337",
+        "digest_algorithm": "aquarium-skill-tree-sha256/v1",
+    }
+    profile["components"] = [
+        row for row in profile["components"] if row["name"] != "podway"
+    ]
+    assert host.mulgae_baseline(profile) == pins[mulgae.OLD]
+    cli = next(row for row in profile["components"] if row["name"] == "mulgae")
+    cli["executable_sha256"] = "sha256:" + "A" * 64
+    with pytest.raises(ValueError):
+        host.mulgae_baseline(profile)
+
+
+def test_mulgae_selected_transfer_limit_is_inclusive(tmp_path):
+    host = load_module("mulgae_size_test", BUNDLE_PATH)
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    archive = bundle / "checkout.bundle"
+    with archive.open("wb") as stream:
+        stream.truncate(48 * 1024 * 1024)
+    host.require_selected_size(bundle, [archive.name], "mulgae-adoption")
+    (bundle / "one-more").write_bytes(b"x")
+    with pytest.raises(host.BundleError, match="50331649 bytes"):
+        host.require_selected_size(
+            bundle, [archive.name, "one-more"], "mulgae-adoption"
+        )

@@ -310,7 +310,7 @@ observations remain separate.
 
 `SUITE=all` selects aggregate-eligible suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
-Select `epic-role-procedures` or `squad-channel` by name in manual mode.
+Select `epic-role-procedures`, `squad-channel` or `mulgae-adoption` by name in manual mode.
 Select explicit suites for a passing batch and retain deliberate failures or
 unobserved cases. Offline unit tests exercise the wrapper, sealing, recipes and
 queue/probe classification with native-envelope fakes, without a controller, VM,
@@ -1098,8 +1098,7 @@ The requirements helper tests exercise native ID mapping, selected owners, item
 limits, Unicode input, exclusive creation and refusal to remove changed or replaced
 files. These tests verify executable behavior, not skill decisions or provider truth.
 
-The [managed Mulgae scenario](tests/vm/recipes/scenarios/mulgae-adoption.md)
-defines exact-candidate installation, native discovery, CLI/MCP requirements reads,
+The v0.1.26 managed scenario defined exact-candidate installation, native discovery, CLI/MCP requirements reads,
 completion aggregation and consumer restoration. Scoped agent-operated UTM
 verification covers standalone, Task, Epic and affected-criteria confirmation
 calls with the selected Codex provider, complete receipt-bound reads, refusal
@@ -1120,10 +1119,9 @@ Historical v0.1.25 observations above retain their original applicability.
 
 ### Mulgae v0.1.27 native coordination adoption
 
-Active setup regressions now enforce the stable `>=v0.1.27` floor while retaining
+Historical setup regressions enforced the stable `>=v0.1.27` floor while retaining
 command-result v23, Doctor v7, preflight v11, and Config v5 contracts. The
-updated [managed Mulgae scenario](tests/vm/recipes/scenarios/mulgae-adoption.md)
-and [recipe](tests/vm/recipes/mulgae_adoption.py) target official Mulgae `v0.1.27`
+historical managed Mulgae scenario and recipe targeted official Mulgae `v0.1.27`
 (`c611e2ba16d0f0e873e948b2251f5bc5bda84cad`) and its six-file `use-mulgae`
 subtree (`01a202819ec58cf1adbb4d88dcf92ab0bc85d446`,
 `aquarium-skill-tree-sha256/v1`
@@ -1143,6 +1141,25 @@ The affected independent assessments passed, and CO accepted this bounded
 qualification under the EPIC-032 delegation. Neither campaign establishes an outer managed Haepari Job `PASS` or
 release acceptance. Historical `v0.1.25` and `v0.1.26` observations above remain
 unchanged.
+
+## Mulgae v0.1.28 and herdr-zcode adoption
+
+The [managed Mulgae scenario](tests/vm/recipes/scenarios/mulgae-adoption.md)
+defines the current named manual suite. It uses a released Aquarium v0.1.23
+and Mulgae v0.1.27 baseline profile, an optional sealed previous binary
+and skill, and verified offline v0.1.28/herdr-zcode v0.2.0 inputs. Use the
+physical input paths and current guest prerequisites in the scenario.
+The dependency-free npm artifact and approved local paired skill have
+separate provenance. Missing guest prerequisites, account authority,
+interactive skill evidence and live observations remain unverified.
+
+Local regressions cover bundle admission, retired-provider diagnostics,
+external custody, retained upgrades, partial evidence and gated native
+completion with fake transport. Custody is excluded from protected-state
+drift. A clean run removes its owned disposable work after settlement and
+keeps its recovery ledger and preserved receipts. The deadline simulation
+deletes the managed Job directory and verifies external recovery bytes.
+These are local harness checks. TASK-228 owns installed observations.
 
 ## Podway v0.2.16 adoption
 

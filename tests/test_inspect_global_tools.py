@@ -3298,3 +3298,56 @@ def test_native_install_digests_and_raw_legacy_provenance_are_independent(
         ]
         == "different"
     )
+
+
+@pytest.mark.parametrize("link", ["missing-target", "herdr-zcode"])
+def test_herdr_zcode_unsafe_canonical_leaf_preserves_other_probes(
+    herdr_zcode_inspection, monkeypatch, link
+):
+    inspect, _, calls, home, installed_bin, _ = herdr_zcode_inspection
+    launcher = installed_bin / "herdr-zcode"
+    launcher.unlink()
+    launcher.symlink_to(link)
+    value = inspect()
+    assert value["selection_state"] == "unsafe_canonical"
+    assert value["desktop"]["status"] == "not_checked"
+    assert {Path(args[0]).name for args, _ in calls} == {"node", "npm"}
+
+    other = home / "other"
+    other.mkdir()
+    executable = other / launcher.name
+    executable.touch()
+    executable.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{installed_bin}:{other}")
+    calls.clear()
+    value = inspect()
+    assert value["selection_state"] == "path_with_unsafe_canonical"
+    assert value["cli"]["status"] == "installed"
+    assert [args[0] for args, _ in calls if Path(args[0]).name == launcher.name] == [
+        str(executable),
+        str(executable),
+    ]
+
+
+def test_herdr_zcode_nonexecutable_first_path_candidate_is_skipped(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, _, calls, home, installed_bin, _ = herdr_zcode_inspection
+    launcher = installed_bin / "herdr-zcode"
+    launcher.chmod(0o644)
+    value = inspect()
+    assert value["selection_state"] == "unsafe_canonical"
+    assert all(Path(args[0]).name != launcher.name for args, _ in calls)
+
+    other = home / "safe"
+    other.mkdir()
+    executable = other / launcher.name
+    executable.touch()
+    executable.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{installed_bin}:{other}")
+    calls.clear()
+    assert inspect()["selection_state"] == "path_with_unsafe_canonical"
+    assert [args[0] for args, _ in calls if Path(args[0]).name == launcher.name] == [
+        str(executable),
+        str(executable),
+    ]

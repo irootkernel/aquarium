@@ -775,3 +775,36 @@ def test_ouroboros_preserves_full_version_identity(value):
         )
         == "unverifiable"
     )
+
+
+@pytest.mark.parametrize("bad", ["dangling", "loop", "non-executable"])
+def test_herdr_zcode_skips_unselected_path_leaf_and_uses_safe_successor(
+    herdr_zcode_bin, tmp_path, monkeypatch, bad
+):
+    canonical = herdr_zcode_bin
+    if bad == "non-executable":
+        canonical.chmod(0o644)
+    else:
+        canonical.unlink()
+        canonical.symlink_to("missing" if bad == "dangling" else canonical.name)
+
+    def run(args, **kwargs):
+        pytest.fail(f"unsafe launcher was executed: {args[0]}")
+
+    monkeypatch.setattr(versions.subprocess, "run", run)
+    assert versions.local_cli("herdr-zcode")["status"] == "not_installed"
+    clean = tmp_path / "safe"
+    clean.mkdir()
+    successor = clean / canonical.name
+    successor.touch()
+    successor.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{canonical.parent}:{clean}")
+
+    def run_safe(args, **kwargs):
+        assert args == [str(successor), "--version", "--json"]
+        return subprocess.CompletedProcess(
+            args, 0, b'{"name":"herdr-zcode","version":"0.2.0"}', b""
+        )
+
+    monkeypatch.setattr(versions.subprocess, "run", run_safe)
+    assert versions.local_cli("herdr-zcode")["status"] == "observed"

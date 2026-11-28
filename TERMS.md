@@ -18,6 +18,8 @@ The roadmap commit hook is an advisory local guardrail for direct shell `git com
 
 Dolgorae, Sanho, Mulgae, Gaori, Sorage, Podway, Haepari, Herdr, Anthropic Claude Code, OpenAI Codex, Cursor, Kimi Code, Agy, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, and installed third-party skills retain their respective ownership and license terms. Aquarium does not bundle Dolgorae, Sorage, Haepari, Herdr, or the supported AI CLIs. It also does not bundle the Sorage, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, or Haepari skill and documentation sources; users install approved upstream copies under their original license terms.
 
+herdr-zcode v0.2.0 is distributed through an official public GitHub Release. Its package declares `"private": true` and `"license": "UNLICENSED"`, and its release tag has no root LICENSE or bundled `use-herdr-zcode` tree. The two-file local skill has separate approved upstream provenance. Later releases may provide their own tagged tree. Aquarium grants no license to these sources. Herdr Core, ZCode Desktop and Grok CLI remain subject to their respective upstream terms.
+
 Legacy Orca installations retain their original ownership and license terms.
 Aquarium does not bundle or remove those installations.
 

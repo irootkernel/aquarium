@@ -705,7 +705,7 @@
       "modes": [
         "manual"
       ],
-      "environment_profile": "candidate",
+      "environment_profile": "mulgae-candidate",
       "argv": [
         "/bin/sh",
         "tests/vm/recipes/guest_entry.sh",
@@ -727,22 +727,29 @@
         "results/mulgae-adoption/candidate.json",
         "results/mulgae-adoption/consumer-cleanup.json",
         "results/mulgae-adoption/case-evidence.tar",
-        "results/mulgae-adoption/ready.json"
+        "results/mulgae-adoption/ready.json",
+        "results/mulgae-adoption/stage-evidence.json",
+        "results/mulgae-adoption/case-index.json",
+        "results/mulgae-adoption/case-evidence.manifest.json"
       ],
       "manual": {
         "scenario_document": "harness/tests/vm/recipes/scenarios/mulgae-adoption.md",
         "required_scenarios": [
           "released-baseline",
           "installed-discovery",
+          "herdr-zcode-installation",
+          "retired-provider-migration",
+          "provider-prerequisites",
+          "native-lock-exclusions",
           "native-input",
           "native-results",
           "completion-review",
           "failure-recovery",
-          "consumer-restoration"
+          "consumer-cleanup"
         ]
       },
       "effects_mode": "live",
-      "authorization_reference": "epic-036-explicit-vm-test-authority",
+      "authorization_reference": "epic-048-task228-explicit-vm-test-authority",
       "deadlines": {
         "queue_seconds": 26100,
         "prepare_seconds": 900,
