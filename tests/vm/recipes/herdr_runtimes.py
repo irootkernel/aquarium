@@ -289,10 +289,14 @@ def case_index(results, binding):
     return document(path) if physical(path).exists() else {**binding, "cases": {}}
 
 
-def capture(results, binding, case):
+def capture(results, binding, case, *, restoration_failure=None, restored=False):
     if case not in CASE_IDS:
         raise ValueError("Select one declared Herdr runtime case")
-    observation = document(results / "observations" / f"{case}.json")
+    observation = (
+        document(results / "observations" / f"{case}.json")
+        if restoration_failure is None
+        else restoration_failure
+    )
     require_binding(observation, {**binding, "case": case})
     files = observation["files"]
     if not isinstance(files, list) or len(files) != len(set(files)):
@@ -316,11 +320,104 @@ def capture(results, binding, case):
     if history:
         if history[-1] == current:
             return 0
-        if history[-1]["outcome"] != "unverified":
+        previous = history[-1]["outcome"]
+        if (
+            previous != "unverified"
+            and restoration_failure is None
+            and not (restored and case == "restoration" and previous == "fail")
+        ):
             raise ValueError("Preserve the existing observed case")
     history.append(current)
     publish(results / INDEX, index)
     return 0
+
+
+def read_restoration_original(path):
+    try:
+        raw = physical(path).read_bytes()
+        value = json.loads(raw)
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}, b""
+    return (value, raw) if isinstance(value, dict) else ({}, b"")
+
+
+def recorded_restoration_violations(receipt, binding, *, failed=False):
+    require_binding(receipt["skills"]["herdr_runtime_binding"], binding)
+    require_binding(
+        receipt,
+        {"phase": "consumer-cleanup", "candidate_sha": binding["candidate"]["git_sha"]},
+    )
+    fields = (
+        ["violations", "codex_owned_cache_observations"]
+        if failed
+        else ["codex_owned_cache_observations"]
+    )
+    violations = []
+    for field in fields:
+        problems = receipt[field]
+        if (
+            not isinstance(problems, list)
+            or (field == "violations" and not problems)
+            or not all(
+                isinstance(problem, str) and problem.strip() for problem in problems
+            )
+        ):
+            raise ValueError("Failed restoration lacks its recorded violations")
+        violations.extend(problems)
+    return violations
+
+
+def pin_restoration_original(work, label, raw):
+    name = f"originals/restoration/{label}-{hashlib.sha256(raw).hexdigest()}.json"
+    original = physical(work / name)
+    if not original.exists():
+        original.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".restoration-failure-", dir=work) as folder:
+            draft = Path(folder) / "original.json"
+            draft.write_bytes(raw)
+            draft.replace(original)
+    elif original.read_bytes() != raw:
+        raise ValueError("Recorded restoration failure differs from its original")
+    return name
+
+
+def capture_failed_restoration(work, binding):
+    if physical(work / "consumer-result.json").exists():
+        return False
+
+    aggregate, inventory = read_restoration_original(work / "inventories.json")
+    cleanup, receipt = read_restoration_original(work / "consumer-cleanup.json")
+    violations = []
+    originals = {}
+    for failure in aggregate.get("failed_cleanup_observations", []):
+        violations.extend(
+            recorded_restoration_violations(failure, binding, failed=True)
+        )
+        originals["failed-cleanup"] = inventory
+    if cleanup.get("codex_owned_cache_observations"):
+        violations.extend(recorded_restoration_violations(cleanup, binding))
+        originals["failed-cleanup-receipt"] = receipt
+    if not violations:
+        return False
+
+    phase_receipt(work / "candidate.json", binding)
+    capture(
+        work,
+        binding,
+        "restoration",
+        restoration_failure={
+            **binding,
+            "case": "restoration",
+            "outcome": "fail",
+            "reason": "consumer restoration failed: "
+            + "; ".join(dict.fromkeys(violations)),
+            "files": [
+                pin_restoration_original(work, label, raw)
+                for label, raw in originals.items()
+            ],
+        },
+    )
+    return True
 
 
 def commit_checkpoint(draft, results):
@@ -363,6 +460,7 @@ def stage_evidence(results, binding):
     if previous is not None:
         require_binding(previous, binding)
     attempts = previous["attempts"] if previous is not None else []
+    capture_failed_restoration(work, binding)
     index = case_index(work, binding)
     files = []
     for path in physical(work / "originals").rglob("*"):
@@ -399,7 +497,11 @@ def stage_evidence(results, binding):
             "state": "collected",
             "outcome": outcome,
             "gaps": [case for case in CASE_IDS if outcomes.get(case) != "pass"]
-            + ([] if restored else ["guest restoration unverified"]),
+            + (
+                []
+                if restored or outcomes.get("restoration") == "fail"
+                else ["guest restoration unverified"]
+            ),
             "case_gaps": {
                 case: index["cases"][case][-1]["reason"]
                 for case, state in outcomes.items()
@@ -463,7 +565,7 @@ class RestorationContext:
         return entries
 
 
-def preserve_incomplete_cleanup(receipt):
+def prepare_cleanup_retry(receipt, binding):
     try:
         observed = document(receipt)
     except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
@@ -484,6 +586,11 @@ def preserve_incomplete_cleanup(receipt):
         and isinstance(observed["inventory"], list)
         and isinstance(observed["codex_owned_cache_observations"], list)
     ):
+        if observed["codex_owned_cache_observations"] and capture_failed_restoration(
+            receipt.parent, binding
+        ):
+            # The case index pins the exact receipt before retry clears the active path.
+            receipt.unlink()
         return
     with NamedTemporaryFile(
         dir=receipt.parent, prefix=receipt.name + ".", suffix=".partial", delete=False
@@ -549,10 +656,12 @@ def run(context, phase, case=None):
                 and receipt.exists()
                 and not physical(work / "consumer-result.json").exists()
             ):
-                preserve_incomplete_cleanup(receipt)
+                prepare_cleanup_retry(receipt, binding)
             if phase == "prepare" and not receipt.exists():
                 seed_fixtures(context, fixture)
             if not receipt.exists():
+                if phase == "consumer-cleanup":
+                    capture_failed_restoration(work, binding)
                 active = phase == "candidate"
                 version = (
                     context.dev_version
@@ -603,10 +712,17 @@ def run(context, phase, case=None):
         if phase == "stage-evidence":
             return stage_evidence(results, binding)
         if phase == "capture":
-            prerequisite = (
-                "consumer-cleanup.json" if case == "restoration" else "candidate.json"
-            )
-            phase_receipt(work / prerequisite, binding)
+            if case == "restoration":
+                if capture_failed_restoration(work, binding):
+                    return 0
+                if not restoration_verified(
+                    work, binding, inventory_name=RECOVERED_INVENTORY
+                ):
+                    raise ValueError(
+                        "Guest restoration evidence differs from its receipt"
+                    )
+                return capture(work, binding, case, restored=True)
+            phase_receipt(work / "candidate.json", binding)
             return capture(work, binding, case)
         raise ValueError(f"Unknown Herdr runtimes phase: {phase}")
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:

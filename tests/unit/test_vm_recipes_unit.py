@@ -6091,6 +6091,212 @@ def test_t232_herdr_runtimes_same_job_capture_restore_and_stage(
     assert json.loads(capsys.readouterr().out.splitlines()[-1]) == final
 
 
+@pytest.mark.parametrize("capture_first", [True, False])
+def test_t232_herdr_runtimes_stages_recorded_restoration_failure(
+    t232_runtime_guest, capture_first, monkeypatch
+):
+    import tarfile
+
+    import guest_main
+
+    recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    skill_identity = guest_main.skill_identity_document
+
+    def drifted_configuration(*args, **kwargs):
+        evidence = skill_identity(*args, **kwargs)
+        evidence["effective_configuration"]["installed_plugin"]["fixture"] = False
+        return evidence
+
+    monkeypatch.setattr(guest_main, "skill_identity_document", drifted_configuration)
+    violation = "effective configuration, native registration or Codex rules differ from the baseline"
+    reason = f"consumer restoration failed: {violation}"
+    with pytest.raises(lib.RecipeError, match=reason):
+        recipe.run(context, "consumer-cleanup")
+    assert not (work / "consumer-cleanup.json").exists()
+    inventory = work / "inventories.json"
+    [failure] = recipe.document(inventory)["failed_cleanup_observations"]
+    assert failure["violations"] == [violation]
+    original = inventory.read_bytes()
+
+    if capture_first:
+        assert recipe.run(context, "capture", "restoration") == 0
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["fail"]
+    assert recipe.run(context, "capture", "restoration") == 0
+    result = recipe.document(results / "result.json")
+    assert (result["outcome"], result["consumer_cleanup"]) == ("fail", "unverified")
+    stage = recipe.document(results / recipe.STAGE)
+    assert stage["case_gaps"] == {"restoration": reason}
+    assert "guest restoration unverified" not in stage["gaps"]
+    index = recipe.document(results / recipe.INDEX)
+    [capture] = index["cases"]["restoration"]
+    assert recipe.document(work / recipe.INDEX) == index
+    assert (capture["outcome"], capture["reason"]) == ("fail", reason)
+    [member] = capture["originals"]
+    with (
+        tarfile.open(results / recipe.ARCHIVE) as archive,
+        archive.extractfile(member) as staged,
+    ):
+        assert staged.read() == original
+    assert inventory.read_bytes() == original
+
+
+@pytest.mark.parametrize("retry", [False, True], ids=["capture", "retry-after-repair"])
+def test_t232_herdr_runtimes_captures_codex_cache_observations(
+    t232_runtime_guest, monkeypatch, retry
+):
+    import tarfile
+
+    recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    snapshot = context.snapshot
+    path = ".codex/plugins/cache/other-market/plugin/1/SKILL.md"
+
+    def cache_drift(suite, phase, profile):
+        snapshot(suite, phase, profile)
+        target = work / f"inventory-{phase}.json"
+        inventory = recipe.document(target)
+        inventory["entries"].append(
+            {
+                "installation_scope": "codex-plugin-cache",
+                "relative_path": path,
+                "sha256": "a" * 64,
+                "executable": False,
+            }
+        )
+        recipe.publish(target, inventory)
+        return inventory["entries"]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(context, "snapshot", cache_drift)
+        with pytest.raises(
+            lib.RecipeError, match="inventory differs from its released baseline"
+        ):
+            recipe.run(context, "consumer-cleanup")
+    receipt = work / "consumer-cleanup.json"
+    [violation] = recipe.document(receipt)["codex_owned_cache_observations"]
+    assert (
+        violation == f"leftover outside declared end state: codex-plugin-cache:{path}"
+    )
+    assert not recipe.document(work / "inventories.json").get(
+        "failed_cleanup_observations"
+    )
+    assert not (work / "consumer-result.json").exists()
+
+    if retry:
+        rejected = receipt.read_bytes()
+        assert recipe.run(context, "consumer-cleanup") == 0
+        refreshed = recipe.document(receipt)
+        assert refreshed["codex_owned_cache_observations"] == []
+        baseline = recipe.document(work / "prepared.json")["inventory"]
+        assert (
+            recipe.document(work / "inventory-post_cleanup.json")["entries"] == baseline
+        )
+        [failure] = recipe.document(work / recipe.INDEX)["cases"]["restoration"]
+        assert failure["outcome"] == "fail" and violation in failure["reason"]
+        [backup] = failure["originals"]
+        assert (work / backup).read_bytes() == rejected
+
+        member = "originals/restoration/cache-retry.txt"
+        (work / member).write_text(
+            "Operator verified cleanup after clearing cache drift.\n"
+        )
+        recipe.publish(
+            work / "observations/restoration.json",
+            {
+                **recipe.document(work / "binding.json"),
+                "case": "restoration",
+                "outcome": "pass",
+                "files": [member],
+            },
+        )
+        assert recipe.run(context, "capture", "restoration") == 0
+        assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+        previous, latest = recipe.document(results / recipe.INDEX)["cases"][
+            "restoration"
+        ]
+        assert previous == failure and latest["outcome"] == "pass"
+        with (
+            tarfile.open(results / recipe.ARCHIVE) as archive,
+            archive.extractfile(backup) as staged,
+        ):
+            assert staged.read() == rejected
+        return
+
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["fail"]
+    assert recipe.run(context, "capture", "restoration") == 0
+    [capture] = recipe.document(results / recipe.INDEX)["cases"]["restoration"]
+    assert recipe.document(work / recipe.INDEX)["cases"]["restoration"] == [capture]
+    assert capture["outcome"] == "fail"
+    assert capture["reason"] == f"consumer restoration failed: {violation}"
+    [member] = capture["originals"]
+    with (
+        tarfile.open(results / recipe.ARCHIVE) as archive,
+        archive.extractfile(member) as staged,
+    ):
+        assert staged.read() == receipt.read_bytes()
+
+
+def test_t232_herdr_runtimes_records_operator_observation_after_cleanup_retry(
+    t232_runtime_guest, monkeypatch
+):
+    import guest_main
+
+    recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    skill_identity = guest_main.skill_identity_document
+
+    def drifted_configuration(*args, **kwargs):
+        evidence = skill_identity(*args, **kwargs)
+        evidence["effective_configuration"]["installed_plugin"]["fixture"] = False
+        return evidence
+
+    with monkeypatch.context() as patch:
+        patch.setattr(guest_main, "skill_identity_document", drifted_configuration)
+        with pytest.raises(lib.RecipeError, match="consumer restoration failed"):
+            recipe.run(context, "consumer-cleanup")
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["fail"]
+    [failure] = recipe.document(results / recipe.INDEX)["cases"]["restoration"]
+    assert failure["outcome"] == "fail"
+
+    assert recipe.run(context, "consumer-cleanup") == 0
+    assert recipe.document(work / recipe.RECOVERED_INVENTORY)[
+        "failed_cleanup_observations"
+    ]
+    member = "originals/restoration/operator-retry.txt"
+    original = work / member
+    original.write_text("Operator verified the restored guest after retry.\n")
+    recipe.publish(
+        work / "observations/restoration.json",
+        {
+            **recipe.document(work / "binding.json"),
+            "case": "restoration",
+            "outcome": "pass",
+            "files": [member],
+        },
+    )
+    assert recipe.run(context, "capture", "restoration") == 0
+    assert recipe.run(context, "capture", "restoration") == 0
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    previous, latest = recipe.document(results / recipe.INDEX)["cases"]["restoration"]
+    assert previous == failure
+    assert latest["outcome"] == "pass"
+    assert latest["originals"][member]["sha256"] == recipe.digest(original)
+    assert recipe.document(results / "result.json")["consumer_cleanup"] == "verified"
+    stage = recipe.document(results / recipe.STAGE)
+    assert [attempt["outcome"] for attempt in stage["attempts"]] == [
+        "fail",
+        "incomplete",
+    ]
+    assert "restoration" not in stage["gaps"]
+
+
 def test_t232_herdr_runtimes_cleanup_retries_without_aggregate_result(
     t232_runtime_guest, monkeypatch
 ):

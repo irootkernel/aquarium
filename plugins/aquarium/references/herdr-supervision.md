@@ -279,9 +279,9 @@ Use `hc run`, `hc get`, `hc send`, `hc wait`, `hc read`, `hc kill`, and `hc rm`
 for authorized review, Repeat and Squad operations against the pinned endpoint. Use a
 native non-starting flag or transport where upstream provides one. Where a CLI call
 can auto-start Core, the daemon can disappear between the check and the call.
-Carry this upstream CLI race and the caller-verification precedence into the
-TASK-232 ADR. Never call `hc server start` or `hc server restart` as part of
-dispatch or recovery.
+`docs/architecture-decision-records/0012-herdr-tui-and-core-runtime-selection.md`
+records this upstream CLI race and caller-verification precedence. Never call
+`hc server start` or `hc server restart` as part of dispatch or recovery.
 
 ### Core terminal and occupant continuity
 
@@ -325,16 +325,21 @@ deliver one turn. For an explicitly profiled
 follow `$use-herdr-zcode`. Launch the verified executable in interactive
 `build` mode with `--runtime core`, explicit model and effort, and the scoped
 `--tool-allowlist`. Keep the prompt and `--prompt-file` out of startup.
-Verify `reported: true`, `status.state: idle`, `turn: 0` and the requested
-model and effort, then verify the Channel worker binding. Deliver work as one
+Before the first input, verify `reported: true`, `status.state: idle`, `turn: 0`
+and the requested model and effort, then verify the Channel worker binding.
+Deliver each ZCode prompt as one
 nonempty line with no embedded newlines. For longer context use an authorized
 read-only file reference on that line.
 
 For a first send after launch and readiness, use `hc send --json --if idle --wait`.
-On the observed `hc 0.1.20`, `--if idle` rejects `done`. For a follow-up, use
-`hc send --wait` after verifying the same live occupant, readiness for input,
-and exclusive submission authority. Retain the full Brief, submission and wait
-observations, and their correlation to the original occupant and turn.
+A separate Squad Channel worker initialization prompt at `turn: 0` consumes
+that guard. Send the factual assignment as a follow-up after verifying
+initialization settlement and observing `done`. Use `hc send --json --wait`
+without `--if idle`, which `hc 0.1.20` rejects on `done`. Before follow-up
+input, verify the same live occupant, readiness, exclusive submission authority
+and, for the ZCode worker, the same Channel binding. Retain the full Brief,
+submission and wait observations, and their correlation to the original
+occupant and turn.
 
 ### Observation and recovery
 

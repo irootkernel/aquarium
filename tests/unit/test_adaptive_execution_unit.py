@@ -21752,24 +21752,28 @@ def test_squad_reuse_original_restores_both_roadmap_candidate_aliases(monkeypatc
     )
 
 
-def test_t232_settled_support_compares_canonical_json_and_actor():
-    from adaptive_roles import factual_support_handoff, intake, reserve, settle
+@pytest.fixture
+def t232_wrapper_support_action():
+    from adaptive_roles import intake, reserve, slot_assignment
     from test_adaptive_roles_unit import (
         WRAPPER_PROFILE,
         brief_for,
-        herdr_actor,
+        channel_role_case,
         make_original,
         observation_for,
         observations,
-        reservation_case,
+        original_channel_report,
         wrapper_assignment,
     )
 
-    args = reservation_case(adapter="herdr-core")
+    state, args = channel_role_case(adapter="herdr-core")
     scoped = args["assignment"]
     approved = wrapper_assignment()
     scoped["work"].update(approved["work"])
     scoped["target"].update(approved["target"])
+    slot = role_slot("support", "Support Operator", "deliver-work", "factual-support")
+    dispatch = copy.deepcopy(scoped)
+    slot_assignment(scoped, slot, scoped["target"]["role_execution"])
     expected, observed = observations(brief_for(scoped), "herdr-core")
     observed["settings"].update(
         observed=WRAPPER_PROFILE.copy(), profile_status="matched"
@@ -21779,20 +21783,82 @@ def test_t232_settled_support_compares_canonical_json_and_actor():
     reserved = reserve(**args)
     assert reserved["status"] == "reserved", reserved
     reservation = reserved["reservation"]
-    actor = reservation["instance"]
     original = make_original(reservation)
     report = json.loads(original["body"])
     report["evidence"][0]["bytes"] = 1
     report["results"] = [
         {"fact": "The original has one byte", "evidence": report["evidence"]}
     ]
+    report["gaps"] = []
+    outputs = observation_for(reservation)["outputs"]
+    outputs[0]["bytes"] = 1
+    report["settlement"]["outputs"] = outputs
     assert report["authority"]["effects"] == [] and report["changed_artifacts"] == []
     assert {"writer_grant", "commit_grants"}.isdisjoint(report["authority"])
     original["body"] = json.dumps(report, sort_keys=True, indent=2)
+    original = original_channel_report(state, reservation, original)
     admitted = intake(reservation, original)
     assert admitted["status"] == "intaken", admitted
-    received = admitted["reservation"]
-    observation = observation_for(received)
+    return state, dispatch, slot, args["instance"], report, admitted["reservation"]
+
+
+@pytest.mark.parametrize(
+    "proof", ["missing", "unacknowledged", "local-only", "settled"]
+)
+def test_t232_action_requires_settled_wrapper_support_channel(
+    t232_wrapper_support_action, proof
+):
+    from adaptive_roles import settle
+    from test_adaptive_roles_unit import channel_settlement, observation_for
+
+    state, dispatch, slot, claim, report, received = t232_wrapper_support_action
+    invocation = copy.deepcopy(dispatch)
+    evidence = {
+        "instances": {"support": [claim]},
+        "support_reports": {"support": report},
+    }
+    invocation["target"]["role_evidence"] = {dispatch["checkpoint"]: evidence}
+    if proof == "local-only":
+        received = {
+            key: value
+            for key, value in received.items()
+            if key not in {"channel_delivery", "channel_intake"}
+        }
+    if proof != "missing":
+        observation = (
+            channel_settlement(state, received)
+            if proof == "settled"
+            else observation_for(received)
+        )
+        observation["outputs"][0]["bytes"] = 1
+        if proof in {"local-only", "settled"}:
+            assert settle(received, observation)["status"] == "settled"
+        evidence["support_originals"] = {
+            "support": {"role_reservation": {**received, "settlement": observation}}
+        }
+    if proof == "settled":
+        result = execution.apply_current_role_slots(invocation, [dispatch], [slot], {})
+        handoff = result["support_handoffs"]["support"]
+        assert handoff["status"] == "settled" and handoff["report"] == report
+    else:
+        reason = (
+            "settled original support operation"
+            if proof == "unacknowledged"
+            else "settled Channel reservation"
+        )
+        with pytest.raises(BundleError, match=reason):
+            execution.apply_current_role_slots(invocation, [dispatch], [slot], {})
+
+
+def test_t232_settled_support_compares_canonical_json_and_actor(
+    t232_wrapper_support_action,
+):
+    from adaptive_roles import factual_support_handoff, settle
+    from test_adaptive_roles_unit import channel_settlement, herdr_actor
+
+    state, _, _, _, report, received = t232_wrapper_support_action
+    scoped, actor = received["assignment"], received["instance"]
+    observation = channel_settlement(state, received)
     observation["outputs"][0]["bytes"] = 1
     settled = settle(received, observation)
     assert settled["status"] == "settled", settled

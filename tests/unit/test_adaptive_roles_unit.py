@@ -4231,6 +4231,72 @@ def test_linked_review_recovers_same_message_and_preserves_markdown_proof(
     )
 
 
+def test_t232_core_linked_squad_review_recovers_and_acknowledges_original():
+    review = {
+        "operation": "core-review-op",
+        "target": {"revision": "exact-review-head"},
+        "expected_children": {"code": "code reviewer"},
+    }
+    state, case = channel_role_case(linked_review=review, adapter="herdr-core")
+    reserved = reserve(**case)
+    assert reserved["status"] == "reserved", reserved
+    reservation = reserved["reservation"]
+    actor = reservation["instance"]
+    assert actor == herdr_actor("herdr-core")
+
+    body = "# Core review\n\nOriginal Channel result.\n"
+    original = with_producer_proof(
+        {
+            **make_original(reservation),
+            "media_type": "text/markdown",
+            "body": body,
+            "assignment": reservation["assignment"],
+        }
+    )
+    seq = 29
+    original = original_channel_report(state, reservation, original, seq=seq)
+    held = intake(reservation, original)
+    assert held["reason"] == "review-children-pending"
+    assert held["review_recovery"]["missing"] == ["code"]
+    assert "intake_evidence" not in held
+    retained = held["reservation"]
+    captured = retained["channel_intake"]
+    assert (captured["body"], captured["seq"]) == (body, seq)
+    case["context"]["pending_operations"] = [retained]
+    assert reserve(**case) == {"status": "recover-original", "reservation": retained}
+
+    original["channel_observation"]["review_children"] = [
+        {
+            "seat": "code",
+            "handle": "core-code-child",
+            "role": "code reviewer",
+            "status": "complete",
+            "operation": review["operation"],
+            "target": review["target"],
+            "native_reference": "core-child-readback",
+            "readable": True,
+            "evidence": "Child report recovered on the original Core operation",
+        }
+    ]
+    changed = original_channel_report(state, reservation, original, seq=seq + 1)
+    assert intake(retained, changed)["reason"] == "channel-original-conflict"
+    admitted = intake(retained, original)
+    assert admitted["status"] == "intaken", admitted
+    assert admitted["intake_evidence"]["seq"] == seq
+    intaken = admitted["reservation"]
+    assert intaken["channel_intake"] == captured
+    assert settle(intaken, observation_for(intaken))["reason"] == (
+        "channel-handling-unverified"
+    )
+    settlement = channel_settlement(state, intaken)
+    settlement["outputs"] = []
+    settled = settle(intaken, settlement)
+    assert settled["status"] == "settled", settled
+    assert settled["reservation"]["instance"] == actor
+    assert settled["reservation"]["channel_intake"] == captured
+    assert settled["reservation"]["original"] == original
+
+
 @pytest.mark.parametrize(
     "fault", ["operation", "ordinal", "route", "target", "work", "scope", "attempt"]
 )

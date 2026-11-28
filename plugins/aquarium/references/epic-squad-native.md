@@ -60,6 +60,9 @@ Coordinator verifies its main row through `channel_create` or `channel_show`.
 Include the UUID and the role's own reporting handle in its initialization
 instructions. At early EE planning these steps span `PS_CHANNEL` and
 `PS_HERDR_EE`. Verify initialization settlement before sending node work.
+For Core `herdr-zcode`, a separate worker initialization prompt uses the
+guarded first send at `turn: 0`. The factual assignment then uses the follow-up
+send after initialization settles and the wrapper reports `done`.
 
 Use the same known agent for prompt submission, waiting and complete output
 retrieval under the installed Herdr contract. Acknowledged submission, idle or
@@ -107,9 +110,15 @@ review verdict, finding closure, native progression or acceptance authority.
 - On Core, use `hc run --bg --json` with `--no-parent`, `--no-notify` and
   `herdr-zcode --runtime core`. Keep the prompt out of startup. Require
   `reported: true`, `status.state: idle`, `turn: 0` and confirmation of the model
-  and effort in `Selected:` and `reasoning:`. Bind the worker, then send one
-  nonempty line with `hc send --json --if idle --wait "$terminal" "$task"`.
-  Reference a bounded, authorized read-only file on that line for longer work.
+  and effort in `Selected:` and `reasoning:`. Verify the Channel worker binding
+  before input. Send each prompt as one nonempty line, using a bounded,
+  authorized read-only file reference for longer context. Send the first prompt
+  with `hc send --json --if idle --wait "$terminal" "$prompt"`. If Squad sends
+  a separate initialization prompt, it consumes that first-send guard. Verify
+  settlement, `done`, the same ready occupant and worker binding, and exclusive
+  submission authority before sending the factual assignment with
+  `hc send --json --wait "$terminal" "$task"`. Omit `--if idle` on that
+  follow-up because `hc 0.1.20` rejects it on `done`.
   Apply the [Core interaction and teardown rules](herdr-supervision.md#observation-and-recovery).
   Live delivery, blocked interaction and owned-process teardown require
   installed qualification in TASK-233.

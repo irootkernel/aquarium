@@ -1096,16 +1096,24 @@ def factual_support_handoff(scoped, actor, report, *, settled_reservation=None):
     )
     profile = scoped["target"].get("role_execution", {})
     if isinstance(profile, dict) and _wrapper_profile(profile):
+        if not (
+            isinstance(settled_reservation, dict)
+            and settled_reservation.get("channel_delivery")
+            and settled_reservation.get("settlement")
+        ):
+            raise BundleError(
+                "not-established",
+                "herdr-zcode support requires a settled Channel reservation",
+            )
         identity = _actor_identity(actor)
-        reservation = settled_reservation or {}
         attributed = (
             _wrapper_assignment_allowed(scoped, profile)
             and identity is not None
             and _report_matches_actor(
                 native,
                 identity,
-                reservation.get("original"),
-                reservation.get("request"),
+                settled_reservation["original"],
+                settled_reservation["request"],
             )
         )
     results = report.get("results")
