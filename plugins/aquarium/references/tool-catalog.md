@@ -196,8 +196,9 @@ For an explicit reusable Specialist request, follow `$use-dolgorae` and the [Dol
 
 Herdr TUI and Herdr Core are upstream-owned runtimes. The
 [shared supervision contract](herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-selects the runtime for TASK-230 review and TASK-231 Squad adoption. Current
-review, handler, and Repeat entrypoints use TUI.
+selects TUI or Core for Herdr Review and handler checkpoints. Standalone
+Repeat uses the original operation's adapter. Core adoption in Squad helpers
+is pending TASK-231.
 
 ### Herdr TUI
 
@@ -212,11 +213,11 @@ Read the [supervision contract](herdr-supervision.md) for native review and the
 Select this diagnosis only for an explicit Herdr route or readiness request.
 Check `command -v herdr`, `herdr --version` and canonical upstream skill presence
 independently. Repository setup trusts canonical skill presence; native
-compatibility and observed host qualification remain separate checks. Before any
-session inspection or control, require `HERDR_ENV=1` and the actual caller
-context, then load `$herdr` and use its current help and status surfaces. Inspect client, server
-and requested reviewer separately. Use Herdr's status and native contract to
-establish compatibility; unequal client/server versions are eligible when that
+compatibility and observed host qualification remain separate checks. Before TUI
+session inspection or control, require `HERDR_ENV=1` and verified caller
+context, then load `$herdr` and use its current help and status surfaces.
+Inspect client, server and requested reviewer separately. Use Herdr's status
+and native contract to establish compatibility; unequal client/server versions are eligible when that
 contract permits. A tool shell's absent context may be an
 inheritance gap; do not discover another client's focused session.
 
@@ -461,7 +462,8 @@ Mulgae's ZCode and Grok routes require Herdr Core (`hc`). Report
 `herdr_core_*` Doctor gaps directly. When explicitly scoped, limit Herdr
 Core diagnosis to executable discovery and the upstream-supported version
 probe. `hc 0.1.20` is the version observed in the verified skill examples.
-For TASK-230 and TASK-231 runtime selection, use the separate [Core readiness contract](#herdr-core).
+For review runtime selection and operation readiness, use the separate
+[Core readiness contract](#herdr-core).
 Mulgae retains its isolated Core execution and original run ID. Installation
 of Herdr Core, Herdr TUI, ZCode Desktop, and the Grok CLI belongs to their
 upstream owners. Session launch, credential projection, and `prepare-isolated`

@@ -168,19 +168,20 @@ check provide no native-loading telemetry.
 
 ## External Tool Boundary
 
-Aquarium defines how an agent may inspect or invoke external tools; it does not absorb their implementation or state. Codex is the primary runtime. Podway owns Procedure execution state, Sanho owns protected Git mutation policy, Mulgae and Gaori own their review and test-run records, Sorage owns Project identity, document Handoffs, Project Memos, and Channels, Herdr owns its native pane and agent control, Haepari owns its per-user release controller, registered VM resources, managed Jobs, and advisory locks (while Aquarium owns the consumer profile declarations under `tests/vm/profiles/`, sealed host wrapper `tests/vm/host_wrapper.py`, and guest verification/cleanup recipes under `tests/vm/recipes/`), and upstream projects own their installed binaries and skill sources.
+Aquarium defines how an agent may inspect or invoke external tools; it does not absorb their implementation or state. Codex is the primary runtime. Podway owns Procedure execution state, Sanho owns protected Git mutation policy, Mulgae and Gaori own their review and test-run records, Sorage owns Project identity, document Handoffs, Project Memos, and Channels, Herdr owns native TUI pane and agent control and Core terminal control, Haepari owns its per-user release controller, registered VM resources, managed Jobs, and advisory locks (while Aquarium owns the consumer profile declarations under `tests/vm/profiles/`, sealed host wrapper `tests/vm/host_wrapper.py`, and guest verification/cleanup recipes under `tests/vm/recipes/`), and upstream projects own their installed binaries and skill sources.
 
 This boundary keeps plugin upgrades independent from tool releases and prevents local runtime files from becoming package state.
 
-Standalone Herdr Review delegates pane and agent control to the installed
-upstream Herdr skill using unique per-operation helper and agent names.
-Aquarium binds the Git target and Review Brief, checks the complete report,
-keeps native operation evidence separate from its technical verdict and
-workflow acceptance, and retains the created standalone pane open by default so
-standalone [Herdr Review Repeat](../../plugins/aquarium/skills/herdr-review-repeat/SKILL.md)
-can continue an iterative consensus dialogue under
-[herdr-review-repeat.md](../../plugins/aquarium/references/herdr-review-repeat.md)
-before separate pane closure (handler-delegated and direct `task-review`
-checkpoints close immediately after admission and any Squad Channel recovery). The entrypoints and their
-[supervision contract](../../plugins/aquarium/references/herdr-supervision.md)
-are declarative; they add no runner, copied checkout or synthetic lifecycle store.
+Herdr Review uses the installed upstream `$herdr` skill and CLI for TUI or
+the installed `hc` capabilities for Core. Aquarium selects the adapter under
+the [supervision contract](../../plugins/aquarium/references/herdr-supervision.md),
+binds the exact Git target and Review Brief to a uniquely named operation,
+and checks the complete report. It records adapter-bound evidence separately
+from the technical verdict and workflow acceptance. A standalone review
+retains the owned pane or terminal by default for
+[Herdr Review Repeat](../../plugins/aquarium/skills/herdr-review-repeat/SKILL.md)
+or separate closure. Handler-delegated and direct `task-review` checkpoints
+close that resource immediately after admission and evidence recording, with
+any linked Squad Channel child recovery completed first. The entrypoints and
+their supervision contract are declarative and add no runner, copied checkout
+or synthetic lifecycle store.

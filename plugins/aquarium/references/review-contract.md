@@ -59,11 +59,11 @@ and Review Brief. The host owns delegation lifecycle; Aquarium coordinates
 and adjudicates the reports. It creates no Dolgorae or Herdr object and never
 substitutes another route on failure.
 
-The `herdr` route uses `$aquarium:herdr-review` with the separately installed
-upstream `$herdr` skill. Herdr owns the current local session, helper layout
-and requested native reviewer, prompt submission, observation, output and
-same-operation recovery. Aquarium admits the complete report and adjudicates
-its content. Do not create Run, Task, Dispatch, Delivery, acknowledgement or
+The `herdr` route uses `$aquarium:herdr-review` and requires selected-adapter
+readiness under [herdr-supervision.md](herdr-supervision.md). The native TUI
+or Core contract owns the selected local runtime, reviewer launch, submission,
+observation, output and same-operation recovery. Aquarium admits and adjudicates
+the complete report. Do not create Run, Task, Dispatch, Delivery, acknowledgement or
 settlement objects, invoke Orca, or use Dolgorae as a fallback. The main
 technical reviewer uses multiple native subagents under
 [review strategies](review-strategy-contract.md), adding UI expertise when
@@ -81,9 +81,9 @@ a timeout does not settle an agent. Failed or incomplete operations follow the
 explicit restart decision in
 [review-routing-contract.md](review-routing-contract.md#bound-assessment-convergence).
 
-Herdr Review follows [herdr-supervision.md](herdr-supervision.md) and the upstream
-skill. Require the requested fresh reviewer identity, submission/activity
-correlation, applicable target and Brief, every expected child report and the
+Herdr Review follows [herdr-supervision.md](herdr-supervision.md) and the
+selected adapter's native contract. Require the fresh reviewer identity,
+submission/activity correlation, applicable target and Brief, every expected child report and the
 main reviewer's complete purpose-specific synthesis, including UI coverage when
 applicable. Retain each child's role, status and available native report reference;
 missing required reports leave the operation incomplete.
@@ -94,16 +94,15 @@ fallback. Never request file delivery in the initial prompt.
 Timeout, stalled submission, blocked UI or lost observation preserves the same
 operation. Inspect that agent and output before supported recovery; never
 blindly resend, replace it or answer approval/question UI without the user's
-decision. Aquarium adds no retry quota or wait budget. Preserve working, failed,
-blocked and unknown panes. Pane closure follows [herdr-supervision.md](herdr-supervision.md):
-handler-delegated, approved-envelope, and direct `$aquarium:task-review`
-checkpoints close only the pane this operation created (and any empty created
-tab) immediately after successful admission, evidence recording, and any linked
-Squad Channel child recovery, while direct standalone `$aquarium:herdr-review`
-retains its uniquely named created pane open by default for optional
-`$aquarium:herdr-review-repeat` follow-up and closes it separately when repeat
-is not used or completes. Preserve every pane and tab this review lifecycle did
-not create.
+decision. Aquarium adds no retry quota or wait budget. Preserve working,
+failed, blocked and unknown operations for recovery. Under
+[Herdr supervision](herdr-supervision.md#admission-and-pane-disposition),
+handler-delegated, approved-envelope and direct `$aquarium:task-review`
+checkpoints close the owned pane or terminal immediately after successful
+admission and evidence recording, with any linked Squad Channel child recovery
+completed first. Direct standalone `$aquarium:herdr-review` retains the owned
+resource by default for optional `$aquarium:herdr-review-repeat` follow-up or
+separate closure. Preserve unrelated resources.
 
 ## Result contract
 
@@ -137,9 +136,9 @@ Subagent Review additionally returns every expected role and host delegation
 references, target comparison and report coverage. It claims no immutable
 capture, backend CI or native settlement.
 
-Herdr Review returns bounded session/pane and actual reviewer references,
-submission and wait outcomes, report completeness, recovery and created-pane
-and created-tab disposition, plus any retained report file used for the result.
+Herdr Review returns the bounded adapter and operation handle, actual reviewer
+identity, submission and wait outcomes, report completeness, recovery and
+owned-resource disposition, plus any retained report file used for the result.
 Include each expected child's role, status and report or native report reference,
 and the main synthesis; record missing reports as operational gaps. Use
 `backend-check-result=not-provided`; it supplies no Mulgae-only promotion evidence.
@@ -159,8 +158,8 @@ permitted external or Git-ignored output write is not a deviation.
 The reviewer supplies findings and an advisory technical conclusion. Only the
 coordinator issues the final verdict after complete result admission and local
 adjudication. An advisory `APPROVE` means no actionable finding was identified
-in the available evidence; it does not certify workflow acceptance or later pane
-disposition.
+in the available evidence. Workflow acceptance and later resource disposition
+require their own evidence.
 
 Record the action, violated instruction and a concrete prevention step. An unauthorized command, read or file creation is an execution incident, not automatically a product finding or a reason to repeat the review. Exclude prohibited command results and out-of-scope source content from the judgment. Decide whether the remaining authorized evidence still establishes the requested target, reviewer identity, coverage and lifecycle. A promise to avoid the mistake does not establish missing evidence.
 

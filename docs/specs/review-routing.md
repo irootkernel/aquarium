@@ -43,7 +43,7 @@ preferred route.
 | Route | Availability and behavior |
 | --- | --- |
 | `mulgae` | Economical specialist review, the starting recommendation for small bounded work. It owns live-source admission, selected-role execution, provider-free publication reconciliation, findings, CI and retention under the Mulgae contract. A new root after terminal failure requires explicit authority; verified active-provider composites remain readable under their original lineage. Public reads and exports refuse direct or transitive retired-provider lineage with `retired_provider_artifact`. |
-| `herdr` | Requires an explicitly selected reviewer and a Herdr-supported target. Herdr supervises one fresh main reviewer in the current local session. The main uses multiple native subagents and adds UI expertise when applicable; admission requires actual team reports, submission/activity correlation and the complete synthesis. |
+| `herdr` | Requires an explicitly selected reviewer and a Herdr-supported target. The selected local TUI or Core adapter supervises one fresh main reviewer. The main uses multiple native subagents and adds UI expertise when applicable. Admission requires actual team reports, submission/activity correlation and the complete synthesis. |
 | `subagent-review` | Requires explicit selection and three fresh base host reviewers, plus one UI/UX specialist for UI-related work. The expected team reviews one target and Brief; Aquarium aggregates their reports. |
 | `waived` | Launches no delegated reviewer. The coordinator performs the required criterion assessment from current authorized evidence and records `review waived`, its authority, reason, and assurance limitation. |
 
@@ -62,7 +62,11 @@ and qualified adaptive definitions.
 One route is selected for the workflow during plan or validation-envelope
 approval. That choice remains the default for every later assessment checkpoint.
 Herdr selection records the reviewer kind in the selection summary and carries
-any requested native model and effort in the Review Brief. Each delegated route
+any requested native model and effort in the Review Brief. Apply the
+[shared runtime selector](../../plugins/aquarium/references/herdr-supervision.md#select-a-runtime-for-new-work)
+for a new operation. Keep `review-route=herdr` on either adapter and use the
+recorded handle for recovery. Core is refused before dispatch for a linked
+Squad Channel checkpoint until TASK-231 adds Core bindings. Each delegated route
 records its source scope and transmission boundary. Selecting `waived` records
 the target, the explicit waiver, its reason, and the resulting assurance limitation.
 
@@ -132,7 +136,7 @@ The following combinations are valid for a completed checkpoint:
 | Route and operation | Required evidence |
 | --- | --- |
 | `mulgae` and `complete` | An exact live-source root or verified historical composite reference, reviewer provenance, and `backend-check-result` set to `pass` or `fail`. Mulgae CI cannot be omitted as `not-provided`. |
-| `herdr` and `complete` | Fresh requested identity, submission/activity correlation, applicable target and Brief, every expected child report and the main synthesis, native operation references including child roles, statuses and available report references, reviewer provenance, and `backend-check-result=not-provided`. Include UI coverage when applicable; a missing required child report leaves the operation incomplete. Idle or done alone is insufficient. |
+| `herdr` and `complete` | Fresh requested identity, submission/activity correlation, applicable target and Brief, every expected child report and the main synthesis, the original adapter-bound handle, child roles, statuses and available report references, reviewer provenance, and `backend-check-result=not-provided`. Include UI coverage when applicable. A missing required child report leaves the operation incomplete. Idle or done alone is insufficient. |
 | `subagent-review` and `complete` | Completed delegations from all three base reviewers and the UI specialist when applicable for one target and Brief, required criterion coverage, reviewer provenance, and `backend-check-result=not-provided`. The group consumes one ordinal. |
 | `waived` and `waived` | Waiver authority, `assessment-provenance=coordinator-waiver`, a waiver summary, and `backend-check-result=not-provided`. |
 
@@ -182,8 +186,9 @@ Host wait timeouts leave Subagent Review delegations pending. Resume the
 same references until every agent has an authoritative terminal state. Explicit
 `resume-current` after a settled incomplete operation may start a fresh group
 with the same target, Brief, model and effort, preserving earlier reports and
-the pending ordinal. Herdr waiting and exact retry follow its live native
-contract without an Aquarium deadline or retry cap. Both routes report reviewer
+the pending ordinal. Herdr observer timeout recovery uses the original adapter
+and native operation under [Herdr supervision](../../plugins/aquarium/references/herdr-supervision.md).
+Aquarium adds no deadline or retry cap. Both routes report reviewer
 violations separately and withhold a final verdict when target integrity,
 identity, source scope, coverage, or lifecycle evidence is compromised or unknown.
 

@@ -7,8 +7,8 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | mise | Optional project development toolchain selection; global setup owns the executable and repository setup owns adoption | Native capabilities checked on the selected binary; no fixed version floor | Approved runtime/dependency preparation; no paired Aquarium skill or MCP | Version observation alone is not capability verification; diagnosis never installs tools or evaluates project configuration |
 | Codex | Coordinator agent runtime, plugin host, goals, MCP registrations, and hooks | Host-provided supported Codex | Repository and user configuration | Plugin availability, trusted hook state, goals, and MCP exposure remain distinct |
 | Dolgorae | Explicit setup and delegated operations; Subagent Review does not use Dolgorae | Stable `v0.1.2` through `v0.1.x` | Optional native Apple Silicon macOS CLI; same-release `use-dolgorae` skill for delegated operations | CLI, paired skill, platform, file safety, version, and capabilities remain distinct |
-| Herdr TUI (`herdr`) | Supervises a fresh requested static reviewer in the current local session | Client and server `>=v0.9.3`, no upper bound | Installed upstream `$herdr` skill and verified TUI caller context | Verify native compatibility, client, server, skill, and reviewer readiness separately. Require complete output and submission/activity correlation. |
-| Herdr Core (`hc`) | Shared runtime contract for TASK-230 review and TASK-231 Squad adoption | Native capabilities, observed with `hc 0.1.20`. Aquarium sets no version floor. | Upstream installation and an already-running selected endpoint | Verify CLI capability, pinned endpoint identity and protocol, and selected agent readiness separately. |
+| Herdr TUI (`herdr`) | Review, handler checkpoints, and standalone Repeat on a verified local TUI session | Client and server `>=v0.9.3`, no upper bound | Installed upstream `$herdr` skill and verified TUI caller context | Verify native compatibility, client, server, skill, and reviewer readiness separately. Require complete output and submission/activity correlation. |
+| Herdr Core (`hc`) | Review, handler checkpoints, and standalone Repeat on a pinned local Core endpoint | Native capabilities, observed with `hc 0.1.20`. Aquarium sets no version floor. | Upstream installation and an already-running selected endpoint | Verify CLI capability, endpoint identity and protocol, and agent readiness separately. Bind recovery and admission to the original terminal and occupant. |
 | Sanho | Commit inspection and optional documentation synchronization | Stable `v0.2.10` through `v0.2.x` | Matching optional `use-sanho` skill | CLI, skill, workspace enrollment, doctor state, and synchronization authority are independent |
 | Mulgae | Multi-provider static review and structured finding projection | Stable `>=v0.1.28` | Native Apple Silicon macOS; Go `1.27.1+` only for installation | CLI, native configuration, provider readiness, MCP scope, source evidence publication, findings query, and extraction quality are separate; live reviews also require the selected `HAEPARI_HOME` and native `mulgae-review` readiness |
 | herdr-zcode | User-global ZCode terminal executor | Stable `>=v0.2.0` | Node ≥20 and npm for installation. ZCode Desktop ≥3.18.2 for ZCode reviews | CLI, Desktop, npm prerequisites and paired skill have independent observations. Herdr Core (`hc`) remains upstream-owned |
@@ -148,7 +148,26 @@ must update from earlier versions before relying on this contract. Installed
 skill functionality and UTM qualification remain separate from source checks
 and the disposable native compatibility target in `TESTING.md`.
 
-Herdr Review uses one fresh explicitly requested native reviewer allocated under a unique per-operation helper and agent name in the current local Herdr session. It accepts staged, HEAD, commit and range targets through the shared static contract; workspace and dirty remain unsupported. Explicit standalone `$aquarium:herdr-review` invocations default to `staged` while staying strictly report-only and never staging files (stopping with exact unstaged/untracked paths on empty `staged`; implicit selection still requires both explicit target and explicit reviewer). The upstream skill owns pane and agent operations, prompt submission, waiting, output and recovery. Admission requires actual reviewer identity, submission/activity correlation, applicable target and Brief, and a complete purpose-specific report. Timeout, stalled submission or unknown state preserves that operation; never blindly resend or replace it. Handler-delegated, approved-envelope, and direct `$aquarium:task-review` checkpoints close only the pane this review created immediately after successful admission, evidence recording, and any linked Squad Channel child recovery; direct standalone `$aquarium:herdr-review` retains its created pane open by default for optional `$aquarium:herdr-review-repeat` consensus dialogue (outside Static Review Contract operations) and closes it separately when repeat is skipped or completes. Reports keep findings, criterion assessment, verification gaps, operational deviations and native operation status separate, with `backend-check-result=not-provided`. Source and Git state remain read-only for the reviewer; permitted external or Git-ignored review output is a review aid. The migration contract owns selected-route setup and preserved legacy state; structural validation does not establish observed native/manual qualification.
+Herdr Review uses one fresh explicitly requested native reviewer under a unique
+per-operation name on the selected local TUI or Core adapter. The upstream
+adapter owns launch, submission, waiting, output and recovery. Review accepts
+staged, HEAD, commit and range targets. Explicit standalone calls default to
+`staged` and stay report-only. An empty index stops with the exact unstaged and
+non-ignored untracked paths, and implicit selection requires an explicit target
+and reviewer. The reviewer reads the selected Git state and preserves source and
+Git state. Permitted external or Git-ignored output remains available for review
+recovery.
+
+Admission requires verified reviewer identity, submission/activity correlation,
+the applicable target and Brief, and the complete purpose-specific report and
+child evidence. Timeout, stalled submission or unknown state preserves that
+operation for same-adapter recovery. Handler-delegated, approved-envelope and
+direct `$aquarium:task-review` checkpoints close the owned pane or terminal
+immediately after admission and evidence recording, with any linked Squad
+Channel child recovery completed first. Direct standalone review retains its
+owned resource by default for optional standalone Repeat or separate closure.
+Reports separate findings, criterion assessment, verification gaps, operational
+deviations and native disposition, with `backend-check-result=not-provided`.
 
 The [Herdr migration runbook](../ops/herdr-migration.md) connects selected-route
 readiness with preserved legacy sources, customizations and immutable snapshots.
@@ -159,10 +178,11 @@ separate checks. Observed native/manual qualification follows the
 [implementation guide](../implementation-tips/qualifying-herdr-review.md) and
 the separate functional verification contract in [`TESTING.md`](../../TESTING.md).
 
-TASK-230 applies the [shared runtime contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-to review, handler checkpoints, and standalone Repeat. Until that adoption,
-these entrypoints require the active `HERDR_ENV=1` TUI route. The shared contract
-defines runtime selection, complete result admission, and owned-resource cleanup.
+The [shared runtime contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
+governs selection and readiness for review and handler checkpoints, and
+recorded-adapter continuity for standalone Repeat. Core adoption in the Squad
+helpers is pending TASK-231. Until then, a linked Squad Channel checkpoint
+with Core selected stops at preflight before launch or Brief transmission.
 
 Ouroboros installs its CLI once per user and its rules, skills, and MCP registration separately in each Codex home. Global setup proposes all discovered homes, compares official release metadata, and reports current-home and all-home readiness separately. Shared Ouroboros skills are legacy migration candidates. Each configured home must bind its MCP launcher to itself and use the approved package version; live execution remains separate evidence.
 

@@ -492,9 +492,10 @@ review/acceptance/grants remain ordinary workflow responsibilities.
 ## Herdr operation handles
 
 The [shared supervision contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-defines selection, delivery, recovery, and cleanup. TASK-230 adopts the handle
-for review and Repeat. TASK-231 adopts the Core projections in the role and
-Channel helpers. The current helpers accept the existing TUI records below.
+defines selection, delivery, recovery, and cleanup. Herdr Review and handler
+checkpoints record the selected handle. Standalone Repeat uses that binding.
+Core projections in the role and Channel helpers are pending TASK-231. The
+current helpers accept the existing TUI records below.
 
 The Channel participant `runtime` is `{adapter, public_handle,
 runtime_session, address}`. Its address has exactly the fields for its adapter.
@@ -526,22 +527,24 @@ key to `(adapter, endpoint, occupant)` for Core or `(adapter, herdr_session,
 occupant)` for TUI. Also check concurrent seat collisions on `(adapter,
 endpoint, terminal)` or `(adapter, herdr_session, pane)` respectively.
 
-For standalone review, `public_handle` identifies the reviewer in the original
-operation evidence and `runtime_session` identifies the live reviewer instance
-across Repeat turns. The Core `endpoint` binds to the selected native routing
-context. Use only the `core.id` verified by `server.status` as the canonical
-`endpoint` in retained evidence and Channel records, resolving any session
-alias (including `HC_SESSION` or the default session) to that ID before
-persisting or comparing records. Keep raw socket paths in private
-native routing context under the [evidence residency contract](../../plugins/aquarium/references/evidence-residency.md).
+For standalone and handler reviews, `public_handle` identifies the reviewer in
+the original operation evidence and `runtime_session` identifies the reviewer
+instance, including across Repeat turns. The verified `core.id` from
+`server.status` is the canonical `endpoint` in standalone, Repeat and handler
+evidence and in Core Channel records when adopted. Resolve any session alias
+(including `HC_SESSION` or the default session) to that ID before persisting or
+comparing records. Keep raw socket paths and routing aliases in private native
+routing context under the [evidence residency contract](../../plugins/aquarium/references/evidence-residency.md).
 
-The Core `terminal` is the launch receipt's returned `address`. Pin that
-receipt and the live occupant evidence. A fresh `hc get --json` must match the
-pinned endpoint, `address`, `argv`, canonical `cwd`, and `created_ms`, with
-`state: "live"` and matching `pid` and `program_started_ms` for the program
-instance. Corroborate the agent and working directory through native foreground
-evidence when available. Hold if the same occupant cannot be established. A
-terminal name alone is a recovery lead.
+The Core `terminal` is the launch receipt's returned `address`. Pin the receipt
+and live occupant evidence. Before reading recovery output and again before
+admission, verify the original daemon through non-starting checks and match a
+fresh `hc get --json` on the pinned endpoint to `address`, `argv`, canonical
+`cwd`, `created_ms`, program `pid`, and `program_started_ms`. Prompting and
+Repeat reuse require `state: "live"`. Receipt-proven `finished` permits
+readback and admission of the original complete report. Corroborate the agent
+and cwd through native foreground evidence when available. Hold if the original
+occupant cannot be established. A terminal name alone is a recovery lead.
 
 Persist Core `occupant` as a stable key for the verified program instance. Use
 a native instance ID if Core exposes one for that program. Otherwise derive
@@ -551,7 +554,9 @@ for the same live instance must carry the identical `occupant` value.
 
 For TUI, confirm the live occupant with `herdr agent get`. Keep `tab_id` only in
 transient standalone or handler evidence for closing a created empty tab,
-outside the Channel or flat identity.
+outside the Channel or flat identity. Repeat can read intact pre-envelope
+`fec27ba` standalone records in memory under the
+[Repeat continuity contract](../../plugins/aquarium/references/herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery).
 
 TASK-231 extends `adaptive_channel.py`, `adaptive_roles.py`,
 `adaptive_execution.py`, and `adaptive_squad.py`. Preserve `Release Evaluator`

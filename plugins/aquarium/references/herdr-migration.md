@@ -1,24 +1,23 @@
 # Herdr migration
 
 Use this contract to diagnose the selected review route and migrate Orca workflow
-state. The upstream `$herdr` skill owns host setup and native control;
-`$use-podway` owns session lifecycle. A migration plan grants only its explicitly
-approved effects.
+state. Upstream owns native TUI and Core setup and control. `$use-podway` owns
+session lifecycle. A migration plan grants only its explicitly approved effects.
 
 ## Diagnose the selected route
 
 Require Herdr only when the user selects Herdr or requests its migration
 readiness. Mulgae, Subagent Review and waiver checkpoints keep their own
 prerequisites. Use the [Herdr catalog entry](tool-catalog.md#herdr) and
-[supervision contract](herdr-supervision.md) to check CLI, server, upstream skill,
-requested reviewer and caller context independently. CLI presence or version
-does not establish server or reviewer readiness.
+[shared selector](herdr-supervision.md#select-a-runtime-for-new-work) for new
+checkpoints. Check the selected CLI, native support and requested reviewer
+independently. TUI requires verified caller context and the upstream skill.
+Core requires non-starting verification of the pinned endpoint and its native
+capabilities. Report the exact gap and keep the selected route on hold.
 
-Before native session inspection or control, require `HERDR_ENV=1` in the
-executing process and explicit caller context or returned IDs. Missing variables
-in a tool shell can reflect an inheritance gap. Resume from the intended managed
-pane or obtain the user's actual caller context; do not discover another client's
-focused session or create a replacement backend.
+Use the recorded adapter and native handle for an existing operation. A source
+or snapshot compatibility result is separate from runtime readiness. Installing
+a compatible Procedure does not rebind an active or uncertain reviewer.
 
 Repository setup diagnoses managed sources from the canonical Git root using
 the exact installed plugin's inspector:

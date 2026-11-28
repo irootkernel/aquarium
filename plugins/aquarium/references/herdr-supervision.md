@@ -1,17 +1,22 @@
 # Herdr review supervision
 
-The upstream `$herdr` skill and installed CLI own native syntax, pane and agent
-control, submission, waiting, output reads and recovery. Aquarium supplies the
-target and complete Review Brief, admits the report and adjudicates its content.
+The installed upstream `$herdr` skill and CLI own TUI control. The installed
+`hc` help and skill own Core control. Each native contract governs launch,
+submission, waiting, output and recovery. Aquarium supplies the exact target
+and complete Review Brief, admits the report and adjudicates its content.
 Review semantics belong to [review-contract.md](review-contract.md); native
 control remains upstream-owned. Do not emulate Orca Run, Task, Dispatch, Delivery or settlement objects.
 
 ## Readiness and caller context
 
-Herdr Review, handler checkpoints, and standalone Repeat use this TUI route
-until TASK-230 adopts the [shared runtime contract](#shared-runtime-selection-and-operation-handles).
+Herdr Review and handler checkpoints use the
+[shared runtime selector](#select-a-runtime-for-new-work) for new operations.
+Standalone Repeat uses the original operation's recorded runtime. Use the
+[catalog](tool-catalog.md#herdr) for selected-runtime diagnosis and the
+[migration contract](herdr-migration.md) for legacy state. Peer routes keep
+their own prerequisites.
 
-Require both the Herdr client and server at
+For TUI, require both the Herdr client and server at
 [v0.9.3](https://github.com/herdrdev/herdr/releases/tag/v0.9.3) or newer, and the
 installed upstream skill. The
 [v0.9.3 skill](https://github.com/herdrdev/herdr/blob/v0.9.3/skills/herdr/SKILL.md)
@@ -21,29 +26,24 @@ contract. Inspect client, server, skill and requested reviewer readiness
 independently; a version string cannot prove all four.
 The baseline does not establish what is installed or running on the host.
 
-Use the [catalog](tool-catalog.md#herdr) for selected-route setup diagnosis and
-the [migration contract](herdr-migration.md) for legacy state. Peer routes do not
-acquire Herdr prerequisites.
-
-Before any session inspection or control, require `HERDR_ENV=1`. If absent,
-return the selected route's prerequisite gap. A tool shell may lack inherited
-context; resume from the intended managed pane or obtain the user's actual
-caller context without inspecting another client's focused session or creating
-a replacement backend. Within Herdr, learn current syntax
+Before TUI session inspection or control, require `HERDR_ENV=1` and use the
+upstream caller-verification flow. If a tool shell lacks intended TUI context,
+resume from the managed pane or recover the actual caller context through that
+flow. Within TUI, learn current syntax
 through `herdr --help` and the agent and pane groups; use `herdr status` before
 depending on server features. Unequal client/server versions are eligible when
 Herdr's native contract reports compatible capabilities. Native-reported
 incompatibility requires separate host action, never an automatic upgrade or
 lowered baseline.
 
-Use explicit caller context or native returned IDs. Preserve the current local
-session, canonical checkout and caller working directory. Remote review and
-different workspace topology are outside this initial migration. Do not rely
-on another client's focused pane or infer IDs from examples.
+Use verified caller context and native returned IDs. Preserve the current local
+TUI session, canonical checkout and caller working directory. Remote review is
+outside this contract. Do not rely on another client's focused pane or infer
+IDs from examples. For Core, use the [Core readiness contract](#core-endpoint-and-readiness).
 
 ## Fresh reviewer and submission
 
-Follow the current installed upstream skill's layout and geometry rules and
+For TUI, follow the installed `$herdr` skill's layout and geometry rules and
 the user's explicit topology instructions. Aquarium prescribes no separate
 split or new-tab policy. Preserve the caller's workspace, cwd and `--no-focus`
 unless the user explicitly requests a change. Allocate the helper pane and start
@@ -68,8 +68,9 @@ using the native syntax. Preserve the returned submission and wait outcomes.
 A submission response alone proves neither observed work nor a completed review.
 Correlate the requested fresh agent with observed activity. The native settled
 state wait is lifecycle evidence, not a report or a per-turn completion receipt.
-Use upstream waiting behavior without Aquarium retry caps or cumulative wait
-budgets; a bounded observer timeout does not terminate the reviewer.
+Use upstream waiting behavior. A bounded observer timeout leaves the reviewer
+running. Aquarium adds no retry caps or cumulative wait budgets. For Core,
+follow [Core launch and submission](#core-launch-and-submission).
 
 ## Main reviewer and native children
 
@@ -78,40 +79,43 @@ Use the selected fresh agent as the main reviewer under
 subagents and adds UI expertise where applicable. Each receives the exact
 candidate, Brief and bounded focus; collect actual reports through native
 handles, then synthesize under the main reviewer's provenance. The caller
-supervises the same Herdr operation; children do not create replacement panes
+supervises the same Herdr operation; children do not create replacement resources
 or independent review rounds. Retain available child references and evidence
 without requiring hidden executor telemetry.
 
 ## Complete output and uncertain results
 
-For an approved Squad Channel context, bind the actual main reviewer to the
-original review operation, exact target and expected native child seats. The
+For an approved Squad Channel context that passed preflight, bind the main
+reviewer to the original review operation, exact target and expected native child seats. The
 main reviewer collects and synthesizes the child results through native handles,
 then uses the inherited Channel for upstream delivery. Read every required
 child report or native reference under the original review operation. Preserve
 the Channel body and sequence while recovering missing or mismatched evidence
 from that reviewer. Record `unavailable` only when the original recovery has
-established the gap cannot be filled. The existing Herdr output path serves
-standalone review.
+established the gap cannot be filled. Standalone review uses the selected
+adapter's native output path.
 
 Use [result handoff](review-result-handoff.md) for production, submission and
 recipient readback. Native output or host-returned reports need no extra file.
 File fallback preserves the existing result and is not another assessment.
 
-Read the same agent through the native agent surface, preferring unwrapped
-output and expanding the native read when necessary. Require the complete
-purpose-specific result and every completion criterion, not a screen excerpt.
-When a larger read cannot recover the completed report, follow the upstream
-fallback: ask the same reviewer to write its existing result as Markdown to an
-allowed temporary location, then read the whole file. Use this only for output
-recovery, never as initial delivery or a new assessment.
+On TUI, bind `herdr agent get` to the recorded session, pane and occupant and
+read that agent with `herdr agent read`, preferring unwrapped output. On Core,
+check [receipt-bound continuity](#core-terminal-and-occupant-continuity) before
+reading the pinned terminal with `hc read`. Expand the native read as needed.
+Require the complete purpose-specific result and every applicable completion
+criterion. If a larger read cannot recover the report, ask the same live,
+input-ready reviewer to save its existing result as Markdown in an allowed
+temporary location and read the full file. Use this fallback only for recovery.
 
-On timeout, `agent_prompt_stalled`, blocked UI or lost observation, inspect that
-same agent and available output before any supported recovery. A timeout does
-not prove submission failed. Never blindly resubmit, answer UI on the user's
-behalf, or replace the agent. Retain earlier reports and findings. Replacement,
-identity mismatch, missing output, `unknown` state or changed target prevents
-completion; report `failed` or `incomplete` with every available native reference.
+On TUI observer timeout, `agent_prompt_stalled`, blocked UI or lost observation,
+inspect the original agent and its output before deciding how to recover. Resume
+observation with `herdr agent wait` on the same agent when appropriate. For Core,
+use [observation and recovery](#observation-and-recovery). Keep prior reports,
+findings and the original submission. Never blindly resend, replace the reviewer,
+or answer a prompt on the user's behalf. Report `failed` or `incomplete` with
+available native references if identity, target or report coverage cannot be
+established.
 
 An embedded route change needs explicit authority and authoritative safe state
 under the shared routing contract. Keep the current operation while active or
@@ -138,7 +142,9 @@ report references, and the main synthesis, including UI coverage when applicable
 A missing required child report leaves the operation incomplete; preserve its
 available references and report the gap.
 
-Before admission, recheck the applicable Git target through the authorized
+Immediately before admission, confirm the TUI identity or repeat both
+[Core continuity checks](#core-terminal-and-occupant-continuity) even if output
+was already recovered. Recheck the applicable Git target through the authorized
 read-only Git surface. For `staged`, confirm the live HEAD-to-index transition
 still matches the inspected candidate; for committed targets, retain the
 resolved object basis. A changed mutable target prevents approval. This does
@@ -149,8 +155,8 @@ Record bounded native references and outcomes separately from technical findings
 and workflow acceptance. Use `backend-check-result=not-provided`; Herdr provides
 no backend CI or Aquarium immutable-capture guarantee.
 
-Pane disposition after successful result admission and evidence recording
-depends on the invocation path:
+Owned-resource disposition after successful result admission and evidence
+recording depends on the invocation path:
 
 - **Delegated, handler-envelope, and `task-review` checkpoints** (any review
   dispatched through an approved handler envelope or Review Brief, including
@@ -158,38 +164,34 @@ depends on the invocation path:
   `$aquarium:task-review` on the `herdr` route, as well as EPIC-044 linked
   Squad Channel delivery after any required child-evidence recovery completes):
   these checkpoints do not invoke `$aquarium:herdr-review-repeat` and require
-  fresh reviewers on later ordinals. Close only the pane created by this
-  operation immediately after successful admission and evidence recording,
-  using the native pane command and its exact returned ID, and verify its
-  disposition. If this operation also created the tab and it is now empty,
-  close that tab under the upstream skill; it may already have closed with the
-  last pane.
+  fresh reviewers on later ordinals. Close the created pane or terminal
+  immediately after successful admission and evidence recording under the
+  [owned-resource rules](#owned-resource-disposition).
 - **Direct standalone `$aquarium:herdr-review`**: retain the created reviewer
-  pane (and any created tab) open by default after successful admission and
-  evidence recording so the user can continue in the same reviewer context via
-  `$aquarium:herdr-review-repeat` ([herdr-review-repeat.md](herdr-review-repeat.md)).
-  Report that the pane remains open together with its exact `session`,
-  `pane_id`, optional created `tab_id`, and live `agent` name. If a standalone
-  conversation ends without a follow-up decision, the retained pane stays open
-  until the user closes it using the exact `pane_id` already reported in the
-  review summary. Close only that review-owned `pane_id` (and any empty created
-  `tab_id`), verifying its disposition, once no further prompting of that
-  reviewer will occur:
+  resource by default so the user can continue with
+  [Herdr Review Repeat](herdr-review-repeat.md). Report the observed disposition
+  with the exact TUI session, `pane_id`, optional created `tab_id` and agent
+  name, or Core `endpoint`, terminal address and reviewer identity. A retained
+  Core terminal may already be `finished`. Report that state so the user knows
+  live reuse is unavailable. If the conversation ends without a follow-up
+  decision, leave the resource for the user to manage with the reported handle.
+  Close only the owned resource and verify its disposition when the user is done
+  prompting that reviewer:
   1. *No repeat*: the initial standalone request asked for one-shot immediate
      closure, or on a subsequent turn the user explicitly closes or declines
      follow-up or moves past the review to unrelated or post-review work (such
-     as local-only edits or committing), after confirming `idle` or `done`
-     status and review ownership.
+     as local-only edits or committing), after confirming review ownership and
+     `idle` or `done` for a live reviewer, or matching finished-terminal evidence
+     for Core cleanup.
   2. *Repeat completed*: `$aquarium:herdr-review-repeat` finishes with `AGREED`,
      or the user confirms concluding after `DEADLOCKED`, `NEEDS_USER_DECISION`,
      or `USER_LIMIT_REACHED`.
 
-While `working`, failed, `blocked`, or `unknown`, while the user is still
-deciding whether to run `$aquarium:herdr-review-repeat`, or when the user
-explicitly asks to keep the pane open, leave the pane intact for
-same-operation recovery or user control. Preserve the caller's pane and every
-pane or tab this review lifecycle did not create. Never close a workspace or
-session, and never stop or restart the server.
+While the operation is working, failed, blocked or unknown, or the user is
+still deciding or has asked to retain a standalone reviewer, leave the resource
+intact for same-operation recovery or user control. Preserve the caller and all
+unrelated panes, tabs and terminals. Never close a workspace or session or stop
+or restart its server.
 
 Keep reports and transient identities under the [evidence residency contract](evidence-residency.md).
 Do not promote them as Mulgae hardening-deferral evidence. Static checks do not
@@ -198,9 +200,11 @@ and manual skill verification.
 
 ## Shared runtime selection and operation handles
 
-This contract is declarative. TASK-230 adopts it for review and TASK-231 for
-Squad. Record `adapter`, `public_handle`, `runtime_session`, and the native
-address in the original assignment, Channel binding, or standalone evidence.
+Herdr Review and handler checkpoints record `adapter`, `public_handle`,
+`runtime_session`, and the native address in the original operation evidence.
+Standalone Repeat consumes that binding. Linked Squad Channel checkpoints use
+the currently supported binding. Core adoption in the Squad helpers is pending
+TASK-231.
 The address is `{herdr_session, pane, occupant}` for `herdr-tui` and
 `{endpoint, terminal, occupant}` for `herdr-core`. The operation handle schemas
 in `docs/specs/local-interfaces.md` define the Channel and role projections.
@@ -212,7 +216,8 @@ A TUI identity claim is a nonempty inherited value in `HERDR_WORKSPACE_ID`,
 `HERDR_TAB_ID`, `HERDR_PANE_ID`, `HERDR_SESSION`, or `HERDR_SOCKET_PATH`, or
 user or workflow evidence that the caller is in a TUI pane. That evidence
 counts as a claim even when the executing shell lacks all `HERDR_*` variables.
-Evaluate these cases in order before dispatch.
+Evaluate these cases in order for every new launch, including a seeded Repeat
+replacement.
 
 | Caller context | Selection |
 | --- | --- |
@@ -226,6 +231,28 @@ cwd prove caller identity. Report the specific identity or readiness gap and
 hold the selected operation without falling back to another runtime. TUI
 retains the upstream allocator, returned IDs, caller checkout, and layout rules
 above.
+
+For a seeded Repeat replacement, require the selector result to match the
+original adapter and verified TUI session or Core `core.id`. Retained binding,
+closure evidence and user approval do not supply current caller verification.
+Refuse and report the exact gap if caller verification fails, stale TUI claims
+remain unresolved, or the adapter or endpoint does not match.
+
+For a delegated checkpoint, carry the selected adapter and private native
+routing context from that checkpoint's preflight in the approved handoff.
+Revalidate the actual caller and selected runtime against that handoff before
+launch or Brief transmission. Compare the verified TUI session or Core
+`core.id` and pinned routing context. A default chosen at preflight does not
+become an explicit override. Hold and report any mismatch without switching
+adapters or endpoints. If a reviewer has already started, preserve the original
+operation for recovery.
+
+For a new linked Squad Channel checkpoint, verify the selected adapter can
+be represented by the current Channel contract before launching a reviewer
+or transmitting its Brief. Refuse a linked `herdr-core` checkpoint when that
+contract cannot represent it. The current `adaptive_channel.py` admits only
+`herdr-tui` participant runtime bindings until TASK-231 adds Core bindings.
+Preserve any existing operation and its original Channel binding through recovery.
 
 ### Core endpoint and readiness
 
@@ -248,23 +275,38 @@ owned live terminal has the requested agent and settings and is ready for
 input. For an OSC 7501 agent's first input, require `reported: true` and
 `status.state: "idle"`.
 
-TASK-230, TASK-231, and TASK-233 may use `hc run`, `hc get`, `hc send`, `hc wait`,
-`hc read`, `hc kill`, and `hc rm` against the pinned endpoint. Use a native
-non-starting flag or transport where upstream provides one. Where a CLI call
+Use `hc run`, `hc get`, `hc send`, `hc wait`, `hc read`, `hc kill`, and `hc rm`
+for authorized review and Repeat operations against the pinned endpoint. Use a
+native non-starting flag or transport where upstream provides one. Where a CLI call
 can auto-start Core, the daemon can disappear between the check and the call.
 Carry this upstream CLI race and the caller-verification precedence into the
 TASK-232 ADR. Never call `hc server start` or `hc server restart` as part of
 dispatch or recovery.
-Recheck the endpoint and operation before acting on an uncertain reply or
-admitting results or cleanup evidence. Hold and report the gap if the endpoint
-disappears, the daemon identity changes, or the recorded terminal or occupant
-fails continuity. A restarted daemon or replacement terminal cannot inherit
-the original operation.
+
+### Core terminal and occupant continuity
+
+Before reading recovery output and again immediately before admitting a
+report, repeat the non-starting `hello` and `server.status` checks and match the
+pinned daemon's `core.id` and process identity. Then query the exact receipt `address` with
+`hc get --json` on that pinned endpoint. Match `address`, `created_ms`, effective
+`argv`, canonical `cwd`, program `pid`, and `program_started_ms` to the receipt
+and original occupant evidence. Corroborate the agent and cwd through native
+foreground evidence when available. Record the verified `core.id` as the
+canonical `endpoint` in standalone, Repeat and handler evidence. Keep socket
+paths and routing aliases in private native routing context.
+
+Require `state: "live"` for input and live Repeat reuse. A `finished` terminal
+allows readback and admission when all the receipt and occupant checks still
+prove the original program instance and the complete report matches its
+submission, target and Brief. Hold on missing or mismatched proof, a lost
+endpoint or a changed daemon identity. Recheck the original endpoint and
+operation before acting on an uncertain reply or admitting cleanup evidence.
 
 ### Core launch and submission
 
 Use `hc run --bg --json` with the exact cwd and a unique per-operation name
-matching `[a-z][a-z0-9_-]{0,31}`. Start the requested interactive agent and
+matching `[a-z][a-z0-9_-]{0,31}`. Start the requested interactive agent, pass
+any requested native model and effort through its supported interface, and
 retain the launch receipt. Codex requires `--no-daemon` in its effective
 command, including when a template supplies the command. The installed
 `hc 0.1.20 --skill` documents that Codex commands otherwise execute outside Core.
@@ -285,13 +327,13 @@ that delivery before considering another send.
 
 For a first send after launch and readiness, use `hc send --json --if idle --wait`.
 On the observed `hc 0.1.20`, `--if idle` rejects `done`. For a follow-up, use
-native `send --wait` after verifying the same occupant, readiness for input, and
-exclusive submission authority. Retain the full Brief, submission and wait
+`hc send --wait` after verifying the same live occupant, readiness for input,
+and exclusive submission authority. Retain the full Brief, submission and wait
 observations, and their correlation to the original occupant and turn.
 
 ### Observation and recovery
 
-Use native waits for the recorded operation. With the observed `hc 0.1.20`,
+Use `hc wait` for the recorded terminal. With the observed `hc 0.1.20`,
 exit `124` from a waiting `hc run` means the observer timed out while the program
 keeps running. `wait` with `reason: timeout` is a check-in. Process an interruption
 with `reason: message` before resuming the wait. `send --wait` with `not_started`
@@ -300,7 +342,8 @@ and receipt (`3 not_found`, `7 needs_target`, `9 blocked`, `10 status_mismatch`,
 `11 finished`). Use the installed native help and skill for current behavior.
 
 OSC 7501 `blocked` is a non-terminal wait for a user's answer or permission.
-Read the owned terminal and await an explicit decision. Do not use `--force` or
+After verifying Core continuity, read the owned terminal and await an explicit
+decision. Do not use `--force` or
 auto-approve. `idle`, `working`, `done`, and `error` describe agent activity.
 `live` and `finished` describe the terminal. Admit only the complete result
 correlated to the original occupant, submission, target, and Brief, with any
@@ -318,11 +361,11 @@ output, send input, kill it, or remove it.
 ### Owned-resource disposition
 
 Apply the [admission and pane disposition rules](#admission-and-pane-disposition)
-to the recorded adapter. Retain the standalone reviewer by default. Close
-delegated and handler checkpoints immediately after successful admission,
-evidence recording, and any required Squad Channel child recovery. TUI cleanup
-is limited to the created pane and any empty tab the operation created. Keep
-transient `tab_id` evidence wherever that cleanup is due.
+to the recorded adapter. For TUI, confirm ownership and occupant continuity,
+then use `herdr pane close` on the exact created pane ID and verify closure in
+the pinned session. Close an empty tab only when the operation created it and
+the pane closure left it in place. Keep transient `tab_id` evidence for that
+cleanup.
 
 For Core, verify ownership and occupant continuity before `hc kill` on a live
 terminal. Confirm the same terminal is `finished` before `hc rm`, then verify
@@ -330,19 +373,12 @@ absence at the pinned endpoint. If a kill or remove reply is lost, verify the
 endpoint and read the same terminal's disposition before any retry. Require
 live occupant proof for another kill, matching finished-terminal evidence for
 remove, or confirmed absence for completed removal. Hold on identity drift or
-unconfirmed disposition. On Unix, `hc kill` does not sweep deliberately detached
+unconfirmed disposition. Preserve the admitted result and report any unresolved
+cleanup separately. On Unix, `hc kill` does not sweep deliberately detached
 processes. TASK-233 verifies separately that no owned processes remain.
 
-TASK-230 updates [migration](herdr-migration.md), [Repeat continuity](herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery),
-and the [Repeat skill gate](../skills/herdr-review-repeat/SKILL.md#verify-or-recover-reviewer-continuity)
-alongside Herdr Review and the `task-handler`, `task-review`, `epic-handler`, and
-`epic-validator` checkpoints. Preserve the exact `staged`, `head`, `commit`, or
-`range` target, reviewer settings, Review Brief, and report and child evidence.
-Keep the explicit standalone `staged` default and report-only review. Repeat
-checks the original live occupant and requires explicit user approval for a
-fresh uniquely named reviewer after confirmed closure or exit. Carry the same
-kind, model, effort, Brief, findings, and disposition ledger into that approved
-replacement. Repeat stays standalone, keeps the `index != worktree` hunk guards
-for `edit-and-converge`, and keeps `AGREED` distinct from `APPROVE` and assessment
-ordinals. Use the existing evidence residency and waiting rules without a
-central state file or additional round or retry caps.
+Use the [migration contract](herdr-migration.md) for readiness and retained
+checkpoints. The [Repeat continuity contract](herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery)
+and [Repeat skill gate](../skills/herdr-review-repeat/SKILL.md#verify-or-recover-reviewer-continuity)
+govern retained binding, confirmed closure and the user's explicit approval of
+a seeded replacement. Repeat remains standalone.

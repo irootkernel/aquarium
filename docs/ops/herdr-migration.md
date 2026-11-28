@@ -6,11 +6,12 @@ target is one canonical local Git checkout. The installed Aquarium plugin owns
 repository guidance; upstream Herdr owns its host runtime and reviewer control,
 and Podway owns session lifecycle.
 
-Qualification uses a local Herdr session on a host supported by the native
-runtimes. The baseline is Apple Silicon macOS with Herdr v0.9.3; admit v0.9.3 or
-newer, its installed upstream skill and a supported Podway runtime. Native
-contracts own client/server and reviewer compatibility; this runbook adds no
-upper version bound or host installation authority.
+Qualification uses the selected local runtime on Apple Silicon macOS. The TUI
+baseline is a compatible `herdr` client and server at `v0.9.3` or newer, its
+installed upstream skill, and a verified caller. Core uses compatible `hc`
+capabilities and a verified, already-running pinned endpoint. The managed
+Procedure path also requires a supported Podway runtime. Native contracts own
+compatibility and upstream installation.
 
 The [Herdr migration contract](../../plugins/aquarium/references/herdr-migration.md)
 defines the read-only diagnosis, source and snapshot readiness, legacy-worker

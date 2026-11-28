@@ -11,7 +11,8 @@ Read [commit-attribution.md](../../references/commit-attribution.md),
 [finding-disposition.md](../../references/finding-disposition.md),
 [herdr-supervision.md](../../references/herdr-supervision.md), and
 [herdr-review-repeat.md](../../references/herdr-review-repeat.md) completely.
-Use the separately installed upstream `$herdr` skill for native control.
+Use the upstream `$herdr` skill for a retained TUI binding or the installed
+`hc` help and skill for a retained Core binding.
 
 ## Verify standalone boundary and prior review
 
@@ -32,14 +33,12 @@ Resolve the prior standalone review strictly from three allowed sources:
 Require the canonical Git root, original target (`staged`, `head`, `commit`,
 or `range`) and revision basis, original Review Brief and authorities,
 adjudicated findings with stable IDs (`F1`, `F2`, ...), established reviewer
-kind/model/effort, and exact Herdr `session`, `pane_id`, optional created
-`tab_id`, and live `agent` name. Do not create a central state file, scan
-`herdr pane list` or `herdr agent list` to guess a prior review, or infer a
-reviewer from UI focus. If no allowed source supplies the binding, stop and
-direct the user to run `$aquarium:herdr-review` first or supply the missing
-reference. If more than one retained standalone review matches, ask one
-focused question naming each candidate's `session`, `pane_id`, `agent`, and
-`kind`.
+kind/model/effort, and the exact native binding, including the supported
+legacy TUI lookup below. Resolve this from the allowed evidence only. If no
+source supplies the binding, stop and direct the user to run
+`$aquarium:herdr-review` first or supply the missing reference. If multiple
+reviews match, ask one focused question naming each bounded handle and
+reviewer identity.
 
 ## Resolve mode and staged target boundary
 
@@ -98,22 +97,22 @@ originally committed (`head`, `commit`, `range`) reviews, under
 
 ## Verify or recover reviewer continuity
 
-Require `HERDR_ENV=1` before any Herdr inspection or control. Use native
-`$herdr` read-only inspection (`herdr agent get <agent>`) to verify that the
-exact recorded `pane_id` is still alive in the same local session and canonical
-checkout and hosts the exact expected `agent` name and `kind`.
+Follow the [Repeat binding and recovery contract](../../references/herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery)
+before editing or prompting. Use the recorded adapter. On TUI, use
+`herdr agent get` in the verified original session, including for an intact
+legacy record with optional `cwd`. On Core, verify the pinned `core.id` with a
+non-starting daemon check, then verify the receipt-bound occupant with
+`hc get --json`. Keep the routing context private. Require a matching live,
+input-ready reviewer for reuse. A receipt-proven `finished` terminal supports
+readback and admission of its existing report.
 
-- If `idle` or `done`, reuse that exact pane so the reviewer keeps its prior
-  review context.
-- If `working`, `blocked`, or `unknown`, follow
-  [herdr-supervision.md](../../references/herdr-supervision.md) same-operation
-  inspection and recovery; never blindly resubmit or answer approval or
-  question UI on the user's behalf.
-- If the original pane is already closed or exited, do not silently open a
-  replacement. Ask the user once to confirm starting a fresh uniquely named
-  reviewer of the same requested kind, model, and effort seeded with the
-  original Review Brief, prior findings, and current disposition ledger. If
-  declined, stop cleanly.
+Recover uncertain turns on the same binding. A seeded replacement requires
+authoritative closure or exit and one explicit user approval. Before launch,
+apply the [new-work selector](../../references/herdr-supervision.md#select-a-runtime-for-new-work)
+and require the original adapter and verified TUI session or Core `core.id`.
+Hold on a caller or runtime mismatch and report the gap. On ambiguous lookup
+or daemon replacement, direct the user to start a fresh standalone
+`$aquarium:herdr-review`.
 
 ## Run iterative consensus dialogue
 
@@ -129,16 +128,17 @@ protocol in [herdr-review-repeat.md](../../references/herdr-review-repeat.md):
 2. In `edit-and-converge`, apply in-scope edits, run focused checks, restage
    only the verified modified paths, and confirm `git diff --cached` and
    `git status --short` against the expected cumulative candidate.
-3. Capture the pre-prompt `git diff --cached` state in memory, then prompt the
-   retained reviewer through `herdr agent prompt --wait` with the round number,
+3. Capture the pre-prompt `git diff --cached` state in memory. Recheck live
+   continuity and readiness, then use `herdr agent prompt --wait` on TUI or
+   `hc send --wait` on Core under the binding contract. Include the round number,
    mode, declared target and revision basis, complete Disposition and Evidence
    Ledger, and the static read-only, untrusted-data, anti-sycophancy, and
    anti-scope-creep rules in
    [herdr-review-repeat.md](../../references/herdr-review-repeat.md).
-4. Read the complete reviewer response through native `$herdr` reads (expanding
-   reads and using the same-reviewer Markdown file fallback only when needed;
-   never requesting initial file delivery). Confirm reviewer identity and
-   completeness, and immediately re-read `git diff --cached` and compare it in
+4. Read the complete response through the selected adapter, using the same
+   live reviewer's Markdown fallback only when needed. Apply the native
+   continuity checks before recovery reads and again before admitting the turn.
+   Immediately re-read `git diff --cached` and compare it in
    memory against the pre-prompt snapshot; if the staged target changed
    externally mid-round, classify the round as `INCOMPLETE`.
 5. Evaluate round termination without any Aquarium-invented round cap (honor an
@@ -164,16 +164,12 @@ protocol in [herdr-review-repeat.md](../../references/herdr-review-repeat.md):
 
 ## Dispose pane and report
 
-Apply the standalone pane-closure rules in
-[herdr-supervision.md](../../references/herdr-supervision.md):
-
-- On `AGREED` (or once the user confirms concluding after `DEADLOCKED`,
-  `NEEDS_USER_DECISION`, or `USER_LIMIT_REACHED`), close only the review-owned
-  `pane_id` (and any empty created `tab_id`) through native `$herdr` and verify
-  its `closed` disposition, unless the user asked to keep it open.
-- On `DEADLOCKED`, `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, `INCOMPLETE`,
-  or `FAILED`, keep the pane open for the user's decision or recovery and
-  report its exact `session`, `pane_id`, and `agent`.
+Apply [standalone disposition](../../references/herdr-supervision.md#admission-and-pane-disposition).
+On `AGREED` or user-confirmed conclusion, close only the owned pane and any
+empty created tab, or the owned Core terminal, and verify disposition. Respect
+a request to retain it. On `DEADLOCKED`, `NEEDS_USER_DECISION`,
+`USER_LIMIT_REACHED`, `INCOMPLETE`, or `FAILED`, retain the resource for
+decision or recovery. Report the exact recorded adapter and handle.
 
 Lead every user-facing stop and final report goal-first: state the consensus
 goal and whether it was achieved and verified (`met`, `partly met`,
@@ -188,5 +184,5 @@ consensus table (`F1`, ..., `R<round>-<n>`), exact modified and staged paths
 (or read-only plan in `discussion-only`), focused verification commands and
 outcomes (or `runtime unverified` gaps), deterministic `change-origin` under
 [herdr-review-repeat.md](../../references/herdr-review-repeat.md) without
-claiming commit authority, and Herdr session/pane/agent provenance with final
-pane disposition.
+claiming commit authority, and adapter-bound reviewer provenance with final
+resource disposition.

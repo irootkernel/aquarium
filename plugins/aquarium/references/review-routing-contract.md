@@ -21,7 +21,7 @@ The workflow plan selects exactly one route and, where required, its reviewer:
 | Route | Selection and native ownership |
 | --- | --- |
 | `mulgae` | Starting recommendation for small, bounded work. Mulgae owns source admission, provider execution, publication reconciliation, publication, CI, findings, and retention. |
-| `herdr` | Requires an explicit reviewer kind and a supported target; honors any requested native model and effort. Herdr owns the local pane, agent, submission, observation, output and recovery. |
+| `herdr` | Requires an explicit reviewer kind and a supported target and honors requested native model and effort. The selected TUI or Core adapter owns native launch, submission, observation, output and recovery. |
 | `subagent-review` | Requires explicit selection, three fresh base reviewers in the Coordinator harness and an additional UI/UX specialist when applicable. Aquarium coordinates their static reports; the host owns delegation lifecycle and provenance. |
 | `waived` | Requires an explicit delegated-review waiver. It launches no reviewer; the coordinator assesses the same complete Review Brief from current authorized evidence. |
 
@@ -31,8 +31,11 @@ user-global preference.
 
 Check only the selected route's prerequisites. A missing Mulgae installation,
 project MCP, provider, or paired skill does not block Herdr, Subagent Review,
-or a waiver. Herdr requires its upstream skill, requested reviewer, supported
-target and caller context under [herdr-supervision.md](herdr-supervision.md).
+or a waiver. For Herdr, use the [shared selector](herdr-supervision.md#select-a-runtime-for-new-work)
+and check only the selected adapter's prerequisites. Carry the adapter with
+the approved Review Brief. Recover an issued operation with its original
+adapter and native handle. A linked Squad Channel Core checkpoint stops
+before launch or Brief transmission while the current binding supports only TUI.
 Subagent Review requires fresh host delegation for its expected team and any
 explicitly requested model or effort. A waiver requires no backend readiness.
 
@@ -137,8 +140,9 @@ Admit only these completed combinations:
 - `herdr` plus `complete` requires the fresh requested reviewer identity,
   correlated submission and observed activity, the applicable exact target and
   Brief, every expected child report and the main reviewer's complete purpose-specific
-  synthesis under [herdr-supervision.md](herdr-supervision.md). Retain native
-  operation references, child roles, statuses and available report references,
+  synthesis under [herdr-supervision.md](herdr-supervision.md). Retain the
+  adapter-bound operation handle and owned-resource disposition, child roles,
+  statuses and available report references,
   UI coverage when applicable, reviewer provenance and
   `backend-check-result=not-provided`. A missing required child report leaves the
   operation incomplete. Idle or done status alone is insufficient.
