@@ -1232,6 +1232,147 @@ class RecipeLibTest(unittest.TestCase):
         )
         self.assertFalse(owned.exists())
 
+    def test_marketplace_registrations_accepts_curated_root(self):
+        curated_root = "/fixture/plugin-marketplaces/openai-curated"
+        local_source = "/fixture/released-aquarium"
+        rows = [
+            {"name": "openai-curated", "root": curated_root},
+            {
+                "name": "root-kernel",
+                "root": local_source,
+                "marketplaceSource": {"sourceType": "local", "source": local_source},
+            },
+        ]
+        output = subprocess.CompletedProcess(
+            [], 0, json.dumps({"marketplaces": rows}), ""
+        )
+        with mock.patch.object(self.lib, "run", return_value=output):
+            for strict in (False, True):
+                with self.subTest(strict=strict):
+                    self.assertEqual(
+                        self.lib.marketplace_registrations("codex", strict=strict),
+                        {
+                            "openai-curated": {"root": curated_root},
+                            "root-kernel": local_source,
+                        },
+                    )
+            self.lib.assert_registration("codex", "root-kernel", local_source)
+            for expected in (curated_root, None):
+                with self.assertRaises(self.lib.RecipeError):
+                    self.lib.assert_registration("codex", "openai-curated", expected)
+
+    def test_marketplace_registrations_refuses_invalid_rows(self):
+        root = "/fixture/plugin-marketplaces/openai-curated"
+        curated = {"name": "openai-curated", "root": root}
+        invalid = (
+            [None],
+            [{"root": root}],
+            [{**curated, "name": ""}],
+            [{"name": "openai-curated"}],
+            [{**curated, "root": ""}],
+            [{**curated, "root": "  "}],
+            [{**curated, "root": 42}],
+            [{**curated, "marketplaceSource": None}],
+            [{**curated, "marketplaceSource": root}],
+            [{**curated, "marketplaceSource": {}}],
+            [{**curated, "marketplaceSource": {"source": ""}}],
+            [{**curated, "marketplaceSource": {"source": 42}}],
+            [curated, {**curated, "marketplaceSource": {"source": root}}],
+        )
+        for rows in invalid:
+            output = subprocess.CompletedProcess(
+                [], 0, json.dumps({"marketplaces": rows}), ""
+            )
+            with mock.patch.object(self.lib, "run", return_value=output):
+                for strict in (False, True):
+                    with (
+                        self.subTest(rows=rows, strict=strict),
+                        self.assertRaisesRegex(
+                            self.lib.RecipeError, "registration identity is unverified"
+                        ),
+                    ):
+                        self.lib.marketplace_registrations("codex", strict=strict)
+
+    def test_marketplace_absence_and_removal_require_verified_inventory(self):
+        error = "native marketplace registration list is unverified"
+        for case, returncode, payload in (
+            ("missing", 0, {}),
+            ("null", 0, {"marketplaces": None}),
+            ("failed", 1, {"marketplaces": []}),
+        ):
+            output = subprocess.CompletedProcess(
+                [], returncode, json.dumps(payload), ""
+            )
+            with mock.patch.object(self.lib, "run", return_value=output):
+                with (
+                    self.subTest(case=case, check="absence"),
+                    self.assertRaisesRegex(self.lib.RecipeError, error),
+                ):
+                    self.lib.assert_registration("codex", "root-kernel", None)
+
+                with (
+                    self.subTest(case=case, check="removal"),
+                    tempfile.TemporaryDirectory(dir=self.work) as directory,
+                ):
+                    home = Path(directory)
+                    target = self.lib.marketplace_dir(home, "artifact")
+                    target.mkdir(parents=True)
+                    marker = target / "original.txt"
+                    marker.write_bytes(b"owned marketplace\n")
+                    sidecar = self.lib.owner_sidecar_path(home, "artifact")
+                    artifact_digest = self.lib.tree_sha256_from_directory(target)
+                    owner = {
+                        "schema": self.lib.OWNERSHIP_SCHEMA,
+                        "kind": "artifact",
+                        "job_id": "fixture-job",
+                        "artifact_tree_sha256": artifact_digest,
+                    }
+                    sidecar.write_text(json.dumps(owner))
+                    ledger = self.lib.RunLedger(home / "ledger.json")
+                    ledger.record_marketplace("artifact")
+                    self.assertTrue(self.lib._harness_directory_owned(home, "artifact"))
+                    with self.assertRaisesRegex(self.lib.RecipeError, error):
+                        self.lib.remove_owned_marketplace(
+                            "codex", home, "artifact", ledger, "root-kernel"
+                        )
+                    self.assertEqual(marker.read_bytes(), b"owned marketplace\n")
+                    self.assertEqual(json.loads(sidecar.read_text()), owner)
+
+    def test_mulgae_registration_snapshot_protects_curated_root(self):
+        recipe = load_module(
+            "vm_mulgae_snapshot_unit", RECIPES_ROOT / "mulgae_adoption.py"
+        )
+        curated = {"name": "openai-curated", "root": "/fixture/curated"}
+        selected = {
+            "name": "root-kernel",
+            "root": "/fixture/aquarium",
+            "marketplaceSource": {"sourceType": "local", "source": "/fixture/aquarium"},
+        }
+        context = mock.Mock(codex="codex", home=self.home, marketplace="root-kernel")
+
+        def list_registrations(*args, **kwargs):
+            return subprocess.CompletedProcess(
+                [], 0, json.dumps({"marketplaces": [selected, curated]}), ""
+            )
+
+        with mock.patch.object(recipe.lib, "run", side_effect=list_registrations):
+            original = recipe.registration_snapshot(context)
+            self.assertEqual(original["source"], "/fixture/aquarium")
+            curated["marketplaceSource"] = {"source": curated["root"]}
+            self.assertNotEqual(
+                recipe.registration_snapshot(context)["protected_sha256"],
+                original["protected_sha256"],
+            )
+            del curated["marketplaceSource"]
+            curated["root"] = "/fixture/curated-new"
+            self.assertNotEqual(
+                recipe.registration_snapshot(context)["protected_sha256"],
+                original["protected_sha256"],
+            )
+            del selected["marketplaceSource"]
+            with self.assertRaises(recipe.lib.RecipeError):
+                recipe.registration_snapshot(context)
+
     def write_fake_codex(self) -> Path:
         fake_codex = self.work / "fake-codex"
         fake_codex.write_text(

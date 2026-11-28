@@ -330,7 +330,7 @@ class Context:
         report: dict[str, Any] = {}
         candidate_dir = self.marketplace_path(CANDIDATE_KIND)
         active = lib.marketplace_registrations(self.codex).get(self.marketplace)
-        registered_dir = Path(active) if active else None
+        registered_dir = Path(active) if isinstance(active, str) else None
         owned = (
             registered_dir is not None
             and registered_dir.parent == self.home / ".aquarium-vm-marketplaces"

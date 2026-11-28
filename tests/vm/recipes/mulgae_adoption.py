@@ -920,6 +920,8 @@ def approved_marketplace(context, kind):
 def registration_snapshot(context):
     rows = lib.marketplace_registrations(context.codex, strict=True)
     selected = rows.pop(context.marketplace, None)
+    if selected is not None and not isinstance(selected, str):
+        raise lib.RecipeError("native marketplace registration identity is unverified")
     directory = context.home / ".codex"
     config = "config.toml"
     document = (

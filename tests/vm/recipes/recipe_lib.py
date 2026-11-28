@@ -751,34 +751,44 @@ def read_owner_sidecar(home: Path, kind: str) -> dict[str, Any] | None:
     return document
 
 
-def marketplace_registrations(codex: str, *, strict: bool = False) -> dict[str, str]:
-    """The active native registrations: marketplace name -> source path."""
+def marketplace_registrations(
+    codex: str, *, strict: bool = False
+) -> dict[str, str | dict[str, str]]:
+    """Map names to explicit sources or a distinct root-only identity.
+
+    Both strict settings require a successful native inventory.
+    """
     result = run([codex, "plugin", "marketplace", "list", "--json"], timeout=300)
+    if result.returncode != 0:
+        raise RecipeError("native marketplace registration list is unverified")
     try:
         payload = json.loads(result.stdout)
     except ValueError:
         raise RecipeError(
             f"native marketplace inventory unavailable: {result.stderr[-300:]}"
         )
-    registrations: dict[str, str] = {}
     rows = payload.get("marketplaces") if isinstance(payload, dict) else None
-    if strict and (result.returncode or not isinstance(rows, list)):
+    if not isinstance(rows, list):
         raise RecipeError("native marketplace registration list is unverified")
-    for row in rows or []:
-        if strict and (
-            not isinstance(row, dict)
-            or not isinstance(row.get("name"), str)
-            or not row["name"]
-            or row["name"] in registrations
-            or not isinstance(row.get("marketplaceSource"), dict)
-            or not isinstance(row["marketplaceSource"].get("source"), str)
-            or not row["marketplaceSource"]["source"]
-        ):
+    registrations: dict[str, str | dict[str, str]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
             raise RecipeError("native marketplace registration identity is unverified")
         name = row.get("name")
-        source = row.get("marketplaceSource", {})
-        if isinstance(name, str) and isinstance(source, dict):
-            registrations[name] = str(source.get("source", ""))
+        if not isinstance(name, str) or not name.strip() or name in registrations:
+            raise RecipeError("native marketplace registration identity is unverified")
+        source = row.get("marketplaceSource")
+        if isinstance(source, dict):
+            path = source.get("source")
+            if isinstance(path, str) and path.strip():
+                registrations[name] = path
+                continue
+        elif "marketplaceSource" not in row:
+            root = row.get("root")
+            if isinstance(root, str) and root.strip():
+                registrations[name] = {"root": root}
+                continue
+        raise RecipeError("native marketplace registration identity is unverified")
     return registrations
 
 
