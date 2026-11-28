@@ -7,7 +7,8 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | mise | Optional project development toolchain selection; global setup owns the executable and repository setup owns adoption | Native capabilities checked on the selected binary; no fixed version floor | Approved runtime/dependency preparation; no paired Aquarium skill or MCP | Version observation alone is not capability verification; diagnosis never installs tools or evaluates project configuration |
 | Codex | Coordinator agent runtime, plugin host, goals, MCP registrations, and hooks | Host-provided supported Codex | Repository and user configuration | Plugin availability, trusted hook state, goals, and MCP exposure remain distinct |
 | Dolgorae | Explicit setup and delegated operations; Subagent Review does not use Dolgorae | Stable `v0.1.2` through `v0.1.x` | Optional native Apple Silicon macOS CLI; same-release `use-dolgorae` skill for delegated operations | CLI, paired skill, platform, file safety, version, and capabilities remain distinct |
-| Herdr | Supervises a fresh requested static reviewer in the current local session | `>=v0.9.3`, no upper bound | Separately installed upstream `herdr` skill; selected-route caller context | Native compatibility, client, server, skill and reviewer readiness are separate; complete output and submission/activity correlation are required |
+| Herdr TUI (`herdr`) | Supervises a fresh requested static reviewer in the current local session | Client and server `>=v0.9.3`, no upper bound | Installed upstream `$herdr` skill and verified TUI caller context | Verify native compatibility, client, server, skill, and reviewer readiness separately. Require complete output and submission/activity correlation. |
+| Herdr Core (`hc`) | Shared runtime contract for TASK-230 review and TASK-231 Squad adoption | Native capabilities, observed with `hc 0.1.20`. Aquarium sets no version floor. | Upstream installation and an already-running selected endpoint | Verify CLI capability, pinned endpoint identity and protocol, and selected agent readiness separately. |
 | Sanho | Commit inspection and optional documentation synchronization | Stable `v0.2.10` through `v0.2.x` | Matching optional `use-sanho` skill | CLI, skill, workspace enrollment, doctor state, and synchronization authority are independent |
 | Mulgae | Multi-provider static review and structured finding projection | Stable `>=v0.1.28` | Native Apple Silicon macOS; Go `1.27.1+` only for installation | CLI, native configuration, provider readiness, MCP scope, source evidence publication, findings query, and extraction quality are separate; live reviews also require the selected `HAEPARI_HOME` and native `mulgae-review` readiness |
 | herdr-zcode | User-global ZCode terminal executor | Stable `>=v0.2.0` | Node ≥20 and npm for installation. ZCode Desktop ≥3.18.2 for ZCode reviews | CLI, Desktop, npm prerequisites and paired skill have independent observations. Herdr Core (`hc`) remains upstream-owned |
@@ -158,6 +159,11 @@ separate checks. Observed native/manual qualification follows the
 [implementation guide](../implementation-tips/qualifying-herdr-review.md) and
 the separate functional verification contract in [`TESTING.md`](../../TESTING.md).
 
+TASK-230 applies the [shared runtime contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
+to review, handler checkpoints, and standalone Repeat. Until that adoption,
+these entrypoints require the active `HERDR_ENV=1` TUI route. The shared contract
+defines runtime selection, complete result admission, and owned-resource cleanup.
+
 Ouroboros installs its CLI once per user and its rules, skills, and MCP registration separately in each Codex home. Global setup proposes all discovered homes, compares official release metadata, and reports current-home and all-home readiness separately. Shared Ouroboros skills are legacy migration candidates. Each configured home must bind its MCP launcher to itself and use the approved package version; live execution remains separate evidence.
 
 Mulgae requires native Config v5 at the supported minimum. Existing v4 migration changes both versions to 5 and removes `execution.workspace_access` under separate configuration authority. New reviews support workspace, stage, head, commit and diff; capture-bound selectors, request-digest guards and child/replay/compose creation are retired. Live source identities describe selection metadata, and callers maintain workspace/index consistency. Use native receipt-bound reads for verified active-provider history. Reads and exports refuse direct or transitive retired-provider lineage with `retired_provider_artifact` even after migration. `mulgae clean` remains available under its native cleanup authority.
@@ -171,6 +177,16 @@ Mulgae supports stable v0.1.28 or newer without an upper bound. Native minimums 
 New v0.1.28 projects default to ZCode and Grok. ZCode defaults to `account:zai-individual-coding-plan/GLM-5.4` at `max` and Grok to `grok-4.7` at `high`. Six non-UI roles prefer ZCode, and explicit UI setup adds the ZCode-only `artist` role. ZCode requires herdr-zcode and ZCode Desktop ≥3.18.2, with 4.0.0 producer-verified. Grok requires its CLI ≥1.0.89. Both need upstream Herdr Core (`hc`). Preserve valid Config v5 pins and omissions. Retired `cursor`, `codex`, `agy` and legacy `kimi` require the [approved shared-policy edit and local refresh](../../plugins/aquarium/references/tool-catalog.md#mulgae).
 
 `$aquarium:dev-setup-global --component herdr-zcode` owns global diagnosis and separately approved artifact download and install. Verify the official archive and `SHA256SUMS`, then install dependency-free v0.2.0 with offline npm and scripts disabled. The released tool and the approved local two-file `use-herdr-zcode` have separate provenance at v0.2.0. Resolve a later release's paired skill from its own verified tagged tree when present. Upstream owns `hc`, Herdr TUI, ZCode Desktop and Grok CLI installation. The [catalog](../../plugins/aquarium/references/tool-catalog.md#herdr-zcode) owns exact source and offline verification. herdr-zcode is outside repository-local component, bundle-v2 and production-binary readiness selection.
+
+TASK-231 uses `$use-herdr-zcode` only for an explicit `Support Operators` profile
+with `cli: "herdr-zcode"`, `model`, and `effort`. Reject inferred mappings and
+reject `herdr-zcode` under `Evaluator`, `Epic Evaluator`, `Task Evaluator`,
+`Task Operator`, or `Task Operators`. Keep the existing `Unknown Squad profile role`
+refusal for `Coordinator`. Use `--runtime core` or `--runtime tui` for the
+selected adapter. Keep source access read-only and permit the authorized Sorage
+Channel `worker` reporting path. The paired skill owns executor delivery and
+interaction within the shared contract. Mulgae retains its own Core sessions
+and original run IDs.
 
 ## Haepari
 

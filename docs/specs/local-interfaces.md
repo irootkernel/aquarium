@@ -489,6 +489,77 @@ Task leaf loading, plan artifact verification, same-operation retrieval and
 commit-success/finalization recovery. Original source coverage and applicable
 review/acceptance/grants remain ordinary workflow responsibilities.
 
+## Herdr operation handles
+
+The [shared supervision contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
+defines selection, delivery, recovery, and cleanup. TASK-230 adopts the handle
+for review and Repeat. TASK-231 adopts the Core projections in the role and
+Channel helpers. The current helpers accept the existing TUI records below.
+
+The Channel participant `runtime` is `{adapter, public_handle,
+runtime_session, address}`. Its address has exactly the fields for its adapter.
+Role identity, reservation, Writer-fence, and producer evidence use the flat
+projection for `route: "herdr"`.
+
+| Channel field | `herdr-tui` projection | `herdr-core` projection |
+| --- | --- | --- |
+| `adapter` | Effective `herdr-tui` if the flat record omits `adapter` | Required `adapter: "herdr-core"` |
+| `public_handle` | `public_handle` | `public_handle` |
+| `runtime_session` | `runtime_session` | `runtime_session` |
+| `address` | `{herdr_session, pane, occupant}` becomes flat `herdr_session`, `pane`, `occupant` | `{endpoint, terminal, occupant}` becomes flat `endpoint`, `terminal`, `occupant` |
+
+Preserve retained TUI records byte for byte. Live TUI handles and full identity
+proofs, including reservations, Writer fences, and original author reports,
+require `herdr_session`, `pane`, and `occupant`. A complete flat TUI identity
+may still omit `adapter`. Keep the explicit `adapter: "herdr-tui"` in existing
+Channel envelopes. Hold on incomplete or mixed live handles and full proofs.
+
+For re-entry, `retained_assessment_actor_keys` continues to read pinned
+original TUI assessments with `herdr_session` and `occupant` and the existing
+route, `public_handle`, and `runtime_session` checks. This read path accepts
+records without `pane` or `adapter` and preserves their bytes.
+
+Reservation, Writer-fence, and producer evidence must match the complete
+recorded identity. Deduplication and author separation compare
+`public_handle` and `runtime_session` across routes. Scope the native occupant
+key to `(adapter, endpoint, occupant)` for Core or `(adapter, herdr_session,
+occupant)` for TUI. Also check concurrent seat collisions on `(adapter,
+endpoint, terminal)` or `(adapter, herdr_session, pane)` respectively.
+
+For standalone review, `public_handle` identifies the reviewer in the original
+operation evidence and `runtime_session` identifies the live reviewer instance
+across Repeat turns. The Core `endpoint` binds to the selected native routing
+context. Use only the `core.id` verified by `server.status` as the canonical
+`endpoint` in retained evidence and Channel records, resolving any session
+alias (including `HC_SESSION` or the default session) to that ID before
+persisting or comparing records. Keep raw socket paths in private
+native routing context under the [evidence residency contract](../../plugins/aquarium/references/evidence-residency.md).
+
+The Core `terminal` is the launch receipt's returned `address`. Pin that
+receipt and the live occupant evidence. A fresh `hc get --json` must match the
+pinned endpoint, `address`, `argv`, canonical `cwd`, and `created_ms`, with
+`state: "live"` and matching `pid` and `program_started_ms` for the program
+instance. Corroborate the agent and working directory through native foreground
+evidence when available. Hold if the same occupant cannot be established. A
+terminal name alone is a recovery lead.
+
+Persist Core `occupant` as a stable key for the verified program instance. Use
+a native instance ID if Core exposes one for that program. Otherwise derive
+the key from the pinned `terminal`, `created_ms`, `pid`, and
+`program_started_ms`. Channel, reservation, Writer-fence, and producer records
+for the same live instance must carry the identical `occupant` value.
+
+For TUI, confirm the live occupant with `herdr agent get`. Keep `tab_id` only in
+transient standalone or handler evidence for closing a created empty tab,
+outside the Channel or flat identity.
+
+TASK-231 extends `adaptive_channel.py`, `adaptive_roles.py`,
+`adaptive_execution.py`, and `adaptive_squad.py`. Preserve `Release Evaluator`
+and `Release Executor` descriptors and native execution for omitted profiles.
+Apply the shared selector to explicitly profiled Herdr roles and keep the
+original transport through recovery. Whichever of TASK-198 and TASK-231 lands
+second reconciles Release Squad adoption and installed observations.
+
 ## Standalone role commands
 
 Run [`adaptive_roles.py`](../../plugins/aquarium/shared/adaptive_roles.py) with
@@ -592,10 +663,12 @@ recovery, including when the Channel has since closed.
 The instance claim carries `expected`, `observation`, `original_operation`
 and, for eligible reuse, `eligible_successor`. The observation establishes
 initialization, readiness and actual identity. An identity has `route`
-(`native` or `herdr`), `public_handle` and `runtime_session`. Herdr also
-requires `herdr_session`, `pane` and `occupant`. For an independent seat,
-`context.original_authors` must cover each declared author handle with one
-consistent identity. Repeated observations of the same identity are valid.
+(`native` or `herdr`), `public_handle` and `runtime_session`. The current Herdr
+identity requires `herdr_session`, `pane` and `occupant`. TASK-231 uses the
+[flat projection](#herdr-operation-handles) for reservation and producer evidence.
+For an independent seat, `context.original_authors` must cover each declared
+author handle with one consistent identity. Repeated observations of the same
+identity are valid.
 
 A slotted Writer uses the projected `authority.writer_grant` and the plan
 selected separately in `target.plan` or `target.squad.plan`. For a retained
@@ -608,7 +681,7 @@ already-issued exact dispatch. A retained grant carries the following fields.
 | `active`, `source`, `decision`, `reference` | `true`, `coordinator`, `approved` and the original grant reference |
 | `workflow_session`, `revision`, `node`, `attempt` | The observed native frame |
 | `selector`, `assignment_scope`, `work_scope` | The retained dispatch checkpoint, its assignment scope and its correlated role work scope |
-| `public_handle`, `runtime_session`, Herdr identity fields | The actual selected instance |
+| `public_handle`, `runtime_session`, Herdr identity fields | The actual selected instance. TASK-231 uses the [flat projection](#herdr-operation-handles) for the Herdr Writer fence. |
 | `plan`, `paths`, `before` for a correction | The approved plan and exact write paths. The correction's `before` matches the assigned candidate. |
 | `authority`, `scope` | The complete issued assignment authority and exact `target.writer_scope` |
 
@@ -854,9 +927,10 @@ the UUID and its bindings.
 Participants are keyed by exact handle and carry `{role, runtime, status}`
 with `active` or `removed` status. The TUI runtime is `{adapter:
 "herdr-tui", public_handle, runtime_session, address: {herdr_session, pane,
-occupant}}`. The main row and rows without verified runtime evidence use
-null runtime. The caller carries the same checkpoint through successor and
-resume in `qualification.current_action_checkpoint`.
+occupant}}`. TASK-231 adds the Core address under the same
+[runtime envelope](#herdr-operation-handles). The main row and rows without
+verified runtime evidence use null runtime. The caller carries the same
+checkpoint through successor and resume in `qualification.current_action_checkpoint`.
 
 `native.squad_channel_pending` holds only an unresolved call, shaped
 `{kind: "sorage-channel", operation}`. Supply null `pending` when no call
