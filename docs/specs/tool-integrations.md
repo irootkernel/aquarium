@@ -179,10 +179,10 @@ separate checks. Observed native/manual qualification follows the
 the separate functional verification contract in [`TESTING.md`](../../TESTING.md).
 
 The [shared runtime contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-governs selection and readiness for review and handler checkpoints, and
-recorded-adapter continuity for standalone Repeat. Core adoption in the Squad
-helpers is pending TASK-231. Until then, a linked Squad Channel checkpoint
-with Core selected stops at preflight before launch or Brief transmission.
+governs selection and readiness for review, handler checkpoints and externally
+profiled Squad roles, and recorded-adapter continuity for standalone Repeat and
+Squad recovery. Squad Channel bindings support TUI and Core. A linked review
+must verify the approved adapter and binding before launch or Brief transmission.
 
 Ouroboros installs its CLI once per user and its rules, skills, and MCP registration separately in each Codex home. Global setup proposes all discovered homes, compares official release metadata, and reports current-home and all-home readiness separately. Shared Ouroboros skills are legacy migration candidates. Each configured home must bind its MCP launcher to itself and use the approved package version; live execution remains separate evidence.
 
@@ -198,15 +198,17 @@ New v0.1.28 projects default to ZCode and Grok. ZCode defaults to `account:zai-i
 
 `$aquarium:dev-setup-global --component herdr-zcode` owns global diagnosis and separately approved artifact download and install. Verify the official archive and `SHA256SUMS`, then install dependency-free v0.2.0 with offline npm and scripts disabled. The released tool and the approved local two-file `use-herdr-zcode` have separate provenance at v0.2.0. Resolve a later release's paired skill from its own verified tagged tree when present. Upstream owns `hc`, Herdr TUI, ZCode Desktop and Grok CLI installation. The [catalog](../../plugins/aquarium/references/tool-catalog.md#herdr-zcode) owns exact source and offline verification. herdr-zcode is outside repository-local component, bundle-v2 and production-binary readiness selection.
 
-TASK-231 uses `$use-herdr-zcode` only for an explicit `Support Operators` profile
-with `cli: "herdr-zcode"`, `model`, and `effort`. Reject inferred mappings and
+Epic Squad uses `$use-herdr-zcode` only for an explicit `Support Operators` profile
+with exact `cli: "herdr-zcode"` and nonblank `model` and `effort`. Reject aliases,
+including case and path variants, under all Squad profile keys, and
 reject `herdr-zcode` under `Evaluator`, `Epic Evaluator`, `Task Evaluator`,
 `Task Operator`, or `Task Operators`. Keep the existing `Unknown Squad profile role`
 refusal for `Coordinator`. Use `--runtime core` or `--runtime tui` for the
-selected adapter. Keep source access read-only and permit the authorized Sorage
-Channel `worker` reporting path. The paired skill owns executor delivery and
-interaction within the shared contract. Mulgae retains its own Core sessions
-and original run IDs.
+selected adapter. Keep source access read-only with scoped tool controls and
+permit authorized Sorage Channel `worker` reporting. The paired skill owns
+executor delivery and interaction within the shared contract. Live delivery,
+interaction and teardown remain unverified pending TASK-233. Mulgae retains
+its own Core sessions and original run IDs.
 
 ## Haepari
 

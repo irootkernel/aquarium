@@ -41,6 +41,8 @@ GLOBAL_REMAINING = "global-remaining::"
 
 def resolve_profiles(profiles):
     """Resolve supplied role configuration without inspecting or launching a CLI."""
+    from adaptive_roles import is_zcode_cli
+
     profiles = object_value(profiles, "Squad profiles")
     keys = {
         "Evaluator",
@@ -63,8 +65,27 @@ def resolve_profiles(profiles):
             "invalid-input", "Singular and plural Task Operator profiles conflict"
         )
 
-    def explicit(value):
+    def explicit(key, value):
         value = object_value(value, "Explicit Squad profile")
+        cli = value.get("cli")
+        if is_zcode_cli(cli):
+            if key != "Support Operators":
+                raise BundleError(
+                    "invalid-input",
+                    'Only Support Operators may select exact CLI "herdr-zcode"',
+                )
+            if cli != "herdr-zcode":
+                raise BundleError(
+                    "invalid-input",
+                    'Support Operators wrapper profiles must use exact CLI "herdr-zcode"',
+                )
+            if any(
+                not isinstance(value.get(field), str) or not value[field].strip()
+                for field in ("model", "effort")
+            ):
+                raise BundleError(
+                    "invalid-input", "herdr-zcode requires explicit model and effort"
+                )
         if set(value) - {"cli", "model", "effort"} or any(
             not isinstance(value.get(key), str) or not value[key].strip()
             for key in ("cli", "model")
@@ -74,6 +95,11 @@ def resolve_profiles(profiles):
             not isinstance(value["effort"], str) or not value["effort"].strip()
         ):
             raise BundleError("invalid-input", "Explicit effort must be nonempty text")
+        if any(field != field.strip() for field in value.values()):
+            raise BundleError(
+                "invalid-input",
+                "Explicit Squad profile fields must not have leading or trailing whitespace",
+            )
         return {
             "route": "herdr",
             **copy.deepcopy(value),
@@ -89,16 +115,16 @@ def resolve_profiles(profiles):
             raise BundleError(
                 "invalid-input", "A Task Operator pool needs at least one profile"
             )
-        return [explicit(value) for value in values]
+        return [explicit(key, value) for value in values]
 
     roles = {}
     for role in ("Epic Evaluator", "Task Evaluator"):
         key = "Evaluator" if "Evaluator" in profiles else role
-        roles[role] = explicit(profiles[key]) if key in profiles else native()
+        roles[role] = explicit(key, profiles[key]) if key in profiles else native()
     roles["Task Operators"] = (
         pool("Task Operators")
         if "Task Operators" in profiles
-        else [explicit(profiles["Task Operator"])]
+        else [explicit("Task Operator", profiles["Task Operator"])]
         if "Task Operator" in profiles
         else [native()]
     )
@@ -150,13 +176,24 @@ def execution_profile(assignment, display_role, scope, instance=0):
         raise BundleError(
             "invalid-input", "Operator selection is outside its approved profile pool"
         )
+    selected = pool[index]
+    if selected.get("cli") == "herdr-zcode" and (
+        display_role != "Support Operator"
+        or assignment["target"].get("procedure_plan", {}).get("entrypoint")
+        != "epic-squad"
+        or assignment.get("work", {}).get("workflow_owner", "aquarium:epic-squad")
+        != "aquarium:epic-squad"
+    ):
+        raise BundleError(
+            "incompatible", "herdr-zcode is limited to Epic Squad Support Operators"
+        )
     key = display_role + "s"
     requested = profiles.get(key)
     if display_role == "Task Operator" and "Task Operator" in profiles:
         requested = [profiles["Task Operator"]]
     return {
         **result,
-        **copy.deepcopy(pool[index]),
+        **copy.deepcopy(selected),
         "profile_index": index if requested is not None else None,
         "requested": copy.deepcopy(requested[index]) if requested is not None else None,
     }

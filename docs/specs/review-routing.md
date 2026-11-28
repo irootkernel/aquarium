@@ -65,8 +65,9 @@ Herdr selection records the reviewer kind in the selection summary and carries
 any requested native model and effort in the Review Brief. Apply the
 [shared runtime selector](../../plugins/aquarium/references/herdr-supervision.md#select-a-runtime-for-new-work)
 for a new operation. Keep `review-route=herdr` on either adapter and use the
-recorded handle for recovery. Core is refused before dispatch for a linked
-Squad Channel checkpoint until TASK-231 adds Core bindings. Each delegated route
+recorded handle for recovery. A linked Squad Channel checkpoint accepts either
+adapter after preflight verifies the approved binding. Hold before launch or
+Brief transmission on an unsupported or mismatched binding. Each delegated route
 records its source scope and transmission boundary. Selecting `waived` records
 the target, the explicit waiver, its reason, and the resulting assurance limitation.
 

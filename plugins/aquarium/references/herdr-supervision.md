@@ -9,7 +9,7 @@ control remains upstream-owned. Do not emulate Orca Run, Task, Dispatch, Deliver
 
 ## Readiness and caller context
 
-Herdr Review and handler checkpoints use the
+Herdr Review, handler checkpoints and explicitly profiled Squad roles use the
 [shared runtime selector](#select-a-runtime-for-new-work) for new operations.
 Standalone Repeat uses the original operation's recorded runtime. Use the
 [catalog](tool-catalog.md#herdr) for selected-runtime diagnosis and the
@@ -200,11 +200,11 @@ and manual skill verification.
 
 ## Shared runtime selection and operation handles
 
-Herdr Review and handler checkpoints record `adapter`, `public_handle`,
-`runtime_session`, and the native address in the original operation evidence.
-Standalone Repeat consumes that binding. Linked Squad Channel checkpoints use
-the currently supported binding. Core adoption in the Squad helpers is pending
-TASK-231.
+Herdr Review, handler checkpoints and externally profiled Squad roles record
+`adapter`, `public_handle`, `runtime_session` and the native address in the
+original operation evidence. Standalone Repeat consumes that binding. Squad
+Channel participants and linked review checkpoints use the same adapter as
+their original operation.
 The address is `{herdr_session, pane, occupant}` for `herdr-tui` and
 `{endpoint, terminal, occupant}` for `herdr-core`. The operation handle schemas
 in `docs/specs/local-interfaces.md` define the Channel and role projections.
@@ -247,12 +247,12 @@ become an explicit override. Hold and report any mismatch without switching
 adapters or endpoints. If a reviewer has already started, preserve the original
 operation for recovery.
 
-For a new linked Squad Channel checkpoint, verify the selected adapter can
-be represented by the current Channel contract before launching a reviewer
-or transmitting its Brief. Refuse a linked `herdr-core` checkpoint when that
-contract cannot represent it. The current `adaptive_channel.py` admits only
-`herdr-tui` participant runtime bindings until TASK-231 adds Core bindings.
-Preserve any existing operation and its original Channel binding through recovery.
+For a new linked Squad Channel checkpoint, verify before launch or Brief
+transmission that the approved Channel binding supports the selected adapter.
+The participant contract accepts explicit `herdr-tui` and `herdr-core`
+envelopes. Hold on malformed bindings or a mismatch with the approved
+handoff. Bind the verified reviewer before sending the Brief. Preserve any
+existing operation and its original Channel binding through recovery.
 
 ### Core endpoint and readiness
 
@@ -276,7 +276,7 @@ input. For an OSC 7501 agent's first input, require `reported: true` and
 `status.state: "idle"`.
 
 Use `hc run`, `hc get`, `hc send`, `hc wait`, `hc read`, `hc kill`, and `hc rm`
-for authorized review and Repeat operations against the pinned endpoint. Use a
+for authorized review, Repeat and Squad operations against the pinned endpoint. Use a
 native non-starting flag or transport where upstream provides one. Where a CLI call
 can auto-start Core, the daemon can disappear between the check and the call.
 Carry this upstream CLI race and the caller-verification precedence into the
@@ -292,7 +292,7 @@ pinned daemon's `core.id` and process identity. Then query the exact receipt `ad
 `argv`, canonical `cwd`, program `pid`, and `program_started_ms` to the receipt
 and original occupant evidence. Corroborate the agent and cwd through native
 foreground evidence when available. Record the verified `core.id` as the
-canonical `endpoint` in standalone, Repeat and handler evidence. Keep socket
+canonical `endpoint` in standalone, Repeat, handler and Squad evidence. Keep socket
 paths and routing aliases in private native routing context.
 
 Require `state: "live"` for input and live Repeat reuse. A `finished` terminal
@@ -320,10 +320,15 @@ the Coordinator's input. The operation owner remains responsible for teardown.
 Deliver the complete Brief as one logical assignment. Pass a multiline Brief
 as one quoted `TEXT` argument to a single `hc send` only when the selected
 receiver supports one paste as one turn. Hold the send if that mode cannot
-deliver one turn. TASK-231 follows `$use-herdr-zcode` for receiver-specific delivery,
-including its documented single-line send or startup `--prompt-file` when
-supported by the selected mode. When startup delivers the assignment, reconcile
-that delivery before considering another send.
+deliver one turn. For an explicitly profiled
+[ZCode Support Operator](epic-squad-native.md#explicit-herdr-zcode-support-operators),
+follow `$use-herdr-zcode`. Launch the verified executable in interactive
+`build` mode with `--runtime core`, explicit model and effort, and the scoped
+`--tool-allowlist`. Keep the prompt and `--prompt-file` out of startup.
+Verify `reported: true`, `status.state: idle`, `turn: 0` and the requested
+model and effort, then verify the Channel worker binding. Deliver work as one
+nonempty line with no embedded newlines. For longer context use an authorized
+read-only file reference on that line.
 
 For a first send after launch and readiness, use `hc send --json --if idle --wait`.
 On the observed `hc 0.1.20`, `--if idle` rejects `done`. For a follow-up, use
@@ -341,10 +346,19 @@ requires inspection before any resend. Keep native errors with their command
 and receipt (`3 not_found`, `7 needs_target`, `9 blocked`, `10 status_mismatch`,
 `11 finished`). Use the installed native help and skill for current behavior.
 
-OSC 7501 `blocked` is a non-terminal wait for a user's answer or permission.
-After verifying Core continuity, read the owned terminal and await an explicit
-decision. Do not use `--force` or
-auto-approve. `idle`, `working`, `done`, and `error` describe agent activity.
+After verifying Core continuity, read the owned terminal when OSC 7501
+reports `blocked`. Wait for an explicit decision only when the output shows
+an actual pending permission request or question. Keep `--force` and automatic
+approvals off. For interactive ZCode, a failed turn can also report `blocked`,
+for example after an authentication, quota or rate-limit failure. Handle that
+as a failed or stopped turn. Hold for recovery if the output cannot establish
+which case applies. For a verified pending ZCode request, report the prompt
+and hold the original operation. Master can decide the request through an
+attended TTY using `hc attach "$terminal"` on the verified owned terminal.
+Otherwise hold for an authorized cleanup and re-scoped attempt.
+Keep approval commands out of `hc send` and raw Core input. An unattended attach
+pipe is outside this path. ZCode `--non-interactive` can end the run with a
+terminal `blocked` result. `idle`, `working`, `done`, and `error` describe agent activity.
 `live` and `finished` describe the terminal. Admit only the complete result
 correlated to the original occupant, submission, target, and Brief, with any
 required child evidence. Use `hc read` for Core output and the existing
@@ -375,7 +389,11 @@ live occupant proof for another kill, matching finished-terminal evidence for
 remove, or confirmed absence for completed removal. Hold on identity drift or
 unconfirmed disposition. Preserve the admitted result and report any unresolved
 cleanup separately. On Unix, `hc kill` does not sweep deliberately detached
-processes. TASK-233 verifies separately that no owned processes remain.
+processes. For ZCode, identify the wrapper and its owned app-server before
+stopping. Verify both exited and check the terminal process group for surviving
+owned descendants. Require confirmed settlement of any such descendants before
+`hc rm` or a re-scoped attempt. Live delivery, interaction
+and teardown remain unverified until the TASK-233 checks.
 
 Use the [migration contract](herdr-migration.md) for readiness and retained
 checkpoints. The [Repeat continuity contract](herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery)

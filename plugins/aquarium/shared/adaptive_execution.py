@@ -2982,7 +2982,7 @@ def current_factual_originals(
                 references,
             )
         native = report["native"]
-        if author_keys & retained_assessment_actor_keys(native, native.get("route")):
+        if author_keys & retained_assessment_actor_keys(native):
             raise BundleError(
                 "not-established", "Evaluator support original is from an author"
             )
@@ -4198,7 +4198,12 @@ def handler_work_author_records(
     client=None,
 ):
     """Keep the author inventory pinned by ordinary delivery and actual review."""
-    from adaptive_roles import _actor_identity, actor_keys, original_author_keys
+    from adaptive_roles import (
+        _actor_identity,
+        actor_keys,
+        original_author_keys,
+        same_actor_identity,
+    )
     from adaptive_squad import artifact
 
     work = assignment["work"]
@@ -4276,6 +4281,7 @@ def handler_work_author_records(
         or len({row["public_handle"] for row in identities}) != len(identities)
         or {row["public_handle"] for row in identities}
         != set(handles) | {reviewer["public_handle"]}
+        or not any(same_actor_identity(row, reviewer) for row in identities)
         or set().union(*(actor_keys(row) for row in identities))
         != keys | actor_keys(reviewer)
     ):
@@ -4307,6 +4313,8 @@ def handler_review_dispatch(
         actual_slot_instance,
         intake,
         role_slot_profile,
+        same_actor_identity,
+        same_role_claim,
         settle,
         slot_assignment,
     )
@@ -4400,7 +4408,7 @@ def handler_review_dispatch(
             current_role_evidence(assignment, node),
         )
         validation_require(
-            claim in (None, ee),
+            claim is None or same_role_claim(claim, ee),
             "Hosted review EE differs from the original continuous EE",
         )
         claim = ee
@@ -4425,7 +4433,7 @@ def handler_review_dispatch(
     matching = [
         row
         for row in operations
-        if row.get("instance") == actor
+        if same_actor_identity(row.get("instance"), actor)
         or row.get("assignment", {}).get("target", {}).get("original_review") == frame
     ]
     if len(matching) > 1 or (
@@ -4454,7 +4462,7 @@ def handler_review_dispatch(
     old_frame = handler_object(
         issued.get("target", {}).get("original_review"), "the original hosted target"
     )
-    if pending.get("instance") != actor:
+    if not same_actor_identity(pending.get("instance"), actor):
         raise BundleError("not-established", "Hosted reservation producer differs")
     original = hosted.get("original")
     if original is not None and (
@@ -5656,7 +5664,12 @@ def handler_ui_delivery(
     client=None,
 ):
     """Use the resolved native attempts and receipt bytes for the rendered branch."""
-    from adaptive_roles import current_role_evidence, original_author_keys
+    from adaptive_channel import ACTOR_FIELDS, HERDR_FIELDS
+    from adaptive_roles import (
+        current_role_evidence,
+        original_author_keys,
+        same_actor_identity,
+    )
 
     if (
         not isinstance(basis, dict)
@@ -5754,6 +5767,20 @@ def handler_ui_delivery(
             or target != inputs.get("target")
         ):
             return missing
+        if "native" in report:
+            native = report["native"]
+            if not isinstance(native, dict):
+                return missing
+            route_evidence = native.get("execution")
+            if native.keys() & ({"route", *ACTOR_FIELDS} | HERDR_FIELDS) or (
+                isinstance(route_evidence, dict) and "route" in route_evidence
+            ):
+                claim = reviewer.get("claim")
+                if not same_actor_identity(
+                    native,
+                    claim.get("observation") if isinstance(claim, dict) else None,
+                ):
+                    return missing
         references = current_role_evidence(assignment, scope).get("original_authors")
         author_keys = (
             validation_author_keys(
@@ -8783,7 +8810,7 @@ def validation_completed_selection(
 
 
 def validation_independent_assessment(original, report, *, invalid_report_code=None):
-    from adaptive_roles import _complete_assessment, actor_keys
+    from adaptive_roles import _actor_identity, _complete_assessment, actor_keys
 
     issued = complete_original_assignment(
         original, report, invalid_report_code=invalid_report_code
@@ -8795,12 +8822,7 @@ def validation_independent_assessment(original, report, *, invalid_report_code=N
         and report["work"].get("display_role") == "Epic Evaluator"
         and report["authority"].get("effects") == []
         and _complete_assessment(report, issued)
-        and known(native.get("runtime_session"))
-        and native.get("route") in ("native", "herdr")
-        and (
-            native["route"] != "herdr"
-            or all(known(native.get(name)) for name in ("herdr_session", "occupant"))
-        )
+        and _actor_identity(native, occupant_only=True) is not None
     ):
         raise BundleError(
             invalid_report_code or "not-established",
@@ -9283,7 +9305,7 @@ def validation_reuse_original(
     source_observation=None,
 ):
     """Authenticate the early Validation producers and settled, record-only effects."""
-    from adaptive_roles import actor_keys, settle
+    from adaptive_roles import retained_assessment_actor_keys, settle
 
     checkpoint, _ = context
     route = "epic-scope-decision"
@@ -9429,7 +9451,9 @@ def validation_reuse_original(
     authors = validation_author_keys(
         repository, assignment, checkpoint, checkpoint.get("original_authors"), client
     )
-    authors |= actor_keys(assignment["target"]["coordinator_identity"])
+    authors |= retained_assessment_actor_keys(
+        assignment["target"]["coordinator_identity"]
+    )
     validation_require(
         len(accepted_rows) == 1
         and not actor & authors
@@ -9942,6 +9966,8 @@ def validation_final_reuse(
     *,
     recorded=False,
 ):
+    from adaptive_roles import _actor_identity
+
     entrypoint = epic_entrypoint(assignment)
     binding = installed_package(f"adaptive/reusable/{entrypoint}-validation.yaml")[
         "binding"
@@ -9979,15 +10005,7 @@ def validation_final_reuse(
         known(attempt)
         and known(coordinator)
         and coordinator == coordinator_identity.get("public_handle")
-        and known(coordinator_identity.get("runtime_session"))
-        and coordinator_identity.get("route") in {"native", "herdr"}
-        and (
-            coordinator_identity["route"] != "herdr"
-            or all(
-                known(coordinator_identity.get(key))
-                for key in ("herdr_session", "occupant")
-            )
-        )
+        and _actor_identity(coordinator_identity, occupant_only=True) is not None
         and issued.get("schema") == "aquarium.orchestration-checkpoint/v3"
         and issued.get("work") == work_identity(assignment)
         and issued.get("target") == basis["target"]
@@ -11593,7 +11611,12 @@ def validation_ui_basis(
     validation_checkpoint=None,
     client=None,
 ):
-    from adaptive_roles import actor_keys, current_role_evidence, original_author_keys
+    from adaptive_roles import (
+        _actor_identity,
+        actor_keys,
+        current_role_evidence,
+        original_author_keys,
+    )
 
     scope = f"{namespace}-delivery"
     target = approved_work_target(assignment, scope)
@@ -11646,15 +11669,7 @@ def validation_ui_basis(
         validation_require(
             known(producer)
             and native.get("public_handle") == producer
-            and known(native.get("runtime_session"))
-            and native.get("route") in {"native", "herdr"}
-            and (
-                native["route"] != "herdr"
-                or all(
-                    known(native.get(name))
-                    for name in ("herdr_session", "pane", "occupant")
-                )
-            )
+            and _actor_identity(native) is not None
             and not (actor_keys(native) & author_keys)
             and (
                 namespace != "task"
@@ -15319,6 +15334,7 @@ def execution_context(
             from adaptive_roles import (
                 _same_occupancy,
                 current_role_evidence,
+                same_role_claim,
                 scoped_role_instance,
             )
 
@@ -15358,7 +15374,7 @@ def execution_context(
                     claim = scoped_role_instance(evidence, slot, instance)
                     if display_role == "Epic Evaluator":
                         validation_require(
-                            claim is None or claim == ee,
+                            claim is None or same_role_claim(claim, ee),
                             "Conflicting continuous EE claim",
                         )
                         evidence.setdefault("instances", {})[slot["selector"]] = [ee]
@@ -15506,6 +15522,8 @@ def execution_context(
                 actor_keys,
                 current_role_evidence,
                 retained_assessment_actor_keys,
+                role_slot_profile,
+                same_role_claim,
             )
 
             evidence = current_role_evidence(assignment, node)
@@ -15532,16 +15550,22 @@ def execution_context(
                 instances = evidence.setdefault("instances", {})
                 selector = slots[0]["selector"]
                 if slots[0]["role"] == "Epic Evaluator":
+                    claims = instances.get(selector, [ee])
                     validation_require(
-                        instances.get(selector, [ee]) == [ee],
+                        isinstance(claims, list)
+                        and len(claims) == 1
+                        and same_role_claim(claims[0], ee),
                         "conflicting current Epic Evaluator claims",
                     )
                     instances[selector] = [ee]
                 else:
+                    expected_route = role_slot_profile(
+                        assignment, "Task Evaluator", slots[0]["scope"]
+                    )["route"]
                     validation_require(
                         not any(
                             retained_assessment_actor_keys(
-                                row.get("observation", {}), "native"
+                                row.get("observation", {}), expected_route
                             )
                             & actor_keys(ee["observation"])
                             for row in instances.get(selector, [])
@@ -15851,11 +15875,11 @@ def verify_squad_early_channel(
 ):
     from adaptive_channel import inspect_upstream
     from adaptive_roles import (
-        _actor_identity,
         _channel_handled,
         _same_request,
         _settled_descendants,
         _terminal_operation,
+        same_actor_identity,
     )
 
     current = (checkpoint.get("native") or {}).get("squad_channel", {}).get("channel")
@@ -15885,7 +15909,7 @@ def verify_squad_early_channel(
         and current["id"] == channel["channel"]["id"]
         and current.get("state") in {"open", "closed"}
         and reservation.get("assignment") == issued
-        and reservation.get("instance") == actor
+        and same_actor_identity(reservation.get("instance"), actor)
         and reservation.get("request") == request
         and observed["status"] == "matched"
         and observed["message"]["kind"] == "report"
@@ -15906,7 +15930,7 @@ def verify_squad_early_channel(
             settlement.get("channel_handling"),
             observed["intake_evidence"],
         )
-        and _actor_identity(settlement.get("instance")) == actor
+        and same_actor_identity(settlement.get("instance"), actor)
         and _same_request(settlement["request"], request)
         and settlement.get("basis") == "current-observation"
         and settlement.get("ready") is True
@@ -15928,6 +15952,7 @@ def handler_early_ee(
         actor_keys,
         correlate_role_instance,
         role_slot_profile,
+        same_actor_identity,
     )
 
     selected = checkpoint.get("handler_early_ee")
@@ -15973,8 +15998,7 @@ def handler_early_ee(
         and not (issued.get("procedure") or {}).get("native")
         and report.get("assignment") == issued
         and _complete_assessment(report, issued)
-        and all(report["native"].get(k) == expected.get(k) for k in actor)
-        and all(known(expected.get(k)) for k in ("public_handle", "runtime_session")),
+        and same_actor_identity(report.get("native"), actor),
         "early EE lacks its exact approved read-only operation and settled independent report",
     )
     read_approved_plan(repository, plan)
@@ -16322,6 +16346,26 @@ def handler_early_ee(
     return claim
 
 
+def settled_support_reservation(assignment, actor, report, reservation):
+    from adaptive_roles import same_actor_identity, settle
+
+    reservation = handler_object(reservation, "original SO reservation")
+    body = handler_object(reservation.get("original"), "original SO result").get("body")
+    validation_require(
+        isinstance(body, str)
+        and canonical_json(json.loads(body)) == canonical_json(report)
+        and reservation.get("assignment") == assignment
+        and same_actor_identity(reservation.get("instance"), actor),
+        "Support output is not the original attributed result",
+    )
+    settled = settle(reservation, reservation.get("settlement", {}))
+    validation_require(
+        settled["status"] == "settled",
+        "Support output is not the settled original support operation",
+    )
+    return settled["reservation"]
+
+
 def handler_auxiliary_support(invocation, primary, slot, evidence, result):
     """Project a factual side assignment without adding a native role slot."""
     from adaptive_roles import (
@@ -16329,6 +16373,7 @@ def handler_auxiliary_support(invocation, primary, slot, evidence, result):
         actual_slot_instance,
         factual_support_handoff,
         role_slot_profile,
+        same_actor_identity,
         slot_assignment,
     )
 
@@ -16376,7 +16421,7 @@ def handler_auxiliary_support(invocation, primary, slot, evidence, result):
         )
         and primary_actor
         and len(reservation) == 1
-        and actor_keys(reservation[0]["instance"]) == actor_keys(primary_actor),
+        and same_actor_identity(reservation[0].get("instance"), primary_actor),
         "auxiliary support lacks the exact current reserved primary and factual authority",
     )
     auxiliary = copy.deepcopy(primary)
@@ -16400,28 +16445,22 @@ def handler_auxiliary_support(invocation, primary, slot, evidence, result):
     actor = actual_slot_instance(auxiliary, request.get("instance"))
     validation_require(
         actor and not actor_keys(actor) & actor_keys(primary_actor),
-        "auxiliary support requires its own ready native SO instance",
+        "auxiliary support requires its own ready SO instance",
     )
     report = request.get("report")
     if report is not None:
-        from adaptive_roles import settle
-
         reservation = handler_object(
             request.get("reservation"), "original SO reservation"
         )
-        body = reservation.get("original", {}).get("body")
         validation_require(
-            isinstance(body, str)
-            and json.loads(body) == report
-            and reservation.get("assignment") == auxiliary
-            and actor_keys(reservation["instance"]) == actor_keys(actor)
-            and reservation["request"]["reference"] == request.get("operation")
-            and settle(reservation, reservation.get("settlement", {}))["status"]
-            == "settled",
-            "auxiliary output is not the settled original support operation",
+            reservation["request"]["reference"] == request.get("operation"),
+            "Auxiliary output belongs to a different support operation",
         )
+        settled = settled_support_reservation(auxiliary, actor, report, reservation)
         primary["target"].setdefault("current_evidence", {})["auxiliary_support"] = (
-            factual_support_handoff(auxiliary, actor, report)
+            factual_support_handoff(
+                auxiliary, actor, report, settled_reservation=settled
+            )
         )
     else:
         result.update(status="dispatch-ready", dispatch=None, dispatches=[auxiliary])
@@ -16608,16 +16647,26 @@ def apply_current_role_slots(
             other_actors.append(actor)
         if role == "Support Operator" and selector in reports:
             report = reports[selector]
+            proof = handler_object(
+                evidence.get("support_originals", {}), "original support evidence"
+            ).get(selector)
             original = scoped
             if (
                 node in target["procedure_plan"].get("due_operations", {})
                 and isinstance(report, dict)
                 and report.get("assignment") != scoped
             ):
-                original = applicable_support_assignment(
-                    scoped, report, evidence.get("support_originals", {}).get(selector)
+                original = applicable_support_assignment(scoped, report, proof)
+            reservation = (
+                settled_support_reservation(
+                    original, actor, report, proof["role_reservation"]
                 )
-            handoffs[selector] = factual_support_handoff(original, actor, report)
+                if isinstance(proof, dict) and "role_reservation" in proof
+                else None
+            )
+            handoffs[selector] = factual_support_handoff(
+                original, actor, report, settled_reservation=reservation
+            )
         writer_assignment(invocation, scoped, slot, declaration, evidence, actor)
         instructions = native_role_report_instructions(scoped)
         if instructions:

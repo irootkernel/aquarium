@@ -196,9 +196,10 @@ For an explicit reusable Specialist request, follow `$use-dolgorae` and the [Dol
 
 Herdr TUI and Herdr Core are upstream-owned runtimes. The
 [shared supervision contract](herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-selects TUI or Core for Herdr Review and handler checkpoints. Standalone
-Repeat uses the original operation's adapter. Core adoption in Squad helpers
-is pending TASK-231.
+selects TUI or Core for Herdr Review, handler checkpoints and explicitly
+profiled Squad roles. Standalone Repeat and retained Squad work use the
+original operation's adapter. Linked Squad Channel reviews require the
+approved binding for the selected adapter.
 
 ### Herdr TUI
 
@@ -457,6 +458,12 @@ skill. Keep distribution artifacts and upstream skill and license bytes
 outside the Aquarium repository.
 
 ### Upstream Herdr Core prerequisite
+
+An explicitly profiled Epic Squad Support Operator uses the installed
+`$use-herdr-zcode` skill on [TUI or Core](epic-squad-native.md#explicit-herdr-zcode-support-operators)
+with the matching runtime flag, scoped read-only tools and authorized Sorage
+worker reporting. Check executable, settings and controls independently of
+setup receipts. Live behavior requires installed qualification.
 
 Mulgae's ZCode and Grok routes require Herdr Core (`hc`). Report
 `herdr_core_*` Doctor gaps directly. When explicitly scoped, limit Herdr

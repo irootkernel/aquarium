@@ -26,17 +26,25 @@ Optional support with no configured pool uses an authorized native factual
 helper; it cannot replace an Evaluator or required independent TO. Profile
 selection chooses configuration, never a shared author/reviewer instance.
 
-For each explicit role, load the installed Herdr skill and applicable global
-Herdr instructions before control operations. Verify the supported caller context
-and allocate a helper through `dev-herdr --subagent-pane <name> --cwd "$PWD"`.
-Use its returned pane and session. Keep the main tab unsplit and direct EE/TE
-instances separate, including common-profile Evaluators. Caller verification
-failure uses the skill's separate identify-caller/probe recovery. Layout failure
-has no raw split, focus inference, inherited-ID or unapproved route fallback.
+For each new explicit role, apply the
+[shared runtime selector](herdr-supervision.md#select-a-runtime-for-new-work).
+Check the selected adapter and executable before dispatch. Keep direct EE and TE
+instances separate, including common-profile Evaluators.
+
+- On TUI, load the installed `$herdr` skill and applicable global Herdr
+  instructions. Verify caller context, including separate identify-caller
+  recovery if needed, and allocate through
+  `dev-herdr --subagent-pane <name> --cwd "$PWD"`. Use the returned pane and
+  session. Keep the main tab unsplit and start in the verified available shell.
+- On Core, use the [endpoint readiness checks](herdr-supervision.md#core-endpoint-and-readiness)
+  and [Core launch contract](herdr-supervision.md#core-launch-and-submission).
+  Pin the already-running endpoint and launch the selected executable in the
+  exact worktree under a unique name with `--no-parent` and `--no-notify`.
+  Record the receipt, canonical `core.id` and observed occupant before input.
 
 Inspect the installed CLI's actual kind, model, effort and permission controls.
-Start it only in the verified available shell pane, using the requested model
-and effort through that native contract. Preserve scoped permissions and check
+Pass the requested model and effort through the native contract. Preserve scoped
+permissions and check
 available public confirmation before work. On resume and Writer transfer, reapply
 supported controls as needed and verify their effects again. Report changed
 defaults, unsupported controls and mismatches. A profile mismatch
@@ -69,11 +77,49 @@ direct Evaluators with nested assistance. Recover truncated output through the
 same operation, using only the installed skill's supported result fallback.
 No result or question may be injected into the Coordinator's interactive input.
 
+### Explicit herdr-zcode Support Operators
+
+Load the installed `$use-herdr-zcode` only for an approved `Support Operators`
+profile with exact `cli: "herdr-zcode"` and explicit model and effort. Resolve
+the exact executable. A profile on an ordinary role must not resolve to the
+wrapper through an alias or symlink. ZCode and its permitted native descendants
+perform scoped factual work as executors. The Coordinator and independent
+Evaluators retain their own roles. The Coordinator owns wrapper launches, pane
+allocation and Channel registration.
+
+Use interactive `build` mode with automatic approval off. Use the installed
+`--tool-allowlist` and, as applicable, `--tool-denylist` creation flags to scope
+reads and authorized reporting. Confirm the enforceable scope before dispatch.
+Permit the bound Sorage Channel `worker` to post its factual report via the
+available Sorage MCP capability or bounded `sorage` CLI access when that
+capability is absent and the same Installation, workspace and actor are
+authorized. An unrestricted shell cannot enforce this boundary. Hold if the
+executor cannot both stay read-only and report. Retain facts, evidence, output
+disposition and the original Channel sequence and body. SO has no Writer,
+review verdict, finding closure, native progression or acceptance authority.
+
+- On TUI, use `pane run` with `herdr-zcode --runtime tui`, verify the foreground
+  wrapper, readiness and settings, and bind the worker. Deliver with
+  `pane send-text` and `pane send-keys` (one bracketed paste for a multiline
+  prompt), and observe with `pane read`. Handle a pending interaction through
+  the paired skill's authorized controls. Before closing the owned pane, check
+  that the wrapper and its separately grouped app-server exited.
+- On Core, use `hc run --bg --json` with `--no-parent`, `--no-notify` and
+  `herdr-zcode --runtime core`. Keep the prompt out of startup. Require
+  `reported: true`, `status.state: idle`, `turn: 0` and confirmation of the model
+  and effort in `Selected:` and `reasoning:`. Bind the worker, then send one
+  nonempty line with `hc send --json --if idle --wait "$terminal" "$task"`.
+  Reference a bounded, authorized read-only file on that line for longer work.
+  Apply the [Core interaction and teardown rules](herdr-supervision.md#observation-and-recovery).
+  Live delivery, blocked interaction and owned-process teardown require
+  installed qualification in TASK-233.
+
 ### Recover operations and retain configuration
 
 Use existing runtime assignments, pending-operation records and actual native
-handles. For Herdr, retain the returned session, pane and agent identity so output
-is recoverable after the agent exits. A newly generated dispatch describes due
+handles. For Herdr retain the original adapter, TUI session/pane or Core
+endpoint/terminal, occupant and receipt evidence. Recover only on that binding.
+A newly generated dispatch describes due
 scope; it is not permission to replay a known submission. Resume the existing
 operation with its original assignment and selected profile, retrieve its complete
 result, then decide whether any new assignment is needed. Reconcile requests and
@@ -103,7 +149,7 @@ disclosed and earlier records retained. Recheck supported model/effort/permissio
 controls without rewriting the old result or treating unavailable telemetry as a
 new mandatory gate.
 
-Pane loss is not termination evidence. Establish settlement of modifying native
+A lost pane or terminal is not termination evidence. Establish settlement of modifying native
 and Herdr commands, descendants, background work and pending writes before Writer
 transfer, candidate freeze or destructive cleanup. If termination cannot be
 established, preserve the restriction and report the uncertain operation/owner.

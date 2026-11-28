@@ -149,8 +149,8 @@ Resolve each role independently before launch. An omitted whole profile selects
 the current Coordinator's native harness, model and effort. Keep configuration
 inheritance separate from conversation inheritance. A native default needs no
 Herdr installation or inspection. Explicit CLI plus model selects Herdr even
-when they match the Coordinator; omitted effort in that explicit profile means
-`high`. An explicit effort remains unchanged. Never silently run an explicit profile
+when they match the Coordinator. Ordinary explicit profiles default omitted
+effort to `high` and reject a blank or null explicit effort. Never silently run an explicit profile
 natively. If its requested route is unavailable, finish unaffected authorized
 preparation with the blocker visible.
 
@@ -170,11 +170,21 @@ coverage. Disclose unavailable optional support before reassigning its obligatio
 to an authorized existing role; user-required participation remains required.
 Profiles do not configure separately selected technical-review operations.
 
+Use `cli: "herdr-zcode"` only under `Support Operators`. That exact profile
+requires explicit nonblank `model` and `effort` before any default applies. Reject
+`zcode` and wrapper aliases, case variants and path-qualified forms under all
+six recognized profile keys. Reject the exact wrapper under `Evaluator`,
+`Epic Evaluator`, `Task Evaluator`, `Task Operator` and `Task Operators`, including
+TOs who fill independent review seats. `Coordinator` is an unknown profile key.
+This boundary applies to the external Herdr wrapper and leaves native ZCode
+host roles to EPIC-030 TASK-167.
+
 The existing Squad consumer's `resolve_profiles` reads structured profiles from
 `target.squad.profiles`. Use the role keys above without trailing colons, with
-`cli`, `model` and optional `effort` strings in each profile. Plural Operator
+`cli`, `model` and the applicable `effort` strings in each profile. Plural Operator
 keys contain lists; the singular Task Operator key contains one profile. Resolve
-ambiguous free-text input before constructing this object. Do not split model IDs
+ambiguous free-text input before constructing this object. Explicit profile fields
+must have no leading or trailing whitespace. Do not split model IDs
 or infer missing fields. Unknown roles or profile fields require input correction.
 
 The resolver returns the unchanged requested object and independently resolved
@@ -183,8 +193,12 @@ resolve it again on resume and retain earlier observations separately. Common
 Evaluator configuration expands to separate EE and TE entries without creating
 agents. Profile resolution runs before Squad source preparation and dispatch,
 and validates supplied Squad profiles on Design return. It performs no CLI
-inspection, authentication, launch or availability check. Actual role execution
-uses the selected native/Herdr contract and original-assignment evidence below.
+inspection, authentication, launch or availability check. For each new
+external operation, use the [shared runtime selector](herdr-supervision.md#select-a-runtime-for-new-work).
+One invocation Channel can carry both TUI and Core participants. Native roles
+keep native delivery, and recovery follows the original adapter, occupant,
+Channel binding and transport. See the [role instructions](epic-squad-native.md)
+for readiness and the wrapper's read-only reporting boundary.
 
 Before an affected role launches, the Coordinator reads the applicable installed
 paired tool contract and native model, effort and permission controls. Resolve

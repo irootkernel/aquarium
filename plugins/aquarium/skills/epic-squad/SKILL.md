@@ -22,6 +22,10 @@ evidence path. Unchanged registered Squad packages use the PBEGIN_TASK execution
 handoff. With an explicit Podway opt-out, use `plan-only` or agree on another
 continuation mechanism. Keep supplied CLI/model profiles, including explicit
 profiles matching the Coordinator. Omitted profiles inherit native configuration.
+Use the [shared runtime selector](../../references/herdr-supervision.md#select-a-runtime-for-new-work)
+for each new external role. Apply the
+[SO-only wrapper rules](../../references/epic-squad-native.md#explicit-herdr-zcode-support-operators)
+before launching any `herdr-zcode` profile.
 Follow the [execution SOT contract](../../references/epic-execution-sot.md)
 when the Epic needs Design before delivery.
 
@@ -54,7 +58,8 @@ artifact and complete independent first views. Provider or waiver routes
 retain their actual operation and settlement.
 
 A new mixed invocation opens one Sorage Channel when its first Herdr role is
-due. Carry its UUID and separate pending operation across Actions, successors
+due. The same Channel accepts verified TUI and Core participant bindings.
+Carry its UUID and separate pending operation across Actions, successors
 and resume. Native roles return native results. Resolve the original role
 request, upstream handling, execution and descendants before redispatch or
 Writer transfer. Use the original transport for retained work and follow the

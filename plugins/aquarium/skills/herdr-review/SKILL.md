@@ -94,10 +94,11 @@ The team constitutes one operation, not separate provider rounds. A required
 child report cannot be replaced by a main-agent assertion.
 
 An approved Squad embedded Review Brief may supply the existing invocation
-Channel and its reviewer binding. Before launch or Brief transmission, check
-that the selected adapter is representable. Refuse a linked Core checkpoint
-while Channel bindings support only TUI. Keep the original
-review operation, exact target and required child seats with the reservation.
+Channel and its reviewer binding. Before launch or Brief transmission, verify
+the approved Channel can represent the selected TUI or Core adapter and hold
+on an unsupported or mismatched binding. Bind the actual reviewer before
+transmission. Keep the original review operation, exact target and required
+child seats with the reservation.
 The main reviewer posts its synthesis through that Channel after collecting
 the native child reports. Include each required report or its readable native
 reference in the first complete result. Standalone review continues to deliver

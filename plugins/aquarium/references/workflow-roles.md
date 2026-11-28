@@ -108,14 +108,16 @@ current material. Decisions consume attributed current evidence and existing
 choices. They permit no new delegation. CO records the decision and uses an
 admitted recovery or stop route when evidence is missing.
 
-CO operates Herdr through its existing controls. Native delegation is a
-separate, opt-in route. Worker references and retain/release declarations
+CO operates Herdr through its selected adapter. Omitted Epic Squad profiles
+use the Coordinator's native harness. Worker references and retain/release declarations
 alone do not establish a working adapter.
 
 Record the workflow session separately from the agent's runtime session. Bind
 each assignment to both sessions, the actual instance and its available public
-handle, work scope, node, attempt and target. On Herdr, also record the Herdr
-session and pane. Use existing assignments, checkpoints and pending-operation
+handle, work scope, node, attempt and target. For Herdr record the adapter and
+full address, either `{herdr_session, pane, occupant}` for TUI or
+`{endpoint, terminal, occupant}` for Core. Use the verified `core.id` as the
+Core endpoint. Use existing assignments, checkpoints and pending-operation
 records.
 Keep one unsettled assignment per actual instance and hold subsequent work at
 CO.
@@ -128,17 +130,27 @@ actual Task. Current-node work still needs its own exact assignment and
 authority.
 
 For reuse, match the public handle and runtime session to the prior instance.
-Herdr also needs the same Herdr session, pane and occupant. Match the role and
-logical work scope as well. TO and TE can continue through corrections in the
+Herdr also requires the same effective adapter and full address. A retained flat
+TUI identity can omit the adapter. Match the role and logical work scope as
+well. Writer fences require the matching complete identity, separately from
+plan, path and revision checks. TO and TE can continue through corrections in the
 same Task, including an explicitly authorized eligible successor workflow
 session. Refresh the Task team at the next Task. EE can continue within the
 same Epic across Task transitions or an eligible successor workflow session.
 
 For activated Squad Channel work, CO registers the actual Herdr participant
 before role initialization. Bind the Sorage handle to the observed runtime
-session and public handle, including the Herdr TUI session, pane and occupant.
+session, public handle and full address in an explicit adapter envelope.
 When reusing a binding, use the TASK-203 judgment for that same actual
 instance. Main comes from the broker's create or show result.
+
+The shared helpers preserve Release Evaluator and Release Executor as Channel
+judge and worker. Release Squad uses the shared selector, Channel and role
+identity, settlement and recovery contracts. Whichever of EPIC-045 TASK-198
+and EPIC-049 TASK-231 lands second reconciles both Release Squad dual-runtime
+adoption (`herdr-tui` and `herdr-core`) and installed observations.
+Ordinary Release Handler roles remain native. The external
+`herdr-zcode` wrapper is an Epic Squad factual SO route only.
 
 Record requested, applied, observed and unconfirmed settings separately.
 Compare known applied and observed controls with the selected configuration.
@@ -227,8 +239,10 @@ filtering re-entry. Use `[role, scope, instance]` to identify a repeated seat
 and supply an applicable original assessment for each omitted seat.
 In partial re-entry, each pinned original must record `native.public_handle`,
 `native.runtime_session`, and the observed route in `native.route` or
-`native.execution.route`. Herdr originals also need `native.herdr_session`
-and `native.occupant`. Missing identity blocks the returning assignment.
+`native.execution.route`. Both must agree if present. Pinned Herdr originals
+need the session and occupant for TUI or the explicit Core adapter, endpoint and
+occupant for Core. TUI originals can omit the adapter. A pinned assessment need
+not carry the pane or terminal. Missing identity blocks the returning assignment.
 Bindings without slots keep their existing maps, including legacy support
 assignments.
 
@@ -242,8 +256,9 @@ requires a ready, correlated instance.
 
 For independent seats, `original_authors` maps each author handle to its
 digest-bound ordinary report with the observed runtime identity. A different
-handle for the same runtime or Herdr occupant still identifies the original
-author. A confirmed different occupant can review if it meets the other
+handle for the same runtime session or adapter-scoped Herdr occupant still
+identifies the original author. Check pane/terminal collisions separately for
+concurrent seats in the same adapter and session/endpoint. A confirmed different occupant can review if it meets the other
 independence requirements. Keep peer judgments withheld until first views
 form. A qualified specialist can fill one of those
 seats. Merging investigation into delivery for a small Task requires the

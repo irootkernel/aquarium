@@ -40,6 +40,89 @@ def _known(value):
     return isinstance(value, str) and value.strip().casefold() not in ("", "unknown")
 
 
+def is_zcode_cli(cli):
+    return isinstance(cli, str) and PurePosixPath(
+        cli.strip()
+    ).name.strip().casefold() in ("zcode", "herdr-zcode")
+
+
+def _wrapper_profile(profile):
+    cli = profile.get("cli")
+    return cli == "herdr-zcode" or (
+        profile.get("route") == "herdr" and is_zcode_cli(cli)
+    )
+
+
+def _valid_wrapper_profile(profile, role):
+    return (
+        role == "Support Operator"
+        and profile.get("route") == "herdr"
+        and profile.get("cli") == "herdr-zcode"
+        and all(
+            _known(value) and value == value.strip()
+            for value in (profile.get("model"), profile.get("effort"))
+        )
+    )
+
+
+def _wrapper_assignment_allowed(assignment, profile):
+    if not isinstance(profile, dict) or not _wrapper_profile(profile):
+        return True
+    target, work, authority = (
+        assignment[key] for key in ("target", "work", "authority")
+    )
+    scope, instance, index = (
+        profile.get(key) for key in ("scope", "instance", "profile_index")
+    )
+    requested = profile.get("requested")
+    if (
+        not _valid_wrapper_profile(profile, work.get("display_role"))
+        or target.get("procedure_plan", {}).get("entrypoint") != "epic-squad"
+        or work.get("workflow_owner", "aquarium:epic-squad") != "aquarium:epic-squad"
+        or assignment.get("role") != "executor"
+        or target.get("role_duty") != "factual-support"
+        or authority.get("effects") != []
+        or "writer_grant" in authority
+        or any(
+            authority.get(key)
+            for key in ("writer_grants", "commit_grants", "document_write")
+        )
+        or "writer_scope" in target
+        or profile.get("display_role") != "Support Operator"
+        or not _known(scope)
+        or scope != work.get("assignment_scope")
+        or type(instance) is not int
+        or instance < 0
+        or type(index) is not int
+        or index < 0
+        or not isinstance(requested, dict)
+        or requested != {key: profile[key] for key in ("cli", "model", "effort")}
+    ):
+        return False
+
+    # The isolated reserve and intake CLI also validates the approved pool.
+    squad = target.get("squad", {})
+    profiles = squad.get("profiles", {}) if isinstance(squad, dict) else None
+    pool = profiles.get("Support Operators") if isinstance(profiles, dict) else None
+    if not isinstance(pool, list) or index >= len(pool) or pool[index] != requested:
+        return False
+    selections = squad.get("profile_selections", {})
+    scopes = (
+        selections.get("Support Operator", {}) if isinstance(selections, dict) else None
+    )
+    if not isinstance(scopes, dict):
+        return False
+    chosen = scopes.get(scope)
+    if chosen is None and len(pool) == 1:
+        return index == 0
+    return (
+        isinstance(chosen, list)
+        and instance < len(chosen)
+        and type(chosen[instance]) is int
+        and chosen[instance] == index
+    )
+
+
 def _epic_integration_operator(assignment):
     target = assignment["target"]
     plan = target.get("procedure_plan", {})
@@ -230,6 +313,11 @@ def prepare_role_initialization(
         raise BundleError(
             "not-established", "Role selection differs from the scoped assignment"
         )
+    if not _wrapper_assignment_allowed(assignment, profile):
+        raise BundleError(
+            "incompatible",
+            "herdr-zcode needs an approved factual Support Operator assignment",
+        )
 
     scope = _work_scope(assignment)
     if not all(_known(value) for value in (*scope.values(), workflow_session)):
@@ -293,7 +381,9 @@ def _settings_outcome(settings, profile):
         required = {key: profile[key] for key in controls}
 
     resolution = settings.get("model_resolution")
-    missing = False
+    missing = _wrapper_profile(profile) and not all(
+        _known(observed.get(key)) for key in ("model", "effort")
+    )
     for key, requested in required.items():
         compatible = {requested}
         if (
@@ -363,21 +453,35 @@ def correlate_role_instance(
     prior_profile = expected.get("profile")
     if not prior_profile:
         return result("unresolved", "profile")
+    if _wrapper_profile(profile) and not _valid_wrapper_profile(profile, role):
+        return result("mismatch", "profile")
     if _configuration(profile) != _configuration(prior_profile):
         return result("mismatch", "profile")
     route = profile["route"]
-    if not _known(observation.get("route")):
+    observed_route = _channel.actor_route(observation)
+    if observed_route is None:
         return result("unresolved", "route")
-    if observation["route"] != route:
+    if (
+        observed_route != route
+        or _channel.actor_route(expected, default=route) != route
+    ):
         return result("mismatch", "route")
-    identity = ("public_handle", "runtime_session")
+    identity = _channel.ACTOR_FIELDS
     if route == "herdr":
-        identity += ("herdr_session", "pane", "occupant")
+        adapter = _channel._herdr_adapter(expected)
+        observed_adapter = _channel._herdr_adapter(observation)
+        if adapter is None or observed_adapter is None:
+            return result("unresolved", "adapter")
+        if adapter != observed_adapter:
+            return result("mismatch", "adapter")
+        identity += _channel.HERDR_ADDRESSES[adapter]
     for field in identity:
         if not _known(expected.get(field)) or not _known(observation.get(field)):
             return result("unresolved", field)
         if expected[field] != observation[field]:
             return result("mismatch", field)
+    if not same_actor_identity(expected, observation, default_route=route):
+        return result("unresolved", "identity")
 
     settings_outcome = _settings_outcome(settings, prior_profile)
     if settings_outcome is not None:
@@ -580,6 +684,8 @@ def actual_slot_instance(scoped, claim):
         "workflow_session": session,
         "profile": scoped["target"]["role_execution"],
     }
+    if not _wrapper_assignment_allowed(scoped, brief["profile"]):
+        return None
     result = correlate_role_instance(
         brief,
         claim["expected"],
@@ -643,35 +749,27 @@ def validate_duty_evidence(scoped, evidence, claim, actor):
 
 
 def actor_keys(actor):
-    keys = {("public", actor["public_handle"]), ("runtime", actor["runtime_session"])}
-    if actor["route"] == "herdr":
-        keys.add(("occupant", actor["herdr_session"], actor["occupant"]))
+    identity = _actor_identity(actor, occupant_only=True)
+    if identity is None:
+        raise ValueError("Missing or invalid actual actor identity")
+    keys = {
+        ("public", identity["public_handle"]),
+        ("runtime", identity["runtime_session"]),
+    }
+    if identity["route"] == "herdr":
+        keys.add(_channel._herdr_key(identity, "occupant"))
     return keys
 
 
-def retained_assessment_actor_keys(native, expected_route):
+def retained_assessment_actor_keys(native, expected_route=None):
     """Read observed identity from a pinned original assessment."""
-    execution = native.get("execution")
-    execution_route = execution.get("route") if isinstance(execution, dict) else None
-    route = native.get("route", execution_route)
-    if (
-        route not in ("native", "herdr")
-        or route != expected_route
-        or execution_route not in (None, route)
-        or not _known(native.get("public_handle"))
-        or not _known(native.get("runtime_session"))
-        or (
-            route == "herdr"
-            and not all(
-                _known(native.get(field)) for field in ("herdr_session", "occupant")
-            )
-        )
-    ):
+    identity = _actor_identity(native, occupant_only=True)
+    if identity is None or expected_route not in (None, identity["route"]):
         raise BundleError(
             "not-established",
             "Omitted re-entry seat lacks its observed original identity",
         )
-    return actor_keys({**native, "route": route})
+    return actor_keys(identity)
 
 
 def original_author_keys(work, authors, references, *, member_reports=None):
@@ -749,15 +847,7 @@ def original_author_keys(work, authors, references, *, member_reports=None):
             )
             or not isinstance(native, dict)
             or native.get("public_handle") != handle
-            or not _known(native.get("runtime_session"))
-            or native.get("route") not in ("native", "herdr")
-            or (
-                native.get("route") == "herdr"
-                and not all(
-                    _known(native.get(field))
-                    for field in ("herdr_session", "pane", "occupant")
-                )
-            )
+            or _actor_identity(native) is None
         ):
             raise BundleError(
                 "not-established",
@@ -809,17 +899,19 @@ def archived_investigator_report(report, pin, reservation, *, protocol):
 
 def validate_independent_seats(author_keys, actors, other_actors):
     """Check first-view and affected seats using actual, original identities."""
-    if any(actor_keys(actor) & author_keys for actor in actors):
-        raise BundleError(
-            "not-established", "Independent seat lacks a ready non-author instance"
-        )
     seen = set()
-    for actor in [*actors, *other_actors]:
-        if actor is None:
+    for index, actor in enumerate([*actors, *other_actors]):
+        independent = index < len(actors)
+        if actor is None and not independent:
             continue
-        keys = actor_keys(actor)
-        if actor["route"] == "herdr":
-            keys.add(("pane", actor["herdr_session"], actor["pane"]))
+        identity = _actor_identity(actor)
+        if identity is None or (independent and actor_keys(identity) & author_keys):
+            raise BundleError(
+                "not-established", "Independent seat lacks a ready non-author instance"
+            )
+        keys = actor_keys(identity)
+        if identity["route"] == "herdr":
+            keys.add(_channel._herdr_key(identity, "location"))
         if seen & keys:
             raise BundleError(
                 "not-established",
@@ -830,7 +922,8 @@ def validate_independent_seats(author_keys, actors, other_actors):
 
 def _writer_fence(scoped, actor, plan, paths, selector):
     status = scoped["procedure"]["native"]
-    expected = {
+    identity = _actor_identity(actor) or {}
+    return {
         "source": "coordinator",
         "decision": "approved",
         "workflow_session": status["session"]["id"],
@@ -842,20 +935,20 @@ def _writer_fence(scoped, actor, plan, paths, selector):
         "work_scope": _work_scope(scoped),
         "assignment_scope": scoped["work"]["assignment_scope"],
         "paths": paths,
-        "public_handle": actor["public_handle"],
-        "runtime_session": actor["runtime_session"],
+        **{
+            key: value
+            for key, value in identity.items()
+            if key != "route" and (key != "adapter" or "adapter" in actor)
+        },
     }
-    if actor["route"] == "herdr":
-        expected.update(
-            {key: actor[key] for key in ("herdr_session", "pane", "occupant")}
-        )
-    return expected
 
 
-def _matches_writer(grant, expected, scope):
+def _matches_writer(grant, expected, scope, *, actor):
     paths = expected["paths"]
+    identity_fields = set(_channel.ACTOR_FIELDS) | _channel.HERDR_FIELDS
     return (
-        _known(grant.get("reference"))
+        same_actor_identity(grant, expected, default_route=_channel.actor_route(actor))
+        and _known(grant.get("reference"))
         and _channel.valid_plan_reference(expected["plan"])
         and scope.get("plan") == expected["plan"]
         and _known(expected["attempt"])
@@ -864,7 +957,14 @@ def _matches_writer(grant, expected, scope):
         and bool(paths)
         and all(_project_path(path) for path in paths)
         and len(set(paths)) == len(paths)
-        and _same_fences(grant, expected)
+        and _same_fences(
+            grant,
+            {
+                key: value
+                for key, value in expected.items()
+                if key not in identity_fields
+            },
+        )
     )
 
 
@@ -909,7 +1009,7 @@ def writer_assignment(invocation, scoped, slot, declaration, evidence, actor):
     if (
         not effects
         or (current.get("node") or {}).get("graph_node_id") != node
-        or not _matches_writer(grant, expected, scope)
+        or not _matches_writer(grant, expected, scope, actor=actor)
     ):
         scoped["authority"]["allowed"] = [
             "Scoped delivery preparation without product writes"
@@ -965,7 +1065,7 @@ def _output_disposed(row):
     )
 
 
-def factual_support_handoff(scoped, actor, report):
+def factual_support_handoff(scoped, actor, report, *, settled_reservation=None):
     """Preserve the complete ordinary SO report and creator-owned output disposition."""
     if (
         scoped.get("role") != "executor"
@@ -989,11 +1089,28 @@ def factual_support_handoff(scoped, actor, report):
             "incompatible", "Support may return scoped factual Action outputs only"
         )
     native = report.get("native")
+    attributed = (
+        isinstance(native, dict)
+        and native.get("public_handle") == actor["public_handle"]
+        and native.get("runtime_session") == actor.get("runtime_session")
+    )
+    profile = scoped["target"].get("role_execution", {})
+    if isinstance(profile, dict) and _wrapper_profile(profile):
+        identity = _actor_identity(actor)
+        reservation = settled_reservation or {}
+        attributed = (
+            _wrapper_assignment_allowed(scoped, profile)
+            and identity is not None
+            and _report_matches_actor(
+                native,
+                identity,
+                reservation.get("original"),
+                reservation.get("request"),
+            )
+        )
     results = report.get("results")
     if (
-        not isinstance(native, dict)
-        or native.get("public_handle") != actor["public_handle"]
-        or native.get("runtime_session") != actor.get("runtime_session")
+        not attributed
         or not isinstance(results, list)
         or not all(
             isinstance(row, dict)
@@ -1143,24 +1260,64 @@ def _reservation_records(reservation):
     return assignment
 
 
-def _actor_identity(actor):
-    if not isinstance(actor, dict) or actor.get("route") not in ("native", "herdr"):
+def _actor_identity(actor, *, default_route=None, occupant_only=False):
+    route = _channel.actor_route(actor, default=default_route)
+    if route is None or not all(
+        _known(actor.get(key)) for key in _channel.ACTOR_FIELDS
+    ):
         return None
-    fields = ["route", "public_handle", "runtime_session"]
-    if actor["route"] == "herdr":
-        fields += ["herdr_session", "pane", "occupant"]
-    if all(_known(actor.get(field)) for field in fields):
-        return {field: actor[field] for field in fields}
-    return None
+    identity = {"route": route, **{key: actor[key] for key in _channel.ACTOR_FIELDS}}
+    if route == "herdr":
+        address = _channel._herdr_address(actor, occupant_only=occupant_only)
+        return None if address is None else {**identity, **address}
+    if any(actor.get(key) is not None for key in _channel.HERDR_FIELDS):
+        return None
+    return identity
+
+
+def same_actor_identity(left, right, *, default_route=None):
+    prior = _actor_identity(left, default_route=default_route)
+    return prior is not None and prior == _actor_identity(
+        right, default_route=default_route
+    )
+
+
+def same_role_claim(left, right):
+    """Compare full claims while interpreting an omitted TUI adapter in memory."""
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return False
+    for field in ("expected", "observation"):
+        old, new = left.get(field), right.get(field)
+        profile = (
+            new.get("profile")
+            if isinstance(new, dict) and field == "expected"
+            else None
+        )
+        route = profile.get("route") if isinstance(profile, dict) else None
+        if not same_actor_identity(old, new, default_route=route) or {
+            key: value for key, value in old.items() if key != "adapter"
+        } != {key: value for key, value in new.items() if key != "adapter"}:
+            return False
+    return {
+        key: value
+        for key, value in left.items()
+        if key not in ("expected", "observation")
+    } == {
+        key: value
+        for key, value in right.items()
+        if key not in ("expected", "observation")
+    }
 
 
 def _same_occupancy(actor, other):
+    actor, other = _actor_identity(actor), _actor_identity(other)
+    if actor is None or other is None:
+        return True
     if actor_keys(actor) & actor_keys(other):
         return True
-    return actor["route"] == other["route"] == "herdr" and (
-        actor["herdr_session"],
-        actor["pane"],
-    ) == (other["herdr_session"], other["pane"])
+    return actor["route"] == other["route"] == "herdr" and _channel._herdr_key(
+        actor, "location"
+    ) == _channel._herdr_key(other, "location")
 
 
 def _frame(status):
@@ -1846,7 +2003,7 @@ def _writer_is_current(assignment, active, revoked, actor):
         scope.get("paths"),
         selector,
     )
-    return _matches_writer(grant, {**expected, **before}, scope)
+    return _matches_writer(grant, {**expected, **before}, scope, actor=actor)
 
 
 def _channel_delivery(assignment, context, actor):
@@ -1939,12 +2096,12 @@ def reserve(assignment, context, instance, request, *, repository=None):
     actor = _actor_identity(observed)
     if actor is None:
         return held("actual-instance-unavailable")
+    if not _wrapper_assignment_allowed(assignment, target.get("role_execution")):
+        return held("support-operator-profile-unverified")
     if _channel._assigned_target(assignment) is None:
         return held("assignment-target-unverified")
     native = _optional_record(assignment, "native")
-    if any(
-        _known(native.get(key)) and native[key] != value for key, value in actor.items()
-    ):
+    if not _matches_actor_fields(native, actor, allow_placeholders=True):
         return held("actual-instance-unverified")
     writer = authority.get("writer_grant") is not None or "writer_scope" in target
     duplicate = None
@@ -2040,7 +2197,9 @@ def reserve(assignment, context, instance, request, *, repository=None):
                 handle
                 for handle, participant in participants.items()
                 if isinstance(participant, dict)
-                and participant.get("runtime") == _channel._actor_runtime(actor)
+                and same_actor_identity(
+                    _channel._runtime_actor(participant.get("runtime")), actor
+                )
                 and participant.get("role") == expected_role
                 and participant.get("status") == "active"
             ]
@@ -2114,7 +2273,11 @@ def reserve(assignment, context, instance, request, *, repository=None):
             "status": "reserved",
             "reservation": {
                 "assignment": assignment,
-                "instance": actor,
+                "instance": {
+                    key: value
+                    for key, value in actor.items()
+                    if key != "adapter" or "adapter" in observed
+                },
                 "request": request,
                 **checked_plan,
                 **({"channel_delivery": channel_delivery} if channel_delivery else {}),
@@ -2821,7 +2984,7 @@ def _producer_proof(original, actor, request):
     return (
         isinstance(proof, dict)
         and proof.keys() == {"instance", "operation", "report", "observation"}
-        and _actor_identity(proof["instance"]) == actor
+        and same_actor_identity(proof["instance"], actor)
         and proof["operation"] == request["reference"]
         and isinstance(proof["report"], dict)
         and _byte_identity(proof["report"], original["body"])
@@ -2829,21 +2992,23 @@ def _producer_proof(original, actor, request):
     )
 
 
+def _matches_actor_fields(claim, actor, *, allow_placeholders=False):
+    fields = {"route", *_channel.ACTOR_FIELDS}
+    supplied = {
+        key: value
+        for key, value in claim.items()
+        if key in fields | _channel.HERDR_FIELDS | {"execution"}
+        and (not allow_placeholders or key not in fields or _known(value))
+    }
+    return _actor_identity({**actor, **supplied}) == actor
+
+
 def _report_matches_actor(native, actor, original, request):
-    if not isinstance(native, dict):
+    if not isinstance(native, dict) or not _matches_actor_fields(native, actor):
         return False
-    execution = native.get("execution")
-    if "execution" in native and (
-        not isinstance(execution, dict)
-        or ("route" in execution and execution["route"] != actor["route"])
-    ):
-        return False
-    if any(native[key] != value for key, value in actor.items() if key in native):
-        return False
-    if "producer_proof" in original:
+    if original is not None and "producer_proof" in original:
         return _producer_proof(original, actor, request)
-    route = native.get("route", (execution or {}).get("route"))
-    return _actor_identity({**native, "route": route}) == actor
+    return same_actor_identity(native, actor)
 
 
 def _matches_delivery(binding, channel):
@@ -2946,12 +3111,16 @@ def intake(reservation, original, selection=None, *, repository=None):
 
     if (
         actor is None
-        or _actor_identity(original.get("instance")) != actor
+        or not same_actor_identity(original.get("instance"), actor)
         or not _same_request(original.get("request"), request)
         or not isinstance(receipt, dict)
         or receipt.get("reference") != request["reference"]
     ):
         return held("original-operation-mismatch")
+    if not _wrapper_assignment_allowed(
+        assignment, assignment["target"].get("role_execution")
+    ):
+        return held("support-operator-profile-unverified")
     if (
         original.get("status") != "complete"
         or original.get("mode") not in ("body", "reference")
@@ -3311,7 +3480,7 @@ def settle(reservation, observation):
             return held("channel-handling-unverified")
     operation = observation.get("operation")
     if (
-        actor != _actor_identity(observation.get("instance"))
+        not same_actor_identity(actor, observation.get("instance"))
         or not _same_request(observation.get("request"), request)
         or observation.get("basis") != "current-observation"
         or not _terminal_operation(operation)

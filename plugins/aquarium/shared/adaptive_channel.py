@@ -21,7 +21,10 @@ ROLES = {
     "Support Operator": "worker",
 }
 TUI_ADDRESS = ("herdr_session", "pane", "occupant")
-ACTOR_FIELDS = ("public_handle", "runtime_session", *TUI_ADDRESS)
+CORE_ADDRESS = ("endpoint", "terminal", "occupant")
+HERDR_ADDRESSES = {"herdr-tui": TUI_ADDRESS, "herdr-core": CORE_ADDRESS}
+HERDR_FIELDS = {"adapter", "address", *TUI_ADDRESS, *CORE_ADDRESS}
+ACTOR_FIELDS = ("public_handle", "runtime_session")
 MESSAGE_KINDS = ("report", "question", "relay_request")
 INLINE_BYTES = 65_536
 ACK_NOTE_BYTES = 8_000
@@ -447,36 +450,86 @@ def _plan_ensure(state, admission, request):
     )
 
 
+def _herdr_adapter(actor):
+    adapter = actor.get("adapter", "herdr-tui")
+    fields = HERDR_ADDRESSES.get(adapter) if isinstance(adapter, str) else None
+    if fields is None or actor.keys() & (HERDR_FIELDS - {"adapter", *fields}):
+        return None
+    return adapter
+
+
+def _herdr_address(actor, *, occupant_only=False):
+    adapter = _herdr_adapter(actor)
+    if adapter is None:
+        return None
+    namespace, location, occupant = HERDR_ADDRESSES[adapter]
+    fields = (
+        (namespace, occupant)
+        if occupant_only and location not in actor
+        else (namespace, location, occupant)
+    )
+    if not all(_known(actor.get(key)) for key in fields):
+        return None
+    return {"adapter": adapter, **{key: actor[key] for key in fields}}
+
+
+def _herdr_key(actor, field):
+    adapter = actor["adapter"]
+    namespace, location, occupant = HERDR_ADDRESSES[adapter]
+    key = occupant if field == "occupant" else location
+    return (field, adapter, actor[namespace], actor[key])
+
+
+def actor_route(actor, *, default=None):
+    if not isinstance(actor, dict):
+        return None
+    execution = actor.get("execution", {})
+    if not isinstance(execution, dict):
+        return None
+    route = actor.get("route", execution.get("route", default))
+    if route in ("native", "herdr") and execution.get("route", route) == route:
+        return route
+    return None
+
+
 def _actor_runtime(actor):
-    if (
-        not isinstance(actor, dict)
-        or actor.get("route") != "herdr"
-        or not all(_known(actor.get(key)) for key in ACTOR_FIELDS)
+    if actor_route(actor) != "herdr" or not all(
+        _known(actor.get(key)) for key in ACTOR_FIELDS
     ):
         return None
+    address = _herdr_address(actor)
+    if address is None:
+        return None
     return {
-        "adapter": "herdr-tui",
+        "adapter": address.pop("adapter"),
         "public_handle": actor["public_handle"],
         "runtime_session": actor["runtime_session"],
-        "address": {key: actor[key] for key in TUI_ADDRESS},
+        "address": address,
     }
 
 
 def _runtime_actor(runtime):
-    if not isinstance(runtime, dict) or runtime.get("adapter") != "herdr-tui":
+    if not isinstance(runtime, dict) or runtime.keys() != {
+        "adapter",
+        "public_handle",
+        "runtime_session",
+        "address",
+    }:
         return None
-    address = runtime.get("address")
-    if not isinstance(address, dict) or address.keys() != set(TUI_ADDRESS):
+    adapter, address = runtime["adapter"], runtime["address"]
+    fields = HERDR_ADDRESSES.get(adapter) if isinstance(adapter, str) else None
+    if fields is None or not isinstance(address, dict) or address.keys() != set(fields):
         return None
     actor = {
         "route": "herdr",
+        "adapter": adapter,
         "public_handle": runtime.get("public_handle"),
         "runtime_session": runtime.get("runtime_session"),
         **address,
     }
-    if _actor_runtime(actor) != runtime:
-        return None
-    return actor
+    return (
+        actor if all(_known(actor[key]) for key in (*ACTOR_FIELDS, *fields)) else None
+    )
 
 
 def _same_brief(brief, observation):
@@ -533,12 +586,8 @@ def _same_occupancy(actor, other):
     return (
         actor["public_handle"] == other["public_handle"]
         or actor["runtime_session"] == other["runtime_session"]
-        or (
-            actor["herdr_session"] == other["herdr_session"]
-            and (
-                actor["pane"] == other["pane"] or actor["occupant"] == other["occupant"]
-            )
-        )
+        or _herdr_key(actor, "occupant") == _herdr_key(other, "occupant")
+        or _herdr_key(actor, "location") == _herdr_key(other, "location")
     )
 
 
@@ -1913,7 +1962,8 @@ def _participant_post_context(invocation, channel, participant, pending):
             for key in ("installation", "actor", "cwd")
         )
         and original["arguments"].get("from") == handle
-        and original["subject"].get("instance") == participant["instance"]
+        and _actor_runtime(original["subject"].get("instance"))
+        == _actor_runtime(participant["instance"])
     )
 
 

@@ -34,8 +34,9 @@ project MCP, provider, or paired skill does not block Herdr, Subagent Review,
 or a waiver. For Herdr, use the [shared selector](herdr-supervision.md#select-a-runtime-for-new-work)
 and check only the selected adapter's prerequisites. Carry the adapter with
 the approved Review Brief. Recover an issued operation with its original
-adapter and native handle. A linked Squad Channel Core checkpoint stops
-before launch or Brief transmission while the current binding supports only TUI.
+adapter and native handle. A linked Squad Channel checkpoint accepts either
+TUI or Core. Verify the approved adapter and Channel binding before launch or
+Brief transmission and hold on an unsupported or mismatched binding.
 Subagent Review requires fresh host delegation for its expected team and any
 explicitly requested model or effort. A waiver requires no backend readiness.
 
