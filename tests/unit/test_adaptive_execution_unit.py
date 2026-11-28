@@ -9073,6 +9073,10 @@ def test_a6_handler_commit_uses_current_ledger_instead_of_earlier_acceptance(
         "omitted-author",
         "missing-authors",
         "wrong-candidate",
+        "t232-harness-only",
+        "t232-partial",
+        "t232-contradictory",
+        "t232-foreign",
     ],
 )
 def test_a6_handler_rendered_delivery_consumes_resolved_native_receipt(tmp_path, case):
@@ -9137,10 +9141,24 @@ def test_a6_handler_rendered_delivery_consumes_resolved_native_receipt(tmp_path,
         "sha256": sha256(raw),
         "bytes": len(raw),
     }
+    native_receipt = {}
+    if case.startswith("t232-"):
+        from test_adaptive_roles_unit import herdr_actor
+
+        native_receipt["native"] = {
+            "t232-harness-only": {"harness": "codex", "execution": {"cli": "codex"}},
+            "t232-partial": {"public_handle": actor["public_handle"]},
+            "t232-contradictory": {
+                **herdr_actor("herdr-core"),
+                "execution": {"route": "native"},
+            },
+            "t232-foreign": herdr_actor("herdr-core"),
+        }[case]
     receipt = a6_original(
         tmp_path,
         "rendered.json",
         {
+            **native_receipt,
             "receipt_id": "rendered",
             "target": "candidate-b",
             "basis_attempt": "ui-basis-attempt",
@@ -9268,10 +9286,13 @@ def test_a6_handler_rendered_delivery_consumes_resolved_native_receipt(tmp_path,
             "omitted-author",
             "missing-authors",
             "wrong-candidate",
+            "t232-partial",
+            "t232-contradictory",
+            "t232-foreign",
         }
         else route
     ), result
-    if case == "review":
+    if case in ("review", "t232-harness-only"):
         assert not result["gaps"] and result["covered"][0]["source"] == "review"
 
 
@@ -21729,3 +21750,70 @@ def test_squad_reuse_original_restores_both_roadmap_candidate_aliases(monkeypatc
         == assignment["target"]["squad"]["candidate"]
         == "postimage"
     )
+
+
+def test_t232_settled_support_compares_canonical_json_and_actor():
+    from adaptive_roles import factual_support_handoff, intake, reserve, settle
+    from test_adaptive_roles_unit import (
+        WRAPPER_PROFILE,
+        brief_for,
+        herdr_actor,
+        make_original,
+        observation_for,
+        observations,
+        reservation_case,
+        wrapper_assignment,
+    )
+
+    args = reservation_case(adapter="herdr-core")
+    scoped = args["assignment"]
+    approved = wrapper_assignment()
+    scoped["work"].update(approved["work"])
+    scoped["target"].update(approved["target"])
+    expected, observed = observations(brief_for(scoped), "herdr-core")
+    observed["settings"].update(
+        observed=WRAPPER_PROFILE.copy(), profile_status="matched"
+    )
+    args["instance"].update(expected=expected, observation=observed)
+    args["context"]["dispatches"] = [copy.deepcopy(scoped)]
+    reserved = reserve(**args)
+    assert reserved["status"] == "reserved", reserved
+    reservation = reserved["reservation"]
+    actor = reservation["instance"]
+    original = make_original(reservation)
+    report = json.loads(original["body"])
+    report["evidence"][0]["bytes"] = 1
+    report["results"] = [
+        {"fact": "The original has one byte", "evidence": report["evidence"]}
+    ]
+    assert report["authority"]["effects"] == [] and report["changed_artifacts"] == []
+    assert {"writer_grant", "commit_grants"}.isdisjoint(report["authority"])
+    original["body"] = json.dumps(report, sort_keys=True, indent=2)
+    admitted = intake(reservation, original)
+    assert admitted["status"] == "intaken", admitted
+    received = admitted["reservation"]
+    observation = observation_for(received)
+    observation["outputs"][0]["bytes"] = 1
+    settled = settle(received, observation)
+    assert settled["status"] == "settled", settled
+    proof = settled["reservation"]
+    assert execution.settled_support_reservation(scoped, actor, report, proof) == proof
+    assert (
+        factual_support_handoff(scoped, actor, report, settled_reservation=proof)[
+            "report"
+        ]
+        == report
+    )
+
+    changed = copy.deepcopy(report)
+    changed["evidence"][0]["bytes"] = True
+    assert changed == report  # Python equality alone would admit this mutation.
+    with pytest.raises(BundleError, match="original attributed result"):
+        execution.settled_support_reservation(scoped, actor, changed, proof)
+    with pytest.raises(BundleError, match="original attributed result"):
+        execution.settled_support_reservation(
+            scoped, herdr_actor("herdr-tui"), report, proof
+        )
+    foreign = {**proof, "request": {**proof["request"], "reference": "foreign"}}
+    with pytest.raises(BundleError, match="settled original support operation"):
+        execution.settled_support_reservation(scoped, actor, report, foreign)

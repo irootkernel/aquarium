@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 PROFILES_ROOT = REPOSITORY / "tests/vm/profiles"
@@ -785,6 +786,56 @@ class FullCombinationProfilePairTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+
+def test_t232_herdr_runtimes_uses_sealed_podway_candidate(tmp_path):
+    bundle_path = REPOSITORY / "tests/vm/host_bundle.py"
+    spec = importlib.util.spec_from_file_location(
+        "vm_herdr_runtimes_profiles", bundle_path
+    )
+    assert spec is not None and spec.loader is not None
+    bundle = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = bundle
+    spec.loader.exec_module(bundle)
+    suite = bundle.load_suites()["suites"][bundle.HERDR_RUNTIMES.SUITE]
+    assert suite["environment_profile"] == "podway-candidate"
+    baseline = load_json(FullCombinationProfilePairTest.STABLE)
+    ordinary = bundle.derive_candidate_profile(
+        baseline, "a" * 64, "v0.1.24-dev.123456789abc", "b" * 64
+    )
+    selected = copy.deepcopy(ordinary)
+    release = tmp_path / "release"
+    for name in bundle.PODWAY_RELEASE_FILES:
+        path = release / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name)
+    with mock.patch.object(
+        bundle,
+        "PODWAY_RELEASE_FILES",
+        {
+            name: hashlib.sha256((release / name).read_bytes()).hexdigest()
+            for name in bundle.PODWAY_RELEASE_FILES
+        },
+    ):
+        _, receipt = bundle.seal_podway_release(
+            release.resolve(), tmp_path / "bundle", selected
+        )
+    assert load_validator().validate_profile(selected) == []
+    assert (
+        len({profile["profile_id"] for profile in (baseline, ordinary, selected)}) == 3
+    )
+    components = {component["name"]: component for component in selected["components"]}
+    assert components["aquarium-plugin"]["sealed_artifact"]["tree_sha256"] == "a" * 64
+    assert (
+        components["podway"]["executable_sha256"]
+        == "sha256:" + receipt["binary_sha256"]
+    )
+    assert (
+        components["use-podway"]["skill_tree"]["sha256"] == receipt["skill_tree_sha256"]
+    )
+    assert {"hc", "herdr", "sorage", "herdr-zcode", "node", "npm"}.isdisjoint(
+        components
+    )
 
 
 if __name__ == "__main__":

@@ -647,6 +647,63 @@
         "run_seconds": 0
       }
     },
+    "herdr-runtimes": {
+      "modes": [
+        "manual"
+      ],
+      "environment_profile": "podway-candidate",
+      "argv": [
+        "/bin/sh",
+        "tests/vm/recipes/guest_entry.sh",
+        "--suite",
+        "herdr-runtimes",
+        "--phase",
+        "prepare"
+      ],
+      "setup_argv": [
+        "/bin/sh",
+        "-c",
+        "umask 077 && printf '%s' \"$HAEPARI_PARENT_CONTEXT\" > ../operator-parent-context.json"
+      ],
+      "cwd": "harness",
+      "required_outputs": [
+        "results/herdr-runtimes/prepared.json",
+        "results/herdr-runtimes/candidate.json",
+        "results/herdr-runtimes/case-evidence.json",
+        "results/herdr-runtimes/consumer-cleanup.json",
+        "results/herdr-runtimes/consumer-result.json",
+        "results/herdr-runtimes/inventories.json",
+        "results/herdr-runtimes/originals.tar",
+        "results/herdr-runtimes/originals.manifest.json",
+        "results/herdr-runtimes/stage-evidence.json",
+        "results/herdr-runtimes/result.json"
+      ],
+      "manual": {
+        "scenario_document": "harness/tests/vm/recipes/scenarios/herdr-runtimes.md",
+        "required_scenarios": [
+          "standalone-tui",
+          "standalone-core",
+          "handler-checkpoints",
+          "repeat-continuity",
+          "observer-timeout",
+          "caller-refusal",
+          "mixed-squad",
+          "zcode-core-support",
+          "zcode-role-refusal",
+          "restoration"
+        ]
+      },
+      "effects_mode": "live",
+      "authorization_reference": "epic-049-task233-explicit-vm-test-authority",
+      "deadlines": {
+        "queue_seconds": 26100,
+        "prepare_seconds": 900,
+        "manual_seconds": 21600,
+        "collect_seconds": 900,
+        "cleanup_seconds": 900,
+        "run_seconds": 0
+      }
+    },
     "sorage-adoption": {
       "modes": [
         "manual"

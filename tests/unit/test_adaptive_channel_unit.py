@@ -25,6 +25,7 @@ from test_adaptive_roles_unit import (
     HERDR,
     assignment,
     brief_for,
+    herdr_actor,
     observations,
     pin,
     reservation_case,
@@ -266,11 +267,17 @@ def role_claim(role="Task Operator"):
 
 
 def runtime_for(actor):
+    adapter = actor.get("adapter", "herdr-tui")
+    fields = (
+        ("endpoint", "terminal", "occupant")
+        if adapter == "herdr-core"
+        else ("herdr_session", "pane", "occupant")
+    )
     return {
-        "adapter": "herdr-tui",
+        "adapter": adapter,
         "public_handle": actor["public_handle"],
         "runtime_session": actor["runtime_session"],
-        "address": {key: actor[key] for key in ("herdr_session", "pane", "occupant")},
+        "address": {key: actor[key] for key in fields},
     }
 
 
@@ -2157,3 +2164,143 @@ def test_channel_sender_requires_the_assigned_role_even_on_the_same_instance(
         "status": "stale",
         "reason": "participant-role-mismatch",
     }
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize(
+    ("role", "wanted"),
+    [
+        ("Epic Evaluator", "judge"),
+        ("Task Evaluator", "judge"),
+        ("Task Operator", "worker"),
+        ("Support Operator", "worker"),
+        ("Release Evaluator", "judge"),
+        ("Release Executor", "worker"),
+    ],
+)
+def test_t232_bind_and_correlate_both_adapters_for_epic_and_release(
+    adapter, role, wanted
+):
+    claim = role_claim()
+    claim["brief"]["display_role"] = role
+    for name in ("expected", "observation"):
+        actor = claim[name]
+        del actor["herdr_session"], actor["pane"]
+        actor.update(herdr_actor(adapter), display_role=role)
+    claim["result"] = correlate_role_instance(
+        claim["brief"],
+        claim["expected"],
+        claim["observation"],
+        original_operation=claim["original_operation"],
+    )
+    state = added(claim=claim)
+    runtime = runtime_for(claim["observation"])
+    assert state["channel"]["participants"]["worker-1"] == {
+        "role": wanted,
+        "runtime": runtime,
+        "status": "active",
+    }
+    reused = plan("bind", state=state, **bind_request(claim, reuse=True))
+    assert (reused["status"], reused["reason"], reused["operation"]) == (
+        "ready",
+        "same-participant",
+        None,
+    )
+    reservation = reserve(**reservation_case(adapter=adapter))["reservation"]
+    reservation["assignment"]["work"]["display_role"] = role
+    receipt = {
+        "channel_id": CHANNEL_ID,
+        "from": "worker-1",
+        "seq": 3,
+        "body": " unchanged \n",
+    }
+    original = deepcopy(receipt)
+    assert correlate_sender(
+        channel=state["channel"], reservation=reservation, receipt=receipt
+    ) == {
+        "status": "matched",
+        "reason": "same-participant",
+    }
+    assert receipt == original
+    alternate = "herdr-core" if adapter == "herdr-tui" else "herdr-tui"
+    assert correlate_sender(
+        channel=state["channel"],
+        reservation={**reservation, "instance": herdr_actor(alternate)},
+        receipt=receipt,
+    ) == {"status": "stale", "reason": "identity-mismatch"}
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+def test_t232_roster_scopes_occupancy_to_adapter_and_namespace(adapter):
+    def claim_for(identity):
+        claim = role_claim()
+        for name in ("expected", "observation"):
+            del claim[name]["herdr_session"], claim[name]["pane"]
+            claim[name].update(identity)
+        return claim
+
+    active = added(claim=claim_for(herdr_actor(adapter)))
+    other_adapter = "herdr-core" if adapter == "herdr-tui" else "herdr-tui"
+    peer = herdr_actor(other_adapter, handle="peer", runtime="peer-session")
+    state = added(state=active, claim=claim_for(peer), handle="worker-2")
+    assert state["channel"]["participants"]["worker-2"]["runtime"] == runtime_for(peer)
+    for changed in ({"location": "different"}, {"occupant": "different"}):
+        actor = herdr_actor(
+            adapter, handle="candidate", runtime="candidate-session", **changed
+        )
+        rejected = plan(
+            "bind", state=state, **bind_request(claim_for(actor), "worker-3")
+        )
+        assert (rejected["status"], rejected["reason"], rejected["operation"]) == (
+            "held",
+            "participant-conflict",
+            None,
+        )
+        assert rejected["channel"] == state["channel"]
+
+
+@pytest.mark.parametrize(
+    ("adapter", "location", "foreign_field"),
+    [("herdr-tui", "pane", "terminal"), ("herdr-core", "terminal", "herdr_session")],
+)
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "missing-adapter",
+        "unknown-adapter",
+        "partial",
+        "blank",
+        "mixed",
+        "type",
+        "routes",
+    ],
+)
+def test_t232_nested_channel_envelope_refuses_malformed_binding(
+    adapter, location, foreign_field, defect
+):
+    claim = role_claim()
+    observation = claim["observation"]
+    del observation["herdr_session"], observation["pane"]
+    observation.update(herdr_actor(adapter))
+    request = bind_request(claim)
+    runtime = request["runtime"]
+    if defect == "missing-adapter":
+        del runtime["adapter"]
+    elif defect == "unknown-adapter":
+        runtime["adapter"] = "unsupported"
+    elif defect == "partial":
+        del runtime["address"][location]
+    elif defect == "blank":
+        runtime["address"][location] = " "
+    elif defect == "mixed":
+        runtime["address"][foreign_field] = "extra"
+    elif defect == "type":
+        runtime["address"]["occupant"] = True
+    else:
+        request["evidence"]["observation"]["execution"] = {"route": "native"}
+    refused = plan("bind", state=opened(), **request)
+    assert (refused["status"], refused["reason"], refused["operation"]) == (
+        "held",
+        "identity-mismatch",
+        None,
+    )

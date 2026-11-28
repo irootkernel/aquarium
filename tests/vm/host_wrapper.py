@@ -1150,7 +1150,7 @@ def _verify_export(
     sealed_candidate: dict[str, Any],
     terminal_result: dict[str, Any],
 ) -> tuple[bool, dict[str, Any] | None] | None:
-    """Return the log-gap flag and verified suite result for an intact export."""
+    """Return the partial flag and verified suite result for an intact export."""
     destination = Path(destination)
     try:
         if not _safe_export_file(destination, "manifest.json"):
@@ -1285,7 +1285,29 @@ def _verify_export(
     for required in required_outputs:
         if not _valid_artifact_path(required):
             return None
-    if any(required not in declared for required in required_outputs):
+    missing_outputs = set(required_outputs) - declared.keys()
+    if missing_outputs:
+        if (
+            entry["suite"] == host_bundle.HERDR_RUNTIMES.SUITE
+            and result["schema"] == "haepari.result/v2"
+            and result.get("final_verdict") == "INCOMPLETE"
+            and result.get("evidence_completeness") == "partial"
+            and "output.log" in declared_logs
+            and "output.log" in listed
+            and missing_outputs
+            <= {
+                gap["path"]
+                for gap in gaps
+                if isinstance(gap, dict)
+                and isinstance(gap.get("path"), str)
+                and gap.get("reason") == "required_output_absent"
+            }
+            and all(
+                not os.path.lexists(destination / "artifacts" / path)
+                for path in missing_outputs
+            )
+        ):
+            return True, None
         return (True, None) if missing_guest_log else None
     # The consumed suite result is read only as one of the already-verified
     # listed files.
@@ -1320,6 +1342,33 @@ def _verify_export(
         suite=entry["suite"],
     ):
         return None
+    if entry["suite"] == host_bundle.HERDR_RUNTIMES.SUITE:
+        try:
+            if (
+                candidate.get("base_commit") != candidate["git_sha"]
+                or candidate.get("dirty_harness_snapshot") is not False
+                or type(result.get("lease_generation")) is not int
+                or result["lease_generation"] <= 0
+            ):
+                return None
+            binding = {
+                "job": {
+                    "job_id": result["job_id"],
+                    "lease_generation": str(result["lease_generation"]),
+                },
+                "candidate": candidate,
+                "profile_sha256": sealed_candidate["environment"]["profile_digest"],
+            }
+            if not host_bundle.HERDR_RUNTIMES.verify_export(
+                destination / "artifacts" / f"results/{entry['suite']}",
+                binding,
+                consumed,
+                required_outputs,
+                result,
+            ):
+                return None
+        except (OSError, KeyError, ValueError, TypeError, tarfile.TarError):
+            return None
     if entry["suite"] == host_bundle.MULGAE.SUITE:
         try:
             exported_job = consumed["job"]
@@ -1445,7 +1494,10 @@ def settle_suite_result(
             "development_version": binding.get("development_version"),
             "artifact_tree_sha256": binding.get("artifact_tree_sha256"),
         }
-        if entry["suite"] == host_bundle.MULGAE.SUITE:
+        if entry["suite"] in {
+            host_bundle.MULGAE.SUITE,
+            host_bundle.HERDR_RUNTIMES.SUITE,
+        }:
             sealed_candidate["environment"] = spec["environment"]
         suite_result = export_results(
             binary, run, entry, required_outputs, sealed_candidate, detail

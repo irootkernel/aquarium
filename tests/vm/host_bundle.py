@@ -249,6 +249,7 @@ def _load_profile_validator() -> Any:
 _TREE_DIGEST = _load_recipe_module("tree_digest")
 TreeDigestError = _TREE_DIGEST.TreeDigestError
 MULGAE = _load_recipe_module("mulgae_payload")
+HERDR_RUNTIMES = _load_recipe_module("herdr_runtimes")
 tree_sha256 = _TREE_DIGEST.tree_sha256
 _PROFILE_VALIDATOR = _load_profile_validator()
 skill_tree_digest_from_directory = _PROFILE_VALIDATOR.tree_digest_from_directory
@@ -1083,7 +1084,15 @@ def build_bundle(
     suite_map = declarations["suites"]
     # Role procedure qualification requires explicit manual selection.
     names = (
-        sorted(set(suite_map) - {"epic-role-procedures", "squad-channel", MULGAE.SUITE})
+        sorted(
+            set(suite_map)
+            - {
+                "epic-role-procedures",
+                "squad-channel",
+                MULGAE.SUITE,
+                HERDR_RUNTIMES.SUITE,
+            }
+        )
         if suites_selection == "all"
         else [suites_selection]
         if suites_selection in suite_map
@@ -1114,6 +1123,7 @@ def build_bundle(
         "epic-role-procedures",
         "squad-channel",
         MULGAE.SUITE,
+        HERDR_RUNTIMES.SUITE,
     } & set(names)
     exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
@@ -1134,6 +1144,7 @@ def build_bundle(
         "role-foundations",
         "epic-role-procedures",
         "squad-channel",
+        HERDR_RUNTIMES.SUITE,
     }
     combination = None
     if "haepari-combination" in names:
@@ -1213,6 +1224,7 @@ def build_bundle(
         "role-foundations",
         "epic-role-procedures",
         "squad-channel",
+        HERDR_RUNTIMES.SUITE,
     }.intersection(names):
         baseline_podway = next(
             row for row in stable_profile["components"] if row["name"] == "podway"
@@ -1227,7 +1239,11 @@ def build_bundle(
         )
         if (
             version != "0.2.14"
-            or {"epic-role-procedures", "squad-channel"}.intersection(names)
+            or {
+                "epic-role-procedures",
+                "squad-channel",
+                HERDR_RUNTIMES.SUITE,
+            }.intersection(names)
         ) and (
             expected_binary is None
             or baseline_podway["executable_sha256"] != "sha256:" + expected_binary
@@ -1352,7 +1368,7 @@ def build_bundle(
                 PODWAY_PREVIOUS_RELEASE_FILES,
             )
         )
-    if "squad-channel" in names:
+    if {"squad-channel", HERDR_RUNTIMES.SUITE}.intersection(names):
         baseline_components = {row["name"]: row for row in stable_profile["components"]}
         baseline_version = baseline_components["podway"]["version"].removeprefix("v")
         release_skill = (
@@ -1361,8 +1377,11 @@ def build_bundle(
         if skill_tree_digest_from_directory(release_skill) != baseline_components.get(
             "use-podway", {}
         ).get("skill_tree", {}).get("sha256"):
+            suite_label = (
+                HERDR_RUNTIMES.SUITE if HERDR_RUNTIMES.SUITE in names else "Squad"
+            )
             raise BundleError(
-                "Squad baseline Podway skill differs from its matching sealed release"
+                f"{suite_label} baseline Podway skill differs from its matching sealed release"
             )
     if combination is not None:
         combined = derive_candidate_profile(

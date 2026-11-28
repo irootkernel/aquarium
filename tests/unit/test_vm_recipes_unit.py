@@ -5872,6 +5872,333 @@ def test_squad_channel_same_job_resumes_git_seed_after_init_and_before_receipt(
         ]
 
 
+@pytest.fixture
+def t232_runtime_guest(epic_role_procedures_fixture, monkeypatch):
+    import guest_main
+    import herdr_runtimes as recipe
+    import squad_channel
+
+    existing, context, _, binary, skill, calls = epic_role_procedures_fixture
+    lib = existing.lib
+    context.inputs["podway_upgrade"]["contract_generation"] = 2
+    context.marketplace = "fixture"
+    context.job["lease_generation"] = "1"
+    results = context.root / "results" / recipe.SUITE
+    work = results.with_name(recipe.WORK)
+    fixture = context.root / "fixtures" / recipe.SUITE
+    observed = [
+        {
+            "installation_scope": "user-global",
+            "relative_path": "sentinel",
+            "sha256": "f" * 64,
+        }
+    ]
+
+    def snapshot(suite, phase, profile):
+        inventory = lib.write_inventory(
+            work / f"inventory-{phase}.json",
+            phase,
+            observed,
+            context.profile_digest(profile),
+            "f" * 64,
+        )
+        lib.record_inventory(suite, phase, inventory)
+        return inventory["entries"]
+
+    context.snapshot = snapshot
+    monkeypatch.setattr(lib, "RECORDED_INVENTORIES", {})
+    monkeypatch.setattr(lib, "verify_guest_identity", dict)
+    monkeypatch.setattr(lib, "load_inputs", lambda: context.inputs)
+    monkeypatch.setattr(
+        lib, "results_directory", lambda suite: results.with_name(suite)
+    )
+    monkeypatch.setattr(
+        squad_channel,
+        "verify_installed_payload",
+        lambda bundle, installed: "same-payload",
+    )
+    monkeypatch.setattr(
+        recipe,
+        "seed_fixtures",
+        lambda current, path: existing.seed(
+            path, {"review/list.html": "review", "squad/checks.json": "{}"}
+        ),
+    )
+    monkeypatch.setattr(
+        guest_main,
+        "skill_identity_document",
+        lambda *args, **kwargs: {
+            "comparisons": {"all_passed": True},
+            "effective_configuration": {"marketplaces": {}, "installed_plugin": {}},
+            "scopes": [{"scope": "codex-rules", "entries": []}],
+        },
+    )
+    monkeypatch.setattr(guest_main, "Context", lambda: context)
+    monkeypatch.setenv("HAEPARI_PARENT_CONTEXT", "[{}]")
+    monkeypatch.setattr(
+        sys, "argv", ["guest_main.py", "--suite", recipe.SUITE, "--phase", "prepare"]
+    )
+    assert guest_main.main() == 0
+    assert (fixture / "review/list.html").is_file()
+    assert len(calls) == 1 and calls[0][0] == str(binary)
+    assert recipe.run(context, "prepare") == 0 and len(calls) == 1
+
+    context.installed_version = context.dev_version.removeprefix("v")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+    assert recipe.run(context, "candidate") == 0
+    return recipe, context, results, work, binary, skill, calls, lib
+
+
+def test_t232_herdr_runtimes_same_job_capture_restore_and_stage(
+    t232_runtime_guest, monkeypatch, capsys
+):
+    recipe, context, results, work, binary, skill, calls, lib = t232_runtime_guest
+    registry = json.loads((REPOSITORY / "tests/vm/host_suites.json").read_text())[
+        "suites"
+    ]
+    assert (
+        tuple(registry[recipe.SUITE]["manual"]["required_scenarios"]) == recipe.CASE_IDS
+    )
+    assert set(registry[recipe.SUITE]["required_outputs"]) == {
+        f"results/{recipe.SUITE}/{name}" for name in recipe.OUTPUTS
+    }
+
+    binding = recipe.document(work / "binding.json")
+    case = "caller-refusal"
+    with pytest.raises(lib.RecipeError, match="declared Herdr runtime case"):
+        recipe.run(context, "capture", "unknown")
+    with pytest.raises(lib.RecipeError, match="caller-refusal"):
+        recipe.run(context, "capture", case)
+
+    def observation(case, *, outcome="pass", foreign=False):
+        relative = f"originals/{case}/original.txt"
+        path = work / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("original runtime report")
+        recipe.publish(
+            work / "observations" / f"{case}.json",
+            {
+                **binding,
+                "case": case,
+                "outcome": outcome,
+                "files": [relative],
+                **(
+                    {"reason": "Interactive caller unavailable"}
+                    if outcome == "unverified"
+                    else {}
+                ),
+                **({"profile_sha256": "foreign"} if foreign else {}),
+            },
+        )
+
+    observation(case, foreign=True)
+    with pytest.raises(lib.RecipeError, match="another Job, candidate or profile"):
+        recipe.run(context, "capture", case)
+    observation(case, outcome="unverified")
+    assert recipe.run(context, "capture", case) == 0
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    partial = recipe.document(results / recipe.STAGE)
+    original = recipe.digest(results / recipe.ARCHIVE)
+    assert partial["evidence_sha256"][recipe.ARCHIVE] == original
+    assert case in partial["gaps"]
+    assert "guest restoration unverified" in partial["gaps"]
+    assert (results / recipe.ARCHIVE).is_file()
+
+    checkpoint = {path.name: path.read_bytes() for path in results.iterdir()}
+
+    def assert_previous_checkpoint():
+        assert {
+            path.name: path.read_bytes() for path in results.iterdir()
+        } == checkpoint
+        prior_result = recipe.document(results / "result.json")
+        assert prior_result["evidence_sha256"] == {
+            name: recipe.digest(results / name)
+            for name in checkpoint
+            if name != "result.json"
+        }
+        assert recipe.case_outcomes(
+            recipe.document(results / recipe.INDEX),
+            binding,
+            recipe.archive_members(
+                results / recipe.ARCHIVE, recipe.document(results / recipe.MANIFEST)
+            ),
+        ) == {case: "unverified"}
+
+    original_file = work / "originals" / case / "original.txt"
+    original_file.write_text("drift")
+    with pytest.raises(lib.RecipeError, match="differs from its capture pin"):
+        recipe.run(context, "stage-evidence")
+    assert_previous_checkpoint()
+
+    original_file.write_text("original runtime report")
+    observation(case)
+    assert recipe.run(context, "capture", case) == 0
+    assert_previous_checkpoint()
+
+    def interrupted_exchange(draft, published):
+        assert published == results
+        new = recipe.document(draft / "result.json")
+        assert new["evidence_sha256"] == {
+            path.name: recipe.digest(path)
+            for path in draft.iterdir()
+            if path.name != "result.json"
+        }
+        assert (
+            recipe.document(draft / recipe.INDEX)["cases"][case][-1]["outcome"]
+            == "pass"
+        )
+        assert_previous_checkpoint()
+        raise OSError("interrupted checkpoint exchange")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(recipe, "commit_checkpoint", interrupted_exchange)
+        with pytest.raises(lib.RecipeError, match="interrupted checkpoint exchange"):
+            recipe.run(context, "stage-evidence")
+    assert_previous_checkpoint()
+
+    for name in recipe.CASE_IDS:
+        if name != "restoration":
+            observation(name)
+            assert recipe.run(context, "capture", name) == 0
+
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    assert recipe.run(context, "consumer-cleanup") == 0
+    receipt = (work / "consumer-result.json").read_bytes()
+    assert_previous_checkpoint()
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    observation("restoration")
+    assert recipe.run(context, "capture", "restoration") == 0
+    assert recipe.run(context, "stage-evidence") == 0
+    assert recipe.run(context, "consumer-cleanup") == 0
+    final = recipe.document(results / "result.json")
+    assert final["outcome"] == "pass"
+    assert final["consumer_cleanup"] == "verified"
+    assert final["evidence_sha256"][recipe.STAGE] == recipe.digest(
+        results / recipe.STAGE
+    )
+    assert set(recipe.document(results / recipe.STAGE)["evidence_sha256"]) == set(
+        recipe.OUTPUTS
+    ) - {recipe.STAGE, "result.json"}
+    assert (results / "consumer-result.json").read_bytes() == receipt
+    assert (
+        recipe.document(results / recipe.STAGE)["attempts"][0]["outcome"]
+        == "incomplete"
+    )
+    assert len(calls) == 3
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == final
+
+
+def test_t232_herdr_runtimes_cleanup_retries_without_aggregate_result(
+    t232_runtime_guest, monkeypatch
+):
+    recipe, context, results, work, binary, skill, calls, lib = t232_runtime_guest
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    checkpoint = (results / "result.json").read_bytes()
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+
+    malformed_aggregate = b'{ "inventories": '
+
+    def interrupted_finish(*args, **kwargs):
+        (work / "inventories.json").write_bytes(malformed_aggregate)
+        raise OSError("interrupted before aggregate result")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lib, "finish", interrupted_finish)
+        with pytest.raises(
+            lib.RecipeError, match="interrupted before aggregate result"
+        ):
+            recipe.run(context, "consumer-cleanup")
+    cleanup = work / "consumer-cleanup.json"
+    original = cleanup.read_bytes()
+    assert (work / "inventory-post_cleanup.json").is_file()
+    assert not (work / "result.json").exists()
+    assert not (work / "consumer-result.json").exists()
+
+    foreign = recipe.document(cleanup)
+    foreign["skills"]["herdr_runtime_binding"]["job"]["job_id"] = (
+        "other-job-on-same-candidate"
+    )
+    recipe.publish(cleanup, foreign)
+    with pytest.raises(lib.RecipeError, match="another Job, candidate or profile"):
+        recipe.run(context, "consumer-cleanup")
+    assert not (work / "consumer-result.json").exists()
+    cleanup.write_bytes(original)
+    inventory = work / "inventory-post_cleanup.json"
+    original_inventory = inventory.read_bytes()
+    foreign_inventory = recipe.document(inventory)
+    foreign_inventory["herdr_runtime_binding"]["job"]["lease_generation"] = "2"
+    recipe.publish(inventory, foreign_inventory)
+    with pytest.raises(lib.RecipeError, match="another Job, candidate or profile"):
+        recipe.run(context, "consumer-cleanup")
+    assert not (work / "consumer-result.json").exists()
+    inventory.write_bytes(original_inventory)
+    assert recipe.run(context, "consumer-cleanup") == 0
+    assert cleanup.read_bytes() == original
+    assert recipe.restoration_verified(
+        work,
+        recipe.document(work / "binding.json"),
+        inventory_name=recipe.RECOVERED_INVENTORY,
+    )
+    assert (work / "inventories.json").read_bytes() == malformed_aggregate
+    assert len(calls) == 3
+    assert (results / "result.json").read_bytes() == checkpoint
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    assert recipe.document(results / "result.json")["consumer_cleanup"] == "verified"
+
+
+@pytest.mark.parametrize(
+    "partial",
+    [
+        b'{"phase": "consumer-cleanup", "inventory": [',
+        b'{"phase": "consumer-cleanup"}',
+    ],
+)
+def test_t232_herdr_runtimes_retries_partial_cleanup_receipt(
+    t232_runtime_guest, monkeypatch, partial
+):
+    import podway_upgrade
+
+    recipe, context, results, work, binary, skill, calls, lib = t232_runtime_guest
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.16")
+    cleanup = work / "consumer-cleanup.json"
+    cleanup.write_bytes(partial)
+    write_document = lib.write_document
+
+    def interrupted_write(path, value):
+        if path == cleanup.with_suffix(".json.pending"):
+            assert not cleanup.exists()
+            path.write_bytes(b'{"phase":')
+            raise OSError("interrupted receipt write")
+        return write_document(path, value)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(lib, "write_document", interrupted_write)
+        with pytest.raises(lib.RecipeError, match="interrupted receipt write"):
+            recipe.run(context, "consumer-cleanup")
+    assert podway_upgrade.lib is lib
+    assert not cleanup.exists()
+    assert not (work / "consumer-result.json").exists()
+    [preserved] = work.glob("consumer-cleanup.json.*.partial")
+    assert preserved.read_bytes() == partial
+    assert recipe.run(context, "consumer-cleanup") == 0
+    binding = recipe.document(work / "binding.json")
+    assert recipe.document(cleanup)["skills"]["herdr_runtime_binding"] == binding
+    assert recipe.restoration_verified(
+        work, binding, inventory_name=recipe.RECOVERED_INVENTORY
+    )
+    assert preserved.read_bytes() == partial
+    assert len(calls) == 4
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    assert recipe.document(results / "result.json")["consumer_cleanup"] == "verified"
+
+
 def test_squad_channel_payload_ignores_extra_cache_metadata_and_refuses_changed_files(
     tmp_path,
 ):

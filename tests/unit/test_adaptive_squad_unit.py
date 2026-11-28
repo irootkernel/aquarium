@@ -7577,3 +7577,70 @@ def test_packaged_squad_commit_cli_detects_exact_mixed_closeout_without_task_ris
     packet.write_text(json.dumps(value))
     assert main() == 2
     assert json.loads(capsys.readouterr().out)["status"] == "incompatible"
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        "Evaluator",
+        "Epic Evaluator",
+        "Task Evaluator",
+        "Task Operator",
+        "Task Operators",
+    ],
+)
+def test_t232_resolver_refuses_wrapper_for_every_non_support_profile(role):
+    profile = {"cli": "herdr-zcode", "model": "explicit", "effort": "high"}
+    with pytest.raises(BundleError, match="Only Support Operators"):
+        resolve_profiles({role: [profile] if role == "Task Operators" else profile})
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"cli": "zcode"},
+        {"cli": "HERDR-ZCODE"},
+        {"cli": "/path/herdr-zcode"},
+        {"cli": " herdr-zcode "},
+        {"model": " m "},
+        {"effort": " high "},
+        {"model": ""},
+        {"effort": " "},
+        {"model": 1},
+        {"effort": False},
+    ],
+)
+def test_t232_resolver_requires_exact_unpadded_wrapper_profile(change):
+    profile = {"cli": "herdr-zcode", "model": "explicit", "effort": "high", **change}
+    with pytest.raises(BundleError):
+        resolve_profiles({"Support Operators": [profile]})
+
+
+@pytest.mark.parametrize("field", ["cli", "model", "effort"])
+def test_t232_resolver_refuses_missing_wrapper_setting(field):
+    profile = {"cli": "herdr-zcode", "model": "explicit", "effort": "high"}
+    del profile[field]
+    with pytest.raises(BundleError):
+        resolve_profiles({"Support Operators": [profile]})
+
+
+def test_t232_resolver_preserves_defaults_and_coordinator_unknown_role():
+    profile = {"cli": "herdr-zcode", "model": "explicit", "effort": "high"}
+    with pytest.raises(BundleError, match="Unknown Squad profile role"):
+        resolve_profiles({"Coordinator": profile})
+    assert resolve_profiles({})["roles"]["Support Operators"] == []
+    configured = resolve_profiles({"Support Operators": [profile]})
+    assert configured["requested"] == {"Support Operators": [profile]}
+    assert configured["roles"]["Support Operators"] == [{"route": "herdr", **profile}]
+    assert configured["roles"]["Task Operators"] == [
+        {"route": "native", "configuration": "current-coordinator"}
+    ]
+    for seat in ("Epic Evaluator", "Task Evaluator"):
+        assert configured["roles"][seat] == {
+            "route": "native",
+            "configuration": "current-coordinator",
+        }
+    explicit = resolve_profiles(
+        {"Task Operator": {"cli": "codex", "model": "zcode/example"}}
+    )
+    assert explicit["roles"]["Task Operators"][0]["cli"] == "codex"

@@ -94,6 +94,8 @@ class HostBundleTest(unittest.TestCase):
             "Combination cases\n"
         )
         (cls.harness / "scenarios/epic-squad.md").write_text("native Squad cases\n")
+        (cls.harness / "herdr_runtimes.py").write_text("# sealed Herdr recipe\n")
+        (cls.harness / "scenarios/herdr-runtimes.md").write_text("Herdr cases\n")
         (cls.harness / "scenarios/epic-role-procedures.md").write_text(
             "Handler cases\n"
         )
@@ -1010,7 +1012,12 @@ class HostBundleTest(unittest.TestCase):
 
     def test_all_keeps_podway_upgrade_profile_separate(self):
         registry = self.module.load_suites()["suites"]
-        dedicated = "epic-role-procedures"
+        excluded = {
+            "epic-role-procedures",
+            "squad-channel",
+            "mulgae-adoption",
+            "herdr-runtimes",
+        }
         authority = "epic-043-task220-explicit-vm-test-authority"
         release = Path(
             tempfile.mkdtemp(prefix="release-input-", dir=self.work)
@@ -1036,15 +1043,10 @@ class HostBundleTest(unittest.TestCase):
                 podway_release=release,
             )
             self.assertEqual(
-                record["declared_suites"],
-                sorted(set(registry) - {dedicated, "squad-channel", "mulgae-adoption"}),
+                record["declared_suites"], sorted(set(registry) - excluded)
             )
-            self.assertEqual(len(record["jobs"]), len(registry) - 3)
-            self.assertTrue(
-                {"epic-role-procedures", "squad-channel"}.isdisjoint(
-                    job["suite"] for job in record["jobs"]
-                )
-            )
+            self.assertEqual(len(record["jobs"]), len(registry) - len(excluded))
+            self.assertTrue(excluded.isdisjoint(job["suite"] for job in record["jobs"]))
             self.module._git(clean, "config", "status.showUntrackedFiles", "no")
             dirty = clean / "tests/vm/recipes/untracked-recipe.py"
             dirty.write_text("dirty aggregate harness\n")
@@ -1150,6 +1152,98 @@ class HostBundleTest(unittest.TestCase):
                     spec["environment"]["profile_id"],
                     profiles["podway-candidate"]["profile_id"],
                 )
+
+    def test_t232_manual_herdr_bundle_requires_both_released_pins(self):
+        suite = "herdr-runtimes"
+        clean = (self.work / "herdr-clean").resolve()
+        self.module._git(
+            self.repository, "clone", "-q", str(self.repository), str(clean)
+        )
+        release = (self.work / "herdr-release").resolve()
+        hashes = {}
+        for name in self.module.PODWAY_RELEASE_FILES:
+            path = release / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(f"synthetic {name}\n".encode())
+            hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        profile = self.baseline()
+        baseline = json.loads(profile.read_text())
+        components = {row["name"]: row for row in baseline["components"]}
+        components["podway"].update(
+            version="v0.2.17", executable_sha256="sha256:" + hashes["bin/podway"]
+        )
+        skill = components["use-podway"]["skill_tree"]
+        skill["sha256"] = self.module.skill_tree_digest_from_directory(
+            release / "skills/use-podway"
+        )
+        profile.write_text(json.dumps(baseline))
+        arguments = {
+            "repository": clean,
+            "baseline_profile": profile,
+            "podway_release": release,
+        }
+        with mock.patch.object(self.module, "PODWAY_RELEASE_FILES", hashes):
+            run_dir, record = self.build(suite, mode="manual", **arguments)
+            with pytest.raises(self.module.BundleError, match="mode is not declared"):
+                self.build(suite, mode="auto", **arguments)
+            with pytest.raises(
+                self.module.BundleError, match="verified Podway release input"
+            ):
+                self.build(
+                    suite, mode="manual", **{**arguments, "podway_release": None}
+                )
+            with pytest.raises(self.module.BundleError, match="clean exact candidate"):
+                self.build(suite, mode="manual", candidate_sha="f" * 40, **arguments)
+            for component, field, error in (
+                (
+                    components["podway"],
+                    "executable_sha256",
+                    "release baseline requires its matching sealed Podway input",
+                ),
+                (skill, "sha256", "herdr-runtimes baseline Podway skill differs"),
+            ):
+                previous = component[field]
+                component[field] = (
+                    "sha256:" if field == "executable_sha256" else ""
+                ) + "f" * 64
+                profile.write_text(json.dumps(baseline))
+                with (
+                    self.subTest(field=field),
+                    pytest.raises(self.module.BundleError, match=error),
+                ):
+                    self.build(suite, mode="manual", **arguments)
+                component[field] = previous
+        self.assertEqual(record["declared_suites"], [suite])
+        spec = json.loads((run_dir / "spec-0.json").read_text())
+        self.assertEqual(spec["mode"], "manual")
+        self.assertEqual(
+            spec["workload"]["argv"][-4:], ["--suite", suite, "--phase", "prepare"]
+        )
+        self.assertEqual(
+            spec["effects"],
+            {
+                "mode": "live",
+                "authorization_reference": "epic-049-task233-explicit-vm-test-authority",
+            },
+        )
+        manual = spec["manual"]
+        self.assertIn(manual["scenario_document"], spec["input"]["selected_files"])
+        self.assertIn(
+            "harness/tests/vm/recipes/herdr_runtimes.py",
+            spec["input"]["selected_files"],
+        )
+        self.assertEqual(
+            tuple(manual["required_scenarios"]), self.module.HERDR_RUNTIMES.CASE_IDS
+        )
+        self.assertEqual(
+            spec["workload"]["required_outputs"],
+            [f"results/{suite}/{name}" for name in self.module.HERDR_RUNTIMES.OUTPUTS],
+        )
+        environment = run_dir / "bundle/profile/podway-candidate.json"
+        self.assertEqual(
+            spec["environment"]["profile_digest"],
+            hashlib.sha256(environment.read_bytes()).hexdigest(),
+        )
 
     def test_epic_role_procedures_production_manual_job(self):
         name = "epic-role-procedures"

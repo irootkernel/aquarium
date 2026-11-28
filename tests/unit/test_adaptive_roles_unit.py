@@ -111,7 +111,31 @@ def brief_for(value, workflow_session="workflow-1"):
     )
 
 
-def observations(brief):
+def herdr_actor(
+    adapter,
+    *,
+    handle="public-agent-1",
+    runtime="runtime-1",
+    namespace="herdr-1",
+    location="pane-1",
+    occupant="occupant-1",
+):
+    fields = (
+        {"endpoint": namespace, "terminal": location}
+        if adapter == "herdr-core"
+        else {"herdr_session": namespace, "pane": location}
+    )
+    return {
+        "route": "herdr",
+        **({"adapter": adapter} if adapter else {}),
+        "public_handle": handle,
+        "runtime_session": runtime,
+        "occupant": occupant,
+        **fields,
+    }
+
+
+def observations(brief, adapter=None):
     profile = brief["profile"]
     route = profile["route"]
     identity = {
@@ -122,7 +146,9 @@ def observations(brief):
     }
     if route == "herdr":
         applied = {key: profile[key] for key in ("cli", "model", "effort")}
-        identity.update(herdr_session="herdr-1", pane="pane-1", occupant="occupant-1")
+        identity.update(herdr_actor(adapter))
+        if adapter is None:
+            identity.pop("route")
     else:
         applied = {"configuration": "current-coordinator"}
     return (
@@ -1351,7 +1377,7 @@ def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch
     assert row["authority"]["effects"] == []
 
 
-def reservation_case(route="herdr", *, writer=False):
+def reservation_case(route="herdr", *, writer=False, adapter=None):
     value = assignment(profiles={"Task Operator": HERDR} if route == "herdr" else {})
     value["work"]["workflow_owner"] = "aquarium:epic-squad"
     status = {
@@ -1377,7 +1403,7 @@ def reservation_case(route="herdr", *, writer=False):
         role_execution=execution_profile(value, "Task Operator", "deliver-work"),
         plan="sha256:plan",
     )
-    expected, observed = observations(brief_for(value))
+    expected, observed = observations(brief_for(value), adapter)
     claim = {
         "expected": expected,
         "observation": observed,
@@ -1406,8 +1432,11 @@ def reservation_case(route="herdr", *, writer=False):
                     for field in (
                         "public_handle",
                         "runtime_session",
+                        "adapter",
                         "herdr_session",
                         "pane",
+                        "endpoint",
+                        "terminal",
                         "occupant",
                     )
                     if field in observed
@@ -3876,11 +3905,11 @@ def test_handler_epic_role_scope_and_anchor(node, role, duty):
     assert _work_scope(assignment)["task"] is None
 
 
-def channel_role_case(*, route="herdr", linked_review=None):
+def channel_role_case(*, route="herdr", linked_review=None, adapter=None):
     from test_adaptive_channel_unit import added, runtime_for
 
     state = added()
-    case = reservation_case(route)
+    case = reservation_case(route, adapter=adapter)
     actor = reserve(**case)["reservation"]["instance"]
     if route == "herdr":
         state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(actor)
@@ -4729,3 +4758,309 @@ def test_packaged_squad_channel_reserve_refuses_a_foreign_assignment_owner():
     _, args = packaged_squad_channel_case()
     args["assignment"]["work"]["workflow_owner"] = "aquarium:epic-handler"
     assert reserve(**args)["reason"] == "packaged-assignment-unverified"
+
+
+@pytest.mark.parametrize("adapter", [None, "herdr-tui", "herdr-core"])
+def test_t232_reserve_settle_and_reuse_with_exact_actor(adapter):
+    from adaptive_roles import same_actor_identity
+
+    args = reservation_case(adapter=adapter)
+    reserved = reserve(**args)
+    assert reserved["status"] == "reserved"
+    original = reserved["reservation"]
+    assert ("adapter" in original["instance"]) == (adapter is not None)
+    args["context"]["pending_operations"] = [original]
+    assert reserve(**args) == {"status": "recover-original", "reservation": original}
+    record = make_original(original)
+    accepted = intake(original, record)
+    assert accepted["status"] == "intaken"
+    observation = observation_for(accepted["reservation"])
+    assert settle(accepted["reservation"], observation)["status"] == "settled"
+    foreign = "herdr-tui" if adapter == "herdr-core" else "herdr-core"
+    assert not same_actor_identity(herdr_actor(foreign), original["instance"])
+    assert (
+        settle(
+            accepted["reservation"], {**observation, "instance": herdr_actor(foreign)}
+        )["reason"]
+        == "execution-or-readiness-unverified"
+    )
+    brief = brief_for(args["assignment"])
+    prior, current = args["instance"]["expected"], args["instance"]["observation"]
+    assert (
+        correlate_role_instance(
+            brief, prior, current, original_operation=OPERATION["reference"]
+        )["status"]
+        == "reusable"
+    )
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+def test_t232_independence_binds_authors_and_locations_to_adapter(tmp_path, adapter):
+    from adaptive_roles import (
+        actor_keys,
+        original_author_keys,
+        validate_independent_seats,
+    )
+
+    other = "herdr-core" if adapter == "herdr-tui" else "herdr-tui"
+    author = herdr_actor(adapter, handle="author", runtime="author-runtime")
+    value = assignment()
+    value["work"]["repository"] = str(tmp_path)
+    value["target"]["squad"]["authors"] = ["author"]
+    refs = author_references(tmp_path, value, author=author)
+    authors = original_author_keys(value["work"], ["author"], refs)
+    assert authors == actor_keys(author)
+    same = herdr_actor(
+        adapter, handle="same", runtime="same-runtime", location="different"
+    )
+    foreign = herdr_actor(other, handle="foreign", runtime="foreign-runtime")
+    native = {
+        "route": "native",
+        "public_handle": "native",
+        "runtime_session": "native-runtime",
+    }
+    co = herdr_actor(
+        adapter,
+        handle="co",
+        runtime="co-runtime",
+        location="co-pane",
+        occupant="co-occupant",
+    )
+    validate_independent_seats(authors, [foreign, native], [co])
+    for field in ("public_handle", "runtime_session"):
+        with pytest.raises(BundleError, match="non-author"):
+            validate_independent_seats(authors, [{**native, field: author[field]}], [])
+    with pytest.raises(BundleError, match="non-author"):
+        validate_independent_seats(authors, [same], [])
+    location = herdr_actor(
+        adapter, handle="location", runtime="location-runtime", occupant="new-occupant"
+    )
+    with pytest.raises(BundleError, match="distinct actual instances"):
+        validate_independent_seats(set(), [author, location], [])
+
+
+@pytest.mark.parametrize("adapter", [None, "herdr-tui", "herdr-core"])
+def test_t232_flat_writer_fence_refuses_foreign_adapter(adapter):
+    args = reservation_case(adapter=adapter, writer=True)
+    assert reserve(**args)["status"] == "reserved"
+    grant = args["assignment"]["authority"]["writer_grant"]
+    for name in ("adapter", "endpoint", "terminal", "herdr_session", "pane"):
+        grant.pop(name, None)
+    alternate = "herdr-tui" if adapter == "herdr-core" else "herdr-core"
+    foreign = herdr_actor(alternate)
+    foreign.pop("route")
+    grant.update(foreign)
+    args["context"]["dispatches"] = [deepcopy(args["assignment"])]
+    assert reserve(**args) == {
+        "status": "held",
+        "reason": "writer-authority-unverified",
+        "pending_operations": [],
+    }
+
+
+@pytest.mark.parametrize("adapter", [None, "herdr-core"])
+def test_t232_pinned_assessment_keeps_occupant_only_handle(adapter):
+    from adaptive_roles import (
+        actor_keys,
+        retained_assessment_actor_keys,
+        same_actor_identity,
+    )
+
+    actor = herdr_actor(adapter)
+    pinned = deepcopy(actor)
+    pinned.pop("terminal" if adapter else "pane")
+    original = json.dumps(pinned)
+    assert retained_assessment_actor_keys(pinned, "herdr") == actor_keys(actor)
+    assert json.dumps(pinned) == original
+    assert not same_actor_identity(actor, pinned)
+    for broken in (
+        {**pinned, "execution": {"route": "native"}},
+        {**pinned, "occupant": ""},
+        {**pinned, ("pane" if adapter else "terminal"): "mixed"},
+    ):
+        with pytest.raises(BundleError, match="original identity"):
+            retained_assessment_actor_keys(broken)
+
+
+WRAPPER_PROFILE = {"cli": "herdr-zcode", "model": "example/model", "effort": "high"}
+
+
+def wrapper_assignment():
+    value = assignment("Support Operator", {"Support Operators": [WRAPPER_PROFILE]})
+    value["work"]["workflow_owner"] = "aquarium:epic-squad"
+    value["role"] = "executor"
+    value["target"].update(
+        procedure_plan={"entrypoint": "epic-squad"},
+        role_duty="factual-support",
+        active_operation={"type": "action"},
+    )
+    value["target"]["role_execution"] = execution_profile(
+        value, "Support Operator", "deliver-work"
+    )
+    return value
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+def test_t232_wrapper_needs_observed_settings_for_reuse(adapter):
+    value = wrapper_assignment()
+    brief = brief_for(value)
+    assert brief["profile"]["requested"] == WRAPPER_PROFILE
+    assert brief["effect_limits"]["effects"] == []
+    expected, observed = observations(brief, adapter)
+    settings = observed["settings"]
+    settings["observed"] = {"cli": WRAPPER_PROFILE["cli"]}
+    for missing in ("model", "effort"):
+        settings["observed"] = {
+            key: item for key, item in WRAPPER_PROFILE.items() if key != missing
+        }
+        assert (
+            correlate_role_instance(
+                brief, expected, observed, original_operation=OPERATION["reference"]
+            )["status"]
+            == "unresolved"
+        )
+    settings["observed"] = WRAPPER_PROFILE.copy()
+    settings["profile_status"] = "matched"
+    assert (
+        correlate_role_instance(
+            brief, expected, observed, original_operation=OPERATION["reference"]
+        )["status"]
+        == "reusable"
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "setting"),
+    [
+        ("cli", "zcode"),
+        ("cli", "HERDR-ZCODE"),
+        ("cli", "/path/herdr-zcode"),
+        ("cli", " herdr-zcode "),
+        ("model", " m "),
+        ("effort", " high "),
+        ("model", None),
+        ("effort", None),
+        ("effort", " "),
+    ],
+)
+def test_t232_direct_reserve_refuses_unapproved_wrapper_settings(field, setting):
+    args = reservation_case(adapter="herdr-core")
+    value = args["assignment"]
+    approved = wrapper_assignment()
+    value["work"].update(approved["work"])
+    value["target"].update(approved["target"])
+    value["target"]["role_execution"][field] = setting
+    assert reserve(**args)["reason"] == "support-operator-profile-unverified"
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "evaluator",
+        "panel-operator",
+        "foreign-owner",
+        "foreign-entrypoint",
+        "duty",
+        "pool",
+        "effects",
+        "writer",
+        "writer-scope",
+        "commit",
+    ],
+)
+def test_t232_direct_reserve_rejects_wrapper_outside_factual_support(fault):
+    args = reservation_case(adapter="herdr-core")
+    value = args["assignment"]
+    approved = wrapper_assignment()
+    value["work"].update(approved["work"])
+    value["target"].update(approved["target"])
+    target = value["target"]
+    if fault == "evaluator":
+        value["role"] = "evaluator"
+        value["work"]["display_role"] = "Task Evaluator"
+    elif fault == "panel-operator":
+        value["work"]["display_role"] = "Task Operator"
+        target["role_duty"] = "verification"
+    elif fault == "foreign-owner":
+        value["work"]["workflow_owner"] = "aquarium:epic-handler"
+    elif fault == "foreign-entrypoint":
+        target["procedure_plan"]["entrypoint"] = "epic-handler"
+    elif fault == "duty":
+        target["role_duty"] = "delivery"
+    elif fault == "pool":
+        target["squad"]["profile_selections"] = {
+            "Support Operator": {"deliver-work": [1]}
+        }
+    elif fault == "effects":
+        value["authority"]["effects"] = ["work"]
+    elif fault == "writer":
+        value["authority"]["writer_grant"] = {"reference": "foreign"}
+    elif fault == "writer-scope":
+        target["writer_scope"] = {"paths": ["delivery.txt"]}
+    else:
+        value["authority"]["commit_grants"] = [{"reference": "foreign"}]
+    assert reserve(**args)["reason"] == "support-operator-profile-unverified"
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+def test_t232_settlement_requires_original_channel_ack(adapter):
+    state, args = channel_role_case(adapter=adapter)
+    original = reserve(**args)["reservation"]
+    report = original_channel_report(state, original)
+    assert original["channel_delivery"]["from"] == "worker-1"
+    captured = intake(original, report)["reservation"]
+    assert (
+        settle(captured, observation_for(captured))["reason"]
+        == "channel-handling-unverified"
+    )
+    assert settle(captured, channel_settlement(state, captured))["status"] == "settled"
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+def test_t232_reservation_refuses_partial_mixed_and_contradictory_actor(adapter):
+    fields = (
+        ("herdr_session", "pane")
+        if adapter == "herdr-tui"
+        else ("endpoint", "terminal")
+    )
+    for defect in ("no-location", "foreign-field", "contradictory-routes"):
+        args = reservation_case(adapter=adapter)
+        actor = args["instance"]["observation"]
+        if defect == "no-location":
+            del actor[fields[1]]
+        elif defect == "foreign-field":
+            actor["pane" if adapter == "herdr-core" else "terminal"] = "foreign"
+        else:
+            actor["execution"] = {"route": "native"}
+        assert reserve(**args) == {
+            "status": "held",
+            "reason": "actual-instance-unavailable",
+            "pending_operations": [],
+        }
+
+
+def test_t232_native_and_dual_runtime_reservations_coexist():
+    native = reservation_case("native")
+    pending = [reserve(**native)["reservation"]]
+    for adapter in ("herdr-tui", "herdr-core"):
+        args = reservation_case(adapter=adapter)
+        for actor in args["instance"].values():
+            if isinstance(actor, dict):
+                actor.update(
+                    public_handle=adapter, runtime_session=f"runtime-{adapter}"
+                )
+        args["request"].update(
+            reference=f"op-{adapter}", idempotency_key=f"key-{adapter}"
+        )
+        args["context"]["pending_operations"] = pending
+        outcome = reserve(**args)
+        assert outcome["status"] == "reserved"
+        pending.append(outcome["reservation"])
+        collision = deepcopy(args)
+        for name in ("expected", "observation"):
+            collision["instance"][name].update(
+                public_handle="different", runtime_session="different"
+            )
+            collision["instance"][name]["occupant"] = "different-occupant"
+        collision["request"].update(reference="new-op", idempotency_key="new-key")
+        assert reserve(**collision)["reason"] == "conflicting-pending-operation"

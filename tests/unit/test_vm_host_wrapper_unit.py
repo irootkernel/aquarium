@@ -2369,6 +2369,305 @@ class HostWrapperTest(unittest.TestCase):
                 else:
                     self.assertIsNone(result)
 
+    def _t232_runtime_export(self, module, fault):
+        recipe = module.host_bundle.HERDR_RUNTIMES
+        destination, entry, _, sealed = self._real_layout_export(
+            f"herdr-{fault}", recipe.SUITE
+        )
+        prefix = f"results/{recipe.SUITE}"
+        results = destination / "artifacts" / prefix
+        work = results.with_name(recipe.WORK)
+        work.mkdir()
+        target = work
+        candidate = {
+            **sealed,
+            "base_commit": sealed["git_sha"],
+            "dirty_harness_snapshot": False,
+        }
+        profile = "a" * 64
+        sealed["environment"] = {"profile_digest": profile}
+        binding = {
+            "job": {"job_id": entry["job_id"], "lease_generation": "1"},
+            "candidate": candidate,
+            "profile_sha256": profile,
+        }
+
+        def write(name, value):
+            (target / name).write_text(json.dumps(value))
+
+        entries = []
+        phase = {
+            "candidate_sha": candidate["git_sha"],
+            "skills": {"herdr_runtime_binding": binding},
+        }
+        write("prepared.json", {**phase, "inventory": entries})
+        write("candidate.json", phase)
+        write(
+            "consumer-cleanup.json",
+            {
+                **phase,
+                "phase": "consumer-cleanup",
+                "inventory": entries,
+                "consumer_cleanup": "verified",
+                "codex_owned_cache_observations": [],
+            },
+        )
+        write(
+            recipe.RECOVERED_INVENTORY,
+            {
+                **binding,
+                "inventories": {
+                    "post_cleanup": {
+                        "entries": entries,
+                        "phase": "post_cleanup",
+                        "herdr_runtime_binding": binding,
+                    }
+                },
+            },
+        )
+        write(
+            "consumer-result.json",
+            {
+                **binding,
+                "phase": "consumer-cleanup",
+                "suite": recipe.SUITE,
+                "outcome": "pass",
+                "consumer_cleanup": "verified",
+                "cleanup_sha256": recipe.digest(work / "consumer-cleanup.json"),
+                "inventories_sha256": recipe.digest(work / recipe.RECOVERED_INVENTORY),
+            },
+        )
+        cases = {}
+        for case in recipe.CASE_IDS:
+            member = f"originals/{case}/original.txt"
+            path = work / member
+            path.parent.mkdir(parents=True)
+            path.write_text(f"{case} observed")
+            cases[case] = [
+                {
+                    "outcome": "pass",
+                    "reason": "",
+                    "originals": {
+                        member: {
+                            "bytes": path.stat().st_size,
+                            "sha256": recipe.digest(path),
+                        }
+                    },
+                }
+            ]
+        if fault == "missing-case":
+            del cases["standalone-core"]
+        if fault == "unverified-case":
+            cases["standalone-core"][0].update(
+                outcome="unverified", reason="missing endpoint"
+            )
+        if fault == "unverified-restoration":
+            receipt = recipe.document(work / "consumer-result.json")
+            write("consumer-result.json", {**receipt, "consumer_cleanup": "unverified"})
+        write(recipe.INDEX, {**binding, "cases": cases})
+        with mock.patch.object(
+            sys, "path", [str(REPOSITORY / "tests/vm/recipes"), *sys.path]
+        ):
+            recipe.stage_evidence(results, binding)
+        target = results
+        shutil.rmtree(work)
+
+        native = json.loads((destination / "result.json").read_text())
+        if fault == "foreign-job":
+            native["job_id"] = "foreign"
+            entry["job_id"] = native["job_id"]
+        if fault == "foreign-lease":
+            native["lease_generation"] = 2
+        if fault == "foreign-profile":
+            sealed["environment"]["profile_digest"] = "f" * 64
+        if fault == "native-cleanup":
+            native["cleanup_outcome"] = "failed"
+        if fault == "stale-stage":
+            stage = recipe.document(results / recipe.STAGE)
+            stage["job"]["lease_generation"] = "2"
+            write(recipe.STAGE, stage)
+        if fault in {"restoration-job", "restoration-lease", "restoration-profile"}:
+            cleanup = recipe.document(results / "consumer-cleanup.json")
+            receipt = recipe.document(results / "consumer-result.json")
+            inventories = recipe.document(results / "inventories.json")
+            if fault == "restoration-job":
+                cleanup["skills"]["herdr_runtime_binding"]["job"]["job_id"] = (
+                    "other-job-on-same-candidate"
+                )
+                write("consumer-cleanup.json", cleanup)
+                receipt["cleanup_sha256"] = recipe.digest(
+                    results / "consumer-cleanup.json"
+                )
+            elif fault == "restoration-lease":
+                receipt["job"]["lease_generation"] = "2"
+            else:
+                inventories["inventories"]["post_cleanup"]["herdr_runtime_binding"][
+                    "profile_sha256"
+                ] = "f" * 64
+                write("inventories.json", inventories)
+                receipt["inventories_sha256"] = recipe.digest(
+                    results / "inventories.json"
+                )
+            write("consumer-result.json", receipt)
+            # Keep every archive and file digest valid. The original scope is foreign.
+            stage = recipe.document(results / recipe.STAGE)
+            stage["evidence_sha256"].update(
+                {name: recipe.digest(results / name) for name in recipe.RESTORATION}
+            )
+            write(recipe.STAGE, stage)
+            result = recipe.document(results / "result.json")
+            result["evidence_sha256"].update(
+                {
+                    **stage["evidence_sha256"],
+                    recipe.STAGE: recipe.digest(results / recipe.STAGE),
+                }
+            )
+            write("result.json", result)
+        if fault == "member-pin":
+            # Re-pin the delivery envelope while leaving an invalid member digest.
+            manifest = recipe.document(results / recipe.MANIFEST)
+            manifest["members"][0]["sha256"] = "f" * 64
+            write(recipe.MANIFEST, manifest)
+            stage = recipe.document(results / recipe.STAGE)
+            stage["evidence_sha256"][recipe.MANIFEST] = recipe.digest(
+                results / recipe.MANIFEST
+            )
+            write(recipe.STAGE, stage)
+            result = recipe.document(results / "result.json")
+            result["evidence_sha256"].update(
+                {
+                    name: recipe.digest(results / name)
+                    for name in (recipe.STAGE, recipe.MANIFEST)
+                }
+            )
+            write("result.json", result)
+
+        required = [f"{prefix}/{name}" for name in recipe.OUTPUTS]
+        missing = f"{prefix}/consumer-result.json"
+        if fault in {
+            "partial",
+            "unexplained",
+            "undelivered",
+            "partial-tamper",
+            "missing-stage",
+        }:
+            if fault == "missing-stage":
+                missing = f"{prefix}/{recipe.STAGE}"
+            else:
+                native.update(
+                    final_verdict="INCOMPLETE",
+                    evidence_completeness="partial",
+                    native_exit_code=3,
+                )
+                if fault != "unexplained":
+                    native["evidence_gaps"] = [
+                        {"path": missing, "reason": "required_output_absent"}
+                    ]
+            if fault != "undelivered":
+                (destination / "artifacts" / missing).unlink()
+
+        manifest_path = destination / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        native["artifacts"] = []
+        manifest["files"] = list(native["logs"])
+        for relative in required:
+            path = destination / "artifacts" / relative
+            if path.is_file():
+                item = {
+                    "path": relative,
+                    "sha256": recipe.digest(path),
+                    "size_bytes": path.stat().st_size,
+                }
+                native["artifacts"].append(item)
+                if not (fault == "undelivered" and relative == missing):
+                    manifest["files"].append({**item, "path": f"artifacts/{relative}"})
+        if fault == "partial-tamper":
+            (destination / "output.log").write_text("bad log")
+        manifest.update(job_id=entry["job_id"], result=native)
+        manifest_path.write_text(json.dumps(manifest))
+        (destination / "result.json").write_text(json.dumps(native))
+        return destination, entry, required, sealed, native
+
+    def test_t232_runtime_export_reconciles_staging_restoration_and_native_identity(
+        self,
+    ):
+        module = self._load_host_wrapper_module("hw_herdr_runtime_export")
+        for fault in (
+            "none",
+            "missing-case",
+            "unverified-case",
+            "unverified-restoration",
+            "restoration-job",
+            "restoration-lease",
+            "restoration-profile",
+            "foreign-job",
+            "foreign-lease",
+            "foreign-profile",
+            "native-cleanup",
+            "stale-stage",
+            "member-pin",
+            "missing-stage",
+        ):
+            with self.subTest(fault=fault):
+                verified = module._verify_export(
+                    *self._t232_runtime_export(module, fault)
+                )
+                if fault == "none":
+                    self.assertEqual(verified[1]["outcome"], "pass")
+                    self.assertFalse(verified[0])
+                else:
+                    self.assertIsNone(verified)
+
+    def test_t232_native_partial_export_retains_guest_log_and_available_originals(self):
+        module = self._load_host_wrapper_module("hw_herdr_runtime_partial")
+        for fault in ("partial", "unexplained", "undelivered", "partial-tamper"):
+            with self.subTest(fault=fault):
+                args = self._t232_runtime_export(module, fault)
+                self.assertEqual(
+                    module._verify_export(*args),
+                    (True, None) if fault == "partial" else None,
+                )
+                if fault != "partial":
+                    continue
+                destination, entry, required, sealed, native = args
+                run = self.work / "herdr-runtime-resume"
+                run.mkdir()
+                destination.rename(run / f"export-{entry['suite']}")
+                record = {
+                    "jobs": [entry],
+                    "installation_binding": {
+                        "candidate_git_sha": sealed["git_sha"],
+                        "development_version": sealed["development_version"],
+                        "artifact_tree_sha256": sealed["artifact_tree_sha256"],
+                    },
+                }
+                spec = {
+                    "workload": {"required_outputs": required},
+                    "environment": sealed["environment"],
+                }
+                with (
+                    mock.patch.object(module, "read_spec", return_value=spec),
+                    mock.patch.object(module, "invoke") as invoke,
+                    mock.patch.object(module, "report") as report,
+                ):
+                    self.assertEqual(
+                        module.settle_suite_result(
+                            "no-controller", run, record, entry, "INCOMPLETE", 3, native
+                        ),
+                        ("INCOMPLETE", 3),
+                    )
+                invoke.assert_not_called()
+                report.assert_any_call(
+                    "export-reuse",
+                    suite=entry["suite"],
+                    destination=str(run / f"export-{entry['suite']}"),
+                    partial=True,
+                )
+                self.assertEqual(
+                    entry["observation"]["evidence_gaps"], native["evidence_gaps"]
+                )
+                self.assertEqual(entry["observation"]["consumer_cleanup"], "unverified")
+
     def test_c21_real_layout_export_fixture_accepted(self):
         module = self._load_host_wrapper_module("hw_export_verify")
         destination, entry, required, sealed = self._real_layout_export("accept")

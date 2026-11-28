@@ -40,6 +40,7 @@ PYTHON_FILES := \
 	tests/vm/recipes/sorage_adoption.py \
 	tests/vm/recipes/epic_role_procedures.py \
 	tests/vm/recipes/squad_channel.py \
+	tests/vm/recipes/herdr_runtimes.py \
 	tests/vm/recipes/mulgae_adoption.py \
 	tests/vm/recipes/mulgae_payload.py \
 	tests/unit/test_vm_squad_unit.py \
@@ -66,6 +67,7 @@ PYTHON_FILES := \
 	plugins/aquarium/shared/adaptive_finalization.py \
 	tests/unit/test_adaptive_execution_unit.py \
 	tests/unit/test_adaptive_channel_unit.py \
+	tests/unit/test_adaptive_roles_unit.py \
 	plugins/aquarium/shared/adaptive_predicates.py \
 	plugins/aquarium/shared/adaptive_qualification.py \
 	plugins/aquarium/shared/adaptive_suitability.py \

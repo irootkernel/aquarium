@@ -4855,6 +4855,7 @@ def main() -> int:
             "epic-role-procedures",
             "squad-channel",
             "mulgae-adoption",
+            "herdr-runtimes",
         }:
             # The recipe owns final receipts. Phase errors are reported through stdout.
             print(
@@ -4932,6 +4933,10 @@ def main() -> int:
             import squad_channel
 
             return squad_channel.run(context, arguments.phase, arguments.fixture)
+        if arguments.suite == "herdr-runtimes":
+            import herdr_runtimes
+
+            return herdr_runtimes.run(context, arguments.phase, arguments.fixture)
         if arguments.suite in {"podway-upgrade", "epic-squad"}:
             import podway_upgrade
 

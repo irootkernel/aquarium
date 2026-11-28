@@ -310,7 +310,7 @@ observations remain separate.
 
 `SUITE=all` selects aggregate-eligible suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
-Select `epic-role-procedures`, `squad-channel` or `mulgae-adoption` by name in manual mode.
+Select `epic-role-procedures`, `squad-channel`, `herdr-runtimes` or `mulgae-adoption` by name in manual mode.
 Select explicit suites for a passing batch and retain deliberate failures or
 unobserved cases. Offline unit tests exercise the wrapper, sealing, recipes and
 queue/probe classification with native-envelope fakes, without a controller, VM,
@@ -1356,6 +1356,20 @@ record the candidate-bound UTM outcomes, consumer restoration and exact scope
 limits; Master's separate skill functional verification, overall Epic
 acceptance and release acceptance (`SUITE=release-acceptance`) remain separate.
 
+
+### Herdr runtime verification
+
+Select `SUITE=herdr-runtimes MODE=manual make test-vm-host` for TASK-233
+under explicit VM authority. The
+[Herdr runtime scenario](tests/vm/recipes/scenarios/herdr-runtimes.md#guest-prerequisites)
+defines the released baseline and sealed candidate inputs, attended guest
+prerequisites, and separate live-request authorization. Stage originals
+throughout the held Job and verify
+[guest restoration and native export](tests/vm/recipes/scenarios/herdr-runtimes.md#stage-restore-and-complete)
+in lifecycle order. The offline unit groups exercise identity fences,
+bundle construction, guest staging and host export. Installed behavior
+and zero-drift restoration remain unverified until TASK-233 records the
+candidate-bound observations.
 
 ### Epic Squad Channel verification
 
