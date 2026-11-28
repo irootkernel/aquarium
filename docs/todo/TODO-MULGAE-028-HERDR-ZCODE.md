@@ -8,7 +8,7 @@ Registering this dossier does not implement code or skills, modify external repo
 
 ## Goal and scope
 
-Raise Aquarium's supported Mulgae floor from `>=v0.1.27` to `>=v0.1.28` and adopt `herdr-zcode` as a lightweight user-global Aquarium tool (CLI plus release-matched `use-herdr-zcode` paired skill and `$aquarium:version` inventory) while establishing explicit diagnostic boundaries for upstream `herdr-core` (`hc`).
+Raise Aquarium's supported Mulgae floor from `>=v0.1.27` to `>=v0.1.28` and adopt `herdr-zcode` as a lightweight user-global Aquarium tool with official stable CLI support and `$aquarium:version` inventory. Source the `use-herdr-zcode` paired skill from the selected release tag when available, with a verified local source permitted for v0.2.0 under Master's approval. Establish explicit diagnostic boundaries for upstream `herdr-core` (`hc`).
 
 ### Planning baseline (`HEAD fec27ba`)
 
@@ -24,11 +24,7 @@ Refresh exact artifact digests and release commits at execution time; these obse
 ### External producer prerequisites
 
 1. **Mulgae `v0.1.28` (satisfied)**: Already published as stable GitHub Release `irootkernel/mulgae@v0.1.28` with matching `skills/use-mulgae`.
-2. **`herdr-zcode` first Aquarium-supported stable release (required before `TASK-226` implementation)**: Publish the first stable GitHub Release `>= v0.2.0` in `irootkernel/herdr-zcode` that bundles both the CLI and paired skill under one release tag (satisfying `tool-catalog.md`'s same-tag CLI/skill rule; distinct from Mulgae's `>= 0.2.0` CLI runtime floor), containing:
-   - `skills/use-herdr-zcode/SKILL.md` packaging the tool-owned operating rules (`--runtime tui|core`, `pane send-text` usage and `agent prompt` prohibition on Herdr `0.9.5`, `--tool-allowlist`/`--tool-denylist`, `/allow`/`/deny`/`/choose`/`/answer`, `prepare-isolated`, `--check-desktop --json`, and executor-only scope when invoked through Herdr — keeping personal `dev-herdr`/`terminal-conf` rules out of the skill);
-   - Explicit open-source license metadata (`LICENSE` file and updated `package.json` removing `"private": true` / `"license": "UNLICENSED"`);
-   - Official `.tgz` archive and `SHA256SUMS` release assets.
-   - Aquarium's minimum `herdr-zcode` version is defined as this first stable release `>= v0.2.0` shipping `skills/use-herdr-zcode` and explicit open-source license metadata; record its exact published tag at `TASK-226` execution time (with no upper version bound).
+2. **`herdr-zcode v0.2.0` and verified local skill (accepted for `TASK-226`)**: The stable release at `d10f50e1843674462dc1fefdb4de184b800af92c` publishes the official archive and `SHA256SUMS`. Its tag lacks the skill subtree and root `LICENSE`, and the package declares `"private": true` and `"license": "UNLICENSED"`. Master's direction sets Aquarium's CLI floor at stable `v0.2.0` with no upper bound. For v0.2.0, an approved local source may supply the two verified skill files from `cb623084638b1e7f51fa08cdbf37f1c46838d217`. The tagged-tree path applies when a selected release ships the skill.
 
 ## Design boundaries and exclusions
 
@@ -48,7 +44,7 @@ Refresh exact artifact digests and release commits at execution time; these obse
 This Epic is **breaking** under [release-policy.md](../ops/release-policy.md):
 
 1. **Retired Mulgae providers**: Existing Config v5 repositories referencing `cursor`, `codex`, or `agy` fail closed in Mulgae `v0.1.28` with `config_provider_retired`, and public reads/exports of retired-provider artifacts fail closed with `retired_provider_artifact` (while `mulgae clean` stays operational). Aquarium setup must preserve existing files, never silently rewrite `.mulgae/config.yaml`, and guide the authorized manual edit followed by `mulgae init --refresh-local`.
-2. **New Mulgae ZCode host prerequisites**: Mulgae `v0.1.28` requires CLI `herdr-zcode >= 0.2.0`, `herdr-core` (`hc`), and ZCode Desktop `>= 3.18.2` (verified `4.0.0`) for ZCode review, extraction, qualification, and heartbeat; Aquarium's own supported minimum is the first stable `herdr-zcode` release `>= v0.2.0` that bundles `skills/use-herdr-zcode` and explicit open-source license metadata (exact tag recorded in `TASK-226`). Existing Haepari `HAEPARI_HOME` + `mulgae-review` advisory-lock coordination remains unchanged.
+2. **New Mulgae ZCode host prerequisites**: Mulgae `v0.1.28` requires CLI `herdr-zcode >= 0.2.0`, `herdr-core` (`hc`), and ZCode Desktop `>= 3.18.2` (verified `4.0.0`) for ZCode review, extraction, qualification, and heartbeat. Aquarium supports stable CLI releases `>= v0.2.0` under the prerequisite and skill provenance rules above. Existing Haepari `HAEPARI_HOME` + `mulgae-review` advisory-lock coordination remains unchanged.
 3. **Updated defaults for new Mulgae projects**: Default new-project initialization shifts from `zcode,grok,codex` to `zcode,grok` (`GLM-5.4`/`max` for ZCode, `grok-4.7`/`high` for Grok, six non-UI roles preferring ZCode, optional `artist` using ZCode). Existing valid `zcode`/`grok` Config v5 pairs remain preserved, including omitted model/effort fields that preserve session/provider defaults.
 4. **Installation-dependent qualification**: Candidate installation, upgrade from `v0.1.23` + Mulgae `v0.1.27`, retired-provider refusal/migration, and `herdr-zcode` global installation checks must run in the dedicated UTM macOS VM at host baseline before release.
 
@@ -65,12 +61,14 @@ Primary touchpoints: `plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py
 
 ### TASK-226: Add `herdr-zcode` global CLI, paired skill, and version inventory
 
+Master directed TASK-226 to proceed with the official `herdr-zcode v0.2.0` CLI and the locally verified two-file `use-herdr-zcode` tree at `cb623084638b1e7f51fa08cdbf37f1c46838d217` without waiting for a later upstream release.
+
 Primary touchpoints: `plugins/aquarium/skills/dev-setup-global/SKILL.md`, `plugins/aquarium/skills/dev-setup-global/scripts/inspect_global_tools.py`, `plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py`, `plugins/aquarium/skills/dev-setup/SKILL.md`, `plugins/aquarium/skills/version/scripts/inspect_versions.py`, `plugins/aquarium/references/tool-catalog.md`.
 
 - [ ] Add `herdr-zcode` to `GLOBAL_COMPONENTS` in `inspect_global_tools.py` and bump its output schema from `aquarium-dev-setup-global-inspection.v8` to `v9` for the new component and probe contract, with neutral-cwd offline probes:
-  - Resolve `herdr-zcode` on `PATH` (and check canonical `~/.local/bin/herdr-zcode` compatibility), run `herdr-zcode --version --json`, require a version at or above Aquarium's recorded minimum (the exact first stable GitHub Release `>= v0.2.0` bundling `skills/use-herdr-zcode` and explicit open-source license metadata, recorded at execution time with no upper bound) and required capabilities (`core`, `osc7501`, `catalogFile`, `prepareIsolated`, `checkDesktop`);
+  - Resolve `herdr-zcode` on `PATH` and check the canonical `~/.local/bin/herdr-zcode` launcher. Require a stable CLI version `>= v0.2.0` with no upper bound and the required capabilities (`core`, `osc7501`, `catalogFile`, `prepareIsolated`, `checkDesktop`) from `herdr-zcode --version --json`;
   - Probe Node (`>= 20`) and `npm` installation prerequisites for `.tgz` installation without mutating host toolchains;
-  - Optionally surface offline `herdr-zcode --check-desktop --json` Desktop bundle status separately from CLI readiness (never opening accounts, Keychain, or network sessions);
+  - Run offline `herdr-zcode --check-desktop --json` independently for a safe selected launcher. Report Desktop as unverifiable when both verified minimums disagree. Keep accounts, Keychain, and network sessions outside diagnosis;
   - Inspect canonical paired skill `~/.agents/skills/use-herdr-zcode` independently alongside complete-tree exact-upstream freshness in `dev-setup-global` (`https://api.github.com/repos/irootkernel/herdr-zcode/...`).
 - [ ] Wire `dev-setup` (`inspect_tools.py` and `dev-setup/SKILL.md`) so `mulgae doctor` `herdr_zcode_*` failures route to an exact `$aquarium:dev-setup-global --component herdr-zcode` continuation now that `herdr-zcode` is registered in `GLOBAL_COMPONENTS`.
 - [ ] Document the `## herdr-zcode` section in `tool-catalog.md` covering official GitHub release resolution, `SHA256SUMS` verification, approved `npm install --global --prefix "$HOME/.local" ./herdr-zcode-<ver>.tgz` installation, Complete Paired-Skill Inventory for `skills/use-herdr-zcode/`, backup/approval/restart rules, and explicit non-ownership of `~/HERDR.md` and `herdr-core` installation.

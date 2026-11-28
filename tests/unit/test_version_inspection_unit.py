@@ -121,6 +121,298 @@ def test_missing_cli_does_not_execute(monkeypatch):
     assert versions.local_cli("gaori")["status"] == "not_installed"
 
 
+@pytest.fixture
+def herdr_zcode_bin(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    executable = tmp_path / ".local/bin/herdr-zcode"
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(executable.parent))
+    return executable
+
+
+@pytest.mark.parametrize("override", ["/absolute/override", "relative/override"])
+def test_herdr_zcode_uses_hardened_native_version_call(
+    herdr_zcode_bin, monkeypatch, override
+):
+    executable = herdr_zcode_bin
+    for name in (
+        "NVM_DIR",
+        "HERDR_ZCODE_APP_BUNDLE",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "ELECTRON_RUN_AS_NODE",
+        "npm_config_registry",
+    ):
+        monkeypatch.setenv(name, override)
+    monkeypatch.setenv("PATH", f":relative:{executable.parent}")
+
+    def run(args, **kwargs):
+        assert args == [str(executable), "--version", "--json"]
+        assert kwargs["cwd"] == "/" and kwargs["timeout"] == 10
+        environment = kwargs["env"]
+        assert environment["HOME"] == str(executable.parents[2])
+        assert environment["PATH"] == str(executable.parent)
+        assert override not in environment.values()
+        assert environment["NPM_CONFIG_UPDATE_NOTIFIER"] == "false"
+        assert (
+            environment["MISE_AUTO_INSTALL"]
+            == environment["MISE_EXEC_AUTO_INSTALL"]
+            == "0"
+        )
+        return subprocess.CompletedProcess(
+            args, 0, b'{"name":"herdr-zcode","version":"0.2.0+build.1"}', None
+        )
+
+    monkeypatch.setattr(versions.subprocess, "run", run)
+    assert versions.local_cli("herdr-zcode") == {
+        "status": "observed",
+        "version": "0.2.0+build.1",
+        "path": "~/.local/bin/herdr-zcode",
+    }
+
+
+def test_herdr_zcode_version_rejects_relative_path(herdr_zcode_bin, monkeypatch):
+    monkeypatch.chdir(herdr_zcode_bin.parents[2])
+    monkeypatch.setenv("PATH", ":.local/bin")
+    monkeypatch.setattr(
+        versions.subprocess, "run", lambda *a, **k: pytest.fail("unexpected process")
+    )
+    assert versions.local_cli("herdr-zcode")["status"] == "not_installed"
+
+
+def test_herdr_zcode_version_refuses_unsafe_canonical_launcher_via_path_alias(
+    herdr_zcode_bin, tmp_path, monkeypatch
+):
+    unauthorized = tmp_path / "unauthorized-executable"
+    herdr_zcode_bin.rename(unauthorized)
+    herdr_zcode_bin.symlink_to(unauthorized)
+    alias = tmp_path / "alias"
+    alias.symlink_to(herdr_zcode_bin.parent, target_is_directory=True)
+    monkeypatch.setenv("PATH", str(alias))
+    monkeypatch.setattr(
+        versions.subprocess, "run", lambda *a, **k: pytest.fail("unexpected process")
+    )
+
+    assert versions.local_cli("herdr-zcode") == {
+        "status": "command_failed",
+        "reason": "unsafe_executable",
+        "version": None,
+        "path": None,
+    }
+
+
+@pytest.mark.parametrize("canonical_parent_loops", [False, True])
+def test_herdr_zcode_version_accepts_path_when_canonical_parent_is_unavailable(
+    herdr_zcode_bin, tmp_path, monkeypatch, canonical_parent_loops
+):
+    path_bin = tmp_path / "other-bin"
+    canonical_bin = herdr_zcode_bin.parent
+    canonical_bin.rename(path_bin)
+    if canonical_parent_loops:
+        canonical_bin.symlink_to(canonical_bin.name, target_is_directory=True)
+    monkeypatch.setenv("PATH", str(path_bin))
+
+    def run(args, **kwargs):
+        assert args == [str(path_bin / "herdr-zcode"), "--version", "--json"]
+        return subprocess.CompletedProcess(
+            args, 0, b'{"name":"herdr-zcode","version":"0.2.0"}', None
+        )
+
+    monkeypatch.setattr(versions.subprocess, "run", run)
+    assert versions.local_cli("herdr-zcode") == {
+        "status": "observed",
+        "version": "0.2.0",
+        "path": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "response,status",
+    [
+        ((0, b'{"version":"0.2.0"}'), "invalid_response"),
+        ((0, b'{"name":"another-tool","version":"0.2.0"}'), "invalid_response"),
+        ((0, b'{"name":{},"version":"0.2.0"}'), "invalid_response"),
+        ((0, b'{"name":"herdr-zcode","version":[]}'), "invalid_response"),
+        ((0, b"[]"), "invalid_response"),
+        ((0, b"\xff"), "invalid_response"),
+        (
+            (0, b'{"name":"herdr-zcode","version":"0.2.0","version":"9.9.9"}'),
+            "invalid_response",
+        ),
+        (
+            (0, b'{"name":"herdr-zcode","version":"0.2.0","ignored":1e309}'),
+            "invalid_response",
+        ),
+        ((7, b"SECRET_STDOUT"), "command_failed"),
+        (subprocess.TimeoutExpired("SECRET_COMMAND", 10), "timeout"),
+    ],
+)
+def test_herdr_zcode_local_version_failure_is_bounded(
+    herdr_zcode_bin, monkeypatch, response, status
+):
+    def run(args, **kwargs):
+        if isinstance(response, Exception):
+            raise response
+        code, output = response
+        return subprocess.CompletedProcess(args, code, output, b"SECRET_STDERR")
+
+    monkeypatch.setattr(versions.subprocess, "run", run)
+    result = versions.local_cli("herdr-zcode")
+    assert result["status"] == status
+    assert result["version"] is None
+    assert "SECRET_" not in json.dumps(result)
+    if status == "command_failed":
+        assert result["exit_code"] == 7
+
+
+@pytest.mark.parametrize(
+    "raw,version,reason",
+    [
+        (b'{"tag_name":"v0.2.0","draft":false,"prerelease":false}', "v0.2.0", None),
+        (
+            b'{"tag_name":"v9.0.0+build.1","draft":false,"prerelease":false}',
+            "v9.0.0+build.1",
+            None,
+        ),
+        (
+            b'{"tag_name":"v0.2.0-rc.1","draft":false,"prerelease":false}',
+            None,
+            "invalid_stable_release",
+        ),
+        (
+            b'{"tag_name":"v0.2.0","draft":false,"draft":false,"prerelease":false}',
+            None,
+            "invalid_json",
+        ),
+        (
+            b'{"tag_name":"v0.2.0","draft":false,"prerelease":false,"extra":NaN}',
+            None,
+            "invalid_json",
+        ),
+        (b"\xff", None, "invalid_json"),
+        (b"broken", None, "invalid_json"),
+    ],
+)
+def test_herdr_zcode_uses_strict_github_json(monkeypatch, raw, version, reason):
+    import io
+
+    def fetch(request, **kwargs):
+        assert (
+            request.full_url
+            == "https://api.github.com/repos/irootkernel/herdr-zcode/releases/latest"
+        )
+        assert "Authorization" not in request.headers
+        assert kwargs == {"timeout": 10}
+        return io.BytesIO(raw)
+
+    monkeypatch.setattr(versions.urllib.request, "urlopen", fetch)
+    result = versions.latest("herdr-zcode")
+    assert result["version"] == version
+    assert result.get("reason") == reason
+    assert result["status"] == ("observed" if version else "lookup_failed")
+
+
+def test_herdr_zcode_version_decoding_isolates_recursion_errors(
+    herdr_zcode_bin, monkeypatch
+):
+    import io
+
+    def decode(_):
+        raise RecursionError("SECRET_RECURSION")
+
+    monkeypatch.setattr(versions.parsers, "strict_json_loads", decode)
+    monkeypatch.setattr(
+        versions.subprocess,
+        "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, b"{}", None),
+    )
+    monkeypatch.setattr(
+        versions.urllib.request, "urlopen", lambda *args, **kwargs: io.BytesIO(b"{}")
+    )
+    local = versions.local_cli("herdr-zcode")
+    remote = versions.latest("herdr-zcode")
+    assert local["status"] == "invalid_response"
+    assert remote == {
+        "status": "lookup_failed",
+        "reason": "invalid_json",
+        "version": None,
+    }
+    assert "SECRET_" not in json.dumps([local, remote])
+
+
+@pytest.mark.parametrize(
+    "rows,status,reason",
+    [
+        (
+            [{**stable("v0.2.0-rc.1"), "prerelease": True}],
+            "no_release",
+            "no_stable_release",
+        ),
+        ([stable("v0.2.0")], "lookup_failed", "latest_release_unavailable"),
+        ([stable("v0.2.0-rc.1")], "lookup_failed", "invalid_release_list"),
+    ],
+)
+def test_herdr_zcode_latest_404_preserves_release_distinctions(
+    monkeypatch, rows, status, reason
+):
+    calls = []
+
+    def fetch(repository, suffix):
+        assert repository == "irootkernel/herdr-zcode"
+        calls.append(suffix)
+        if suffix == "releases/latest":
+            raise urllib.error.HTTPError("url", 404, "missing", {}, None)
+        return rows
+
+    monkeypatch.setattr(versions, "github_json", fetch)
+    result = versions.latest("herdr-zcode")
+    assert result["status"] == status and result["reason"] == reason
+    assert calls == ["releases/latest", "releases?per_page=100&page=1"]
+
+
+def test_herdr_zcode_comparison_failure_preserves_both_observations_and_siblings(
+    monkeypatch,
+):
+    huge = "9" * 5000 + ".1.0"
+    real_comparison = versions.comparison
+
+    def compare(local, remote):
+        if local.get("version") == huge:
+            raise ValueError("SECRET_COMPARISON")
+        return real_comparison(local, remote)
+
+    monkeypatch.setattr(versions, "comparison", compare)
+    monkeypatch.setattr(
+        versions,
+        "local_cli",
+        lambda name: {
+            "status": "observed",
+            "version": huge if name == "herdr-zcode" else "1.0.0",
+        },
+    )
+    monkeypatch.setattr(
+        versions, "local_skills", lambda _: {"status": "not_installed", "version": None}
+    )
+    monkeypatch.setattr(
+        versions, "latest", lambda _: {"status": "observed", "version": "v1.0.0"}
+    )
+    report = versions.report()
+    rows = {row["name"]: row for row in report["components"]}
+    assert report["schema"] == "aquarium-version-report/v1"
+    assert len(rows) == 15
+    assert rows["herdr-zcode"] == {
+        "name": "herdr-zcode",
+        "repository": "https://github.com/irootkernel/herdr-zcode",
+        "local": {"status": "observed", "version": huge},
+        "latest": {"status": "observed", "version": "v1.0.0"},
+        "comparison": "unverifiable",
+    }
+    assert rows["gaori"]["comparison"] == "current"
+    assert "SECRET_" not in json.dumps(report)
+
+
 def test_skill_versions_and_ambiguous_copies(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "active"))
     monkeypatch.setattr(versions.Path, "home", lambda: tmp_path)
@@ -223,14 +515,14 @@ def test_offline_and_partial_report(monkeypatch):
         versions, "latest", lambda _: pytest.fail("offline contacted network")
     )
     report = versions.report(offline=True)
-    assert len(report["components"]) == 14
+    assert len(report["components"]) == 15
     assert all(
         row["latest"]["status"] == "not_requested" for row in report["components"]
     )
     monkeypatch.setattr(
         versions, "latest", lambda _: {"status": "lookup_failed", "version": None}
     )
-    assert len(versions.report()["components"]) == 14
+    assert len(versions.report()["components"]) == 15
 
 
 def test_cli_offline_with_empty_path_does_not_write(tmp_path):
@@ -251,6 +543,10 @@ def test_cli_offline_with_empty_path_does_not_write(tmp_path):
         (
             inspector_copy,
             ROOT / "plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py",
+        ),
+        (
+            inspector_copy.with_name("project_toolchains.py"),
+            ROOT / "plugins/aquarium/skills/dev-setup/scripts/project_toolchains.py",
         ),
     ):
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -375,7 +671,7 @@ def test_local_inspection_failure_keeps_other_rows(monkeypatch, error):
     )
     report = versions.report(offline=True)
     rows = {row["name"]: row for row in report["components"]}
-    assert len(rows) == 14
+    assert len(rows) == 15
     assert rows["humanizer"]["local"]["status"] == "inspection_failed"
     assert rows["im-not-ai"]["local"]["status"] == "not_installed"
     assert "private-path" not in json.dumps(report)

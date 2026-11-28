@@ -63,6 +63,37 @@ CANONICAL_SEMVER = re.compile(
     rf"{CANONICAL_NUMERIC_COMPONENT}\."
     rf"{CANONICAL_NUMERIC_COMPONENT}(?:[-+][0-9A-Za-z.-]+)?"
 )
+HERDR_ZCODE_NUMERIC_VERSION = (
+    rf"{CANONICAL_NUMERIC_COMPONENT}\.{CANONICAL_NUMERIC_COMPONENT}\."
+    rf"{CANONICAL_NUMERIC_COMPONENT}"
+)
+HERDR_ZCODE_PRERELEASE_ID = (
+    rf"(?:{CANONICAL_NUMERIC_COMPONENT}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+)
+HERDR_ZCODE_SEMVER = re.compile(
+    rf"v?{HERDR_ZCODE_NUMERIC_VERSION}"
+    rf"(?:-{HERDR_ZCODE_PRERELEASE_ID}(?:\.{HERDR_ZCODE_PRERELEASE_ID})*)?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+)
+HERDR_ZCODE_PROBE_ENV_REMOVE = frozenset(
+    {
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "ELECTRON_RUN_AS_NODE",
+        "NVM_DIR",
+        "HERDR_ZCODE_APP_BUNDLE",
+        "BASH_ENV",
+        "ENV",
+        "PERL5OPT",
+        "PERL5LIB",
+        "PERLLIB",
+        "PERL_UNICODE",
+        "PERL5DB",
+        "PERL5DB_CMD",
+        "PERL_USE_UNSAFE_INC",
+    }
+)
+HERDR_ZCODE_PATH_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 SORAGE_ERROR_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 DOLGORAE_SKILL_FILES = (
     "SKILL.md",
@@ -95,6 +126,7 @@ MULGAE_SKILL_FILES = (
     "references/legacy.md",
     "references/verified-reads.md",
 )
+HERDR_ZCODE_SKILL_FILES = ("SKILL.md", "references/herdr-core.md")
 PODWAY_SKILL_FILES = (
     "SKILL.md",
     "references/delegation.md",
@@ -571,6 +603,173 @@ def json_probe(
     return parse_json_probe(raw)
 
 
+def herdr_zcode_numeric_version(value: Any) -> str | None:
+    if isinstance(value, str) and re.fullmatch(HERDR_ZCODE_NUMERIC_VERSION, value):
+        return value
+    return None
+
+
+def herdr_zcode_semver(value: Any) -> str | None:
+    if isinstance(value, str) and HERDR_ZCODE_SEMVER.fullmatch(value):
+        return value
+    return None
+
+
+def herdr_zcode_stable_core(value: str) -> str | None:
+    return herdr_zcode_numeric_version(value.removeprefix("v").partition("+")[0])
+
+
+def herdr_zcode_version_at_least(
+    value: str | None, minimum: tuple[int, int, int]
+) -> bool:
+    core = herdr_zcode_stable_core(value) if value else None
+    return core is not None and canonical_numeric_components_at_least(
+        tuple(core.split(".")), minimum
+    )
+
+
+def herdr_zcode_version_from_payload(payload: Any) -> str | None:
+    if isinstance(payload, dict) and payload.get("name") == "herdr-zcode":
+        return herdr_zcode_semver(payload.get("version"))
+    return None
+
+
+def herdr_zcode_probe_environment() -> dict[str, str]:
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in HERDR_ZCODE_PROBE_ENV_REMOVE
+        and not key.upper().startswith("NPM_CONFIG_")
+    }
+    environment["PATH"] = os.pathsep.join(
+        entry
+        for entry in environment.get("PATH", "").split(os.pathsep)
+        if herdr_zcode_absolute_path(entry)
+    )
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        environment.update(project_toolchain_inspector().NO_INSTALL)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
+    environment["NPM_CONFIG_UPDATE_NOTIFIER"] = "false"
+    return environment
+
+
+def herdr_zcode_absolute_path(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and value.startswith("/")
+        and not HERDR_ZCODE_PATH_CONTROL.search(value)
+    )
+
+
+def herdr_zcode_canonical_launcher() -> Path | None:
+    try:
+        path = Path.home() / ".local/bin/herdr-zcode"
+    except (OSError, RuntimeError):
+        return None
+    return path if herdr_zcode_absolute_path(str(path)) else None
+
+
+def herdr_zcode_executable(
+    path: Path, canonical: Path | None = None
+) -> tuple[Path | None, str | None]:
+    if not herdr_zcode_absolute_path(str(path)):
+        return None, "unsafe_executable"
+    try:
+        if canonical is not None and path.name == canonical.name:
+            parent = path.parent.resolve(strict=True)
+            try:
+                canonical_parent = canonical.parent.resolve(strict=True)
+            except (OSError, RuntimeError):
+                canonical_parent = None
+            if parent == canonical_parent:
+                path = canonical
+        resolved = path.resolve(strict=True)
+        mode = resolved.stat().st_mode
+        if not stat.S_ISREG(mode) or not os.access(resolved, os.X_OK):
+            return None, "unsafe_executable"
+        if path == canonical:
+            prefix = path.parent.parent.resolve(strict=True)
+            if path.parent.resolve(strict=True) != prefix / "bin":
+                return None, "unsafe_executable"
+            if path.is_symlink() and resolved != (
+                prefix / "lib/node_modules/herdr-zcode/bin/herdr-zcode"
+            ):
+                return None, "unsafe_executable"
+    except (OSError, RuntimeError, ValueError):
+        return None, "unsafe_executable"
+    return path, None
+
+
+def herdr_zcode_find_on_path(
+    command: str, environment: dict[str, str], canonical: Path | None = None
+) -> tuple[Path | None, str | None]:
+    search_path = environment["PATH"]
+    try:
+        selected = shutil.which(command, path=search_path) if search_path else None
+    except (OSError, RuntimeError, ValueError):
+        return None, "unsafe_executable"
+    if selected is None:
+        return None, "executable_missing"
+    return herdr_zcode_executable(Path(selected), canonical)
+
+
+def herdr_zcode_probe(
+    executable: Path | None,
+    arguments: tuple[str, ...],
+    timeout: float,
+    environment: dict[str, str],
+    *,
+    skip_reason: str | None,
+    json_output: bool = True,
+    desktop_refusal: bool = False,
+) -> tuple[dict[str, Any], Any]:
+    probe = {
+        "attempted": executable is not None,
+        "ok": False,
+        "exit_code": None,
+        "timed_out": False,
+        "reason": skip_reason,
+    }
+    if executable is None:
+        return probe, None
+    try:
+        completed = subprocess.run(
+            [str(executable), *arguments],
+            cwd="/",
+            env={**environment, "PATH": environment["PATH"] or "/usr/bin:/bin"},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {**probe, "timed_out": True, "reason": "timeout"}, None
+    except (OSError, ValueError):
+        return {**probe, "reason": "execution_failed"}, None
+    probe["exit_code"] = completed.returncode
+    if completed.returncode:
+        probe["reason"] = "nonzero_exit"
+        if completed.returncode != 1 or not desktop_refusal:
+            return probe, None
+    try:
+        output = completed.stdout.decode("utf-8", errors="strict")
+    except UnicodeError:
+        return {**probe, "reason": "invalid_utf8"}, None
+    if not json_output:
+        return {**probe, "ok": True}, output.strip()
+    try:
+        payload = strict_json_loads(output)
+    except (ValueError, RecursionError):
+        return {**probe, "reason": "invalid_json"}, None
+    if not isinstance(payload, dict):
+        return {**probe, "reason": "invalid_response"}, None
+    return {**probe, "ok": completed.returncode == 0}, payload
+
+
 def version_from_probe(probe: dict[str, Any]) -> str | None:
     result = probe.get("result")
     version = result.get("version") if isinstance(result, dict) else None
@@ -1029,7 +1228,7 @@ def supported_gaori_version(version: str | None) -> bool:
 
 
 def canonical_numeric_components_at_least(
-    components: tuple[str, ...], minimum: tuple[int, ...]
+    components: tuple[str, ...], minimum: tuple[int, ...] | tuple[str, ...]
 ) -> bool:
     if len(components) != len(minimum):
         return False
@@ -3794,9 +3993,15 @@ def inspect_mulgae(
         diagnostic_codes = mulgae_reason_codes(
             doctor_probe["result"]["result"]["doctor"].get("diagnostics")
         )
-        health["prerequisite_gaps"] = mulgae_prerequisite_gaps(
-            doctor_payload, diagnostic_codes
-        )
+        gaps = mulgae_prerequisite_gaps(doctor_payload, diagnostic_codes)
+        health["prerequisite_gaps"] = gaps
+        if gaps["herdr_zcode"]:
+            health["prerequisite_continuations"] = {
+                "herdr_zcode": {
+                    "skill": "aquarium:dev-setup-global",
+                    "component": "herdr-zcode",
+                }
+            }
         offline_ready = mulgae_offline_ready(
             doctor_payload, diagnostic_codes + normalized_doctor.get("reason_codes", [])
         )
@@ -5742,6 +5947,7 @@ def inspect(
             "use-sanho": Path.home() / ".agents/skills/use-sanho",
             "use-dolgorae": Path.home() / ".agents/skills/use-dolgorae",
             "use-mulgae": Path.home() / ".agents/skills/use-mulgae",
+            "use-herdr-zcode": Path.home() / ".agents/skills/use-herdr-zcode",
             "use-gaori": Path.home() / ".agents/skills/use-gaori",
             "use-gaori-status": Path.home() / ".agents/skills/use-gaori-status",
             "use-sorage": Path.home() / ".agents/skills/use-sorage",

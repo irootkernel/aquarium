@@ -25,6 +25,614 @@ sys.path.insert(0, str(GLOBAL_SCRIPT.parent))
 
 import inspect_global_tools
 
+HERDR_ZCODE_VERSION = {
+    "name": "herdr-zcode",
+    "version": "0.2.0",
+    "runtimes": ["tui", "core"],
+    "osc7501": True,
+    "minZcodeAppVersion": "3.18.2",
+    "capabilities": [
+        "core",
+        "osc7501",
+        "catalogFile",
+        "prepareIsolated",
+        "checkDesktop",
+    ],
+}
+HERDR_ZCODE_DESKTOP = {
+    "compatible": True,
+    "appVersion": "4.0.0",
+    "minZcodeAppVersion": "3.18.2",
+    "nodeVersion": "24.21.0",
+    "electronVersion": "44.7.0",
+    "build": "SECRET_BUILD",
+    "appBundle": "/private/SECRET_BUNDLE",
+}
+HERDR_ZCODE_DESKTOP_REFUSAL = {
+    "compatible": False,
+    "reason": "app_bundle_missing",
+    "message": "SECRET_MESSAGE",
+    "appBundle": "/private/SECRET_BUNDLE",
+    "appVersion": None,
+    "minZcodeAppVersion": "3.18.2",
+}
+
+
+@pytest.fixture
+def herdr_zcode_inspection(tmp_path, monkeypatch):
+    inspector = inspect_global_tools.load_inspector()
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    home = tmp_path / "home"
+    home.mkdir()
+    codex = home / ".codex"
+    installed_bin = home / ".local/bin"
+    installed_bin.mkdir(parents=True)
+    for name in ("herdr-zcode", "node", "npm"):
+        tool = installed_bin / name
+        tool.touch()
+        tool.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(codex))
+    monkeypatch.setenv("PATH", str(installed_bin))
+    skill = home / ".agents/skills/use-herdr-zcode"
+    (skill / "references").mkdir(parents=True)
+    (skill / "SKILL.md").write_text(
+        "---\nname: use-herdr-zcode\n---\n", encoding="utf-8"
+    )
+    (skill / "references/herdr-core.md").write_text("Herdr Core\n", encoding="utf-8")
+    responses = {
+        ("herdr-zcode", "--version", "--json"): (0, HERDR_ZCODE_VERSION),
+        ("herdr-zcode", "--check-desktop", "--json"): (0, HERDR_ZCODE_DESKTOP),
+        ("node", "--version"): (0, b"v20.0.0\n"),
+        ("npm", "--version"): (0, b"11.19.0\n"),
+    }
+    calls = []
+
+    def run(args, **kwargs):
+        command = (Path(args[0]).name, *args[1:])
+        calls.append((args, kwargs))
+        response = responses[command]
+        if isinstance(response, Exception):
+            raise response
+        exit_code, output = response
+        if isinstance(output, dict):
+            output = json.dumps(output).encode()
+        return subprocess.CompletedProcess(args, exit_code, output, b"SECRET_STDERR")
+
+    monkeypatch.setattr(inspector.subprocess, "run", run)
+
+    def inspect():
+        result = inspect_global_tools.inspect_global(
+            str(tmp_path), 2.5, components=("herdr-zcode", "lora")
+        )
+        assert list(result["tools"]) == ["herdr-zcode", "lora"]
+        assert "SECRET_" not in json.dumps(result["tools"]["herdr-zcode"])
+        return result["tools"]["herdr-zcode"]
+
+    return inspect, responses, calls, home, installed_bin, skill
+
+
+@pytest.mark.parametrize(
+    "override", ["/private/SECRET_OVERRIDE", "relative/SECRET_OVERRIDE"]
+)
+def test_herdr_zcode_hardened_probe_contract(
+    herdr_zcode_inspection, monkeypatch, override
+):
+    inspect, _, calls, home, installed_bin, skill = herdr_zcode_inspection
+    removed = (
+        "NVM_DIR",
+        "HERDR_ZCODE_APP_BUNDLE",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "ELECTRON_RUN_AS_NODE",
+        "NPM_CONFIG_CACHE",
+        "npm_config_registry",
+    )
+    for name in removed:
+        monkeypatch.setenv(name, override)
+    monkeypatch.setenv("MISE_AUTO_INSTALL", "1")
+    monkeypatch.setenv("MISE_EXEC_AUTO_INSTALL", "1")
+    monkeypatch.setenv("PATH", f":relative:{installed_bin}:")
+    result = inspect()
+    assert result["selection_state"] == "path_matches_canonical"
+    assert set(result) == {
+        "selection_state",
+        "cli",
+        "desktop",
+        "installation_prerequisites",
+        "paired_skill",
+    }
+    ok = {
+        "attempted": True,
+        "ok": True,
+        "exit_code": 0,
+        "timed_out": False,
+        "reason": None,
+    }
+    assert result["cli"] == {
+        "catalog_status": "active",
+        "setup_supported": True,
+        "installed": True,
+        "status": "installed",
+        "version": "0.2.0",
+        "version_supported": True,
+        "native_capabilities_verified": True,
+        "min_zcode_app_version": "3.18.2",
+        "version_probe": ok,
+    }
+    assert result["desktop"] == {
+        "status": "compatible",
+        "compatible": True,
+        "app_version": "4.0.0",
+        "min_zcode_app_version": "3.18.2",
+        "node_version": "24.21.0",
+        "electron_version": "44.7.0",
+        "probe": ok,
+    }
+    assert result["installation_prerequisites"] == {
+        "node": {
+            "installed": True,
+            "version": "v20.0.0",
+            "supported": True,
+            "minimum": "20.0.0",
+            "probe": ok,
+        },
+        "npm": {
+            "installed": True,
+            "version": "11.19.0",
+            "supported": True,
+            "minimum": None,
+            "probe": ok,
+        },
+    }
+    assert result["paired_skill"] == {
+        "status": "configured",
+        "canonical_present": True,
+        "duplicate": False,
+        "unsafe_tree": False,
+        "unexpected_entries": False,
+        "frontmatter_valid": True,
+        "files": [
+            {
+                "path": name,
+                "present": True,
+                "sha256": hashlib.sha256((skill / name).read_bytes()).hexdigest(),
+            }
+            for name in ("SKILL.md", "references/herdr-core.md")
+        ],
+    }
+    assert [args for args, _ in calls] == [
+        [str(installed_bin / "herdr-zcode"), "--version", "--json"],
+        [str(installed_bin / "herdr-zcode"), "--check-desktop", "--json"],
+        [str(installed_bin / "node"), "--version"],
+        [str(installed_bin / "npm"), "--version"],
+    ]
+    for _, call in calls:
+        assert call["cwd"] == "/" and call["timeout"] == 2.5
+        environment = call["env"]
+        assert environment["HOME"] == str(home)
+        assert environment["PATH"] == str(installed_bin)
+        assert set(removed).isdisjoint(environment)
+        assert environment["NPM_CONFIG_UPDATE_NOTIFIER"] == "false"
+        assert (
+            environment["MISE_AUTO_INSTALL"]
+            == environment["MISE_EXEC_AUTO_INSTALL"]
+            == "0"
+        )
+
+
+@pytest.mark.parametrize(
+    "version,supported",
+    [
+        ("9.4.0+build.1", True),
+        ("0.1.99", False),
+        ("0.2.0-rc.1", False),
+    ],
+)
+def test_herdr_zcode_version_floor(herdr_zcode_inspection, version, supported):
+    inspect, responses, *_ = herdr_zcode_inspection
+    responses[("herdr-zcode", "--version", "--json")] = (
+        0,
+        {**HERDR_ZCODE_VERSION, "version": version},
+    )
+    result = inspect()
+    assert result["cli"]["version_supported"] is supported
+    assert result["cli"]["status"] == ("installed" if supported else "degraded")
+    assert result["desktop"]["status"] == "compatible"
+
+
+@pytest.mark.parametrize(
+    "field,value,reason",
+    [
+        ("name", {}, "invalid_response"),
+        ("minZcodeAppVersion", 3.18, "invalid_response"),
+        ("minZcodeAppVersion", "03.18.2", "invalid_response"),
+        ("minZcodeAppVersion", "3.18.1", "invalid_response"),
+        ("runtimes", ["tui", {}], "invalid_response"),
+        ("capabilities", ["core", []], "invalid_response"),
+        ("osc7501", 1, "invalid_response"),
+        ("osc7501", False, "missing_capabilities"),
+        ("runtimes", ["tui"], "missing_capabilities"),
+        *[
+            (
+                "capabilities",
+                [
+                    name
+                    for name in HERDR_ZCODE_VERSION["capabilities"]
+                    if name != missing
+                ],
+                "missing_capabilities",
+            )
+            for missing in HERDR_ZCODE_VERSION["capabilities"]
+        ],
+    ],
+)
+def test_herdr_zcode_bad_version_fields_do_not_block_desktop(
+    herdr_zcode_inspection, field, value, reason
+):
+    inspect, responses, *_ = herdr_zcode_inspection
+    responses[("herdr-zcode", "--version", "--json")] = (
+        0,
+        {**HERDR_ZCODE_VERSION, field: value},
+    )
+    result = inspect()
+    assert result["cli"]["status"] == "degraded"
+    assert result["cli"]["version_probe"]["reason"] == reason
+    assert result["cli"]["version_probe"]["exit_code"] == 0
+    assert result["desktop"]["status"] == "compatible"
+
+
+@pytest.mark.parametrize(
+    "response,reason,exit_code",
+    [
+        ((0, b"\xff"), "invalid_utf8", 0),
+        ((0, b'{"name":"herdr-zcode","name":"bad"}'), "invalid_json", 0),
+        ((0, b'{"extra":NaN}'), "invalid_json", 0),
+        ((0, b'{"extra":Infinity}'), "invalid_json", 0),
+        ((0, b'{"extra":1e309}'), "invalid_json", 0),
+        ((0, b'{"extra":[[[0'), "invalid_json", 0),
+        ((0, b"[]"), "invalid_response", 0),
+        ((7, HERDR_ZCODE_VERSION), "nonzero_exit", 7),
+        (subprocess.TimeoutExpired("SECRET_COMMAND", 2.5), "timeout", None),
+        (OSError("SECRET_ERROR"), "execution_failed", None),
+    ],
+)
+def test_herdr_zcode_probe_failures_keep_exit_and_siblings(
+    herdr_zcode_inspection, response, reason, exit_code
+):
+    inspect, responses, *_ = herdr_zcode_inspection
+    responses[("herdr-zcode", "--version", "--json")] = response
+    result = inspect()
+    assert result["cli"]["version_probe"] == {
+        "attempted": True,
+        "ok": False,
+        "exit_code": exit_code,
+        "timed_out": reason == "timeout",
+        "reason": reason,
+    }
+    assert result["cli"]["version"] is None
+    assert result["desktop"]["status"] == "compatible"
+    assert result["paired_skill"]["status"] == "configured"
+
+
+def test_herdr_zcode_json_recursion_failure_isolated(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, *_ = herdr_zcode_inspection
+    inspector = inspect_global_tools.load_inspector()
+    decoder = mock.Mock(
+        side_effect=[RecursionError("SECRET_RECURSION"), HERDR_ZCODE_DESKTOP]
+    )
+    monkeypatch.setattr(inspector, "strict_json_loads", decoder)
+    result = inspect()
+    assert result["cli"]["version_probe"]["reason"] == "invalid_json"
+    assert result["cli"]["version_probe"]["exit_code"] == 0
+    assert result["desktop"]["status"] == "compatible"
+
+
+@pytest.mark.parametrize(
+    "exit_code,payload,status,reason",
+    [
+        (1, HERDR_ZCODE_DESKTOP_REFUSAL, "incompatible", "app_bundle_missing"),
+        (0, HERDR_ZCODE_DESKTOP_REFUSAL, "unverifiable", "invalid_response"),
+        (1, HERDR_ZCODE_DESKTOP, "unverifiable", "invalid_response"),
+        (
+            1,
+            {**HERDR_ZCODE_DESKTOP_REFUSAL, "reason": []},
+            "unverifiable",
+            "invalid_response",
+        ),
+        (
+            1,
+            {**HERDR_ZCODE_DESKTOP_REFUSAL, "reason": "SECRET_UNKNOWN"},
+            "unverifiable",
+            "invalid_response",
+        ),
+        (
+            0,
+            {**HERDR_ZCODE_DESKTOP, "compatible": 1},
+            "unverifiable",
+            "invalid_response",
+        ),
+        (
+            0,
+            {**HERDR_ZCODE_DESKTOP, "minZcodeAppVersion": 3},
+            "unverifiable",
+            "invalid_response",
+        ),
+    ],
+)
+def test_herdr_zcode_desktop_refusal_is_redacted(
+    herdr_zcode_inspection, exit_code, payload, status, reason
+):
+    inspect, responses, *_ = herdr_zcode_inspection
+    responses[("herdr-zcode", "--check-desktop", "--json")] = (exit_code, payload)
+    result = inspect()
+    assert result["desktop"]["status"] == status
+    assert result["desktop"]["probe"]["reason"] == reason
+    assert result["desktop"]["probe"]["exit_code"] == exit_code
+    assert result["cli"]["status"] == "installed"
+
+
+def test_herdr_zcode_disagreeing_verified_minimums_degrade_only_desktop(
+    herdr_zcode_inspection,
+):
+    inspect, responses, calls, *_ = herdr_zcode_inspection
+    responses[("herdr-zcode", "--version", "--json")] = (
+        0,
+        {**HERDR_ZCODE_VERSION, "minZcodeAppVersion": "4.0.0"},
+    )
+    result = inspect()
+    assert [args[1] for args, _ in calls[:2]] == ["--version", "--check-desktop"]
+    assert result["cli"]["status"] == "installed"
+    assert result["cli"]["min_zcode_app_version"] == "4.0.0"
+    assert result["desktop"]["status"] == "unverifiable"
+    assert result["desktop"]["compatible"] is None
+    assert result["desktop"]["min_zcode_app_version"] is None
+    assert result["desktop"]["probe"] == {
+        "attempted": True,
+        "ok": False,
+        "exit_code": 0,
+        "timed_out": False,
+        "reason": "desktop_minimum_mismatch",
+    }
+
+
+def test_herdr_zcode_prerequisites_do_not_change_cli_or_desktop(herdr_zcode_inspection):
+    inspect, responses, _, _, installed_bin, _ = herdr_zcode_inspection
+    (installed_bin / "node").unlink()
+    responses[("npm", "--version")] = (1, b"SECRET_NPM_OUTPUT")
+    first = inspect()
+    assert (
+        first["installation_prerequisites"]["node"]["probe"]["reason"]
+        == "executable_missing"
+    )
+    assert (
+        first["installation_prerequisites"]["npm"]["probe"]["reason"] == "nonzero_exit"
+    )
+    node = installed_bin / "node"
+    node.touch()
+    node.chmod(0o755)
+    responses[("node", "--version")] = (0, b"v19.9.0")
+    second = inspect()
+    assert second["installation_prerequisites"]["node"]["version"] == "v19.9.0"
+    assert not second["installation_prerequisites"]["node"]["supported"]
+    assert first["cli"] == second["cli"]
+    assert first["desktop"] == second["desktop"]
+
+
+def test_herdr_zcode_accepts_canonical_npm_link_and_filters_relative_path(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, _, calls, home, installed_bin, _ = herdr_zcode_inspection
+    launcher = installed_bin / "herdr-zcode"
+    target = home / ".local/lib/node_modules/herdr-zcode/bin/herdr-zcode"
+    target.parent.mkdir(parents=True)
+    launcher.rename(target)
+    launcher.symlink_to("../lib/node_modules/herdr-zcode/bin/herdr-zcode")
+    alias = home / "alias"
+    alias.symlink_to(installed_bin, target_is_directory=True)
+    monkeypatch.setenv("PATH", str(alias))
+    assert inspect()["selection_state"] == "path_matches_canonical"
+    monkeypatch.chdir(home)
+    monkeypatch.setenv("PATH", ":.local/bin")
+    assert inspect()["selection_state"] == "canonical_only"
+    launcher.unlink()
+    calls.clear()
+    assert inspect()["selection_state"] == "missing"
+    assert not calls
+
+
+def test_herdr_zcode_reports_shadowing_then_unsafe_canonical(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, _, calls, home, installed_bin, _ = herdr_zcode_inspection
+    other = home / "other"
+    other.mkdir()
+    executable = other / "herdr-zcode"
+    executable.touch()
+    executable.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{other}:{installed_bin}")
+    assert inspect()["selection_state"] == "path_shadows_canonical"
+    launcher = installed_bin / "herdr-zcode"
+    launcher.unlink()
+    launcher.symlink_to(executable)
+    assert inspect()["selection_state"] == "path_with_unsafe_canonical"
+    monkeypatch.setenv("PATH", str(installed_bin))
+    calls.clear()
+    result = inspect()
+    assert result["selection_state"] == "unsafe_path"
+    assert result["desktop"]["status"] == "not_checked"
+    assert all(Path(args[0]).name != "herdr-zcode" for args, _ in calls)
+    monkeypatch.setenv("PATH", "")
+    assert inspect()["selection_state"] == "unsafe_canonical"
+
+
+def test_herdr_zcode_refuses_unsafe_canonical_launcher_reached_through_path_alias(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, _, calls, home, installed_bin, _ = herdr_zcode_inspection
+    launcher = installed_bin / "herdr-zcode"
+    unauthorized = home / "unauthorized-executable"
+    launcher.rename(unauthorized)
+    launcher.symlink_to(unauthorized)
+    alias = home / "alias"
+    alias.symlink_to(installed_bin, target_is_directory=True)
+    monkeypatch.setenv("PATH", str(alias))
+
+    result = inspect()
+    assert result["selection_state"] == "unsafe_path"
+    assert result["cli"]["version_probe"]["reason"] == "unsafe_executable"
+    assert result["desktop"]["status"] == "not_checked"
+    assert [Path(args[0]).name for args, _ in calls] == ["node", "npm"]
+
+
+def test_herdr_zcode_probes_distinct_path_when_canonical_parent_loops(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, _, calls, home, installed_bin, _ = herdr_zcode_inspection
+    path_bin = home / "other-bin"
+    installed_bin.rename(path_bin)
+    installed_bin.symlink_to(installed_bin.name, target_is_directory=True)
+    monkeypatch.setenv("PATH", str(path_bin))
+
+    result = inspect()
+    assert result["selection_state"] == "path_with_unsafe_canonical"
+    assert result["cli"]["status"] == "installed"
+    assert result["desktop"]["status"] == "compatible"
+    assert [args for args, _ in calls[:2]] == [
+        [str(path_bin / "herdr-zcode"), "--version", "--json"],
+        [str(path_bin / "herdr-zcode"), "--check-desktop", "--json"],
+    ]
+
+    calls.clear()
+    monkeypatch.setenv("PATH", str(installed_bin))
+    assert inspect()["selection_state"] == "unsafe_canonical"
+    assert not calls
+
+
+@pytest.mark.parametrize(
+    "control", ["\x00", "\x0b", "\x0c", "\x1c", "\x7f", "\x85", "\u2028", "\u2029"]
+)
+def test_herdr_zcode_rejects_raw_frontmatter_control_characters(
+    herdr_zcode_inspection, control
+):
+    inspect, _, _, _, _, skill = herdr_zcode_inspection
+    (skill / "SKILL.md").write_bytes(
+        f"---\nname: use-herdr-zcode\ndescription: A guide{control}\n---\n".encode()
+    )
+
+    paired = inspect()["paired_skill"]
+    assert paired["status"] == "degraded"
+    assert paired["frontmatter_valid"] is False
+
+
+@pytest.mark.parametrize(
+    "description,valid",
+    [
+        ("[unfinished", False),
+        ("{unfinished", False),
+        ("[a, b]", False),
+        ('"unfinished', False),
+        ("'unfinished", False),
+        ("'A user''s guide'", True),
+        ('"A guide: for executors"', True),
+    ],
+)
+def test_herdr_zcode_frontmatter_requires_supported_scalar_values(
+    herdr_zcode_inspection, description, valid
+):
+    inspect, _, _, _, _, skill = herdr_zcode_inspection
+    (skill / "SKILL.md").write_text(
+        f"---\nname: use-herdr-zcode\ndescription: {description}\n---\n",
+        encoding="utf-8",
+    )
+    paired = inspect()["paired_skill"]
+    assert paired["frontmatter_valid"] is valid
+    assert paired["status"] == ("configured" if valid else "degraded")
+
+
+def test_herdr_zcode_counts_only_the_active_codex_home_for_duplicates(
+    herdr_zcode_inspection, monkeypatch
+):
+    inspect, _, _, home, _, _ = herdr_zcode_inspection
+    custom_home = home / "active-codex"
+    monkeypatch.setenv("CODEX_HOME", str(custom_home))
+    (home / ".codex/skills/use-herdr-zcode").mkdir(parents=True)
+
+    inactive = inspect()["paired_skill"]
+    assert inactive["status"] == "configured"
+    assert inactive["duplicate"] is False
+
+    (custom_home / "skills/use-herdr-zcode").mkdir(parents=True)
+    active = inspect()["paired_skill"]
+    assert active["status"] == "degraded"
+    assert active["duplicate"] is True
+
+
+@pytest.mark.parametrize(
+    "finding",
+    [
+        "missing",
+        "frontmatter",
+        "duplicate_name",
+        "quoted_name",
+        "symlink",
+        "extra_file",
+        "extra_dir",
+        "duplicate",
+        "read_error",
+    ],
+)
+def test_herdr_zcode_strict_skill_structure(
+    herdr_zcode_inspection, monkeypatch, finding
+):
+    inspect, _, _, home, _, skill = herdr_zcode_inspection
+    skill_file = skill / "SKILL.md"
+    reference = skill / "references/herdr-core.md"
+    if finding == "missing":
+        reference.unlink()
+    elif finding == "frontmatter":
+        skill_file.write_text("name: use-herdr-zcode\n", encoding="utf-8")
+    elif finding in ("duplicate_name", "quoted_name"):
+        key = "name" if finding == "duplicate_name" else '"name"'
+        skill_file.write_text(
+            f"---\nname: use-herdr-zcode\n{key}: use-herdr-zcode\n---\n",
+            encoding="utf-8",
+        )
+    elif finding == "symlink":
+        reference.unlink()
+        reference.symlink_to(skill_file)
+    elif finding == "extra_file":
+        (skill / "SECRET_EXTRA").touch()
+    elif finding == "extra_dir":
+        (skill / "SECRET_EXTRA").mkdir()
+    elif finding == "duplicate":
+        (home / ".codex/skills/use-herdr-zcode").mkdir(parents=True)
+    elif finding == "read_error":
+        native_open = os.open
+
+        def open_file(path, *args, **kwargs):
+            if path == "herdr-core.md":
+                raise PermissionError("SECRET_FILE")
+            return native_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "open", open_file)
+    result = inspect()
+    paired = result["paired_skill"]
+    assert paired["status"] == "degraded"
+    assert paired["canonical_present"]
+    assert paired["duplicate"] == (finding == "duplicate")
+    if finding == "read_error":
+        assert paired["files"][1] == {
+            "path": "references/herdr-core.md",
+            "present": True,
+            "sha256": None,
+        }
+    elif finding in ("extra_file", "extra_dir"):
+        assert paired["unexpected_entries"]
+    assert result["cli"]["status"] == "installed"
+
 
 def test_mise_component_is_isolated(tmp_path, monkeypatch):
     inspector = mock.Mock()
@@ -245,10 +853,18 @@ class TestInspectGlobalTools:
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v8"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v9"
         assert payload["inspection_scope"] == "user_global"
         assert "repository" not in payload
-        for name in ("sanho", "mulgae", "gaori", "sorage", "podway", "haepari"):
+        for name in (
+            "sanho",
+            "mulgae",
+            "herdr-zcode",
+            "gaori",
+            "sorage",
+            "podway",
+            "haepari",
+        ):
             assert "status" in payload["tools"][name]["cli"]
         assert payload["tools"]["sorage"]["cli"]["status"] == "missing"
         assert "status" in payload["tools"]["dolgorae"]
@@ -268,6 +884,7 @@ class TestInspectGlobalTools:
             "sanho",
             "dolgorae",
             "mulgae",
+            "herdr-zcode",
             "gaori",
             "sorage",
             "podway",
@@ -448,6 +1065,11 @@ class TestInspectGlobalTools:
             ),
             mock.patch.object(
                 inspect_global_tools,
+                "inspect_global_herdr_zcode",
+                return_value={},
+            ) as inspect_herdr_zcode,
+            mock.patch.object(
+                inspect_global_tools,
                 "inspect_global_podway",
                 return_value=podway,
             ),
@@ -462,6 +1084,7 @@ class TestInspectGlobalTools:
         inspect_ouroboros_global.assert_called_once_with(
             inspector, Path(self.repository.anchor), 3.5, (), False
         )
+        inspect_herdr_zcode.assert_called_once_with(inspector, 3.5)
         inspector.inspect_dolgorae.assert_called_once_with(
             Path(self.repository.anchor), 3.5
         )
@@ -911,6 +1534,10 @@ class TestInspectGlobalTools:
                     "--component",
                     "podway",
                     "--component",
+                    "herdr-zcode",
+                    "--component",
+                    "herdr-zcode",
+                    "--component",
                     "dolgorae",
                     "--component",
                     "podway",
@@ -928,7 +1555,7 @@ class TestInspectGlobalTools:
             str(self.repository),
             10.0,
             False,
-            ("dolgorae", "podway"),
+            ("dolgorae", "herdr-zcode", "podway"),
             (),
             False,
             False,
@@ -940,6 +1567,7 @@ class TestInspectGlobalTools:
         (
             ("--verify-dolgorae-release",),
             ("--component", "dolgorae", "--include-sorage-initialization"),
+            ("--component", "herdr-zcode", "--include-sorage-initialization"),
             ("--component", "unknown"),
         ),
     )
@@ -962,7 +1590,9 @@ class TestInspectGlobalTools:
         )
 
         assert completed.returncode == 2
-        assert json.loads(completed.stdout)["error"]["code"] == "invalid_arguments"
+        payload = json.loads(completed.stdout)
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v9"
+        assert payload["error"]["code"] == "invalid_arguments"
 
 
 @pytest.fixture
@@ -1468,7 +2098,7 @@ def test_ouroboros_public_cli_accepts_extra_home_and_keeps_v3_shape(
     )
     assert completed.returncode == 0, completed.stdout
     payload = json.loads(completed.stdout)
-    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v8"
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v9"
     result = payload["tools"]["ouroboros"]
     assert {row["home"] for row in result["homes"]} == {
         str(current),

@@ -61,7 +61,7 @@ health. Plugin updates never update this runtime automatically.
 - Preserve an already compatible installation unless the user approves an upgrade.
 - Diagnose credentials by whether the owning CLI reports readiness. Never print, copy, or persist credential material.
 - Keep configuration in each tool's native files. Never create `.aquarium`, a selection manifest, or a shadow version registry.
-- A direct unscoped `$aquarium:dev-setup-global` invocation authorizes disclosed read-only official release, tag, and commit metadata lookup for every selected global component; a scoped continuation selects only its named components. For Sanho, Dolgorae, Mulgae, Gaori, Sorage, Podway, and Haepari, this also includes official Git tree metadata and commit-pinned public raw files for the complete paired-skill comparison below; Haepari selects `skill/use-haepari` from the tagged tree and additionally verifies the accepted release archive's packaged tree. When Lora or Deslop is selected, official npm metadata lookup for its `skills` installer is included. These exceptions authorize no archive download, clone, upstream-code execution, installation, provider contact, Project registration, or other persistent change. Obtain separate approval for those effects and any network access outside the selected lookup scope.
+- A direct unscoped `$aquarium:dev-setup-global` invocation authorizes disclosed read-only official release, tag, and commit metadata lookup for every selected global component; a scoped continuation selects only its named components. For Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, and Haepari, this also includes official Git tree metadata and commit-pinned public raw files for the complete paired-skill comparison below; Haepari selects `skill/use-haepari` from the tagged tree and additionally verifies the accepted release archive's packaged tree. When Lora or Deslop is selected, official npm metadata lookup for its `skills` installer is included. These exceptions authorize no archive download, clone, upstream-code execution, installation, provider contact, Project registration, or other persistent change. Obtain separate approval for those effects and any network access outside the selected lookup scope.
 - Apply the backup policy selected under `Choose a Backup Policy for Existing State` to every approved action that overwrites or removes an existing binary, skill, configuration, service, managed Procedure, or runtime state.
 
 A backup choice requires exact backup and restoration commands plus verification before mutation. A no-backup choice requires the exact loss and recovery boundary in the proposal but no retained copy of the replaced state. It never waives source, checksum, frontmatter, diff, target, or post-install verification, and incoming payload staging is not a backup.
@@ -250,7 +250,7 @@ Install `use-mulgae` from the complete verified `skills/use-mulgae/` subtree at 
 
 If the target already exists, compare it with the verified source, show the complete diff, follow the shared backup policy, and obtain separate replacement approval. Under the no-backup policy, remove only the exact approved target after the incoming file set is fully verified; disclose that local modifications will not be recoverable from the release ref. Never overwrite, merge, delete, or repair another discovered copy silently. After installation or replacement, tell the user to restart Codex so a new session loads the skill snapshot.
 
-Mulgae configuration has two authorities. `.mulgae/config.yaml` holds Git-shareable project policy, and `.mulgae/local.yaml` holds untracked mode-`0600` machine configuration. Load the installed same-release `$use-mulgae` authoring guidance before proposing configuration. Mulgae v0.1.28 supports ZCode and Grok in Config v5. ZCode requires `herdr-zcode >=0.2.0`, `herdr-core` (`hc`), and ZCode Desktop `>=3.18.2` (verified through `4.0.0`). Grok requires CLI `>=1.0.89` and `hc`. Use the selected Doctor's `cli_compatible` and `application_compatible` results for version decisions. Show resolved machine-local paths only in the private setup proposal.
+Mulgae configuration has two authorities. `.mulgae/config.yaml` holds Git-shareable project policy, and `.mulgae/local.yaml` holds untracked mode-`0600` machine configuration. Load the installed same-release `$use-mulgae` authoring guidance before proposing configuration. Mulgae v0.1.28 supports ZCode and Grok in Config v5. ZCode requires [herdr-zcode `>=0.2.0`](#herdr-zcode), Herdr Core (`hc`), and ZCode Desktop `>=3.18.2` (verified through `4.0.0`). Grok requires CLI `>=1.0.89` and `hc`. Use the selected Doctor's `cli_compatible` and `application_compatible` results for version decisions. Show resolved machine-local paths only in the private setup proposal.
 
 Before proposing initialization, resolve the provider portfolio, enabled roles, shared policy, and intended assignments. A new project with no explicit selection uses ZCode and Grok. Native initialization defaults ZCode to `account:zai-individual-coding-plan/GLM-5.4` and `max`, and Grok to `grok-4.7` and `high`.
 
@@ -342,6 +342,108 @@ Whenever an isolated local Mulgae registration exists, an explicit bundle `local
 Never stage it during setup. Tell the user to restart Codex after registration changes. Registration does not prove that the current session exposes the selected release's tools, including `start_review`, `await_review` and `inspect_review`. Use already-exposed tool metadata when available without starting another server. The paired `$use-mulgae` skill owns asynchronous execution and native fallback; Aquarium consumes results through [mulgae-review-contract.md](mulgae-review-contract.md).
 
 Verify configuration, provider readiness, skill files, and MCP registration only. Do not start the MCP server or run heartbeat, review, qualification, preflight, publication reconciliation, report, export, or any command that captures, transmits, or writes review source or artifacts during setup. Mulgae owns its same-provider retry. Setup never starts recovery work; authorized review recovery follows [mulgae-review-contract.md](mulgae-review-contract.md) and the paired skill.
+
+## herdr-zcode
+
+Official source: `https://github.com/irootkernel/herdr-zcode`. Use an exact
+stable release at or above `v0.2.0` that meets the required CLI contract.
+Select `$aquarium:dev-setup-global --component herdr-zcode` for diagnosis.
+The global inspector reports the CLI, offline Desktop status, Node/npm
+installation prerequisites, and paired skill separately. Its local two-file
+skill check establishes structure and hashes. Use the selected source for
+complete-tree verification.
+
+### CLI installation
+
+Peel the exact official release tag to a commit and tree. After approval to
+download assets, fetch `herdr-zcode-<version>.tgz` and `SHA256SUMS` from that
+release. Require one valid checksum entry for the exact archive name. Verify
+the digest before inspecting archive paths, entry types, package name and
+version, bin target, dependencies, and lifecycle declarations. The v0.2.0
+tag identifies commit `d10f50e1843674462dc1fefdb4de184b800af92c`. Its
+`herdr-zcode-0.2.0.tgz` is 62,933 bytes and has SHA-256
+`9bca9ae6132e26b43c31c3329c287f98b375ee9905aca32eddb0521c21e53511`.
+Its package declares `"private": true` and `"license": "UNLICENSED"`.
+The tag has no root `LICENSE` or paired skill subtree.
+
+Require installed Node `>=20.0.0` and working npm. Before installation,
+disclose the resolved npm, effective configuration, and exact changes to
+`~/.local/lib/node_modules/herdr-zcode/`, `~/.local/bin/herdr-zcode`, and
+the scratch npm cache. Apply the shared backup policy for replacement and
+recheck the approved targets before writing. Set `verified_scratch` to the
+absolute approved scratch directory. Run the approved command from the
+verified payload directory for the dependency-free v0.2.0 archive:
+
+```sh
+npm install --global --prefix "$HOME/.local" --offline --ignore-scripts --no-audit --no-fund --update-notifier=false --cache "$verified_scratch/npm-cache" ./herdr-zcode-0.2.0.tgz
+```
+
+A later archive with dependencies requires a proposal covering verified
+offline dependency artifacts. An offline failure leaves installation
+unverified and does not authorize a registry retry.
+
+Verify the canonical and effective PATH launchers independently. Apply the
+inspector's hardened subprocess environment, including the sanitized PATH,
+with `HOME` preserved. Set `herdr_zcode_path` to the absolute executable
+selected on that PATH after confirming its identity.
+
+```sh
+env -u NVM_DIR -u HERDR_ZCODE_APP_BUNDLE "$HOME/.local/bin/herdr-zcode" --version --json
+env -u NVM_DIR -u HERDR_ZCODE_APP_BUNDLE "$herdr_zcode_path" --version --json
+```
+
+Require two valid `herdr-zcode` identity receipts with the exact approved
+version, excluding the release tag's leading `v`. Require the effective PATH
+to select the installed canonical package. A missing or shadowing PATH
+selection or mismatched version leaves installation verification incomplete.
+Run the scoped inspector again. It checks `--check-desktop --json` separately
+with the launcher defaults and reports inconsistent CLI and Desktop minimums
+as an unverifiable Desktop result. Neither probe opens a session, authenticates,
+reads Keychain, or contacts a provider.
+
+### Paired skill
+
+When the selected tag contains `skills/use-herdr-zcode/`, use
+[Complete Paired-Skill Inventory](#complete-paired-skill-inventory).
+Resolve the exact tagged tree and fetch all regular skill files from that
+commit. Verify the Git blob identities, SHA-256, `name: use-herdr-zcode`
+frontmatter, and complete source and destination trees. An absent, incomplete,
+ambiguous, or invalid tag inventory gives `freshness_unverifiable`.
+
+For v0.2.0 only, a separately approved local source may supply the skill.
+Use the two-file tree from local upstream commit
+`cb623084638b1e7f51fa08cdbf37f1c46838d217` or a local snapshot approved
+against the same pins:
+
+| File | SHA-256 |
+| --- | --- |
+| `SKILL.md` | `f764400b83555eac9b883f5bd24c25ab64303a007da30b72b18ffa55aea3d653` |
+| `references/herdr-core.md` | `82e59c37dea243dab7cf8e3a0c9ca2740335c0aae7fc05d4e896053a20ea085a` |
+
+Verify both regular files, strict frontmatter, exact membership, and hashes.
+Keep snapshot checksum metadata outside the payload. Report a match as
+verified against the approved local source. Release-tag freshness remains
+`freshness_unverifiable`. A future tag with no subtree leaves the skill
+unresolved without automatically reusing this fallback.
+
+Apply the shared duplicate, backup, and replacement approval rules. Recheck
+the targets, place the complete verified tree at
+`~/.agents/skills/use-herdr-zcode` using the approved atomic placement, and
+compare the installed bytes. Tell the user to restart Codex to load a changed
+skill. Keep distribution artifacts and upstream skill and license bytes
+outside the Aquarium repository.
+
+### Upstream Herdr Core prerequisite
+
+Mulgae's ZCode and Grok routes require Herdr Core (`hc`). Report
+`herdr_core_*` Doctor gaps directly. When explicitly scoped, limit Herdr
+Core diagnosis to executable discovery and the upstream-supported version
+probe. `hc 0.1.20` is the version observed in the verified skill examples.
+Aquarium defines no Core version floor or GitHub release endpoint. Installation
+of Herdr Core, Herdr TUI, ZCode Desktop, and the Grok CLI belongs to their
+upstream owners. Session launch, credential projection, and `prepare-isolated`
+are outside setup diagnosis. User-global `~/HERDR.md` and other agent guidance
+stay under their existing owners.
 
 ## Gaori
 

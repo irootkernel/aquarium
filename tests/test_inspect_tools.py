@@ -1374,6 +1374,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "use-sanho",
                 "use-dolgorae",
                 "use-mulgae",
+                "use-herdr-zcode",
                 "use-gaori",
                 "use-gaori-status",
                 "use-sorage",
@@ -1392,6 +1393,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 for skill in payload["trusted_global_skills"].values()
             )
         )
+        self.assertFalse(payload["trusted_global_skills"]["use-herdr-zcode"]["present"])
         self.assertEqual(set(payload["tools"]), {"sanho", "mulgae", "gaori", "sorage"})
         self.assertEqual(payload["tools"]["sanho"]["status"], "missing")
         self.assertFalse(payload["tools"]["sanho"]["agent_skill"]["present"])
@@ -6856,6 +6858,7 @@ else:
         self.assertEqual(
             mulgae["health"]["prerequisite_gaps"], {"herdr_zcode": [], "herdr_core": []}
         )
+        self.assertNotIn("prerequisite_continuations", mulgae["health"])
 
     def test_mulgae_go_installation_floor(self) -> None:
         for version, supported in (
@@ -9130,7 +9133,46 @@ else:
                 "herdr_core": ["herdr_core_missing"],
             },
         )
+        self.assertEqual(
+            mulgae["health"]["prerequisite_continuations"],
+            {
+                "herdr_zcode": {
+                    "skill": "aquarium:dev-setup-global",
+                    "component": "herdr-zcode",
+                }
+            },
+        )
         self.assertNotIn("SECRET_", json.dumps(mulgae))
+
+    def test_mulgae_single_prerequisite_family_routes_only_herdr_zcode(self) -> None:
+        for code, family in (
+            ("herdr_zcode_unsafe_identity", "herdr_zcode"),
+            ("herdr_core_missing", "herdr_core"),
+            ("herdr_zcode_future", None),
+        ):
+            with self.subTest(code=code):
+                probe = self.mulgae_doctor_probe()
+                probe["result"]["result"]["doctor"]["diagnostics"] = [{"code": code}]
+                health = self.inspect_with_mulgae_doctor(probe)["mulgae"]["health"]
+                self.assertEqual(
+                    health["prerequisite_gaps"],
+                    {
+                        key: [code] if key == family else []
+                        for key in ("herdr_zcode", "herdr_core")
+                    },
+                )
+                if family == "herdr_zcode":
+                    self.assertEqual(
+                        health["prerequisite_continuations"],
+                        {
+                            "herdr_zcode": {
+                                "skill": "aquarium:dev-setup-global",
+                                "component": "herdr-zcode",
+                            }
+                        },
+                    )
+                else:
+                    self.assertNotIn("prerequisite_continuations", health)
 
     def test_mulgae_doctor_bad_scalar_types_are_invalid_and_isolated(self) -> None:
         probe = self.mulgae_doctor_probe()
@@ -9166,6 +9208,7 @@ else:
         tools = self.inspect_with_mulgae_doctor(probe)
         self.assertEqual(tools["mulgae"]["health"]["doctor_contract"], "invalid")
         self.assertNotIn("prerequisite_gaps", tools["mulgae"]["health"])
+        self.assertNotIn("prerequisite_continuations", tools["mulgae"]["health"])
         self.assertEqual(tools["sanho"]["version"], "v0.2.10")
         self.assertEqual(tools["gaori"]["version"], "v0.1.20")
 
@@ -9368,6 +9411,7 @@ else:
             "use-sanho",
             "use-dolgorae",
             "use-mulgae",
+            "use-herdr-zcode",
             "use-gaori",
             "use-sorage",
             "use-podway",
@@ -9395,6 +9439,14 @@ else:
             )
 
         skill_inspector.assert_not_called()
+        self.assertEqual(
+            payload["trusted_global_skills"]["use-herdr-zcode"],
+            {
+                "canonical_path": str(skill_root / "use-herdr-zcode"),
+                "present": True,
+                "verification_scope": "presence_only",
+            },
+        )
         self.assertEqual(
             payload["trusted_global_skills"]["use-dolgorae"],
             {

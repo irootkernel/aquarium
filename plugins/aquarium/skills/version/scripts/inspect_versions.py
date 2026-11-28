@@ -32,6 +32,7 @@ try:
 finally:
     sys.dont_write_bytecode = previous_bytecode
 SEMVER = parsers.CANONICAL_SEMVER
+HERDR_ZCODE_REPOSITORY = "irootkernel/herdr-zcode"
 # Sources follow references/tool-catalog.md; no supported-version policy is copied here.
 REPOSITORIES = {
     "aquarium": "irootkernel/aquarium",
@@ -41,6 +42,7 @@ REPOSITORIES = {
             "sanho",
             "dolgorae",
             "mulgae",
+            "herdr-zcode",
             "gaori",
             "sorage",
             "podway",
@@ -103,7 +105,46 @@ def local_plugin(root):
         return {"status": "unavailable", "version": None, "path": str(path)}
 
 
+def local_herdr_zcode():
+    environment = parsers.herdr_zcode_probe_environment()
+    canonical = parsers.herdr_zcode_canonical_launcher()
+    executable, reason = parsers.herdr_zcode_find_on_path(
+        "herdr-zcode", environment, canonical
+    )
+    result = {"version": None, "path": None}
+    if executable is None:
+        if reason == "unsafe_executable":
+            return {**result, "status": "command_failed", "reason": reason}
+        return {**result, "status": "not_installed"}
+    if executable == canonical:
+        result["path"] = "~/.local/bin/herdr-zcode"
+    probe, payload = parsers.herdr_zcode_probe(
+        executable, ("--version", "--json"), 10, environment, skip_reason=None
+    )
+    if probe["timed_out"]:
+        return {**result, "status": "timeout", "reason": "timeout"}
+    if probe["reason"] == "nonzero_exit":
+        return {
+            **result,
+            "status": "command_failed",
+            "reason": "nonzero_exit",
+            "exit_code": probe["exit_code"],
+        }
+    if probe["reason"] == "execution_failed":
+        return {**result, "status": "command_failed", "reason": "execution_failed"}
+    value = parsers.herdr_zcode_version_from_payload(payload) if probe["ok"] else None
+    if value is None:
+        return {
+            **result,
+            "status": "invalid_response",
+            "reason": "invalid_version_response",
+        }
+    return {**result, "status": "observed", "version": value}
+
+
 def local_cli(name):
+    if name == "herdr-zcode":
+        return local_herdr_zcode()
     executable = shutil.which("ooo" if name == "ouroboros" else name)
     if executable is None:
         return {"status": "not_installed", "version": None, "path": None}
@@ -231,6 +272,11 @@ def github_json(repository, suffix):
         raw = response.read(2_000_001)
     if len(raw) > 2_000_000:
         raise ValueError("response_too_large")
+    if repository == HERDR_ZCODE_REPOSITORY:
+        try:
+            return parsers.strict_json_loads(raw.decode("utf-8"))
+        except (ValueError, RecursionError):
+            raise ValueError("invalid_json") from None
     return json.loads(raw)
 
 
@@ -282,7 +328,7 @@ def latest(name):
                 "url": f"https://github.com/{repository}/tree/{tag}",
             }
         payload = github_json(repository, "releases/latest")
-        value = valid_version(payload.get("tag_name"))
+        value = release_version(repository, payload.get("tag_name"))
         if (
             not value
             or payload.get("draft") is not False
@@ -325,6 +371,13 @@ def canonical_stable(value):
     return bool(valid_version(value) and re.fullmatch(r"v?\d+\.\d+\.\d+", value))
 
 
+def release_version(repository, tag):
+    if repository != HERDR_ZCODE_REPOSITORY:
+        return valid_version(tag)
+    version = parsers.herdr_zcode_semver(tag)
+    return version if version and parsers.herdr_zcode_stable_core(version) else None
+
+
 def release_absence(repository):
     """A latest-404 alone does not prove an accessible repo has no stable release."""
     page = 1
@@ -337,7 +390,12 @@ def release_absence(repository):
             for row in batch
         ):
             raise ValueError("invalid_release_list")
-        if any(not row["draft"] and not row["prerelease"] for row in batch):
+        stable = [row for row in batch if not row["draft"] and not row["prerelease"]]
+        if repository == HERDR_ZCODE_REPOSITORY and any(
+            release_version(repository, row.get("tag_name")) is None for row in stable
+        ):
+            raise ValueError("invalid_release_list")
+        if stable:
             return {
                 "status": "lookup_failed",
                 "version": None,
@@ -383,6 +441,7 @@ def lookup_failure(error):
             "invalid_commit",
             "invalid_stable_release",
             "invalid_release_list",
+            "invalid_json",
         }:
             reason = str(cause)
         elif isinstance(cause, (ValueError, TypeError, AttributeError)):
@@ -433,13 +492,17 @@ def report(offline=False):
         remote = (
             {"status": "not_requested", "version": None} if offline else latest(name)
         )
+        try:
+            compared = comparison(local, remote)
+        except (AttributeError, TypeError, ValueError, OverflowError, RecursionError):
+            compared = "unverifiable"
         rows.append(
             {
                 "name": name,
                 "repository": f"https://github.com/{repository}",
                 "local": local,
                 "latest": remote,
-                "comparison": comparison(local, remote),
+                "comparison": compared,
             }
         )
     return {

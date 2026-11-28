@@ -37,6 +37,8 @@ Read the selected sections of [the shared tool catalog](../../references/tool-ca
 
    When Ouroboros is selected, also add `--verify-ouroboros-release`; pass any explicitly supplied extra homes with repeatable `--codex-home <path>`. Use the catalog's home discovery and per-home readiness contract.
 
+   For the [herdr-zcode component](../../references/tool-catalog.md#herdr-zcode), report the CLI, offline Desktop, Node/npm prerequisites, and paired skill separately. Use the official selected release and its complete tagged skill tree when present. Report a v0.2.0 local-source comparison with its own provenance.
+
    Start Sorage with version-only inventory. For selected diagnosis, use native `preflight --json` under the [Sorage catalog](../../references/tool-catalog.md#sorage). Preflight is permitted in Plan Mode; doctor and Project resolution remain execution-phase diagnostics. Only `compatible` admits those operational probes. A fresh home needs approved initialization; an older home needs matching-old-binary backup, verification and a separate restore drill before the approved new-binary `backup run` migration. Keep initialization and migration with global setup; Project mutations and ignore changes remain local.
 4. Treat `--repository <existing-directory>` only as a compatibility input. Validate that it is an existing directory, but never use it as command or configuration scope, so diagnosis also works outside a Git worktree.
 5. Diagnose local installation, supported version, canonical target, exact-upstream tree, duplicate and symlink state, paired-skill compatibility, services, global MCP, and Ouroboros integration independently.
@@ -55,8 +57,8 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
   [project toolchains](../../references/project-toolchains.md); verify those
   against the selected installed binary without imposing a fixed version floor.
 
-- Sanho, Dolgorae, Mulgae, Gaori, Sorage, Podway, and Haepari user-global CLIs.
-- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, and `use-haepari` under `~/.agents/skills`.
+- Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, and Haepari user-global CLIs.
+- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, and `use-haepari` under `~/.agents/skills`.
 - Mulgae, Gaori, and Sorage user-global MCP registrations.
 - Podway's single Direct CLI identity and Sorage's minimal user-global initialization.
 - Lora's `lore-commits` and `lore-query`, upstream Deslop, Humanizer, and im-not-ai's `humanize-korean` skill.

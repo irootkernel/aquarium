@@ -40,6 +40,12 @@ running services. Skill rows inspect the active Codex home and shared skill root
 missing version metadata or ambiguous copies remain version-unverifiable. Do not
 infer a version from presence, modification time or the upstream latest release.
 
+The herdr-zcode row uses `herdr-zcode --version --json` with a hardened environment
+and reads stable release metadata from `irootkernel/herdr-zcode`. Show the
+canonical launcher as `~/.local/bin/herdr-zcode` when selected and omit other
+local paths for this row. Desktop, installation prerequisites, and skill
+provenance belong to `$aquarium:dev-setup-global --component herdr-zcode`.
+
 GitHub latest means the official latest non-draft, non-prerelease Release, without
 limiting it to Aquarium's supported release line. Lora uses its newest stable tag,
 or a disclosed main commit when none exists. Deslop uses its upstream main commit.

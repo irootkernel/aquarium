@@ -4,21 +4,26 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import math
+import os
+import re
+import stat
 import sys
 from pathlib import Path
 from typing import Any
 
 from inspect_ouroboros import InvalidCodexHome, inspect_ouroboros
 
-SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v8"
+SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v9"
 GLOBAL_COMPONENTS = (
     "mise",
     "sanho",
     "dolgorae",
     "mulgae",
+    "herdr-zcode",
     "gaori",
     "sorage",
     "lora",
@@ -34,6 +39,22 @@ GLOBAL_COMPONENTS = (
 PROJECT_INSPECTOR = (
     Path(__file__).resolve().parents[2] / "dev-setup/scripts/inspect_tools.py"
 )
+HERDR_ZCODE_CAPABILITIES = {
+    "core",
+    "osc7501",
+    "catalogFile",
+    "prepareIsolated",
+    "checkDesktop",
+}
+HERDR_ZCODE_DESKTOP_MINIMUM = (3, 18, 2)
+HERDR_ZCODE_NODE_MINIMUM = (20, 0, 0)
+HERDR_ZCODE_DESKTOP_REFUSALS = {
+    "invalid_arguments",
+    "app_bundle_missing",
+    "app_bundle_invalid",
+    "app_version_below_minimum",
+    "embedded_runtime_invalid",
+}
 
 
 class InspectionError(Exception):
@@ -310,6 +331,401 @@ def inspect_global_sorage(
     return tool
 
 
+def herdr_zcode_selection(
+    inspector: Any, environment: dict[str, str]
+) -> tuple[Path | None, str]:
+    canonical = inspector.herdr_zcode_canonical_launcher()
+    selected, reason = inspector.herdr_zcode_find_on_path(
+        "herdr-zcode", environment, canonical
+    )
+    if reason == "unsafe_executable":
+        return None, "unsafe_path"
+    unsafe = "unsafe_canonical" if selected is None else "path_with_unsafe_canonical"
+    if canonical is None:
+        return selected, unsafe
+    try:
+        canonical.lstat()
+    except FileNotFoundError:
+        return selected, "missing" if selected is None else "path_only"
+    except OSError:
+        return selected, unsafe
+    verified, _ = inspector.herdr_zcode_executable(canonical, canonical)
+    if verified is None:
+        return selected, unsafe
+    if selected is None:
+        return verified, "canonical_only"
+    try:
+        matches = selected.samefile(verified)
+    except OSError:
+        return selected, unsafe
+    return selected, "path_matches_canonical" if matches else "path_shadows_canonical"
+
+
+def herdr_zcode_cli(
+    inspector: Any,
+    selected: Path | None,
+    selection: str,
+    probe: dict[str, Any],
+    payload: Any,
+) -> dict[str, Any]:
+    version = (
+        inspector.herdr_zcode_version_from_payload(payload) if probe["ok"] else None
+    )
+    supported = inspector.herdr_zcode_version_at_least(version, (0, 2, 0))
+    minimum = None
+    capabilities_verified = False
+    if version is not None:
+        candidate = inspector.herdr_zcode_numeric_version(
+            payload.get("minZcodeAppVersion")
+        )
+        if inspector.herdr_zcode_version_at_least(
+            candidate, HERDR_ZCODE_DESKTOP_MINIMUM
+        ):
+            minimum = candidate
+        runtimes = payload.get("runtimes")
+        capabilities = payload.get("capabilities")
+        osc = payload.get("osc7501")
+        well_typed = (
+            minimum is not None
+            and type(osc) is bool
+            and isinstance(runtimes, list)
+            and all(isinstance(runtime, str) for runtime in runtimes)
+            and isinstance(capabilities, list)
+            and all(isinstance(capability, str) for capability in capabilities)
+        )
+        capabilities_verified = (
+            well_typed
+            and osc
+            and {"tui", "core"}.issubset(runtimes)
+            and HERDR_ZCODE_CAPABILITIES.issubset(capabilities)
+        )
+        if not capabilities_verified:
+            probe = {
+                **probe,
+                "ok": False,
+                "reason": "missing_capabilities" if well_typed else "invalid_response",
+            }
+    elif probe["ok"]:
+        probe = {**probe, "ok": False, "reason": "invalid_response"}
+    status = "missing" if selection == "missing" else "degraded"
+    if supported and capabilities_verified:
+        status = "installed"
+    return {
+        "catalog_status": "active",
+        "setup_supported": True,
+        "installed": selected is not None,
+        "status": status,
+        "version": version,
+        "version_supported": supported,
+        "native_capabilities_verified": capabilities_verified,
+        "min_zcode_app_version": minimum,
+        "version_probe": probe,
+    }
+
+
+def herdr_zcode_desktop(
+    inspector: Any, probe: dict[str, Any], payload: Any, cli_minimum: str | None
+) -> dict[str, Any]:
+    result = {
+        "status": "unverifiable" if probe["attempted"] else "not_checked",
+        "compatible": None,
+        "app_version": None,
+        "min_zcode_app_version": None,
+        "node_version": None,
+        "electron_version": None,
+        "probe": probe,
+    }
+    if payload is None:
+        return result
+
+    invalid = {**probe, "ok": False, "reason": "invalid_response"}
+    if not inspector.herdr_zcode_absolute_path(payload.get("appBundle")):
+        return {**result, "probe": invalid}
+    app = inspector.herdr_zcode_numeric_version(payload.get("appVersion"))
+    minimum = inspector.herdr_zcode_numeric_version(payload.get("minZcodeAppVersion"))
+    minimum_supported = inspector.herdr_zcode_version_at_least(
+        minimum, HERDR_ZCODE_DESKTOP_MINIMUM
+    )
+    compatible = payload.get("compatible")
+    reason = payload.get("reason")
+    node = None
+    electron = None
+    if compatible is True and probe["exit_code"] == 0:
+        node = inspector.herdr_zcode_numeric_version(payload.get("nodeVersion"))
+        electron = inspector.herdr_zcode_numeric_version(payload.get("electronVersion"))
+        build = payload.get("build")
+        if not (
+            app is not None
+            and minimum is not None
+            and minimum_supported
+            and inspector.canonical_numeric_components_at_least(
+                tuple(app.split(".")), tuple(minimum.split("."))
+            )
+            and inspector.herdr_zcode_version_at_least(node, HERDR_ZCODE_NODE_MINIMUM)
+            and electron is not None
+            and isinstance(build, str)
+            and build.strip()
+        ):
+            return {**result, "probe": invalid}
+    elif (
+        compatible is False
+        and probe["exit_code"] == 1
+        and isinstance(reason, str)
+        and reason in HERDR_ZCODE_DESKTOP_REFUSALS
+        and isinstance(payload.get("message"), str)
+        and "appVersion" in payload
+        and (app is not None or payload["appVersion"] is None)
+        and "minZcodeAppVersion" in payload
+        and (minimum_supported or payload["minZcodeAppVersion"] is None)
+    ):
+        probe = {**probe, "reason": reason}
+    else:
+        return {**result, "probe": invalid}
+
+    if cli_minimum is not None and minimum is not None and cli_minimum != minimum:
+        return {
+            **result,
+            "probe": {**probe, "ok": False, "reason": "desktop_minimum_mismatch"},
+        }
+    return {
+        "status": "compatible" if compatible else "incompatible",
+        "compatible": compatible,
+        "app_version": app,
+        "min_zcode_app_version": minimum,
+        "node_version": node,
+        "electron_version": electron,
+        "probe": probe,
+    }
+
+
+def inspect_herdr_zcode_prerequisites(
+    inspector: Any, environment: dict[str, str], timeout: float
+) -> dict[str, Any]:
+    result = {}
+    for name in ("node", "npm"):
+        selected, reason = inspector.herdr_zcode_find_on_path(name, environment)
+        probe, output = inspector.herdr_zcode_probe(
+            selected,
+            ("--version",),
+            timeout,
+            environment,
+            skip_reason=reason,
+            json_output=False,
+        )
+        version = inspector.herdr_zcode_semver(output)
+        if probe["ok"] and version is None:
+            probe = {**probe, "ok": False, "reason": "invalid_response"}
+        result[name] = {
+            "installed": selected is not None,
+            "version": version,
+            "supported": (
+                inspector.herdr_zcode_version_at_least(
+                    version, HERDR_ZCODE_NODE_MINIMUM
+                )
+                if name == "node"
+                else version is not None
+            ),
+            "minimum": "20.0.0" if name == "node" else None,
+            "probe": probe,
+        }
+    return result
+
+
+def herdr_zcode_frontmatter_scalar_valid(value: str) -> bool:
+    if not value or re.search(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]", value):
+        return False
+    if value.startswith('"'):
+        try:
+            return isinstance(json.loads(value), str)
+        except ValueError:
+            return False
+    if value.startswith("'"):
+        return re.fullmatch(r"'(?:[^']|'')*'", value) is not None
+    # Plain one-line scalars cannot start a collection, tag, anchor, or block.
+    return not re.search(
+        r"\A(?:[,\[\]{}#&*!|>%@`]|[-?:](?:[ \t]|$))|:(?:[ \t]|$)", value
+    )
+
+
+def herdr_zcode_frontmatter_valid(content: bytes) -> bool:
+    try:
+        text = content.decode("utf-8")
+    except UnicodeError:
+        return False
+    match = re.match(r"\A---\r?\n(.*?)^---(?:\r?\n|\Z)", text, re.DOTALL | re.MULTILINE)
+    if not match:
+        return False
+    block = match[1]
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]", block):
+        return False
+    fields = {}
+    for line in block.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        field = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]*):[ \t]+(.+)", line)
+        if field is None or field[1] in fields:
+            return False
+        value = field[2].strip()
+        if not herdr_zcode_frontmatter_scalar_valid(value):
+            return False
+        fields[field[1]] = value
+    return fields.get("name") in {
+        "use-herdr-zcode",
+        "'use-herdr-zcode'",
+        '"use-herdr-zcode"',
+    }
+
+
+def read_herdr_zcode_skill_file(name: str, directory_fd: int) -> bytes | None:
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        with os.fdopen(os.open(name, flags, dir_fd=directory_fd), "rb") as stream:
+            if stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return stream.read()
+    except OSError:
+        return None
+    return None
+
+
+def scan_herdr_zcode_skill(
+    directory: Path | str,
+    result: dict[str, Any],
+    files: dict[str, Any],
+    parent_fd: int | None = None,
+) -> None:
+    try:
+        fd = os.open(
+            directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd
+        )
+        try:
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    relative = (
+                        f"references/{entry.name}"
+                        if parent_fd is not None
+                        else entry.name
+                    )
+                    mode = entry.stat(follow_symlinks=False).st_mode
+                    if (
+                        parent_fd is None
+                        and relative == "references"
+                        and stat.S_ISDIR(mode)
+                    ):
+                        scan_herdr_zcode_skill(entry.name, result, files, fd)
+                    elif relative in files and stat.S_ISREG(mode):
+                        files[relative]["present"] = True
+                        content = read_herdr_zcode_skill_file(entry.name, fd)
+                        if content is None:
+                            result["unsafe_tree"] = True
+                            continue
+                        files[relative]["sha256"] = hashlib.sha256(content).hexdigest()
+                        if relative == "SKILL.md":
+                            result["frontmatter_valid"] = herdr_zcode_frontmatter_valid(
+                                content
+                            )
+                    else:
+                        result["unexpected_entries"] = True
+                        if (
+                            not (stat.S_ISDIR(mode) or stat.S_ISREG(mode))
+                            or relative in files
+                            or relative == "references"
+                        ):
+                            result["unsafe_tree"] = True
+        finally:
+            os.close(fd)
+    except OSError:
+        result["unsafe_tree"] = True
+
+
+def inspect_herdr_zcode_skill(inspector: Any) -> dict[str, Any]:
+    files = {
+        name: {"path": name, "present": False, "sha256": None}
+        for name in inspector.HERDR_ZCODE_SKILL_FILES
+    }
+    result = {
+        "status": "missing",
+        "canonical_present": False,
+        "duplicate": False,
+        "unsafe_tree": False,
+        "unexpected_entries": False,
+        "frontmatter_valid": False,
+        "files": list(files.values()),
+    }
+    try:
+        canonical = Path.home() / ".agents/skills"
+        roots = dict.fromkeys((inspector.effective_codex_skill_root(), canonical))
+    except (OSError, RuntimeError, ValueError):
+        return {**result, "status": "degraded", "unsafe_tree": True}
+    copies = 0
+    for root in roots:
+        directory = root / "use-herdr-zcode"
+        try:
+            if inspector.skill_root_symlinked(root):
+                result["unsafe_tree"] = True
+                continue
+            mode = directory.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        except (OSError, RuntimeError, ValueError):
+            result["unsafe_tree"] = True
+            continue
+        copies += 1
+        if root == canonical:
+            result["canonical_present"] = True
+        if not stat.S_ISDIR(mode):
+            result["unsafe_tree"] = True
+        elif root == canonical:
+            scan_herdr_zcode_skill(directory, result, files)
+    result["duplicate"] = copies > 1
+    if copies or result["unsafe_tree"]:
+        result["status"] = (
+            "configured"
+            if result["canonical_present"]
+            and not result["duplicate"]
+            and not result["unsafe_tree"]
+            and not result["unexpected_entries"]
+            and result["frontmatter_valid"]
+            and all(file["sha256"] is not None for file in files.values())
+            else "degraded"
+        )
+    return result
+
+
+def inspect_global_herdr_zcode(inspector: Any, timeout: float) -> dict[str, Any]:
+    environment = inspector.herdr_zcode_probe_environment()
+    selected, selection = herdr_zcode_selection(inspector, environment)
+    skip_reason = None
+    if selected is None:
+        skip_reason = (
+            "executable_missing" if selection == "missing" else "unsafe_executable"
+        )
+    version_probe, version_payload = inspector.herdr_zcode_probe(
+        selected, ("--version", "--json"), timeout, environment, skip_reason=skip_reason
+    )
+    desktop_probe, desktop_payload = inspector.herdr_zcode_probe(
+        selected,
+        ("--check-desktop", "--json"),
+        timeout,
+        environment,
+        skip_reason=skip_reason,
+        desktop_refusal=True,
+    )
+    cli = herdr_zcode_cli(
+        inspector, selected, selection, version_probe, version_payload
+    )
+    return {
+        "selection_state": selection,
+        "cli": cli,
+        "desktop": herdr_zcode_desktop(
+            inspector, desktop_probe, desktop_payload, cli["min_zcode_app_version"]
+        ),
+        "installation_prerequisites": inspect_herdr_zcode_prerequisites(
+            inspector, environment, timeout
+        ),
+        "paired_skill": inspect_herdr_zcode_skill(inspector),
+    }
+
+
 def resolve_working_directory(requested_path: str | None) -> Path:
     try:
         working_directory = (
@@ -430,6 +846,8 @@ def inspect_global(
             timeout_seconds,
         )
     tools: dict[str, Any] = {}
+    if "herdr-zcode" in requested_components:
+        tools["herdr-zcode"] = inspect_global_herdr_zcode(inspector, timeout_seconds)
     for name, raw in raw_tools.items():
         entry: dict[str, Any] = {"cli": cli_component(raw)}
         if "agent_skill" in raw:
