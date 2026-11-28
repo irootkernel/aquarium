@@ -1615,6 +1615,93 @@ guest prerequisites, evidence and the retain-upgraded cleanup flow. The
 owns gated submission and collection. Actual installed results belong to
 TASK-228.
 
+### TASK-228 managed UTM observations
+
+The first attempt on `5c4b6a0620b55c50fad420e94b8d806241988ec8` ended
+`INCOMPLETE` with `workload_outcome=fail` and reason
+`manual_prepare_failed`. Codex 0.172.0 reported the built-in
+`openai-curated` marketplace with a root and no `marketplaceSource`.
+Commit `d2833476a6078dc499275fe2a5dfead761501f76` recognizes that identity
+and still rejects unverified registration listings before marketplace
+mutation. The second manual Job used that clean commit with
+`dirty_harness_snapshot: false` and passed native preparation on the same
+Codex version in the macOS 27.0.1 arm64 guest.
+
+The Job installed and read back Aquarium `v0.1.23-dev.d2833476a607`, Mulgae
+`v0.1.28` and the six-file `use-mulgae` skill, and herdr-zcode `0.2.0` and
+the two-file `use-herdr-zcode` skill. Codex's public discovery listed both
+paired skills, the scoped Aquarium inspector reported configured MCP, and
+the installed v9 global inspector and 15-row offline version report
+confirmed herdr-zcode. Its embedded Electron ran Node `24.14.0`. The Desktop
+probe refused with `app_version_below_minimum` because ZCode.app was
+`3.16.3` and the minimum was `3.18.2`. The guest had Node `22.23.3` and npm
+`10.9.9`, lacked `hc`, and reported
+`grok 1.0.77 (50ca579fa996) [alpha]` below the `1.0.89` minimum.
+
+The Mulgae `v0.1.28` tag resolves to
+`6f2b3d5568e6654f8d734320334d35233eba3e0d`. The sealed binary's build info
+records toolchain `go1.27.4`, target `darwin-arm64`, module
+`github.com/irootkernel/mulgae`, and module sum
+`h1:qY7Vz+xqSDZ4Mq0GWQWzkaDnT7febhtDAvxTAWbMBMk=`. The herdr-zcode
+`v0.2.0` tag resolves to `d10f50e1843674462dc1fefdb4de184b800af92c`, and
+the approved local `use-herdr-zcode` source came from
+`cb623084638b1e7f51fa08cdbf37f1c46838d217`. The installed npm package
+launcher `bin/herdr-zcode` matched the sealed package digest in both the
+candidate and cleanup inventories.
+
+The operator explicitly replaced the released registration and retained its
+source. The verified prior Job's superseded marketplace and owner sidecar
+moved into disposable custody after their identities were checked, and the
+conflict record remained in recovery custody. Offline npm installation
+restarted with distinct empty user and global npmrc files in the owned
+cache after npm refused to load the same file twice. Both attempts used
+`--offline --ignore-scripts`. The protected home inventory and marketplace
+registrations matched the installed-candidate snapshot before cleanup.
+
+The gated manual completion was acknowledged. Haepari finished
+`INCOMPLETE` with wait exit `3`, workload outcome `inconclusive`, and
+`manual_observation_unobserved`. All **10/10 required outputs** and the
+guest log matched the export manifest. Native Job cleanup and
+`consumer_cleanup` both returned `verified`. A read-only guest check after
+settlement confirmed that `retain-upgraded` kept the installations and
+removed the managed workspace, Job-owned disposable work and superseded
+backup. The sealed input contained 507 files and 41,797,691 bytes.
+
+| Case | Recorded status and observation |
+| --- | --- |
+| Released baseline | `pass`. Aquarium `v0.1.23`, Mulgae `v0.1.27`, and its paired skill matched the expected baseline. |
+| Installed discovery | `pass`. Exact candidate, public skill discovery, configured MCP inventory and native command-result v26 / Doctor v9 observed. |
+| herdr-zcode installation | `pass`. Offline package and skill identities matched, and the CLI version was verified. Desktop compatibility was refused independently. |
+| Native lock exclusions | `pass`. The no-change run published a verifiable receipt without a controller or grant. The changed-target attempt against an unavailable controller refused with `haepari_readiness_failed` and produced no review artifact. |
+| Native input | `pass`. Preflight v13 verified all five Git targets and requirement ownership, refused invalid ownership, limits and unsafe input, and reported non-Git requirements execution unavailable. |
+| Retired-provider migration | `unobserved`. `config_provider_retired` preserved the original policy and local file. Refresh preserved the edited shared policy and refused with `init_provider_unavailable`, leaving the mode-0600 local file in place. |
+| Provider prerequisites | `unobserved`. Configured checks refused with `herdr_zcode_unsafe_identity` or `provider_executable_unsafe_identity`. The specific missing-companion continuation and healthy provider readiness were unobserved. |
+| Native results | `unobserved`. `retired-kimi` and `composite-mixed-v1` refused status, inspect and export with non-retryable `retired_provider_artifact` (exit 7). `ordinary-v2` exported and returned verified findings and report content. The corpus reported historical requirements unavailable, leaving native v3 assessment unobserved. |
+| Completion review and failure recovery | `unobserved`. Live accounts, provider review and heartbeat, interruption and same-invocation recovery, and interactive skill use were outside the offline run. Live provider structured extraction was `unobserved`. The `ordinary-v2` reads used historical corpus reports. |
+| Consumer cleanup | `pass`. The retain-upgraded receipt verified an empty disposable inventory and the upgraded tools remained installed after Job cleanup. |
+
+| Record | SHA-256 |
+| --- | --- |
+| Job identity | `588a852fcacadaf96ae5d0115e8240ab835ff632d58a01199b66bc3ac45c0eda` |
+| Sealed bundle inventory | `d71144c02ee0694ffe304fea06ed7f9e61a309defaf3e46e0d48eb3a071dd9ff` |
+| Candidate artifact tree | `85440a5de5c06aba983062f9e3ea5f65ff4f1867922b6335a006f23aada6af49` |
+| Guest harness tree | `6ee241349412c587904d30a11a6469d7e9456473a5da4861f0e01065349935be` |
+| Candidate profile | `c27dd6b7d65c95d1c9b75c76e448446f7a70a52b238e5fdf8f0accfe0d83f263` |
+| Stable baseline profile | `e6244119e92a7ac44f78540907cf5d6747bfd912a8637e96c35c6a393ede2048` |
+| Candidate verification receipt | `9138a9a3a1981774153fc182c23e121d95a2b723180020b42d0415517fc44433` |
+| Gated completion input | `729f5173420246ed2815d9a06f1b9d38496c5cdfd35cdcc102b8871cfa2063bd` |
+| Canonical native terminal receipt | `43041b27294c06717e6840fdf345f0d62c37b1c34035e74568c3387b836664c7` |
+| Native result | `f3d297e1f1e3ad23001ff01d168510710f6a9ebf7800cd4a3a3f59afcaf4bfb8` |
+| Export manifest | `b4b978c015e5d7dd7b5bde024b044c842d12c37a4de1bbe2fb5326f0599fc44e` |
+| Consumer cleanup receipt | `e3e7f9570dca5b2414aba1bb628358576436a58f7ca5202d258a589b28e45a0f` |
+| Post-terminal guest readback | `ad98a7daa3800e3f8988445d780cf1b6f4c7c5c542783fc237355876fd7e3b33` |
+| Locally built Mulgae v0.1.28 release-module binary (gzip) | `857d351760a8d139904b1a324ef942247ee1188cba406e0fb5c1522cf060d2c6` |
+| Installed Mulgae binary | `1b76a953105378b8814785913a1ca32ba7abd759268d4fe5593747f3a91d2668` |
+| Installed use-mulgae tree | `365a93a6cbb6fd8bd54533efaf9de3ebedb9d076955dac39e6aa60fdd3489f47` |
+| Official herdr-zcode npm archive | `9bca9ae6132e26b43c31c3329c287f98b375ee9905aca32eddb0521c21e53511` |
+| Installed herdr-zcode package launcher | `8d37454a1da4359c4ace7b4466e51ba8052b46fc67fe3f9d5be65fe58d7d44b2` |
+| Installed use-herdr-zcode tree | `d74eff18161f58fc3f6ce96fc2f27c4f7655cb77d063ccd541886db12b08c5f7` |
+
 ## Mulgae v0.1.27 adoption suite
 
 The historical manual scenario and recipe defined the managed `mulgae-adoption` suite

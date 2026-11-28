@@ -1161,6 +1161,27 @@ keeps its recovery ledger and preserved receipts. The deadline simulation
 deletes the managed Job directory and verifies external recovery bytes.
 These are local harness checks. TASK-228 owns installed observations.
 
+The [TASK-228 managed UTM observations](tests/vm/README.md#task-228-managed-utm-observations)
+record the first Job on `5c4b6a0` as `INCOMPLETE` with
+`workload_outcome=fail` and reason `manual_prepare_failed`. The second Job
+ran on clean `d2833476a6078dc499275fe2a5dfead761501f76` with the Codex
+0.172.0 marketplace parser fix. It verified the installed candidate and
+exported 10/10 required outputs. Haepari finished `INCOMPLETE` (exit 3)
+with six passed and five unobserved required cases. The native result
+SHA-256 is `f3d297e1f1e3ad23001ff01d168510710f6a9ebf7800cd4a3a3f59afcaf4bfb8`.
+The `retain-upgraded` receipt recorded `consumer_cleanup=verified`, and
+post-run readback confirmed that the upgrades remained and the disposable
+work was gone. The VM guide records the guest harness and stable profile
+digests, release and skill source commits, Mulgae build info and gzip digest,
+installed herdr-zcode launcher digest, and post-terminal readback digest.
+
+ZCode.app `3.16.3` was below `3.18.2`, `hc` was absent, and Grok
+`1.0.77` alpha was below `1.0.89`. Live accounts and review, interactive
+skill behavior, successful local-policy refresh, native v3 assessment,
+and same-invocation recovery remain unobserved. Live provider structured
+extraction was `unobserved`. The `ordinary-v2` reads used historical
+corpus reports.
+
 ## Podway v0.2.16 adoption
 
 The current official-artifact gate also verifies native workspace v3 permission
