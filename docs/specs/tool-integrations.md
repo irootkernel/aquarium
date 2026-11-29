@@ -206,9 +206,12 @@ reject `herdr-zcode` under `Evaluator`, `Epic Evaluator`, `Task Evaluator`,
 refusal for `Coordinator`. Use `--runtime core` or `--runtime tui` for the
 selected adapter. Keep source access read-only with scoped tool controls and
 permit authorized Sorage Channel `worker` reporting. The paired skill owns
-executor delivery and interaction within the shared contract. Live delivery,
-interaction and teardown remain unverified pending TASK-233. Mulgae retains
-its own Core sessions and original run IDs.
+executor delivery and interaction within the shared contract. The
+[installed TASK-233 observations](../../tests/vm/README.md#task-233-installed-herdr-runtime-observations)
+for `bb39c68` cover non-interactive `herdr-zcode --runtime core` delivery,
+Sorage Channel reporting, and owned-process teardown. Live
+`herdr-zcode --runtime tui` and interactive ZCode permission handling remain
+`unverified`. Mulgae retains its own Core sessions and original run IDs.
 
 ## Haepari
 

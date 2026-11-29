@@ -503,3 +503,45 @@ reconciled against the original Job. The wrapper replays the exact saved
 bytes after re-verifying an unchanged hold. A new revision or lease requires
 renewal. Reconnect the original wait/collection command for native result and
 export verification.
+
+## Guest execution and private operator notes
+
+Keep machine-local VM bindings (resource IDs, guest UUIDs, SSH aliases, local
+paths, and per-machine guest-reset preferences) strictly outside this public
+repository. Operators may store reusable `0600` private files inside their
+selected `$HAEPARI_HOME` directory (for example `aquarium-env.sh`, a private
+guest-context JSON, and local operator notes such as `utm-operator-notes.md`)
+so any local coding CLI can discover them without committing machine details.
+
+Practical non-sensitive notes for macOS UTM guest verification:
+
+- **Physical paths on macOS**: `/tmp` is a symlink to `/private/tmp`. Always
+  supply physical `/private/tmp/...` paths for `RUN_DIR`, baseline profiles,
+  sealed dependency roots, and `GUEST_CONTEXT`, and write wrapper logs outside
+  `RUN_DIR`.
+- **Prevent `.pyc` inventory drift**: Export `PYTHONDONTWRITEBYTECODE=1` and
+  invoke guest Python with `-B` when running installed helpers against
+  Aquarium's managed Python runtime so new `__pycache__/*.pyc` files do not
+  fail `consumer-cleanup`.
+- **Codex interactive dialogs and restoration**: Interactive Codex sessions in
+  a fresh Job fixture may show folder-trust or `Hooks need review` dialogs;
+  inspect full screen height before dismissing them and avoid sending extra
+  `esc` keys once the prompt is ready. After a Codex CLI upgrade, the first
+  interactive launch in the guest unpacks updated `.codex/skills/.system/`
+  files once; record that drift honestly if it occurs during a Job and confirm
+  zero-drift restoration on the settled baseline. Remove only the current Job's
+  fixture `[projects."<fixture>"]` trust entries from `~/.codex/config.toml`
+  before `consumer-cleanup` so `config_sha256` matches `prepared.json`.
+- **ZCode Desktop (`herdr-zcode --runtime core`)**: Run
+  `herdr-zcode prepare-isolated` from inside the guest's GUI Aqua session
+  (such as an interactive terminal or Herdr TUI pane) rather than a headless
+  SSH shell so macOS Keychain access succeeds. Keep projected auth files and
+  account hashes out of exported originals, pass `--consume-auth-file`, verify
+  auth file removal before sending input, match exact catalog model casing, and
+  use `hc send --json --if idle --wait` only for Turn 0 (`hc send --json --wait`
+  for follow-ups because `hc 0.1.20` rejects `--if idle` once a terminal
+  reports `done`).
+- **Isolated Sorage Channels**: Point `SORAGE_HOME` to a Job-private directory
+  (`sorage init --non-interactive`) when testing Squad Channels so the guest's
+  personal `~/.sorage` stays untouched; `sorage channel` subcommands always use
+  User provenance and do not accept `--as`.

@@ -1367,9 +1367,16 @@ prerequisites, and separate live-request authorization. Stage originals
 throughout the held Job and verify
 [guest restoration and native export](tests/vm/recipes/scenarios/herdr-runtimes.md#stage-restore-and-complete)
 in lifecycle order. The offline unit groups exercise identity fences,
-bundle construction, guest staging and host export. Installed behavior
-and zero-drift restoration remain unverified until TASK-233 records the
-candidate-bound observations.
+bundle construction, guest staging and host export. The
+[installed TASK-233 observations](tests/vm/README.md#task-233-installed-herdr-runtime-observations)
+record the `bb39c68` candidate's 10 passing scenarios, prior restoration
+failure, and verified zero-drift guest restoration and host comparison.
+Live `herdr-zcode --runtime tui` delivery, interactive ZCode permission-prompt
+resolution, fresh reseeding of an already-closed Repeat binding, and live
+Claude review remain `unverified` for this candidate.
+Master's separate skill functional verification, overall Epic acceptance,
+host installation, and release acceptance (`SUITE=release-acceptance`)
+remain separate.
 
 ### Epic Squad Channel verification
 

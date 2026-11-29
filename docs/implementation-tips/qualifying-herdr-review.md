@@ -38,9 +38,12 @@ bounded eligible artifacts under the evidence-residency contract.
 | Repeat binding and confirmed closure | Bind from the three allowed sources with `herdr agent get` or pinned `hc get --json`. Verify an intact legacy TUI record with and without `cwd` remains byte-for-byte intact. Disambiguate multiple retained reviews once and refuse an embedded invocation. Exercise live reuse and pending-turn recovery. Require exact TUI pane closure or agent exit, or matching Core `finished` or exact-terminal absence on the original daemon, before seeking one explicit seeded-restart approval. Before a seeded launch, verify the new-work caller gate and require the original adapter and endpoint. Exercise refusal for unverified caller, stale TUI claims and adapter or endpoint drift. On ambiguous lookup or daemon replacement, verify the hold and fresh standalone review guidance. |
 | Repeat hunk safety and outcomes | Exercise `edit-and-converge` on staged and committed-to-staged transitions, including `HEAD`-tip and isolated-index checks, the pre-edit `index != worktree` stop, untracked-file approval, cumulative post-stage and mid-round drift checks, and `index == worktree` for staged-byte check claims. Exercise read-only `discussion-only`, evidence-backed `Withdrawn`, immediate `DEADLOCKED` with retention, `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, and `INCOMPLETE`/`FAILED` including mid-dialogue exit and wait cancellation. Verify deterministic `change-origin`, `AGREED` as consensus, and owned-resource closure on `AGREED` unless the user requested retention. |
 
-TASK-230's observer-timeout recovery and fail-closed runtime refusal cases
-(AC4) are `unverified` pending TASK-233 installed UTM observations. Other
-required runtime observations also retain their actual evidence status.
+The [installed TASK-233 observations](../../tests/vm/README.md#task-233-installed-herdr-runtime-observations)
+for `bb39c68` record observer timeouts and same-operation recovery on both
+adapters, plus fail-closed caller and readiness refusals (TASK-230 AC4). Live
+Claude review, fresh reseeding of an already-closed Repeat binding, live
+`herdr-zcode --runtime tui`, and interactive ZCode permission-prompt resolution
+remain `unverified`.
 
 Every required observation needs its actual outcome for the exact installed
 candidate in the dedicated UTM macOS VM at host baseline (never developing in

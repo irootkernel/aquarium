@@ -71,7 +71,8 @@ Ordinary Handler roles keep native execution. Their Herdr review checkpoints
 use the shared selector and close their owned reviewer after admission.
 Standalone review retains its owned reviewer by default for Repeat.
 
-The installed Core/TUI and ZCode observations belong to the dedicated
-[TASK-233 verification](../../tests/vm/recipes/scenarios/herdr-runtimes.md#guest-prerequisites).
-Each observation binds its candidate and runtime versions. Publication and
-host activation require separate authority.
+The dedicated [TASK-233 verification scenario](../../tests/vm/recipes/scenarios/herdr-runtimes.md#guest-prerequisites)
+defines the guest prerequisites. The
+[installed TASK-233 observations](../../tests/vm/README.md#task-233-installed-herdr-runtime-observations)
+record the Core/TUI and ZCode outcomes and limits for the exact candidate and
+runtime versions. Publication and host activation require separate authority.

@@ -100,7 +100,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
 | EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
-| EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | In Progress |
+| EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -1455,7 +1455,7 @@ upgrade, migration, and restoration in the dedicated UTM VM before release.
 
 ## EPIC-049: Support Herdr TUI and Core runtimes across review and Squad
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled
 
@@ -1491,7 +1491,7 @@ TUI, Core, handler checkpoint, recovery, and `herdr-zcode` SO scenarios in the
 dedicated UTM VM before release (with separate live-request authorization and
 explicit `unverified` reporting for unavailable guest prerequisites).
 
-**Detailed SOT:** [Herdr TUI and Core support dossier](../todo/TODO-HERDR-RUNTIMES.md)
+**Canonical Outcomes:** [ADR-0012](../architecture-decision-records/0012-herdr-tui-and-core-runtime-selection.md), [Herdr operation handles](../specs/local-interfaces.md#herdr-operation-handles), [tool integrations](../specs/tool-integrations.md#review-and-check-adapters), [Herdr runtime selection and supervision](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles), [Herdr migration](../../plugins/aquarium/references/herdr-migration.md), [standalone Review Repeat](../../plugins/aquarium/references/herdr-review-repeat.md), [Epic Squad collaboration](../../plugins/aquarium/references/epic-squad-collaboration.md), [herdr-zcode Support Operator contract](../../plugins/aquarium/references/epic-squad-native.md#explicit-herdr-zcode-support-operators), [workflow roles](../../plugins/aquarium/references/workflow-roles.md), [Herdr qualification guide](../implementation-tips/qualifying-herdr-review.md), [testing contract](../../TESTING.md#herdr-runtime-verification), and [installed TASK-233 observations and limits](../../tests/vm/README.md#task-233-installed-herdr-runtime-observations).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
@@ -1499,4 +1499,4 @@ explicit `unverified` reporting for unavailable guest prerequisites).
 | TASK-230 | Pilot dual runtimes in `herdr-review`, handler checkpoints, and `herdr-review-repeat` | Wire the shared selector into `$aquarium:herdr-review`, handler-delegated Herdr gates (`task-handler`, `task-review`, `epic-handler`, `epic-validator`, `herdr-migration.md`), `herdr-supervision.md`, and standalone `$aquarium:herdr-review-repeat`, preserving `fec27ba` standalone/embedded lifecycle invariants and observer-timeout recovery across TUI and Core. | Completed | TASK-229 |
 | TASK-231 | Adopt dual runtimes and `herdr-zcode` SO execution in `epic-squad` | Extend `adaptive_channel.py`, `adaptive_roles.py`, `adaptive_execution.py`, `adaptive_squad.py`, and Squad contracts for `herdr-core` alongside preserved `herdr-tui`, integrate `$use-herdr-zcode` (`--runtime core`/`tui`) strictly for explicitly profiled `Support Operators` (`cli: "herdr-zcode"`, fail-closed on all non-`Support Operators` profile keys `Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, `Task Operators` while preserving unknown-role rejection for non-profile keys such as `Coordinator`), and apply the symmetric `TASK-198` Release Squad dual-runtime reconciliation rule. | Completed | TASK-230 |
 | TASK-232 | Add regression tests, VM scenarios, and runtime-selection ADR | Add dual-runtime identity/Channel/recovery unit tests covering Epic and Release Squad roles plus `herdr-zcode` non-`Support Operators` profile-key (`Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, `Task Operators`), unknown-role (`Coordinator`), and inferred-mapping refusals, author the runtime-selection and ownership ADR, and register dedicated UTM VM scenarios preserving existing `squad-channel` and `epic-squad` suites. | Completed | TASK-231 |
-| TASK-233 | Qualify dual-runtime execution in UTM VM and close out | Verify installed TUI and Core standalone/handler review, repeat recovery, mixed native/TUI/Core Squad, `herdr-zcode` SO execution and non-`Support Operators` profile-key refusal, and zero-drift restoration in the dedicated UTM VM under separate live-request authorization; record `unverified`/guest-prerequisite limits, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Planned | TASK-232 |
+| TASK-233 | Qualify dual-runtime execution in UTM VM and close out | Verify installed TUI and Core standalone/handler review, repeat recovery, mixed native/TUI/Core Squad, `herdr-zcode` SO execution and non-`Support Operators` profile-key refusal, and zero-drift restoration in the dedicated UTM VM under separate live-request authorization; record `unverified`/guest-prerequisite limits, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Completed | TASK-232 |

@@ -2560,3 +2560,79 @@ Scope limits and separate gates:
   functional verification, Master's overall Epic acceptance, host installation,
   or release acceptance (`SUITE=release-acceptance`), and do not qualify
   successor EPIC-045 Release consumers.
+
+## Herdr runtime verification
+
+The [Herdr runtime scenario](recipes/scenarios/herdr-runtimes.md) defines the
+`SUITE=herdr-runtimes MODE=manual` gate, the attended guest prerequisites, and
+the separate VM and live-request authorizations. It binds the installed
+observations and post-run restoration to the sealed candidate and profile.
+
+### TASK-233 installed Herdr runtime observations
+
+The dedicated Haepari UTM macOS suite tested clean committed Aquarium candidate
+`bb39c689db9462b8d77b3182478f1193d682fa84`, development version
+`v0.1.23-dev.bb39c689db94`, with `dirty_harness_snapshot: false`. The sealed
+artifact tree digest was
+`sha256:cec6d8e1bae1a1a952d21aeb83f759731fec33daf8eb0631307a3be582d780fd`.
+The candidate profile was
+`proposed-candidate-haepari-0.1.0-aquarium-0.1.23-codex-0.172.0-podway-0.2.17-dev-bb39c689db94-podway-upgrade`
+with digest `sha256:b56a7ebada97a27b99b85c29d5f0777b2d3dcea534c16365aa08d8dcc26f3ac2`.
+Haepari `0.1.0` on the host managed the Job. The guest used released Aquarium
+`v0.1.23` as its baseline, Podway `v0.2.17`, Codex `0.172.0`, Herdr TUI `0.9.5`,
+Herdr Core (`hc`) `0.1.20`, `herdr-zcode` `0.2.0`, ZCode Desktop `4.0.0`,
+Sorage `v0.1.4`, and Python `3.14.8`.
+
+Job 1 on the same candidate recorded `9/9` functional cases passing and a
+restoration failure. The second ZCode prompt returned only a completion marker
+with the lowercase tool allowlist. After cleanup removed 43 `.pyc` files and
+two fixture trust stanzas, the Aquarium, Podway, and Codex `config.toml`
+preimages matched byte for byte. The first interactive Codex `0.172.0` launch
+had unpacked or updated 14 built-in `.codex/skills/.system/` files, including
+the addition of `create-statusline` and updates to `openai-docs` and the system
+marker. Those differences failed strict consumer restoration. Job 1 retained
+native `INCOMPLETE` with `workload_outcome: fail`, `evidence_completeness:
+partial`, `cleanup_outcome: verified`, and `consumer_cleanup: unverified`.
+
+Job 2 used the settled Codex `0.172.0` baseline and finished with native
+`PASS` (`workload_outcome: pass`, `evidence_completeness: complete`,
+`cleanup_outcome: verified`, `consumer_cleanup: verified`, `partial: false`).
+`make test-vm-host` reconnect exited `0`. All `10/10` scenarios passed and
+all `10/10` required outputs were collected. The `originals.tar` archive
+contained 168 original files (86,599 raw bytes and 225,280 tar bytes) with
+digest `sha256:77d6b836f0158f903be5f2e539e4d9fcce47767174d414826b6bd67be7c78e89`.
+
+| Scenario | Result | Actual observation |
+| --- | --- | --- |
+| `standalone-tui` | PASS | A verified interactive TUI caller launched a read-only Codex reviewer on the staged `list.html` diff. The reviewer returned `REQUEST_CHANGES` for the missing `details.html` target of the added Anemone link. The owned pane stayed live. |
+| `standalone-core` | PASS | A genuinely external shell with no Herdr environment claims confirmed Core readiness with a non-starting status probe and verified `core.id`. A read-only Codex reviewer returned `REQUEST_CHANGES` for the same staged diff and missing target. The owned terminal stayed live. |
+| `handler-checkpoints` | PASS | Delegated checkpoints held on adapter or endpoint mismatch with zero launches or sends. Both adapters admitted live review results and immediately closed the owned reviewer. Post-close probes returned `agent_not_found` on TUI and `not_found` on Core. |
+| `repeat-continuity` | PASS | Both retained reviewers were reused. The `index != worktree` guard held on the unstaged `list.html` edit. After `details.html` was staged with the matching anchors, both reviewers returned Repeat `AGREED`, which is distinct from Static Review `APPROVE`. A mismatched endpoint or pane was refused before send, and both owned instances were verified closed. |
+| `observer-timeout` | PASS | TUI `agent prompt --wait --timeout 1500` and Core `hc wait --timeout 1` timed out while Codex was still working. Both adapters recovered complete output from the original reviewer with zero extra launches or sends. The startup Hooks approval UI was observed as a non-terminal interaction. Both owned instances closed. |
+| `caller-refusal` | PASS | Unverified `HERDR_ENV=1` was refused with default selection and with an explicit Core request. Inherited TUI identity without `HERDR_ENV`, explicit TUI from an external caller, and missing `hc` readiness were also refused before dispatch. Pre- and post-check TUI pane and Core terminal inventories matched. |
+| `mixed-squad` | PASS | A live TUI judge and Core reviewer used one real isolated Sorage `v0.1.4` Channel. The run posted real Channel messages, acknowledged them after admission, and immediately closed the owned pane and terminal. Separate fixture checks ran directly against the installed candidate's shared helpers. They verified native Task Evaluator resolution for an omitted profile alongside explicit profiles, both adapter envelopes, retained flat TUI readback with no `adapter`, coexistence, and sole Writer enforcement. The fixture test `test_t232_core_linked_squad_review_recovers_and_acknowledges_original` checked missing-child recovery and acknowledgement on the original Core operation. |
+| `zcode-core-support` | PASS | `herdr-zcode --runtime core --non-interactive` ran GLM-5.3 at `high`, with OSC 7501 `reported: true`, `idle`, `turn: 0`, selection confirmation, and a bound Sorage worker before input. The `hc send --json --if idle --wait` initialization was acknowledged. `hc 0.1.20` rejected `--if idle` on `done` with exit `10` (`status_mismatch`). The factual follow-up with `hc send --json --wait` returned a report with zero worktree writes. The report was posted and acknowledged in Sorage. Wrapper, `zcode-cli`, and owned process-group exit were verified before `hc rm`. |
+| `zcode-role-refusal` | PASS | Installed profile resolution refused `herdr-zcode` on `Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, and `Task Operators`, preserved unknown-role refusal for `Coordinator`, and rejected inferred, alias, case-varied, path, and padded spellings. The exact `Support Operators` profile resolved with zero TUI or Core launches. |
+| `restoration` | PASS | Fixtures were clean, and zero owned TUI panes, Core terminals, or wrapper processes remained. Released Aquarium `v0.1.23` and the pre-Job Codex configuration digest were restored. Consumer cleanup matched `9,197` before and `9,197` after with zero violations and no Codex-owned cache observations. The post-run host binaries, skill trees, and configurations matched the host preimage exactly. The resource returned to `available` with occupancy `0`. |
+
+Scope limits and separate gates:
+
+- Live review used installed Codex `0.172.0` on both adapters. Per-fixture
+  Codex trust stanzas were removed before consumer cleanup. The mixed Squad
+  case combined live reviewers and real Sorage traffic with installed helper
+  checks for native role resolution and coordination. It supplies no separate
+  live native Task Evaluator result or end-to-end Squad Epic result.
+- The live Support Operator result covers Core in non-interactive mode.
+  ZCode Desktop used isolated projected authentication prepared in the guest
+  Aqua session. Credential material was absent before input, and exports
+  excluded credentials and account hashes. Sorage used isolated guest storage.
+  Live `herdr-zcode --runtime tui`, ZCode interactive permission handling, and
+  fresh reseeding of an already-closed Repeat binding remain unverified here.
+- Release Evaluator and Release Executor descriptors have offline regression
+  coverage. Installed Release Squad adoption and observations follow the
+  symmetric EPIC-045 `TASK-198` handoff.
+- Original receipts, exports, and machine-local identities stay in private
+  runtime custody. The installed suite qualifies the recorded scenarios on
+  this candidate and baseline. Master's separate skill functional verification,
+  overall Epic acceptance, host installation, and release acceptance
+  (`SUITE=release-acceptance`) remain separate.

@@ -5,8 +5,7 @@ upgrade or host reboot. The command coordinates running Aquarium workflows
 across the user's local Herdr TUI and Core sessions. After maintenance,
 `aquarium:resume-herdr` continues those workflows in their original projects and
 worktrees. [`EPIC-049`](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
-([Herdr TUI and Core support](TODO-HERDR-RUNTIMES.md)) precedes this
-candidate.
+precedes this candidate.
 
 ## Scope and recovery record
 
