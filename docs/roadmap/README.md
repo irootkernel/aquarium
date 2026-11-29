@@ -101,6 +101,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
 | EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
 | EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Completed |
+| EPIC-050 | Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1) | Planned |
 
 ## EPIC-000: Independent Tasks
 
@@ -959,6 +960,10 @@ generator or a separately maintained edition source repository.
 This is a breaking migration for existing edition users. Execute after
 `EPIC-048` and `EPIC-049` complete so `TASK-162` freezes the post-Mulgae-v0.1.28,
 `herdr-zcode`, and dual-runtime Herdr baseline once across all five hosts.
+Between `EPIC-030` and `EPIC-050` (Podway `>=v0.2.19`, Procedure v3 + Execution
+Group v1), whichever lands second reconciles the five-host package baseline
+(`TASK-162` if `EPIC-050` lands first; `EPIC-050`'s `TASK-238` if `EPIC-030`
+lands first).
 Preserve existing Codex
 behavior, public workflow names, retained Procedure bytes and admitted sessions;
 verify those requirements against exact candidates. Initial qualification covers
@@ -973,7 +978,7 @@ cutover and Master's overall acceptance.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-162 | Freeze host capabilities and migration acceptance | Record exact sources and native versions (including completed `EPIC-048` and `EPIC-049` baselines for Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, and dual-runtime Herdr), capability and paired-tool availability, installation/authentication feasibility, edition differences and required migration evidence; expose blocking gaps. | Planned | EPIC-048; EPIC-049 |
+| TASK-162 | Freeze host capabilities and migration acceptance | Record exact sources and native versions (including completed `EPIC-048` and `EPIC-049` baselines for Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, and dual-runtime Herdr, plus the `EPIC-050` Podway `>=v0.2.19` Procedure v3 + Execution Group v1 baseline if `EPIC-050` completes first; otherwise `EPIC-050`'s `TASK-238` reconciles all five hosts), capability and paired-tool availability, installation/authentication feasibility, edition differences and required migration evidence; expose blocking gaps. | Planned | EPIC-048; EPIC-049 |
 | TASK-163 | Separate shared instructions from host invocation | Define host-neutral entrypoint, implicit-selection and delegation semantics; factor reusable role/phase instructions while preserving public names, native permissions, Procedure bytes and recovery. | Planned | TASK-162 |
 | TASK-164 | Build host packages and preserve Codex behavior | Allocate all five package identities and roots, implement deterministic self-contained packaging, preserve Codex behavior and extend version/full-light release contracts across outputs. | Planned | TASK-163 |
 | TASK-165 | Integrate Claude Code | Implement and verify native skill gates, delegation, agents, MCP, hooks and host-scoped discovery without imposing edition workarounds on shared workflows. | Planned | TASK-164 |
@@ -1350,9 +1355,9 @@ retains the settled temporary dossier.
 
 **Target Release:** v0.1.24
 
-**Depends On:** EPIC-044
+**Depends On:** EPIC-044; EPIC-050
 
-Delivers only this stage of the four-Epic role-aware workflow change. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+Delivers only this stage of the four-Epic role-aware workflow change on top of the accepted Podway `>=v0.2.19` (`podway.procedure/v3` + `podway.execution-group/v1`) baseline from `EPIC-050`. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
 
 Release will reuse candidate evidence where Release policy permits and obtain
 the required QA, installed verification and distribution identity evidence for
@@ -1381,14 +1386,11 @@ gates.
 
 **Target Release:** Unscheduled (reserved)
 
-**Depends On:** EPIC-045
+**Depends On:** EPIC-045; EPIC-050
 
-Reserved for follow-up after EPIC-042 through EPIC-045. Improve Podway orchestration in
+Reserved for follow-up after EPIC-042 through EPIC-045 and EPIC-050. Build role-aware orchestration and evidence reuse in
 `task-handler`, `epic-validator`, `new-project`, `new-feature`, `refactor` and
-`war-room` using the four predecessor Epics' accepted common contracts. Define roles and practical
-Procedure DAGs for each workflow, with explicit work, decisions, conditional
-branches and rework paths. Reuse applicable evidence to reduce duplicate
-verification.
+`war-room` on top of the optimized five managed `podway.procedure/v3` Base + `podway.execution-group/v1` DAGs delivered by `EPIC-050` and the common role contracts from `EPIC-042` through `EPIC-045`.
 
 Task breakdown and detailed design remain for later planning.
 
@@ -1500,3 +1502,78 @@ explicit `unverified` reporting for unavailable guest prerequisites).
 | TASK-231 | Adopt dual runtimes and `herdr-zcode` SO execution in `epic-squad` | Extend `adaptive_channel.py`, `adaptive_roles.py`, `adaptive_execution.py`, `adaptive_squad.py`, and Squad contracts for `herdr-core` alongside preserved `herdr-tui`, integrate `$use-herdr-zcode` (`--runtime core`/`tui`) strictly for explicitly profiled `Support Operators` (`cli: "herdr-zcode"`, fail-closed on all non-`Support Operators` profile keys `Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, `Task Operators` while preserving unknown-role rejection for non-profile keys such as `Coordinator`), and apply the symmetric `TASK-198` Release Squad dual-runtime reconciliation rule. | Completed | TASK-230 |
 | TASK-232 | Add regression tests, VM scenarios, and runtime-selection ADR | Add dual-runtime identity/Channel/recovery unit tests covering Epic and Release Squad roles plus `herdr-zcode` non-`Support Operators` profile-key (`Evaluator`, `Epic Evaluator`, `Task Evaluator`, `Task Operator`, `Task Operators`), unknown-role (`Coordinator`), and inferred-mapping refusals, author the runtime-selection and ownership ADR, and register dedicated UTM VM scenarios preserving existing `squad-channel` and `epic-squad` suites. | Completed | TASK-231 |
 | TASK-233 | Qualify dual-runtime execution in UTM VM and close out | Verify installed TUI and Core standalone/handler review, repeat recovery, mixed native/TUI/Core Squad, `herdr-zcode` SO execution and non-`Support Operators` profile-key refusal, and zero-drift restoration in the dedicated UTM VM under separate live-request authorization; record `unverified`/guest-prerequisite limits, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Completed | TASK-232 |
+
+## EPIC-050: Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1)
+
+**Status:** `Planned`
+
+**Target Release:** v0.1.24
+
+**Depends On:** External Podway `v0.2.19` release; EPIC-044; EPIC-048; EPIC-049
+
+Raise Aquarium's minimum supported stable Podway floor from `>=v0.2.17` to
+`>=v0.2.19` (no upper bound, Apple Silicon macOS) and cut over Aquarium's
+managed Procedures, packaged Epic Handler/Squad reusable Procedures and
+fragments, adaptive engine (`adaptive_*.py`), setup/version inspectors,
+Podway-backed skills and shared references, compatibility/runtime qualification
+gates, and managed UTM VM harness (including `herdr-runtimes`) to Podway
+`v0.2.19`'s Store 16, explicit `--contract-generation 2` (`default: 1`),
+`podway.procedure/v3` Base + `podway.execution-group/v1` Execution Group
+(`*-default-v3.yaml`), and successor JSON/CLI contracts (`observation-result/v8`,
+`mutation-observation-result/v2`, `successor-authoring-result/v1`,
+`scoped-item-record-many-input/v1`, `scoped-criterion-assessment-input/v1`,
+`--if-cursor`, `group activate/return/replan/prior-work`,
+`history {dag,attempts,blockers,item,goal-revisions}`, and `v0.2.19` HANDS
+usability contracts). Co-manage both `v0.2.19` paired skills (`use-podway` 5
+files and `create-podway-procedure` 6 files) in `dev-setup-global`
+(`aquarium-dev-setup-global-inspection.v10`), `trusted_global_skills` (15
+entries), and `host_bundle.py`.
+
+Optimize all five managed Procedures from an Epic-processing DAG perspective
+(`360` nodes → `117` explicitly named nodes: `50` Base + `67` Group) while
+keeping 100% of governance, pre-write `approve-diff`, document/record
+application, commits, delivery/validation Anchor plan evaluation
+(`plan-assessment-check: [pass]`), Evaluator separation on evaluation-routing
+Decisions, official 3-predicate `replan` guards, 3+1 review budget carryover
+across `replan`, Coordinator multi-surface settlement and rework-authority
+gates, `proof-decision` `stopped` exclusion, and `war-room` non-modification
+enforced structurally. Ensure the five default pairs plus
+`delegated-example-v3.yaml` + `delegated-example-default-v3.yaml` serve as
+complete Podway `v0.2.19` reference exemplars, and elevate all five Design
+Regression paths (Group guarded `effect: replan`, Base
+`execution_group.replan_decisions`, post-activation `goal revise` → Base
+`anchor`, completed-session `goal revise ... --reactivate` → Base `anchor`, and
+out-of-scope Epic/Design escalation) to first-class contracts. Roll out the v3
+stack under new `*-v3.yaml` filenames (`TASK-234`–`TASK-236`) so every Task
+commits green, then cut over inspectors/engine and retire legacy v2 assets
+atomically in `TASK-237` (retaining existing `v1`/`v2` adaptive schemas and
+catalogs read-only for fail-closed legacy refusal while diagnosing existing
+`.podway/procedures/aquarium-*-v2.yaml` under `migration_kinds.procedure_v3`
+without automatic deletion). Preserve all completed `EPIC-048` and `EPIC-049`
+contracts. `EPIC-045` depends on `EPIC-050` so Release Procedures build
+directly on `v0.2.19`, `EPIC-046` builds follow-up role-aware orchestration on
+`EPIC-050`'s v3 assets, and `EPIC-030` reconciles bidirectionally (`TASK-162`
+vs `TASK-238`).
+
+This change is breaking: Podway `v0.2.19` (Store 16) refuses Store 1–15
+(`v0.2.17`) and `v0.2.18` Store 16 workspaces without automatic migration and
+refuses `podway.procedure/v2` documents. Existing users must settle active
+`v0.2.17` sessions under their original writer, update `podway`, `use-podway`,
+and `create-podway-procedure` to `v0.2.19`, run explicitly approved `reset --all`
+when clearing Store 15 history, and apply `$aquarium:dev-setup` managed
+Procedure updates. Keep host state untouched during development, run official
+`v0.2.19` compatibility gates against a disposable `/tmp` checkout copy, and
+complete installed upgrade and multi-tool verification in the dedicated UTM
+macOS VM plus Master's separate skill functional verification before release.
+
+**Detailed SOT:** [Podway v0.2.19 adoption dossier](../todo/TODO-PODWAY-0219.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-234 | Author v3 schemas, catalogs, optimized 5 managed pairs, packaged Epic v3 pairs (new filenames), and extend `tests/validate.rb` | Add `procedure-binding-v3`/`procedure-fragment-v3` schemas and v3 catalogs (retaining v1/v2 untouched), author the 5 Epic-optimized managed v3 pairs (`117` named nodes: `50` Base + `67` Group, with Base-owned approvals/pre-write `approve-diff`/commits, Anchor `plan-assessment-check` on Goal/Validation/Task, independent `assess-quality` Evaluator on Design/War Room, Evaluator separation, 3-predicate `replan` guards, 3+1 carryover, `proof-decision`, and 5-path Design Regression) plus packaged Epic Handler/Squad v3 pairs under new `*-v3.yaml` filenames, extend `tests/validate.rb`, prevent dual-stack leakage by scoping `adaptive_preparation.py` (`document()`/`discover()`) and `test_adaptive_bundles_unit.py` v2 scans to `*-v2.yaml`/`podway.procedure/v2`, and verify every new YAML against disposable `/tmp` official `v0.2.19` `check`/`preview` while keeping all existing tests green. | Planned | External Podway `v0.2.19` release; EPIC-044; EPIC-048; EPIC-049 |
+| TASK-235 | Add dual-stack v3 `NativeClient`, authoring, composition, qualification, suitability, and promotion | Add dual-stack v3 support alongside preserved v2 paths across `adaptive_{admission,definitions,bundles,entrypoint,composition,preparation,qualification,predicates,suitability,promotion}.py` and `{prepare,qualify,promote}_adaptive_procedure.py` for Base + Group v1 pairs, scoped dataflow, two-tier joined-graph qualification (Base approvals/`approve-diff`/commits, Anchor plan gate, Evaluator separation, 3-predicate `replan`, `proof-decision`, `war-room` non-modification, `review-route-binding-check`), add v3 fixtures/unit tests, and keep all existing v2 unit tests green. | Planned | TASK-234 |
+| TASK-236 | Add dual-stack v3 runtime execution, Design Regression, Coordinator settlement gates, finalization, and supersede | Add dual-stack v3 runtime execution alongside preserved v2 paths across `adaptive_{execution,roles,channel,finalization,supersede,design,diagnosis,squad}.py` and `manage_adaptive_procedure.py` (`--contract-generation 2`, `observation-result/v8`, `--if-cursor`, `group activate/return/replan`, `prior_work`, `consumed-review-ordinals` carryover, `decision_entry` verification, Coordinator fail-closed multi-surface settlement gate for `native`/`herdr-tui`/`herdr-core`/`herdr-zcode` SO and pre-`rework` authority gate, `goal revise`/`--reactivate`), add v3 runtime unit tests, and keep all existing v2 runtime unit tests green. | Planned | TASK-235 |
+| TASK-237 | Cut over Podway floor to v0.2.19, adopt dual paired skills, switch inspectors & engine to v3-only, and retire v2 assets | Bump Podway floor to `>=v0.2.19`, upgrade `inspect_tools.py` (`.v26`, Base+Group pairs, `migration_kinds.procedure_v3`, 15-entry `trusted_global_skills` adding `create-podway-procedure`, retire v2 workarounds while preserving `EPIC-048`), upgrade `inspect_global_tools.py` to `.v10` (both `use-podway` 5 files and `create-podway-procedure` 6 files) and `inspect_versions.py`, cut over adaptive admission/execution to v3-only (fail-closed refusal of v1/v2 bindings), retire legacy v2 procedure assets, tighten `tests/validate.rb`, update `fake_podway.py`, and update/pass all affected existing unit tests (`test_inspect_tools.py`, `test_inspect_global_tools.py`, `test_procedure_alignment_contracts.py`, `test_adaptive_*_unit.py`). | Planned | TASK-236 |
+| TASK-238 | Align skills, shared references, release policy, architecture, and canonical/public documentation | Update the 8 Podway workflow skills, setup skills, leaf skill boundaries, shared references (including `formal-agent-orchestration-v1.md`, `epic-squad-execution.md`, `plan-handoff.md`, `haepari-integration.md`), `docs/ops/release-policy.md`, root `AGENTS.md` line 64 (`aquarium-*.yaml`, `12,246 B <= 12,288 B`), `docs/architecture/{workflow-runtime,components,state-and-evidence}.md`, `docs/specs/*`, `docs/implementation-tips/changing-procedures.md` exemplar index, `CHANGELOG.md`, `TESTING.md`, and public/legal docs (reconciling `EPIC-030` if already completed); pass `inspect_docs.py`, `validate.rb`, and doc tests. | Planned | TASK-237 |
+| TASK-239 | Upgrade compatibility gate, runtime qualification, new fixtures, and VM harness (9 suites) | Update `verify_podway_compatibility.py` (`v12`), `podway_runtime_qualification.py` (5 managed pairs including Design/War Room Base `approve-diff`, packaged Epic/Squad pairs, all 5 Design Regression paths, Store 15 refusal + fenced/unfenced `reset --all`, `v0.2.19` HANDS, `delegated-example-v3`), port `agent-interaction` + add `delegated-example-v3` fixtures (`*-default-v3.yaml`), update `tests/vm/{host_bundle,adaptive_cases,run_acceptance}.py` (sealing `v0.2.19` + `use-podway` + `create-podway-procedure` and `v0.2.17` previous across all 9 Podway suites), all VM recipes/scenarios, `Makefile` `PYTHON_FILES`, and update/pass all compatibility/VM unit tests. | Planned | TASK-238 |
+| TASK-240 | Run full local and disposable `/tmp` official v0.2.19 artifact gates, record VM/manual handoff, and close out | Execute full local gates (via Gaori/Make) and disposable `/tmp` checkout official `v0.2.19` `make test-podway-compat` after verified archive fetch, execute or hand off separately authorized UTM VM installed suites and Master manual verification without overclaiming, obtain Master acceptance, promote Canonical Outcomes, and settle the dossier. | Planned | TASK-239 |

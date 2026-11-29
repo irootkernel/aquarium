@@ -24,13 +24,15 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
   migration for `EPIC-030` and `TASK-162` through `TASK-171`.
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
+- [EPIC-050 dossier](TODO-PODWAY-0219.md): Adopt Podway `v0.2.19` (`podway.procedure/v3` + `podway.execution-group/v1`, co-managed `use-podway` + `create-podway-procedure`, global inspection `.v10`), optimize the five managed Procedures (`117` named nodes: `50` Base + `67` Group) and packaged Epic Procedures, establish `v0.2.19` reference exemplars and five-path Design Regression contracts, and align skills, scripts, compatibility gates, and VM suites. Sole consumer `EPIC-050` (`TASK-234` through `TASK-240`); settle the dossier and entry at its accepted closeout.
 
-EPIC-045 remains Planned for v0.1.24. It consumes the
+EPIC-045 remains Planned for v0.1.24 and depends on
+[EPIC-050](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
+(`Podway >=v0.2.19`, Procedure v3 + Execution Group v1) alongside the
 [EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),
 [EPIC-043 Canonical Outcomes](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
-and [EPIC-044 Canonical Outcomes](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
-directly or through their accepted predecessors. EPIC-046 reserves six later
-workflows without a release commitment. The active dossier retains the
+and [EPIC-044 Canonical Outcomes](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration).
+EPIC-046 reserves follow-up role-aware orchestration on top of `EPIC-045` and `EPIC-050` without a release commitment. The active dossier retains the
 planning identity map and baseline compatibility requirements.
 
 ## Unadopted TODO Candidates

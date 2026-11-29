@@ -92,7 +92,11 @@ EPIC-027/EPIC-028 collaboration retain their separate scope. Execute this Epic
 after [`EPIC-048`](../roadmap/README.md#epic-048-adopt-mulgae-v0128-and-herdr-zcode-global-support)
 and [`EPIC-049`](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
 complete so `TASK-162` freezes the post-Mulgae-v0.1.28, `herdr-zcode`, and
-dual-runtime Herdr baseline once for all five hosts. ZCode's native roles
+dual-runtime Herdr baseline once for all five hosts. Between `EPIC-030` and
+[`EPIC-050`](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
+(Podway `>=v0.2.19`, Procedure v3 + Execution Group v1), whichever lands second
+reconciles the five-host package baseline (`TASK-162` if `EPIC-050` lands first;
+`EPIC-050`'s `TASK-238` if `EPIC-030` lands first). ZCode's native roles
 follow verified capabilities; the Herdr ZCode `executor-only` policy owned by
 `$use-herdr-zcode` applies only when using that Herdr integration, not as a
 product-wide ZCode restriction.
