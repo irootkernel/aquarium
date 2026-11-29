@@ -10,6 +10,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--generation", type=int, choices=(2, 3), default=2)
     parser.add_argument(
         "--assignment",
         required=True,
@@ -61,13 +62,15 @@ def main():
         assessment = (
             json.loads(Path(args.assessment).read_text()) if args.assessment else None
         )
+        generation = {"generation": 3} if args.generation == 3 else {}
         result = qualify_prepared(
             args.repository,
             assignment,
-            client=NativeClient(args.repository, args.podway),
+            client=NativeClient(args.repository, args.podway, **generation),
             assessment=assessment,
             retain=args.retain,
             combined_task_plan=args.combined_task_plan,
+            **generation,
         )
         if result.get("retention") is not None:
             retained = result["retention"]
@@ -76,6 +79,12 @@ def main():
                 **retained,
                 "source": {"sha256": sha256(source), "byte_size": len(source)},
             }
+            if "group_source" in retained:
+                group = retained["group_source"]
+                result["retention"]["group_source"] = {
+                    "sha256": sha256(group),
+                    "byte_size": len(group),
+                }
         print(json.dumps(result, sort_keys=True))
         return 0 if result["status"] != "assessment-required" else 3
     except (

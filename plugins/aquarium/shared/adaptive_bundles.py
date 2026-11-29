@@ -15,10 +15,16 @@ import uuid
 from pathlib import Path
 
 from adaptive_definitions import (
+    BASE_V3,
+    BINDING_V3,
+    GROUP_V1,
     DefinitionError,
     canonical_json,
     definition_id,
+    member_key,
+    native_document,
     native_key,
+    pair_key,
     parse_definition,
 )
 
@@ -90,19 +96,23 @@ def directory(repository, path, *, create=False, allow_missing=False):
 def read_regular(repository, path):
     path = contained(repository, path)
     with directory(repository, path.parent) as parent:
-        try:
-            descriptor = os.open(
-                path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
-            )
-        except OSError as exc:
-            raise BundleError(
-                "missing" if exc.errno == errno.ENOENT else "unsafe",
-                f"Cannot read definition: {path}",
-            ) from exc
-        with os.fdopen(descriptor, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                raise BundleError("unsafe", f"Definition is not a regular file: {path}")
-            return stream.read()
+        return read_member(parent, path.name, path)
+
+
+def read_member(parent, name, label):
+    try:
+        descriptor = os.open(
+            name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
+        )
+    except OSError as exc:
+        raise BundleError(
+            "missing" if exc.errno == errno.ENOENT else "unsafe",
+            f"Cannot read definition: {label}",
+        ) from exc
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise BundleError("unsafe", f"Definition is not a regular file: {label}")
+        return stream.read()
 
 
 def read_approved_plan(repository, plan):
@@ -145,7 +155,13 @@ def roots_for(repository, roots):
     return result
 
 
-def verified_bundle(repository, path):
+def bundle_members(generation):
+    if generation == 3:
+        return ("procedure.yaml", "group.yaml", "binding.json")
+    return ("procedure.yaml", "binding.json")
+
+
+def verified_bundle(repository, path, *, generation=2):
     binding_bytes = read_regular(repository, path / "binding.json")
     try:
         binding = parse_definition(binding_bytes)
@@ -156,19 +172,47 @@ def verified_bundle(repository, path):
             else "corrupt"
         )
         raise BundleError(code, str(exc)) from exc
-    if binding["schema"] not in {
-        "aquarium.procedure-binding/v1",
-        "aquarium.procedure-binding/v2",
-    }:
+    expected = (
+        {BINDING_V3}
+        if generation == 3
+        else {
+            "aquarium.procedure-binding/v1",
+            "aquarium.procedure-binding/v2",
+        }
+    )
+    if binding["schema"] not in expected:
         raise BundleError("unsupported", "Retained definition is not a binding")
     if binding_bytes != canonical_json(binding) or path.name != definition_id(binding):
         raise BundleError(
             "corrupt", "Retained binding canonical bytes or bundle ID differ"
         )
     source = read_regular(repository, path / "procedure.yaml")
-    if sha256(source) != binding["procedure"]["source_sha256"]:
+    extra = {}
+    if generation == 3:
+        group_source = read_regular(repository, path / "group.yaml")
+        for part, raw, schema in (
+            ("base", source, BASE_V3),
+            ("group", group_source, GROUP_V1),
+        ):
+            key = binding[part]
+            try:
+                document = native_document(raw, schema)
+            except DefinitionError as exc:
+                raise BundleError("corrupt", f"Invalid retained {part}") from exc
+            if sha256(raw) != key["source_sha256"] or (
+                document.get("id"),
+                document.get("version"),
+            ) != (key["id"], key["version"]):
+                raise BundleError("corrupt", f"Retained {part} differs from binding")
+        extra = {
+            "group_source": group_source,
+            "base_key": member_key(binding["base"]),
+            "group_key": member_key(binding["group"]),
+        }
+    elif sha256(source) != binding["procedure"]["source_sha256"]:
         raise BundleError("corrupt", "Retained source bytes differ from the binding")
     return {
+        **extra,
         "path": str(path),
         "binding": binding,
         "bundle_id": path.name,
@@ -176,10 +220,10 @@ def verified_bundle(repository, path):
     }
 
 
-def local_status(repository, path):
+def local_status(repository, path, *, generation=2):
     paths = [
         str((path / name).relative_to(repository))
-        for name in ("procedure.yaml", "binding.json")
+        for name in bundle_members(generation)
     ]
     if git(repository, "ls-files", "-z", "--", *paths).stdout:
         raise BundleError(
@@ -192,7 +236,16 @@ def local_status(repository, path):
             )
 
 
-def _key_hints(repository, path, native_identity):
+def _key_hints(repository, path, native_identity, generation):
+    if generation == 3:
+        try:
+            value = json.loads(read_regular(repository, path / "binding.json"))
+            key = (member_key(value["base"]), member_key(value["group"]))
+            if all(isinstance(field, str) for member in key for field in member):
+                return {key}
+        except (BundleError, ValueError, KeyError, TypeError):
+            pass
+        return set()
     keys = set()
     try:
         value = json.loads(read_regular(repository, path / "binding.json"))
@@ -215,12 +268,20 @@ def _key_hints(repository, path, native_identity):
 
 
 def resolve_bundle(
-    repository, roots, key, *, native_identity=None, bootstrap=None, bundle_id=None
+    repository,
+    roots,
+    key,
+    *,
+    native_identity=None,
+    bootstrap=None,
+    bundle_id=None,
+    generation=2,
 ):
     """Resolve valid adopted content; unrelated invalid entries remain diagnostics."""
     repository = Path(repository).resolve()
     roots = roots_for(repository, roots)
-    key = tuple(key)
+    key = tuple(tuple(member) for member in key) if generation == 3 else tuple(key)
+    binding_key = pair_key if generation == 3 else native_key
     matches, failures, diagnostics = [], [], []
     for root in roots:
         local = root / ".local"
@@ -233,9 +294,14 @@ def resolve_bundle(
                 continue
             path = local / name
             try:
-                bundle = verified_bundle(repository, path)
+                bundle = verified_bundle(repository, path, generation=generation)
+                current_key = binding_key(bundle["binding"])
+                if generation == 3 and current_key != key:
+                    if name == bundle_id:
+                        raise BundleError("corrupt", "Selected bundle key differs")
+                    continue
                 if native_identity is None:
-                    if native_key(bundle["binding"]) == key:
+                    if current_key == key:
                         failures.append(
                             {
                                 "path": str(path),
@@ -244,18 +310,17 @@ def resolve_bundle(
                             }
                         )
                     continue
-                if tuple(native_identity(path / "procedure.yaml")) != native_key(
-                    bundle["binding"]
-                ):
+                members = [path / file for file in bundle_members(generation)[:-1]]
+                if tuple(native_identity(*members)) != current_key:
                     raise BundleError(
                         "corrupt",
                         "Retained binding tuple differs from native source identity",
                     )
-                if native_key(bundle["binding"]) == key:
-                    local_status(repository, path)
+                if current_key == key:
+                    local_status(repository, path, generation=generation)
                     matches.append(bundle)
             except BundleError as exc:
-                hints = _key_hints(repository, path, native_identity)
+                hints = _key_hints(repository, path, native_identity, generation)
                 selected = key in hints or name == bundle_id
                 diagnostic = {
                     "path": str(path),
@@ -303,7 +368,7 @@ def resolve_bundle(
         if selected.name == "binding.json":
             selected = selected.parent
         try:
-            crosscheck = verified_bundle(repository, selected)
+            crosscheck = verified_bundle(repository, selected, generation=generation)
         except BundleError as exc:
             return {"status": exc.code, "diagnostics": diagnostics, "aliases": aliases}
         if (
@@ -361,13 +426,13 @@ def publication_lock(repository):
         os.close(descriptor)
 
 
-def _ignored_local(repository, root, bundle_id, local_name=".local"):
+def _ignored_local(repository, root, bundle_id, local_name=".local", *, generation=2):
     local = root / local_name
     relative = str(local.relative_to(repository))
     target = local / bundle_id
     paths = [
         str((target / name).relative_to(repository))
-        for name in ("procedure.yaml", "binding.json")
+        for name in bundle_members(generation)
     ]
     if git(repository, "ls-files", "-z", "--", *paths).stdout:
         raise BundleError(
@@ -399,7 +464,7 @@ def _ignored_local(repository, root, bundle_id, local_name=".local"):
                 stream.write(b"*\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-        local_status(repository, target)
+        local_status(repository, target, generation=generation)
     return local
 
 
@@ -427,7 +492,16 @@ def _rename_exclusive(descriptor, source, destination):
 
 
 def publish_bundle(
-    repository, roots, write_root, source, binding, *, qualify, native_identity=None
+    repository,
+    roots,
+    write_root,
+    source,
+    binding,
+    *,
+    qualify,
+    native_identity=None,
+    generation=2,
+    group_source=None,
 ):
     """Publish only an exact qualified candidate, atomically and without replacement."""
     if not callable(native_identity):
@@ -441,13 +515,40 @@ def publish_bundle(
         raise BundleError(
             "unsupported", "Write root is outside the approved searched roots"
         )
-    if sha256(source) != binding["procedure"]["source_sha256"]:
-        raise BundleError("corrupt", "Candidate source bytes differ from the binding")
-    key = native_key(binding)
+    if generation == 3:
+        key = pair_key(binding)
+        if (
+            group_source is None
+            or sha256(source) != binding["base"]["source_sha256"]
+            or sha256(group_source) != binding["group"]["source_sha256"]
+        ):
+            raise BundleError("corrupt", "Candidate pair bytes differ from binding")
+    else:
+        if (
+            group_source is not None
+            or sha256(source) != binding["procedure"]["source_sha256"]
+        ):
+            raise BundleError(
+                "corrupt", "Candidate source bytes differ from the binding"
+            )
+        key = native_key(binding)
+    names = bundle_members(generation)
     bundle_id = definition_id(binding)
-    qualify(source, binding)
+
+    def check(raw, actual_binding, group):
+        if generation == 3:
+            qualify(raw, actual_binding, group_source=group)
+        else:
+            qualify(raw, actual_binding)
+
+    check(source, binding, group_source)
     preflight = resolve_bundle(
-        repository, roots, key, native_identity=native_identity, bundle_id=bundle_id
+        repository,
+        roots,
+        key,
+        native_identity=native_identity,
+        bundle_id=bundle_id,
+        generation=generation,
     )
     if preflight["status"] not in {"resolved", "missing"}:
         raise BundleError(
@@ -457,14 +558,20 @@ def publish_bundle(
         )
     with publication_lock(repository) as verify_worktree:
         resolved = resolve_bundle(
-            repository, roots, key, native_identity=native_identity, bundle_id=bundle_id
+            repository,
+            roots,
+            key,
+            native_identity=native_identity,
+            bundle_id=bundle_id,
+            generation=generation,
         )
         if resolved["status"] == "resolved":
-            qualify(resolved["source"], resolved["binding"])
+            check(resolved["source"], resolved["binding"], resolved.get("group_source"))
             original = json.loads(canonical_json(resolved["binding"]))
             candidate = json.loads(canonical_json(binding))
-            original["procedure"].pop("source_sha256")
-            candidate["procedure"].pop("source_sha256")
+            for part in ("base", "group") if generation == 3 else ("procedure",):
+                original[part].pop("source_sha256")
+                candidate[part].pop("source_sha256")
             if original != candidate:
                 raise BundleError(
                     "ambiguous", "A changed mapping requires a distinct native revision"
@@ -475,7 +582,7 @@ def publish_bundle(
                 resolved["status"], "Existing exact-key content requires recovery"
             )
         verify_worktree()
-        local = _ignored_local(repository, write_root, bundle_id)
+        local = _ignored_local(repository, write_root, bundle_id, generation=generation)
         with directory(repository, local) as descriptor:
 
             def verify_retention_parent():
@@ -502,11 +609,20 @@ def publish_bundle(
                 dir_fd=descriptor,
             )
             published = False
+
+            def owns_stage_name():
+                try:
+                    current = os.stat(
+                        owned_name, dir_fd=descriptor, follow_symlinks=False
+                    )
+                except FileNotFoundError:
+                    return False
+                return os.path.samestat(current, os.fstat(stage))
+
             try:
-                for name, content in [
-                    ("procedure.yaml", source),
-                    ("binding.json", canonical_json(binding)),
-                ]:
+                members = [source, group_source] if generation == 3 else [source]
+                contents = dict(zip(names, [*members, canonical_json(binding)]))
+                for name, content in contents.items():
                     output = os.open(
                         name,
                         os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
@@ -519,13 +635,25 @@ def publish_bundle(
                         os.fsync(stream.fileno())
                 os.fsync(stage)
                 verify_retention_parent()
-                qualify(source, binding)
-                if tuple(native_identity(local / owned_name / "procedure.yaml")) != key:
+                check(source, binding, group_source)
+                staged_paths = [local / owned_name / name for name in names[:-1]]
+                if tuple(native_identity(*staged_paths)) != key:
                     raise BundleError(
                         "corrupt", "Staged native tuple differs from the binding"
                     )
                 verify_worktree()
                 verify_retention_parent()
+                if generation == 3:
+                    for name, raw in contents.items():
+                        if read_member(stage, name, local / owned_name / name) != raw:
+                            raise BundleError(
+                                "source-drift",
+                                "Staged pair bytes changed before publication",
+                            )
+                    if not owns_stage_name():
+                        raise BundleError(
+                            "unsafe", "Staging directory changed before publication"
+                        )
                 try:
                     _rename_exclusive(descriptor, owned_name, bundle_id)
                 except FileExistsError as exc:
@@ -535,24 +663,20 @@ def publish_bundle(
                 published = True
                 os.fsync(descriptor)
             finally:
-                try:
-                    stage_info = os.stat(
-                        owned_name, dir_fd=descriptor, follow_symlinks=False
-                    )
-                    owned_at_stage = (stage_info.st_dev, stage_info.st_ino) == (
-                        os.fstat(stage).st_dev,
-                        os.fstat(stage).st_ino,
-                    )
-                except FileNotFoundError:
-                    owned_at_stage = False
-                if not published and owned_at_stage:
-                    for name in ("procedure.yaml", "binding.json"):
+                if not published and owns_stage_name():
+                    for name in names:
                         with contextlib.suppress(FileNotFoundError):
                             os.unlink(name, dir_fd=stage)
                     with contextlib.suppress(OSError):
                         os.rmdir(owned_name, dir_fd=descriptor)
                 os.close(stage)
-        result = resolve_bundle(repository, roots, key, native_identity=native_identity)
+        result = resolve_bundle(
+            repository,
+            roots,
+            key,
+            native_identity=native_identity,
+            generation=generation,
+        )
         if result["status"] != "resolved":
             raise BundleError(
                 result["status"], "Published bundle could not be verified"

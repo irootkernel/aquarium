@@ -5,7 +5,19 @@ import json
 import re
 
 from adaptive_bundles import BundleError, contained, read_regular, sha256
-from adaptive_definitions import ASSETS, canonical_json, definition_id, parse_definition
+from adaptive_definitions import (
+    ASSETS,
+    BASE_V3,
+    BINDING_V3,
+    FRAGMENT_V3,
+    GROUP_V1,
+    canonical_json,
+    definition_id,
+    native_document,
+    operation_contracts,
+    parse_definition,
+    validate_definition,
+)
 
 NATIVE_ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 
@@ -1014,8 +1026,464 @@ def _compose(repository, draft):
     }
 
 
-def compose(repository, draft):
+def rewrite_pair_definition(definition, derivation):
+    definition = copy.deepcopy(definition)
+    local = derivation["local_fields"]
+    for item in definition.get("items", []):
+        item["id"] = local.get(item["id"], item["id"])
+        for condition in item.get("required_when", []):
+            condition["item"] = local.get(condition["item"], condition["item"])
+    for option in definition.get("options", []):
+        for guard in option.get("guards", []):
+            ref = guard["evidence"]
+            old = ref["node"] if ref["scope"] == "local" else "@plan"
+            ref["item"] = (
+                derivation["fields"].get(old, {}).get(ref["item"], ref["item"])
+            )
+            if ref["scope"] == "local":
+                ref["node"] = derivation["nodes"][old]["node"]
+    return definition
+
+
+def derived_pair_contract(definition, contract, registry):
+    """Read a transformed operation only through a reproducible authorized projection."""
+    derivation = contract.get("derivation")
+    if not derivation:
+        return False
+    original = derivation["definition"]
+    original_contract = registry.get(sha256(canonical_json(original)))
+    if original_contract is None or "derivation" in original_contract:
+        return False
+    if rewrite_pair_definition(original, derivation) != definition:
+        return False
+    return project_pair_contract(original_contract, derivation) == contract
+
+
+def project_pair_contract(contract, derivation):
+    value = copy.deepcopy(contract)
+    aliases = derivation["local_fields"]
+    for field in ("relay_outputs", "delivery_items"):
+        if field in value:
+            value[field] = [aliases.get(item, item) for item in value[field]]
+    for field in ("discriminators", "output_scopes", "user_directions"):
+        if field in value:
+            value[field] = {
+                aliases.get(item, item): meaning
+                for item, meaning in value[field].items()
+            }
+    value["derivation"] = copy.deepcopy(derivation)
+    return value
+
+
+def load_pair_sources(repository, entry):
+    """Load the exact two native members and their declared mapping."""
+    if "installed" in entry:
+        from adaptive_admission import read_pair_package, source_records
+
+        matches = [
+            row
+            for _, row in source_records(generation=3)
+            if row["package"]["base"] == entry["installed"]
+        ]
+        if len(matches) != 1:
+            fail("Select one installed v3 pair")
+        source, group_source, binding = read_pair_package(matches[0])
+        return source, group_source, copy.deepcopy(binding)
+    source = source_bytes(repository, entry["base"])
+    group_source = source_bytes(repository, entry["group"])
+    binding = (
+        parse_definition(source_bytes(repository, entry["binding"]))
+        if "binding" in entry
+        else copy.deepcopy(entry["mapping"])
+    )
+    validate_definition(binding)
+    if binding["schema"] != BINDING_V3:
+        fail("Pair selection requires a v3 binding")
+    for case, raw, schema in (
+        ("base", source, BASE_V3),
+        ("group", group_source, GROUP_V1),
+    ):
+        native = native_document(raw, schema)
+        if sha256(raw) != binding[case]["source_sha256"] or (
+            native["id"],
+            native["version"],
+        ) != (binding[case]["id"], binding[case]["version"]):
+            fail("Pair source identity differs from binding", "source-drift")
+    return source, group_source, binding
+
+
+def expand_group_fragment(fragment, component, group, registry):
+    """Expand a closed fragment with explicit Group Plan ports and scoped aliases."""
+    namespace = component["namespace"]
+    if namespace == "root":
+        fail("Fragment namespace is reserved")
+    placements = {row["id"]: copy.deepcopy(row) for row in fragment["placements"]}
+    labels = {name: scoped(namespace, name) for name in placements}
+    mapping = copy.deepcopy(component["mapping"])
+    if set(mapping) - {"nodes", "obligations", "parameters", "semantic_contracts"}:
+        fail("Fragment mapping claims non-Group authority")
+    if placements.keys() != mapping["nodes"].keys():
+        fail("Fragment placement coverage differs")
+    parameter_values(fragment["parameters"], component.get("parameters", {}))
+    aliases = component.get("fields", {})
+    if aliases.keys() - placements.keys():
+        fail("Fragment aliases name unknown placements")
+    plan_ports = {
+        name: port
+        for name, port in fragment["inputs"].items()
+        if port["endpoint"]["scope"] == "plan"
+    }
+    plan_mapping = component.get("plan", {})
+    if plan_mapping.keys() - plan_ports.keys():
+        fail("Unknown Plan port binding")
+    target_plan = {item["id"]: item for item in group["plan_inputs"]}
+    plan_fields = {}
+    for name, port in plan_ports.items():
+        item = target_plan[plan_mapping.get(name, port["endpoint"]["item"])]
+        if item["type"] != port["type"] or (
+            port["required"] and not item.get("required")
+        ):
+            fail("Fragment Plan port type or requiredness differs")
+        original_item = port["endpoint"]["item"]
+        if original_item in plan_fields and plan_fields[original_item] != item["id"]:
+            fail("Fragment Plan bindings are ambiguous")
+        plan_fields[original_item] = item["id"]
+
+    def rewrite_endpoint(endpoint):
+        if endpoint["scope"] == "plan":
+            endpoint["item"] = plan_fields[endpoint["item"]]
+        elif (
+            endpoint["scope"] == "local"
+            and endpoint.get("document", "group") == "group"
+        ):
+            old = endpoint["node"]
+            if "item" in endpoint:
+                endpoint["item"] = aliases.get(old, {}).get(
+                    endpoint["item"], endpoint["item"]
+                )
+            endpoint["node"] = labels[old]
+        else:
+            fail("Fragment endpoint leaves the Group")
+
+    definitions, expanded, declarations, contracts = {}, {}, {}, {}
+    external = fragment["external_rework"]
+    targets = component.get("rework", {})
+    if set(targets) != {edge["port"] for edge in external.values()}:
+        fail("Fragment external rework ports differ")
+    for name, row in placements.items():
+        original = fragment["node_definitions"][row["use"]]
+        fields = [item["id"] for item in original.get("items", [])]
+        local = aliases.get(name, {})
+        if local.keys() - set(fields) or len(
+            {local.get(item, item) for item in fields}
+        ) != len(fields):
+            fail("Fragment item aliases are invalid or collide")
+        if any(
+            not isinstance(item, str) or len(item) > 64 or not NATIVE_ID.fullmatch(item)
+            for item in local.values()
+        ):
+            fail("Fragment item alias violates native grammar")
+        derivation = {
+            "definition": original,
+            "nodes": {
+                old: {"document": "group", "node": new} for old, new in labels.items()
+            },
+            "fields": {**aliases, "@plan": plan_fields},
+            "local_fields": local,
+        }
+        definition = rewrite_pair_definition(original, derivation)
+        digest = sha256(canonical_json(original))
+        new_digest = sha256(canonical_json(definition))
+        contract = registry.get(digest)
+        if contract is None:
+            contract = mapping.get("semantic_contracts", {}).get(digest)
+            if contract is None:
+                fail(
+                    "Fragment operation has no content-addressed contract",
+                    "not-established",
+                )
+        if new_digest != digest:
+            contracts[new_digest] = project_pair_contract(contract, derivation)
+        elif digest not in registry:
+            contracts[digest] = contract
+        key = labels[name]
+        row["id"], row["use"] = key, key
+        definitions[key] = definition
+        expanded[key] = row
+        if "next" in row:
+            row["next"] = labels[row["next"]]
+        for route in row.get("routes", {}).values():
+            if route["effect"] == "replan":
+                continue
+            destination = route["to"]
+            if destination in labels:
+                route["to"] = labels[destination]
+            elif route["effect"] != "rework" or not any(
+                edge["from"] == name and edge["port"] == destination
+                for edge in external.values()
+            ):
+                fail("Fragment has an undeclared external route")
+        for evidence in row.get("evidence_from", []):
+            names = (
+                plan_fields
+                if evidence["scope"] == "plan"
+                else aliases.get(evidence.get("node"), {})
+            )
+            if "items" in evidence:
+                evidence["items"] = [
+                    names.get(item, item) for item in evidence["items"]
+                ]
+            if evidence["scope"] == "local":
+                evidence["node"] = labels[evidence["node"]]
+        declaration = mapping["nodes"][name]
+        for slot in declaration.get("role_slots", []):
+            if "items" in slot:
+                slot["items"] = [local.get(item, item) for item in slot["items"]]
+        for capability in declaration["capabilities"]:
+            for endpoint in capability["fields"].values():
+                rewrite_endpoint(endpoint)
+        declarations[key] = declaration
+    for row in fragment["assessors"]:
+        key = labels[row["node"]]
+        selected = {
+            ref["node"]
+            for ref in expanded[key].get("evidence_from", [])
+            if ref["scope"] == "local" and ref.get("required", True)
+        }
+        if (
+            declarations[key]["role"] != "evaluator"
+            or not {labels[node] for node in row["covers"]} <= selected
+        ):
+            fail("Fragment assessor lacks original required evidence")
+    effects = {
+        effect
+        for declaration in declarations.values()
+        for effect in declaration["effects"]
+    }
+    if set(fragment["effects"]) - effects or "finalization" in effects:
+        fail("Fragment effects differ from its mapping or claim Base authority")
+    obligations = {}
+    for name, obligation in mapping.get("obligations", {}).items():
+        for endpoint in obligation["producers"] + obligation["evidence"]:
+            rewrite_endpoint(endpoint)
+        for role in ("assessor", "decision"):
+            ref = obligation[role]
+            if ref is not None:
+                if ref["document"] != "group":
+                    fail("Fragment obligation escapes its Group")
+                ref["node"] = labels[ref["node"]]
+        obligations[namespace + "-" + name] = obligation
+    ports = {
+        "inputs": copy.deepcopy(fragment["inputs"]),
+        "outputs": copy.deepcopy(fragment["outputs"]),
+    }
+    for direction in ports.values():
+        for port in direction.values():
+            rewrite_endpoint(port["endpoint"])
+    return {
+        "placements": expanded,
+        "definitions": definitions,
+        "declarations": declarations,
+        "contracts": contracts,
+        "obligations": obligations,
+        "ports": ports,
+        "entry": labels[fragment["entry"]],
+        "exits": {name: labels[node] for name, node in fragment["exits"].items()},
+        "public": {
+            name: labels[node]
+            for name, node in component.get("public_targets", {}).items()
+        },
+        "external": [
+            (labels[edge["from"]], edge["port"], targets[edge["port"]])
+            for edge in external.values()
+        ],
+    }
+
+
+def compose_pair(repository, draft):
+    from adaptive_admission import check_pair_interface
+
+    sources = load_pair_sources(repository, draft)
+    base = native_document(sources[0], BASE_V3)
+    group = native_document(sources[1], GROUP_V1)
+    binding = sources[2]
+    check_pair_interface(base, group)
+    spec = obj(draft["composition"], "composition")
+    native = {row["id"]: row for row in group["graph"]["nodes"]}
+    group_ids = set(native)
+    registry = operation_contracts(3)
+    parts, bases, origins = {}, [], []
+    for name in ("base", "group", "binding"):
+        if name in draft:
+            ref = draft[name]
+            bases.append(
+                {
+                    "reference": copy.deepcopy(ref),
+                    "sha256": ref["sha256"],
+                    "binding": None,
+                }
+            )
+    for component in rows(spec["components"], "components"):
+        namespace = component["namespace"]
+        if component["kind"] != "fragment" or namespace in parts:
+            fail("Pair composition imports unique Group fragments only")
+        ref = component["source"]
+        raw = source_bytes(repository, ref)
+        fragment = native_document(raw, FRAGMENT_V3)
+        validate_definition(fragment)
+        part = expand_group_fragment(fragment, component, group, registry)
+        parts[namespace] = part
+        merge(native, part["placements"], "placement")
+        merge(group["node_definitions"], part["definitions"], "definition")
+        merge(binding["nodes"]["group"], part["declarations"], "binding")
+        merge(binding["obligations"], part["obligations"], "obligation")
+        for digest, contract in part["contracts"].items():
+            old = binding.setdefault("semantic_contracts", {}).setdefault(
+                digest, contract
+            )
+            if old != contract:
+                fail("Conflicting transformed operation digests")
+        origin = {
+            "id": fragment["id"],
+            "version": fragment["version"],
+            "sha256": sha256(raw),
+            "source": ref.get("path", "asset:" + ref.get("asset", "")),
+        }
+        part["dependencies"] = fragment["dependencies"]
+        origins.append(origin)
+        bases.append(
+            {
+                "reference": copy.deepcopy(ref),
+                "sha256": origin["sha256"],
+                "binding": None,
+            }
+        )
+    for part in parts.values():
+        for dependency in part["dependencies"]:
+            if not any(
+                all(dependency[k] == origin[k] for k in ("id", "version", "sha256"))
+                for origin in origins
+            ):
+                fail("Exact fragment dependency is unresolved", "not-established")
+
+    def node(ref, *, exiting=False, public=False):
+        owner = ref["component"]
+        if owner == "root":
+            name = spec["public_targets"][ref["target"]] if public else ref["node"]
+            if name not in group_ids:
+                fail("Root wiring leaves its Group")
+            return name
+        part = parts[owner]
+        if "node" in ref:
+            fail("A component's private placements are inaccessible")
+        if public and ref["target"] != "entry":
+            return part["public"][ref["target"]]
+        return part["exits"][ref["exit"]] if exiting else part["entry"]
+
+    wired = set()
+    for edge in rows(spec.get("control", []), "control"):
+        start, end = node(edge["from"], exiting=True), node(edge["to"])
+        row = native[start]
+        option = edge["from"].get("option")
+        if (start, option) in wired or row.get("terminal"):
+            fail("Duplicate control wiring or terminal replacement")
+        wired.add((start, option))
+        definition = group["node_definitions"][row["use"]]
+        if definition["type"] == "action" and option is None:
+            row["next"] = end
+        elif (
+            definition["type"] == "decision"
+            and option in {value["id"] for value in definition["options"]}
+            and row.get("routes", {}).get(option, {}).get("effect", "advance")
+            == "advance"
+        ):
+            row.setdefault("routes", {})[option] = {"effect": "advance", "to": end}
+        else:
+            fail("Control wiring would replace a non-advance route")
+    for part in parts.values():
+        for location, port, ref in part["external"]:
+            found = False
+            for edge in native[location].get("routes", {}).values():
+                if edge["effect"] == "rework" and edge["to"] == port:
+                    edge["to"] = node(ref, public=True)
+                    found = True
+            if not found:
+                fail("External rework port has no declared route")
+    if "entry" in spec:
+        group["graph"]["entry"] = node(spec["entry"])
+    group["graph"]["nodes"] = list(native.values())
+    wire_pair_evidence(spec, group, native, group_ids, parts)
+    check_pair_interface(base, group)
+    binding["origins"].extend(origins)
+    validate_definition(binding)
+    return {
+        "base": base,
+        "group": group,
+        "source": sources[0],
+        "group_source": sources[1],
+        "mapping": binding,
+        "bases": bases,
+        "origins": origins,
+    }
+
+
+def wire_pair_evidence(spec, group, native, group_ids, parts):
+    def port(reference, direction):
+        owner = reference["component"]
+        if owner == "root":
+            value = spec["ports"][direction][reference["port"]]
+            locator = value["endpoint"]
+            if locator.get("scope") != "local" or locator["node"] not in group_ids:
+                fail("Root evidence endpoint is outside its Group")
+        else:
+            value = parts[owner]["ports"][direction][reference["port"]]
+        endpoint = value["endpoint"]
+        if endpoint["scope"] != "local" or endpoint.get("document", "group") != "group":
+            fail("Evidence wiring cannot replace a port outside local Group scope")
+        item = endpoint_item(group, endpoint)
+        if item["type"] != value["type"] or type(value["required"]) is not bool:
+            fail("Evidence port declaration and native item differ")
+        return value, item
+
+    connected = set()
+    for edge in rows(spec.get("evidence", []), "evidence"):
+        source, produced = port(edge["from"], "outputs")
+        target, received = port(edge["to"], "inputs")
+        key = edge["to"]["component"], edge["to"]["port"]
+        if key in connected:
+            fail("Evidence port has multiple producers")
+        connected.add(key)
+        assignable(produced, received)
+        if target["required"] and (
+            not source["required"] or not produced.get("required")
+        ):
+            fail("Optional fragment output cannot satisfy required evidence")
+        endpoint = source["endpoint"]
+        evidence = native[target["endpoint"]["node"]].setdefault("evidence_from", [])
+        evidence.append(
+            {
+                "scope": "local",
+                "node": endpoint["node"],
+                "items": [endpoint["item"]],
+                "required": target["required"],
+            }
+        )
+        if len(evidence) > 8:
+            fail("Evidence wiring exceeds the released native selector bound")
+    for owner, part in parts.items():
+        for name, value in part["ports"]["inputs"].items():
+            if (
+                value["endpoint"]["scope"] == "local"
+                and value["required"]
+                and (owner, name) not in connected
+            ):
+                fail("Required fragment input is unresolved", "not-established")
+
+
+def compose(repository, draft, *, generation=2):
     try:
+        if generation == 3:
+            return compose_pair(repository, draft)
         return _compose(repository, draft)
     except (KeyError, IndexError) as error:
         raise BundleError(

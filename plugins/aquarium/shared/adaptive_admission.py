@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from copy import deepcopy
 from pathlib import Path
+from uuid import UUID
 
 import yaml
 from adaptive_bundles import (
@@ -20,20 +21,213 @@ from adaptive_bundles import (
 )
 from adaptive_definitions import (
     ASSETS,
+    BASE_V3,
+    GROUP_V1,
     DefinitionError,
     canonical_json,
     capability_signatures,
     definition_id,
+    native_document,
     native_key,
+    pair_key,
     parse_definition,
     validate_definition,
 )
+
+SUCCESSOR_AUTHORING = "podway.successor-authoring-result/v1"
+
+
+def check_pair_interface(base, group):
+    """Check the ordered native port declarations after native normalization."""
+    if base["schema"] != BASE_V3 or group["schema"] != GROUP_V1:
+        raise BundleError("incompatible", "A v3 Base and v1 Group are required")
+    boundary = base["execution_group"]
+    anchor = next(
+        (row for row in base["graph"]["nodes"] if row["id"] == boundary["anchor"]),
+        None,
+    )
+    terminals = [row for row in group["graph"]["nodes"] if row.get("terminal") is True]
+    if anchor is not None and anchor.get("skip", {}).get("allowed", False):
+        raise BundleError(
+            "incompatible",
+            "Anchor cannot be skipped",
+            {"property": "anchor-skip", "location": anchor["id"]},
+        )
+    if (
+        anchor is None
+        or anchor.get("next") != boundary["success_return"]
+        or len(terminals) != 1
+    ):
+        raise BundleError("incompatible", "Invalid Anchor or terminal interface")
+    anchor_definition = base["node_definitions"][anchor["use"]]
+    terminal_definition = group["node_definitions"][terminals[0]["use"]]
+    if anchor_definition["type"] != "action" or terminal_definition["type"] != "action":
+        raise BundleError("incompatible", "Pair boundaries require Actions")
+
+    def contract(items):
+        return [{k: v for k, v in item.items() if k != "prompt"} for item in items]
+
+    inputs = {row["id"]: row for row in anchor_definition.get("items", [])}
+    try:
+        selected = [inputs[item] for item in boundary["plan_inputs"]]
+    except KeyError as exc:
+        raise BundleError("incompatible", "Anchor plan input is absent") from exc
+    exported = {row["id"] for row in boundary["result_items"]}
+    terminal_items = [
+        row for row in terminal_definition.get("items", []) if row["id"] in exported
+    ]
+    if contract(selected) != contract(group["plan_inputs"]):
+        raise BundleError("incompatible", "Group plan input contract differs")
+    if contract(terminal_items) != contract(boundary["result_items"]):
+        raise BundleError("incompatible", "Group terminal result contract differs")
+
+
+def valid_digest(value):
+    return isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value)
+
+
+def uuid_argument(value):
+    try:
+        if str(UUID(value)) == value:
+            return value
+    except (ValueError, TypeError, AttributeError):
+        pass
+    raise BundleError("invalid-input", "Expected a canonical UUID")
+
+
+def uint(value, *, low=0, high=2**64 - 1):
+    return type(value) is int and low <= value <= high
+
+
+def scalar_item(data, item_type):
+    """Match the Gen2 scalar_item union and the declared history item type."""
+    if not isinstance(data, dict) or data.get("kind") != item_type:
+        return False
+
+    def bounded(value, maximum):
+        return isinstance(value, str) and 1 <= len(value) <= maximum
+
+    if item_type == "confirm":
+        return data.keys() == {"kind"}
+    if item_type == "choice":
+        return data.keys() == {"kind", "value"} and bounded(data["value"], 120)
+    if item_type == "integer":
+        return data.keys() == {"kind", "value"} and uint(
+            data["value"], low=-(2**63), high=2**63 - 1
+        )
+    if item_type == "artifact":
+        return (
+            data.keys()
+            == {
+                "kind",
+                "location_kind",
+                "location",
+                "digest",
+                "size_bytes",
+                "media_type",
+            }
+            and data["location_kind"] in ("local_path", "external_reference")
+            and bounded(data["location"], 4000)
+            and valid_digest(data["digest"])
+            and uint(data["size_bytes"])
+            and bounded(data["media_type"], 255)
+        )
+    if item_type == "check_result":
+        if data.keys() != {
+            "kind",
+            "operation_id",
+            "operation_digest",
+            "input_basis",
+            "executor",
+            "outcome",
+            "summary",
+            "output_digest",
+        }:
+            return False
+        basis, executor = data["input_basis"], data["executor"]
+        return (
+            bounded(data["operation_id"], 64)
+            and re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", data["operation_id"])
+            and all(
+                valid_digest(data[field])
+                for field in ("operation_digest", "output_digest")
+            )
+            and isinstance(basis, dict)
+            and basis.keys() == {"descriptor", "digest"}
+            and bounded(basis["descriptor"], 512)
+            and bool(basis["descriptor"].strip())
+            and valid_digest(basis["digest"])
+            and isinstance(executor, dict)
+            and executor.keys() == {"name", "version"}
+            and bounded(executor["name"], 128)
+            and bounded(executor["version"], 64)
+            and data["outcome"] in ("pass", "fail", "inconclusive")
+            and bounded(data["summary"], 2000)
+        )
+    return False
+
+
+def check_content_page(result):
+    offset, size, total = (result.get(key) for key in ("offset", "size", "total"))
+    unit, data = result.get("unit"), result.get("data")
+    if unit == "unicode_scalar" and isinstance(data, str):
+        length = len(data)
+        if any(0xD800 <= ord(char) <= 0xDFFF for char in data):
+            raise BundleError(
+                "unsupported-runtime", "Evidence contains invalid scalars"
+            )
+    elif (
+        unit == "list_entry"
+        and isinstance(data, list)
+        and all(isinstance(entry, str) for entry in data)
+    ):
+        length = len(data)
+    elif unit == "value":
+        length = int(data is not None)
+        detail = result.get("detail")
+        history = result.get("schema") == "podway.successor-history-item-result/v1"
+        if (
+            offset != 0
+            or total != length
+            or "data" not in result
+            or not isinstance(detail, dict)
+            or detail.get("item_type")
+            not in (
+                "confirm",
+                "text",
+                "choice",
+                "integer",
+                "list",
+                "artifact",
+                "check_result",
+            )
+            or (history and detail.get("recorded") is not bool(length))
+            or (not length and not history)
+            or (length and not scalar_item(data, detail.get("item_type")))
+        ):
+            raise BundleError("unsupported-runtime", "Invalid scalar value page")
+    else:
+        raise BundleError("unsupported-runtime", "Invalid content page unit or type")
+    if (
+        not all(uint(number) for number in (offset, size, total))
+        or size != length
+        or offset + size > total
+        or (offset and offset == total)
+        or (not size and offset < total)
+        or result.get("truncated") is not (offset + size < total)
+    ):
+        raise BundleError("unsupported-runtime", "Invalid content page coordinates")
 
 
 class NativeClient:
     """Read-only native checks, preserving error codes and exact source identity."""
 
-    def __init__(self, repository, executable, timeout=30, environment=None):
+    def __init__(
+        self, repository, executable, timeout=30, environment=None, *, generation=2
+    ):
+        if generation not in {2, 3}:
+            raise BundleError("unsupported", "Unsupported Aquarium generation")
+        self.generation = generation
         self.repository = Path(repository).resolve()
         self.executable = str(executable)
         self.timeout = timeout
@@ -118,6 +312,15 @@ class NativeClient:
             raise BundleError(
                 "unsupported-runtime", f"Native {command} machine contract differs"
             )
+        if payload.get("schema") == SUCCESSOR_AUTHORING:
+            if self.generation != 3 or payload.get("operation") != command:
+                raise BundleError("unsupported-runtime", "Invalid successor operation")
+            if payload.get("valid") is False or result.returncode:
+                raise BundleError(
+                    "native-invalid",
+                    "Successor authoring failed",
+                    {"native_exit_status": result.returncode, "native_result": payload},
+                )
         if (
             command
             in {
@@ -179,6 +382,20 @@ class NativeClient:
         return envelope if include_envelope else payload
 
     def health(self):
+        if self.generation == 3:
+            self.successor_identity()
+            read_regular(self.repository, Path(".podway/config.yaml"))
+            doctor = self.read(["doctor"], "workspace.doctor", None)
+            if doctor.get("healthy") is not True:
+                raise BundleError(
+                    "runtime-unavailable", "Native workspace is unhealthy"
+                )
+            try:
+                return self.observe()
+            except BundleError as exc:
+                if exc.code == "SESSION_NOT_FOUND":
+                    return None
+                raise
         identity = self.read(
             ["version", "--identity"], "version", {"podway.version-result/v2"}
         )
@@ -264,6 +481,8 @@ class NativeClient:
             return None
 
     def preview(self, path, *, installed=False):
+        if self.generation == 3:
+            return self.preview_member(path, installed=installed)["preview"]
         root = ASSETS if installed else self.repository
         path = contained(root, path)
         read_regular(root, path)
@@ -307,15 +526,639 @@ class NativeClient:
         return preview
 
     def identity(self, path):
+        if self.generation == 3:
+            return self.preview_member(path)["key"]
         preview = self.preview(path)
         return tuple(
             preview[field]
             for field in ("procedure_id", "procedure_version", "procedure_digest")
         )
 
+    def successor_identity(self):
+        identity = self.read(
+            ["version", "--identity"], "version", {"podway.version-result/v2"}
+        )
+        version = re.fullmatch(
+            r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)",
+            identity.get("version") if isinstance(identity.get("version"), str) else "",
+        )
+        if (
+            not version
+            or tuple(map(int, version.groups())) < (0, 2, 19)
+            or identity.get("product") != "podway"
+            or identity.get("target") != "aarch64-apple-darwin"
+            or identity.get("contract_manifest_schema") != "podway.contract-manifest/v2"
+            or not all(
+                valid_digest(identity.get(key))
+                for key in (
+                    "build_identity",
+                    "contract_manifest_digest",
+                )
+            )
+        ):
+            raise BundleError(
+                "unsupported-runtime", "Podway v0.2.19+ identity required"
+            )
+        return identity
 
-def source_records():
-    for version in (2, 1):
+    def author_v3(self, path, verb, *flags, installed=False, schema=None):
+        if self.generation != 3:
+            raise BundleError("unsupported", "Explicit v3 authoring is required")
+        root = ASSETS if installed else self.repository
+        location = contained(root, path)
+        relative = str(location.relative_to(root))
+        read_regular(root, location)
+        result = self.read(
+            ["procedure", verb, *flags, "--", relative],
+            "procedure." + verb,
+            {SUCCESSOR_AUTHORING},
+            **({"cwd": root} if installed else {}),
+        )
+        if (
+            result.get("file") not in {relative, str(location)}
+            or result.get("document_schema") not in (BASE_V3, GROUP_V1)
+            or (schema is not None and schema != result["document_schema"])
+            or not valid_digest(result.get("digest"))
+        ):
+            raise BundleError(
+                "unsupported-runtime", "Native authoring identity differs"
+            )
+        if verb in {"check", "lint", "vet", "validate", "preview"} and (
+            result.get("diagnostics") != []
+            or not uint(result.get("diagnostics_total"), high=0)
+            or result.get("diagnostics_truncated") is not False
+        ):
+            raise BundleError("native-invalid", "Native strict diagnostics are present")
+        if (
+            verb in {"check", "lint", "vet", "validate"}
+            and result.get("valid") is not True
+        ):
+            raise BundleError("native-invalid", "Native validation did not pass")
+        if verb == "format" and (
+            result.get("mode") != ("check" if "--check" in flags else "stdout")
+            or type(result.get("changed")) is not bool
+            or ("--check" in flags and result["changed"])
+            or not isinstance(result.get("document"), str)
+            or not result["document"]
+        ):
+            raise BundleError("native-invalid", "Invalid successor format result")
+        return result
+
+    def preview_member(self, path, *, installed=False, schema=None):
+        root = ASSETS if installed else self.repository
+        location = contained(root, path)
+        before = read_regular(root, location)
+        check = self.author_v3(
+            location,
+            "check",
+            "--warnings-as-errors",
+            installed=installed,
+            schema=schema,
+        )
+        schema = check["document_schema"]
+        preview = self.author_v3(
+            location, "preview", installed=installed, schema=schema
+        )
+        show = self.author_v3(location, "show", installed=installed, schema=schema)
+        content = show.get("canonical_json")
+        if (
+            not isinstance(content, str)
+            or sha256(content.encode()) != check["digest"]
+            or check["digest"] != preview["digest"]
+            or check["digest"] != show["digest"]
+            or preview.get("admissible") is not True
+            or preview.get("checks") != {"validate": True, "vet": True, "lint": True}
+        ):
+            raise BundleError("native-invalid", "Native preview/show proof differs")
+        try:
+            document = json.loads(content)
+            raw = native_document(before, schema)
+            key = (
+                preview["document_id"],
+                preview["document_version"],
+                preview["digest"],
+            )
+            graph = json.loads(preview["graph"])
+            if (
+                not isinstance(graph, dict)
+                or (document["id"], document["version"], document["schema"])
+                != (*key[:2], schema)
+                or (raw["id"], raw["version"]) != key[:2]
+            ):
+                raise ValueError("Native source identity differs")
+        except (KeyError, ValueError, TypeError) as exc:
+            raise BundleError(
+                "unsupported-runtime", "Invalid native preview document"
+            ) from exc
+        if schema == BASE_V3:
+            if preview.get("start_argv") != [
+                "podway",
+                "start",
+                "--procedure",
+                preview["file"],
+                "--expect-procedure-digest",
+                key[2],
+                "--task",
+                "<task>",
+            ]:
+                raise BundleError("unsupported-runtime", "Invalid Base start template")
+        elif "start_argv" in preview:
+            raise BundleError("unsupported-runtime", "A Group has no start template")
+        if read_regular(root, location) != before:
+            raise BundleError("source-drift", "Source changed during native authoring")
+        return {
+            "key": key,
+            "document": document,
+            "source_sha256": sha256(before),
+            "preview": preview,
+            "check": check,
+        }
+
+    def preview_pair(self, base, group, *, installed=False):
+        base_result = self.preview_member(base, installed=installed, schema=BASE_V3)
+        group_result = self.preview_member(group, installed=installed, schema=GROUP_V1)
+        check_pair_interface(base_result["document"], group_result["document"])
+        root = ASSETS if installed else self.repository
+        for path, result in ((base, base_result), (group, group_result)):
+            if (
+                sha256(read_regular(root, contained(root, path)))
+                != result["source_sha256"]
+            ):
+                raise BundleError("source-drift", "Pair changed during authoring")
+        return {
+            "base": base_result,
+            "group": group_result,
+            "base_key": base_result["key"],
+            "group_key": group_result["key"],
+        }
+
+    def pair_identity(self, base, group):
+        checked = self.preview_pair(base, group)
+        return checked["base_key"], checked["group_key"]
+
+    def _successor_query(
+        self, args, command, schema, *, if_workspace_uuid=None, if_session_id=None
+    ):
+        if self.generation != 3:
+            raise BundleError("unsupported", "Explicit v3 query client is required")
+        for flag, value in (
+            ("--if-workspace-uuid", if_workspace_uuid),
+            ("--if-session-id", if_session_id),
+        ):
+            if value is not None:
+                args.extend((flag, uuid_argument(value)))
+        return self.read(args, command, {"podway." + schema})
+
+    @staticmethod
+    def _observation(value, workspace, session):
+        actual_workspace, cursor = value.get("workspace"), value.get("cursor")
+        base = value.get("base")
+        if (
+            not isinstance(actual_workspace, str)
+            or (workspace is not None and actual_workspace != workspace)
+            or not isinstance(base, dict)
+            or not valid_digest(base.get("digest"))
+            or not all(
+                isinstance(base.get(k), str) and base[k] for k in ("id", "version")
+            )
+            or value.get("lifecycle")
+            not in {"prepared", "running", "completed", "cancelled"}
+            or not isinstance(cursor, dict)
+            or not uint(cursor.get("session_revision"))
+            or (session is not None and cursor.get("session") != session)
+            or not uint(value.get("workspace_sequence"))
+        ):
+            raise BundleError(
+                "stale-observation", "Native observation identity differs"
+            )
+        try:
+            uuid_argument(actual_workspace)
+            uuid_argument(cursor.get("session"))
+        except BundleError as error:
+            raise BundleError(
+                "unsupported-runtime", "Malformed observation identity"
+            ) from error
+        attempt = cursor.get("attempt")
+        if attempt is not None and (
+            not isinstance(attempt, dict)
+            or attempt.get("session") != cursor["session"]
+            or attempt.get("base_digest") != base["digest"]
+        ):
+            raise BundleError("stale-observation", "Native observation attempt differs")
+
+    def observe(self, *, if_workspace_uuid=None, if_session_id=None):
+        result = self._successor_query(
+            ["observe"],
+            "session.observe",
+            "observation-result/v8",
+            if_workspace_uuid=if_workspace_uuid,
+            if_session_id=if_session_id,
+        )
+        self._observation(result, if_workspace_uuid, if_session_id)
+        for key in ("decision_entry", "next_decision_entry"):
+            if key not in result or (
+                result[key] is not None and not uint(result[key], low=1)
+            ):
+                raise BundleError(
+                    "unsupported-runtime", "Invalid Decision entry ordinal"
+                )
+        return result
+
+    def verbose_status(
+        self, *, history_before=None, if_workspace_uuid=None, if_session_id=None
+    ):
+        args = ["status", "--verbose"]
+        if history_before is not None:
+            if not uint(history_before, low=2, high=65536):
+                raise BundleError("invalid-input", "Invalid history-before")
+            args.extend(("--history-before", str(history_before)))
+        value = self._successor_query(
+            args,
+            "session.status",
+            "scoped-verbose-status-result/v1",
+            if_workspace_uuid=if_workspace_uuid,
+            if_session_id=if_session_id,
+        )
+        if (
+            not isinstance(value.get("observation"), dict)
+            or value["observation"].get("schema") != "podway.observation-result/v7"
+            or not isinstance(value.get("attempts"), list)
+            or len(value["attempts"]) > 16
+            or not uint(value.get("trace_length"), high=65536)
+            or (
+                value.get("history_before") is not None
+                and not uint(value["history_before"], low=2, high=65536)
+            )
+        ):
+            raise BundleError("unsupported-runtime", "Invalid verbose status page")
+        self._observation(value["observation"], if_workspace_uuid, if_session_id)
+        return value
+
+    @staticmethod
+    def _page(value, workspace, session, location, token, previous):
+        next_token = value.get("next_page_token")
+        if (
+            (workspace is not None and value.get("workspace") != workspace)
+            or (session is not None and value.get("session") != session)
+            or value.get("session_location") != location
+            or not uint(value.get("session_revision"))
+            or type(value.get("truncated")) is not bool
+            or (
+                value["truncated"]
+                and (
+                    not isinstance(next_token, str)
+                    or not re.fullmatch(r"sha256:[0-9a-f]{64}:[0-9a-f]{16}", next_token)
+                )
+            )
+            or (not value["truncated"] and next_token is not None)
+            or (token is not None and next_token == token)
+        ):
+            raise BundleError("stale-observation", "Invalid or stale native page")
+        for key in ("workspace", "session"):
+            try:
+                uuid_argument(value.get(key))
+            except BundleError as exc:
+                raise BundleError(
+                    "unsupported-runtime", "Invalid native page identity"
+                ) from exc
+        if "unit" in value:
+            check_content_page(value)
+            if token is None and value["offset"] != 0:
+                raise BundleError("stale-observation", "Invalid initial page offset")
+        if previous is not None and (
+            token is None
+            or previous.get("next_page_token") != token
+            or any(
+                value.get(k) != previous.get(k)
+                for k in (
+                    "workspace",
+                    "session",
+                    "session_location",
+                    "session_revision",
+                    "schema",
+                    "total",
+                    "unit",
+                )
+            )
+            or (
+                "offset" in value
+                and value["offset"] != previous["offset"] + previous["size"]
+            )
+        ):
+            raise BundleError("stale-observation", "Native continuation changed")
+
+    def evidence_read(
+        self,
+        source,
+        item,
+        *,
+        expected_consumer,
+        if_workspace_uuid=None,
+        if_session_id=None,
+        expected_session_revision=None,
+        expected_source_attempt=None,
+        page_token=None,
+        previous=None,
+    ):
+        if not isinstance(expected_consumer, dict):
+            raise BundleError(
+                "invalid-input", "The observed scoped consumer is required"
+            )
+        if (
+            not isinstance(source, str)
+            or not re.fullmatch(r"(?:[a-z][a-z0-9-]*|@plan|@execution-result)", source)
+            or not isinstance(item, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]*", item)
+        ):
+            raise BundleError("invalid-input", "Invalid evidence selector")
+        session = uuid_argument(expected_consumer.get("session"))
+        if if_session_id is not None and if_session_id != session:
+            raise BundleError("invalid-input", "Evidence session differs from consumer")
+        args = ["evidence", "read", "--source", source, "--item", item]
+        if page_token is not None:
+            if not isinstance(previous, dict) or not isinstance(page_token, str):
+                raise BundleError(
+                    "invalid-input", "Evidence continuation needs its prior page"
+                )
+            args.extend(("--page-token", page_token))
+        result = self._successor_query(
+            args,
+            "evidence.read",
+            "scoped-evidence-read-result/v1",
+            if_workspace_uuid=if_workspace_uuid,
+            if_session_id=if_session_id,
+        )
+        self._page(result, if_workspace_uuid, session, "current", page_token, previous)
+        ref = {"scope": "local", "node": source}
+        if source.startswith("@"):
+            ref = {"scope": source[1:].replace("-", "_")}
+        detail = result.get("detail")
+        if not isinstance(detail, dict):
+            raise BundleError("unsupported-runtime", "Evidence detail is missing")
+        source_attempt = detail.get("source_attempt")
+        kind = detail.get("item_type")
+        unit = {"text": "unicode_scalar", "list": "list_entry"}.get(kind, "value")
+        if (
+            expected_session_revision is not None
+            and result["session_revision"] != expected_session_revision
+            or detail.get("consumer") != expected_consumer
+            or detail.get("source") != ref
+            or detail.get("item") != item
+            or not isinstance(source_attempt, dict)
+            or source_attempt.get("session") != session
+            or (
+                expected_source_attempt is not None
+                and source_attempt != expected_source_attempt
+            )
+            or (
+                ref["scope"] == "local"
+                and (
+                    source_attempt.get("node") != source
+                    or source_attempt.get("scope") != expected_consumer.get("scope")
+                )
+            )
+            or kind
+            not in {
+                "text",
+                "list",
+                "check_result",
+                "artifact",
+                "confirm",
+                "choice",
+                "integer",
+            }
+            or result.get("unit") != unit
+            or not uint(detail.get("item_revision"))
+            or not valid_digest(detail.get("value_digest"))
+            or (
+                previous is not None
+                and any(
+                    detail.get(k) != previous["detail"].get(k)
+                    for k in (
+                        "consumer",
+                        "source",
+                        "source_attempt",
+                        "item",
+                        "item_revision",
+                        "value_digest",
+                    )
+                )
+            )
+        ):
+            raise BundleError("stale-observation", "Current evidence binding differs")
+        return result
+
+    def _history_query(
+        self,
+        args,
+        command,
+        schema,
+        session,
+        *,
+        if_workspace_uuid=None,
+        archived=False,
+        limit=None,
+        page_token=None,
+        previous=None,
+    ):
+        args.extend(("--session", uuid_argument(session)))
+        if type(archived) is not bool or (
+            limit is not None and not uint(limit, low=1, high=64)
+        ):
+            raise BundleError("invalid-input", "Invalid archived flag or limit")
+        if archived:
+            args.append("--archived")
+        if limit is not None:
+            args.extend(("--limit", str(limit)))
+        if page_token is not None:
+            if not isinstance(previous, dict) or not isinstance(page_token, str):
+                raise BundleError(
+                    "invalid-input", "Continuation requires the exact previous page"
+                )
+            args.extend(("--page-token", page_token))
+        result = self._successor_query(
+            args, command, schema, if_workspace_uuid=if_workspace_uuid
+        )
+        self._page(
+            result,
+            if_workspace_uuid,
+            session,
+            "archived" if archived else "current",
+            page_token,
+            previous,
+        )
+        if command not in {"history.dag", "history.item"}:
+            rows = result.get("rows")
+            if (
+                not isinstance(rows, list)
+                or any(not isinstance(row, dict) for row in rows)
+                or not uint(result.get("total"))
+                or len(rows) > min(result["total"], 32 if limit is None else limit)
+            ):
+                raise BundleError("unsupported-runtime", "Invalid rows page")
+        elif "unit" not in result or (
+            command == "history.dag" and result["unit"] != "unicode_scalar"
+        ):
+            raise BundleError("unsupported-runtime", "Invalid history content page")
+        return result
+
+    def group_list(self, session, **page):
+        return self._history_query(
+            ["group", "list"],
+            "group.list",
+            "successor-group-list-result/v1",
+            session,
+            **page,
+        )
+
+    def group_show(self, session, execution, **page):
+        value = self._history_query(
+            ["group", "show", "--execution", uuid_argument(execution)],
+            "group.show",
+            "successor-group-show-result/v1",
+            session,
+            **page,
+        )
+        if (value.get("group") or {}).get("summary", {}).get("execution") != execution:
+            raise BundleError("stale-observation", "Group execution differs")
+        return value
+
+    def group_prior_work(self, session, execution, definition_digest, **page):
+        scope = self._definition_args(definition_digest)
+        value = self._history_query(
+            ["group", "prior-work", "--execution", uuid_argument(execution), *scope],
+            "group.prior_work",
+            "successor-history-prior-work-result/v1",
+            session,
+            **page,
+        )
+        group = value.get("group") or {}
+        if (
+            group.get("definition_digest") != definition_digest
+            or group.get("execution") != execution
+        ):
+            raise BundleError("stale-observation", "Prior work scope differs")
+        return value
+
+    @staticmethod
+    def _definition_args(digest, execution=None):
+        if not valid_digest(digest):
+            raise BundleError("invalid-input", "Invalid definition digest")
+        args = ["--definition-digest", digest]
+        if execution is not None:
+            args.extend(("--group-execution", uuid_argument(execution)))
+        return args
+
+    def history_attempts(
+        self, session, definition_digest, *, group_execution=None, **page
+    ):
+        result = self._history_query(
+            [
+                "history",
+                "attempts",
+                *self._definition_args(definition_digest, group_execution),
+            ],
+            "history.attempts",
+            "successor-history-attempts-result/v1",
+            session,
+            **page,
+        )
+        for row in result["rows"]:
+            attempt = row.get("attempt")
+            if not isinstance(attempt, dict) or attempt.get("session") != session:
+                raise BundleError(
+                    "stale-observation", "Historical attempt session differs"
+                )
+            scope = attempt.get("scope")
+            if group_execution is None:
+                expected = {"kind": "base"}
+                if attempt.get("base_digest") != definition_digest:
+                    raise BundleError(
+                        "stale-observation", "Historical Base digest differs"
+                    )
+            else:
+                expected = {
+                    "kind": "group",
+                    "group_execution_id": group_execution,
+                    "definition_digest": definition_digest,
+                }
+            if scope != expected:
+                raise BundleError(
+                    "stale-observation", "Historical attempt scope differs"
+                )
+        return result
+
+    def history_dag(self, session, definition_digest, *, group_execution=None, **page):
+        value = self._history_query(
+            [
+                "history",
+                "dag",
+                *self._definition_args(definition_digest, group_execution),
+            ],
+            "history.dag",
+            "successor-history-dag-result/v1",
+            session,
+            **page,
+        )
+        detail = value.get("detail") or {}
+        if (
+            detail.get("definition_digest") != definition_digest
+            or (detail.get("scope") or {}).get("group_execution_id") != group_execution
+        ):
+            raise BundleError("stale-observation", "Historical graph scope differs")
+        return value
+
+    @staticmethod
+    def _attempt_args(session, attempt):
+        if not isinstance(attempt, dict) or attempt.get("session") != session:
+            raise BundleError("invalid-input", "Scoped attempt must match session")
+        encoded = canonical_json(attempt)
+        if len(encoded) > 4096:
+            raise BundleError("invalid-input", "Scoped attempt exceeds native bounds")
+        return ["--attempt", encoded.decode()]
+
+    def history_blockers(self, session, attempt, **page):
+        value = self._history_query(
+            ["history", "blockers", *self._attempt_args(session, attempt)],
+            "history.blockers",
+            "successor-history-blockers-result/v1",
+            session,
+            **page,
+        )
+        if value.get("attempt") != attempt:
+            raise BundleError("stale-observation", "Blockers attempt differs")
+        return value
+
+    def history_item(self, session, attempt, item, **page):
+        value = self._history_query(
+            ["history", "item", *self._attempt_args(session, attempt), "--item", item],
+            "history.item",
+            "successor-history-item-result/v1",
+            session,
+            **page,
+        )
+        detail = value.get("detail") or {}
+        if (
+            detail.get("item") != item
+            or (detail.get("source_attempt") or {}).get("attempt") != attempt
+        ):
+            raise BundleError("stale-observation", "Historical item scope differs")
+        return value
+
+    def history_goal_revisions(self, session, **page):
+        return self._history_query(
+            ["history", "goal-revisions"],
+            "history.goal_revisions",
+            "successor-goal-revision-history-result/v1",
+            session,
+            **page,
+        )
+
+
+def source_records(*, generation=2):
+    if generation not in {2, 3}:
+        raise BundleError("unsupported", "Unsupported catalogue generation")
+    for version in (3,) if generation == 3 else (2, 1):
         path = ASSETS / f"adaptive/known-sources-v{version}.json"
         if not path.exists():
             continue
@@ -334,6 +1177,40 @@ def source_records():
 
 def explicit_binding(version, record):
     """Validate an explicit package record without borrowing legacy owner policy."""
+    if version == 3:
+        binding = record.get("binding")
+        try:
+            pair_key(binding)
+        except DefinitionError as error:
+            raise BundleError(
+                "incompatible", "Invalid explicit pair binding"
+            ) from error
+        package = record.get("package")
+        if (
+            not isinstance(package, dict)
+            or set(package)
+            not in ({"base", "group"}, {"base", "group", "binding", "binding_sha256"})
+            or any(
+                not isinstance(package[part], str)
+                or not re.fullmatch(
+                    r"(?:podway/procedures|adaptive/reusable)/[a-z0-9-]+-v3\.yaml",
+                    package[part],
+                )
+                or record.get(part) != binding[part]
+                for part in ("base", "group")
+            )
+            or record.get("family") != binding["family"]
+            or (
+                "binding" in package
+                and (
+                    package["binding"]
+                    != package["base"].removesuffix(".yaml") + ".binding.json"
+                    or not valid_digest(package["binding_sha256"])
+                )
+            )
+        ):
+            raise BundleError("incompatible", "Invalid explicit pair package")
+        return binding
     if version != 2 or record.keys() != {
         "id",
         "version",
@@ -374,12 +1251,16 @@ def explicit_binding(version, record):
     return binding
 
 
-def installed_package(name):
+def installed_package(name, *, generation=2):
+    key = "base" if generation == 3 else "source"
+    records = (
+        source_records() if generation == 2 else source_records(generation=generation)
+    )
     matches = [
         (version, record)
-        for version, record in source_records()
+        for version, record in records
         if isinstance(record.get("package"), dict)
-        and record["package"].get("source") == name
+        and record["package"].get(key) == name
     ]
     if len(matches) != 1:
         raise BundleError(
@@ -461,8 +1342,51 @@ def epic_package_binding(binding, entrypoint, family):
     )
 
 
-def known_source(source):
+def read_pair_package(record):
+    binding = explicit_binding(3, record)
+    package = record["package"]
+    sources = tuple(
+        read_regular(ASSETS, Path(package[part])) for part in ("base", "group")
+    )
+    if any(
+        sha256(raw) != binding[part]["source_sha256"]
+        for part, raw in zip(("base", "group"), sources)
+    ):
+        raise BundleError("source-drift", "Known pair source changed")
+    if "binding" in package:
+        sidecar = read_regular(ASSETS, Path(package["binding"]))
+        if (
+            sha256(sidecar) != package["binding_sha256"]
+            or parse_definition(sidecar) != binding
+        ):
+            raise BundleError("source-drift", "Known pair sidecar changed")
+    return *sources, binding
+
+
+def known_source(source, *, group_source=None, generation=2):
     digest = sha256(source)
+    if generation == 3:
+        if group_source is None:
+            raise BundleError("incompatible", "Both pair members are required")
+        matches = [
+            record
+            for _, record in source_records(generation=3)
+            if record["base"]["source_sha256"] == digest
+            and record["group"]["source_sha256"] == sha256(group_source)
+        ]
+        if len(matches) != 1:
+            raise BundleError(
+                "ambiguous" if matches else "not-established",
+                "Known-source lookup requires one exact pair",
+            )
+        record = matches[0]
+        read_pair_package(record)
+        return record, (
+            native_document(source, BASE_V3),
+            native_document(group_source, GROUP_V1),
+        )
+    if group_source is not None or generation != 2:
+        raise BundleError("incompatible", "Legacy known sources are single documents")
     matches = [
         (version, row)
         for version, row in source_records()
@@ -840,7 +1764,28 @@ def selected_source(
     qualification=None,
     graph=False,
     package_locator=None,
+    group_path=None,
+    generation=2,
 ):
+    if generation == 3:
+        if not graph:
+            raise BundleError(
+                "unsupported", "v3 selected admission is source-only in this generation"
+            )
+        return selected_pair_graph(
+            repository,
+            source_path,
+            group_path,
+            binding_path,
+            client=client,
+            entrypoint=entrypoint,
+            package_locator=package_locator,
+            qualification=qualification,
+        )
+    if generation != 2 or group_path is not None:
+        raise BundleError(
+            "incompatible", "Legacy selection requires one Procedure source"
+        )
     if package_locator is not None and (
         not graph
         or entrypoint not in {"epic-handler", "epic-squad"}
@@ -1035,6 +1980,124 @@ def selected_source(
                     source, binding_bytes, binding, preview, route
                 )
     return selected
+
+
+def selected_pair_graph(
+    repository,
+    base_path,
+    group_path,
+    binding_path,
+    *,
+    client,
+    entrypoint,
+    package_locator=None,
+    qualification=None,
+):
+    """Return exact static pair evidence without a workspace or session probe."""
+    from adaptive_qualification import qualify
+
+    repository = Path(repository).resolve()
+    if (
+        client is None
+        or client.generation != 3
+        or Path(client.repository) != repository
+    ):
+        raise BundleError(
+            "missing-prerequisite", "Select the exact v3 authoring client"
+        )
+    if package_locator is not None:
+        if any(path is not None for path in (base_path, group_path, binding_path)):
+            raise BundleError(
+                "invalid-arguments", "Installed pair cannot mix source paths"
+            )
+        record = installed_package(package_locator, generation=3)
+        source, group_source, binding = read_pair_package(record)
+        root = ASSETS
+        base_path, group_path = (
+            root / record["package"][part] for part in ("base", "group")
+        )
+        binding_bytes = canonical_json(binding)
+        if "binding" in record["package"]:
+            binding_path = root / record["package"]["binding"]
+            binding_bytes = read_regular(root, binding_path)
+    else:
+        if any(path is None for path in (base_path, group_path, binding_path)):
+            raise BundleError(
+                "invalid-arguments", "Select both v3 sources and their binding"
+            )
+        root = repository
+        base_path, group_path, binding_path = (
+            contained(root, Path(path))
+            for path in (base_path, group_path, binding_path)
+        )
+        source, group_source, binding_bytes = (
+            read_regular(root, path) for path in (base_path, group_path, binding_path)
+        )
+        binding = parse_definition(binding_bytes)
+    if entrypoint not in binding["entrypoints"]:
+        raise BundleError(
+            "incompatible", "Pair binding does not support the selected entrypoint"
+        )
+    keys = pair_key(binding)
+    result = client.preview_pair(
+        base_path, group_path, installed=package_locator is not None
+    )
+    if (result["base_key"], result["group_key"]) != keys or any(
+        sha256(raw) != binding[part]["source_sha256"]
+        or result[part]["source_sha256"] != binding[part]["source_sha256"]
+        for part, raw in (("base", source), ("group", group_source))
+    ):
+        raise BundleError(
+            "source-drift", "Selected pair binding does not match native sources"
+        )
+    base, group = (
+        native_document(source, BASE_V3),
+        native_document(group_source, GROUP_V1),
+    )
+    structural = qualify(
+        base,
+        binding,
+        group=group,
+        normalized_pair=(result["base"]["document"], result["group"]["document"]),
+        context=(qualification or {}).get("context"),
+    )
+    if structural["status"] != "compatible":
+        raise BundleError(
+            structural["status"],
+            "Selected pair lacks compatible governance",
+            structural,
+        )
+    for location, raw in (
+        (base_path, source),
+        (group_path, group_source),
+        (binding_path, binding_bytes),
+    ):
+        if location is not None and raw != read_regular(root, location):
+            raise BundleError(
+                "source-drift", "Selected source changed during qualification"
+            )
+    return {
+        "status": "qualified-graph",
+        "generation": 3,
+        "entrypoint": entrypoint,
+        "bundle_id": definition_id(binding),
+        "binding": binding,
+        "base_key": keys[0],
+        "group_key": keys[1],
+        "structural": structural,
+        "native": {part: result[part]["preview"] for part in ("base", "group")},
+        "documents": {"base": base, "group": group},
+        "artifacts": {
+            part: {"path": str(path), "sha256": sha256(raw), "byte_size": len(raw)}
+            for part, path, raw in (
+                ("base", base_path, source),
+                ("group", group_path, group_source),
+                ("binding", binding_path, binding_bytes),
+            )
+            if path is not None
+        },
+        "activation": "not-performed",
+    }
 
 
 def selected_graph(

@@ -9,6 +9,17 @@ class EntryPointError(ValueError):
     code = "invalid-arguments"
 
 
+def generation_for(selected=2, declaration=None):
+    """Choose an explicit Aquarium contract independently of the Podway wire generation."""
+    if type(selected) is not int or selected not in {2, 3}:
+        raise EntryPointError("Unsupported Aquarium generation")
+    if declaration is not None and (
+        type(declaration) is not int or declaration != selected
+    ):
+        raise EntryPointError("Declared Aquarium generation differs from selection")
+    return selected
+
+
 def branch(repository, entrypoint, *, opt_out=False):
     """Run before native imports, inspection, source rendering or initialization."""
     if not isinstance(entrypoint, str) or entrypoint not in ENTRYPOINTS:

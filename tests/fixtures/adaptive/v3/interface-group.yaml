@@ -1,0 +1,48 @@
+schema: podway.execution-group/v1
+id: aquarium-test-interface-group
+version: "1"
+name: Interface Group
+purpose: Exercise private items and independent prompt presentation.
+node_definitions:
+  finish:
+    type: action
+    title: Finish
+    intent: Return selected evidence.
+    items:
+      - id: private-note
+        type: text
+        prompt: Record a private note.
+        required: false
+        min_length: 0
+        max_length: 4000
+        multiline: true
+      - id: outcome
+        type: choice
+        prompt: How did the work finish?
+        required: true
+        choices:
+          - completed
+          - stopped
+          - superseded
+      - id: verification
+        type: check_result
+        prompt: Which check did you run?
+        required: true
+        operation_id: aquarium-fixture-check
+        operation_digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+        accepted_outcomes:
+          - pass
+graph:
+  entry: finish
+  nodes:
+    - id: finish
+      use: finish
+      terminal: true
+plan_inputs:
+  - id: scope
+    type: text
+    prompt: Use this scope.
+    required: true
+    min_length: 1
+    max_length: 20
+    multiline: true

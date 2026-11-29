@@ -86,6 +86,16 @@ PYTHON_FILES := \
 	tests/unit/test_adaptive_admission_unit.py \
 	plugins/aquarium/shared/adaptive_definitions.py \
 	tests/unit/test_adaptive_definitions_unit.py \
+	tests/unit/test_adaptive_admission_v3_unit.py \
+	tests/unit/test_adaptive_bundles_v3_unit.py \
+	tests/unit/test_adaptive_composition_v3_unit.py \
+	tests/unit/test_adaptive_definitions_v3_unit.py \
+	tests/unit/test_adaptive_entrypoint_v3_unit.py \
+	tests/unit/test_adaptive_predicates_v3_unit.py \
+	tests/unit/test_adaptive_preparation_v3_unit.py \
+	tests/unit/test_adaptive_promotion_v3_unit.py \
+	tests/unit/test_adaptive_qualification_v3_unit.py \
+	tests/unit/test_adaptive_suitability_v3_unit.py \
 	tests/vm/run_acceptance.py \
 	tests/vm/native_observation.py \
 	tests/vm/p04_followup.py \

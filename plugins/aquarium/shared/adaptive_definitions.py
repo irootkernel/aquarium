@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import yaml
 from jsonschema import Draft202012Validator
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
@@ -14,7 +15,13 @@ FAMILY_ENTRYPOINTS = {
     "design": {"new-feature", "new-project", "refactor"},
     "diagnosis": {"war-room"},
 }
+BINDING_V3 = "aquarium.procedure-binding/v3"
+FRAGMENT_V3 = "aquarium.procedure-fragment/v3"
+BASE_V3 = "podway.procedure/v3"
+GROUP_V1 = "podway.execution-group/v1"
 SCHEMAS = {
+    BINDING_V3: "procedure-binding-v3.schema.json",
+    FRAGMENT_V3: "procedure-fragment-v3.schema.json",
     "aquarium.procedure-binding/v1": "procedure-binding-v1.schema.json",
     "aquarium.procedure-fragment/v1": "procedure-fragment-v1.schema.json",
     "aquarium.procedure-binding/v2": "procedure-binding-v2.schema.json",
@@ -107,6 +114,12 @@ def validate_definition(value):
         error = errors[0]
         location = "/".join(str(part) for part in error.absolute_path)
         raise DefinitionError(f"{location or '/'}: {error.message}")
+    if discriminator == BINDING_V3:
+        _validate_pair_binding(value)
+        return value
+    if discriminator == FRAGMENT_V3:
+        _validate_fragment(value, scoped=True)
+        return value
     if value["schema"] in {
         "aquarium.procedure-fragment/v1",
         "aquarium.procedure-fragment/v2",
@@ -132,7 +145,7 @@ def validate_definition(value):
     return value
 
 
-def _validate_fragment(value):
+def _validate_fragment(value, *, scoped=False):
     definitions = value["node_definitions"]
     placements = value["placements"]
     ids = [node.get("id") for node in placements]
@@ -156,11 +169,13 @@ def _validate_fragment(value):
                 "Ordinary work fragments cannot assess the session goal"
             )
     for port in list(value["inputs"].values()) + list(value["outputs"].values()):
+        if scoped and port["endpoint"]["scope"] == "plan":
+            continue
         if port["endpoint"]["node"] not in known:
             raise DefinitionError("Fragment port references an unknown placement")
         placement = by_id[port["endpoint"]["node"]]
         definition = definitions[placement["use"]]
-        if definition.get("type") == "action":
+        if scoped or definition.get("type") == "action":
             items = definition.get("items", [])
             if not isinstance(items, list) or not any(
                 isinstance(item, dict) and item.get("id") == port["endpoint"]["item"]
@@ -178,6 +193,136 @@ def _validate_fragment(value):
             n not in known for n in assessor["covers"]
         ):
             raise DefinitionError("Assessor boundary references an unknown placement")
+    if scoped:
+        validate_fragment_links(value, by_id)
+
+
+def validate_fragment_links(value, placements):
+    plan_items = {
+        port["endpoint"]["item"]
+        for port in value["inputs"].values()
+        if port["endpoint"]["scope"] == "plan"
+    }
+    exits = set(value["exits"].values())
+    external = {edge["from"] for edge in value["external_rework"].values()}
+    declared_rework = {(edge["from"], edge["to"]) for edge in value["internal_rework"]}
+    nodes = value["node_definitions"]
+    for name, port in {**value["inputs"], **value["outputs"]}.items():
+        ref = port["endpoint"]
+        if ref["scope"] == "local":
+            item = next(
+                row
+                for row in nodes[placements[ref["node"]]["use"]].get("items", [])
+                if row["id"] == ref["item"]
+            )
+            if item["type"] != port["type"] or (
+                name in value["outputs"]
+                and port["required"]
+                and not item.get("required")
+            ):
+                raise DefinitionError(f"Fragment port contract differs: {name}")
+    for name, row in placements.items():
+        for ref in row.get("evidence_from", []):
+            if ref["scope"] == "plan" and not set(ref["items"]) <= plan_items:
+                raise DefinitionError("Undeclared fragment plan input")
+            if ref["scope"] == "local" and ref["node"] not in placements:
+                raise DefinitionError("Fragment reads outside its placements")
+        if row.get("next") is not None and row["next"] not in placements:
+            raise DefinitionError("Fragment Action target is external")
+        for route in row.get("routes", {}).values():
+            target = route.get("to")
+            if route["effect"] == "advance" and target not in placements:
+                raise DefinitionError("Fragment advance is external")
+            if route["effect"] == "rework" and (
+                (name, target) not in declared_rework and name not in external
+            ):
+                raise DefinitionError("Undeclared fragment rework")
+        definition = nodes[row["use"]]
+        selected = row.get("evidence_from", [])
+        for option in definition.get("options", []):
+            for guard in option.get("guards", []):
+                ref = guard["evidence"]
+                if not any(
+                    evidence["scope"] == ref["scope"]
+                    and evidence.get("node") == ref.get("node")
+                    and evidence.get("required", True)
+                    and ref["item"] in evidence.get("items", [])
+                    for evidence in selected
+                ):
+                    raise DefinitionError("Fragment guard lacks declared evidence")
+        if row.get("next") is None and not row.get("routes") and name not in exits:
+            raise DefinitionError("Fragment has an undeclared exit")
+
+
+def _validate_pair_binding(value):
+    nodes = value["nodes"]
+
+    def node_ref(ref):
+        if ref["node"] not in nodes[ref["document"]]:
+            raise DefinitionError(f"Unknown scoped placement: {ref}")
+
+    for declaration in value["goal_assessments"] + value["closeout"]:
+        node_ref(declaration["node"])
+        for ref in declaration.get("requires", []):
+            node_ref(ref)
+    for obligation in value["obligations"].values():
+        node_ref(obligation["decision"])
+        if obligation["assessor"] is not None:
+            node_ref(obligation["assessor"])
+        for endpoint in obligation["producers"] + obligation["evidence"]:
+            if endpoint["scope"] == "local":
+                node_ref(endpoint)
+    for declarations in nodes.values():
+        for declaration in declarations.values():
+            slots = declaration.get("role_slots", [])
+            if len({slot["selector"] for slot in slots}) != len(slots):
+                raise DefinitionError("Role slot selectors must be distinct")
+            for capability in declaration["capabilities"]:
+                for endpoint in capability["fields"].values():
+                    if endpoint["scope"] == "local":
+                        node_ref(endpoint)
+
+
+class UniqueNativeLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        return _unique_pairs(
+            (
+                self.construct_object(key, deep=deep),
+                self.construct_object(value, deep=deep),
+            )
+            for key, value in node.value
+        )
+
+
+def native_document(data, schema):
+    try:
+        value = yaml.load(data, Loader=UniqueNativeLoader)
+        canonical_json(value)
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as error:
+        raise DefinitionError("Malformed native source") from error
+    if not isinstance(value, dict) or value.get("schema") != schema:
+        raise DefinitionError(f"Expected native source schema {schema}")
+    return value
+
+
+def member_key(member):
+    return member["id"], member["version"], member["digest"]
+
+
+def pair_key(binding):
+    validate_definition(binding)
+    if binding["schema"] != BINDING_V3:
+        raise DefinitionError("Expected a v3 pair binding")
+    return member_key(binding["base"]), member_key(binding["group"])
+
+
+def operation_contracts(version):
+    if version not in {2, 3}:
+        raise DefinitionError("Unsupported operation contract generation")
+    return json.loads(
+        (ASSETS / "adaptive" / f"operation-contracts-v{version}.json").read_text()
+    )
 
 
 def native_key(binding):
@@ -192,7 +337,7 @@ def native_key(binding):
 
 
 def capability_signatures(version=2):
-    if version not in {1, 2}:
+    if version not in {1, 2, 3}:
         raise DefinitionError(
             "Unsupported capability signature contract", "unsupported-compatibility"
         )

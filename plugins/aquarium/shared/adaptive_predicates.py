@@ -15,6 +15,84 @@ ABSENT = object()
 OTHER = object()
 UNKNOWN = object()
 UNKNOWN_VARIABLE = object()
+OPERATORS = {"equals", "not_equals", "empty", "non_empty", "at_least", "at_most"}
+CHECK_OUTCOMES = ("pass", "fail", "inconclusive")
+
+
+def scoped_endpoint(document, ref):
+    if ref["scope"] == "local":
+        return ("local", ref.get("document", document), ref["node"], ref["item"])
+    return (ref["scope"], ref["item"])
+
+
+def validate_predicate(item, predicate):
+    """Check the native projection and operand type before symbolic analysis."""
+    keys = OPERATORS & predicate.keys()
+    if len(keys) != 1 or set(predicate) - (keys | {"field", "evidence", "item"}):
+        raise ValueError("Expected one native predicate operator")
+    operator = next(iter(keys))
+    kind, wanted = item["type"], predicate[operator]
+    if "field" in predicate and (
+        kind != "check_result" or predicate["field"] != "outcome"
+    ):
+        raise ValueError("Only a check_result supports the outcome field")
+    if operator in {"at_least", "at_most"}:
+        if kind != "integer" or type(wanted) is not int:
+            raise ValueError("Range predicates require integers")
+    elif operator in {"empty", "non_empty"}:
+        if kind not in {"text", "list"} or wanted is not True:
+            raise ValueError("Empty predicates require text or list evidence")
+    else:
+        expected = {
+            "text": str,
+            "choice": str,
+            "integer": int,
+            "confirm": bool,
+            "check_result": str,
+        }.get(kind)
+        if type(wanted) is not expected or (
+            kind == "check_result"
+            and (predicate.get("field") != "outcome" or wanted not in CHECK_OUTCOMES)
+        ):
+            raise ValueError("Equality predicate operand has the wrong type")
+
+
+def evaluate_v3(item, recorded, predicate):
+    """Evaluate the native guard without authenticating the recorded check result."""
+    validate_predicate(item, predicate)
+    if item["type"] == "check_result" and isinstance(recorded, dict):
+        recorded = recorded.get("outcome", ABSENT)
+        if recorded not in CHECK_OUTCOMES:
+            return None
+    return evaluate(recorded, predicate)
+
+
+def satisfies_check(item, recorded):
+    return (
+        isinstance(recorded, dict)
+        and recorded.get("operation_id") == item["operation_id"]
+        and recorded.get("operation_digest") == item["operation_digest"]
+        and recorded.get("outcome") in item["accepted_outcomes"]
+    )
+
+
+def check_domain(item):
+    """Preserve reachable optional outcomes independently of proof validity."""
+    if item.get("required"):
+        return [(outcome, True) for outcome in item["accepted_outcomes"]]
+    return [
+        (outcome, pin_matches)
+        for outcome in CHECK_OUTCOMES
+        for pin_matches in (False, True)
+    ] + [ABSENT]
+
+
+def rework_trace(trace, target):
+    """Cut from the live visited target, using actual trace order."""
+    for index, (node, _) in enumerate(trace):
+        if node == target:
+            return trace[:index]
+    raise ValueError("Rework target has no live attempt")
 
 
 class Decisions:

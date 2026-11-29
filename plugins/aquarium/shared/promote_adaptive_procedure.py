@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("offer", "apply"))
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--generation", type=int, choices=(2, 3), default=2)
     parser.add_argument(
         "--input", required=True, help="Ordinary closeout JSON, or - for stdin"
     )
@@ -45,17 +46,21 @@ def main():
         if not isinstance(data, dict):
             raise BundleError("invalid-input", "Closeout input must be an object")
         repository = Path(args.repository).expanduser().resolve()
-        client = NativeClient(repository, args.podway)
+        generation = {"generation": 3} if args.generation == 3 else {}
+        client = NativeClient(repository, args.podway, **generation)
         result = (
-            offer(repository, data, client)
+            offer(repository, data, client, **generation)
             if args.operation == "offer"
             else apply(
                 repository,
                 data["proposal"],
                 data["decision"],
-                data["finalization"],
+                data.get("finalization")
+                if args.generation == 3
+                else data["finalization"],
                 client,
                 commit_grant=data.get("commit_grant"),
+                **generation,
             )
         )
         print(json.dumps(result, sort_keys=True))

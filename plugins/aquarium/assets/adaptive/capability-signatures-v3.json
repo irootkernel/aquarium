@@ -1,4 +1,94 @@
 {
+  "aquarium.shared.suitability-bootstrap/v3": {
+    "kind": "action",
+    "guarantee": "suitability-bootstrap",
+    "fields": {
+      "suitability-assessment": {
+        "type": "artifact",
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "suitability-target": {
+        "type": "text",
+        "min_length": 1,
+        "max_length": 8000,
+        "multiline": true,
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "suitability-timing": {
+        "type": "choice",
+        "choices": [
+          "pre-start",
+          "established-reuse",
+          "not-established"
+        ],
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "suitability-verdict": {
+        "type": "choice",
+        "choices": [
+          "pass",
+          "rework",
+          "evidence-needed"
+        ],
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "suitability-unmet": {
+        "type": "integer",
+        "minimum": 0,
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "suitability-unverified": {
+        "type": "integer",
+        "minimum": 0,
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "suitability-current": {
+        "type": "check_result",
+        "operation_id": "aquarium-v3-suitability-applicability",
+        "operation_digest": "sha256:e1d34ba53545eda38d9589f9ff2dc97a21c99aeb90463a99029ceebc461159a0",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "required": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Verify that the actual independent suitability report covers the exact Procedure v3 Base and Execution Group v1 pair and the current original requirement and approved plan basis, or verify exact unchanged established reuse against its prior evidence and current fit. Record only the applicable current checkpoint outcome and preserve future obligations."
+    ]
+  },
   "aquarium.design.application-approval/v3": {
     "kind": "decision",
     "guarantee": "application-approval",

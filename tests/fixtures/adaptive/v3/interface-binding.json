@@ -1,0 +1,81 @@
+{
+  "schema": "aquarium.procedure-binding/v3",
+  "family": "task",
+  "entrypoints": [
+    "task-handler"
+  ],
+  "compatibility": "aquarium.adaptive/v3",
+  "nodes": {
+    "base": {
+      "anchor": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [],
+        "capabilities": []
+      },
+      "assess": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [],
+        "capabilities": []
+      },
+      "finish": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [],
+        "capabilities": []
+      }
+    },
+    "group": {
+      "finish": {
+        "kind": "action",
+        "role": "executor",
+        "effects": [],
+        "capabilities": []
+      }
+    }
+  },
+  "parameters": {},
+  "obligations": {},
+  "goal_assessments": [
+    {
+      "node": {
+        "document": "base",
+        "node": "assess"
+      },
+      "outcomes": {
+        "achieved": "achieved",
+        "stopped": "not_achieved",
+        "superseded": "superseded"
+      }
+    }
+  ],
+  "closeout": [
+    {
+      "node": {
+        "document": "base",
+        "node": "finish"
+      },
+      "kind": "shared",
+      "requires": [
+        {
+          "document": "base",
+          "node": "assess"
+        }
+      ]
+    }
+  ],
+  "origins": [],
+  "base": {
+    "id": "aquarium-test-interface",
+    "version": "1",
+    "digest": "sha256:c8c5701b961fdf58c68de6d944b67a6ae998881c0930dfc1052b2372ed30b265",
+    "source_sha256": "sha256:0de382c3104293158648d44ca9a9a7152ed66f695f498ad50d344762ebe09779"
+  },
+  "group": {
+    "id": "aquarium-test-interface-group",
+    "version": "1",
+    "digest": "sha256:8eca4a02066a94bf616779b8cea6155022cdb732ebd787a53a4ab4db8df07736",
+    "source_sha256": "sha256:02fb0b8e6c8901040cf85ab7a32b4e9728570ba52ec7469de5622631d59dc95c"
+  }
+}

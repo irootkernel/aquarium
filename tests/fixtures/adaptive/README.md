@@ -21,3 +21,15 @@ capacity bounds retain compatibility. Approval, provenance declaration, port and
 closeout-reference mutations provide focused negative controls.
 Native-invalid and whole-graph incompatible cases belong to the later native and
 structural qualification layers; definition rejection does not relabel them.
+
+## Procedure v3 pair fixtures
+
+| Fixture | Assertion | Evidence limits |
+| --- | --- | --- |
+| v3/interface-base.yaml | Ordered Anchor exports and declared return subset | Synthetic authoring inputs carry no qualification, actual approval, or current goal evidence |
+| v3/interface-group.yaml | Private terminal item and presentation-only prompt differences | Tests compare the interface and mutate material constraints without starting a session |
+| v3/interface-binding.json | Closed Base/Group placement and source pins | The minimal mapping exercises the schema and carries no Aquarium workflow qualification |
+| Shipped v3 catalogue and reusable fragments | Exact bindings, role slots and governed topology across the released examples | Unit tests establish helper-level checks. Independent suitability, live provider and operator activity, installed migration and VM acceptance require their own evidence |
+
+Successor result envelopes in the v3 unit tests are synthetic. The separate
+disposable Podway oracle checks native authoring behavior of exact files.

@@ -1,0 +1,111 @@
+schema: podway.procedure/v3
+id: aquarium-test-interface
+version: "1"
+name: Interface Base
+purpose: Exercise a small exact authoring interface.
+goal_tracking: true
+node_definitions:
+  anchor:
+    type: action
+    title: Anchor
+    intent: Select the plan.
+    items:
+      - id: scope
+        type: text
+        prompt: Record the Base scope.
+        required: true
+        min_length: 1
+        max_length: 20
+        multiline: true
+  assess:
+    type: decision
+    title: Assess
+    objective: Record the fixture disposition.
+    prompt: Which fixture outcome is available?
+    options:
+      - id: achieved
+        label: Achieved
+        criteria: The fixture completed.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: outcome
+            equals: completed
+      - id: stopped
+        label: Stopped
+        criteria: The fixture stopped.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: outcome
+            equals: stopped
+      - id: superseded
+        label: Superseded
+        criteria: The fixture scope changed.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: outcome
+            equals: superseded
+    reason:
+      required: true
+      prompt: Identify the fixture result.
+    assessment:
+      target: session_goal
+      outcomes:
+        achieved: achieved
+        stopped: not_achieved
+        superseded: superseded
+  finish:
+    type: action
+    title: Finish
+    intent: Preserve the result.
+graph:
+  entry: anchor
+  nodes:
+    - id: anchor
+      use: anchor
+      next: assess
+    - id: assess
+      use: assess
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - outcome
+      routes:
+        achieved:
+          to: finish
+          effect: advance
+        stopped:
+          to: finish
+          effect: advance
+        superseded:
+          to: finish
+          effect: advance
+    - id: finish
+      use: finish
+      terminal: true
+execution_group:
+  anchor: anchor
+  success_return: assess
+  plan_inputs:
+    - scope
+  result_items:
+    - id: outcome
+      type: choice
+      prompt: Record the return status.
+      required: true
+      choices:
+        - completed
+        - stopped
+        - superseded
+    - id: verification
+      type: check_result
+      prompt: Record the verification.
+      required: true
+      operation_id: aquarium-fixture-check
+      operation_digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+      accepted_outcomes:
+        - pass
+  replan_decisions: []

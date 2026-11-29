@@ -24,13 +24,24 @@ from adaptive_bundles import (
 )
 from adaptive_channel import selected_plan_reference
 from adaptive_definitions import (
+    BASE_V3,
+    BINDING_V3,
+    GROUP_V1,
     canonical_json,
     capability_signatures,
     definition_id,
+    native_document,
     native_key,
+    pair_key,
     parse_definition,
 )
-from adaptive_preparation import fit, object_value, requirements, source_authority
+from adaptive_preparation import (
+    fit,
+    fit_pair,
+    object_value,
+    requirements,
+    source_authority,
+)
 from adaptive_qualification import guarantee_minima, qualify
 
 BOOTSTRAP_SIGNATURE = "aquarium.shared.suitability-bootstrap/v2"
@@ -42,6 +53,16 @@ BOOTSTRAP_MEANING = (
 )
 
 BOOTSTRAP_DIGEST = sha256(BOOTSTRAP_MEANING.encode())
+BOOTSTRAP_SIGNATURE_V3 = "aquarium.shared.suitability-bootstrap/v3"
+BOOTSTRAP_OPERATION_V3 = "aquarium-v3-suitability-applicability"
+BOOTSTRAP_MEANING_V3 = (
+    "Verify that the actual independent suitability report covers the exact Procedure v3 "
+    "Base and Execution Group v1 pair and the current original requirement and approved "
+    "plan basis, or verify exact unchanged established reuse against its prior evidence "
+    "and current fit. Record only the applicable current checkpoint outcome and preserve "
+    "future obligations."
+)
+BOOTSTRAP_DIGEST_V3 = sha256(BOOTSTRAP_MEANING_V3.encode())
 
 
 def add_bootstrap(document, mapping):
@@ -163,7 +184,76 @@ def add_bootstrap(document, mapping):
     return document, mapping
 
 
-def current_basis(repository, assignment, *, in_session=False, source_reader=None):
+def add_pair_bootstrap(base, binding):
+    """Derive the Base prefix while preserving the Anchor and its continuation."""
+    base, binding = copy.deepcopy(base), copy.deepcopy(binding)
+    base, mapping = add_bootstrap(base, {"nodes": binding["nodes"]["base"]})
+    record, decision = "suitability-bootstrap", "suitability-applicability"
+    definitions = base["node_definitions"]
+    items = definitions[record]["items"]
+    item = next(row for row in items if row["id"] == "suitability-current")
+    item.update(
+        operation_id=BOOTSTRAP_OPERATION_V3,
+        operation_digest=BOOTSTRAP_DIGEST_V3,
+        help=BOOTSTRAP_MEANING_V3,
+    )
+    for option in definitions[decision]["options"]:
+        for guard in option.get("guards", []):
+            guard["evidence"]["scope"] = "local"
+    placement = base["graph"]["nodes"][1]
+    for evidence in placement["evidence_from"]:
+        evidence["scope"] = "local"
+    binding["nodes"]["base"] = mapping["nodes"]
+    declaration = binding["nodes"]["base"][record]
+    declaration["effects"] = ["evidence"]
+    declaration["capabilities"] = [
+        {
+            "signature": BOOTSTRAP_SIGNATURE_V3,
+            "fields": {
+                row["id"]: {
+                    "scope": "local",
+                    "document": "base",
+                    "node": record,
+                    "item": row["id"],
+                }
+                for row in items
+            },
+        }
+    ]
+    binding["nodes"]["base"][decision]["effects"] = ["control"]
+    signature = capability_signatures(3)[BOOTSTRAP_SIGNATURE_V3]
+    binding.setdefault("capability_definitions", {})[BOOTSTRAP_SIGNATURE_V3] = signature
+    binding.setdefault("semantic_contracts", {}).update(
+        bootstrap_contracts({name: definitions[name] for name in (record, decision)})
+    )
+    return base, binding
+
+
+def bootstrap_contracts(definitions=None):
+    if definitions is None:
+        base, _ = add_pair_bootstrap(
+            {"graph": {"nodes": [], "entry": "original"}, "node_definitions": {}},
+            {"nodes": {"base": {}}},
+        )
+        definitions = base["node_definitions"]
+    return {
+        sha256(canonical_json(definition)): {
+            "roles": ["coordinator"],
+            "effect": "evidence" if definition["type"] == "action" else "control",
+            "basis": {
+                "native_id": "aquarium-suitability-v3",
+                "native_version": "1",
+                "definition": name,
+                "authority": "adaptive_suitability.add_pair_bootstrap",
+            },
+        }
+        for name, definition in definitions.items()
+    }
+
+
+def current_basis(
+    repository, assignment, *, in_session=False, source_reader=None, generation=2
+):
     """Original sources and current ordinary plan remain the requirements authority."""
     if source_reader is not None and not in_session:
         raise BundleError("invalid-input", "Source recovery is in-session only")
@@ -185,7 +275,7 @@ def current_basis(repository, assignment, *, in_session=False, source_reader=Non
     if not in_session:
         prepared = assignment["target"]["prepared_definition"]
         if (
-            source_authority(repository, assignment)
+            source_authority(repository, assignment, generation=generation)
             != prepared["coverage_plan"]["source_authority"]
         ):
             raise BundleError(
@@ -244,10 +334,15 @@ def current_basis(repository, assignment, *, in_session=False, source_reader=Non
 
 
 def suitability_target(binding, basis, *, combined_task_plan=False, coverage_plan=None):
+    identity = (
+        {part: copy.deepcopy(binding[part]) for part in ("base", "group")}
+        if binding["schema"] == BINDING_V3
+        else {"procedure": copy.deepcopy(binding["procedure"])}
+    )
     return {
         "candidate": {
             "bundle_id": definition_id(binding),
-            "procedure": copy.deepcopy(binding["procedure"]),
+            **identity,
         },
         "basis": basis,
         "coverage_plan": copy.deepcopy(coverage_plan),
@@ -269,6 +364,8 @@ def evaluator_assignment(assignment, target, assessment_requirements=None):
         deliverables=["Exact current independent suitability assessment"],
     )
     result["target"]["preparation_native_context"] = copy.deepcopy(result["native"])
+    if "group" in target["candidate"]:
+        result["target"].pop("suitability_assignment", None)
     result["native"] = {
         "harness": result["native"].get("harness", "unknown"),
         "assigned_agent": "unknown",
@@ -472,7 +569,7 @@ def bootstrap_import(document, binding, target, report):
     }
 
 
-def operation_proofs(report, document, binding):
+def operation_proofs(report, document, binding, *, group=None):
     """Consume optional semantic evidence only after exact ordinary assessment."""
     applicability = report.get("applicability", {})
     proofs = (
@@ -482,7 +579,9 @@ def operation_proofs(report, document, binding):
     )
     proofs = object_value(proofs, "Assessment operation contracts")
     definitions = {
-        sha256(canonical_json(value)) for value in document["node_definitions"].values()
+        sha256(canonical_json(value))
+        for member in ((document, group) if group is not None else (document,))
+        for value in member["node_definitions"].values()
     }
     verified = {}
     for digest, row in proofs.items():
@@ -584,17 +683,38 @@ def qualify_prepared(
     retain=False,
     combined_task_plan=False,
     source_path=None,
+    group_path=None,
     binding_path=None,
     in_session=False,
     source_reader=None,
+    generation=2,
 ):
+    from adaptive_entrypoint import generation_for
+
+    assignment = object_value(assignment, "Ordinary assignment")
+    target = object_value(assignment.get("target"), "Assignment target")
+    plan = object_value(target.get("procedure_plan", {}), "Procedure plan")
+    generation_for(generation, plan.get("generation"))
+    if generation == 3:
+        return qualify_prepared_pair(
+            repository,
+            assignment,
+            client=client,
+            assessment=assessment,
+            retain=retain,
+            combined_task_plan=combined_task_plan,
+            source_path=source_path,
+            group_path=group_path,
+            binding_path=binding_path,
+            in_session=in_session,
+            source_reader=source_reader,
+        )
+    if group_path is not None:
+        raise BundleError("incompatible", "Legacy suitability has one source")
     repository = Path(repository).resolve()
-    object_value(assignment, "Ordinary assignment")
     if retain:
         retention_scope(repository, assignment, client)
-    prepared = object_value(
-        assignment["target"]["prepared_definition"], "prepared_definition"
-    )
+    prepared = object_value(target["prepared_definition"], "prepared_definition")
     source_path = Path(source_path or prepared["source_path"])
     binding_path = Path(binding_path or prepared["binding_path"])
     if (
@@ -1005,6 +1125,434 @@ def qualify_prepared(
     }
 
 
+def check_evaluator_attribution(expected, report):
+    """Use the Coordinator's dispatched identity, never the report's claimed identity."""
+    expected_native = expected.get("native")
+    observed = report.get("native")
+    author = expected["target"].get("preparation_native_context")
+    if not all(
+        isinstance(value, dict) for value in (expected_native, observed, author)
+    ):
+        return False
+
+    def concrete(value):
+        return isinstance(value, str) and value.strip() and value != "unknown"
+
+    def handle_field(field):
+        return field in ("handle", "assigned_agent") or field.endswith("_handle")
+
+    def handles(attribution):
+        return {
+            value
+            for field, value in attribution.items()
+            if handle_field(field) and concrete(value)
+        }
+
+    identity_fields = ("public_handle", "session_id", "session")
+    pinned = {
+        field: expected_native[field]
+        for field in identity_fields
+        if concrete(expected_native.get(field))
+    }
+    author_sessions = {
+        author[field]
+        for field in ("session_id", "session")
+        if concrete(author.get(field))
+    }
+    dispatch_reference = expected_native.get("dispatch_reference")
+    writer_dispatch = author.get("dispatch_reference")
+    if handles(author) & handles(expected_native):
+        return False
+    for attribution in (report, observed):
+        if "dispatch_reference" in attribution and (
+            attribution["dispatch_reference"] != dispatch_reference
+            or (concrete(writer_dispatch) and dispatch_reference == writer_dispatch)
+        ):
+            return False
+        for field, value in attribution.items():
+            if (
+                handle_field(field)
+                and value != expected_native.get(field)
+                and (field in expected_native or value != "unknown")
+            ):
+                return False
+
+    # Only the separately supplied Coordinator record can attest dispatch when IDs
+    # are unavailable. An undispatched assignment or the report alone cannot.
+    corroborated_unknown = (
+        expected_native.get("lifecycle") == "dispatched"
+        and concrete(dispatch_reference)
+        and dispatch_reference != writer_dispatch
+        and any(
+            expected_native.get(field) == observed.get(field) == "unknown"
+            for field in (*identity_fields, "assigned_agent")
+        )
+    )
+    return bool(
+        (pinned or corroborated_unknown)
+        and concrete(expected_native.get("harness"))
+        and observed.get("harness") == expected_native["harness"]
+        and all(observed.get(field) == value for field, value in pinned.items())
+        and all(
+            not concrete(observed.get(field)) or observed[field] == pinned.get(field)
+            for field in identity_fields
+        )
+        and (
+            "public_handle" in pinned
+            or not author_sessions.intersection(pinned.values())
+        )
+    )
+
+
+def assess_pair_report(report, target, *, expected_assignment):
+    """Check the independent attribution and exact issued v3 checkpoint."""
+    checkpoint = "pre-start-procedure-suitability"
+    if not isinstance(report, dict):
+        raise BundleError("not-established", "Independent Evaluator report is missing")
+    issued = report.get("assignment")
+    native = report.get("native")
+    if (
+        report.get("role") != "evaluator"
+        or not isinstance(native, dict)
+        or native.get("role", "evaluator") != "evaluator"
+        or not isinstance(issued, dict)
+        or issued.get("schema") != "aquarium.assignment/v3"
+        or issued.get("role") != "evaluator"
+        or issued.get("checkpoint") != checkpoint
+        or report.get("checkpoint") != checkpoint
+        or not isinstance(issued.get("target"), dict)
+        or issued["target"].get("procedure_suitability") != target
+        or issued.get("work") != target["basis"]["work"]
+        or report.get("work") != issued["work"]
+        or not isinstance(expected_assignment, dict)
+        or issued != expected_assignment
+        or not check_evaluator_attribution(expected_assignment, report)
+    ):
+        raise BundleError(
+            "not-established",
+            "Report needs attribution to the current independent Evaluator assignment and checkpoint",
+        )
+    return assess_current(report, target)
+
+
+def check_pair_assessment_target(binding, target):
+    if target.get("candidate") != {
+        "bundle_id": definition_id(binding),
+        "base": binding["base"],
+        "group": binding["group"],
+    }:
+        raise BundleError("source-drift", "Suitability assessment names another pair")
+
+
+def pair_bootstrap_import(
+    base, binding, target, report, *, expected_assignment, timing="pre-start"
+):
+    check_pair_assessment_target(binding, target)
+    assess_pair_report(report, target, expected_assignment=expected_assignment)
+    entry = base["graph"]["entry"]
+    records = [
+        (node, cap)
+        for node, declaration in binding["nodes"]["base"].items()
+        for cap in declaration["capabilities"]
+        if cap["signature"] == BOOTSTRAP_SIGNATURE_V3
+    ]
+    if len(records) != 1 or records[0][0] != entry:
+        raise BundleError(
+            "not-established", "Changed pair lacks pre-Anchor suitability bootstrap"
+        )
+    aliases = {name: ref["item"] for name, ref in records[0][1]["fields"].items()}
+    values = {
+        "suitability-target": json.dumps(
+            {
+                "bundle_id": target["candidate"]["bundle_id"],
+                "target_sha256": sha256(canonical_json(target)),
+            },
+            sort_keys=True,
+        ),
+        "suitability-timing": timing,
+        "suitability-verdict": "pass",
+        "suitability-unmet": 0,
+        "suitability-unverified": 0,
+        "suitability-current": {
+            "outcome": "pass",
+            "operation_id": BOOTSTRAP_OPERATION_V3,
+            "operation_digest": BOOTSTRAP_DIGEST_V3,
+        },
+    }
+    return {
+        "document": "base",
+        "node": entry,
+        "items": {aliases[key]: value for key, value in values.items()},
+        "artifact_evidence": {aliases["suitability-assessment"]: report},
+    }
+
+
+def v3_assessment_requirements(base, group, binding, structural):
+    return {
+        "operation_contracts": {
+            sha256(canonical_json(definition)): binding["semantic_contracts"][
+                sha256(canonical_json(definition))
+            ]
+            for document in (base, group)
+            for definition in document["node_definitions"].values()
+            if sha256(canonical_json(definition))
+            in binding.get("semantic_contracts", {})
+        },
+        "scope": ["procedure-suitability"],
+        "operations": structural.get("operations", {}),
+        "obligations": structural.get("obligations", []),
+    }
+
+
+def qualify_prepared_pair(
+    repository,
+    assignment,
+    *,
+    client,
+    assessment,
+    retain,
+    combined_task_plan,
+    source_path,
+    group_path,
+    binding_path,
+    in_session,
+    source_reader,
+):
+    from adaptive_bundles import resolve_bundle
+
+    repository = Path(repository).resolve()
+    if client.generation != 3 or Path(client.repository).resolve() != repository:
+        raise BundleError(
+            "unsafe", "Pair qualification requires the selected v3 worktree"
+        )
+    prepared = object_value(
+        assignment["target"]["prepared_definition"], "prepared_definition"
+    )
+    if prepared.get("generation") != 3:
+        raise BundleError("incompatible", "Prepared target is not a v3 pair")
+    paths = (
+        Path(source_path or prepared["source_path"]),
+        Path(group_path or prepared["group_path"]),
+        Path(binding_path or prepared["binding_path"]),
+    )
+    source, group_source, binding_bytes = (
+        read_regular(repository, path) for path in paths
+    )
+    binding = parse_definition(binding_bytes)
+    keys = pair_key(binding)
+    if definition_id(binding) != prepared["bundle_id"] or any(
+        binding[part] != prepared[part] or sha256(raw) != binding[part]["source_sha256"]
+        for part, raw in (("base", source), ("group", group_source))
+    ):
+        raise BundleError("source-drift", "Exact prepared pair differs")
+    if combined_task_plan and binding["family"] != "task":
+        raise BundleError(
+            "incompatible", "Only due Task planning can combine suitability"
+        )
+    grant = retention_scope(repository, assignment, client) if retain else None
+    checked = client.preview_pair(*paths[:2])
+    if (checked["base_key"], checked["group_key"]) != keys or any(
+        checked[part]["source_sha256"] != binding[part]["source_sha256"]
+        for part in ("base", "group")
+    ):
+        raise BundleError("source-drift", "Native pair differs from prepared selection")
+    base, group = (
+        native_document(source, BASE_V3),
+        native_document(group_source, GROUP_V1),
+    )
+    normalized = checked["base"]["document"], checked["group"]["document"]
+    basis = current_basis(
+        repository,
+        assignment,
+        in_session=in_session,
+        source_reader=source_reader,
+        generation=3,
+    )
+    coverage = prepared["coverage_plan"]
+    fit_pair(assignment, basis["criteria"], base, group, binding, coverage["coverage"])
+    target = suitability_target(
+        binding, basis, combined_task_plan=combined_task_plan, coverage_plan=coverage
+    )
+    known = False
+    try:
+        record, _ = known_source(source, group_source=group_source, generation=3)
+        known = prepared["kind"] == "reuse" and record["binding"] == binding
+    except BundleError as error:
+        if error.code != "not-established":
+            raise
+    reused = False
+    prior = prepared.get("prior_suitability")
+    dispatched = assignment["target"].get("suitability_assignment")
+    if (
+        not known
+        and prepared["kind"] == "reuse"
+        and prior is not None
+        and assessment is None
+    ):
+        roots = (
+            assignment["authority"]
+            .get("preparation", {})
+            .get("roots", assignment["target"]["procedure_plan"]["discovery_roots"])
+        )
+        resolved = resolve_bundle(
+            repository,
+            roots,
+            keys,
+            native_identity=client.pair_identity,
+            generation=3,
+            bundle_id=definition_id(binding),
+        )
+        if (
+            resolved["status"] != "resolved"
+            or resolved["binding"] != binding
+            or resolved["source"] != source
+            or resolved["group_source"] != group_source
+        ):
+            raise BundleError(
+                "not-established", "Prior report requires exact retained pair"
+            )
+        prior_target = object_value(
+            object_value(dispatched, "Prior issued Evaluator assignment")["target"].get(
+                "procedure_suitability"
+            ),
+            "Prior issued suitability target",
+        )
+        if prior_target["candidate"] != target["candidate"]:
+            raise BundleError("reassessment-required", "Prior suitability pair differs")
+        assess_pair_report(prior, prior_target, expected_assignment=dispatched)
+        reused = True
+        if in_session and prepared.get("reuse_basis") != basis:
+            raise BundleError(
+                "reassessment-required",
+                "Established reuse basis changed",
+                reassessment_route(base, binding, group=group),
+            )
+    if not (known or reused):
+        bootstrap = binding["nodes"]["base"].get(base["graph"]["entry"], {})
+        if not any(
+            cap["signature"] == BOOTSTRAP_SIGNATURE_V3
+            for cap in bootstrap.get("capabilities", [])
+        ):
+            raise BundleError(
+                "not-established", "Changed pair lacks its v3 suitability bootstrap"
+            )
+
+    def prove(verified=None):
+        return qualify(
+            base,
+            binding,
+            group=group,
+            normalized_pair=normalized,
+            context=basis["qualification_context"],
+            verified_operation_contracts=verified,
+        )
+
+    structural = prove()
+    issued = evaluator_assignment(
+        assignment, target, v3_assessment_requirements(base, group, binding, structural)
+    )
+    if assessment is not None:
+        if not isinstance(dispatched, dict) or {
+            name: value for name, value in dispatched.items() if name != "native"
+        } != {name: value for name, value in issued.items() if name != "native"}:
+            raise BundleError(
+                "not-established",
+                "Current independent Evaluator dispatch differs from the issued assignment",
+            )
+        assess_pair_report(assessment, target, expected_assignment=dispatched)
+    proof_report = assessment or (prior if reused else None)
+    verified = (
+        operation_proofs(proof_report, base, binding, group=group)
+        if proof_report is not None
+        else {}
+    )
+    if verified:
+        structural = prove(verified)
+    pending = (
+        structural["status"] == "not-established"
+        and all(row["property"] == "operation-proof" for row in structural["issues"])
+        and not (known or reused or assessment)
+    )
+    if structural["status"] != "compatible" and not pending:
+        raise BundleError(
+            structural["status"], "Pair suitability structure failed", structural
+        )
+    if not (known or reused or assessment):
+        if in_session:
+            raise BundleError(
+                "reassessment-required",
+                "Retrieve the due independent current report",
+                reassessment_route(base, binding, group=group),
+            )
+        return {
+            "status": "assessment-required",
+            "structural": structural,
+            "target": target,
+            "assignment": issued,
+        }
+    bootstrap = None
+    if not known:
+        bootstrap = pair_bootstrap_import(
+            base,
+            binding,
+            prior_target if reused else target,
+            prior if reused else assessment,
+            timing="established-reuse" if reused else "pre-start",
+            expected_assignment=dispatched,
+        )
+
+    def recheck(raw, actual, *, group_source):
+        if (
+            (raw, group_source, actual) != (source, source_group, binding)
+            or tuple(read_regular(repository, path) for path in paths)
+            != (source, source_group, binding_bytes)
+            or current_basis(
+                repository,
+                assignment,
+                in_session=in_session,
+                source_reader=source_reader,
+                generation=3,
+            )
+            != basis
+        ):
+            raise BundleError(
+                "reassessment-required", "Exact suitability pair or basis drifted"
+            )
+        if proof_report is not None:
+            assess_pair_report(
+                proof_report,
+                prior_target if reused else target,
+                expected_assignment=dispatched,
+            )
+            if operation_proofs(proof_report, base, binding, group=group) != verified:
+                raise BundleError("reassessment-required", "Operation proof changed")
+
+    source_group = group_source
+    recheck(source, binding, group_source=source_group)
+    retained = None
+    if grant is not None:
+        retained = publish_bundle(
+            repository,
+            grant["roots"],
+            grant["write_root"],
+            source,
+            binding,
+            group_source=source_group,
+            qualify=recheck,
+            native_identity=client.pair_identity,
+            generation=3,
+        )
+    return {
+        "status": "qualified-known" if known or reused else "qualified",
+        "binding": binding,
+        "structural": structural,
+        "target": target,
+        "bootstrap": bootstrap,
+        "retention": retained,
+        "activation": "not-performed",
+    }
+
+
 def assessment_requirements(document, binding):
     """Describe exact proof inputs for the already due ordinary assessment."""
     contracts = binding.get("semantic_contracts", {})
@@ -1054,10 +1602,32 @@ def assessment_requirements(document, binding):
     }
 
 
-def reassessment_route(document, binding):
+def reassessment_route(document, binding, *, group=None):
     """Describe an existing source capability; never dispatch or replace a session."""
     from adaptive_definitions import ASSETS
 
+    if binding["schema"] == BINDING_V3:
+        from adaptive_definitions import operation_contracts
+
+        operations = operation_contracts(3)
+        available = []
+        for part, member in (("base", document), ("group", group)):
+            for row in member["graph"]["nodes"]:
+                declaration = binding["nodes"][part][row["id"]]
+                definition = member["node_definitions"][row["use"]]
+                contract = operations.get(sha256(canonical_json(definition)), {})
+                if declaration["role"] == "evaluator" and "task-plan" in contract.get(
+                    "checkpoint_scopes", []
+                ):
+                    available.append({"document": part, "node": row["id"]})
+        return {
+            "status": "existing-planning-evaluator"
+            if available
+            else "missing-topology",
+            "nodes": available,
+            "next_owner": "Coordinator",
+            "required_scope": ["affected-planning", "procedure-suitability"],
+        }
     operations = json.loads(
         (ASSETS / "adaptive/operation-contracts-v2.json").read_text()
     )

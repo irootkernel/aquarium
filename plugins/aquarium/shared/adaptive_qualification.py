@@ -5,21 +5,39 @@ import json
 from collections import defaultdict, deque
 
 from adaptive_admission import (
+    check_pair_interface,
+    explicit_binding,
     handler_goal_binding,
     handler_validation_binding,
+    source_records,
     squad_package_binding,
 )
 from adaptive_bundles import BundleError, sha256
-from adaptive_composition import check_graph, check_shapes
+from adaptive_composition import check_graph, check_shapes, derived_pair_contract
 from adaptive_definitions import (
     ASSETS,
+    BINDING_V3,
     DefinitionError,
     canonical_json,
     capability_signatures,
     check_capability,
+    native_document,
     validate_definition,
 )
-from adaptive_predicates import ABSENT, AnalysisLimit, Decisions, item_domain
+from adaptive_definitions import (
+    operation_contracts as load_operation_contracts,
+)
+from adaptive_predicates import (
+    ABSENT,
+    AnalysisLimit,
+    Decisions,
+    check_domain,
+    evaluate_v3,
+    item_domain,
+    rework_trace,
+    scoped_endpoint,
+    validate_predicate,
+)
 
 
 def issue(status, property_name, location, **details):
@@ -2796,10 +2814,1559 @@ class Qualification:
         }
 
 
+def qualify_pair(
+    base,
+    group,
+    binding,
+    *,
+    normalized_pair,
+    context,
+    signatures,
+    operation_contracts,
+    verified_operation_contracts,
+    node_budget,
+):
+    try:
+        validate_definition(binding)
+        if not isinstance(base, dict) or not isinstance(group, dict):
+            raise BundleError(
+                "incompatible", "Qualification requires the Base and Group"
+            )
+        check_pair_interface(*(normalized_pair or (base, group)))
+        checker = PairQualification(
+            base,
+            group,
+            binding,
+            context or {},
+            signatures,
+            operation_contracts,
+            verified_operation_contracts or {},
+            node_budget,
+        )
+        checker.inspect()
+        return {
+            "status": "compatible",
+            "issues": [],
+            "analysis": {"live_trace_states": checker.states},
+            "obligations": checker.obligations,
+            "operations": checker.operations,
+        }
+    except AnalysisLimit as error:
+        status, property_name, location = (
+            "not-established",
+            "analysis-resource",
+            str(error),
+        )
+    except BundleError as error:
+        status = error.code
+        property_name = error.details.get("property", "pair-interface")
+        location = error.details.get("location", str(error))
+    except (DefinitionError, KeyError, TypeError, ValueError) as error:
+        status, property_name, location = "incompatible", "pair-shape", str(error)
+    return {"status": status, "issues": [issue(status, property_name, location)]}
+
+
+def local_settlement_rework_allowed(candidate, carried, settled_ordinals, authority):
+    """Check a Coordinator's exact live basis, independently of the native choice."""
+    if (
+        not isinstance(candidate, str)
+        or not candidate
+        or type(carried) is not int
+        or not 0 <= carried <= 4
+        or not isinstance(settled_ordinals, (tuple, list))
+        or any(type(ordinal) is not int for ordinal in settled_ordinals)
+        or list(settled_ordinals)
+        != list(range(carried + 1, carried + 1 + len(settled_ordinals)))
+        or carried + len(settled_ordinals) > 4
+        or not isinstance(authority, dict)
+        or authority.get("candidate") != candidate
+        or authority.get("settled_ordinals") != list(settled_ordinals)
+        or authority.get("carried") != carried
+        or authority.get("history_current") is not True
+        or authority.get("consumed") is not False
+        or not authority.get("reference")
+    ):
+        return False
+    if carried + len(settled_ordinals) == 4:
+        return (
+            authority.get("kind") == "one-shot"
+            and authority.get("scope_current") is True
+        )
+    return (
+        authority.get("kind") in {"initial", "one-shot"}
+        and authority.get("scope_current") is True
+    )
+
+
+class PairQualification:
+    """Prove closed declarations and live evidence across the two native scopes."""
+
+    def __init__(
+        self, base, group, binding, context, signatures, contracts, verified, budget
+    ):
+        self.documents = {"base": base, "group": group}
+        self.binding = binding
+        self.context = context
+        self.declarations = {
+            (part, name): declaration
+            for part, nodes in binding["nodes"].items()
+            for name, declaration in nodes.items()
+        }
+        self.signatures = capability_signatures(3)
+        from adaptive_suitability import bootstrap_contracts
+
+        self.trusted_contracts = {
+            **load_operation_contracts(3),
+            **bootstrap_contracts(),
+        }
+        self.contracts = dict(self.trusted_contracts)
+        self.verified = verified
+        self.budget = budget
+        self.states = 0
+        self.operations = {}
+        self.obligations = []
+        self.capabilities = defaultdict(list)
+        self.placements = {}
+        self.definitions = {}
+        self.items = {}
+        self.relay_outputs = {}
+        self.options = {}
+        self.edges = {}
+        self.guards = {}
+        self.domains = defaultdict(list)
+        self.obligation_inputs = defaultdict(set)
+        self.managed_reviews = {}
+        self.settlement_routes = {}
+        self.port_specs = {
+            "plan": {row["id"]: row for row in group["plan_inputs"]},
+            "execution_result": {
+                row["id"]: row for row in base["execution_group"]["result_items"]
+            },
+        }
+        for supplied in (signatures or {}, binding.get("capability_definitions", {})):
+            self.merge(self.signatures, supplied, "capability-contract-conflict")
+        for supplied in (
+            contracts or {},
+            binding.get("semantic_contracts", {}),
+            verified,
+        ):
+            self.merge(self.contracts, supplied, "operation-contract-conflict")
+
+    @staticmethod
+    def require(condition, name, where, status="incompatible"):
+        if not condition:
+            raise BundleError(
+                status, f"{name}: {where}", {"property": name, "location": where}
+            )
+
+    def merge(self, registry, supplied, name):
+        for key, value in supplied.items():
+            self.require(key not in registry or registry[key] == value, name, key)
+            registry[key] = value
+
+    def index(self):
+        for part, document in self.documents.items():
+            for row in document["graph"]["nodes"]:
+                key = part, row["id"]
+                self.require(key not in self.placements, "placement-identity", key)
+                definition = document["node_definitions"][row["use"]]
+                self.placements[key] = row
+                self.definitions[key] = definition
+                items = definition.get("items", [])
+                self.items[key] = {item["id"]: item for item in items}
+                self.require(len(self.items[key]) == len(items), "item-identity", key)
+                digest = sha256(canonical_json(definition))
+                contract = self.contracts.get(digest, {})
+                relays = self.items[key].keys() & set(contract.get("relay_outputs", []))
+                if relays and (
+                    digest in self.trusted_contracts
+                    or digest in self.verified
+                    or derived_pair_contract(
+                        definition, contract, self.trusted_contracts
+                    )
+                ):
+                    self.relay_outputs[key] = relays
+                options = definition.get("options", [])
+                self.options[key] = {option["id"]: option for option in options}
+                routes = row.get("routes", {})
+                if definition["type"] == "decision":
+                    self.require(
+                        routes.keys() == self.options[key].keys()
+                        and len(self.options[key]) == len(options)
+                        and "next" not in row
+                        and "terminal" not in row,
+                        "decision-wiring",
+                        key,
+                    )
+                    self.edges[key] = routes
+                else:
+                    self.require(
+                        definition["type"] == "action"
+                        and not routes
+                        and (("next" in row) != (row.get("terminal") is True)),
+                        "action-wiring",
+                        key,
+                    )
+                    self.edges[key] = (
+                        {"advance": {"effect": "advance", "to": row["next"]}}
+                        if "next" in row
+                        else {}
+                    )
+        self.require(
+            self.placements.keys() == self.declarations.keys(),
+            "placement-coverage",
+            "pair",
+        )
+
+    def spec(self, key):
+        if key[0] == "local":
+            return self.items[key[1:3]][key[3]]
+        return self.port_specs[key[0]][key[1]]
+
+    def selected(self, consumer, endpoint, *, required):
+        scope = endpoint[0]
+        if (scope == "local" and endpoint[1] != consumer[0]) or (
+            scope != "local"
+            and (consumer[0], scope)
+            not in {("base", "execution_result"), ("group", "plan")}
+        ):
+            return False
+        for ref in self.placements[consumer].get("evidence_from", []):
+            if ref["scope"] != endpoint[0] or (
+                required and not ref.get("required", True)
+            ):
+                continue
+            if endpoint[0] == "local" and ref["node"] != endpoint[2]:
+                continue
+            if endpoint[-1] in ref.get("items", []) or (
+                not required and "items" not in ref and endpoint[0] == "local"
+            ):
+                return True
+        return False
+
+    def evidence_chain(self, consumer, endpoint, live=None):
+        """Trace an exact item through required evidence interfaces in one scope."""
+        visited, pending = set(), [consumer]
+        while pending:
+            key = pending.pop()
+            if key in visited:
+                continue
+            visited.add(key)
+            if self.selected(key, endpoint, required=True) and (
+                live is None
+                or endpoint[0] != "local"
+                or live.get(endpoint[1:3], "skipped") != "skipped"
+            ):
+                return True
+            for ref in self.placements[key].get("evidence_from", []):
+                if ref["scope"] != "local" or not ref.get("required", True):
+                    continue
+                source = key[0], ref["node"]
+                relays = self.relay_outputs.get(source, set())
+                if relays.intersection(ref.get("items", relays)) and (
+                    live is None or live.get(source, "skipped") != "skipped"
+                ):
+                    pending.append(source)
+        return False
+
+    def obligation_evidence_reaches(self, name, consumer, endpoint, live=None):
+        if self.evidence_chain(consumer, endpoint, live):
+            return True
+        assessor = self.binding["obligations"][name]["assessor"]
+        if assessor is None:
+            return False
+        key = assessor["document"], assessor["node"]
+        # Evidence can also support a selected assessment output. The original
+        # value reaches the Evaluator, and the Decision consumes the assessment.
+        return (
+            self.declarations.get(key, {}).get("role") == "evaluator"
+            and self.evidence_chain(key, endpoint, live)
+            and any(
+                self.evidence_chain(consumer, ("local", *key, item), live)
+                for item in self.items[key]
+            )
+        )
+
+    def inspect_obligation(self, name, *, criterion=True):
+        obligation = self.binding["obligations"][name]
+        decision = obligation["decision"]
+        consumer = decision["document"], decision["node"]
+        self.require(
+            self.definitions.get(consumer, {}).get("type") == "decision",
+            "obligation-consumer",
+            name,
+        )
+        producers, evidence = (
+            {scoped_endpoint(consumer[0], endpoint) for endpoint in obligation[field]}
+            for field in ("producers", "evidence")
+        )
+        for endpoint in producers | evidence:
+            self.spec(endpoint)
+            self.require(
+                self.obligation_evidence_reaches(name, consumer, endpoint),
+                "obligation-evidence",
+                (name, consumer, endpoint),
+            )
+        for endpoint in evidence:
+            self.require(
+                endpoint in producers
+                or (
+                    endpoint[0] == "local"
+                    and any(
+                        self.evidence_chain(endpoint[1:3], producer)
+                        for producer in producers
+                    )
+                ),
+                "obligation-producer",
+                (name, endpoint),
+            )
+        assessor = obligation["assessor"]
+        if assessor is not None:
+            key = assessor["document"], assessor["node"]
+            connected = [
+                ("local", *key, item)
+                for item in self.items.get(key, {})
+                if self.evidence_chain(consumer, ("local", *key, item))
+            ]
+            self.require(
+                self.declarations.get(key, {}).get("role") == "evaluator" and connected,
+                "obligation-assessor",
+                (name, consumer, key),
+            )
+            if criterion:
+                for endpoint in producers | evidence:
+                    if endpoint[0] != "local" or endpoint[1:3] != key:
+                        self.require(
+                            self.evidence_chain(key, endpoint),
+                            "obligation-assessor-input",
+                            (name, key, endpoint),
+                        )
+            # The consuming path needs at least one current assessment output.
+            self.obligation_inputs[consumer].add((name, connected[0]))
+        self.obligation_inputs[consumer].update(
+            (name, endpoint) for endpoint in producers | evidence
+        )
+
+    def capability(self, key, claim):
+        name = claim["signature"]
+        spec = self.signatures.get(name)
+        self.require(spec is not None, "unknown-capability", name, "not-established")
+        self.require(
+            spec["kind"] == self.definitions[key]["type"], "capability-kind", key
+        )
+        fields, options = claim["fields"], claim.get("options", {})
+        self.require(
+            fields.keys() == spec["fields"].keys()
+            and options.keys() == set(spec.get("options", []))
+            and len(set(options.values())) == len(options)
+            and set(options.values()) <= self.options[key].keys(),
+            "capability-fields-or-options",
+            key,
+        )
+        if name in {
+            "aquarium.shared.review-control/v3",
+            "aquarium.shared.packaged-review-control/v3",
+        }:
+            self.require(
+                set(options.values()) == self.options[key].keys(),
+                "review-option-set",
+                key,
+            )
+        for field, expected in spec["fields"].items():
+            endpoint = scoped_endpoint(key[0], fields[field])
+            actual = self.spec(endpoint)
+            self.require(
+                endpoint[0] in expected["scopes"], "capability-scope", (key, field)
+            )
+            if expected["relation"] == "produced":
+                self.require(
+                    endpoint[:3] == ("local", *key), "capability-producer", (key, field)
+                )
+            else:
+                self.require(
+                    self.selected(key, endpoint, required=True),
+                    "capability-evidence",
+                    (key, field),
+                )
+            for constraint, wanted in expected.items():
+                if constraint not in {"guard_uses", "scopes", "relation"}:
+                    found = actual.get(
+                        constraint, False if constraint == "required" else None
+                    )
+                    if constraint == "required_when":
+                        wanted = [
+                            {
+                                **condition,
+                                "item": scoped_endpoint(
+                                    key[0], fields[condition["item"]]
+                                )[-1]
+                                if condition["item"] in fields
+                                else condition["item"],
+                            }
+                            for condition in wanted
+                        ]
+                    self.require(
+                        found == wanted,
+                        "capability-item-contract",
+                        (key, field, constraint),
+                    )
+            for guard in expected.get("guard_uses", []):
+                option = options[guard["option"]]
+                self.require(
+                    (endpoint, guard["predicate"]) in self.guards[key, option],
+                    "capability-guard",
+                    (key, option, field),
+                )
+        self.capabilities[name].append((key, claim))
+
+    def inspect_node(self, key):
+        part, name = key
+        placement, definition = self.placements[key], self.definitions[key]
+        declaration = self.declarations[key]
+        for item in self.items[key].values():
+            order = list(self.items[key])
+            for cond in item.get("required_when", []):
+                host = self.items[key].get(cond["item"])
+                self.require(
+                    host
+                    and host.get("required")
+                    and order.index(host["id"]) < order.index(item["id"]),
+                    "conditional-requiredness",
+                    (key, item["id"]),
+                )
+                validate_predicate(host, cond)
+        for ref in placement.get("evidence_from", []):
+            scope = ref["scope"]
+            self.require(
+                scope == "local"
+                or (part, scope) in {("base", "execution_result"), ("group", "plan")},
+                "evidence-scope",
+                key,
+            )
+            if scope == "local":
+                self.require(
+                    (part, ref["node"]) in self.items and ref["node"] != name,
+                    "local-evidence",
+                    key,
+                )
+            for item in ref.get("items", []):
+                self.spec(scoped_endpoint(part, {**ref, "item": item}))
+        for option, route in self.edges[key].items():
+            effect = route["effect"]
+            if effect == "replan":
+                self.require("to" not in route, "replan-target", key)
+            else:
+                self.require(
+                    effect in {"advance", "rework"}
+                    and (part, route["to"]) in self.placements,
+                    "route-target",
+                    key,
+                )
+            guards = []
+            for guard in self.options[key].get(option, {}).get("guards", []):
+                endpoint = scoped_endpoint(part, guard["evidence"])
+                self.require(
+                    self.selected(key, endpoint, required=True),
+                    "guard-source",
+                    (key, option),
+                )
+                predicate = {k: v for k, v in guard.items() if k != "evidence"}
+                validate_predicate(self.spec(endpoint), predicate)
+                guards.append((endpoint, predicate))
+                self.domains[endpoint].append(predicate)
+            self.guards[key, option] = guards
+            if effect == "replan" and part == "group":
+                self.require(len(guards) == 3, "replan-triple", (key, option))
+                sources = {ep[1:3] for ep, _ in guards if ep[0] == "local"}
+                self.require(
+                    len(sources) == 1
+                    and all(ep[0] == "local" for ep, _ in guards)
+                    and self.declarations[next(iter(sources))]["role"] == "evaluator"
+                    and {ep[-1]: p for ep, p in guards}
+                    == {
+                        "assessment-verdict": {"equals": "failure"},
+                        "assessment-stage": {"equals": "scored"},
+                        "assessment-score": {"at_least": 80},
+                    },
+                    "replan-triple",
+                    (key, option),
+                )
+            for endpoint, predicate in guards:
+                if endpoint[-1] in {"assessment-verdict", "evaluator-final-outcome"}:
+                    self.require(
+                        endpoint[0] == "local"
+                        and self.declarations[endpoint[1:3]]["role"] == "evaluator",
+                        "independent-evaluator",
+                        (key, option),
+                    )
+        digest = sha256(canonical_json(definition))
+        contract = self.contracts.get(digest)
+        self.require(
+            contract is not None, "operation-contract", (key, digest), "not-established"
+        )
+        self.require(
+            digest in self.trusted_contracts
+            or digest in self.verified
+            or derived_pair_contract(definition, contract, self.trusted_contracts),
+            "operation-proof",
+            (key, digest),
+            "not-established",
+        )
+        self.require(
+            declaration["kind"] == definition["type"]
+            and declaration["role"] in contract["roles"]
+            and declaration["effects"] == [contract["effect"]],
+            "operation-role-or-effect",
+            key,
+        )
+        self.require(
+            declaration["role"] != "evaluator" or contract["effect"] == "assessment",
+            "independent-evaluator",
+            key,
+        )
+        self.operations["/".join(key)] = {
+            "digest": digest,
+            "origin_digest": (
+                sha256(canonical_json(contract["derivation"]["definition"]))
+                if contract.get("derivation")
+                else digest
+            ),
+            "role": declaration["role"],
+            "role_slots": declaration.get("role_slots", []),
+            "user_directions": contract.get("user_directions", {}),
+        }
+        self.inspect_slots(key, contract)
+        for claim in declaration["capabilities"]:
+            self.capability(key, claim)
+
+    def inspect_slots(self, key, contract):
+        decl = self.declarations[key]
+        assigned = {}
+        for slot in decl.get("role_slots", []):
+            role = {
+                "Coordinator": "coordinator",
+                "Epic Evaluator": "evaluator",
+                "Task Evaluator": "evaluator",
+                "Task Operator": "evaluator"
+                if slot["duty"] == "verification"
+                else "executor",
+            }.get(slot["role"])
+            self.require(role in contract["roles"], "role-slot-authority", key)
+            for item in slot.get("items", []):
+                self.require(
+                    item in self.items[key] and item not in assigned,
+                    "role-slot-item",
+                    (key, item),
+                )
+                assigned[item] = role
+        for item, direction in contract.get("user_directions", {}).items():
+            self.require(
+                item in self.items[key] or item in self.options[key],
+                "user-direction",
+                (key, item),
+            )
+            if direction == "coordinator-control" and item in self.items[key]:
+                self.require(
+                    assigned.get(item) == "coordinator",
+                    "user-direction-owner",
+                    (key, item),
+                )
+        if "local-settlement-authority" in self.items[key]:
+            self.require(
+                assigned.get("local-settlement-authority") == "coordinator"
+                and assigned.get("local-settlement-authority-evidence") == "coordinator"
+                and assigned.get("settlement-evidence") == "executor",
+                "local-settlement-slot",
+                key,
+            )
+        for item in (
+            "integration-assessment-report",
+            "integration-to-report-one",
+            "integration-to-report-two",
+        ):
+            if (
+                item not in self.items[key]
+                or "integration-to-report-one" not in self.items[key]
+            ):
+                continue
+            slots = [
+                slot
+                for slot in decl.get("role_slots", [])
+                if item in slot.get("items", [])
+            ]
+            expected = (
+                "Epic Evaluator"
+                if item == "integration-assessment-report"
+                else "Task Operator"
+            )
+            self.require(
+                len(slots) == 1 and slots[0]["role"] == expected,
+                "integration-panel-slot",
+                key,
+            )
+            self.require(len(slots[0]["items"]) == 1, "integration-panel-distinct", key)
+
+    def governance(self):
+        base = self.documents["base"]
+        boundary = base["execution_group"]
+        anchor = "base", boundary["anchor"]
+        suffix = "base", boundary["success_return"]
+        family = self.binding["family"]
+        group = self.documents["group"]
+        packaged = any(
+            claim["signature"] == "aquarium.shared.packaged-review-control/v3"
+            for (part, _), declaration in self.declarations.items()
+            if part == "group"
+            for claim in declaration["capabilities"]
+        )
+        squad = packaged and self.binding["entrypoints"] == ["epic-squad"]
+        expected = (
+            0
+            if family in {"design", "diagnosis"}
+            else 2
+            if squad and family == "goal"
+            else 1
+        )
+        checks = [
+            item
+            for item, spec in self.items[anchor].items()
+            if spec["type"] == "check_result" and item in boundary["plan_inputs"]
+        ]
+        self.require(
+            len(checks) == expected
+            and all(
+                self.items[anchor][item].get("required")
+                and self.items[anchor][item].get("accepted_outcomes") == ["pass"]
+                for item in checks
+            ),
+            "anchor-plan-gate",
+            anchor,
+        )
+        gate = (
+            "aquarium.goal.squad-plan-gate/v3"
+            if expected == 2
+            else "aquarium.shared.plan-gate/v3"
+        )
+        if expected:
+            self.require(
+                any(key == anchor for key, _ in self.capabilities[gate]),
+                "anchor-plan-gate",
+                anchor,
+            )
+        self.require(
+            base.get("goal_tracking") is True, "session-goal-ownership", "base"
+        )
+        expected_goals = {
+            ("base", row["node"]["node"]): row["outcomes"]
+            for row in self.binding["goal_assessments"]
+        }
+        actual_goals = {
+            key: row["assessment"]["outcomes"]
+            for key, row in self.definitions.items()
+            if row.get("assessment", {}).get("target") == "session_goal"
+        }
+        self.require(actual_goals == expected_goals, "session-goal-ownership", "pair")
+        replans = {
+            key[1]
+            for key, routes in self.edges.items()
+            if key[0] == "base"
+            and any(r["effect"] == "replan" for r in routes.values())
+        }
+        self.require(
+            replans == set(boundary["replan_decisions"]), "base-replan-boundary", "base"
+        )
+        suffix_nodes = self.advance_reachable(suffix)
+        for key in self.definitions:
+            declaration = self.declarations[key]
+            governance = (
+                any(
+                    any(
+                        word in cap["signature"]
+                        for word in ("commit", "closeout", "approval", "acceptance")
+                    )
+                    for cap in declaration["capabilities"]
+                )
+                or "finalization" in declaration["effects"]
+                or key in actual_goals
+            )
+            if governance:
+                self.require(key in suffix_nodes, "immutable-base-governance", key)
+            if key[0] == "group" and family in {"design", "diagnosis"}:
+                self.require(
+                    "work" not in declaration["effects"], "read-only-group", key
+                )
+            if key[0] == "base" and key in suffix_nodes:
+                for route in self.edges[key].values():
+                    if route["effect"] != "replan":
+                        self.require(
+                            ("base", route["to"]) in suffix_nodes,
+                            "base-suffix-boundary",
+                            key,
+                        )
+        self.profile_governance(family, packaged, suffix_nodes)
+        for row in self.binding["closeout"]:
+            key = ("base", row["node"]["node"])
+            self.require(
+                self.placements[key].get("terminal") is True, "base-closeout", key
+            )
+        group_terminal = next(
+            ("group", row["id"])
+            for row in group["graph"]["nodes"]
+            if row.get("terminal")
+        )
+        return anchor, suffix, group_terminal
+
+    def advance_reachable(self, entry):
+        remaining, visited = [entry], set()
+        while remaining:
+            key = remaining.pop()
+            if key in visited:
+                continue
+            visited.add(key)
+            remaining.extend(
+                (key[0], r["to"])
+                for r in self.edges[key].values()
+                if r["effect"] == "advance"
+            )
+        return visited
+
+    def profile_governance(self, family, packaged, suffix):
+        # The selected family shell owns its end-to-end governance. Match its retained
+        # definitions and protected edges, while allowing a fresh prefix and Group work.
+        candidates = [
+            row
+            for version, row in source_records(generation=3)
+            if row["family"] == family
+            and set(row["binding"]["entrypoints"]) == set(self.binding["entrypoints"])
+        ]
+        reference = None
+        for row in candidates:
+            origin = explicit_binding(3, row)
+            policy = native_document(
+                (ASSETS / row["package"]["base"]).read_bytes(), "podway.procedure/v3"
+            )
+            scope = policy["execution_group"]
+            if scope["anchor"] == self.documents["base"]["execution_group"][
+                "anchor"
+            ] and (
+                row["base"]["id"] == self.binding["base"]["id"] or reference is None
+            ):
+                reference = (row, origin, policy)
+        self.require(
+            reference is not None, "base-governance-profile", family, "not-established"
+        )
+        record, origin, policy = reference
+        boundary = policy["execution_group"]
+        self.require(
+            self.documents["base"]["execution_group"] == boundary,
+            "base-port-governance",
+            family,
+        )
+        self.require(
+            self.binding["goal_assessments"] == origin["goal_assessments"]
+            and self.binding["closeout"] == origin["closeout"],
+            "base-closeout-policy",
+            family,
+        )
+        for row in policy["graph"]["nodes"]:
+            key = "base", row["id"]
+            self.require(
+                (key in suffix or row["id"] == boundary["anchor"])
+                and self.placements.get(key) == row
+                and self.definitions[key] == policy["node_definitions"][row["use"]]
+                and self.declarations[key] == origin["nodes"]["base"][row["id"]],
+                "base-governance-proof",
+                key,
+            )
+        self.return_frontier = self.reference_return_frontier(record)
+        # Use the adopted obligation to identify the achievement option even when
+        # a candidate changes which evidence it claims for that obligation.
+        self.completion_options = {
+            (key, name): claim["options"]["verify-achieved"]
+            for key, claim in self.capabilities["aquarium.shared.completion-proof/v3"]
+            for name, obligation in origin["obligations"].items()
+            if obligation["decision"] == {"document": key[0], "node": key[1]}
+            and all(ref in obligation["evidence"] for ref in claim["fields"].values())
+        }
+        self.inspect_profile_slots(origin)
+        for protected in (
+            "shared.completion-proof",
+            "shared.hardening-proof-basis",
+            "shared.local-settlement-control",
+            "validation.squad-integration-panel",
+            "validation.restored-integration-basis",
+            "validation.whole-epic-assessment",
+            "validation.whole-epic-confirmation",
+            "shared.review-route-binding",
+        ):
+            signature = f"aquarium.{protected}/v3"
+            required = sum(
+                cap["signature"] == signature
+                for nodes in origin["nodes"].values()
+                for decl in nodes.values()
+                for cap in decl["capabilities"]
+            )
+            self.require(
+                len(self.capabilities[signature]) >= required,
+                "required-governance-capability",
+                signature,
+            )
+        if family not in {"design", "diagnosis"}:
+            name = "packaged-review-control" if packaged else "review-control"
+            self.require(
+                self.capabilities[f"aquarium.shared.{name}/v3"],
+                "review-budget-control",
+                family,
+            )
+
+    def inspect_profile_slots(self, origin):
+        for part, nodes in origin["nodes"].items():
+            for node, declaration in nodes.items():
+                slots = declaration.get("role_slots")
+                if slots:
+                    actual = self.declarations.get((part, node), {}).get(
+                        "role_slots", []
+                    )
+                    self.require(
+                        len(slots) == len(actual)
+                        and all(slot in actual for slot in slots),
+                        "profile-role-slots",
+                        (part, node),
+                    )
+
+    def inspect_managed_review(self, terminal):
+        for key, claim in self.capabilities["aquarium.shared.review-control/v3"]:
+            fields = {
+                name: scoped_endpoint(key[0], ref)
+                for name, ref in claim["fields"].items()
+            }
+            ordinal = fields["review-ordinal"]
+            check = fields["review-route-binding-check"]
+            route = claim["options"]["hardening"]
+            destination = self.edges[key][route]
+            recorder = key[0], destination.get("to")
+            evidence = "local", *recorder, "hardening-evidence"
+            self.require(
+                ordinal[1:3] == check[1:3]
+                and destination["effect"] == "advance"
+                and self.items.get(recorder, {}).get(evidence[-1], {}).get("type")
+                == "artifact"
+                and self.selected(recorder, ordinal, required=True)
+                and self.selected(recorder, check, required=True)
+                and (ordinal, {"equals": 2}) in self.guards[key, route]
+                and (check, {"field": "outcome", "equals": "pass"})
+                in self.guards[key, route],
+                "hardening-current-review",
+                key,
+            )
+            self.managed_reviews[key] = (route, recorder, ordinal, check)
+            self.require(
+                self.selected(terminal, evidence, required=False)
+                and all(
+                    self.selected(terminal, item, required=False)
+                    for item in (
+                        ordinal,
+                        check,
+                        (*ordinal[:3], "review-evidence"),
+                    )
+                ),
+                "group-return-review-evidence",
+                (key, terminal),
+            )
+
+    def inspect_local_settlement(self):
+        for key, claim in self.capabilities[
+            "aquarium.shared.local-settlement-control/v3"
+        ]:
+            fields = {
+                name: scoped_endpoint(key[0], ref)
+                for name, ref in claim["fields"].items()
+            }
+            authority = fields["local-settlement-authority"]
+            verdict = fields["assessment-verdict"]
+            basis = fields["local-settlement-authority-evidence"]
+            settle = authority[1:3]
+            options = claim["options"]
+            reviews = [
+                (
+                    review,
+                    control["options"]["settle-low"],
+                    data,
+                    self.edges[review][control["options"]["await-direction"]],
+                )
+                for review, control in self.capabilities[
+                    "aquarium.shared.review-control/v3"
+                ]
+                if (data := self.managed_reviews.get(review))
+                and self.edges[review][control["options"]["settle-low"]]
+                == {"effect": "advance", "to": settle[-1]}
+            ]
+            adverse = ("blocker-found", "incomplete")
+            wait = self.edges[key][options["await-direction"]]
+            slots = self.declarations.get(settle, {}).get("role_slots", [])
+            self.require(
+                authority == ("local", *settle, "local-settlement-authority")
+                and basis == ("local", *settle, "local-settlement-authority-evidence")
+                and self.selected(key, basis, required=True)
+                and any(
+                    slot["role"] == "Coordinator"
+                    and slot["scope"] == "local-settlement-authority"
+                    and {authority[-1], basis[-1]} <= set(slot.get("items", []))
+                    for slot in slots
+                )
+                and len(reviews) == 1
+                and all(
+                    self.edges[key][options[name]]["effect"] == "rework"
+                    for name in adverse
+                )
+                and wait["effect"] == "advance"
+                and wait == reviews[0][3]
+                and self.trusted_contracts.get(
+                    self.operations[f"{key[0]}/{wait['to']}"]["origin_digest"], {}
+                )
+                .get("basis", {})
+                .get("definition")
+                == "await-user-direction",
+                "local-settlement-live-authority",
+                key,
+            )
+            review, settle_option, (_, _, ordinal, check), _ = reviews[0]
+            self.require(
+                self.selected(settle, (*ordinal[:3], "review-evidence"), required=True)
+                and (check, {"field": "outcome", "equals": "pass"})
+                in self.guards[review, settle_option],
+                "local-settlement-live-authority",
+                key,
+            )
+            self.settlement_routes[key] = (
+                settle,
+                review,
+                settle_option,
+                ordinal,
+                verdict,
+                authority,
+                basis,
+            )
+
+            # The choice is a projection of the Coordinator's current authority basis.
+            # Check the adopted guard partition where this Group consumes ordinal four.
+            current = {
+                "candidate": "current",
+                "carried": 3,
+                "settled_ordinals": [4],
+                "kind": "one-shot",
+                "history_current": True,
+                "scope_current": True,
+                "consumed": False,
+                "reference": "current direction",
+            }
+            for evidence, expected in (
+                (current, True),
+                (current | {"settled_ordinals": []}, False),
+                (current | {"consumed": True}, False),
+                (current | {"kind": "initial"}, False),
+            ):
+                allowed = local_settlement_rework_allowed("current", 3, [4], evidence)
+                for result in adverse:
+                    facts = {
+                        verdict: result,
+                        authority: "correction-authorized"
+                        if allowed
+                        else "direction-required",
+                    }
+                    enabled = [
+                        name
+                        for name, option in options.items()
+                        if all(
+                            evaluate_v3(
+                                self.spec(endpoint),
+                                facts.get(endpoint, ABSENT),
+                                predicate,
+                            )
+                            is True
+                            for endpoint, predicate in self.guards[key, option]
+                        )
+                    ]
+                    self.require(
+                        allowed is expected
+                        and enabled == [result if expected else "await-direction"],
+                        "local-settlement-fourth-review",
+                        (key, result, enabled),
+                    )
+            self.obligations.append(
+                {
+                    "property": "local-settlement-live-authority",
+                    "decision": list(key),
+                    "basis": list(basis),
+                    "review_ordinal": list(ordinal),
+                    "anchor_carryover": ["plan", "consumed-review-ordinals"],
+                    "required": [
+                        "current-candidate",
+                        "retained-review-history",
+                        "settled-ordinals-since-activation",
+                        "unused-applicable-authority",
+                    ],
+                    "routes": [options[name] for name in adverse],
+                    "otherwise": options["await-direction"],
+                }
+            )
+
+    @staticmethod
+    def reference_return_frontier(record):
+        group = native_document(
+            (ASSETS / record["package"]["group"]).read_bytes(),
+            "podway.execution-group/v1",
+        )
+        placements = group["graph"]["nodes"]
+        heads = {node["id"] for node in placements if node.get("terminal")}
+        while True:
+            earlier = {node["id"] for node in placements if node.get("next") in heads}
+            if earlier <= heads:
+                break
+            heads.update(earlier)
+        return {
+            (
+                sha256(canonical_json(group["node_definitions"][node["use"]])),
+                option,
+            ): "stopped"
+            if option in {"stop", "escalate", "stop-with-direction"}
+            else "completed"
+            for node in placements
+            for option, route in node.get("routes", {}).items()
+            if route["effect"] == "advance" and route["to"] in heads
+        }
+
+    def return_disposition(self, trace, terminal):
+        for key, option in reversed(trace):
+            if "work" in self.declarations[key]["effects"]:
+                break
+            if self.definitions[key]["type"] != "decision":
+                continue
+            digest = self.operations["/".join(key)]["origin_digest"]
+            if (digest, option) in self.return_frontier:
+                return self.return_frontier[digest, option]
+        self.require(False, "group-return-without-current-disposition", terminal)
+
+    def inspect_review_attempts(self, key, live, terminal):
+        for review, (hardening, recorder, ordinal, _) in self.managed_reviews.items():
+            if key == recorder:
+                self.require(
+                    live.get(review) == hardening
+                    and live.get(ordinal[1:3], "skipped") != "skipped",
+                    "hardening-current-review",
+                    key,
+                )
+            if key == terminal and live.get(review) == hardening:
+                self.require(
+                    live.get(recorder, "skipped") != "skipped"
+                    and live.get(ordinal[1:3], "skipped") != "skipped",
+                    "group-return-hardening-attempt",
+                    key,
+                )
+        if key in self.settlement_routes:
+            settle, review, option, ordinal, _, _, _ = self.settlement_routes[key]
+            self.require(
+                live.get(review) == option
+                and live.get(settle, "skipped") != "skipped"
+                and live.get(ordinal[1:3], "skipped") != "skipped",
+                "local-settlement-live-authority",
+                key,
+            )
+
+    def independently_authorized_correction(self, key, option, live, assessment):
+        operation = self.operations["/".join(key)]
+        trusted = self.trusted_contracts.get(operation["origin_digest"], {})
+        if trusted.get("user_directions", {}).get(option) != "product-correction":
+            return False
+        order = list(live)
+        return any(
+            endpoint[0] == "local"
+            and endpoint[-1] == "user-direction"
+            and predicate == {"equals": option}
+            and live.get(endpoint[1:3], "skipped") != "skipped"
+            and order.index(endpoint[1:3]) > order.index(assessment)
+            and self.selected(key, (*endpoint[:3], "direction-evidence"), required=True)
+            and ((*endpoint[:3], "scope-unchanged"), {"equals": "in-scope"})
+            in self.guards[key, option]
+            and self.trusted_contracts.get(
+                self.operations["/".join(endpoint[1:3])]["origin_digest"], {}
+            )
+            .get("basis", {})
+            .get("definition")
+            == "await-user-direction"
+            for endpoint, predicate in self.guards[key, option]
+        )
+
+    def require_settlement_authority(self, key, option, live, reachable, logic):
+        for (
+            settle,
+            review,
+            selected,
+            ordinal,
+            verdict,
+            authority,
+            basis,
+        ) in self.settlement_routes.values():
+            assessment = verdict[1:3]
+            if live.get(
+                assessment, "skipped"
+            ) == "skipped" or self.independently_authorized_correction(
+                key, option, live, assessment
+            ):
+                continue
+            authorized = logic.predicate(authority, {"equals": "correction-authorized"})
+            self.require(
+                live.get(settle, "skipped") != "skipped"
+                and live.get(review) == selected
+                and live.get(ordinal[1:3], "skipped") != "skipped"
+                and self.selected(key, basis, required=True)
+                and not logic.all(reachable, logic.negate(authorized)),
+                "local-settlement-live-authority",
+                (key, option, basis),
+            )
+
+    def analyze(self, anchor, suffix, terminal):
+        """Follow live attempts across scoped cuts, with finite state deduplication."""
+        entry = "base", self.documents["base"]["graph"]["entry"]
+        ports = {"plan": anchor, "execution_result": terminal}
+
+        def variable(endpoint):
+            port = ports.get(endpoint[0])
+            return ("local", *port, endpoint[-1]) if port is not None else endpoint
+
+        guard_domains = defaultdict(list)
+        for endpoint, predicates in self.domains.items():
+            guard_domains[variable(endpoint)].extend(predicates)
+        result_conditions = {}
+        for obligations in self.obligation_inputs.values():
+            for _, endpoint in obligations:
+                if endpoint[0] != "execution_result" or self.spec(endpoint).get(
+                    "required"
+                ):
+                    continue
+                result_conditions[endpoint] = [
+                    (
+                        variable(("execution_result", condition["item"])),
+                        {k: v for k, v in condition.items() if k != "item"},
+                    )
+                    for condition in self.spec(endpoint).get("required_when", [])
+                ]
+                for host, predicate in result_conditions[endpoint]:
+                    guard_domains[host].append(predicate)
+        guarded_checks = [
+            key
+            for key in guard_domains
+            if self.spec(key)["type"] == "check_result"
+            and not self.spec(key).get("required")
+        ]
+        for key in guarded_checks:
+            for predicate in self.spec(key).get("required_when", []):
+                guard_domains[(*key[:3], predicate["item"])].append(
+                    {name: value for name, value in predicate.items() if name != "item"}
+                )
+        domains = {}
+        for endpoint, predicates in guard_domains.items():
+            item = self.spec(endpoint)
+            if item["type"] == "check_result":
+                domains[endpoint] = list(
+                    dict.fromkeys(
+                        value[0] if value is not ABSENT else ABSENT
+                        for value in check_domain(item)
+                    )
+                )
+            else:
+                domains[endpoint] = item_domain(item, predicates)
+        for key in guarded_checks:
+            domains[("check-pin", key)] = [True, False]
+        logic = Decisions(domains, node_budget=self.budget)
+        proved_checks = {
+            key: logic.all(
+                logic.predicate(("check-pin", key), {"equals": True}),
+                logic.any(
+                    *(
+                        logic.predicate(key, {"equals": value})
+                        for value in self.spec(key)["accepted_outcomes"]
+                    )
+                ),
+            )
+            for key in guarded_checks
+        }
+        readiness = defaultdict(list)
+        for key, proof in proved_checks.items():
+            predicates = self.spec(key).get("required_when", [])
+            if predicates:
+                due = logic.all(
+                    *(
+                        logic.predicate(
+                            (*key[:3], predicate["item"]),
+                            {
+                                name: value
+                                for name, value in predicate.items()
+                                if name != "item"
+                            },
+                        )
+                        for predicate in predicates
+                    )
+                )
+                readiness[key[1:3]].append(logic.any(logic.negate(due), proof))
+        expressions = {
+            edge: logic.all(
+                *(
+                    logic.predicate(variable(endpoint), predicate)
+                    for endpoint, predicate in guards
+                )
+            )
+            for edge, guards in self.guards.items()
+        }
+        result_availability = {
+            endpoint: logic.all(
+                *(logic.predicate(host, predicate) for host, predicate in conditions)
+            )
+            if conditions
+            else 0
+            for endpoint, conditions in result_conditions.items()
+        }
+        for endpoint, due in result_availability.items():
+            index = logic.indices.get(variable(endpoint))
+            if index is not None:
+                recorded = logic.node(
+                    index, (int(v is not ABSENT) for v in logic.domains[index])
+                )
+                result_availability[endpoint] = logic.any(due, recorded)
+
+        # The adopted hardening proof pairs its artifact with the current disposition.
+        conditional_basis = {}
+        for consumer, claim in self.capabilities[
+            "aquarium.shared.hardening-proof-basis/v3"
+        ]:
+            companion = scoped_endpoint(
+                consumer[0], claim["fields"]["hardening-disposition"]
+            )
+            artifact = scoped_endpoint(
+                consumer[0], claim["fields"]["hardening-evidence"]
+            )
+            if artifact in result_conditions:
+                conditional_basis[consumer, artifact] = companion
+
+        def invalidated_variables(trace, surviving):
+            cut = {node for node, _ in trace[len(surviving) :]}
+            return [
+                variable
+                for variable in domains
+                if (variable[1] if variable[0] == "check-pin" else variable)[1:3] in cut
+            ]
+
+        def assert_proofs(pending_checks, effect):
+            for route, endpoint, unsafe in pending_checks:
+                self.require(
+                    not unsafe,
+                    "check-proof-applicability",
+                    {
+                        "route": [*route[0], route[1]],
+                        "endpoint": endpoint,
+                        "protected_effect": effect,
+                        "witness": logic.witness(unsafe) if unsafe else None,
+                    },
+                )
+
+        def transfer(pending_checks, reachable, invalidated=()):
+            result = []
+            for route, endpoint, unsafe in pending_checks:
+                unsafe = logic.all(unsafe, reachable)
+                if invalidated and unsafe:
+                    unsafe = logic.project(unsafe, invalidated)
+                if unsafe:
+                    result.append((route, endpoint, unsafe))
+            return tuple(dict.fromkeys(result))
+
+        pending = [(entry, (), (), ())]
+        seen = set()
+        reached = set()
+        while pending:
+            key, base_trace, group_trace, pending_checks = pending.pop()
+            state = (key, base_trace, group_trace, pending_checks)
+            if state in seen:
+                continue
+            seen.add(state)
+            self.states += 1
+            if self.states > self.budget:
+                raise AnalysisLimit("pair-trace-budget")
+            part = key[0]
+            trace = base_trace if part == "base" else group_trace
+            live = dict(trace)
+            placement = self.placements[key]
+            self.inspect_review_attempts(key, live, terminal)
+            for name, endpoint in sorted(self.obligation_inputs[key]):
+                self.require(
+                    self.obligation_evidence_reaches(name, key, endpoint, live)
+                    and (endpoint[0] != "execution_result" or bool(group_trace)),
+                    "obligation-live-evidence",
+                    (name, key, endpoint),
+                )
+            if {"work", "finalization"} & set(self.declarations[key]["effects"]):
+                assert_proofs(pending_checks, key)
+            for ref in placement.get("evidence_from", []):
+                if ref["scope"] == "local" and ref.get("required", True):
+                    self.require(
+                        (part, ref["node"]) in live
+                        and live[part, ref["node"]] != "skipped",
+                        "required-live-evidence",
+                        (key, ref["node"]),
+                    )
+            reached.add(key)
+            if key == anchor:
+                if self.capabilities["aquarium.shared.suitability-bootstrap/v3"]:
+                    self.require(
+                        live.get(("base", "suitability-applicability")) == "current",
+                        "pre-anchor-suitability",
+                        key,
+                    )
+                pending.append(
+                    (
+                        ("group", self.documents["group"]["graph"]["entry"]),
+                        (*base_trace, (key, "advance")),
+                        (),
+                        pending_checks,
+                    )
+                )
+                continue
+            if key == terminal:
+                disposition = self.return_disposition(group_trace, terminal)
+                if disposition == "completed" and self.managed_reviews:
+                    self.require(
+                        any(
+                            review in live
+                            and live.get(ordinal[1:3], "skipped") != "skipped"
+                            for review, (
+                                _,
+                                _,
+                                ordinal,
+                                _,
+                            ) in self.managed_reviews.items()
+                        ),
+                        "group-return-review-evidence",
+                        terminal,
+                    )
+                if disposition == "stopped":
+                    # A proved stop exports a stopped result, not Group success authority.
+                    # Any Base route that uses a returned check still proves its own guard.
+                    pending_checks = tuple(
+                        proof for proof in pending_checks if proof[0][0][0] != "group"
+                    )
+                pending.append(
+                    (
+                        suffix,
+                        base_trace,
+                        (*group_trace, (key, "return")),
+                        pending_checks,
+                    )
+                )
+                continue
+            if not self.edges[key] and part == "base":
+                self.require(
+                    any(
+                        self.definitions[node].get("assessment", {}).get("target")
+                        == "session_goal"
+                        for node, _ in base_trace
+                    ),
+                    "goal-before-closeout",
+                    key,
+                )
+            current_guards = [
+                expressions.get((node, option), 1)
+                for node, option in (*base_trace, *group_trace)
+            ]
+            current_guards.extend(
+                condition
+                for node, option in (*base_trace, *group_trace)
+                if option != "skipped"
+                for condition in readiness[node]
+            )
+            returned = variable(("execution_result", "execution-status"))
+            if part == "base" and group_trace and returned in domains:
+                current_guards.append(
+                    logic.predicate(
+                        returned,
+                        {"equals": self.return_disposition(group_trace, terminal)},
+                    )
+                )
+            # Removing live attempts discards exactly their guard contributions on re-entry.
+            for option, route in self.edges[key].items():
+                conditions = list(current_guards)
+                for endpoint, predicate in self.guards[key, option]:
+                    if endpoint[0] == "local" and (
+                        endpoint[1:3] not in live or live[endpoint[1:3]] == "skipped"
+                    ):
+                        conditions.append(0)
+                    else:
+                        conditions.append(
+                            logic.predicate(variable(endpoint), predicate)
+                        )
+                reachable = logic.all(*conditions)
+                if not reachable:
+                    continue
+                for name, endpoint in sorted(self.obligation_inputs[key]):
+                    if endpoint not in result_availability:
+                        continue
+                    if self.completion_options.get((key, name), option) != option:
+                        continue
+                    companion = conditional_basis.get((key, endpoint))
+                    applicable = reachable
+                    if (name, companion) in self.obligation_inputs[key]:
+                        applicable = logic.all(
+                            reachable,
+                            *(
+                                logic.predicate(host, predicate)
+                                for host, predicate in result_conditions[endpoint]
+                            ),
+                        )
+                    self.require(
+                        not logic.all(
+                            applicable, logic.negate(result_availability[endpoint])
+                        ),
+                        "obligation-result-presence",
+                        (name, key, option, endpoint),
+                    )
+                effect = route["effect"]
+                unproved = list(pending_checks)
+                for endpoint, predicate in self.guards[key, option]:
+                    native_key = variable(endpoint)
+                    if native_key not in proved_checks:
+                        continue
+                    unsafe = logic.all(
+                        reachable, logic.negate(proved_checks[native_key])
+                    )
+                    if unsafe:
+                        proof = ((key, option), endpoint, unsafe)
+                        if predicate.get("equals") == "pass":
+                            assert_proofs((proof,), key)
+                        unproved.append(proof)
+                if effect == "replan":
+                    assert_proofs(transfer(unproved, reachable), (key, "replan"))
+                    pending.append((anchor, rework_trace(base_trace, anchor), (), ()))
+                    continue
+                next_key = part, route["to"]
+                invalidated = ()
+                if effect == "rework":
+                    if part == "group":
+                        self.require_settlement_authority(
+                            key, option, live, reachable, logic
+                        )
+                    self.require(
+                        next_key in live,
+                        "visited-rework-target",
+                        (key, option, next_key),
+                    )
+                    updated = rework_trace(trace, next_key)
+                    invalidated = invalidated_variables(trace, updated)
+                else:
+                    self.require(next_key not in live, "advance-cycle", (key, option))
+                    updated = (*trace, (key, option))
+                pending.append(
+                    (
+                        next_key,
+                        updated if part == "base" else base_trace,
+                        group_trace if part == "base" else updated,
+                        transfer(unproved, reachable, invalidated),
+                    )
+                )
+                if placement.get("skip", {}).get("allowed") and effect == "advance":
+                    skipped = (*trace, (key, "skipped"))
+                    pending.append(
+                        (
+                            next_key,
+                            skipped if part == "base" else base_trace,
+                            group_trace if part == "base" else skipped,
+                            pending_checks,
+                        )
+                    )
+            for name in (
+                self.documents[part].get("manual_rework", {}).get("allowed_targets", [])
+            ):
+                target = part, name
+                if target in live:
+                    if part == "base" and (target == anchor or not group_trace):
+                        continue
+                    updated = rework_trace(trace, target)
+                    pending.append(
+                        (
+                            target,
+                            updated if part == "base" else base_trace,
+                            group_trace if part == "base" else updated,
+                            transfer(
+                                pending_checks, 1, invalidated_variables(trace, updated)
+                            ),
+                        )
+                    )
+        self.require(
+            anchor in reached and terminal in reached, "reachable-pair-boundary", "pair"
+        )
+
+    def inspect(self):
+        self.index()
+        for key in self.placements:
+            self.inspect_node(key)
+        anchor, suffix, terminal = self.governance()
+        self.inspect_bootstrap(anchor)
+        for required in self.context.get("due_capabilities", []):
+            self.require(
+                self.capabilities.get(required),
+                "due-capability",
+                required,
+                "not-established",
+            )
+        for required in self.context.get("required_obligations", []):
+            self.require(
+                required in self.binding["obligations"],
+                "required-obligation",
+                required,
+                "not-established",
+            )
+        for required in self.context.get("required_endpoints", []):
+            endpoint = scoped_endpoint(required.get("document"), required)
+            self.spec(endpoint)
+        for name in self.binding["obligations"]:
+            self.inspect_obligation(name, criterion=False)
+        self.inspect_managed_review(terminal)
+        self.inspect_local_settlement()
+        self.analyze(anchor, suffix, terminal)
+
+    def inspect_bootstrap(self, anchor):
+        signature = "aquarium.shared.suitability-bootstrap/v3"
+        records = self.capabilities[signature]
+        if not records:
+            return
+        key = ("base", "suitability-bootstrap")
+        decision = ("base", "suitability-applicability")
+        current = self.edges.get(decision, {}).get("current", {})
+        continuation = ("base", current.get("to"))
+        self.require(
+            len(records) == 1
+            and records[0][0] == key
+            and self.documents["base"]["graph"]["entry"] == key[1]
+            and self.edges[key] == {"advance": {"effect": "advance", "to": decision[1]}}
+            and self.edges.get(decision, {}).keys() == {"current", "reassess"}
+            and self.edges[decision]["reassess"] == {"effect": "rework", "to": key[1]}
+            and current.get("effect") == "advance"
+            and continuation in self.placements
+            and anchor in self.advance_reachable(continuation),
+            "pre-anchor-suitability",
+            key,
+        )
+        self.require(
+            self.binding.get("capability_definitions", {}).get(signature)
+            == self.signatures[signature],
+            "bootstrap-operation-pin",
+            key,
+        )
+
+
 def qualify(
     document,
     binding,
     *,
+    group=None,
+    normalized_pair=None,
     context=None,
     signatures=None,
     operation_contracts=None,
@@ -2808,6 +4375,25 @@ def qualify(
     execution_info=False,
 ):
     """Qualify a natively checked exact source; no providers, files or sessions."""
+    if binding.get("schema") == BINDING_V3:
+        return qualify_pair(
+            document,
+            group,
+            binding,
+            normalized_pair=normalized_pair,
+            context=context,
+            signatures=signatures,
+            operation_contracts=operation_contracts,
+            verified_operation_contracts=verified_operation_contracts,
+            node_budget=node_budget,
+        )
+    if group is not None or normalized_pair is not None:
+        return {
+            "status": "incompatible",
+            "issues": [
+                issue("incompatible", "binding-generation", "group"),
+            ],
+        }
     if binding.get("schema") == "aquarium.procedure-binding/v1":
         return {
             "status": "incompatible",
