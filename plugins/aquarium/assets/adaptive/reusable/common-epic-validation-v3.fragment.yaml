@@ -1,0 +1,1350 @@
+schema: aquarium.procedure-fragment/v3
+id: common-epic-validation-v3
+version: '1'
+target: group
+purpose: Compose owner-independent Epic validation work with exact plan ports, independent assessment and a returned result.
+applicability:
+- Compose into an authorized Epic execution Group with the exact projected scope and evidence.
+parameters: {}
+inputs:
+  scope-evidence:
+    type: artifact
+    required: true
+    endpoint:
+      scope: plan
+      item: scope-evidence
+  team-roster:
+    type: artifact
+    required: true
+    endpoint:
+      scope: plan
+      item: team-roster
+  consumed-review-ordinals:
+    type: integer
+    required: true
+    endpoint:
+      scope: plan
+      item: consumed-review-ordinals
+  remaining-review-authority:
+    type: choice
+    required: true
+    endpoint:
+      scope: plan
+      item: remaining-review-authority
+outputs:
+  execution-status:
+    type: choice
+    required: true
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: execution-status
+  completion-boundary:
+    type: check_result
+    required: true
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: completion-boundary
+  review-route-binding-check:
+    type: check_result
+    required: true
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: review-route-binding-check
+  candidate-evidence:
+    type: artifact
+    required: true
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: candidate-evidence
+  candidate-digest:
+    type: text
+    required: false
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: candidate-digest
+  verification-evidence:
+    type: artifact
+    required: false
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: verification-evidence
+  review-evidence:
+    type: artifact
+    required: false
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: review-evidence
+  hardening-disposition:
+    type: choice
+    required: true
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: hardening-disposition
+  hardening-evidence:
+    type: artifact
+    required: false
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: hardening-evidence
+  stop-evidence:
+    type: artifact
+    required: false
+    endpoint:
+      scope: local
+      node: epic-group-evidence
+      item: stop-evidence
+entry: epic-evidence
+exits:
+  result: epic-group-evidence
+  review-policy: epic-first-view-decision
+node_definitions:
+  epic-evidence:
+    type: action
+    title: Epic evidence
+    intent: Freeze and read original member commits, retained verification and current integration scope.
+    instructions:
+    - 'Accountable role: Coordinator. Freeze and read original member commits, retained verification and current integration scope.'
+    items:
+    - id: integration-basis
+      type: artifact
+      prompt: Record the current integration basis.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-evidence-assessment:
+    type: action
+    title: Epic evidence assessment
+    intent: Independently assess the selected original evidence against the current phase requirements.
+    instructions:
+    - 'Accountable role: Evaluator. Independently assess the selected original evidence against the current phase requirements.'
+    - Use the original requirements and selected current evidence. Report the technical findings and applicability in the independent handoff.
+    - Record success with not-scored and score zero. Use local correction on first failure, lightweight screening on second entry, and scored assessment thereafter.
+    - Score an earlier structural defect only with concrete evidence. Allocate 50 points to structural need, 30 to local correction difficulty and 20 to lack of progress.
+    - Check the current or next Decision entry ordinal. Keep unscored assessments at zero. Explain the evidence and exact component scores outside the typed fields.
+    - Preserve required gaps and earlier failures. The assessment grants no correction, settlement or provider authority.
+    items:
+    - id: assessment-verdict
+      type: choice
+      prompt: Record the current assessment verdict.
+      required: true
+      choices:
+      - success
+      - rework
+      - failure
+      - blocker-found
+      - incomplete
+    - id: assessment-stage
+      type: choice
+      prompt: Record the current assessment stage.
+      required: true
+      choices:
+      - not-scored
+      - lightweight
+      - scored
+    - id: assessment-score
+      type: integer
+      prompt: Record the current assessment score.
+      required: true
+      minimum: 0
+      maximum: 100
+  epic-evidence-decision:
+    type: decision
+    title: Epic evidence decision
+    objective: Select current integration evidence, recovery or exact Task-reopen direction.
+    prompt: Which current evidence supports the epic evidence decision disposition?
+    options:
+    - id: readable
+      label: Readable
+      criteria: The independent assessment establishes the applicable integration input basis.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-evidence-assessment
+          item: assessment-verdict
+        equals: success
+    - id: evidence-gap
+      label: Evidence gap
+      criteria: Missing original evidence can be recovered within the current integration scope.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-evidence-assessment
+          item: assessment-verdict
+        equals: rework
+    - id: stopped
+      label: Stopped
+      criteria: Unavailable or reopened work needs an explicit stopped disposition.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-evidence-assessment
+          item: assessment-verdict
+        equals: incomplete
+    - id: replan
+      label: Replan
+      criteria: A scored current failure justifies changing the execution topology after Coordinator settlement.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-evidence-assessment
+          item: assessment-verdict
+        equals: failure
+      - evidence:
+          scope: local
+          node: epic-evidence-assessment
+          item: assessment-stage
+        equals: scored
+      - evidence:
+          scope: local
+          node: epic-evidence-assessment
+          item: assessment-score
+        at_least: 80
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-check-plan:
+    type: action
+    title: Epic check plan
+    intent: Select affected integration checks and retained evidence against the exact current project scope.
+    instructions:
+    - 'Accountable role: Coordinator. Select affected integration checks and retained evidence against the exact current project scope.'
+    items:
+    - id: check-plan
+      type: artifact
+      prompt: Record the current check plan.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-verify:
+    type: action
+    title: Epic verify
+    intent: Collect direct, support and retained verification on the exact candidate and record actual execution form.
+    instructions:
+    - 'Accountable role: Executor. Collect direct, support and retained verification on the exact candidate and record actual execution form.'
+    - Record Coordinator interpretation, original results and current reuse applicability. Support roles supply facts and no authority or verdict.
+    items:
+    - id: verification-evidence
+      type: artifact
+      prompt: Record the current verification evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-ui-basis:
+    type: action
+    title: Epic ui basis
+    intent: Establish whether the exact changed candidate actually requires the scoped UI review.
+    instructions:
+    - 'Accountable role: Coordinator. Establish whether the exact changed candidate actually requires the scoped UI review.'
+    items:
+    - id: ui-basis
+      type: artifact
+      prompt: Record the current ui basis.
+      required: true
+      allowed_media_types:
+      - application/json
+    - id: ui-applicability
+      type: choice
+      prompt: Record the current ui applicability.
+      required: true
+      choices:
+      - required
+      - not-required
+  epic-ui-route:
+    type: decision
+    title: Epic ui route
+    objective: Route the candidate to independently applicable UI evidence or a justified bypass.
+    prompt: Which current evidence supports the epic ui route disposition?
+    options:
+    - id: inspect
+      label: Inspect
+      criteria: Actual changed UI behavior requires a current scoped review.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-ui-basis
+          item: ui-applicability
+        equals: required
+    - id: not-required
+      label: Not required
+      criteria: Original scope and affected candidate prove the scoped UI review is inapplicable.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-ui-basis
+          item: ui-applicability
+        equals: not-required
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-ui-review:
+    type: action
+    title: Epic ui review
+    intent: Inspect current applicable UI paths and record original observed UI evidence.
+    instructions:
+    - 'Accountable role: Executor. Inspect current applicable UI paths and record original observed UI evidence.'
+    items:
+    - id: ui-review
+      type: artifact
+      prompt: Record the current ui review.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-document-basis:
+    type: action
+    title: Epic document basis
+    intent: Assess documentation requirements against the current candidate and prepare exact record proposals.
+    instructions:
+    - 'Accountable role: Coordinator. Assess documentation requirements against the current candidate and prepare exact record proposals.'
+    - Provide proposals as evidence only. The owner applies any separately approved records in Base.
+    items:
+    - id: documentation-state
+      type: choice
+      prompt: Record the current documentation state.
+      required: true
+      choices:
+      - unchanged
+      - proposed
+      - incomplete
+    - id: documentation-evidence
+      type: artifact
+      prompt: Record the current documentation evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-delivery:
+    type: action
+    title: Epic delivery
+    intent: Bind changed paths, original requirements, exact verification and settled roles to the submitted candidate.
+    instructions:
+    - 'Accountable role: Executor. Bind changed paths, original requirements, exact verification and settled roles to the submitted candidate.'
+    items:
+    - id: delivery-evidence
+      type: artifact
+      prompt: Record the current delivery evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-integration-assessment:
+    type: action
+    title: Epic integration assessment
+    intent: Independently assess the submitted candidate against original requirements and exact applicable receipts.
+    instructions:
+    - 'Accountable role: Evaluator. Independently assess the submitted candidate against original requirements and exact applicable receipts.'
+    - Use the original requirements and selected current evidence. Report the technical findings and applicability in the independent handoff.
+    - Record success with not-scored and score zero. Use local correction on first failure, lightweight screening on second entry, and scored assessment thereafter.
+    - Score an earlier structural defect only with concrete evidence. Allocate 50 points to structural need, 30 to local correction difficulty and 20 to lack of progress.
+    - Check the current or next Decision entry ordinal. Keep unscored assessments at zero. Explain the evidence and exact component scores outside the typed fields.
+    - Preserve required gaps and earlier failures. The assessment grants no correction, settlement or provider authority.
+    items:
+    - id: assessment-verdict
+      type: choice
+      prompt: Record the current assessment verdict.
+      required: true
+      choices:
+      - success
+      - rework
+      - failure
+      - blocker-found
+      - incomplete
+    - id: assessment-stage
+      type: choice
+      prompt: Record the current assessment stage.
+      required: true
+      choices:
+      - not-scored
+      - lightweight
+      - scored
+    - id: assessment-score
+      type: integer
+      prompt: Record the current assessment score.
+      required: true
+      minimum: 0
+      maximum: 100
+    - id: integration-assessment-report
+      type: artifact
+      prompt: Record the current integration assessment report.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-integration-decision:
+    type: decision
+    title: Epic integration decision
+    objective: Use the independent assessment to select the next admitted intake or scoped work.
+    prompt: Which current evidence supports the epic integration decision disposition?
+    options:
+    - id: ready
+      label: Ready
+      criteria: The independent result supports collection of the remaining applicable first views.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-integration-assessment
+          item: assessment-verdict
+        equals: success
+    - id: owned-correction
+      label: Owned correction
+      criteria: An independently established correction belongs to the Epic rather than an existing Task.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-integration-assessment
+          item: assessment-verdict
+        equals: rework
+    - id: stopped
+      label: Stopped
+      criteria: The attributable current result needs an actual stopped or Task-reopen disposition.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-integration-assessment
+          item: assessment-verdict
+        equals: incomplete
+    - id: replan
+      label: Replan
+      criteria: A scored current failure justifies changing the execution topology after Coordinator settlement.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-integration-assessment
+          item: assessment-verdict
+        equals: failure
+      - evidence:
+          scope: local
+          node: epic-integration-assessment
+          item: assessment-stage
+        equals: scored
+      - evidence:
+          scope: local
+          node: epic-integration-assessment
+          item: assessment-score
+        at_least: 80
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-correction-writer:
+    type: action
+    title: Epic correction writer
+    intent: Record the exact Epic-owned correction scope and actual exclusive Writer authority.
+    instructions:
+    - 'Accountable role: Coordinator. Record the exact Epic-owned correction scope and actual exclusive Writer authority.'
+    items:
+    - id: correction-grant
+      type: artifact
+      prompt: Record the current correction grant.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-correct:
+    type: action
+    title: Epic correct
+    intent: Apply only the bounded Epic-owned correction and record the actual candidate and checks.
+    instructions:
+    - 'Accountable role: Executor. Apply only the bounded Epic-owned correction and record the actual candidate and checks.'
+    items:
+    - id: product-correction
+      type: artifact
+      prompt: Record the current product correction.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-correction-settlement:
+    type: action
+    title: Epic correction settlement
+    intent: Verify correction evidence and settle all original modifying descendants and pending operations.
+    instructions:
+    - 'Accountable role: Coordinator. Verify correction evidence and settle all original modifying descendants and pending operations.'
+    items:
+    - id: correction-state
+      type: choice
+      prompt: Record the current correction state.
+      required: true
+      choices:
+      - settled
+      - direction-required
+    - id: correction-evidence
+      type: artifact
+      prompt: Record the current correction evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-correction-return:
+    type: decision
+    title: Epic correction return
+    objective: Return to affected integration checks only on settled scoped correction evidence.
+    prompt: Which current evidence supports the epic correction return disposition?
+    options:
+    - id: settled
+      label: Settled
+      criteria: The exact correction and descendants are settled and must be independently reverified.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-correction-settlement
+          item: correction-state
+        equals: settled
+    - id: direction-required
+      label: Direction required
+      criteria: An unresolved effect or authority gap requires the actual direction boundary.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-correction-settlement
+          item: correction-state
+        equals: direction-required
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-first-view-basis:
+    type: action
+    title: Epic first view basis
+    intent: Bind the complete independent first-view evidence, exact candidate and settled current roles.
+    instructions:
+    - 'Accountable role: Coordinator. Bind the complete independent first-view evidence, exact candidate and settled current roles.'
+    - Read back the original required reports, their current applicability and actual independent role handles.
+    items:
+    - id: first-view-route
+      type: choice
+      prompt: Record the current first view route.
+      required: true
+      choices:
+      - review-ready
+      - owned-correction
+      - evidence-recovery
+      - stopped
+    - id: first-view-evidence
+      type: artifact
+      prompt: Record the current first view evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-first-view-decision:
+    type: decision
+    title: Epic first view decision
+    objective: Choose only after the full current first-view evidence and settlement are established.
+    prompt: Which current evidence supports the epic first view decision disposition?
+    options:
+    - id: review-ready
+      label: Review ready
+      criteria: Complete independent first views and settlement permit proceeding to review policy.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-first-view-basis
+          item: first-view-route
+        equals: review-ready
+    - id: owned-correction
+      label: Owned correction
+      criteria: Both applicable assessments are attributable and the exact independent finding has a viable authorized owner.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-first-view-basis
+          item: first-view-route
+        equals: owned-correction
+    - id: evidence-recovery
+      label: Evidence recovery
+      criteria: Current attributable findings require a specific evidence recovery within the admitted scope.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-first-view-basis
+          item: first-view-route
+        equals: evidence-recovery
+    - id: stopped
+      label: Stopped
+      criteria: Current stopped or Task-owned reopen facts require the user direction boundary.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-first-view-basis
+          item: first-view-route
+        equals: stopped
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-record:
+    type: action
+    title: Epic record
+    intent: Record the exact provider result, explicit waiver or policy evidence, current ordinal and route settlement.
+    instructions:
+    - 'Accountable role: Coordinator. Record the exact provider result, explicit waiver or policy evidence, current ordinal and route settlement.'
+    - Resolve the original approved provider, waiver or explicit policy, original operation, exact target and finding lineage before any dispatch.
+    - "Reconcile ordinals 1\u20133 as work-unit and ordinal 4 as remediation confirmation with retained history. An unsettled operation keeps its pending ordinal."
+    - After exhaustion use current Master direction for exactly one scoped correction and confirmation. A failed or unresolved route does not authorize a fallback provider.
+    - Check the exact Mulgae 0.1.28 contract for Mulgae. Preserve settled original handles and all required read-only support and Writer descendant fences.
+    - Revalidate the preceding exact route before any effect. The budget-exhausted route records actual consumed authority and grants no new review.
+    - Read back the existing pending operation on its original transport before any redispatch. Keep uncertain or unsupported recovery blocked.
+    items:
+    - id: review-evidence
+      type: artifact
+      prompt: Record the current review evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+    - id: review-summary
+      type: text
+      prompt: Record the current review summary.
+      required: true
+      min_length: 1
+      max_length: 500
+      multiline: true
+    - id: review-ordinal
+      type: integer
+      prompt: Record the current review ordinal.
+      required: true
+      minimum: 0
+    - id: review-route-binding-check
+      type: check_result
+      prompt: Record the evidenced outcome for review route binding check.
+      help: Reconcile approved policy, provider or waiver, exact operation identity, candidate digest, finding lineage, slot ordinal and current authority from retained evidence.
+      required: true
+      operation_id: aquarium-v3-review-route-binding
+      operation_digest: sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92
+      accepted_outcomes:
+      - pass
+      - fail
+      - inconclusive
+    - id: review-direction
+      type: choice
+      prompt: Record the current review direction.
+      required: true
+      choices:
+      - standard
+      - direction-required
+  epic-assess:
+    type: action
+    title: Epic assess
+    intent: Independently assess the selected original evidence against the current phase requirements.
+    instructions:
+    - 'Accountable role: Evaluator. Independently assess the selected original evidence against the current phase requirements.'
+    - Use the original requirements and selected current evidence. Report the technical findings and applicability in the independent handoff.
+    - Record success with not-scored and score zero. Use local correction on first failure, lightweight screening on second entry, and scored assessment thereafter.
+    - Score an earlier structural defect only with concrete evidence. Allocate 50 points to structural need, 30 to local correction difficulty and 20 to lack of progress.
+    - Check the current or next Decision entry ordinal. Keep unscored assessments at zero. Explain the evidence and exact component scores outside the typed fields.
+    - Preserve required gaps and earlier failures. The assessment grants no correction, settlement or provider authority.
+    items:
+    - id: assessment-verdict
+      type: choice
+      prompt: Record the current assessment verdict.
+      required: true
+      choices:
+      - success
+      - rework
+      - failure
+      - blocker-found
+      - incomplete
+    - id: assessment-stage
+      type: choice
+      prompt: Record the current assessment stage.
+      required: true
+      choices:
+      - not-scored
+      - lightweight
+      - scored
+    - id: assessment-score
+      type: integer
+      prompt: Record the current assessment score.
+      required: true
+      minimum: 0
+      maximum: 100
+  epic-route:
+    type: decision
+    title: Epic route
+    objective: Use accepted technical evidence and carried review authority to select the next scoped step.
+    prompt: Which current evidence supports the epic route disposition?
+    options:
+    - id: reviewed
+      label: Reviewed
+      criteria: The independent assessment accepts the actual current review result and bound route.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-assess
+          item: assessment-verdict
+        equals: success
+      - evidence:
+          scope: local
+          node: epic-record
+          item: review-direction
+        equals: standard
+      - evidence:
+          scope: local
+          node: epic-record
+          item: review-route-binding-check
+        field: outcome
+        equals: pass
+    - id: correct
+      label: Correct
+      criteria: Independent review requires an in-scope correction while work-unit authority remains.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-assess
+          item: assessment-verdict
+        equals: rework
+      - evidence:
+          scope: local
+          node: epic-record
+          item: review-ordinal
+        at_most: 3
+      - evidence:
+          scope: plan
+          item: consumed-review-ordinals
+        at_most: 3
+      - evidence:
+          scope: local
+          node: epic-record
+          item: review-route-binding-check
+        field: outcome
+        equals: pass
+    - id: await-direction
+      label: Await direction
+      criteria: An unsettled route or new authority gap requires direction while the carried count is below four.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-record
+          item: review-direction
+        equals: direction-required
+      - evidence:
+          scope: plan
+          item: consumed-review-ordinals
+        at_most: 3
+    - id: budget-exhausted
+      label: Budget exhausted
+      criteria: Four carried review ordinals are consumed and the next correction needs fresh explicit authority.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-record
+          item: review-direction
+        equals: direction-required
+      - evidence:
+          scope: plan
+          item: consumed-review-ordinals
+        at_least: 4
+    - id: replan
+      label: Replan
+      criteria: A scored current failure justifies changing the execution topology after Coordinator settlement.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-assess
+          item: assessment-verdict
+        equals: failure
+      - evidence:
+          scope: local
+          node: epic-assess
+          item: assessment-stage
+        equals: scored
+      - evidence:
+          scope: local
+          node: epic-assess
+          item: assessment-score
+        at_least: 80
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-user-direction:
+    type: action
+    title: Epic user direction
+    intent: Obtain actual current user direction for the scoped correction or explicit stop.
+    instructions:
+    - 'Accountable role: Coordinator. Obtain actual current user direction for the scoped correction or explicit stop.'
+    - Preserve the requested effect, exact result and unconsumed one-shot grant. Keep a blocker while current direction is unavailable.
+    items:
+    - id: user-direction
+      type: choice
+      prompt: Record the current user direction.
+      required: true
+      choices:
+      - fix-and-review
+      - stop
+      - escalate
+    - id: scope-unchanged
+      type: choice
+      prompt: Record the current scope unchanged.
+      required: true
+      choices:
+      - in-scope
+      - out-of-scope
+    - id: direction-evidence
+      type: artifact
+      prompt: Record the current direction evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+  epic-direction-decision:
+    type: decision
+    title: Epic direction decision
+    objective: Apply the actual direction to a bounded correction, assessed stop or escalation.
+    prompt: Which current evidence supports the epic direction decision disposition?
+    options:
+    - id: fix-and-review
+      label: Fix and review
+      criteria: The current unused one-shot grant covers this correction and its next confirmation.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-user-direction
+          item: user-direction
+        equals: fix-and-review
+      - evidence:
+          scope: local
+          node: epic-user-direction
+          item: scope-unchanged
+        equals: in-scope
+    - id: stop
+      label: Stop
+      criteria: The user directs an explicit stop with current gaps and original effects retained.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-user-direction
+          item: user-direction
+        equals: stop
+    - id: escalate
+      label: Escalate
+      criteria: An actual scope escalation settles the Group as stopped and preserves the reopened handoff.
+      guards:
+      - evidence:
+          scope: local
+          node: epic-user-direction
+          item: user-direction
+        equals: escalate
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-group-evidence:
+    type: action
+    title: Epic group evidence
+    intent: Assemble the exact checked candidate, record plan and current review or stopped handoff.
+    instructions:
+    - 'Accountable role: Coordinator. Assemble the exact checked candidate, record plan and current review or stopped handoff.'
+    - Preserve status, checks, receipts, evidence for a Task reopen and any original partial effects.
+    - Keep Task acceptance, Master acceptance, application of records and commits in Base.
+    items:
+    - id: execution-status
+      type: choice
+      prompt: Record the current execution status.
+      required: true
+      choices:
+      - completed
+      - stopped
+    - id: completion-boundary
+      type: check_result
+      prompt: Record the evidenced outcome for completion boundary.
+      help: Verify current exact candidate, required verification and review, scope and settlement against the selected complete work, with explicit stopped exclusion.
+      required: true
+      operation_id: aquarium-v3-completion-boundary
+      operation_digest: sha256:50270d1937e4a676584a4715cae0ca7d6471174dc1549d0a00c105caf0703614
+      accepted_outcomes:
+      - pass
+      - fail
+      - inconclusive
+    - id: review-route-binding-check
+      type: check_result
+      prompt: Record the evidenced outcome for review route binding check.
+      help: Reconcile approved policy, provider or waiver, exact operation identity, candidate digest, finding lineage, slot ordinal and current authority from retained evidence.
+      required: true
+      operation_id: aquarium-v3-review-route-binding
+      operation_digest: sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92
+      accepted_outcomes:
+      - pass
+      - fail
+      - inconclusive
+    - id: candidate-evidence
+      type: artifact
+      prompt: Record the current candidate evidence.
+      required: true
+      allowed_media_types:
+      - application/json
+    - id: candidate-digest
+      type: text
+      prompt: Record the current candidate digest.
+      required: false
+      required_when:
+      - item: execution-status
+        equals: completed
+      min_length: 1
+      max_length: 71
+      multiline: true
+    - id: verification-evidence
+      type: artifact
+      prompt: Record the current verification evidence.
+      required: false
+      required_when:
+      - item: execution-status
+        equals: completed
+      allowed_media_types:
+      - application/json
+    - id: review-evidence
+      type: artifact
+      prompt: Record the current review evidence.
+      required: false
+      required_when:
+      - item: execution-status
+        equals: completed
+      allowed_media_types:
+      - application/json
+    - id: hardening-disposition
+      type: choice
+      prompt: Record the current hardening disposition.
+      required: true
+      choices:
+      - none
+      - deferred
+    - id: hardening-evidence
+      type: artifact
+      prompt: Record the current hardening evidence.
+      required: false
+      required_when:
+      - item: hardening-disposition
+        equals: deferred
+      allowed_media_types:
+      - application/json
+    - id: stop-evidence
+      type: artifact
+      prompt: Record the current stop evidence.
+      required: false
+      required_when:
+      - item: execution-status
+        equals: stopped
+      allowed_media_types:
+      - application/json
+placements:
+- id: epic-evidence
+  use: epic-evidence
+  evidence_from:
+  - scope: plan
+    required: true
+    items:
+    - scope-evidence
+    - team-roster
+    - consumed-review-ordinals
+    - remaining-review-authority
+  next: epic-evidence-assessment
+- id: epic-evidence-assessment
+  use: epic-evidence-assessment
+  evidence_from:
+  - scope: local
+    node: epic-evidence
+    required: true
+    items:
+    - integration-basis
+  next: epic-evidence-decision
+- id: epic-evidence-decision
+  use: epic-evidence-decision
+  evidence_from:
+  - scope: local
+    node: epic-evidence-assessment
+    required: true
+    items:
+    - assessment-verdict
+    - assessment-stage
+    - assessment-score
+  routes:
+    readable:
+      to: epic-check-plan
+      effect: advance
+    evidence-gap:
+      to: epic-evidence
+      effect: rework
+    stopped:
+      to: epic-user-direction
+      effect: advance
+    replan:
+      effect: replan
+- id: epic-check-plan
+  use: epic-check-plan
+  evidence_from:
+  - scope: local
+    node: epic-evidence
+    required: true
+    items:
+    - integration-basis
+  - scope: local
+    node: epic-evidence-decision
+    required: true
+  - scope: local
+    node: epic-correction-settlement
+    required: false
+    items:
+    - correction-evidence
+  next: epic-verify
+- id: epic-verify
+  use: epic-verify
+  evidence_from:
+  - scope: local
+    node: epic-check-plan
+    required: true
+    items:
+    - check-plan
+  next: epic-ui-basis
+- id: epic-ui-basis
+  use: epic-ui-basis
+  evidence_from:
+  - scope: local
+    node: epic-verify
+    required: true
+    items:
+    - verification-evidence
+  next: epic-ui-route
+- id: epic-ui-route
+  use: epic-ui-route
+  evidence_from:
+  - scope: local
+    node: epic-ui-basis
+    required: true
+    items:
+    - ui-basis
+    - ui-applicability
+  routes:
+    inspect:
+      to: epic-ui-review
+      effect: advance
+    not-required:
+      to: epic-document-basis
+      effect: advance
+- id: epic-ui-review
+  use: epic-ui-review
+  evidence_from:
+  - scope: local
+    node: epic-ui-basis
+    required: true
+    items:
+    - ui-basis
+  - scope: local
+    node: epic-ui-route
+    required: true
+  next: epic-document-basis
+- id: epic-document-basis
+  use: epic-document-basis
+  evidence_from:
+  - scope: plan
+    required: true
+    items:
+    - scope-evidence
+  - scope: local
+    node: epic-verify
+    required: true
+    items:
+    - verification-evidence
+  - scope: local
+    node: epic-ui-basis
+    required: true
+    items:
+    - ui-basis
+  - scope: local
+    node: epic-ui-route
+    required: true
+  - scope: local
+    node: epic-ui-review
+    required: false
+    items:
+    - ui-review
+  next: epic-delivery
+- id: epic-delivery
+  use: epic-delivery
+  evidence_from:
+  - scope: local
+    node: epic-document-basis
+    required: true
+    items:
+    - documentation-state
+    - documentation-evidence
+  - scope: local
+    node: epic-verify
+    required: true
+    items:
+    - verification-evidence
+  next: epic-integration-assessment
+- id: epic-integration-assessment
+  use: epic-integration-assessment
+  evidence_from:
+  - scope: local
+    node: epic-delivery
+    required: true
+    items:
+    - delivery-evidence
+  - scope: plan
+    required: true
+    items:
+    - scope-evidence
+  next: epic-integration-decision
+- id: epic-integration-decision
+  use: epic-integration-decision
+  evidence_from:
+  - scope: local
+    node: epic-integration-assessment
+    required: true
+    items:
+    - assessment-verdict
+    - assessment-stage
+    - assessment-score
+  routes:
+    ready:
+      to: epic-first-view-basis
+      effect: advance
+    owned-correction:
+      to: epic-correction-writer
+      effect: advance
+    stopped:
+      to: epic-user-direction
+      effect: advance
+    replan:
+      effect: replan
+- id: epic-correction-writer
+  use: epic-correction-writer
+  evidence_from:
+  - scope: local
+    node: epic-integration-decision
+    required: true
+  - scope: local
+    node: epic-delivery
+    required: true
+    items:
+    - delivery-evidence
+  next: epic-correct
+- id: epic-correct
+  use: epic-correct
+  evidence_from:
+  - scope: local
+    node: epic-correction-writer
+    required: true
+    items:
+    - correction-grant
+  next: epic-correction-settlement
+- id: epic-correction-settlement
+  use: epic-correction-settlement
+  evidence_from:
+  - scope: local
+    node: epic-correct
+    required: true
+    items:
+    - product-correction
+  next: epic-correction-return
+- id: epic-correction-return
+  use: epic-correction-return
+  evidence_from:
+  - scope: local
+    node: epic-correction-settlement
+    required: true
+    items:
+    - correction-state
+    - correction-evidence
+  routes:
+    settled:
+      to: epic-check-plan
+      effect: rework
+    direction-required:
+      to: epic-user-direction
+      effect: advance
+- id: epic-first-view-basis
+  use: epic-first-view-basis
+  evidence_from:
+  - scope: local
+    node: epic-integration-assessment
+    required: true
+    items:
+    - integration-assessment-report
+  - scope: local
+    node: epic-delivery
+    required: true
+    items:
+    - delivery-evidence
+  - scope: local
+    node: epic-integration-decision
+    required: true
+  next: epic-first-view-decision
+- id: epic-first-view-decision
+  use: epic-first-view-decision
+  evidence_from:
+  - scope: local
+    node: epic-first-view-basis
+    required: true
+    items:
+    - first-view-route
+    - first-view-evidence
+  routes:
+    owned-correction:
+      to: epic-check-plan
+      effect: rework
+    evidence-recovery:
+      to: epic-check-plan
+      effect: rework
+    stopped:
+      to: epic-user-direction
+      effect: advance
+- id: epic-record
+  use: epic-record
+  evidence_from:
+  - scope: plan
+    required: true
+    items:
+    - consumed-review-ordinals
+    - remaining-review-authority
+  next: epic-assess
+- id: epic-assess
+  use: epic-assess
+  evidence_from:
+  - scope: local
+    node: epic-record
+    required: true
+    items:
+    - review-evidence
+    - review-summary
+    - review-ordinal
+    - review-route-binding-check
+    - review-direction
+  next: epic-route
+- id: epic-route
+  use: epic-route
+  evidence_from:
+  - scope: local
+    node: epic-assess
+    required: true
+    items:
+    - assessment-verdict
+    - assessment-stage
+    - assessment-score
+  - scope: local
+    node: epic-record
+    required: true
+    items:
+    - review-evidence
+    - review-summary
+    - review-ordinal
+    - review-route-binding-check
+    - review-direction
+  - scope: plan
+    required: true
+    items:
+    - consumed-review-ordinals
+    - remaining-review-authority
+  routes:
+    reviewed:
+      to: epic-group-evidence
+      effect: advance
+    correct:
+      to: epic-check-plan
+      effect: rework
+    await-direction:
+      to: epic-user-direction
+      effect: advance
+    budget-exhausted:
+      to: epic-user-direction
+      effect: advance
+    replan:
+      effect: replan
+- id: epic-user-direction
+  use: epic-user-direction
+  next: epic-direction-decision
+- id: epic-direction-decision
+  use: epic-direction-decision
+  evidence_from:
+  - scope: local
+    node: epic-user-direction
+    required: true
+    items:
+    - user-direction
+    - scope-unchanged
+    - direction-evidence
+  routes:
+    fix-and-review:
+      to: epic-evidence
+      effect: rework
+    stop:
+      to: epic-group-evidence
+      effect: advance
+    escalate:
+      to: epic-group-evidence
+      effect: advance
+- id: epic-group-evidence
+  use: epic-group-evidence
+  evidence_from:
+  - scope: local
+    node: epic-evidence
+    required: true
+  - scope: local
+    node: epic-delivery
+    required: false
+    items:
+    - delivery-evidence
+  - scope: local
+    node: epic-first-view-basis
+    required: false
+    items:
+    - first-view-evidence
+  - scope: local
+    node: epic-record
+    required: false
+    items:
+    - review-evidence
+    - review-summary
+    - review-ordinal
+    - review-route-binding-check
+    - review-direction
+  - scope: local
+    node: epic-direction-decision
+    required: false
+internal_rework:
+- from: epic-evidence-decision
+  to: epic-evidence
+- from: epic-correction-return
+  to: epic-check-plan
+- from: epic-first-view-decision
+  to: epic-check-plan
+- from: epic-first-view-decision
+  to: epic-check-plan
+- from: epic-route
+  to: epic-check-plan
+- from: epic-direction-decision
+  to: epic-evidence
+external_rework: {}
+effects:
+- work
+- evidence
+- assessment
+- control
+assessors:
+- node: epic-evidence-assessment
+  covers:
+  - epic-evidence
+- node: epic-integration-assessment
+  covers:
+  - epic-delivery
+- node: epic-assess
+  covers:
+  - epic-record
+origins:
+- id: TODO-PODWAY-0219
+  version: '1'
+  sha256: sha256:fc032e72e329cdff8c59a2c29fd42ec9d2a065a81f0717034149f7b84a974300
+  source: docs/todo/TODO-PODWAY-0219.md
+- id: common-epic-validation
+  version: '1'
+  sha256: sha256:91b5fad6648da1a4d280857ce359e48594454e006bb4f0e6c0853e22823dad43
+  source: adaptive/reusable/common-epic-validation.fragment.yaml
+dependencies:
+- id: conditional-ui-v3
+  version: '1'
+  sha256: sha256:8d046344d5dbc87be7f156986b91094e86116dbe56b6f39354e59d77e043e8c9
+  source: adaptive/reusable/conditional-ui-v3.fragment.json
+- id: technical-review-v3
+  version: '1'
+  sha256: sha256:f1037894e9636f4c8c2107b2bb6b04cf52371595f7dee89d29cdc11b4f11d67b
+  source: adaptive/reusable/technical-review-v3.fragment.json
+- id: documentation-v3
+  version: '1'
+  sha256: sha256:25f364f1f4a8e00d7864555d0f06122af0b480322d1252e6c2ec1c42ad85239d
+  source: adaptive/reusable/documentation-v3.fragment.json

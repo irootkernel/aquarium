@@ -1,0 +1,3041 @@
+{
+  "aquarium.design.application-approval/v3": {
+    "kind": "decision",
+    "guarantee": "application-approval",
+    "fields": {
+      "approval-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "approved",
+          "stopped",
+          "changes-requested",
+          "replan-requested",
+          "retry-application"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "approved"
+            }
+          },
+          {
+            "option": "retry-application",
+            "predicate": {
+              "equals": "retry-application"
+            }
+          },
+          {
+            "option": "stopped",
+            "predicate": {
+              "equals": "stopped"
+            }
+          },
+          {
+            "option": "changes-requested",
+            "predicate": {
+              "equals": "changes-requested"
+            }
+          },
+          {
+            "option": "replan-requested",
+            "predicate": {
+              "equals": "replan-requested"
+            }
+          }
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "applied-matches-approved": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-approved-diff-match",
+        "operation_digest": "sha256:b93347920be81bdc98e1c750964e4d4ed30465493b6f2b51a51f4055644746a7",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "scope-unchanged": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "in-scope",
+          "out-of-scope"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "retry-application",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          },
+          {
+            "option": "changes-requested",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          },
+          {
+            "option": "replan-requested",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "options": [
+      "approved",
+      "retry-application",
+      "stopped",
+      "changes-requested",
+      "replan-requested"
+    ]
+  },
+  "aquarium.design.application-assessment/v3": {
+    "kind": "action",
+    "guarantee": "application-assessment",
+    "fields": {
+      "evaluator-assessment": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "applied-matches-approved": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-approved-diff-match",
+        "operation_digest": "sha256:b93347920be81bdc98e1c750964e4d4ed30465493b6f2b51a51f4055644746a7",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.diagnosis.documentation-approval/v3": {
+    "kind": "decision",
+    "guarantee": "documentation-approval",
+    "fields": {
+      "approval-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "approved",
+          "stopped",
+          "changes-requested",
+          "replan-requested",
+          "retry-application"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "approved"
+            }
+          },
+          {
+            "option": "retry-application",
+            "predicate": {
+              "equals": "retry-application"
+            }
+          },
+          {
+            "option": "stopped",
+            "predicate": {
+              "equals": "stopped"
+            }
+          },
+          {
+            "option": "changes-requested",
+            "predicate": {
+              "equals": "changes-requested"
+            }
+          },
+          {
+            "option": "replan-requested",
+            "predicate": {
+              "equals": "replan-requested"
+            }
+          }
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "applied-matches-approved": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-approved-diff-match",
+        "operation_digest": "sha256:b93347920be81bdc98e1c750964e4d4ed30465493b6f2b51a51f4055644746a7",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "no-unapproved-product-diff": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-no-unapproved-product-diff",
+        "operation_digest": "sha256:e396210c8ae5233a351646f962f55d4bbb87865368d64250e11df696db3ad187",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "scope-unchanged": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "in-scope",
+          "out-of-scope"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "retry-application",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          },
+          {
+            "option": "changes-requested",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          },
+          {
+            "option": "replan-requested",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "options": [
+      "approved",
+      "retry-application",
+      "stopped",
+      "changes-requested",
+      "replan-requested"
+    ]
+  },
+  "aquarium.diagnosis.documentation-assessment/v3": {
+    "kind": "action",
+    "guarantee": "documentation-assessment",
+    "fields": {
+      "evaluator-assessment": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "applied-matches-approved": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-approved-diff-match",
+        "operation_digest": "sha256:b93347920be81bdc98e1c750964e4d4ed30465493b6f2b51a51f4055644746a7",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "no-unapproved-product-diff": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-no-unapproved-product-diff",
+        "operation_digest": "sha256:e396210c8ae5233a351646f962f55d4bbb87865368d64250e11df696db3ad187",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.diagnosis.product-diff-exclusion/v3": {
+    "kind": "action",
+    "guarantee": "zero-unapproved-product-diff",
+    "fields": {
+      "no-unapproved-product-diff": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-no-unapproved-product-diff",
+        "operation_digest": "sha256:e396210c8ae5233a351646f962f55d4bbb87865368d64250e11df696db3ad187",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.goal.squad-epic-contribution/v3": {
+    "kind": "action",
+    "guarantee": "independent-epic-contribution-original",
+    "fields": {
+      "epic-contribution-report": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "The independently authored Epic contribution is required alongside the original Task reports for the same submitted candidate."
+    ]
+  },
+  "aquarium.goal.squad-plan-gate/v3": {
+    "kind": "action",
+    "guarantee": "independent-task-and-epic-plan-assessment",
+    "fields": {
+      "task-plan-assessment-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-task-plan-assessment",
+        "operation_digest": "sha256:51ce1fad915402e172a6cbbf2e7315ea4ecc550e880ca49b073d99a8f7fb10b7",
+        "accepted_outcomes": [
+          "pass"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "epic-plan-assessment-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-epic-plan-assessment",
+        "operation_digest": "sha256:bbe1ac113537a73c52b0e1ef7409c64fa1c3a8c91513f2ad3653afaed37b6b66",
+        "accepted_outcomes": [
+          "pass"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "The Base Anchor requires distinct current Task and Epic assessment passes."
+    ]
+  },
+  "aquarium.goal.squad-task-result/v3": {
+    "kind": "action",
+    "guarantee": "independent-task-result-panel-originals",
+    "fields": {
+      "assessment-verdict": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "success",
+          "rework",
+          "failure",
+          "blocker-found",
+          "incomplete"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "assessment-stage": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "not-scored",
+          "lightweight",
+          "scored"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "assessment-score": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 100,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "task-result-te-report": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "task-result-to-reports": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "The current original TE and independent TO reports and the separate Epic contribution precede correction."
+    ]
+  },
+  "aquarium.shared.closeout-approval/v3": {
+    "kind": "decision",
+    "guarantee": "exact-achieved-candidate-and-current-authority",
+    "fields": {
+      "verify-achieved-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "passed",
+          "not-passed"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "passed"
+            }
+          },
+          {
+            "option": "delegated",
+            "predicate": {
+              "equals": "passed"
+            }
+          }
+        ]
+      },
+      "current-goal-outcome": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "achieved",
+          "not-achieved",
+          "superseded"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "achieved"
+            }
+          },
+          {
+            "option": "delegated",
+            "predicate": {
+              "equals": "achieved"
+            }
+          }
+        ]
+      },
+      "closeout-candidate-binding": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-closeout-candidate-binding",
+        "operation_digest": "sha256:9b9bc0e619100711146906d8be029e4c21c625d93335248444152974fec0733f",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "delegated",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "closeout-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "approved",
+          "delegated",
+          "stopped",
+          "superseded",
+          "changes-requested",
+          "replan-requested"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "approved"
+            }
+          },
+          {
+            "option": "delegated",
+            "predicate": {
+              "equals": "delegated"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "The current proof, achieved goal result and accepted target must agree before the Base applies records or commits."
+    ],
+    "options": [
+      "approved",
+      "delegated"
+    ]
+  },
+  "aquarium.shared.closeout/v3": {
+    "kind": "action",
+    "guarantee": "closeout",
+    "fields": {
+      "closeout-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.shared.commit/v3": {
+    "kind": "action",
+    "guarantee": "commit",
+    "fields": {
+      "commit-receipt": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "verified-record-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Only the current separately granted exact composition reaches this effect. The downstream postcommit Action reads back the same receipt."
+    ]
+  },
+  "aquarium.shared.completion-proof/v3": {
+    "kind": "decision",
+    "guarantee": "completed-result-before-achievement",
+    "fields": {
+      "execution-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "completed",
+          "stopped"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "execution_result"
+        ],
+        "guard_uses": [
+          {
+            "option": "verify-achieved",
+            "predicate": {
+              "equals": "completed"
+            }
+          },
+          {
+            "option": "record-nonachievement",
+            "predicate": {
+              "equals": "stopped"
+            }
+          },
+          {
+            "option": "record-negative-assessment",
+            "predicate": {
+              "equals": "completed"
+            }
+          }
+        ]
+      },
+      "completion-boundary": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-completion-boundary",
+        "operation_digest": "sha256:50270d1937e4a676584a4715cae0ca7d6471174dc1549d0a00c105caf0703614",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "execution_result"
+        ],
+        "guard_uses": [
+          {
+            "option": "verify-achieved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "review-route-binding-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-review-route-binding",
+        "operation_digest": "sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "execution_result"
+        ],
+        "guard_uses": [
+          {
+            "option": "verify-achieved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "evaluator-final-outcome": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "achieved",
+          "not-achieved",
+          "superseded"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "verify-achieved",
+            "predicate": {
+              "equals": "achieved"
+            }
+          },
+          {
+            "option": "record-negative-assessment",
+            "predicate": {
+              "equals": "not-achieved"
+            }
+          },
+          {
+            "option": "record-superseded",
+            "predicate": {
+              "equals": "superseded"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "The selected Group result is completed and its boundary and route checks pass before positive proof. Stopped results cannot enter achieved proof."
+    ],
+    "options": [
+      "verify-achieved",
+      "record-nonachievement",
+      "record-negative-assessment",
+      "record-superseded"
+    ]
+  },
+  "aquarium.shared.correction-commit-authority/v3": {
+    "kind": "action",
+    "guarantee": "correction-commit-authority",
+    "fields": {
+      "exact-grant-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "This correction grant is distinct from the final Epic closeout grant and applies to the exact verified current correction."
+    ]
+  },
+  "aquarium.shared.epic-master-acceptance/v3": {
+    "kind": "action",
+    "guarantee": "exact-current-master-acceptance-and-resolution",
+    "fields": {
+      "master-state": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "accepted",
+          "changes-requested",
+          "replan-requested",
+          "declined",
+          "unbound"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "closeout-resolution": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "new-commit",
+          "verified-existing",
+          "no-new-commit",
+          "unresolved"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "closeout-grant-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "unused-applicable",
+          "none-due",
+          "blocked"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "accepted-closeout-readiness": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-accepted-epic-closeout-readiness",
+        "operation_digest": "sha256:246226b5e70d254a779eeb6126370593e3984f08602f842eb204fd57934e29b3",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "closeout-resolution-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "scope-unchanged": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "in-scope",
+          "out-of-scope"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.shared.epic-master-closeout-control/v3": {
+    "kind": "decision",
+    "guarantee": "grant-bound-or-read-only-master-closeout",
+    "fields": {
+      "closeout-resolution-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      },
+      "master-state": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "accepted",
+          "changes-requested",
+          "replan-requested",
+          "declined",
+          "unbound"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "accepted"
+            }
+          },
+          {
+            "option": "accepted-verified-existing",
+            "predicate": {
+              "equals": "accepted"
+            }
+          },
+          {
+            "option": "accepted-no-new-commit",
+            "predicate": {
+              "equals": "accepted"
+            }
+          },
+          {
+            "option": "stopped",
+            "predicate": {
+              "equals": "declined"
+            }
+          },
+          {
+            "option": "changes-requested",
+            "predicate": {
+              "equals": "changes-requested"
+            }
+          },
+          {
+            "option": "replan-requested",
+            "predicate": {
+              "equals": "replan-requested"
+            }
+          }
+        ]
+      },
+      "accepted-closeout-readiness": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-accepted-epic-closeout-readiness",
+        "operation_digest": "sha256:246226b5e70d254a779eeb6126370593e3984f08602f842eb204fd57934e29b3",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "accepted-verified-existing",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "accepted-no-new-commit",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "closeout-resolution": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "new-commit",
+          "verified-existing",
+          "no-new-commit",
+          "unresolved"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "new-commit"
+            }
+          },
+          {
+            "option": "accepted-verified-existing",
+            "predicate": {
+              "equals": "verified-existing"
+            }
+          },
+          {
+            "option": "accepted-no-new-commit",
+            "predicate": {
+              "equals": "no-new-commit"
+            }
+          }
+        ]
+      },
+      "closeout-grant-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "unused-applicable",
+          "none-due",
+          "blocked"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "unused-applicable"
+            }
+          },
+          {
+            "option": "accepted-verified-existing",
+            "predicate": {
+              "equals": "none-due"
+            }
+          },
+          {
+            "option": "accepted-no-new-commit",
+            "predicate": {
+              "equals": "none-due"
+            }
+          }
+        ]
+      },
+      "scope-unchanged": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "in-scope",
+          "out-of-scope"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "changes-requested",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          },
+          {
+            "option": "replan-requested",
+            "predicate": {
+              "equals": "in-scope"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Verified existing or no-due Master acceptance enters read-only postcommit without an application or commit."
+    ],
+    "options": [
+      "approved",
+      "accepted-verified-existing",
+      "accepted-no-new-commit",
+      "stopped",
+      "changes-requested",
+      "replan-requested"
+    ]
+  },
+  "aquarium.shared.epic-task-acceptance/v3": {
+    "kind": "action",
+    "guarantee": "epic-task-acceptance",
+    "fields": {
+      "original-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "grant-kind": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "task-commit",
+          "none"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "commit-resolution-mode": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "new-commit",
+          "verified-existing",
+          "unresolved"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "grant-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "unused-applicable",
+          "none-due",
+          "blocked"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "grant-reference": {
+        "type": "artifact",
+        "required": false,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "verified-commit-reference": {
+        "type": "artifact",
+        "required": false,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "acceptance-source": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "user",
+          "epic-delegation",
+          "none"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "acceptance-authority": {
+        "type": "artifact",
+        "required": false,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "accepted-target": {
+        "type": "text",
+        "required": false,
+        "min_length": 1,
+        "max_length": 71,
+        "multiline": true,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "lifecycle-decision": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "record-decision": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "release-note-decision": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "acceptance-basis-current": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "exact",
+          "unbound"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "commit-resolution-current": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "exact",
+          "unbound"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "approval-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "approved",
+          "stopped",
+          "changes-requested",
+          "replan-requested"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "scope-unchanged": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "in-scope",
+          "out-of-scope"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.shared.final-assessment/v3": {
+    "kind": "action",
+    "guarantee": "independent-original-criteria-assessment",
+    "fields": {
+      "evaluator-assessment": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-unmet-criteria": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-unverified-criteria": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-final-outcome": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "achieved",
+          "not-achieved",
+          "superseded"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "criterion_counts": [
+      "evaluator-unmet-criteria",
+      "evaluator-unverified-criteria"
+    ]
+  },
+  "aquarium.shared.goal-disposition/v3": {
+    "kind": "decision",
+    "guarantee": "base-session-goal-disposition",
+    "fields": {},
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "options": [
+      "achieved",
+      "not-achieved",
+      "superseded"
+    ]
+  },
+  "aquarium.shared.group-control-direction/v3": {
+    "kind": "action",
+    "guarantee": "coordinator-authored-direction-and-scope",
+    "fields": {
+      "control-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "continue",
+          "stop",
+          "escalate",
+          "unbound"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "control-scope": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "in-scope",
+          "out-of-scope",
+          "unverified"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "control-direction-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Only the Coordinator role slot can record direction and scope. Researcher and QA output is factual evidence."
+    ]
+  },
+  "aquarium.shared.hardening-proof-basis/v3": {
+    "kind": "decision",
+    "guarantee": "current-hardening-deferral-applicability",
+    "fields": {
+      "hardening-disposition": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "none",
+          "deferred"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "execution_result"
+        ]
+      },
+      "hardening-evidence": {
+        "type": "artifact",
+        "required": false,
+        "required_when": [
+          {
+            "item": "hardening-disposition",
+            "equals": "deferred"
+          }
+        ],
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "execution_result"
+        ]
+      }
+    },
+    "relationships": [
+      "When deferral is present, check the actual original second-ordinal Mulgae basis against the current candidate before positive proof."
+    ]
+  },
+  "aquarium.shared.local-settlement-control/v3": {
+    "kind": "decision",
+    "guarantee": "local-settlement-control",
+    "fields": {
+      "assessment-verdict": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "success",
+          "rework",
+          "failure",
+          "blocker-found",
+          "incomplete"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "settled",
+            "predicate": {
+              "equals": "success"
+            }
+          },
+          {
+            "option": "blocker-found",
+            "predicate": {
+              "equals": "blocker-found"
+            }
+          },
+          {
+            "option": "incomplete",
+            "predicate": {
+              "equals": "incomplete"
+            }
+          },
+          {
+            "option": "await-direction",
+            "predicate": {
+              "not_equals": "success"
+            }
+          },
+          {
+            "option": "replan",
+            "predicate": {
+              "equals": "failure"
+            }
+          }
+        ]
+      },
+      "assessment-stage": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "not-scored",
+          "lightweight",
+          "scored"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "replan",
+            "predicate": {
+              "equals": "scored"
+            }
+          }
+        ]
+      },
+      "assessment-score": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 100,
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "replan",
+            "predicate": {
+              "at_least": 80
+            }
+          }
+        ]
+      },
+      "local-settlement-authority": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "correction-authorized",
+          "direction-required"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "blocker-found",
+            "predicate": {
+              "equals": "correction-authorized"
+            }
+          },
+          {
+            "option": "incomplete",
+            "predicate": {
+              "equals": "correction-authorized"
+            }
+          },
+          {
+            "option": "await-direction",
+            "predicate": {
+              "equals": "direction-required"
+            }
+          }
+        ]
+      },
+      "local-settlement-authority-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "The current independent settlement verdict and live Coordinator review history jointly govern correction or the fresh-direction boundary."
+    ],
+    "options": [
+      "settled",
+      "blocker-found",
+      "incomplete",
+      "await-direction",
+      "replan"
+    ]
+  },
+  "aquarium.shared.packaged-review-control/v3": {
+    "kind": "decision",
+    "guarantee": "packaged-review-control-and-carried-budget",
+    "fields": {
+      "remaining-review-authority": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "work-unit",
+          "confirmation",
+          "direction-required"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "plan"
+        ]
+      },
+      "consumed-review-ordinals": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 4,
+        "relation": "evidence",
+        "scopes": [
+          "plan"
+        ],
+        "guard_uses": [
+          {
+            "option": "correct",
+            "predicate": {
+              "at_most": 3
+            }
+          },
+          {
+            "option": "await-direction",
+            "predicate": {
+              "at_most": 3
+            }
+          },
+          {
+            "option": "budget-exhausted",
+            "predicate": {
+              "at_least": 4
+            }
+          }
+        ]
+      },
+      "assessment-verdict": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "success",
+          "rework",
+          "failure",
+          "blocker-found",
+          "incomplete"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "reviewed",
+            "predicate": {
+              "equals": "success"
+            }
+          },
+          {
+            "option": "correct",
+            "predicate": {
+              "equals": "rework"
+            }
+          },
+          {
+            "option": "replan",
+            "predicate": {
+              "equals": "failure"
+            }
+          }
+        ]
+      },
+      "review-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "standard",
+          "direction-required"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "reviewed",
+            "predicate": {
+              "equals": "standard"
+            }
+          },
+          {
+            "option": "await-direction",
+            "predicate": {
+              "equals": "direction-required"
+            }
+          },
+          {
+            "option": "budget-exhausted",
+            "predicate": {
+              "equals": "direction-required"
+            }
+          }
+        ]
+      },
+      "review-route-binding-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-review-route-binding",
+        "operation_digest": "sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "reviewed",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "correct",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "review-ordinal": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "correct",
+            "predicate": {
+              "at_most": 3
+            }
+          }
+        ]
+      },
+      "assessment-stage": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "not-scored",
+          "lightweight",
+          "scored"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "replan",
+            "predicate": {
+              "equals": "scored"
+            }
+          }
+        ]
+      },
+      "assessment-score": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 100,
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "replan",
+            "predicate": {
+              "at_least": 80
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "The packaged intake and independent assessment dominate the Decision. Both continuation and exhaustion read the carried Anchor plan count."
+    ],
+    "options": [
+      "reviewed",
+      "correct",
+      "await-direction",
+      "budget-exhausted",
+      "replan"
+    ]
+  },
+  "aquarium.shared.phase-assessment/v3": {
+    "kind": "action",
+    "guarantee": "independent-phase-assessment",
+    "fields": {
+      "assessment-verdict": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "success",
+          "rework",
+          "failure",
+          "blocker-found",
+          "incomplete"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "assessment-stage": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "not-scored",
+          "lightweight",
+          "scored"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "assessment-score": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 100,
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.shared.plan-gate/v3": {
+    "kind": "action",
+    "guarantee": "independent-plan-assessment",
+    "fields": {
+      "plan-assessment-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-task-plan-assessment",
+        "operation_digest": "sha256:51ce1fad915402e172a6cbbf2e7315ea4ecc550e880ca49b073d99a8f7fb10b7",
+        "accepted_outcomes": [
+          "pass"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "The Base Anchor requires a current independent pass before activation."
+    ]
+  },
+  "aquarium.shared.postcommit/v3": {
+    "kind": "action",
+    "guarantee": "postcommit",
+    "fields": {
+      "postcommit-state": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "verified",
+          "readback-required",
+          "uncertain"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "postcommit-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.shared.prewrite-diff-approval/v3": {
+    "kind": "decision",
+    "guarantee": "exact-diff-before-tracked-application",
+    "fields": {
+      "approved-diff-digest": {
+        "type": "text",
+        "required": false,
+        "required_when": [
+          {
+            "item": "approval-direction",
+            "equals": "approved"
+          }
+        ],
+        "min_length": 1,
+        "max_length": 71,
+        "multiline": true,
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      },
+      "execution-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "completed",
+          "stopped"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "execution_result"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "completed"
+            }
+          }
+        ]
+      },
+      "approval-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "approved",
+          "stopped",
+          "changes-requested",
+          "replan-requested"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "approved"
+            }
+          }
+        ]
+      },
+      "diff-approval-binding": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "exact",
+          "unbound"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "exact"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "options": [
+      "approved"
+    ]
+  },
+  "aquarium.shared.review-control/v3": {
+    "kind": "decision",
+    "guarantee": "managed-review-control-and-carried-budget",
+    "fields": {
+      "remaining-review-authority": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "work-unit",
+          "confirmation",
+          "direction-required"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "plan"
+        ]
+      },
+      "consumed-review-ordinals": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 4,
+        "relation": "evidence",
+        "scopes": [
+          "plan"
+        ],
+        "guard_uses": [
+          {
+            "option": "correct-work-unit",
+            "predicate": {
+              "at_most": 3
+            }
+          },
+          {
+            "option": "await-direction",
+            "predicate": {
+              "at_most": 3
+            }
+          },
+          {
+            "option": "budget-exhausted",
+            "predicate": {
+              "at_least": 4
+            }
+          }
+        ]
+      },
+      "assessment-verdict": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "success",
+          "rework",
+          "failure",
+          "blocker-found",
+          "incomplete"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "reviewed",
+            "predicate": {
+              "equals": "success"
+            }
+          },
+          {
+            "option": "settle-low",
+            "predicate": {
+              "equals": "success"
+            }
+          },
+          {
+            "option": "hardening",
+            "predicate": {
+              "equals": "success"
+            }
+          },
+          {
+            "option": "correct-work-unit",
+            "predicate": {
+              "equals": "rework"
+            }
+          },
+          {
+            "option": "replan",
+            "predicate": {
+              "equals": "failure"
+            }
+          }
+        ]
+      },
+      "review-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "standard",
+          "local-settle",
+          "hardening-eligible",
+          "direction-required"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "reviewed",
+            "predicate": {
+              "equals": "standard"
+            }
+          },
+          {
+            "option": "settle-low",
+            "predicate": {
+              "equals": "local-settle"
+            }
+          },
+          {
+            "option": "hardening",
+            "predicate": {
+              "equals": "hardening-eligible"
+            }
+          },
+          {
+            "option": "await-direction",
+            "predicate": {
+              "equals": "direction-required"
+            }
+          },
+          {
+            "option": "budget-exhausted",
+            "predicate": {
+              "equals": "direction-required"
+            }
+          }
+        ]
+      },
+      "review-route-binding-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-review-route-binding",
+        "operation_digest": "sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "reviewed",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "settle-low",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "hardening",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "correct-work-unit",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "review-ordinal": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "hardening",
+            "predicate": {
+              "equals": 2
+            }
+          },
+          {
+            "option": "correct-work-unit",
+            "predicate": {
+              "at_most": 3
+            }
+          }
+        ]
+      },
+      "assessment-stage": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "not-scored",
+          "lightweight",
+          "scored"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "replan",
+            "predicate": {
+              "equals": "scored"
+            }
+          }
+        ]
+      },
+      "assessment-score": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0,
+        "maximum": 100,
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "replan",
+            "predicate": {
+              "at_least": 80
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "The selected plan count survives Group replan. Read current review facts and an independent triple before selecting a route."
+    ],
+    "options": [
+      "reviewed",
+      "settle-low",
+      "hardening",
+      "correct-work-unit",
+      "await-direction",
+      "budget-exhausted",
+      "replan"
+    ]
+  },
+  "aquarium.shared.review-policy-admission/v3": {
+    "kind": "decision",
+    "guarantee": "bound-provider-or-waiver-authority",
+    "fields": {
+      "review-policy-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      },
+      "review-policy": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "provider",
+          "waiver",
+          "unresolved"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "equals": "provider"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "equals": "waiver"
+            }
+          }
+        ]
+      },
+      "review-authority": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "provider-current",
+          "waiver-current",
+          "unbound"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "equals": "provider-current"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "equals": "waiver-current"
+            }
+          }
+        ]
+      },
+      "review-provider": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "mulgae",
+          "herdr",
+          "subagent",
+          "none"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "not_equals": "none"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "equals": "none"
+            }
+          }
+        ]
+      },
+      "review-policy-authority-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-review-policy-authority",
+        "operation_digest": "sha256:3792bf0d8bd2f6b4758cb01ba6717fdd5bc5fce69f87d5e49751e40cb10b03fd",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "options": [
+      "provider",
+      "waiver"
+    ]
+  },
+  "aquarium.shared.review-route-binding/v3": {
+    "kind": "action",
+    "guarantee": "current-exact-review-route-binding",
+    "fields": {
+      "review-route-binding-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-review-route-binding",
+        "operation_digest": "sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ]
+  },
+  "aquarium.shared.squad-review-policy-admission/v3": {
+    "kind": "decision",
+    "guarantee": "bound-provider-waiver-or-policy-not-required-authority",
+    "fields": {
+      "review-policy-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      },
+      "review-policy": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "provider",
+          "waiver",
+          "not-required",
+          "unresolved"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "equals": "provider"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "equals": "waiver"
+            }
+          },
+          {
+            "option": "not-required",
+            "predicate": {
+              "equals": "not-required"
+            }
+          }
+        ]
+      },
+      "review-authority": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "provider-current",
+          "waiver-current",
+          "policy-current",
+          "unbound"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "equals": "provider-current"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "equals": "waiver-current"
+            }
+          },
+          {
+            "option": "not-required",
+            "predicate": {
+              "equals": "policy-current"
+            }
+          }
+        ]
+      },
+      "review-provider": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "mulgae",
+          "herdr",
+          "subagent",
+          "none"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "not_equals": "none"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "equals": "none"
+            }
+          },
+          {
+            "option": "not-required",
+            "predicate": {
+              "equals": "none"
+            }
+          }
+        ]
+      },
+      "review-policy-authority-check": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-review-policy-authority",
+        "operation_digest": "sha256:3792bf0d8bd2f6b4758cb01ba6717fdd5bc5fce69f87d5e49751e40cb10b03fd",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "provider",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "waiver",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          },
+          {
+            "option": "not-required",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Read the original current evidence for the declared scoped operation."
+    ],
+    "options": [
+      "provider",
+      "waiver",
+      "not-required"
+    ]
+  },
+  "aquarium.task.commit-authority/v3": {
+    "kind": "action",
+    "guarantee": "commit-authority",
+    "fields": {
+      "exact-grant-evidence": {
+        "type": "artifact",
+        "required": false,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the exact distinct commit grant and confirmed scope from the current acceptance basis before any commit."
+    ]
+  },
+  "aquarium.task.user-closeout-approval/v3": {
+    "kind": "decision",
+    "guarantee": "exact-achieved-candidate-and-current-user-authority",
+    "fields": {
+      "verify-achieved-status": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "passed",
+          "not-passed"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "passed"
+            }
+          }
+        ]
+      },
+      "current-goal-outcome": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "achieved",
+          "not-achieved",
+          "superseded"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "achieved"
+            }
+          }
+        ]
+      },
+      "closeout-candidate-binding": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-closeout-candidate-binding",
+        "operation_digest": "sha256:9b9bc0e619100711146906d8be029e4c21c625d93335248444152974fec0733f",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "closeout-direction": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "approved",
+          "delegated",
+          "stopped",
+          "superseded",
+          "changes-requested",
+          "replan-requested"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "approved",
+            "predicate": {
+              "equals": "approved"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "The current proof, achieved goal result and accepted target require actual user authority."
+    ],
+    "options": [
+      "approved"
+    ]
+  },
+  "aquarium.validation.commit-authority/v3": {
+    "kind": "action",
+    "guarantee": "commit-authority",
+    "fields": {
+      "exact-grant-evidence": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Read the exact distinct commit grant and confirmed scope from the current acceptance basis before any commit."
+    ]
+  },
+  "aquarium.validation.restored-integration-basis/v3": {
+    "kind": "action",
+    "guarantee": "post-correction-restored-integration-basis",
+    "fields": {
+      "integration-basis": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "whole-epic-confirmation": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "pending"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Bind the verified correction receipt and consumed grant to original panel evidence and the current candidate. Confirmation is pending."
+    ]
+  },
+  "aquarium.validation.squad-integration-panel/v3": {
+    "kind": "action",
+    "guarantee": "three-original-independent-integration-reports",
+    "fields": {
+      "integration-assessment-report": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "integration-to-report-one": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "integration-to-report-two": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "The original EE and both fresh non-authoring TO reports for the same candidate are required before initial integration routing."
+    ]
+  },
+  "aquarium.validation.whole-epic-assessment/v3": {
+    "kind": "action",
+    "guarantee": "current-independent-whole-epic-assessment",
+    "fields": {
+      "whole-epic-assessment-report": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      },
+      "whole-epic-confirmation": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "confirmed",
+          "pending"
+        ],
+        "relation": "produced",
+        "scopes": [
+          "local"
+        ]
+      }
+    },
+    "relationships": [
+      "Assess the exact restored whole-Epic composition after the correction commit and before Master acceptance."
+    ]
+  },
+  "aquarium.validation.whole-epic-confirmation/v3": {
+    "kind": "decision",
+    "guarantee": "restored-whole-epic-confirmation-before-master-acceptance",
+    "fields": {
+      "whole-epic-assessment-report": {
+        "type": "artifact",
+        "required": true,
+        "allowed_media_types": [
+          "application/json"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ]
+      },
+      "evaluator-applicability": {
+        "type": "check_result",
+        "required": true,
+        "operation_id": "aquarium-v3-evaluator-applicability",
+        "operation_digest": "sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84",
+        "accepted_outcomes": [
+          "pass",
+          "fail",
+          "inconclusive"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "confirmed",
+            "predicate": {
+              "field": "outcome",
+              "equals": "pass"
+            }
+          }
+        ]
+      },
+      "whole-epic-confirmation": {
+        "type": "choice",
+        "required": true,
+        "choices": [
+          "confirmed",
+          "pending"
+        ],
+        "relation": "evidence",
+        "scopes": [
+          "local"
+        ],
+        "guard_uses": [
+          {
+            "option": "confirmed",
+            "predicate": {
+              "equals": "confirmed"
+            }
+          },
+          {
+            "option": "refresh-required",
+            "predicate": {
+              "equals": "pending"
+            }
+          }
+        ]
+      }
+    },
+    "relationships": [
+      "Only the confirmed applicable current independent assessment of the restored candidate advances to Master acceptance."
+    ],
+    "options": [
+      "confirmed",
+      "refresh-required"
+    ]
+  }
+}

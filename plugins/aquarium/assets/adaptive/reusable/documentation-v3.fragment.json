@@ -1,0 +1,108 @@
+{
+  "schema": "aquarium.procedure-fragment/v3",
+  "id": "documentation-v3",
+  "version": "1",
+  "target": "group",
+  "purpose": "Collect documentation requirements and exact proposed records without tracked writes.",
+  "applicability": [
+    "Compose into an authorized Epic execution Group with the exact projected scope and evidence."
+  ],
+  "parameters": {},
+  "inputs": {
+    "scope-evidence": {
+      "type": "artifact",
+      "required": true,
+      "endpoint": {
+        "scope": "plan",
+        "item": "scope-evidence"
+      }
+    }
+  },
+  "outputs": {
+    "documentation-state": {
+      "type": "choice",
+      "required": true,
+      "endpoint": {
+        "scope": "local",
+        "node": "document-basis",
+        "item": "documentation-state"
+      }
+    },
+    "documentation-evidence": {
+      "type": "artifact",
+      "required": true,
+      "endpoint": {
+        "scope": "local",
+        "node": "document-basis",
+        "item": "documentation-evidence"
+      }
+    }
+  },
+  "entry": "document-basis",
+  "exits": {
+    "prepared": "document-basis"
+  },
+  "node_definitions": {
+    "document-basis": {
+      "type": "action",
+      "title": "Task document basis",
+      "intent": "Assess documentation requirements against the current candidate and prepare exact record proposals.",
+      "instructions": [
+        "Accountable role: Coordinator. Assess documentation requirements against the current candidate and prepare exact record proposals.",
+        "Provide proposals as evidence only. The owner applies any separately approved records in Base."
+      ],
+      "items": [
+        {
+          "id": "documentation-state",
+          "type": "choice",
+          "prompt": "Record the current documentation state.",
+          "required": true,
+          "choices": [
+            "unchanged",
+            "proposed",
+            "incomplete"
+          ]
+        },
+        {
+          "id": "documentation-evidence",
+          "type": "artifact",
+          "prompt": "Record the current documentation evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        }
+      ]
+    }
+  },
+  "placements": [
+    {
+      "id": "document-basis",
+      "use": "document-basis",
+      "evidence_from": [
+        {
+          "scope": "plan",
+          "required": true,
+          "items": [
+            "scope-evidence"
+          ]
+        }
+      ]
+    }
+  ],
+  "internal_rework": [],
+  "external_rework": {},
+  "effects": [
+    "evidence"
+  ],
+  "assessors": [],
+  "origins": [
+    {
+      "id": "TODO-PODWAY-0219",
+      "version": "1",
+      "sha256": "sha256:fc032e72e329cdff8c59a2c29fd42ec9d2a065a81f0717034149f7b84a974300",
+      "source": "docs/todo/TODO-PODWAY-0219.md"
+    }
+  ],
+  "dependencies": []
+}

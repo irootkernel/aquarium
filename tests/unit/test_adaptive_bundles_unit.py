@@ -20,6 +20,7 @@ sys.path.insert(0, str(SHARED))
 import adaptive_admission as admission
 import adaptive_bundles as bundles
 import adaptive_definitions as definitions
+import adaptive_preparation as preparation
 
 SPEC = importlib.util.spec_from_file_location(
     "selected_inspect_tools",
@@ -885,8 +886,9 @@ def test_known_contract_covers_current_sources_and_stays_stable_when_extended(
     contract = json.loads(
         (admission.ASSETS / "adaptive/known-sources-v2.json").read_text()
     )
-    for path in (admission.ASSETS / "podway/procedures").glob("*.yaml"):
+    for path in sorted((admission.ASSETS / "podway/procedures").glob("*-v2.yaml")):
         source = path.read_bytes()
+        assert yaml.safe_load(source)["schema"] == "podway.procedure/v2"
         record, document = admission.known_source(source)
         assert record["source_sha256"] == bundles.sha256(source)
         assert set(record["definitions"]) == set(document["node_definitions"])
@@ -897,6 +899,41 @@ def test_known_contract_covers_current_sources_and_stays_stable_when_extended(
     (assets / "adaptive/known-sources-v2.json").write_text(json.dumps(contract))
     monkeypatch.setattr(admission, "ASSETS", assets)
     assert admission.reference_binding(known[0], known[2].preview(known[1])) == before
+
+
+def test_v2_installed_default_discovery_excludes_v3_assets(
+    repository, tmp_path, monkeypatch
+):
+    assets = tmp_path / "assets"
+    procedures = assets / "podway/procedures"
+    procedures.mkdir(parents=True)
+    name = "aquarium-task-v2.yaml"
+    raw = (admission.ASSETS / "podway/procedures" / name).read_bytes()
+    (procedures / name).write_bytes(raw)
+    other_assets = {
+        "sample-v3.yaml": "podway.procedure/v3",
+        "sample-default-v3.yaml": "podway.execution-group/v1",
+        "misnamed-v2.yaml": "podway.procedure/v3",
+    }
+    for filename, schema in other_assets.items():
+        (procedures / filename).write_text(
+            yaml.safe_dump(
+                {"id": filename.removesuffix(".yaml"), "schema": schema, "version": "1"}
+            )
+        )
+    monkeypatch.setattr(preparation, "ASSETS", assets)
+    (repository / "historical-procedures").mkdir()
+    entries, diagnostics = preparation.discover(
+        repository, {"discovery_roots": ["historical-procedures"], "family": "task"}
+    )
+    assert [entry["installed"] for entry in entries] == [name]
+    assert diagnostics == []
+    assert preparation.document(repository, {"installed": name})[0] == raw
+    for filename in other_assets:
+        code = "native-invalid" if filename.endswith("-v2.yaml") else "incompatible"
+        with pytest.raises(bundles.BundleError) as error:
+            preparation.document(repository, {"installed": filename})
+        assert error.value.code == code
 
 
 @pytest.mark.parametrize(

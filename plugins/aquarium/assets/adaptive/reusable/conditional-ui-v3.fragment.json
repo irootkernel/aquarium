@@ -1,0 +1,197 @@
+{
+  "schema": "aquarium.procedure-fragment/v3",
+  "id": "conditional-ui-v3",
+  "version": "1",
+  "target": "group",
+  "purpose": "Collect scoped UI evidence only when the current candidate requires it.",
+  "applicability": [
+    "Compose into an authorized Epic execution Group with the exact projected scope and evidence."
+  ],
+  "parameters": {},
+  "inputs": {},
+  "outputs": {
+    "ui-basis": {
+      "type": "artifact",
+      "required": true,
+      "endpoint": {
+        "scope": "local",
+        "node": "ui-basis",
+        "item": "ui-basis"
+      }
+    },
+    "ui-review": {
+      "type": "artifact",
+      "required": false,
+      "endpoint": {
+        "scope": "local",
+        "node": "ui-review",
+        "item": "ui-review"
+      }
+    }
+  },
+  "entry": "ui-basis",
+  "exits": {
+    "route": "ui-route",
+    "reviewed": "ui-review"
+  },
+  "node_definitions": {
+    "ui-basis": {
+      "type": "action",
+      "title": "Task ui basis",
+      "intent": "Establish whether the exact changed candidate actually requires the scoped UI review.",
+      "instructions": [
+        "Accountable role: Coordinator. Establish whether the exact changed candidate actually requires the scoped UI review."
+      ],
+      "items": [
+        {
+          "id": "ui-basis",
+          "type": "artifact",
+          "prompt": "Record the current ui basis.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        },
+        {
+          "id": "ui-applicability",
+          "type": "choice",
+          "prompt": "Record the current ui applicability.",
+          "required": true,
+          "choices": [
+            "required",
+            "not-required"
+          ]
+        }
+      ]
+    },
+    "ui-route": {
+      "type": "decision",
+      "title": "Task ui route",
+      "objective": "Route the candidate to independently applicable UI evidence or a justified bypass.",
+      "prompt": "Which current evidence supports the task ui route disposition?",
+      "options": [
+        {
+          "id": "inspect",
+          "label": "Inspect",
+          "criteria": "Actual changed UI behavior requires a current scoped review.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "ui-basis",
+                "item": "ui-applicability"
+              },
+              "equals": "required"
+            }
+          ]
+        },
+        {
+          "id": "not-required",
+          "label": "Not required",
+          "criteria": "Original scope and affected candidate prove the scoped UI review is inapplicable.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "ui-basis",
+                "item": "ui-applicability"
+              },
+              "equals": "not-required"
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Explain the selected route using the current attributed evidence and authority."
+      }
+    },
+    "ui-review": {
+      "type": "action",
+      "title": "Task ui review",
+      "intent": "Inspect current applicable UI paths and record original observed UI evidence.",
+      "instructions": [
+        "Accountable role: Executor. Inspect current applicable UI paths and record original observed UI evidence."
+      ],
+      "items": [
+        {
+          "id": "ui-review",
+          "type": "artifact",
+          "prompt": "Record the current ui review.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        }
+      ]
+    }
+  },
+  "placements": [
+    {
+      "id": "ui-basis",
+      "use": "ui-basis",
+      "next": "ui-route"
+    },
+    {
+      "id": "ui-route",
+      "use": "ui-route",
+      "evidence_from": [
+        {
+          "scope": "local",
+          "node": "ui-basis",
+          "required": true,
+          "items": [
+            "ui-basis",
+            "ui-applicability"
+          ]
+        }
+      ],
+      "routes": {
+        "inspect": {
+          "to": "ui-review",
+          "effect": "advance"
+        }
+      }
+    },
+    {
+      "id": "ui-review",
+      "use": "ui-review",
+      "evidence_from": [
+        {
+          "scope": "local",
+          "node": "ui-basis",
+          "required": true,
+          "items": [
+            "ui-basis"
+          ]
+        },
+        {
+          "scope": "local",
+          "node": "ui-route",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "internal_rework": [],
+  "external_rework": {},
+  "effects": [
+    "evidence"
+  ],
+  "assessors": [],
+  "origins": [
+    {
+      "id": "TODO-PODWAY-0219",
+      "version": "1",
+      "sha256": "sha256:fc032e72e329cdff8c59a2c29fd42ec9d2a065a81f0717034149f7b84a974300",
+      "source": "docs/todo/TODO-PODWAY-0219.md"
+    },
+    {
+      "id": "conditional-ui",
+      "version": "1",
+      "sha256": "sha256:279c859f0902d7157fd13dfb0aa70724ef7b6a99338b027fac5ffe803ec72b39",
+      "source": "adaptive/reusable/conditional-ui.fragment.json"
+    }
+  ],
+  "dependencies": []
+}

@@ -1,0 +1,436 @@
+{
+  "schema": "aquarium.procedure-fragment/v3",
+  "id": "technical-review-v3",
+  "version": "1",
+  "target": "group",
+  "purpose": "Record the exact admitted technical review and use independent current assessment to route it.",
+  "applicability": [
+    "Compose into an authorized Epic execution Group with the exact projected scope and evidence."
+  ],
+  "parameters": {},
+  "inputs": {
+    "consumed-review-ordinals": {
+      "type": "integer",
+      "required": true,
+      "endpoint": {
+        "scope": "plan",
+        "item": "consumed-review-ordinals"
+      }
+    },
+    "remaining-review-authority": {
+      "type": "choice",
+      "required": true,
+      "endpoint": {
+        "scope": "plan",
+        "item": "remaining-review-authority"
+      }
+    }
+  },
+  "outputs": {
+    "review-summary": {
+      "type": "text",
+      "required": true,
+      "endpoint": {
+        "scope": "local",
+        "node": "record",
+        "item": "review-summary"
+      }
+    },
+    "review-route-binding-check": {
+      "type": "check_result",
+      "required": true,
+      "endpoint": {
+        "scope": "local",
+        "node": "record",
+        "item": "review-route-binding-check"
+      }
+    }
+  },
+  "entry": "record",
+  "exits": {
+    "reviewed": "route",
+    "direction": "route"
+  },
+  "node_definitions": {
+    "record": {
+      "type": "action",
+      "title": "Task record",
+      "intent": "Record the exact provider result, explicit waiver or policy evidence, current ordinal and route settlement.",
+      "instructions": [
+        "Accountable role: Coordinator. Record the exact provider result, explicit waiver or policy evidence, current ordinal and route settlement.",
+        "Resolve the original approved provider, waiver or explicit policy, original operation, exact target and finding lineage before any dispatch.",
+        "Reconcile ordinals 1–3 as work-unit and ordinal 4 as remediation confirmation with retained history. An unsettled operation keeps its pending ordinal.",
+        "After exhaustion use current Master direction for exactly one scoped correction and confirmation. A failed or unresolved route does not authorize a fallback provider.",
+        "Check the exact Mulgae 0.1.28 contract for Mulgae. Preserve settled original handles and all required read-only support and Writer descendant fences.",
+        "Revalidate the preceding exact route before any effect. The budget-exhausted route records actual consumed authority and grants no new review.",
+        "Read back the existing pending operation on its original transport before any redispatch. Keep uncertain or unsupported recovery blocked."
+      ],
+      "items": [
+        {
+          "id": "review-evidence",
+          "type": "artifact",
+          "prompt": "Record the current review evidence.",
+          "required": true,
+          "allowed_media_types": [
+            "application/json"
+          ]
+        },
+        {
+          "id": "review-summary",
+          "type": "text",
+          "prompt": "Record the current review summary.",
+          "required": true,
+          "min_length": 1,
+          "max_length": 500,
+          "multiline": true
+        },
+        {
+          "id": "review-ordinal",
+          "type": "integer",
+          "prompt": "Record the current review ordinal.",
+          "required": true,
+          "minimum": 0
+        },
+        {
+          "id": "review-route-binding-check",
+          "type": "check_result",
+          "prompt": "Record the evidenced outcome for review route binding check.",
+          "help": "Reconcile approved policy, provider or waiver, exact operation identity, candidate digest, finding lineage, slot ordinal and current authority from retained evidence.",
+          "required": true,
+          "operation_id": "aquarium-v3-review-route-binding",
+          "operation_digest": "sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92",
+          "accepted_outcomes": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ]
+        },
+        {
+          "id": "review-direction",
+          "type": "choice",
+          "prompt": "Record the current review direction.",
+          "required": true,
+          "choices": [
+            "standard",
+            "direction-required"
+          ]
+        }
+      ]
+    },
+    "assess": {
+      "type": "action",
+      "title": "Task assess",
+      "intent": "Independently assess the selected original evidence against the current phase requirements.",
+      "instructions": [
+        "Accountable role: Evaluator. Independently assess the selected original evidence against the current phase requirements.",
+        "Use the original requirements and selected current evidence. Report the technical findings and applicability in the independent handoff.",
+        "Record success with not-scored and score zero. Use local correction on first failure, lightweight screening on second entry, and scored assessment thereafter.",
+        "Score an earlier structural defect only with concrete evidence. Allocate 50 points to structural need, 30 to local correction difficulty and 20 to lack of progress.",
+        "Check the current or next Decision entry ordinal. Keep unscored assessments at zero. Explain the evidence and exact component scores outside the typed fields.",
+        "Preserve required gaps and earlier failures. The assessment grants no correction, settlement or provider authority."
+      ],
+      "items": [
+        {
+          "id": "assessment-verdict",
+          "type": "choice",
+          "prompt": "Record the current assessment verdict.",
+          "required": true,
+          "choices": [
+            "success",
+            "rework",
+            "failure",
+            "blocker-found",
+            "incomplete"
+          ]
+        },
+        {
+          "id": "assessment-stage",
+          "type": "choice",
+          "prompt": "Record the current assessment stage.",
+          "required": true,
+          "choices": [
+            "not-scored",
+            "lightweight",
+            "scored"
+          ]
+        },
+        {
+          "id": "assessment-score",
+          "type": "integer",
+          "prompt": "Record the current assessment score.",
+          "required": true,
+          "minimum": 0,
+          "maximum": 100
+        }
+      ]
+    },
+    "route": {
+      "type": "decision",
+      "title": "Task route",
+      "objective": "Use accepted technical evidence and carried review authority to select the next scoped step.",
+      "prompt": "Which current evidence supports the task route disposition?",
+      "options": [
+        {
+          "id": "reviewed",
+          "label": "Reviewed",
+          "criteria": "The independent assessment accepts the actual current review result and bound route.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "assess",
+                "item": "assessment-verdict"
+              },
+              "equals": "success"
+            },
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "record",
+                "item": "review-direction"
+              },
+              "equals": "standard"
+            },
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "record",
+                "item": "review-route-binding-check"
+              },
+              "field": "outcome",
+              "equals": "pass"
+            }
+          ]
+        },
+        {
+          "id": "correct",
+          "label": "Correct",
+          "criteria": "Independent review requires an in-scope correction while work-unit authority remains.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "assess",
+                "item": "assessment-verdict"
+              },
+              "equals": "rework"
+            },
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "record",
+                "item": "review-ordinal"
+              },
+              "at_most": 3
+            },
+            {
+              "evidence": {
+                "scope": "plan",
+                "item": "consumed-review-ordinals"
+              },
+              "at_most": 3
+            },
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "record",
+                "item": "review-route-binding-check"
+              },
+              "field": "outcome",
+              "equals": "pass"
+            }
+          ]
+        },
+        {
+          "id": "await-direction",
+          "label": "Await direction",
+          "criteria": "An unsettled route or new authority gap requires direction while the carried count is below four.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "record",
+                "item": "review-direction"
+              },
+              "equals": "direction-required"
+            },
+            {
+              "evidence": {
+                "scope": "plan",
+                "item": "consumed-review-ordinals"
+              },
+              "at_most": 3
+            }
+          ]
+        },
+        {
+          "id": "budget-exhausted",
+          "label": "Budget exhausted",
+          "criteria": "Four carried review ordinals are consumed and the next correction needs fresh explicit authority.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "record",
+                "item": "review-direction"
+              },
+              "equals": "direction-required"
+            },
+            {
+              "evidence": {
+                "scope": "plan",
+                "item": "consumed-review-ordinals"
+              },
+              "at_least": 4
+            }
+          ]
+        },
+        {
+          "id": "replan",
+          "label": "Replan",
+          "criteria": "A scored current failure justifies changing the execution topology after Coordinator settlement.",
+          "guards": [
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "assess",
+                "item": "assessment-verdict"
+              },
+              "equals": "failure"
+            },
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "assess",
+                "item": "assessment-stage"
+              },
+              "equals": "scored"
+            },
+            {
+              "evidence": {
+                "scope": "local",
+                "node": "assess",
+                "item": "assessment-score"
+              },
+              "at_least": 80
+            }
+          ]
+        }
+      ],
+      "reason": {
+        "required": true,
+        "prompt": "Explain the selected route using the current attributed evidence and authority."
+      }
+    }
+  },
+  "placements": [
+    {
+      "id": "record",
+      "use": "record",
+      "evidence_from": [
+        {
+          "scope": "plan",
+          "required": true,
+          "items": [
+            "consumed-review-ordinals",
+            "remaining-review-authority"
+          ]
+        }
+      ],
+      "next": "assess"
+    },
+    {
+      "id": "assess",
+      "use": "assess",
+      "evidence_from": [
+        {
+          "scope": "local",
+          "node": "record",
+          "required": true,
+          "items": [
+            "review-evidence",
+            "review-summary",
+            "review-ordinal",
+            "review-route-binding-check",
+            "review-direction"
+          ]
+        }
+      ],
+      "next": "route"
+    },
+    {
+      "id": "route",
+      "use": "route",
+      "evidence_from": [
+        {
+          "scope": "local",
+          "node": "assess",
+          "required": true,
+          "items": [
+            "assessment-verdict",
+            "assessment-stage",
+            "assessment-score"
+          ]
+        },
+        {
+          "scope": "local",
+          "node": "record",
+          "required": true,
+          "items": [
+            "review-evidence",
+            "review-summary",
+            "review-ordinal",
+            "review-route-binding-check",
+            "review-direction"
+          ]
+        },
+        {
+          "scope": "plan",
+          "required": true,
+          "items": [
+            "consumed-review-ordinals",
+            "remaining-review-authority"
+          ]
+        }
+      ],
+      "routes": {
+        "replan": {
+          "effect": "replan"
+        }
+      }
+    }
+  ],
+  "internal_rework": [],
+  "external_rework": {
+    "correct": {
+      "from": "route",
+      "port": "correct"
+    }
+  },
+  "effects": [
+    "evidence"
+  ],
+  "assessors": [
+    {
+      "node": "assess",
+      "covers": [
+        "record"
+      ]
+    }
+  ],
+  "origins": [
+    {
+      "id": "TODO-PODWAY-0219",
+      "version": "1",
+      "sha256": "sha256:fc032e72e329cdff8c59a2c29fd42ec9d2a065a81f0717034149f7b84a974300",
+      "source": "docs/todo/TODO-PODWAY-0219.md"
+    },
+    {
+      "id": "technical-review",
+      "version": "1",
+      "sha256": "sha256:d87fd26c27d1026b177145b6d5063a599601e807e0ee5c604bc06bab55ee68c9",
+      "source": "adaptive/reusable/technical-review.fragment.json"
+    }
+  ],
+  "dependencies": []
+}

@@ -113,18 +113,43 @@ hooks.fetch("hooks").fetch("PreToolUse").each do |hook_group|
   end
 end
 
-procedures = Dir[PLUGIN.join("assets/podway/procedures/*.yaml")].sort
+managed = PLUGIN.join("assets/podway/procedures")
+reusable = PLUGIN.join("assets/adaptive/reusable")
+managed_counts = { "goal" => 15, "validation" => 17, "task" => 17,
+                   "design" => 9, "war-room" => 9 }
+managed_pairs = managed_counts.keys.map { |family| managed.join("aquarium-#{family}-v3.yaml") }
+packaged_pairs = %w[handler squad].product(%w[goal validation]).map do |owner, family|
+  reusable.join("epic-#{owner}-#{family}-v3.yaml")
+end
+control = reusable.join("task-goal-control-v3.yaml")
+group_path = ->(base) { base.sub_ext("").to_s.sub(/-v3\z/, "-default-v3") + ".yaml" }
+v3_bases = managed_pairs + packaged_pairs + [control]
+v3_sources = v3_bases.map(&:to_s) + (managed_pairs + packaged_pairs).map(&group_path)
+procedures = (Dir[managed.join("*.yaml")] + v3_sources).uniq.sort
 assert(!procedures.empty?, "plugin has no procedures")
+parsed = {}
 procedures.each do |filename|
   path = Pathname.new(filename)
   procedure = YAML.safe_load(read_file(path), aliases: false)
-  assert(procedure.fetch("schema") == "podway.procedure/v2", "unsupported procedure schema: #{path}")
-  assert(procedure.fetch("id") == path.basename(".yaml").to_s, "procedure ID/path mismatch: #{path}")
+  parsed[filename] = procedure
+  stem = path.basename(".yaml").to_s
+  expected_schema = if v3_bases.include?(path)
+                      "podway.procedure/v3"
+                    elsif v3_sources.include?(filename)
+                      "podway.execution-group/v1"
+                    else
+                      "podway.procedure/v2"
+                    end
+  assert(procedure.fetch("schema") == expected_schema, "unsupported procedure schema: #{path}")
+  expected_id = path.dirname == reusable ? "aquarium-#{stem}" : stem
+  assert(procedure.fetch("id") == expected_id, "procedure ID/path mismatch: #{path}")
   nodes = procedure.fetch("graph").fetch("nodes")
   ids = nodes.map { |node| node.fetch("id") }
   assert(!ids.empty? && ids.uniq == ids, "missing or duplicate procedure nodes: #{path}")
   targets = [procedure.fetch("graph").fetch("entry")]
-  targets.concat(procedure.fetch("manual_rework").fetch("allowed_targets"))
+  manual_rework = expected_schema == "podway.procedure/v2" ? procedure.fetch("manual_rework") :
+    procedure.fetch("manual_rework", { "allowed_targets" => [] })
+  targets.concat(manual_rework.fetch("allowed_targets"))
   nodes.each do |node|
     definition = procedure.fetch("node_definitions")[node.fetch("use")]
     assert(definition,
@@ -136,10 +161,180 @@ procedures.each do |filename|
              "action instructions are missing: #{path}:#{node.fetch('id')}")
     end
     targets << node["next"] if node.key?("next")
-    targets.concat(node.fetch("routes", {}).values.map { |route| route.fetch("to") })
-    targets.concat(node.fetch("evidence_from", []).map { |evidence| evidence.fetch("node") })
+    node.fetch("routes", {}).each do |option, route|
+      if expected_schema != "podway.procedure/v2" && route["effect"] == "replan"
+        guards = definition.fetch("options").find { |entry| entry.fetch("id") == option }.fetch("guards")
+        assert(route.keys == ["effect"] && !guards.empty?, "unguarded or targeted replan: #{path}")
+        if expected_schema == "podway.procedure/v3"
+          assert(procedure.fetch("execution_group").fetch("replan_decisions").include?(node.fetch("id")),
+                 "unlisted Base replan: #{path}:#{node.fetch('id')}")
+        end
+      else
+        targets << route.fetch("to")
+      end
+    end
+    node.fetch("evidence_from", []).each do |evidence|
+      if expected_schema == "podway.procedure/v2" || evidence.fetch("scope") == "local"
+        targets << evidence.fetch("node")
+      end
+    end
+    if expected_schema != "podway.procedure/v2"
+      definition.fetch("options", []).each do |option|
+        option.fetch("guards", []).each do |guard|
+          selector = guard.fetch("evidence")
+          assert(node.fetch("evidence_from", []).any? do |evidence|
+            evidence["scope"] == selector.fetch("scope") && evidence["node"] == selector["node"] &&
+              evidence.fetch("required", true) && evidence.fetch("items", []).include?(selector.fetch("item"))
+          end, "unbound v3 guard: #{path}:#{node.fetch('id')}")
+        end
+      end
+    end
   end
   assert((targets - ids).empty?, "unresolved procedure node reference: #{path}")
+end
+
+def v3_suffix_ids(nodes, entry)
+  by_id = nodes.to_h { |node| [node.fetch("id"), node] }
+  reached = {}
+  pending = [entry]
+  until pending.empty?
+    id = pending.pop
+    next if reached[id]
+
+    reached[id] = true
+    placement = by_id.fetch(id)
+    pending << placement["next"] if placement.key?("next")
+    placement.fetch("routes", {}).each_value do |route|
+      pending << route.fetch("to") if route.fetch("effect") == "advance"
+    end
+  end
+  reached.keys
+end
+
+def validate_v3_roles(source, document, procedure)
+  rows = source.fetch("binding").fetch("nodes").fetch(document)
+  placements = procedure.fetch("graph").fetch("nodes")
+  definitions = procedure.fetch("node_definitions")
+  label = procedure.fetch("id")
+  assert(rows.keys.sort == placements.map { |node| node.fetch("id") }.sort,
+         "v3 binding placements do not match: #{label}")
+  placements.each do |placement|
+    id = placement.fetch("id")
+    binding = rows.fetch(id)
+    definition = definitions.fetch(placement.fetch("use"))
+    kind = definition.fetch("type")
+    fields = definition.fetch("items", []).map { |item| item.fetch("id") }
+    assert(binding.fetch("kind") == kind, "v3 binding kind mismatch: #{label}:#{id}")
+    if kind == "decision"
+      assert(binding.fetch("role") == "coordinator", "v3 Decision must be Coordinator-owned: #{label}:#{id}")
+    elsif fields.include?("assessment-verdict") || fields.include?("evaluator-applicability") ||
+          id == "task-epic-contribution"
+      assert(binding.fetch("role") == "evaluator" && binding.fetch("effects") == ["assessment"],
+             "v3 assessment must be independently owned: #{label}:#{id}")
+    elsif fields.include?("local-settlement-authority")
+      assert(binding.fetch("role") == "coordinator", "v3 live settlement authority must be Coordinator-owned: #{label}")
+    end
+    definition.fetch("options", []).each do |option|
+      option.fetch("guards", []).each do |guard|
+        evidence = guard.fetch("evidence")
+        next unless evidence.fetch("scope") == "local" && evidence.fetch("item").start_with?("assessment-", "evaluator-")
+
+        assert(rows.fetch(evidence.fetch("node")).fetch("role") == "evaluator",
+               "v3 evaluation guard must read an Evaluator: #{label}:#{id}")
+      end
+    end
+    next unless document == "group"
+
+    assert(!definition.key?("assessment") && !binding.fetch("effects").include?("finalization"),
+           "v3 Group owns a Base-only effect or goal assessment: #{label}:#{id}")
+    if %w[design diagnosis].include?(source.fetch("family"))
+      assert(!binding.fetch("effects").include?("work"), "v3 research Group must be read-only: #{label}:#{id}")
+    end
+  end
+end
+
+asset_root = PLUGIN.join("assets")
+v3_catalog = JSON.parse(read_file(asset_root.join("adaptive/known-sources-v3.json")))
+assert(v3_catalog.fetch("schema") == "aquarium.known-procedure-sources/v3", "wrong known v3 source schema")
+v3_records = v3_catalog.fetch("sources")
+v3_bindings = v3_records.to_h { |source| [asset_root.join(source.fetch("package").fetch("base")), source] }
+assert(v3_bindings.size == v3_records.size && v3_bindings.keys.sort == v3_bases.sort,
+       "known v3 bindings do not cover exact Base inventory")
+
+v3_bases.each do |base_path|
+  base = parsed.fetch(base_path.to_s)
+  paired_path = group_path.call(base_path == control ? managed.join("aquarium-task-v3.yaml") : base_path)
+  group = parsed.fetch(paired_path)
+  source = v3_bindings.fetch(base_path)
+  package = source.fetch("package")
+  assert(asset_root.join(package.fetch("group")).to_s == paired_path, "known v3 Group mismatch: #{base_path}")
+  if package.key?("binding")
+    file_binding = JSON.parse(read_file(asset_root.join(package.fetch("binding"))))
+    assert(file_binding == source.fetch("binding"), "packaged v3 binding differs from catalog: #{base_path}")
+  end
+  validate_v3_roles(source, "base", base)
+  validate_v3_roles(source, "group", group)
+  boundary = base.fetch("execution_group")
+  base_nodes = base.fetch("graph").fetch("nodes")
+  group_nodes = group.fetch("graph").fetch("nodes")
+  anchor = base_nodes.find { |node| node.fetch("id") == boundary.fetch("anchor") }
+  assert(anchor && !anchor.key?("skip") && anchor["next"] == boundary.fetch("success_return"),
+         "invalid execution Anchor: #{base_path}")
+  anchor_definition = base.fetch("node_definitions").fetch(anchor.fetch("use"))
+  assert(anchor_definition.fetch("type") == "action", "Anchor must be an Action: #{base_path}")
+  anchor_items = anchor_definition.fetch("items").to_h { |item| [item.fetch("id"), item] }
+  assert(boundary.fetch("plan_inputs").map { |id| anchor_items.fetch(id) } == group.fetch("plan_inputs"),
+         "execution plan contract mismatch: #{base_path}")
+  terminals = group_nodes.select { |node| node["terminal"] == true }
+  assert(terminals.size == 1 && !terminals.first.key?("next"), "invalid Group terminal: #{base_path}")
+  terminal = group.fetch("node_definitions").fetch(terminals.first.fetch("use"))
+  assert(terminal.fetch("type") == "action" && terminal.fetch("items") == boundary.fetch("result_items"),
+         "execution result contract mismatch: #{base_path}")
+  family = base_path.basename(".yaml").to_s.delete_prefix("aquarium-").delete_suffix("-v3")
+  governance = case family
+               when "design"
+                 %w[approve-diff apply-documents approve-application assess-goal closeout]
+               when "war-room"
+                 %w[approve-diff document approve-documentation assess-goal closeout]
+               when /\Aepic-(handler|squad)-goal\z/
+                 %w[task-acceptance task-commit-decision task-apply-records task-commit task-postcommit task-goal-outcome task-closeout]
+               when /\Aepic-(handler|squad)-validation\z/
+                 %w[epic-correction-acceptance epic-correction-commit-decision epic-correction-apply-records
+                    epic-correction-commit epic-correction-postcommit epic-master-acceptance epic-master-decision
+                    epic-apply-records epic-closeout-commit epic-postcommit epic-goal-outcome epic-closeout]
+               else
+                 %w[approve-closeout assess-goal closeout]
+               end
+  suffix = v3_suffix_ids(base_nodes, boundary.fetch("success_return"))
+  group_ids = group_nodes.map { |placement| placement.fetch("id") }
+  base_binding = source.fetch("binding").fetch("nodes").fetch("base")
+  governance.each do |id|
+    assert(suffix.include?(id) && !group_ids.include?(id) && base_binding.fetch(id).fetch("role") == "coordinator",
+           "v3 governance node must be Coordinator-owned in the Base suffix: #{base_path}:#{id}")
+  end
+  if family == "epic-squad-validation"
+    integration = source.fetch("binding").fetch("nodes").fetch("group").fetch("epic-integration-assessment")
+    slots = integration.fetch("role_slots")
+    assert(slots.map { |slot| slot.fetch("role") }.sort == ["Epic Evaluator", "Task Operator", "Task Operator"] &&
+           slots.map { |slot| slot.fetch("selector") }.uniq.size == 3,
+           "Squad Validation must bind distinct EE and two TO integration slots")
+  end
+  checks = case family
+           when "design", "war-room" then []
+           when "epic-squad-goal" then %w[task-plan-assessment-check epic-plan-assessment-check]
+           else ["plan-assessment-check"]
+           end
+  assert(anchor_items.keys.grep(/plan-assessment-check\z/).sort == checks.sort,
+         "wrong Anchor assessment items: #{base_path}")
+  checks.each do |id|
+    item = anchor_items.fetch(id)
+    assert(item.fetch("type") == "check_result" && item.fetch("required") &&
+           item.fetch("accepted_outcomes") == ["pass"], "unfenced plan check: #{base_path}:#{id}")
+  end
+  next unless managed_counts.key?(family)
+
+  assert(base_nodes.size == 10 && group_nodes.size == managed_counts.fetch(family),
+         "managed v3 node count mismatch: #{base_path}")
 end
 
 # This repository's installed Procedures follow the Aquarium release installed

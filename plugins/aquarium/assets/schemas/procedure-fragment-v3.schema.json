@@ -1,0 +1,745 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aquarium.local/schemas/procedure-fragment-v3.schema.json",
+  "title": "procedure-fragment-v3",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "aquarium.procedure-fragment/v3"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "version": {
+      "$ref": "#/$defs/version"
+    },
+    "purpose": {
+      "$ref": "#/$defs/text"
+    },
+    "applicability": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      },
+      "minItems": 1
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/parameter"
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^\\u0000\\r\\n]+$",
+        "not": {
+          "pattern": "[\\u0000\\r\\n]"
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "text",
+              "choice",
+              "confirm",
+              "integer",
+              "list",
+              "artifact",
+              "check_result"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/endpoint"
+              },
+              {
+                "$ref": "#/$defs/plan_endpoint"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "required",
+          "endpoint"
+        ]
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^\\u0000\\r\\n]+$",
+        "not": {
+          "pattern": "[\\u0000\\r\\n]"
+        }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "text",
+              "choice",
+              "confirm",
+              "integer",
+              "list",
+              "artifact",
+              "check_result"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "required": [
+          "type",
+          "required",
+          "endpoint"
+        ]
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^\\u0000\\r\\n]+$",
+        "not": {
+          "pattern": "[\\u0000\\r\\n]"
+        }
+      }
+    },
+    "entry": {
+      "$ref": "#/$defs/native_id"
+    },
+    "exits": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/native_id"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/native_id"
+      }
+    },
+    "node_definitions": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/node_definition"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/native_id"
+      },
+      "minProperties": 1,
+      "maxProperties": 1024
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/placement"
+      },
+      "minItems": 1,
+      "maxItems": 1024
+    },
+    "internal_rework": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/id"
+          },
+          "to": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "minItems": 0
+    },
+    "external_rework": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/id"
+          },
+          "port": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "required": [
+          "from",
+          "port"
+        ]
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^\\u0000\\r\\n]+$",
+        "not": {
+          "pattern": "[\\u0000\\r\\n]"
+        }
+      }
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      },
+      "minItems": 0
+    },
+    "assessors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "$ref": "#/$defs/id"
+          },
+          "covers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "node",
+          "covers"
+        ]
+      },
+      "minItems": 0
+    },
+    "origins": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/origin"
+      },
+      "minItems": 0
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/origin"
+      },
+      "minItems": 0
+    },
+    "target": {
+      "const": "group"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "version",
+    "purpose",
+    "applicability",
+    "parameters",
+    "inputs",
+    "outputs",
+    "entry",
+    "exits",
+    "node_definitions",
+    "placements",
+    "internal_rework",
+    "external_rework",
+    "effects",
+    "assessors",
+    "origins",
+    "dependencies",
+    "target"
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\u0000\\r\\n]+$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      },
+      "maxLength": 64
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "const": "local"
+        },
+        "node": {
+          "$ref": "#/$defs/native_id"
+        },
+        "item": {
+          "$ref": "#/$defs/native_id"
+        }
+      },
+      "required": [
+        "scope",
+        "node",
+        "item"
+      ]
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "[\\u0000\\r\\n]"
+          }
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "sha256",
+        "source"
+      ]
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "text",
+            "integer",
+            "boolean",
+            "choice",
+            "artifact",
+            "list",
+            "check_result"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "type",
+        "required",
+        "description"
+      ]
+    },
+    "native_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 64,
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "plan_endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "const": "plan"
+        },
+        "item": {
+          "$ref": "#/$defs/native_id"
+        }
+      },
+      "required": [
+        "scope",
+        "item"
+      ]
+    },
+    "local_selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "const": "local"
+        },
+        "node": {
+          "$ref": "#/$defs/native_id"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/native_id"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "scope",
+        "node"
+      ]
+    },
+    "plan_selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "const": "plan"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/native_id"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "scope",
+        "items"
+      ]
+    },
+    "guard_selector": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/endpoint"
+        },
+        {
+          "$ref": "#/$defs/plan_endpoint"
+        }
+      ]
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "outcome"
+        },
+        "equals": {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ]
+        },
+        "not_equals": {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ]
+        },
+        "at_least": {
+          "type": "integer"
+        },
+        "at_most": {
+          "type": "integer"
+        },
+        "empty": {
+          "const": true
+        },
+        "non_empty": {
+          "const": true
+        },
+        "evidence": {
+          "$ref": "#/$defs/guard_selector"
+        }
+      },
+      "required": [
+        "evidence"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "equals"
+          ]
+        },
+        {
+          "required": [
+            "not_equals"
+          ]
+        },
+        {
+          "required": [
+            "empty"
+          ]
+        },
+        {
+          "required": [
+            "non_empty"
+          ]
+        },
+        {
+          "required": [
+            "at_least"
+          ]
+        },
+        {
+          "required": [
+            "at_most"
+          ]
+        }
+      ]
+    },
+    "decision_option": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/native_id"
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "criteria": {
+          "$ref": "#/$defs/text"
+        },
+        "guards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/guard"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "criteria"
+      ]
+    },
+    "native_payload": {
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "terminal"
+              ],
+              "properties": {
+                "terminal": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "required": [
+                "scope"
+              ],
+              "properties": {
+                "scope": {
+                  "const": "execution_result"
+                }
+              }
+            }
+          ]
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/native_payload"
+        }
+      },
+      "else": {
+        "if": {
+          "type": "array"
+        },
+        "then": {
+          "items": {
+            "$ref": "#/$defs/native_payload"
+          }
+        }
+      }
+    },
+    "node_definition": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "action",
+            "decision"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/native_payload"
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "decision"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "assessment": false,
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/decision_option"
+                },
+                "minItems": 1,
+                "maxItems": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/native_id"
+        },
+        "use": {
+          "$ref": "#/$defs/native_id"
+        },
+        "next": {
+          "$ref": "#/$defs/native_id"
+        },
+        "terminal": false,
+        "evidence_from": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/local_selector"
+              },
+              {
+                "$ref": "#/$defs/plan_selector"
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "routes": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "effect": {
+                    "enum": [
+                      "advance",
+                      "rework"
+                    ]
+                  },
+                  "to": {
+                    "$ref": "#/$defs/native_id"
+                  }
+                },
+                "required": [
+                  "effect",
+                  "to"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "effect": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "effect"
+                ]
+              }
+            ]
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/native_id"
+          },
+          "maxProperties": 8
+        },
+        "skip": {
+          "type": "object"
+        },
+        "delegation": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "use"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/native_payload"
+        }
+      ]
+    }
+  }
+}

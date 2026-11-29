@@ -1,0 +1,1394 @@
+schema: podway.procedure/v3
+id: aquarium-epic-squad-validation-v3
+version: "1"
+name: Epic Squad Validation V3
+purpose: Govern the packaged Epic validation result with exact original acceptance, authorized effects and verified disposition.
+goal_tracking: true
+node_definitions:
+  epic-context:
+    type: action
+    title: Epic context
+    intent: Bind passed applicable independent plan assessment and current source, roster, scope and review authority.
+    instructions:
+      - "Accountable role: Coordinator. Bind passed applicable independent plan assessment and current source, roster, scope and review authority."
+      - Carry forward the exact consumed review ordinals and current remaining authority from retained history.
+    items:
+      - id: scope-evidence
+        type: artifact
+        prompt: Bind original criteria, the exact approved scope and current plan evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: team-roster
+        type: artifact
+        prompt: Identify actual role assignments and the independent assessment basis.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: consumed-review-ordinals
+        type: integer
+        prompt: Record the number of consumed initial review ordinals across retained activation history.
+        required: true
+        minimum: 0
+        maximum: 4
+      - id: remaining-review-authority
+        type: choice
+        prompt: Record the current remaining review authority.
+        required: true
+        choices:
+          - work-unit
+          - confirmation
+          - direction-required
+      - id: plan-assessment-check
+        type: check_result
+        prompt: Record the evidenced outcome for plan assessment check.
+        help: Verify the current independently approved work plan against its exact original criteria, scope, evidence, Writer boundaries and plan identity.
+        required: true
+        operation_id: aquarium-v3-task-plan-assessment
+        operation_digest: sha256:51ce1fad915402e172a6cbbf2e7315ea4ecc550e880ca49b073d99a8f7fb10b7
+        accepted_outcomes:
+          - pass
+  epic-goal-basis:
+    type: action
+    title: Epic goal basis
+    intent: Assemble the exact selected candidate, verification and review evidence or actual stopped boundary.
+    instructions:
+      - "Accountable role: Coordinator. Assemble the exact selected candidate, verification and review evidence or actual stopped boundary."
+    items:
+      - id: terminal-candidate-basis
+        type: artifact
+        prompt: Record the current terminal candidate basis.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-goal-assessment:
+    type: action
+    title: Epic goal assessment
+    intent: Independently assess complete original scoped criteria against the exact selected current result.
+    instructions:
+      - "Accountable role: Evaluator. Independently assess complete original scoped criteria against the exact selected current result."
+      - Confirm applicability and zero mandatory gaps for achievement. Preserve negative facts, unavailable evidence and previous actual effects.
+    items:
+      - id: evaluator-assessment
+        type: artifact
+        prompt: Record the current evaluator assessment.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: evaluator-applicability
+        type: check_result
+        prompt: Record the evidenced outcome for evaluator applicability.
+        help: Verify independent original criterion coverage, evidence applicability and exact candidate, goal revision and current attempt identity.
+        required: true
+        operation_id: aquarium-v3-evaluator-applicability
+        operation_digest: sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84
+        accepted_outcomes:
+          - pass
+          - fail
+          - inconclusive
+      - id: evaluator-unmet-criteria
+        type: integer
+        prompt: Record the current evaluator unmet criteria.
+        required: true
+        minimum: 0
+      - id: evaluator-unverified-criteria
+        type: integer
+        prompt: Record the current evaluator unverified criteria.
+        required: true
+        minimum: 0
+      - id: evaluator-final-outcome
+        type: choice
+        prompt: Record the current evaluator final outcome.
+        required: true
+        choices:
+          - achieved
+          - not-achieved
+          - superseded
+  epic-goal-proof-decision:
+    type: decision
+    title: Epic goal proof decision
+    objective: Separate exact achieved proof from stopped work and other negative dispositions.
+    prompt: Which current evidence supports the epic goal proof decision disposition?
+    options:
+      - id: verify-achieved
+        label: Verify achieved
+        criteria: The selected result is completed, both proof checks pass and the independent assessment supports achievement.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+          - evidence:
+              scope: execution_result
+              item: completion-boundary
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: execution_result
+              item: review-route-binding-check
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: local
+              node: epic-goal-assessment
+              item: evaluator-final-outcome
+            equals: achieved
+      - id: record-nonachievement
+        label: Record nonachievement
+        criteria: The selected execution result is stopped even if Podway completed the Group.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: stopped
+      - id: record-negative-assessment
+        label: Record negative assessment
+        criteria: The completed candidate still has independently established unmet or unverified criteria.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+          - evidence:
+              scope: local
+              node: epic-goal-assessment
+              item: evaluator-final-outcome
+            equals: not-achieved
+      - id: record-superseded
+        label: Record superseded
+        criteria: An applicable supersession disposition preserves the exact effects already recorded.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-goal-assessment
+              item: evaluator-final-outcome
+            equals: superseded
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-goal-commit-proof:
+    type: action
+    title: Epic goal commit proof
+    intent: Verify the exact candidate, current scoped effects, applicable earlier commits and required acceptance authority.
+    instructions:
+      - "Accountable role: Coordinator. Verify the exact candidate, current scoped effects, applicable earlier commits and required acceptance authority."
+      - This Action checks proof only. Keep separate grant and applied byte decisions in the approved suffix.
+    items:
+      - id: commit-proof
+        type: artifact
+        prompt: Record the current commit proof.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-correction-acceptance:
+    type: action
+    title: Epic correction acceptance
+    intent: Record the exact admitted Epic-owned correction and its distinct correction grant or no-due state.
+    instructions:
+      - "Accountable role: Coordinator. Record the exact admitted Epic-owned correction and its distinct correction grant or no-due state."
+      - Reopen Task-owned corrections instead of accepting them as Epic-owned work. Keep Master final closeout acceptance and grant distinct.
+    items:
+      - id: correction-resolution
+        type: choice
+        prompt: Record the current correction resolution.
+        required: true
+        choices:
+          - none-due
+          - approved
+          - unresolved
+      - id: correction-grant-status
+        type: choice
+        prompt: Record the current correction grant status.
+        required: true
+        choices:
+          - unused-applicable
+          - none-due
+          - blocked
+      - id: correction-acceptance-evidence
+        type: artifact
+        prompt: Record the current correction acceptance evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-correction-commit-decision:
+    type: decision
+    title: Epic correction commit decision
+    objective: Resolve applicable Epic correction effects before exact Master acceptance.
+    prompt: Which current evidence supports the epic correction commit decision disposition?
+    options:
+      - id: no-correction-effect-due
+        label: No correction effect due
+        criteria: No outstanding separately authorized Epic correction effects remain.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-correction-acceptance
+              item: correction-resolution
+            equals: none-due
+          - evidence:
+              scope: local
+              node: epic-correction-acceptance
+              item: correction-grant-status
+            equals: none-due
+      - id: approved
+        label: Approved
+        criteria: The exact applicable Epic correction and its unconsumed correction grant are verified.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-correction-acceptance
+              item: correction-resolution
+            equals: approved
+          - evidence:
+              scope: local
+              node: epic-correction-acceptance
+              item: correction-grant-status
+            equals: unused-applicable
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-correction-apply-records:
+    type: action
+    title: Epic correction apply records
+    intent: Apply only the exact authorized correction records within the scoped Epic correction.
+    instructions:
+      - "Accountable role: Coordinator. Apply only the exact authorized correction records within the scoped Epic correction."
+    items:
+      - id: correction-record-evidence
+        type: artifact
+        prompt: Record the current correction record evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-correction-commit:
+    type: action
+    title: Epic correction commit
+    intent: Commit only the verified Epic correction under its own exact unused grant.
+    instructions:
+      - "Accountable role: Coordinator. Commit only the verified Epic correction under its own exact unused grant."
+      - "Use Epic attribution Aquarium-Task: none. Keep this correction grant separate from the Master closeout grant."
+    items:
+      - id: correction-commit-receipt
+        type: artifact
+        prompt: Record the current correction commit receipt.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-correction-postcommit:
+    type: action
+    title: Epic correction postcommit
+    intent: Read back the exact current commit or verified no-due state and scoped repository residue.
+    instructions:
+      - "Accountable role: Coordinator. Read back the exact current commit or verified no-due state and scoped repository residue."
+      - An uncertain or mismatched effect remains blocked. Verification never authorizes replay or a fresh commit.
+      - Preserve the exact verified correction commit, original receipt and consumed correction grant. This closes only the scoped correction effect. Whole-Epic confirmation remains pending, and the correction alone establishes no achieved Epic outcome.
+    items:
+      - id: postcommit-state
+        type: choice
+        prompt: Record the current postcommit state.
+        required: true
+        choices:
+          - verified
+          - readback-required
+          - uncertain
+      - id: postcommit-evidence
+        type: artifact
+        prompt: Record the current postcommit evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-correction-postcommit-decision:
+    type: decision
+    title: Epic correction postcommit decision
+    objective: Accept the exact readback of prior or new effects, or revisit only the readback evidence.
+    prompt: Which current evidence supports the epic correction postcommit decision disposition?
+    options:
+      - id: verified
+        label: Verified
+        criteria: The exact scoped correction receipt, consumed grant and current residue are verified. Restore whole-Epic integration before Master acceptance.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-correction-postcommit
+              item: postcommit-state
+            equals: verified
+      - id: readback-required
+        label: Readback required
+        criteria: The same selected effects need targeted readback and authorize no new write.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-correction-postcommit
+              item: postcommit-state
+            equals: readback-required
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-master-acceptance:
+    type: action
+    title: Epic master acceptance
+    intent: Record actual Master acceptance of current Epic readiness and the exact eligible final resolution.
+    instructions:
+      - "Accountable role: Coordinator. Record actual Master acceptance of current Epic readiness and the exact eligible final resolution."
+      - Bind the original Master disposition, current goal revision, selected candidate and tree, record scope and exact authority.
+      - New commit requires a distinct unused closeout grant. Verified existing requires original authorized receipt, exact tree and no outstanding effects.
+      - No-new-commit requires exact no-due records comparison, scoped index and diff, and settled prior operations. Preserve unrelated residue.
+      - If an Epic correction was committed, require the current confirmed restored integration and exact post-correction EE report and receipt before recording accepted readiness. An initial proof or a correction postcommit receipt alone cannot establish it.
+    items:
+      - id: master-state
+        type: choice
+        prompt: Record the current master state.
+        required: true
+        choices:
+          - accepted
+          - changes-requested
+          - replan-requested
+          - declined
+          - unbound
+      - id: closeout-resolution
+        type: choice
+        prompt: Record the current closeout resolution.
+        required: true
+        choices:
+          - new-commit
+          - verified-existing
+          - no-new-commit
+          - unresolved
+      - id: closeout-grant-status
+        type: choice
+        prompt: Record the current closeout grant status.
+        required: true
+        choices:
+          - unused-applicable
+          - none-due
+          - blocked
+      - id: accepted-closeout-readiness
+        type: check_result
+        prompt: Record the evidenced outcome for accepted closeout readiness.
+        help: Verify Master acceptance of the exact current closeout basis, including the applicable distinct new commit grant, exact verified existing commit evidence, or proven no outstanding record or commit effect.
+        required: true
+        operation_id: aquarium-v3-accepted-epic-closeout-readiness
+        operation_digest: sha256:246226b5e70d254a779eeb6126370593e3984f08602f842eb204fd57934e29b3
+        accepted_outcomes:
+          - pass
+          - fail
+          - inconclusive
+      - id: closeout-resolution-evidence
+        type: artifact
+        prompt: Record the current closeout resolution evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: scope-unchanged
+        type: choice
+        prompt: Record the current scope unchanged.
+        required: true
+        choices:
+          - in-scope
+          - out-of-scope
+  epic-master-decision:
+    type: decision
+    title: Epic master decision
+    objective: Admit only the current Master-approved exact effect mode, its distinct grant or a no-effect outcome.
+    prompt: Which current evidence supports the epic master decision disposition?
+    options:
+      - id: approved
+        label: Approved
+        criteria: Actual Master acceptance and a distinct unused grant cover pending exact closeout records and commit.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: master-state
+            equals: accepted
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: accepted-closeout-readiness
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-resolution
+            equals: new-commit
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-grant-status
+            equals: unused-applicable
+      - id: accepted-verified-existing
+        label: Accepted verified existing
+        criteria: The actual accepted exact current existing authorized commit and records need only readback.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: master-state
+            equals: accepted
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: accepted-closeout-readiness
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-resolution
+            equals: verified-existing
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-grant-status
+            equals: none-due
+      - id: accepted-no-new-commit
+        label: Accepted no new commit
+        criteria: Actual Master acceptance covers verified no-due records and commit with original effects settled.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: master-state
+            equals: accepted
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: accepted-closeout-readiness
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-resolution
+            equals: no-new-commit
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-grant-status
+            equals: none-due
+      - id: stopped
+        label: Stopped
+        criteria: Master declines the actual readiness and the workflow preserves stopped facts without further effects.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: master-state
+            equals: declined
+      - id: changes-requested
+        label: Changes requested
+        criteria: The user directs changes to the exact selected candidate within the original scope.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: master-state
+            equals: changes-requested
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: scope-unchanged
+            equals: in-scope
+      - id: replan-requested
+        label: Replan requested
+        criteria: The user authorizes replacing the current execution plan within the original scope.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: master-state
+            equals: replan-requested
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: scope-unchanged
+            equals: in-scope
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-apply-records:
+    type: action
+    title: Epic apply records
+    intent: Apply only the exact Master-approved closeout record changes under the current write authority.
+    instructions:
+      - "Accountable role: Coordinator. Apply only the exact Master-approved closeout record changes under the current write authority."
+    items:
+      - id: applied-record-evidence
+        type: artifact
+        prompt: Record the current applied record evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-record-check:
+    type: action
+    title: Epic record check
+    intent: Read back permitted written bytes, exact approved scope and distinct closeout grant.
+    instructions:
+      - "Accountable role: Coordinator. Read back permitted written bytes, exact approved scope and distinct closeout grant."
+    items:
+      - id: record-state
+        type: choice
+        prompt: Record the current record state.
+        required: true
+        choices:
+          - matched
+          - retry-authorized
+          - blocked
+      - id: record-evidence
+        type: artifact
+        prompt: Record the current record evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-record-decision:
+    type: decision
+    title: Epic record decision
+    objective: Select commit only on matching approved records and still-unused exact closeout authority.
+    prompt: Which current evidence supports the epic record decision disposition?
+    options:
+      - id: approved
+        label: Approved
+        criteria: Readback matches and the current distinct closeout commit grant is still unused and applicable.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-record-check
+              item: record-state
+            equals: matched
+          - evidence:
+              scope: local
+              node: epic-master-acceptance
+              item: closeout-grant-status
+            equals: unused-applicable
+      - id: retry-application
+        label: Retry application
+        criteria: The unchanged approved digest and scope still permit the exact application retry.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-record-check
+              item: record-state
+            equals: retry-authorized
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-closeout-commit:
+    type: action
+    title: Epic closeout commit
+    intent: Commit only the verified exact Epic closeout composition under its distinct unused Master grant.
+    instructions:
+      - "Accountable role: Coordinator. Commit only the verified exact Epic closeout composition under its distinct unused Master grant."
+      - "Use Epic-owned Aquarium-Task: none. Check staged composition and grant again before acting."
+    items:
+      - id: closeout-commit-receipt
+        type: artifact
+        prompt: Record the current closeout commit receipt.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-postcommit:
+    type: action
+    title: Epic postcommit
+    intent: Read back the exact current commit or verified no-due state and scoped repository residue.
+    instructions:
+      - "Accountable role: Coordinator. Read back the exact current commit or verified no-due state and scoped repository residue."
+      - Read the selected mode and verify a new receipt, an independently verified historical receipt, or the admitted no-due evidence.
+      - The verified-existing and no-new-commit paths make zero tracked record, index or commit writes. Do not fabricate a receipt.
+      - An uncertain or mismatched effect remains blocked. Verification never authorizes replay or a fresh commit.
+    items:
+      - id: postcommit-state
+        type: choice
+        prompt: Record the current postcommit state.
+        required: true
+        choices:
+          - verified
+          - readback-required
+          - uncertain
+      - id: postcommit-evidence
+        type: artifact
+        prompt: Record the current postcommit evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-postcommit-decision:
+    type: decision
+    title: Epic postcommit decision
+    objective: Accept the exact readback of prior or new effects, or revisit only the readback evidence.
+    prompt: Which current evidence supports the epic postcommit decision disposition?
+    options:
+      - id: verified
+        label: Verified
+        criteria: Current exact effects or proven no-due state and scoped residue are verified.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-postcommit
+              item: postcommit-state
+            equals: verified
+      - id: readback-required
+        label: Readback required
+        criteria: The same selected effects need targeted readback and authorize no new write.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-postcommit
+              item: postcommit-state
+            equals: readback-required
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  epic-goal-stopped:
+    type: action
+    title: Epic goal stopped
+    intent: Retain the original stopped or reopened scope, actual failures and any verified effects.
+    instructions:
+      - "Accountable role: Coordinator. Retain the original stopped or reopened scope, actual failures and any verified effects."
+    items:
+      - id: negative-basis
+        type: artifact
+        prompt: Record the current negative basis.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-goal-ready:
+    type: action
+    title: Epic goal ready
+    intent: Join required original proof and applicable postcommit or negative evidence into the current disposition.
+    instructions:
+      - "Accountable role: Coordinator. Join required original proof and applicable postcommit or negative evidence into the current disposition."
+      - Achievement requires current original-scope proof and the applicable verified outcome through its proper branch.
+      - Prevent stopped and negative evidence from being projected as achievement. Preserve exact known earlier effects.
+      - After a correction commit, use the current confirmed whole-Epic report against the restored candidate. Preserve the pre-correction assessment as original evidence with its actual prior scope.
+    items:
+      - id: goal-disposition
+        type: choice
+        prompt: Record the current goal disposition.
+        required: true
+        choices:
+          - achieved
+          - not-achieved
+          - superseded
+      - id: goal-disposition-evidence
+        type: artifact
+        prompt: Record the current goal disposition evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-goal-outcome:
+    type: decision
+    title: Epic goal outcome
+    objective: Record the applicable native Goal assessment after proof, authorization and exact outcome readback.
+    prompt: Which current evidence supports the epic goal outcome disposition?
+    options:
+      - id: achieved
+        label: Achieved
+        criteria: Current original criterion and final proof evidence establish achievement.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-goal-ready
+              item: goal-disposition
+            equals: achieved
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+      - id: not-achieved
+        label: Not achieved
+        criteria: Original evidence retains actual negative or stopped facts with reopen scope.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-goal-ready
+              item: goal-disposition
+            equals: not-achieved
+      - id: superseded
+        label: Superseded
+        criteria: Explicit scope supersession preserves existing retained effects and outcomes.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-goal-ready
+              item: goal-disposition
+            equals: superseded
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+    assessment:
+      target: session_goal
+      outcomes:
+        achieved: achieved
+        not-achieved: not_achieved
+        superseded: superseded
+  epic-closeout:
+    type: action
+    title: Epic closeout
+    intent: Record final exact selected native outcome, actual effects, open issues and remaining residue.
+    instructions:
+      - "Accountable role: Coordinator. Record final exact selected native outcome, actual effects, open issues and remaining residue."
+      - Read back current evidence and preserve earlier verified facts. This terminal grants no new effect.
+    items:
+      - id: closeout-evidence
+        type: artifact
+        prompt: Record the current closeout evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  epic-restore-integration-basis:
+    type: action
+    title: Restore whole-Epic integration basis
+    intent: Re-establish current assembled integration from the original whole-Epic audit and exact verified correction commit.
+    instructions:
+      - "Accountable role: Coordinator. Retain the original correction receipt, verified tree and consumed grant under the same Validation session. Restore the original assembled integration audit and original EE and two TO reports."
+      - Reconcile the cumulative delta, actual eligible closures, retained and due checks, and current Coordinator product judgment on the verified post-correction candidate. Reuse original reports only with current applicability. Do not replay a commit, revive a grant or create a nested Goal.
+      - Record whole-Epic confirmation as pending until the independent assessment of the restored basis is current. Keep any unresolved relevant technical review, Task reopen or evidence gap explicit.
+    items:
+      - id: integration-basis
+        type: artifact
+        prompt: Record the original whole-Epic reports, exact correction receipt, verified current candidate, applicability, scoped closures and checks due.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: whole-epic-confirmation
+        type: choice
+        prompt: Record that the correction is settled and whole-Epic confirmation is still pending.
+        required: true
+        choices:
+          - pending
+  epic-whole-epic-assessment:
+    type: action
+    title: Assess the restored whole Epic
+    intent: Independently assess current whole-Epic coverage against the restored integration basis and exact committed candidate.
+    instructions:
+      - "Accountable role: Epic Evaluator. Assess the exact post-correction candidate against original Epic obligations, the retained integration panel, current applicability and affected checks and judgments."
+      - Use the original EE and two non-authoring TO reports with their actual scopes. Obtain only missing first coverage and judgments due for the affected scope and original open findings. Do not represent a scoped correction assessment as whole-Epic confirmation.
+      - Confirm only complete applicable whole-Epic coverage with no outstanding due findings or review obligations. Retain actual negative or incomplete evidence and keep confirmation pending otherwise.
+    items:
+      - id: whole-epic-assessment-report
+        type: artifact
+        prompt: Record the original current EE whole-Epic judgment with exact candidate, criteria, report references and affected evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: evaluator-applicability
+        type: check_result
+        prompt: Record the evidenced outcome for evaluator applicability.
+        help: Verify independent original criterion coverage, evidence applicability and exact candidate, goal revision and current attempt identity.
+        required: true
+        operation_id: aquarium-v3-evaluator-applicability
+        operation_digest: sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84
+        accepted_outcomes:
+          - pass
+          - fail
+          - inconclusive
+      - id: whole-epic-confirmation
+        type: choice
+        prompt: Record whether the exact post-correction whole-Epic assessment supports confirmation.
+        required: true
+        choices:
+          - confirmed
+          - pending
+  epic-whole-epic-confirmation-decision:
+    type: decision
+    title: Confirm restored whole-Epic integration
+    objective: Require an independent current whole-Epic assessment before Master acceptance after correction.
+    prompt: Which disposition does the exact independent whole-Epic report support?
+    evidence_guidance:
+      - Keep a native blocker if evidence cannot be refreshed within the current scope. Pending confirmation authorizes no Master acceptance or new correction commit.
+    options:
+      - id: confirmed
+        label: Confirmed
+        criteria: The independent whole-Epic assessment applies to the restored current candidate and confirms all due integration obligations.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-whole-epic-assessment
+              item: whole-epic-confirmation
+            equals: confirmed
+          - evidence:
+              scope: local
+              node: epic-whole-epic-assessment
+              item: evaluator-applicability
+            field: outcome
+            equals: pass
+      - id: refresh-required
+        label: Refresh required
+        criteria: Whole-Epic confirmation remains pending and a scoped evidence refresh can address the current outstanding basis.
+        guards:
+          - evidence:
+              scope: local
+              node: epic-whole-epic-assessment
+              item: whole-epic-confirmation
+            equals: pending
+    reason:
+      required: true
+      prompt: Cite the verified correction receipt and explain the current whole-Epic confirmation or the exact unresolved evidence.
+graph:
+  entry: epic-context
+  nodes:
+    - id: epic-context
+      use: epic-context
+      next: epic-goal-basis
+    - id: epic-goal-basis
+      use: epic-goal-basis
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+            - completion-boundary
+            - review-route-binding-check
+            - candidate-evidence
+            - candidate-digest
+            - verification-evidence
+            - review-evidence
+            - hardening-disposition
+            - hardening-evidence
+            - stop-evidence
+      next: epic-goal-assessment
+    - id: epic-goal-assessment
+      use: epic-goal-assessment
+      evidence_from:
+        - scope: local
+          node: epic-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+      next: epic-goal-proof-decision
+    - id: epic-goal-proof-decision
+      use: epic-goal-proof-decision
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+            - completion-boundary
+            - review-route-binding-check
+        - scope: local
+          node: epic-goal-assessment
+          required: true
+          items:
+            - evaluator-final-outcome
+      routes:
+        verify-achieved:
+          to: epic-goal-commit-proof
+          effect: advance
+        record-nonachievement:
+          to: epic-goal-stopped
+          effect: advance
+        record-negative-assessment:
+          to: epic-goal-stopped
+          effect: advance
+        record-superseded:
+          to: epic-goal-stopped
+          effect: advance
+    - id: epic-goal-commit-proof
+      use: epic-goal-commit-proof
+      evidence_from:
+        - scope: local
+          node: epic-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: epic-goal-proof-decision
+          required: true
+      next: epic-correction-acceptance
+    - id: epic-correction-acceptance
+      use: epic-correction-acceptance
+      evidence_from:
+        - scope: local
+          node: epic-goal-commit-proof
+          required: true
+          items:
+            - commit-proof
+      next: epic-correction-commit-decision
+    - id: epic-correction-commit-decision
+      use: epic-correction-commit-decision
+      evidence_from:
+        - scope: local
+          node: epic-correction-acceptance
+          required: true
+          items:
+            - correction-resolution
+            - correction-grant-status
+            - correction-acceptance-evidence
+      routes:
+        no-correction-effect-due:
+          to: epic-master-acceptance
+          effect: advance
+        approved:
+          to: epic-correction-apply-records
+          effect: advance
+    - id: epic-correction-apply-records
+      use: epic-correction-apply-records
+      evidence_from:
+        - scope: local
+          node: epic-correction-commit-decision
+          required: true
+        - scope: local
+          node: epic-correction-acceptance
+          required: true
+          items:
+            - correction-acceptance-evidence
+      next: epic-correction-commit
+    - id: epic-correction-commit
+      use: epic-correction-commit
+      evidence_from:
+        - scope: local
+          node: epic-correction-apply-records
+          required: true
+          items:
+            - correction-record-evidence
+        - scope: local
+          node: epic-correction-acceptance
+          required: true
+          items:
+            - correction-acceptance-evidence
+      next: epic-correction-postcommit
+    - id: epic-correction-postcommit
+      use: epic-correction-postcommit
+      evidence_from:
+        - scope: local
+          node: epic-correction-commit
+          required: true
+          items:
+            - correction-commit-receipt
+      next: epic-correction-postcommit-decision
+    - id: epic-correction-postcommit-decision
+      use: epic-correction-postcommit-decision
+      evidence_from:
+        - scope: local
+          node: epic-correction-postcommit
+          required: true
+          items:
+            - postcommit-state
+            - postcommit-evidence
+      routes:
+        verified:
+          to: epic-restore-integration-basis
+          effect: advance
+        readback-required:
+          to: epic-correction-postcommit
+          effect: rework
+    - id: epic-restore-integration-basis
+      use: epic-restore-integration-basis
+      evidence_from:
+        - scope: local
+          node: epic-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: epic-correction-commit
+          required: true
+          items:
+            - correction-commit-receipt
+        - scope: local
+          node: epic-correction-postcommit
+          required: true
+          items:
+            - postcommit-evidence
+        - scope: local
+          node: epic-correction-postcommit-decision
+          required: true
+        - scope: execution_result
+          required: true
+          items:
+            - candidate-evidence
+            - verification-evidence
+            - review-evidence
+      next: epic-whole-epic-assessment
+    - id: epic-whole-epic-assessment
+      use: epic-whole-epic-assessment
+      evidence_from:
+        - scope: local
+          node: epic-restore-integration-basis
+          required: true
+          items:
+            - integration-basis
+            - whole-epic-confirmation
+        - scope: local
+          node: epic-correction-commit
+          required: true
+          items:
+            - correction-commit-receipt
+        - scope: local
+          node: epic-correction-postcommit
+          required: true
+          items:
+            - postcommit-evidence
+      next: epic-whole-epic-confirmation-decision
+    - id: epic-whole-epic-confirmation-decision
+      use: epic-whole-epic-confirmation-decision
+      evidence_from:
+        - scope: local
+          node: epic-whole-epic-assessment
+          required: true
+          items:
+            - whole-epic-assessment-report
+            - evaluator-applicability
+            - whole-epic-confirmation
+        - scope: local
+          node: epic-restore-integration-basis
+          required: true
+          items:
+            - integration-basis
+      routes:
+        confirmed:
+          to: epic-master-acceptance
+          effect: advance
+        refresh-required:
+          to: epic-restore-integration-basis
+          effect: rework
+    - id: epic-master-acceptance
+      use: epic-master-acceptance
+      evidence_from:
+        - scope: local
+          node: epic-goal-commit-proof
+          required: true
+          items:
+            - commit-proof
+        - scope: local
+          node: epic-correction-commit-decision
+          required: true
+        - scope: local
+          node: epic-correction-postcommit
+          required: false
+          items:
+            - postcommit-evidence
+        - scope: local
+          node: epic-restore-integration-basis
+          required: false
+          items:
+            - integration-basis
+        - scope: local
+          node: epic-whole-epic-assessment
+          required: false
+          items:
+            - whole-epic-assessment-report
+            - evaluator-applicability
+            - whole-epic-confirmation
+        - scope: local
+          node: epic-whole-epic-confirmation-decision
+          required: false
+      next: epic-master-decision
+    - id: epic-master-decision
+      use: epic-master-decision
+      evidence_from:
+        - scope: local
+          node: epic-master-acceptance
+          required: true
+          items:
+            - master-state
+            - closeout-resolution
+            - closeout-grant-status
+            - accepted-closeout-readiness
+            - closeout-resolution-evidence
+            - scope-unchanged
+      routes:
+        approved:
+          to: epic-apply-records
+          effect: advance
+        accepted-verified-existing:
+          to: epic-postcommit
+          effect: advance
+        accepted-no-new-commit:
+          to: epic-postcommit
+          effect: advance
+        stopped:
+          to: epic-goal-stopped
+          effect: advance
+        changes-requested:
+          effect: replan
+        replan-requested:
+          effect: replan
+    - id: epic-apply-records
+      use: epic-apply-records
+      evidence_from:
+        - scope: local
+          node: epic-master-acceptance
+          required: true
+          items:
+            - closeout-resolution-evidence
+        - scope: local
+          node: epic-master-decision
+          required: true
+      next: epic-record-check
+    - id: epic-record-check
+      use: epic-record-check
+      evidence_from:
+        - scope: local
+          node: epic-apply-records
+          required: true
+          items:
+            - applied-record-evidence
+        - scope: local
+          node: epic-master-acceptance
+          required: true
+          items:
+            - closeout-resolution-evidence
+      next: epic-record-decision
+    - id: epic-record-decision
+      use: epic-record-decision
+      evidence_from:
+        - scope: local
+          node: epic-record-check
+          required: true
+          items:
+            - record-state
+            - record-evidence
+        - scope: local
+          node: epic-master-acceptance
+          required: true
+          items:
+            - closeout-grant-status
+      routes:
+        approved:
+          to: epic-closeout-commit
+          effect: advance
+        retry-application:
+          to: epic-apply-records
+          effect: rework
+    - id: epic-closeout-commit
+      use: epic-closeout-commit
+      evidence_from:
+        - scope: local
+          node: epic-record-check
+          required: true
+          items:
+            - record-evidence
+        - scope: local
+          node: epic-master-acceptance
+          required: true
+          items:
+            - closeout-resolution-evidence
+      next: epic-postcommit
+    - id: epic-postcommit
+      use: epic-postcommit
+      evidence_from:
+        - scope: local
+          node: epic-master-acceptance
+          required: true
+          items:
+            - master-state
+            - closeout-resolution
+            - closeout-grant-status
+            - accepted-closeout-readiness
+            - closeout-resolution-evidence
+            - scope-unchanged
+        - scope: local
+          node: epic-master-decision
+          required: true
+        - scope: local
+          node: epic-closeout-commit
+          required: false
+          items:
+            - closeout-commit-receipt
+      next: epic-postcommit-decision
+    - id: epic-postcommit-decision
+      use: epic-postcommit-decision
+      evidence_from:
+        - scope: local
+          node: epic-postcommit
+          required: true
+          items:
+            - postcommit-state
+            - postcommit-evidence
+      routes:
+        verified:
+          to: epic-goal-ready
+          effect: advance
+        readback-required:
+          to: epic-postcommit
+          effect: rework
+    - id: epic-goal-stopped
+      use: epic-goal-stopped
+      evidence_from:
+        - scope: local
+          node: epic-goal-proof-decision
+          required: true
+        - scope: local
+          node: epic-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: epic-master-decision
+          required: false
+      next: epic-goal-ready
+    - id: epic-goal-ready
+      use: epic-goal-ready
+      evidence_from:
+        - scope: local
+          node: epic-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: epic-goal-assessment
+          required: true
+          items:
+            - evaluator-assessment
+            - evaluator-applicability
+            - evaluator-unmet-criteria
+            - evaluator-unverified-criteria
+            - evaluator-final-outcome
+        - scope: local
+          node: epic-postcommit
+          required: false
+          items:
+            - postcommit-state
+            - postcommit-evidence
+        - scope: local
+          node: epic-postcommit-decision
+          required: false
+        - scope: local
+          node: epic-goal-stopped
+          required: false
+          items:
+            - negative-basis
+        - scope: local
+          node: epic-whole-epic-assessment
+          required: false
+          items:
+            - whole-epic-assessment-report
+            - whole-epic-confirmation
+      next: epic-goal-outcome
+    - id: epic-goal-outcome
+      use: epic-goal-outcome
+      evidence_from:
+        - scope: local
+          node: epic-goal-ready
+          required: true
+          items:
+            - goal-disposition
+            - goal-disposition-evidence
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+      routes:
+        achieved:
+          to: epic-closeout
+          effect: advance
+        not-achieved:
+          to: epic-closeout
+          effect: advance
+        superseded:
+          to: epic-closeout
+          effect: advance
+    - id: epic-closeout
+      use: epic-closeout
+      evidence_from:
+        - scope: local
+          node: epic-goal-outcome
+          required: true
+        - scope: local
+          node: epic-goal-ready
+          required: true
+          items:
+            - goal-disposition
+            - goal-disposition-evidence
+      terminal: true
+execution_group:
+  anchor: epic-context
+  success_return: epic-goal-basis
+  plan_inputs:
+    - scope-evidence
+    - team-roster
+    - consumed-review-ordinals
+    - remaining-review-authority
+    - plan-assessment-check
+  result_items:
+    - id: execution-status
+      type: choice
+      prompt: Record the current execution status.
+      required: true
+      choices:
+        - completed
+        - stopped
+    - id: completion-boundary
+      type: check_result
+      prompt: Record the evidenced outcome for completion boundary.
+      help: Verify current exact candidate, required verification and review, scope and settlement against the selected complete work, with explicit stopped exclusion.
+      required: true
+      operation_id: aquarium-v3-completion-boundary
+      operation_digest: sha256:50270d1937e4a676584a4715cae0ca7d6471174dc1549d0a00c105caf0703614
+      accepted_outcomes:
+        - pass
+        - fail
+        - inconclusive
+    - id: review-route-binding-check
+      type: check_result
+      prompt: Record the evidenced outcome for review route binding check.
+      help: Reconcile approved policy, provider or waiver, exact operation identity, candidate digest, finding lineage, slot ordinal and current authority from retained evidence.
+      required: true
+      operation_id: aquarium-v3-review-route-binding
+      operation_digest: sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92
+      accepted_outcomes:
+        - pass
+        - fail
+        - inconclusive
+    - id: candidate-evidence
+      type: artifact
+      prompt: Record the current candidate evidence.
+      required: true
+      allowed_media_types:
+        - application/json
+    - id: candidate-digest
+      type: text
+      prompt: Record the current candidate digest.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      min_length: 1
+      max_length: 71
+      multiline: true
+    - id: verification-evidence
+      type: artifact
+      prompt: Record the current verification evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      allowed_media_types:
+        - application/json
+    - id: review-evidence
+      type: artifact
+      prompt: Record the current review evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      allowed_media_types:
+        - application/json
+    - id: hardening-disposition
+      type: choice
+      prompt: Record the current hardening disposition.
+      required: true
+      choices:
+        - none
+        - deferred
+    - id: hardening-evidence
+      type: artifact
+      prompt: Record the current hardening evidence.
+      required: false
+      required_when:
+        - item: hardening-disposition
+          equals: deferred
+      allowed_media_types:
+        - application/json
+    - id: stop-evidence
+      type: artifact
+      prompt: Record the current stop evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: stopped
+      allowed_media_types:
+        - application/json
+  replan_decisions:
+    - epic-master-decision

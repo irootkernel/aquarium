@@ -1,0 +1,3579 @@
+{
+  "sha256:00cc0ad8b781ac2b29aca032c4037f6f06615867fbb4da5ca0840d28b9543a50": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-integration-decision",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    }
+  },
+  "sha256:01522d5f39abcd73eb84056497d77397a9980262740666c753b271f6acefed0c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-result-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:01f99356e16a7d2dbb770074c2c3c447c7adc21eb99a13a2225b958fbf459996": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-verify",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "verification-evidence"
+    ],
+    "relay_outputs": [
+      "verification-evidence"
+    ]
+  },
+  "sha256:0263863a15fd5714f8c0132ab9b552e34a53106b4e140562fb5a427b787d3217": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-validation-v3",
+      "native_version": "1",
+      "definition": "capture-baseline",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:0943b45de1551a682d7593880e1bcc86bf799bc57ed63f21ae20c22f65bc9c73": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-acceptance",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "original-evidence",
+      "grant-kind",
+      "commit-resolution-mode",
+      "grant-status",
+      "grant-reference",
+      "verified-commit-reference",
+      "acceptance-source",
+      "acceptance-authority",
+      "accepted-target",
+      "lifecycle-decision",
+      "record-decision",
+      "release-note-decision",
+      "acceptance-basis-current",
+      "commit-resolution-current",
+      "approval-direction",
+      "scope-unchanged"
+    ],
+    "relay_outputs": [
+      "original-evidence",
+      "grant-reference",
+      "verified-commit-reference",
+      "acceptance-authority",
+      "lifecycle-decision",
+      "record-decision",
+      "release-note-decision"
+    ]
+  },
+  "sha256:0a1f415a167c281549314fb9926e11dc9b0e6b619918786ac7ee8c2ee1bab75e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-first-view-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "first-view-route",
+      "first-view-evidence"
+    ],
+    "relay_outputs": [
+      "first-view-evidence"
+    ]
+  },
+  "sha256:0a3f59b72fb0a5da7a8a7943101dcd94d2552a2676317b323aff8eea61c3247e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "record-outcome",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "verify-achieved-status",
+      "current-goal-outcome",
+      "closeout-candidate-binding",
+      "closeout-direction",
+      "closeout-basis",
+      "acceptance-source",
+      "scope-unchanged",
+      "accepted-target"
+    ],
+    "relay_outputs": [
+      "closeout-basis"
+    ]
+  },
+  "sha256:0ae4c9e3d6b25be4acda8eb75779da612899102e73a97839239bbbe6b41f5bdb": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-result-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:0dfbfd999825cbfde7a97148fc64086469823d5269931441c0c3c7688df85d56": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "terminal-candidate-basis"
+    ],
+    "relay_outputs": [
+      "terminal-candidate-basis"
+    ]
+  },
+  "sha256:0e900b7259a06a6daeb2dab6c92cefb1a8c58c0c0b60a0b461b1b4ea112f75f7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-apply-records",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "approved-record-evidence"
+    ],
+    "relay_outputs": [
+      "approved-record-evidence"
+    ]
+  },
+  "sha256:0f28a590dea093a1524b3927136c06407869e41a8679e6c0a7ca2d760a616250": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-integration-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score",
+      "integration-assessment-report"
+    ],
+    "relay_outputs": [
+      "integration-assessment-report"
+    ]
+  },
+  "sha256:0f3c50ad5888bba9f605ca426f7adb9b4e9967b9b4f301b098ce5485d62328fe": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "verify",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "verification-evidence",
+      "verification-state",
+      "verification-gap"
+    ],
+    "relay_outputs": [
+      "verification-evidence"
+    ]
+  },
+  "sha256:0f8bd2f4326e08b67a7d784210767fc3086292f69a9a7c902323280069ad8cad": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "capture-baseline",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "baseline-evidence"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster",
+      "baseline-evidence"
+    ]
+  },
+  "sha256:0fdcff9085c81d8029bf53bebf4d3de54eb20949ca8dc128a81885963767d42c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-goal-control-v3",
+      "native_version": "1",
+      "definition": "task-plan",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:1139f3ba942ba5ec60d11e4075c882332fe98acfeabfb8e8758ede3033f7a723": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "decide-audit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:11d8d7c486930ea18d0542d8778e0ea0d38ce934960daeae787152b6d25645f5": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "decide-remediation-return",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:1312c13244cc60d1610a79851b48670b11fec1ce1c394f5d6a3c95f28c0e516e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-writer",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "writer-grant"
+    ],
+    "relay_outputs": [
+      "writer-grant"
+    ]
+  },
+  "sha256:1c431681f724e396afcfb09c6c300cdfa5143a3fcc0e6638a87a65b200c89e1d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-restore-integration-basis",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "integration-basis",
+      "whole-epic-confirmation"
+    ],
+    "relay_outputs": [
+      "integration-basis"
+    ]
+  },
+  "sha256:1d1da520ca4b0abf453f9e81cb2b3f360e6277b5fa572becb8efe8d360676f2e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-postcommit-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:1d3c7075a58a27feef387afae9f2618f6f1628bd27f31e1a5f9e1deb9ab97df7": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "assess-final-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:1f9520e8da8cc50a9be171ca3cf4550ac96d80488811e4ad65f188444e14571a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-validation-v3",
+      "native_version": "1",
+      "definition": "validation-proof-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:1fc8cc1e3e38a79fe9e9cf0b9ed4e1613f3b547bcbb4487cdd8c41697b7a745f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-group-evidence",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "execution-status",
+      "completion-boundary",
+      "review-route-binding-check",
+      "candidate-evidence",
+      "candidate-digest",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-disposition",
+      "hardening-evidence",
+      "stop-evidence"
+    ],
+    "relay_outputs": [
+      "candidate-evidence",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-evidence",
+      "stop-evidence"
+    ]
+  },
+  "sha256:200cf1f87aa4fcf7438bcda0e7b8e9a7af15d18f7bb1b0c216a7119451fe3c3e": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "implement",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "implementation-evidence"
+    ],
+    "relay_outputs": [
+      "implementation-evidence"
+    ]
+  },
+  "sha256:2247ef3dd5334914b062e04200631527cf01cd7e654f1203b0b567c37cbfdb1c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-outcome",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:22d46b19b3cf0b1123e475fb10dfb264865e1f9f358b4c9a5c684fce195a3111": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "decide-work",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:232e4a078499f80ebf0ec34599ef0caf3644a27546678de49cb9af2344e7cc63": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "challenge",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "challenge-evidence"
+    ],
+    "relay_outputs": [
+      "challenge-evidence"
+    ]
+  },
+  "sha256:2396acfb69575408a7c950e437fed59a0ab43c721f29d552ccee41df4f5f8070": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "record-review-applied",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "approval-direction",
+      "scope-unchanged",
+      "approval-evidence"
+    ],
+    "relay_outputs": [
+      "approval-evidence"
+    ]
+  },
+  "sha256:28b0b71ccb1f386100dabf5a257adf3d89f9997ef7bb58b5e005bb01621ce82d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "settle-remediation-group",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "remediation-return",
+      "remediation-evidence"
+    ],
+    "relay_outputs": [
+      "remediation-evidence"
+    ]
+  },
+  "sha256:293e431fb2ac0de7568520a52be14807c07ecfb84ee5b012aefc1ff93ad88064": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-postcommit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "postcommit-state",
+      "postcommit-evidence"
+    ],
+    "relay_outputs": [
+      "postcommit-evidence"
+    ]
+  },
+  "sha256:2a12c54700568f9421f27315a9d6700b055680e9b50ec1f1c99cbfa56b73dd0c": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-implement",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "work-evidence"
+    ],
+    "relay_outputs": [
+      "work-evidence"
+    ]
+  },
+  "sha256:2af2b86f0b8c806d3c217d505803da1123727545ce80890d3e0740dc7b70ac55": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-context",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:2c29aa7ba8fe948625896d2ac71c4b4d3de596b96476708cd95f425755263e2b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-master-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:2cf0e8ad9909fad1d1c6c13c1417757e76f45767fbe917663175a7a14583e1fa": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-apply-records",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "applied-record-evidence"
+    ],
+    "relay_outputs": [
+      "applied-record-evidence"
+    ]
+  },
+  "sha256:30212f51e4007b1fc9e1da3bfa821722fabfc8659bd5c89147ff7531d3b4f411": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "assess-local-settle",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:3191a56af282f793126e0860eea1f3c7f6ce2aabe16704337fe464d8dd1aba4a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "return-group-result",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "execution-status",
+      "completion-boundary",
+      "review-route-binding-check",
+      "candidate-evidence",
+      "candidate-digest",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-disposition",
+      "hardening-evidence",
+      "stop-evidence"
+    ],
+    "relay_outputs": [
+      "candidate-evidence",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-evidence",
+      "stop-evidence"
+    ]
+  },
+  "sha256:3307f2bd54ba6d1ee093b4803ca1079247426bfc8d11f28c75726b2b99585d61": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-first-view-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:340757683b421027faf5d765b4f4b85fdae9522cb665b0f323a301dfb200011f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-first-view-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:353b14fc14f23fa9e05fa2d4ef1ec7338b16b7d6999cdac36c5429ec6e906b35": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-user-direction",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "user-direction",
+      "scope-unchanged",
+      "direction-evidence"
+    ],
+    "relay_outputs": [
+      "direction-evidence"
+    ]
+  },
+  "sha256:367f8a818155cb5786d253a1aad67488e2aef668a5f210e24ab2fcf503de6456": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "record-plan",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:37220409691f8f84c141d04c044355c06f1c5923c85c77154dff0f642ece44d3": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-ui-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "ui-basis",
+      "ui-applicability"
+    ],
+    "relay_outputs": [
+      "ui-basis"
+    ]
+  },
+  "sha256:3840cf1151931e9642009a15e2cef3e5f25679d14a6398577b9b8fdf79e934ca": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-validation-v3",
+      "native_version": "1",
+      "definition": "validation-commit-proof",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "commit-proof"
+    ],
+    "relay_outputs": [
+      "commit-proof"
+    ]
+  },
+  "sha256:38de2a8ea8112daa046d24172faea7d5e25fd271e150283432b139eedf275e4b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "goal-proof-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:3a850d516b1a1f2f99c2507a30fc5ec4b6e16309a696fea453cb2372b806778d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-closeout",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "closeout-evidence"
+    ],
+    "relay_outputs": [
+      "closeout-evidence"
+    ]
+  },
+  "sha256:3b89aa2a8a54607b520bfbf1abc0ec93aacdfa474a78d96dd2a4b876d36eb2e4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-commit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "verified-commit-reference"
+    ],
+    "relay_outputs": [
+      "verified-commit-reference"
+    ]
+  },
+  "sha256:3b8a273d19e2caacf78c5890b7d3edc2d134c1df28d76764fe7c0403d3832a31": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "conditional-ui-v3",
+      "native_version": "1",
+      "definition": "ui-route",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:3e526427f12f0dd2b84f36ab5c8da795dc8c9aa065d86f0a23d29a0ae8a22d75": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "evaluator-unmet-criteria",
+      "evaluator-unverified-criteria",
+      "evaluator-final-outcome"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:40041de9394680702793919a74e2ae922a936e017cf22b7b983456dfdfadc1a6": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "decide-quality",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "stop-with-direction": "stop"
+    }
+  },
+  "sha256:4131abe0e76ca81e97aab607998fe2042ebd602aea5350ae700228917d5a2876": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-integration-assessment",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score",
+      "integration-assessment-report",
+      "integration-to-report-one",
+      "integration-to-report-two"
+    ],
+    "relay_outputs": [
+      "integration-assessment-report",
+      "integration-to-report-one",
+      "integration-to-report-two"
+    ]
+  },
+  "sha256:42da027dc32189a7dc38704011c788f05d42879d79361630c03a03ed04f61615": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "decide-verification",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "followup-kind",
+      "followup-basis"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:4755883a03c27e668afbe0f62b47a80a550f2718f811c99b81be6c5283f6f5c9": {
+    "roles": [
+      "executor",
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "discover",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "control-direction": "coordinator-control",
+      "control-scope": "coordinator-control",
+      "control-direction-evidence": "coordinator-control"
+    },
+    "delivery_items": [
+      "research-evidence",
+      "context-constraints",
+      "control-direction",
+      "control-scope",
+      "control-direction-evidence"
+    ],
+    "relay_outputs": [
+      "research-evidence",
+      "control-direction-evidence"
+    ]
+  },
+  "sha256:4846cf0385fef6889c55f8f0d5d1a435b16e78f1575e014e22c632ead18af317": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-commit-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:493e0ff9dd8af0622668b1d86b968a079aae72bb5efba459272a3220b914e820": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-first-view-basis",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "first-view-route",
+      "first-view-evidence"
+    ],
+    "relay_outputs": [
+      "first-view-evidence"
+    ]
+  },
+  "sha256:4e511e0c07f6dfadbc53369cf5bde530b144a7f06d99e9fbc6cafb4097aabffe": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-correct",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "product-correction"
+    ],
+    "relay_outputs": [
+      "product-correction"
+    ]
+  },
+  "sha256:4eba07c7bb61756fcddd8d3e327280d30be4ed20481126e697ce73dbb2e2dac4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "await-user-direction",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "user-direction",
+      "scope-unchanged",
+      "direction-evidence"
+    ],
+    "relay_outputs": [
+      "direction-evidence"
+    ]
+  },
+  "sha256:4ebf4f06f371d76596958d725ded048c9c527428df3bb62ce4c338c62f2c3d9e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "return-group-result",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "execution-status",
+      "completion-boundary",
+      "review-route-binding-check",
+      "candidate-evidence",
+      "candidate-digest",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-disposition",
+      "hardening-evidence",
+      "stop-evidence"
+    ],
+    "relay_outputs": [
+      "candidate-evidence",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-evidence",
+      "stop-evidence"
+    ]
+  },
+  "sha256:4f480c6f2957f875332597a3a434461a403cf20e15d42e1e97ab2af03a5aa60d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "return-group-result",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "execution-status",
+      "group-evidence",
+      "proposed-diff",
+      "proposed-diff-digest",
+      "stop-evidence",
+      "no-unapproved-product-diff"
+    ],
+    "relay_outputs": [
+      "group-evidence",
+      "proposed-diff",
+      "stop-evidence"
+    ]
+  },
+  "sha256:4f7968991fbcab1d73b3f9cf76fd86ff8056852ca8995f76f0753c83abcdf545": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-group-evidence",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "execution-status",
+      "completion-boundary",
+      "review-route-binding-check",
+      "candidate-evidence",
+      "candidate-digest",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-disposition",
+      "hardening-evidence",
+      "stop-evidence"
+    ],
+    "relay_outputs": [
+      "candidate-evidence",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-evidence",
+      "stop-evidence"
+    ]
+  },
+  "sha256:51bb63fed2488252a913767eccbc2b770e36ef1d49bb4cc21aa90541cf76bd81": {
+    "roles": [
+      "coordinator",
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "local-settle",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "settlement-evidence",
+      "local-settlement-authority",
+      "local-settlement-authority-evidence"
+    ],
+    "relay_outputs": [
+      "settlement-evidence",
+      "local-settlement-authority-evidence"
+    ]
+  },
+  "sha256:51bc3349317956abe6a4e118db760dfcc35fba7f708e956944a003c27478b4f1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "decide-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:53cbf649b3d58a03bd9da0fff367d440749945360b31ddc28b17d9b49c51e8b1": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "refine",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "refinement-evidence"
+    ],
+    "relay_outputs": [
+      "refinement-evidence"
+    ]
+  },
+  "sha256:5457bc7d06d508c5b2b7c75a1429d04c907ce20f6b50719e89ca5713146240b5": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-acceptance",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "correction-resolution",
+      "correction-grant-status",
+      "correction-acceptance-evidence"
+    ],
+    "relay_outputs": [
+      "correction-acceptance-evidence"
+    ]
+  },
+  "sha256:54c46fb65536b86a384818217e259446d77c85e760155bd9058e31ed66fb1410": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "record-goal-plan",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:560a8041f478f9bb21fc8511f1d516bc1d8d7891d74d7fafa8652aa7e6cc58e0": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-review-policy",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:5618368b6b99b38116f5e0afc463cbc866ae46794c620a9bbbd1eb134dad57cf": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-closeout-commit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "closeout-commit-receipt"
+    ],
+    "relay_outputs": [
+      "closeout-commit-receipt"
+    ]
+  },
+  "sha256:5836ed1a6adcd84df650e4fb1373ce4ca9a552fac9d00f07a5b9b81e114fc60a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-first-view-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:585bd39bad9b0238381ac936f61b94aae5651ef2dda785c3ddd43c275c153943": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "document",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "documentation-evidence"
+    ],
+    "relay_outputs": [
+      "documentation-evidence"
+    ]
+  },
+  "sha256:58f4f3722ac4c7a58a97b4c4c4bdf608976f125974f58d1b55634b678ea6acf1": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "verify-work",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "verification-evidence"
+    ],
+    "relay_outputs": [
+      "verification-evidence"
+    ]
+  },
+  "sha256:5a7499316254eb05b8614a339f28d2d988e549499be640c51ae4f6d1a277b073": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "approve-closeout",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:5c541b39fa83013d5b1c26fe7b85675e87d4083b945d8efea66ebe6ab4cd6305": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-commit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "correction-commit-receipt"
+    ],
+    "relay_outputs": [
+      "correction-commit-receipt"
+    ]
+  },
+  "sha256:5cd3e40aacb9a3755fee66da1f21cd35640fb0cb1f5971ec96b1900570c32d6f": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-result-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score",
+      "task-result-te-report"
+    ],
+    "relay_outputs": [
+      "task-result-te-report"
+    ]
+  },
+  "sha256:5e673b1e047e13da68da76e659c65fbde0048ed8d8103bd60fd53b119ea46d00": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "evaluator-unmet-criteria",
+      "evaluator-unverified-criteria",
+      "evaluator-final-outcome"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:5e8b79be77060d75926374ac7a97186cea2096e69b898a05cfb1faedabdbf559": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-plan",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:5ec73b475ad8be2617fd4817d99680cbaec1839f96cf806e5baead3af60d2a30": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "evaluator-design",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "applied-matches-approved"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:6252a7caccaf11d21e3b81d315716042be27dd980a59a61c10093cf4affa1611": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-outcome",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:62cfac3fdaef768cd66b9805b25f4051f2e3512d2a9cae6f6959b98b7b052c95": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-review-policy-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "review-policy",
+      "review-authority",
+      "review-provider",
+      "review-policy-authority-check",
+      "review-policy-evidence"
+    ],
+    "relay_outputs": [
+      "review-policy-evidence"
+    ]
+  },
+  "sha256:65c07199817da33e23081bdb453eb21c79dc487867aeebeaf7624a8233b869de": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-stopped",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "negative-basis"
+    ],
+    "relay_outputs": [
+      "negative-basis"
+    ]
+  },
+  "sha256:67858d36507828ddf59b219a76088655855f871bc33d22ded3e9c967d1a7740f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-ui-route",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:6a95fda287d0ad1124ac9b2d889e944c75e097ba5b3d3afb15dabb7479098826": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-delivery",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "delivery-evidence"
+    ],
+    "relay_outputs": [
+      "delivery-evidence"
+    ]
+  },
+  "sha256:6b4f3f5ed9f6f5bbdaddd912ce15178db22164ef4b33e464039112d91c92b5b9": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "decide-discovery",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "stop-with-direction": "stop"
+    }
+  },
+  "sha256:6bd04fec3b4ff0fd768c51edcfa0b871f7366ecb8cad1c447b046b59307e7670": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-first-view-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "first-view-route",
+      "first-view-evidence"
+    ],
+    "relay_outputs": [
+      "first-view-evidence"
+    ]
+  },
+  "sha256:6ded4c5b200afacb89c347c7b21aef7f1c56d9cb68ac0c9fb83550fc1760f20b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-validation-v3",
+      "native_version": "1",
+      "definition": "assess-goal",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:6e28f7f65aa1036ba61175674600bebbce4258ffc86bd3bd06db858365d48c25": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "record-documentation-outcome",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "approval-direction",
+      "scope-unchanged",
+      "approval-evidence"
+    ],
+    "relay_outputs": [
+      "approval-evidence"
+    ]
+  },
+  "sha256:6f9b3f1a660f573a2e5fa40aafbdbb08c2eec9fb5299c3845a382cc9c3c1c8f7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-proof-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:6fe70f9c1ac6d81d42298b81e5c10a996ff34055612e3f75cdb3935ae9fc220d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "approve-application",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:74e7077313a35c8542dca75609f9c18e266c3c6919f09022a87196eff9d558b7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "task-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "final-basis"
+    ],
+    "relay_outputs": [
+      "final-basis"
+    ]
+  },
+  "sha256:753400bacf48093ff5ecf93a16ba75ef0c56f075d02b8d9ace3531eba4b28b0a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-postcommit-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:76d33c94c232c3018a2a0ab755f7df86d28e810472211a7856c45eddb82ba734": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "capture-context",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "baseline-evidence"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster",
+      "baseline-evidence"
+    ]
+  },
+  "sha256:7714253f5f06172c8b025ac36c1e03172344978a794382cecc35bd87ddb488e7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-correction-return",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:784d3fe4e4225c3783b5571ad9d88a6ecd2306619b071a23ff3de6c70a312abb": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "audit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:7a0ccdbae3361de49516c14b51ee57a41cefec83ea67e6ccf70ce4c57eefd5ad": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-validation-v3",
+      "native_version": "1",
+      "definition": "validation-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "evaluator-unmet-criteria",
+      "evaluator-unverified-criteria",
+      "evaluator-final-outcome"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:7abba328d9663d7d3f9453944387d4326dfbe5c3577fa0637fd50c0fd0f00aa4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-master-acceptance",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "master-state",
+      "closeout-resolution",
+      "closeout-grant-status",
+      "accepted-closeout-readiness",
+      "closeout-resolution-evidence",
+      "scope-unchanged"
+    ],
+    "relay_outputs": [
+      "closeout-resolution-evidence"
+    ]
+  },
+  "sha256:7bc821636277ba05590510e08a4bf9faf0867b7eb3a78a6cc106b9f930b35999": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-document-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "documentation-state",
+      "documentation-evidence"
+    ],
+    "relay_outputs": [
+      "documentation-evidence"
+    ]
+  },
+  "sha256:7c437b935a9e7a87162658cc36c06fc5a75641cff539eac6eec2147e47ff9f96": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-direction-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "fix-and-review": "product-correction",
+      "stop": "stop",
+      "escalate": "escalate"
+    }
+  },
+  "sha256:804404b19356dd7ab02ce4b87c0e91d63ad7b7105f33207bf0b99be6c3e92985": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "goal-commit-proof",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "commit-proof"
+    ],
+    "relay_outputs": [
+      "commit-proof"
+    ]
+  },
+  "sha256:806d8769a592abe8d34c171b1907a86f1ec47ed2353812a6c4ee5118fdd4ca43": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "draft",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "draft-evidence"
+    ],
+    "relay_outputs": [
+      "draft-evidence"
+    ]
+  },
+  "sha256:81a005a3038fd819d3459be7a02872cfd2eed7da20ecb17a69d2f224b5e256ac": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-evidence-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:842a5db7de8fdc8d508e8d805399fcea7a287b2327a321492b5d4d4c86fe8d9e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-integration-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:87300227a2c5f602a170b97f7b7db4c3faea46b726b120faf0a6af86f4225ad1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-review-policy-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "review-policy",
+      "review-authority",
+      "review-provider",
+      "review-policy-authority-check",
+      "review-policy-evidence"
+    ],
+    "relay_outputs": [
+      "review-policy-evidence"
+    ]
+  },
+  "sha256:87f7ed6ed30441a3b585d3c8aa1874d47d2cd7c8d27220e6822cacaeeec9983b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-evidence-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:884136ddbb1099faf4b42c8a7acb871ad3a212ccd453ac7ff80492c0e13c04f8": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "evaluator-diagnosis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "applied-matches-approved",
+      "no-unapproved-product-diff"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:8931f3dec4ccfd0a5198e7fbcfc4d8572f48ae43700acfe22d136787f78eacf2": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-assess",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:8a66ad36f76ba8995b39f1fbad8810c47da2b8067835b757b335099da0acb1e7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-review-policy",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:8b40dc4c813a2b010669a1d2d4242dc316bc3d3a8b6c4ad29da5445a4237a7eb": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-ui-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "ui-basis",
+      "ui-applicability"
+    ],
+    "relay_outputs": [
+      "ui-basis"
+    ]
+  },
+  "sha256:8b44f25a49713c512240714f4b39c36e7ae6ed705ae79561d76df1c5a31409f2": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "assess-goal",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:8e7535584684bdbf6cab2a3fe0b273cd2fd99411221c76a48787fffceeec2f0f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-group-evidence",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "execution-status",
+      "completion-boundary",
+      "review-route-binding-check",
+      "candidate-evidence",
+      "candidate-digest",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-disposition",
+      "hardening-evidence",
+      "stop-evidence"
+    ],
+    "relay_outputs": [
+      "candidate-evidence",
+      "verification-evidence",
+      "review-evidence",
+      "hardening-evidence",
+      "stop-evidence"
+    ]
+  },
+  "sha256:900598299a550c17eca219866f0a31bb5dfc17a0fedb0a273e7d66f5642cec0a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-record",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "review_recovery": [
+      "same-operation-recovery",
+      "review-route-change"
+    ],
+    "delivery_items": [
+      "review-evidence",
+      "review-summary",
+      "review-ordinal",
+      "review-route-binding-check",
+      "review-direction"
+    ],
+    "relay_outputs": [
+      "review-evidence"
+    ]
+  },
+  "sha256:9045743a11cb3cc89e15a5d4bfedab79225929a8b7ae9929901bf160777f18cf": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "assess-goal",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:905ec38b7d62b2678a772a24db42de3e78550bb17ed38c9ce17d07050fd09e2a": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-ui-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "ui-review"
+    ],
+    "relay_outputs": [
+      "ui-review"
+    ]
+  },
+  "sha256:9167d01a407213ef6b20f7c1bb559d45cfb4fe393b64b029403205ef9ec6e5b4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-apply-records",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "correction-record-evidence"
+    ],
+    "relay_outputs": [
+      "correction-record-evidence"
+    ]
+  },
+  "sha256:91c545d027b814797f74870aaea2e3ed1bd50d307c43d25861163a52e7a53ab4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "return-group-result",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "execution-status",
+      "group-evidence",
+      "proposed-diff",
+      "proposed-diff-digest",
+      "stop-evidence"
+    ],
+    "relay_outputs": [
+      "group-evidence",
+      "proposed-diff",
+      "stop-evidence"
+    ]
+  },
+  "sha256:95af3248585ab4daed0cd5ae24851f47f1b3f83ca1d4d2992fc6d6b040a87dbf": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "task-proof-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:96e6385f8844a0bbcccb766f93f2e9bad1aebd1227ca6d9105512a721f8e56b6": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-postcommit-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:974d527cbf41d7097a2e7018adf8c79560bb4ffc01457856a4079e5d5c3d8076": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-whole-epic-confirmation-decision",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    }
+  },
+  "sha256:987cbe2cd35b2f0e2da7d45c11477297dd9174509bfdb41b50a5b4e0be09b311": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-user-direction",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "user-direction",
+      "scope-unchanged",
+      "direction-evidence"
+    ],
+    "relay_outputs": [
+      "direction-evidence"
+    ]
+  },
+  "sha256:98c33ce2a7731036c9baac675e97e763e5e21b1dbc69bec1421681f4ac427589": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-review-policy-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "review-policy",
+      "review-authority",
+      "review-provider",
+      "review-policy-authority-check",
+      "review-policy-evidence"
+    ],
+    "relay_outputs": [
+      "review-policy-evidence"
+    ]
+  },
+  "sha256:98dd3d8809838062fb2a01da8a7d3c490a6b6733aec670b788c384aa40079317": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "decide-cause-and-scope",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "escalate": "escalate"
+    }
+  },
+  "sha256:99bc726f0530ea887a652352adaac6142d576ed8b7cc5fc1467b8e0385a114af": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-ui-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "ui-review"
+    ],
+    "relay_outputs": [
+      "ui-review"
+    ]
+  },
+  "sha256:9a9c5ee255356e429daa810e8b4fa0191ee8267b1c52f8ab8907ec8eda7d926c": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "task-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "evaluator-unmet-criteria",
+      "evaluator-unverified-criteria",
+      "evaluator-final-outcome"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:9bcf1296cc7f562b48971359534bf8b70b3c793fc575206ff1415b0f37c2712b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-route",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:9c45cc6e946b8574613cef42b061dd05b51c3f258e16c004e3a59ab45e5de814": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "approve-documentation",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:9d7a85eaf17fffbee5946a130845105cf4c977f6ec6483ed147674b068a9fcfe": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "terminal-candidate-basis"
+    ],
+    "relay_outputs": [
+      "terminal-candidate-basis"
+    ]
+  },
+  "sha256:9f34ffcd475e89d0990842b88753763b8d1fcc80a8f337d03834d66e03220535": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-validation-v3",
+      "native_version": "1",
+      "definition": "validation-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "final-basis"
+    ],
+    "relay_outputs": [
+      "final-basis"
+    ]
+  },
+  "sha256:a0582aa8ded63688792853b0b7960db259997b213622038d858be8c438b72180": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-proof-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:a232a1eaf0ad6b23b3ef13e88e05c134a73aeb9f54e10db82ecdbf9085e2df76": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "decide-investigation",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "stop-with-direction": "stop",
+      "scope-escalation": "escalate"
+    },
+    "delivery_items": [
+      "cause-evidence-refs"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:a51eb00944c54fe64a41ed81136a0aed52c85cffa9ce7295b22eb63e24f85452": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-check-plan",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "check-plan"
+    ],
+    "relay_outputs": [
+      "check-plan"
+    ]
+  },
+  "sha256:a7c33400ae8e8697361836af315e8332c8b675c7146d3377d3717da09679c74f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-commit-proof",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "commit-proof"
+    ],
+    "relay_outputs": [
+      "commit-proof"
+    ]
+  },
+  "sha256:a847adeb2536db63dc1f7ddf4882e9817321c2c64e6f52aca916bd9749261516": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-review-policy",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:a958bf01a5f888159e1f7a1d7b32004c2cc8c71d096f43c58d269d75174b06e7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "final-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "review_recovery": [
+      "same-operation-recovery",
+      "review-route-change"
+    ],
+    "delivery_items": [
+      "review-evidence",
+      "review-summary",
+      "review-ordinal",
+      "review-route-binding-check",
+      "review-direction"
+    ],
+    "relay_outputs": [
+      "review-evidence"
+    ]
+  },
+  "sha256:aa8aadceaad96ac4034598776ac2758b1eb24e0cb4dad39c9606dd18d06fcef3": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "approve-diff",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:ad600320ce6d364819b13555797a73a89a2b232f5552dd88a251c17caaf63c29": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "decide-local-settle",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:add37f82e63fbdd0724fb74be1e7f41a16133ced06eb8c46432ac75bb439bf4a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-first-view-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "first-view-route",
+      "first-view-evidence"
+    ],
+    "relay_outputs": [
+      "first-view-evidence"
+    ]
+  },
+  "sha256:b011f060c3abfb1bfc5d1cd231bab3a55e442ef350efb0aa0113a135ab51f545": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "deliver-work",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "work-evidence"
+    ],
+    "relay_outputs": [
+      "work-evidence"
+    ]
+  },
+  "sha256:b20de04eb42d9ba99dc59eb520ce2cfeb4d6bd67b6d9a8a09ebbacfe2d66e0b6": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "closeout",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "closeout-evidence"
+    ],
+    "relay_outputs": [
+      "closeout-evidence"
+    ]
+  },
+  "sha256:b36426a8e85628e431c2d565e5a9e6172de9c4041a88addde57c4d12c05bca66": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-evidence",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "integration-basis"
+    ],
+    "relay_outputs": [
+      "integration-basis"
+    ]
+  },
+  "sha256:b4f0d27964cf0818f2d7092235fea4470e8c361afd8c5ed13a7fcb1223232402": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-closeout",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "closeout-evidence"
+    ],
+    "relay_outputs": [
+      "closeout-evidence"
+    ]
+  },
+  "sha256:b4fd96af29bc4a8f6dd9b9f332de92dcd5b2f6db0155092c38fd1a6a329fbfcc": {
+    "roles": [
+      "executor",
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "quality",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "control-direction": "coordinator-control",
+      "control-scope": "coordinator-control",
+      "control-direction-evidence": "coordinator-control"
+    },
+    "delivery_items": [
+      "quality-evidence",
+      "control-direction",
+      "control-scope",
+      "control-direction-evidence"
+    ],
+    "relay_outputs": [
+      "quality-evidence",
+      "control-direction-evidence"
+    ]
+  },
+  "sha256:b5bf99d4519dbb4011083b69350e5ba640cf94f9a904a07a82e1b3808683d8c2": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "task-commit-proof",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "commit-proof"
+    ],
+    "relay_outputs": [
+      "commit-proof"
+    ]
+  },
+  "sha256:b727972da4f85bf9ac7d2341f703cd8bbf3cb849d22ad99048721f708889e3d1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "approve-closeout",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:b7c6869929a2744807c365990db76dfb02ff158ac34c058f95348afc9e240556": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "design-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "approval-direction",
+      "scope-unchanged",
+      "diff-approval-binding",
+      "approved-diff-digest",
+      "approval-evidence"
+    ],
+    "relay_outputs": [
+      "approval-evidence"
+    ]
+  },
+  "sha256:ba62ebde5ecad05dd8288b10939b9f7c25433badd83666cf66824a4049111b9c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "decide-hardening",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:bb449cb19806139509c0a5655672f1886afd082868b7bf4880d7a2f12082442d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-review-not-required",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "policy-not-required"
+    ],
+    "relay_outputs": [
+      "policy-not-required"
+    ]
+  },
+  "sha256:bd0874d97bff66d7af3426e3e28439bb19b6ddd05a41cd3792899af5b3cb8529": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-record-check",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "record-state",
+      "record-evidence"
+    ],
+    "relay_outputs": [
+      "record-evidence"
+    ]
+  },
+  "sha256:bda9dbf967a5d30f3893f2b8bfb6fa3fee52362dde5dc1fd3d3d9f1cf1e7b665": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-postcommit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "postcommit-state",
+      "postcommit-evidence"
+    ],
+    "relay_outputs": [
+      "postcommit-evidence"
+    ]
+  },
+  "sha256:c1e17864675f6ecb4d267adc6147aa470d98ebc28cbb7f3feab098637cf534e9": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-route",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:c270037ca63c067bcd59dccb36a1c8cc4c0b6d2e621cccacd99983d9016fe6ad": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-verify",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "verification-evidence"
+    ],
+    "relay_outputs": [
+      "verification-evidence"
+    ]
+  },
+  "sha256:c2cf4fe5fe43afe807842abeb7c42068c525e02ae1b869dbe8fb7dc82cfe0ee3": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-document-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "documentation-state",
+      "documentation-evidence"
+    ],
+    "relay_outputs": [
+      "documentation-evidence"
+    ]
+  },
+  "sha256:c2e8b809f642f22dbda8a02921df2f9dc69bcd418328fea6c17bfa939010e51a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "decide-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:c3c38f8f29dbced7723aeeece1cb469d217e90620ff396f8130e3b4aaf22535e": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-record",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "review_recovery": [
+      "same-operation-recovery",
+      "review-route-change"
+    ],
+    "delivery_items": [
+      "review-evidence",
+      "review-summary",
+      "review-ordinal",
+      "review-route-binding-check",
+      "review-direction"
+    ],
+    "relay_outputs": [
+      "review-evidence"
+    ]
+  },
+  "sha256:c490e3bc717fac8f522a379ee17d629d5ae313712b2b894e09dc2b26c652acf3": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-record-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:c860cbf503b0a0df5c27186b9e973bcf6f63dd49492126d654df33814e6412f2": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-review-policy-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "review-policy",
+      "review-authority",
+      "review-provider",
+      "review-policy-authority-check",
+      "review-policy-evidence"
+    ],
+    "relay_outputs": [
+      "review-policy-evidence"
+    ]
+  },
+  "sha256:cada90d822cee4b64b10235f3d60b92c3557208946773386f1ad9f269bbdec52": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "record-nonachievement",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "disposition",
+      "approved-application-evidence",
+      "negative-evidence"
+    ],
+    "relay_outputs": [
+      "approved-application-evidence",
+      "negative-evidence"
+    ]
+  },
+  "sha256:cca23e558a003229b30ecdae2a69d8403c43c2ced2226806b6684e914facaef5": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "draft-proposal",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "draft-evidence"
+    ],
+    "relay_outputs": [
+      "draft-evidence"
+    ]
+  },
+  "sha256:ccf797ac4095ccaa9ec507e936e6db14b4a51da6813c1e8f4e9059200fae2fcb": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "record-nonachievement",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "nonachievement-evidence"
+    ],
+    "relay_outputs": [
+      "nonachievement-evidence"
+    ]
+  },
+  "sha256:cd53ab3c4be9237d58c5c8e4bd82a30074966286b135a7899de2a23d10963217": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "decide-final-review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:cf78f06a06ccc8114feba50793534015968cb6d21fae6aa8fdf949e56b821dbf": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "review-work",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "review_recovery": [
+      "same-operation-recovery",
+      "review-route-change"
+    ],
+    "delivery_items": [
+      "review-evidence",
+      "review-summary",
+      "review-ordinal",
+      "review-route-binding-check",
+      "review-direction"
+    ],
+    "relay_outputs": [
+      "review-evidence"
+    ]
+  },
+  "sha256:d0edeed57bac12010354626c4f55826150f35aaa5b480c03e6a0ccffffdbda81": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-epic-contribution",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "epic-contribution-report"
+    ],
+    "relay_outputs": [
+      "epic-contribution-report"
+    ]
+  },
+  "sha256:d36c11043c0c367cff4d3664004b0e5c779815d84717ef3ac4ed07c03486ffcc": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-postcommit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "postcommit-state",
+      "postcommit-evidence"
+    ],
+    "relay_outputs": [
+      "postcommit-evidence"
+    ]
+  },
+  "sha256:d4aa826f429ec0a028ac673fe6a750f1437d2e97a90918811044b2dc5b9f1dae": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-postcommit-decision",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    }
+  },
+  "sha256:d551e7a395f7045a3f9d7bbdcb094d9aea0bbd9c569362f195731c24222dead5": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-whole-epic-assessment",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "whole-epic-assessment-report",
+      "evaluator-applicability",
+      "whole-epic-confirmation"
+    ],
+    "relay_outputs": [
+      "whole-epic-assessment-report"
+    ]
+  },
+  "sha256:d7b7218b479782e892595ce3b4341e2ced2b1a04754d38523af9ae3a4403347c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-v3",
+      "native_version": "1",
+      "definition": "task-plan",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "checkpoint_scopes": [
+      "task-plan"
+    ],
+    "delivery_items": [
+      "scope-evidence",
+      "team-roster",
+      "consumed-review-ordinals",
+      "remaining-review-authority",
+      "task-plan-assessment-check",
+      "epic-plan-assessment-check"
+    ],
+    "relay_outputs": [
+      "scope-evidence",
+      "team-roster"
+    ]
+  },
+  "sha256:d8afde86753d834bcaae1dd65e0626e324b5ebfae4fafa671e06f2916b212ba7": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-commit-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:daaf4d22fc8e8f5ecb1b632ac4a1bf4ea3539666d7caccaa5a0fe2b1e954194b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-direction-decision",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "fix-and-review": "product-correction",
+      "stop": "stop",
+      "escalate": "escalate"
+    }
+  },
+  "sha256:dc12815e1762682e0bf65f79ffea9598b9503a48c0e8fdf49d710c918a02c3f8": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-task-v3",
+      "native_version": "1",
+      "definition": "assess-goal",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:dcc8cd9a1d416dc70e450441f8f547094e923a1fc940f368f7f0fbe4ea635ee3": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "assess-quality",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:dcfc38e6484fa6f18fe7b1e4c81efc41b93a4b18781f77da9539d51ce7c56c8a": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-ready",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "goal-disposition",
+      "goal-disposition-evidence"
+    ],
+    "relay_outputs": [
+      "goal-disposition-evidence"
+    ]
+  },
+  "sha256:de12ce4b6343b21c50e63a74d5e4d9de03674b3650e836e047f854201124543c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-review-policy",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:deaabfb2fe8524e7929b4409aa4d77bfd68069dab2cf153b5ec91b230e00c095": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-correction-settlement",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "correction-state",
+      "correction-evidence"
+    ],
+    "relay_outputs": [
+      "correction-evidence"
+    ]
+  },
+  "sha256:df64a5c5fe4e3bb12cca64a9e48b8e4a01885ccaf417495654344e8254a8232d": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-ui-route",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:e0be9835476edb1735660033c5b1bad5c06f7d4291c379122825c43ba883ebea": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "record-hardening",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "hardening-state",
+      "hardening-evidence"
+    ],
+    "relay_outputs": [
+      "hardening-evidence"
+    ]
+  },
+  "sha256:e0c0d7114b4d22a33f1fb6d45513c7c9769254374a231b61ea0c5c2026de297f": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "closeout",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "closeout-evidence"
+    ],
+    "relay_outputs": [
+      "closeout-evidence"
+    ]
+  },
+  "sha256:e2e3b829bda23f1b90ca24e661e0a2df480e8cf93f2d90332e00b6547c99197a": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "phase-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:e3a0803dd40b168067f4152919ed638f28559b8d4d322376b81b2a4598fb520c": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "goal-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "final-basis"
+    ],
+    "relay_outputs": [
+      "final-basis"
+    ]
+  },
+  "sha256:e4736499cb17d4825bac06b10ed0c1c66fdff4b8a85924307151b7392bffef69": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-task-default-v3",
+      "native_version": "1",
+      "definition": "review",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "review_recovery": [
+      "same-operation-recovery",
+      "review-route-change"
+    ],
+    "delivery_items": [
+      "review-evidence",
+      "review-summary",
+      "review-ordinal",
+      "review-route-binding-check",
+      "review-direction"
+    ],
+    "relay_outputs": [
+      "review-evidence"
+    ]
+  },
+  "sha256:e4c8cceb06be624b5b7a86ba897b21209fae33700e9a148125bfc74c09d4be61": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-master-acceptance",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "master-state",
+      "closeout-resolution",
+      "closeout-grant-status",
+      "accepted-closeout-readiness",
+      "closeout-resolution-evidence",
+      "scope-unchanged"
+    ],
+    "relay_outputs": [
+      "closeout-resolution-evidence"
+    ]
+  },
+  "sha256:e67e2aa84a90ed5ad87b0e1488c9deb793af5b6de9825cf36fd3fc16c9eb26b0": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-goal-v3",
+      "native_version": "1",
+      "definition": "goal-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "evaluator-assessment",
+      "evaluator-applicability",
+      "evaluator-unmet-criteria",
+      "evaluator-unverified-criteria",
+      "evaluator-final-outcome"
+    ],
+    "relay_outputs": [
+      "evaluator-assessment"
+    ]
+  },
+  "sha256:e6bfcf150fe65cc8fcaafe8f956b1fc24dea4d6900087f241806461b56ff7405": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-correction-writer",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "correction-grant"
+    ],
+    "relay_outputs": [
+      "correction-grant"
+    ]
+  },
+  "sha256:e79b8530138a07bcab28d4beddf2102d88513e30404449361ac1f889173c1368": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-default-v3",
+      "native_version": "1",
+      "definition": "epic-assess",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:e9962521282969150680643046fa1b1dbda595c26fd731b1a87c7f01d2e2cb87": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-review-not-required",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "policy-not-required"
+    ],
+    "relay_outputs": [
+      "policy-not-required"
+    ]
+  },
+  "sha256:eab2b574d04146e8aa210a883e7ed5db486b512aef904cb8df4cf58133abbbef": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-ready",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "goal-disposition",
+      "goal-disposition-evidence"
+    ],
+    "relay_outputs": [
+      "goal-disposition-evidence"
+    ]
+  },
+  "sha256:eb87374b8d28536ff04c13651492c2de44618d2a368ce1584a21cd2400c75428": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "decide-quality",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "stop-with-direction": "stop"
+    }
+  },
+  "sha256:eccb54e75b3aef8b09d094b33255acce98229c8cd10b39fd76dde637da87a3bd": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "technical-review-v3",
+      "native_version": "1",
+      "definition": "route",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  },
+  "sha256:ee07d0f33bb1ad2ec8adfff0204e494c783449100402e8e6e70445fb109c3fba": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-design-default-v3",
+      "native_version": "1",
+      "definition": "assess-discovery",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:eff78b82742705502fe5fce10331198debeb10953c5d35b2378ebfb11d2cb46b": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "prepare-audit",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "audit-basis",
+      "audit-basis-confirmed"
+    ],
+    "relay_outputs": [
+      "audit-basis"
+    ]
+  },
+  "sha256:f00da9aa4c614049efa182c8fbbdc70e2f3ffe11bea0db5f5163f62123e2aeb4": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-commit-proof",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "commit-proof"
+    ],
+    "relay_outputs": [
+      "commit-proof"
+    ]
+  },
+  "sha256:f0333f69eb99cff56bc2610977eaa7139a5ffbca997374addf18e5bbbda67c16": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "document",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "applied-evidence"
+    ],
+    "relay_outputs": [
+      "applied-evidence"
+    ]
+  },
+  "sha256:f169d36e226699168d7fe5b54d75264fd6b202a5fae88ebe129194a01f71b6c0": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-delivery",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "delivery-evidence"
+    ],
+    "relay_outputs": [
+      "delivery-evidence"
+    ]
+  },
+  "sha256:f174657edd6cb0392c46d13f2bd9bcaae6761d828bf70e92bc07c55a1b33edbb": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-squad-validation-v3",
+      "native_version": "1",
+      "definition": "epic-correction-postcommit",
+      "authority": "plugins/aquarium/references/epic-squad-execution.md#native-integration-and-recovery"
+    },
+    "delivery_items": [
+      "postcommit-state",
+      "postcommit-evidence"
+    ],
+    "relay_outputs": [
+      "postcommit-evidence"
+    ]
+  },
+  "sha256:f1893550c2597f43a4d8e84c33ba7772c0e6845fcd47177dd0bfa0274cd24e50": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-goal-default-v3",
+      "native_version": "1",
+      "definition": "decide-user-direction",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "fix-and-review": "product-correction",
+      "stop": "stop",
+      "escalate": "escalate"
+    }
+  },
+  "sha256:f1ff3fd482a2386391b50fb472330d3f901bf9ef00a0172bc0234b57a49487bd": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "diagnosis-basis",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "approval-direction",
+      "scope-unchanged",
+      "diff-approval-binding",
+      "approved-diff-digest",
+      "approval-evidence"
+    ],
+    "relay_outputs": [
+      "approval-evidence"
+    ]
+  },
+  "sha256:f2bb1bdcd1effd5dc22089f5b7ca906f0a353735f24dc62db75a9c07c2e6c7f0": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-validation-v3",
+      "native_version": "1",
+      "definition": "epic-goal-ready",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "goal-disposition",
+      "goal-disposition-evidence"
+    ],
+    "relay_outputs": [
+      "goal-disposition-evidence"
+    ]
+  },
+  "sha256:f2e340fd8defc97c63cf32cc2e79581a07fd93f93fd70161995abb095d6eb081": {
+    "roles": [
+      "executor",
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "investigate",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "user_directions": {
+      "control-direction": "coordinator-control",
+      "control-scope": "coordinator-control",
+      "control-direction-evidence": "coordinator-control"
+    },
+    "delivery_items": [
+      "research-evidence",
+      "control-direction",
+      "control-scope",
+      "control-direction-evidence"
+    ],
+    "relay_outputs": [
+      "research-evidence",
+      "control-direction-evidence"
+    ]
+  },
+  "sha256:f378ba8a7c0deaa108566857e0ac195ad37b52728b53d4626af23871c6ef5df6": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-epic-squad-goal-default-v3",
+      "native_version": "1",
+      "definition": "task-result-assessment",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score",
+      "task-result-te-report",
+      "task-result-to-reports"
+    ],
+    "relay_outputs": [
+      "task-result-te-report",
+      "task-result-to-reports"
+    ]
+  },
+  "sha256:f7a2191bb3ce5a7f3e50d13c98f55347c7845f8fdc264879b0b919afe055fbe2": {
+    "roles": [
+      "evaluator"
+    ],
+    "effect": "assessment",
+    "basis": {
+      "native_id": "aquarium-war-room-default-v3",
+      "native_version": "1",
+      "definition": "assess-investigation",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "assessment-verdict",
+      "assessment-stage",
+      "assessment-score"
+    ],
+    "relay_outputs": []
+  },
+  "sha256:f97b19a79d61571ad23f27cd9b60572784670729202cebdfaec963cdf42648ce": {
+    "roles": [
+      "executor"
+    ],
+    "effect": "work",
+    "basis": {
+      "native_id": "aquarium-validation-default-v3",
+      "native_version": "1",
+      "definition": "remediate",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "correction-evidence"
+    ],
+    "relay_outputs": [
+      "correction-evidence"
+    ]
+  },
+  "sha256:fb90548ff5f93790970dbecfb165d40e5432221130a389157adbb4fae404e1c1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "finalization",
+    "basis": {
+      "native_id": "aquarium-design-v3",
+      "native_version": "1",
+      "definition": "apply-documents",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "applied-evidence"
+    ],
+    "relay_outputs": [
+      "applied-evidence"
+    ]
+  },
+  "sha256:fdc8ce2821d7426ce99a5734682f6fa0d8f34f4dce11533f57f748f6449eb425": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "evidence",
+    "basis": {
+      "native_id": "aquarium-epic-handler-goal-v3",
+      "native_version": "1",
+      "definition": "task-goal-stopped",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    },
+    "delivery_items": [
+      "negative-basis"
+    ],
+    "relay_outputs": [
+      "negative-basis"
+    ]
+  },
+  "sha256:fe543a1b9bdc93da13dde3bf2cc8375a0068f53034ccca9fe373aefff0c839a1": {
+    "roles": [
+      "coordinator"
+    ],
+    "effect": "control",
+    "basis": {
+      "native_id": "aquarium-war-room-v3",
+      "native_version": "1",
+      "definition": "approve-diff",
+      "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+    }
+  }
+}

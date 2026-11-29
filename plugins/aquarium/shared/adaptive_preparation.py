@@ -488,7 +488,7 @@ def document(repository, entry):
             raw = read_package(installed_package(name))
         else:
             if name not in {
-                path.name for path in (ASSETS / "podway/procedures").glob("*.yaml")
+                path.name for path in (ASSETS / "podway/procedures").glob("*-v2.yaml")
             }:
                 raise BundleError("incompatible", "Unknown installed default")
             raw = read_regular(ASSETS, Path("podway/procedures") / name)
@@ -561,11 +561,13 @@ def discover(repository, plan):
                         "status": getattr(error, "code", "native-invalid"),
                     }
                 )
-    for path in sorted((ASSETS / "podway/procedures").glob("*.yaml")):
+    for path in sorted((ASSETS / "podway/procedures").glob("*-v2.yaml")):
         if path.is_symlink():
             continue
         raw = path.read_bytes()
         value = yaml.safe_load(raw)
+        if not isinstance(value, dict) or value.get("schema") != "podway.procedure/v2":
+            continue
         entries.append(
             {
                 "installed": path.name,

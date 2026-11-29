@@ -1,0 +1,2210 @@
+{
+  "schema": "aquarium.procedure-binding/v3",
+  "family": "validation",
+  "compatibility": "aquarium.adaptive/v3",
+  "entrypoints": [
+    "epic-handler"
+  ],
+  "base": {
+    "id": "aquarium-epic-handler-validation-v3",
+    "version": "1",
+    "digest": "sha256:38b82636869d90a655dda9c2fc1193044ad8e372ee5b5cfc62c3f324891dd257",
+    "source_sha256": "sha256:77a3472db45a02017fd7fcf641740bf0a86e32347aad2cb9d4d4d9bfd8adb101"
+  },
+  "group": {
+    "id": "aquarium-epic-handler-validation-default-v3",
+    "version": "1",
+    "digest": "sha256:8d498d1f44d1b6b4a04b82daf8d09818a9dfdcb4cf4632aff7370558c7688ddf",
+    "source_sha256": "sha256:8c75a9f17b28654dfb11661708e982b2d0ecafb071905fa1e182b94c67e9fe33"
+  },
+  "nodes": {
+    "base": {
+      "epic-context": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.plan-gate/v3",
+            "fields": {
+              "plan-assessment-check": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-context",
+                "item": "plan-assessment-check"
+              }
+            }
+          }
+        ]
+      },
+      "epic-goal-basis": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-goal-assessment": {
+        "kind": "action",
+        "role": "evaluator",
+        "effects": [
+          "assessment"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.final-assessment/v3",
+            "fields": {
+              "evaluator-assessment": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-goal-assessment",
+                "item": "evaluator-assessment"
+              },
+              "evaluator-applicability": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-goal-assessment",
+                "item": "evaluator-applicability"
+              },
+              "evaluator-unmet-criteria": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-goal-assessment",
+                "item": "evaluator-unmet-criteria"
+              },
+              "evaluator-unverified-criteria": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-goal-assessment",
+                "item": "evaluator-unverified-criteria"
+              },
+              "evaluator-final-outcome": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-goal-assessment",
+                "item": "evaluator-final-outcome"
+              }
+            }
+          }
+        ]
+      },
+      "epic-goal-proof-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.completion-proof/v3",
+            "fields": {
+              "execution-status": {
+                "scope": "execution_result",
+                "item": "execution-status"
+              },
+              "completion-boundary": {
+                "scope": "execution_result",
+                "item": "completion-boundary"
+              },
+              "review-route-binding-check": {
+                "scope": "execution_result",
+                "item": "review-route-binding-check"
+              },
+              "evaluator-final-outcome": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-goal-assessment",
+                "item": "evaluator-final-outcome"
+              }
+            },
+            "options": {
+              "verify-achieved": "verify-achieved",
+              "record-nonachievement": "record-nonachievement",
+              "record-negative-assessment": "record-negative-assessment",
+              "record-superseded": "record-superseded"
+            }
+          }
+        ]
+      },
+      "epic-goal-commit-proof": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-acceptance": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-commit-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-apply-records": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "finalization"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-commit": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "finalization"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.commit/v3",
+            "fields": {
+              "commit-receipt": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-correction-commit",
+                "item": "correction-commit-receipt"
+              },
+              "verified-record-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-correction-apply-records",
+                "item": "correction-record-evidence"
+              }
+            }
+          },
+          {
+            "signature": "aquarium.shared.correction-commit-authority/v3",
+            "fields": {
+              "exact-grant-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-correction-acceptance",
+                "item": "correction-acceptance-evidence"
+              }
+            }
+          }
+        ]
+      },
+      "epic-correction-postcommit": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.postcommit/v3",
+            "fields": {
+              "postcommit-state": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-correction-postcommit",
+                "item": "postcommit-state"
+              },
+              "postcommit-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-correction-postcommit",
+                "item": "postcommit-evidence"
+              }
+            }
+          }
+        ]
+      },
+      "epic-correction-postcommit-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-master-acceptance": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.epic-master-acceptance/v3",
+            "fields": {
+              "master-state": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "master-state"
+              },
+              "closeout-resolution": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-resolution"
+              },
+              "closeout-grant-status": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-grant-status"
+              },
+              "accepted-closeout-readiness": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "accepted-closeout-readiness"
+              },
+              "closeout-resolution-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-resolution-evidence"
+              },
+              "scope-unchanged": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "scope-unchanged"
+              }
+            }
+          }
+        ]
+      },
+      "epic-master-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.epic-master-closeout-control/v3",
+            "fields": {
+              "closeout-resolution-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-resolution-evidence"
+              },
+              "master-state": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "master-state"
+              },
+              "accepted-closeout-readiness": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "accepted-closeout-readiness"
+              },
+              "closeout-resolution": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-resolution"
+              },
+              "closeout-grant-status": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-grant-status"
+              },
+              "scope-unchanged": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "scope-unchanged"
+              }
+            },
+            "options": {
+              "approved": "approved",
+              "accepted-verified-existing": "accepted-verified-existing",
+              "accepted-no-new-commit": "accepted-no-new-commit",
+              "stopped": "stopped",
+              "changes-requested": "changes-requested",
+              "replan-requested": "replan-requested"
+            }
+          }
+        ]
+      },
+      "epic-apply-records": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "finalization"
+        ],
+        "capabilities": []
+      },
+      "epic-record-check": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-record-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-closeout-commit": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "finalization"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.commit/v3",
+            "fields": {
+              "commit-receipt": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-closeout-commit",
+                "item": "closeout-commit-receipt"
+              },
+              "verified-record-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-record-check",
+                "item": "record-evidence"
+              }
+            }
+          },
+          {
+            "signature": "aquarium.validation.commit-authority/v3",
+            "fields": {
+              "exact-grant-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-master-acceptance",
+                "item": "closeout-resolution-evidence"
+              }
+            }
+          }
+        ]
+      },
+      "epic-postcommit": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.postcommit/v3",
+            "fields": {
+              "postcommit-state": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-postcommit",
+                "item": "postcommit-state"
+              },
+              "postcommit-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-postcommit",
+                "item": "postcommit-evidence"
+              }
+            }
+          }
+        ]
+      },
+      "epic-postcommit-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-goal-stopped": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-goal-ready": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-goal-outcome": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.goal-disposition/v3",
+            "fields": {},
+            "options": {
+              "achieved": "achieved",
+              "not-achieved": "not-achieved",
+              "superseded": "superseded"
+            }
+          }
+        ]
+      },
+      "epic-closeout": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.closeout/v3",
+            "fields": {
+              "closeout-evidence": {
+                "scope": "local",
+                "document": "base",
+                "node": "epic-closeout",
+                "item": "closeout-evidence"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "group": {
+      "epic-evidence": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-evidence-assessment": {
+        "kind": "action",
+        "role": "evaluator",
+        "effects": [
+          "assessment"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.phase-assessment/v3",
+            "fields": {
+              "assessment-verdict": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-evidence-assessment",
+                "item": "assessment-verdict"
+              },
+              "assessment-stage": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-evidence-assessment",
+                "item": "assessment-stage"
+              },
+              "assessment-score": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-evidence-assessment",
+                "item": "assessment-score"
+              }
+            }
+          }
+        ]
+      },
+      "epic-evidence-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-check-plan": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-verify": {
+        "kind": "action",
+        "role": "executor",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-ui-basis": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-ui-route": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-ui-review": {
+        "kind": "action",
+        "role": "executor",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-document-basis": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-delivery": {
+        "kind": "action",
+        "role": "executor",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-integration-assessment": {
+        "kind": "action",
+        "role": "evaluator",
+        "effects": [
+          "assessment"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.phase-assessment/v3",
+            "fields": {
+              "assessment-verdict": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-integration-assessment",
+                "item": "assessment-verdict"
+              },
+              "assessment-stage": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-integration-assessment",
+                "item": "assessment-stage"
+              },
+              "assessment-score": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-integration-assessment",
+                "item": "assessment-score"
+              }
+            }
+          }
+        ],
+        "role_slots": [
+          {
+            "role": "Epic Evaluator",
+            "scope": "epic-validation",
+            "duty": "verification",
+            "selector": "integration-assessment"
+          }
+        ]
+      },
+      "epic-integration-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-writer": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-correct": {
+        "kind": "action",
+        "role": "executor",
+        "effects": [
+          "work"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-settlement": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-correction-return": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-first-view-basis": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-first-view-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-review-policy-basis": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-review-policy": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.review-policy-admission/v3",
+            "fields": {
+              "review-policy-evidence": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-review-policy-basis",
+                "item": "review-policy-evidence"
+              },
+              "review-policy": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-review-policy-basis",
+                "item": "review-policy"
+              },
+              "review-authority": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-review-policy-basis",
+                "item": "review-authority"
+              },
+              "review-provider": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-review-policy-basis",
+                "item": "review-provider"
+              },
+              "review-policy-authority-check": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-review-policy-basis",
+                "item": "review-policy-authority-check"
+              }
+            },
+            "options": {
+              "provider": "provider",
+              "waiver": "waiver"
+            }
+          }
+        ]
+      },
+      "epic-record": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.review-route-binding/v3",
+            "fields": {
+              "review-route-binding-check": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-record",
+                "item": "review-route-binding-check"
+              }
+            }
+          }
+        ]
+      },
+      "epic-assess": {
+        "kind": "action",
+        "role": "evaluator",
+        "effects": [
+          "assessment"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.phase-assessment/v3",
+            "fields": {
+              "assessment-verdict": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-assess",
+                "item": "assessment-verdict"
+              },
+              "assessment-stage": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-assess",
+                "item": "assessment-stage"
+              },
+              "assessment-score": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-assess",
+                "item": "assessment-score"
+              }
+            }
+          }
+        ]
+      },
+      "epic-route": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.packaged-review-control/v3",
+            "fields": {
+              "remaining-review-authority": {
+                "scope": "plan",
+                "item": "remaining-review-authority"
+              },
+              "consumed-review-ordinals": {
+                "scope": "plan",
+                "item": "consumed-review-ordinals"
+              },
+              "assessment-verdict": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-assess",
+                "item": "assessment-verdict"
+              },
+              "review-direction": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-record",
+                "item": "review-direction"
+              },
+              "review-route-binding-check": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-record",
+                "item": "review-route-binding-check"
+              },
+              "review-ordinal": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-record",
+                "item": "review-ordinal"
+              },
+              "assessment-stage": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-assess",
+                "item": "assessment-stage"
+              },
+              "assessment-score": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-assess",
+                "item": "assessment-score"
+              }
+            },
+            "options": {
+              "reviewed": "reviewed",
+              "correct": "correct",
+              "await-direction": "await-direction",
+              "budget-exhausted": "budget-exhausted",
+              "replan": "replan"
+            }
+          }
+        ]
+      },
+      "epic-user-direction": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": []
+      },
+      "epic-direction-decision": {
+        "kind": "decision",
+        "role": "coordinator",
+        "effects": [
+          "control"
+        ],
+        "capabilities": []
+      },
+      "epic-group-evidence": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.review-route-binding/v3",
+            "fields": {
+              "review-route-binding-check": {
+                "scope": "local",
+                "document": "group",
+                "node": "epic-group-evidence",
+                "item": "review-route-binding-check"
+              }
+            }
+          }
+        ]
+      },
+      "return-group-result": {
+        "kind": "action",
+        "role": "coordinator",
+        "effects": [
+          "evidence"
+        ],
+        "capabilities": [
+          {
+            "signature": "aquarium.shared.review-route-binding/v3",
+            "fields": {
+              "review-route-binding-check": {
+                "scope": "local",
+                "document": "group",
+                "node": "return-group-result",
+                "item": "review-route-binding-check"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "parameters": {},
+  "obligations": {
+    "base-epic-goal-proof-decision-completion-proof": {
+      "source": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression",
+      "applicability": "Current selected scope, candidate and route evidence establish the due obligation.",
+      "decision": {
+        "document": "base",
+        "node": "epic-goal-proof-decision"
+      },
+      "assessor": {
+        "document": "base",
+        "node": "epic-goal-assessment"
+      },
+      "evidence": [
+        {
+          "scope": "execution_result",
+          "item": "execution-status"
+        },
+        {
+          "scope": "execution_result",
+          "item": "completion-boundary"
+        },
+        {
+          "scope": "execution_result",
+          "item": "review-route-binding-check"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-goal-assessment",
+          "item": "evaluator-final-outcome"
+        }
+      ],
+      "producers": [
+        {
+          "scope": "execution_result",
+          "item": "execution-status"
+        },
+        {
+          "scope": "execution_result",
+          "item": "completion-boundary"
+        },
+        {
+          "scope": "execution_result",
+          "item": "review-route-binding-check"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-goal-assessment",
+          "item": "evaluator-final-outcome"
+        }
+      ],
+      "effects": [
+        "control"
+      ]
+    },
+    "base-epic-master-decision-epic-master-closeout-control": {
+      "source": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression",
+      "applicability": "Current selected scope, candidate and route evidence establish the due obligation.",
+      "decision": {
+        "document": "base",
+        "node": "epic-master-decision"
+      },
+      "assessor": null,
+      "evidence": [
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "closeout-resolution-evidence"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "master-state"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "accepted-closeout-readiness"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "closeout-resolution"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "closeout-grant-status"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "scope-unchanged"
+        }
+      ],
+      "producers": [
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "closeout-resolution-evidence"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "master-state"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "accepted-closeout-readiness"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "closeout-resolution"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "closeout-grant-status"
+        },
+        {
+          "scope": "local",
+          "document": "base",
+          "node": "epic-master-acceptance",
+          "item": "scope-unchanged"
+        }
+      ],
+      "effects": [
+        "control"
+      ]
+    },
+    "group-epic-review-policy-review-policy-admission": {
+      "source": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression",
+      "applicability": "Current selected scope, candidate and route evidence establish the due obligation.",
+      "decision": {
+        "document": "group",
+        "node": "epic-review-policy"
+      },
+      "assessor": null,
+      "evidence": [
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-policy-evidence"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-policy"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-authority"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-provider"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-policy-authority-check"
+        }
+      ],
+      "producers": [
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-policy-evidence"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-policy"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-authority"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-provider"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-review-policy-basis",
+          "item": "review-policy-authority-check"
+        }
+      ],
+      "effects": [
+        "control"
+      ]
+    },
+    "group-epic-route-packaged-review-control": {
+      "source": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression",
+      "applicability": "Current selected scope, candidate and route evidence establish the due obligation.",
+      "decision": {
+        "document": "group",
+        "node": "epic-route"
+      },
+      "assessor": {
+        "document": "group",
+        "node": "epic-assess"
+      },
+      "evidence": [
+        {
+          "scope": "plan",
+          "item": "remaining-review-authority"
+        },
+        {
+          "scope": "plan",
+          "item": "consumed-review-ordinals"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-assess",
+          "item": "assessment-verdict"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-record",
+          "item": "review-direction"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-record",
+          "item": "review-route-binding-check"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-record",
+          "item": "review-ordinal"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-assess",
+          "item": "assessment-stage"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-assess",
+          "item": "assessment-score"
+        }
+      ],
+      "producers": [
+        {
+          "scope": "plan",
+          "item": "remaining-review-authority"
+        },
+        {
+          "scope": "plan",
+          "item": "consumed-review-ordinals"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-assess",
+          "item": "assessment-verdict"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-record",
+          "item": "review-direction"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-record",
+          "item": "review-route-binding-check"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-record",
+          "item": "review-ordinal"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-assess",
+          "item": "assessment-stage"
+        },
+        {
+          "scope": "local",
+          "document": "group",
+          "node": "epic-assess",
+          "item": "assessment-score"
+        }
+      ],
+      "effects": [
+        "control"
+      ]
+    }
+  },
+  "goal_assessments": [
+    {
+      "node": {
+        "document": "base",
+        "node": "epic-goal-outcome"
+      },
+      "outcomes": {
+        "achieved": "achieved",
+        "not-achieved": "not_achieved",
+        "superseded": "superseded"
+      }
+    }
+  ],
+  "closeout": [
+    {
+      "node": {
+        "document": "base",
+        "node": "epic-closeout"
+      },
+      "kind": "accepted",
+      "requires": [
+        {
+          "document": "base",
+          "node": "epic-goal-outcome"
+        },
+        {
+          "document": "base",
+          "node": "epic-goal-commit-proof"
+        },
+        {
+          "document": "base",
+          "node": "epic-master-acceptance"
+        },
+        {
+          "document": "base",
+          "node": "epic-postcommit"
+        },
+        {
+          "document": "base",
+          "node": "epic-postcommit-decision"
+        }
+      ]
+    },
+    {
+      "node": {
+        "document": "base",
+        "node": "epic-closeout"
+      },
+      "kind": "stopped",
+      "requires": [
+        {
+          "document": "base",
+          "node": "epic-goal-outcome"
+        },
+        {
+          "document": "base",
+          "node": "epic-goal-ready"
+        }
+      ]
+    }
+  ],
+  "semantic_contracts": {
+    "sha256:2af2b86f0b8c806d3c217d505803da1123727545ce80890d3e0740dc7b70ac55": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-context",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "checkpoint_scopes": [
+        "task-plan"
+      ],
+      "delivery_items": [
+        "scope-evidence",
+        "team-roster",
+        "consumed-review-ordinals",
+        "remaining-review-authority",
+        "plan-assessment-check"
+      ],
+      "relay_outputs": [
+        "scope-evidence",
+        "team-roster"
+      ]
+    },
+    "sha256:9d7a85eaf17fffbee5946a130845105cf4c977f6ec6483ed147674b068a9fcfe": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-basis",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "terminal-candidate-basis"
+      ],
+      "relay_outputs": [
+        "terminal-candidate-basis"
+      ]
+    },
+    "sha256:3e526427f12f0dd2b84f36ab5c8da795dc8c9aa065d86f0a23d29a0ae8a22d75": {
+      "roles": [
+        "evaluator"
+      ],
+      "effect": "assessment",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-assessment",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "evaluator-assessment",
+        "evaluator-applicability",
+        "evaluator-unmet-criteria",
+        "evaluator-unverified-criteria",
+        "evaluator-final-outcome"
+      ],
+      "relay_outputs": [
+        "evaluator-assessment"
+      ]
+    },
+    "sha256:6f9b3f1a660f573a2e5fa40aafbdbb08c2eec9fb5299c3845a382cc9c3c1c8f7": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-proof-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:f00da9aa4c614049efa182c8fbbdc70e2f3ffe11bea0db5f5163f62123e2aeb4": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-commit-proof",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "commit-proof"
+      ],
+      "relay_outputs": [
+        "commit-proof"
+      ]
+    },
+    "sha256:5457bc7d06d508c5b2b7c75a1429d04c907ce20f6b50719e89ca5713146240b5": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-correction-acceptance",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "correction-resolution",
+        "correction-grant-status",
+        "correction-acceptance-evidence"
+      ],
+      "relay_outputs": [
+        "correction-acceptance-evidence"
+      ]
+    },
+    "sha256:4846cf0385fef6889c55f8f0d5d1a435b16e78f1575e014e22c632ead18af317": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-correction-commit-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:9167d01a407213ef6b20f7c1bb559d45cfb4fe393b64b029403205ef9ec6e5b4": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "finalization",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-correction-apply-records",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "correction-record-evidence"
+      ],
+      "relay_outputs": [
+        "correction-record-evidence"
+      ]
+    },
+    "sha256:5c541b39fa83013d5b1c26fe7b85675e87d4083b945d8efea66ebe6ab4cd6305": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "finalization",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-correction-commit",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "correction-commit-receipt"
+      ],
+      "relay_outputs": [
+        "correction-commit-receipt"
+      ]
+    },
+    "sha256:bda9dbf967a5d30f3893f2b8bfb6fa3fee52362dde5dc1fd3d3d9f1cf1e7b665": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-correction-postcommit",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "postcommit-state",
+        "postcommit-evidence"
+      ],
+      "relay_outputs": [
+        "postcommit-evidence"
+      ]
+    },
+    "sha256:1d1da520ca4b0abf453f9e81cb2b3f360e6277b5fa572becb8efe8d360676f2e": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-correction-postcommit-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:7abba328d9663d7d3f9453944387d4326dfbe5c3577fa0637fd50c0fd0f00aa4": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-master-acceptance",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "master-state",
+        "closeout-resolution",
+        "closeout-grant-status",
+        "accepted-closeout-readiness",
+        "closeout-resolution-evidence",
+        "scope-unchanged"
+      ],
+      "relay_outputs": [
+        "closeout-resolution-evidence"
+      ]
+    },
+    "sha256:2c29aa7ba8fe948625896d2ac71c4b4d3de596b96476708cd95f425755263e2b": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-master-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:2cf0e8ad9909fad1d1c6c13c1417757e76f45767fbe917663175a7a14583e1fa": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "finalization",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-apply-records",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "applied-record-evidence"
+      ],
+      "relay_outputs": [
+        "applied-record-evidence"
+      ]
+    },
+    "sha256:bd0874d97bff66d7af3426e3e28439bb19b6ddd05a41cd3792899af5b3cb8529": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-record-check",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "record-state",
+        "record-evidence"
+      ],
+      "relay_outputs": [
+        "record-evidence"
+      ]
+    },
+    "sha256:c490e3bc717fac8f522a379ee17d629d5ae313712b2b894e09dc2b26c652acf3": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-record-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:5618368b6b99b38116f5e0afc463cbc866ae46794c620a9bbbd1eb134dad57cf": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "finalization",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-closeout-commit",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "closeout-commit-receipt"
+      ],
+      "relay_outputs": [
+        "closeout-commit-receipt"
+      ]
+    },
+    "sha256:293e431fb2ac0de7568520a52be14807c07ecfb84ee5b012aefc1ff93ad88064": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-postcommit",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "postcommit-state",
+        "postcommit-evidence"
+      ],
+      "relay_outputs": [
+        "postcommit-evidence"
+      ]
+    },
+    "sha256:96e6385f8844a0bbcccb766f93f2e9bad1aebd1227ca6d9105512a721f8e56b6": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-postcommit-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:65c07199817da33e23081bdb453eb21c79dc487867aeebeaf7624a8233b869de": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-stopped",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "negative-basis"
+      ],
+      "relay_outputs": [
+        "negative-basis"
+      ]
+    },
+    "sha256:f2bb1bdcd1effd5dc22089f5b7ca906f0a353735f24dc62db75a9c07c2e6c7f0": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-ready",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "goal-disposition",
+        "goal-disposition-evidence"
+      ],
+      "relay_outputs": [
+        "goal-disposition-evidence"
+      ]
+    },
+    "sha256:2247ef3dd5334914b062e04200631527cf01cd7e654f1203b0b567c37cbfdb1c": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-goal-outcome",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:3a850d516b1a1f2f99c2507a30fc5ec4b6e16309a696fea453cb2372b806778d": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-v3",
+        "native_version": "1",
+        "definition": "epic-closeout",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "closeout-evidence"
+      ],
+      "relay_outputs": [
+        "closeout-evidence"
+      ]
+    },
+    "sha256:b36426a8e85628e431c2d565e5a9e6172de9c4041a88addde57c4d12c05bca66": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-evidence",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "integration-basis"
+      ],
+      "relay_outputs": [
+        "integration-basis"
+      ]
+    },
+    "sha256:81a005a3038fd819d3459be7a02872cfd2eed7da20ecb17a69d2f224b5e256ac": {
+      "roles": [
+        "evaluator"
+      ],
+      "effect": "assessment",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-evidence-assessment",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "assessment-verdict",
+        "assessment-stage",
+        "assessment-score"
+      ],
+      "relay_outputs": []
+    },
+    "sha256:87f7ed6ed30441a3b585d3c8aa1874d47d2cd7c8d27220e6822cacaeeec9983b": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-evidence-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:a51eb00944c54fe64a41ed81136a0aed52c85cffa9ce7295b22eb63e24f85452": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-check-plan",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "check-plan"
+      ],
+      "relay_outputs": [
+        "check-plan"
+      ]
+    },
+    "sha256:01f99356e16a7d2dbb770074c2c3c447c7adc21eb99a13a2225b958fbf459996": {
+      "roles": [
+        "executor"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-verify",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "verification-evidence"
+      ],
+      "relay_outputs": [
+        "verification-evidence"
+      ]
+    },
+    "sha256:37220409691f8f84c141d04c044355c06f1c5923c85c77154dff0f642ece44d3": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-ui-basis",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "ui-basis",
+        "ui-applicability"
+      ],
+      "relay_outputs": [
+        "ui-basis"
+      ]
+    },
+    "sha256:67858d36507828ddf59b219a76088655855f871bc33d22ded3e9c967d1a7740f": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-ui-route",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:99bc726f0530ea887a652352adaac6142d576ed8b7cc5fc1467b8e0385a114af": {
+      "roles": [
+        "executor"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-ui-review",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "ui-review"
+      ],
+      "relay_outputs": [
+        "ui-review"
+      ]
+    },
+    "sha256:7bc821636277ba05590510e08a4bf9faf0867b7eb3a78a6cc106b9f930b35999": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-document-basis",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "documentation-state",
+        "documentation-evidence"
+      ],
+      "relay_outputs": [
+        "documentation-evidence"
+      ]
+    },
+    "sha256:6a95fda287d0ad1124ac9b2d889e944c75e097ba5b3d3afb15dabb7479098826": {
+      "roles": [
+        "executor"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-delivery",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "delivery-evidence"
+      ],
+      "relay_outputs": [
+        "delivery-evidence"
+      ]
+    },
+    "sha256:0f28a590dea093a1524b3927136c06407869e41a8679e6c0a7ca2d760a616250": {
+      "roles": [
+        "evaluator"
+      ],
+      "effect": "assessment",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-integration-assessment",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "assessment-verdict",
+        "assessment-stage",
+        "assessment-score",
+        "integration-assessment-report"
+      ],
+      "relay_outputs": [
+        "integration-assessment-report"
+      ]
+    },
+    "sha256:842a5db7de8fdc8d508e8d805399fcea7a287b2327a321492b5d4d4c86fe8d9e": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-integration-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:e6bfcf150fe65cc8fcaafe8f956b1fc24dea4d6900087f241806461b56ff7405": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-correction-writer",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "correction-grant"
+      ],
+      "relay_outputs": [
+        "correction-grant"
+      ]
+    },
+    "sha256:4e511e0c07f6dfadbc53369cf5bde530b144a7f06d99e9fbc6cafb4097aabffe": {
+      "roles": [
+        "executor"
+      ],
+      "effect": "work",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-correct",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "product-correction"
+      ],
+      "relay_outputs": [
+        "product-correction"
+      ]
+    },
+    "sha256:deaabfb2fe8524e7929b4409aa4d77bfd68069dab2cf153b5ec91b230e00c095": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-correction-settlement",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "correction-state",
+        "correction-evidence"
+      ],
+      "relay_outputs": [
+        "correction-evidence"
+      ]
+    },
+    "sha256:7714253f5f06172c8b025ac36c1e03172344978a794382cecc35bd87ddb488e7": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-correction-return",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:6bd04fec3b4ff0fd768c51edcfa0b871f7366ecb8cad1c447b046b59307e7670": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-first-view-basis",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "first-view-route",
+        "first-view-evidence"
+      ],
+      "relay_outputs": [
+        "first-view-evidence"
+      ]
+    },
+    "sha256:340757683b421027faf5d765b4f4b85fdae9522cb665b0f323a301dfb200011f": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-first-view-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:87300227a2c5f602a170b97f7b7db4c3faea46b726b120faf0a6af86f4225ad1": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-review-policy-basis",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "review-policy",
+        "review-authority",
+        "review-provider",
+        "review-policy-authority-check",
+        "review-policy-evidence"
+      ],
+      "relay_outputs": [
+        "review-policy-evidence"
+      ]
+    },
+    "sha256:8a66ad36f76ba8995b39f1fbad8810c47da2b8067835b757b335099da0acb1e7": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-review-policy",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:900598299a550c17eca219866f0a31bb5dfc17a0fedb0a273e7d66f5642cec0a": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-record",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "review_recovery": [
+        "same-operation-recovery",
+        "review-route-change"
+      ],
+      "delivery_items": [
+        "review-evidence",
+        "review-summary",
+        "review-ordinal",
+        "review-route-binding-check",
+        "review-direction"
+      ],
+      "relay_outputs": [
+        "review-evidence"
+      ]
+    },
+    "sha256:e79b8530138a07bcab28d4beddf2102d88513e30404449361ac1f889173c1368": {
+      "roles": [
+        "evaluator"
+      ],
+      "effect": "assessment",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-assess",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "assessment-verdict",
+        "assessment-stage",
+        "assessment-score"
+      ],
+      "relay_outputs": []
+    },
+    "sha256:9bcf1296cc7f562b48971359534bf8b70b3c793fc575206ff1415b0f37c2712b": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-route",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      }
+    },
+    "sha256:353b14fc14f23fa9e05fa2d4ef1ec7338b16b7d6999cdac36c5429ec6e906b35": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-user-direction",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "user-direction",
+        "scope-unchanged",
+        "direction-evidence"
+      ],
+      "relay_outputs": [
+        "direction-evidence"
+      ]
+    },
+    "sha256:daaf4d22fc8e8f5ecb1b632ac4a1bf4ea3539666d7caccaa5a0fe2b1e954194b": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "control",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-direction-decision",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "user_directions": {
+        "fix-and-review": "product-correction",
+        "stop": "stop",
+        "escalate": "escalate"
+      }
+    },
+    "sha256:1fc8cc1e3e38a79fe9e9cf0b9ed4e1613f3b547bcbb4487cdd8c41697b7a745f": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-validation-default-v3",
+        "native_version": "1",
+        "definition": "epic-group-evidence",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "execution-status",
+        "completion-boundary",
+        "review-route-binding-check",
+        "candidate-evidence",
+        "candidate-digest",
+        "verification-evidence",
+        "review-evidence",
+        "hardening-disposition",
+        "hardening-evidence",
+        "stop-evidence"
+      ],
+      "relay_outputs": [
+        "candidate-evidence",
+        "verification-evidence",
+        "review-evidence",
+        "hardening-evidence",
+        "stop-evidence"
+      ]
+    },
+    "sha256:4ebf4f06f371d76596958d725ded048c9c527428df3bb62ce4c338c62f2c3d9e": {
+      "roles": [
+        "coordinator"
+      ],
+      "effect": "evidence",
+      "basis": {
+        "native_id": "aquarium-epic-handler-goal-default-v3",
+        "native_version": "1",
+        "definition": "return-group-result",
+        "authority": "docs/todo/TODO-PODWAY-0219.md#procedure-optimization-governance-invariants-exemplars-and-design-regression"
+      },
+      "delivery_items": [
+        "execution-status",
+        "completion-boundary",
+        "review-route-binding-check",
+        "candidate-evidence",
+        "candidate-digest",
+        "verification-evidence",
+        "review-evidence",
+        "hardening-disposition",
+        "hardening-evidence",
+        "stop-evidence"
+      ],
+      "relay_outputs": [
+        "candidate-evidence",
+        "verification-evidence",
+        "review-evidence",
+        "hardening-evidence",
+        "stop-evidence"
+      ]
+    }
+  },
+  "origins": [
+    {
+      "id": "TODO-PODWAY-0219",
+      "version": "1",
+      "sha256": "sha256:fc032e72e329cdff8c59a2c29fd42ec9d2a065a81f0717034149f7b84a974300",
+      "source": "docs/todo/TODO-PODWAY-0219.md"
+    }
+  ]
+}

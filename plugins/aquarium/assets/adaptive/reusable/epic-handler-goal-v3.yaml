@@ -1,0 +1,936 @@
+schema: podway.procedure/v3
+id: aquarium-epic-handler-goal-v3
+version: "1"
+name: Epic Handler Goal V3
+purpose: Govern the packaged Epic goal result with exact original acceptance, authorized effects and verified disposition.
+goal_tracking: true
+node_definitions:
+  task-plan:
+    type: action
+    title: Task plan
+    intent: Bind passed applicable independent plan assessment and current source, roster, scope and review authority.
+    instructions:
+      - "Accountable role: Coordinator. Bind passed applicable independent plan assessment and current source, roster, scope and review authority."
+      - Carry forward the exact consumed review ordinals and current remaining authority from retained history.
+    items:
+      - id: scope-evidence
+        type: artifact
+        prompt: Bind original criteria, the exact approved scope and current plan evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: team-roster
+        type: artifact
+        prompt: Identify actual role assignments and the independent assessment basis.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: consumed-review-ordinals
+        type: integer
+        prompt: Record the number of consumed initial review ordinals across retained activation history.
+        required: true
+        minimum: 0
+        maximum: 4
+      - id: remaining-review-authority
+        type: choice
+        prompt: Record the current remaining review authority.
+        required: true
+        choices:
+          - work-unit
+          - confirmation
+          - direction-required
+      - id: plan-assessment-check
+        type: check_result
+        prompt: Record the evidenced outcome for plan assessment check.
+        help: Verify the current independently approved work plan against its exact original criteria, scope, evidence, Writer boundaries and plan identity.
+        required: true
+        operation_id: aquarium-v3-task-plan-assessment
+        operation_digest: sha256:51ce1fad915402e172a6cbbf2e7315ea4ecc550e880ca49b073d99a8f7fb10b7
+        accepted_outcomes:
+          - pass
+  task-goal-basis:
+    type: action
+    title: Task goal basis
+    intent: Assemble the exact selected candidate, verification and review evidence or actual stopped boundary.
+    instructions:
+      - "Accountable role: Coordinator. Assemble the exact selected candidate, verification and review evidence or actual stopped boundary."
+    items:
+      - id: terminal-candidate-basis
+        type: artifact
+        prompt: Record the current terminal candidate basis.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-goal-assessment:
+    type: action
+    title: Task goal assessment
+    intent: Independently assess complete original scoped criteria against the exact selected current result.
+    instructions:
+      - "Accountable role: Evaluator. Independently assess complete original scoped criteria against the exact selected current result."
+      - Confirm applicability and zero mandatory gaps for achievement. Preserve negative facts, unavailable evidence and previous actual effects.
+    items:
+      - id: evaluator-assessment
+        type: artifact
+        prompt: Record the current evaluator assessment.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: evaluator-applicability
+        type: check_result
+        prompt: Record the evidenced outcome for evaluator applicability.
+        help: Verify independent original criterion coverage, evidence applicability and exact candidate, goal revision and current attempt identity.
+        required: true
+        operation_id: aquarium-v3-evaluator-applicability
+        operation_digest: sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84
+        accepted_outcomes:
+          - pass
+          - fail
+          - inconclusive
+      - id: evaluator-unmet-criteria
+        type: integer
+        prompt: Record the current evaluator unmet criteria.
+        required: true
+        minimum: 0
+      - id: evaluator-unverified-criteria
+        type: integer
+        prompt: Record the current evaluator unverified criteria.
+        required: true
+        minimum: 0
+      - id: evaluator-final-outcome
+        type: choice
+        prompt: Record the current evaluator final outcome.
+        required: true
+        choices:
+          - achieved
+          - not-achieved
+          - superseded
+  task-goal-proof-decision:
+    type: decision
+    title: Task goal proof decision
+    objective: Separate exact achieved proof from stopped work and other negative dispositions.
+    prompt: Which current evidence supports the task goal proof decision disposition?
+    options:
+      - id: verify-achieved
+        label: Verify achieved
+        criteria: The selected result is completed, both proof checks pass and the independent assessment supports achievement.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+          - evidence:
+              scope: execution_result
+              item: completion-boundary
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: execution_result
+              item: review-route-binding-check
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: local
+              node: task-goal-assessment
+              item: evaluator-final-outcome
+            equals: achieved
+      - id: record-nonachievement
+        label: Record nonachievement
+        criteria: The selected execution result is stopped even if Podway completed the Group.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: stopped
+      - id: record-negative-assessment
+        label: Record negative assessment
+        criteria: The completed candidate still has independently established unmet or unverified criteria.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+          - evidence:
+              scope: local
+              node: task-goal-assessment
+              item: evaluator-final-outcome
+            equals: not-achieved
+      - id: record-superseded
+        label: Record superseded
+        criteria: An applicable supersession disposition preserves the exact effects already recorded.
+        guards:
+          - evidence:
+              scope: local
+              node: task-goal-assessment
+              item: evaluator-final-outcome
+            equals: superseded
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  task-goal-commit-proof:
+    type: action
+    title: Task goal commit proof
+    intent: Verify the exact candidate, current scoped effects, applicable earlier commits and required acceptance authority.
+    instructions:
+      - "Accountable role: Coordinator. Verify the exact candidate, current scoped effects, applicable earlier commits and required acceptance authority."
+      - This Action checks proof only. Keep separate grant and applied byte decisions in the approved suffix.
+    items:
+      - id: commit-proof
+        type: artifact
+        prompt: Record the current commit proof.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-acceptance:
+    type: action
+    title: Task acceptance
+    intent: Record exact member acceptance, original scope and distinct commit application or existing receipt basis.
+    instructions:
+      - "Accountable role: Coordinator. Record exact member acceptance, original scope and distinct commit application or existing receipt basis."
+      - Use actual delegated acceptance only for the authorized member or correction and actual user approval where required.
+      - Record original authority, accepted target and exact record and release-note decisions. Resolve any uncertain effect through original readback.
+    items:
+      - id: original-evidence
+        type: artifact
+        prompt: Record the current original evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: grant-kind
+        type: choice
+        prompt: Record the current grant kind.
+        required: true
+        choices:
+          - task-commit
+          - none
+      - id: commit-resolution-mode
+        type: choice
+        prompt: Record the current commit resolution mode.
+        required: true
+        choices:
+          - new-commit
+          - verified-existing
+          - unresolved
+      - id: grant-status
+        type: choice
+        prompt: Record the current grant status.
+        required: true
+        choices:
+          - unused-applicable
+          - none-due
+          - blocked
+      - id: grant-reference
+        type: artifact
+        prompt: Record the current grant reference.
+        required: false
+        allowed_media_types:
+          - application/json
+      - id: verified-commit-reference
+        type: artifact
+        prompt: Record the current verified commit reference.
+        required: false
+        allowed_media_types:
+          - application/json
+      - id: acceptance-source
+        type: choice
+        prompt: Record the current acceptance source.
+        required: true
+        choices:
+          - user
+          - epic-delegation
+          - none
+      - id: acceptance-authority
+        type: artifact
+        prompt: Record the current acceptance authority.
+        required: false
+        allowed_media_types:
+          - application/json
+      - id: accepted-target
+        type: text
+        prompt: Record the current accepted target.
+        required: false
+        min_length: 1
+        max_length: 71
+        multiline: true
+      - id: lifecycle-decision
+        type: artifact
+        prompt: Record the current lifecycle decision.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: record-decision
+        type: artifact
+        prompt: Record the current record decision.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: release-note-decision
+        type: artifact
+        prompt: Record the current release note decision.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: acceptance-basis-current
+        type: choice
+        prompt: Record the current acceptance basis current.
+        required: true
+        choices:
+          - exact
+          - unbound
+      - id: commit-resolution-current
+        type: choice
+        prompt: Record the current commit resolution current.
+        required: true
+        choices:
+          - exact
+          - unbound
+      - id: approval-direction
+        type: choice
+        prompt: Record the current approval direction.
+        required: true
+        choices:
+          - approved
+          - stopped
+          - changes-requested
+          - replan-requested
+      - id: scope-unchanged
+        type: choice
+        prompt: Record the current scope unchanged.
+        required: true
+        choices:
+          - in-scope
+          - out-of-scope
+  task-commit-decision:
+    type: decision
+    title: Task commit decision
+    objective: Choose exact current record and commit effects, verified existing effects or actual user direction.
+    prompt: Which current evidence supports the task commit decision disposition?
+    options:
+      - id: approved
+        label: Approved
+        criteria: The exact accepted candidate has an applicable unused separate Task commit grant.
+        guards:
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: approval-direction
+            equals: approved
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: acceptance-basis-current
+            equals: exact
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: commit-resolution-mode
+            equals: new-commit
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: grant-status
+            equals: unused-applicable
+      - id: verified-existing
+        label: Verified existing
+        criteria: Existing exact approved commit and records are independently current and verified.
+        guards:
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: approval-direction
+            equals: approved
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: acceptance-basis-current
+            equals: exact
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: commit-resolution-mode
+            equals: verified-existing
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: commit-resolution-current
+            equals: exact
+      - id: stopped
+        label: Stopped
+        criteria: Actual stop preserves open obligations and produces no new repository effect.
+        guards:
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: approval-direction
+            equals: stopped
+      - id: changes-requested
+        label: Changes requested
+        criteria: The user directs changes to the exact selected candidate within the original scope.
+        guards:
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: approval-direction
+            equals: changes-requested
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: scope-unchanged
+            equals: in-scope
+      - id: replan-requested
+        label: Replan requested
+        criteria: The user authorizes replacing the current execution plan within the original scope.
+        guards:
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: approval-direction
+            equals: replan-requested
+          - evidence:
+              scope: local
+              node: task-acceptance
+              item: scope-unchanged
+            equals: in-scope
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  task-apply-records:
+    type: action
+    title: Task apply records
+    intent: Apply only the exact approved Task records and verify their resulting staged composition.
+    instructions:
+      - "Accountable role: Coordinator. Apply only the exact approved Task records and verify their resulting staged composition."
+      - Check the exact disposition, allowed paths and active authority before application.
+    items:
+      - id: approved-record-evidence
+        type: artifact
+        prompt: Record the current approved record evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-commit:
+    type: action
+    title: Task commit
+    intent: Commit only the exact approved Task composition under the separately recorded unused grant.
+    instructions:
+      - "Accountable role: Coordinator. Commit only the exact approved Task composition under the separately recorded unused grant."
+    items:
+      - id: verified-commit-reference
+        type: artifact
+        prompt: Record the current verified commit reference.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-postcommit:
+    type: action
+    title: Task postcommit
+    intent: Read back the exact current commit or verified no-due state and scoped repository residue.
+    instructions:
+      - "Accountable role: Coordinator. Read back the exact current commit or verified no-due state and scoped repository residue."
+      - An uncertain or mismatched effect remains blocked. Verification never authorizes replay or a fresh commit.
+    items:
+      - id: postcommit-state
+        type: choice
+        prompt: Record the current postcommit state.
+        required: true
+        choices:
+          - verified
+          - readback-required
+          - uncertain
+      - id: postcommit-evidence
+        type: artifact
+        prompt: Record the current postcommit evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-postcommit-decision:
+    type: decision
+    title: Task postcommit decision
+    objective: Accept the exact readback of prior or new effects, or revisit only the readback evidence.
+    prompt: Which current evidence supports the task postcommit decision disposition?
+    options:
+      - id: verified
+        label: Verified
+        criteria: Current exact effects or proven no-due state and scoped residue are verified.
+        guards:
+          - evidence:
+              scope: local
+              node: task-postcommit
+              item: postcommit-state
+            equals: verified
+      - id: readback-required
+        label: Readback required
+        criteria: The same selected effects need targeted readback and authorize no new write.
+        guards:
+          - evidence:
+              scope: local
+              node: task-postcommit
+              item: postcommit-state
+            equals: readback-required
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  task-goal-stopped:
+    type: action
+    title: Task goal stopped
+    intent: Preserve the actual nonachievement or supersession, exact applicable effects, gaps and reopen scope.
+    instructions:
+      - "Accountable role: Coordinator. Preserve the actual nonachievement or supersession, exact applicable effects, gaps and reopen scope."
+    items:
+      - id: negative-basis
+        type: artifact
+        prompt: Record the current negative basis.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-goal-ready:
+    type: action
+    title: Task goal ready
+    intent: Join required original proof and applicable postcommit or negative evidence into the current disposition.
+    instructions:
+      - "Accountable role: Coordinator. Join required original proof and applicable postcommit or negative evidence into the current disposition."
+      - Achievement requires current original-scope proof and the applicable verified outcome through its proper branch.
+      - Prevent stopped and negative evidence from being projected as achievement. Preserve exact known earlier effects.
+    items:
+      - id: goal-disposition
+        type: choice
+        prompt: Record the current goal disposition.
+        required: true
+        choices:
+          - achieved
+          - not-achieved
+          - superseded
+      - id: goal-disposition-evidence
+        type: artifact
+        prompt: Record the current goal disposition evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  task-goal-outcome:
+    type: decision
+    title: Task goal outcome
+    objective: Record the applicable native Goal assessment after proof, authorization and exact outcome readback.
+    prompt: Which current evidence supports the task goal outcome disposition?
+    options:
+      - id: achieved
+        label: Achieved
+        criteria: Current original criterion and final proof evidence establish achievement.
+        guards:
+          - evidence:
+              scope: local
+              node: task-goal-ready
+              item: goal-disposition
+            equals: achieved
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+      - id: not-achieved
+        label: Not achieved
+        criteria: Original evidence retains actual negative or stopped facts with reopen scope.
+        guards:
+          - evidence:
+              scope: local
+              node: task-goal-ready
+              item: goal-disposition
+            equals: not-achieved
+      - id: superseded
+        label: Superseded
+        criteria: Explicit scope supersession preserves existing retained effects and outcomes.
+        guards:
+          - evidence:
+              scope: local
+              node: task-goal-ready
+              item: goal-disposition
+            equals: superseded
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+    assessment:
+      target: session_goal
+      outcomes:
+        achieved: achieved
+        not-achieved: not_achieved
+        superseded: superseded
+  task-closeout:
+    type: action
+    title: Task closeout
+    intent: Record final exact selected native outcome, actual effects, open issues and remaining residue.
+    instructions:
+      - "Accountable role: Coordinator. Record final exact selected native outcome, actual effects, open issues and remaining residue."
+      - Read back current evidence and preserve earlier verified facts. This terminal grants no new effect.
+    items:
+      - id: closeout-evidence
+        type: artifact
+        prompt: Record the current closeout evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+graph:
+  entry: task-plan
+  nodes:
+    - id: task-plan
+      use: task-plan
+      next: task-goal-basis
+    - id: task-goal-basis
+      use: task-goal-basis
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+            - completion-boundary
+            - review-route-binding-check
+            - candidate-evidence
+            - candidate-digest
+            - verification-evidence
+            - review-evidence
+            - hardening-disposition
+            - hardening-evidence
+            - stop-evidence
+      next: task-goal-assessment
+    - id: task-goal-assessment
+      use: task-goal-assessment
+      evidence_from:
+        - scope: local
+          node: task-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+      next: task-goal-proof-decision
+    - id: task-goal-proof-decision
+      use: task-goal-proof-decision
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+            - completion-boundary
+            - review-route-binding-check
+        - scope: local
+          node: task-goal-assessment
+          required: true
+          items:
+            - evaluator-final-outcome
+      routes:
+        verify-achieved:
+          to: task-goal-commit-proof
+          effect: advance
+        record-nonachievement:
+          to: task-goal-stopped
+          effect: advance
+        record-negative-assessment:
+          to: task-goal-stopped
+          effect: advance
+        record-superseded:
+          to: task-goal-stopped
+          effect: advance
+    - id: task-goal-commit-proof
+      use: task-goal-commit-proof
+      evidence_from:
+        - scope: local
+          node: task-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: task-goal-proof-decision
+          required: true
+      next: task-acceptance
+    - id: task-acceptance
+      use: task-acceptance
+      evidence_from:
+        - scope: local
+          node: task-goal-commit-proof
+          required: true
+          items:
+            - commit-proof
+        - scope: local
+          node: task-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+      next: task-commit-decision
+    - id: task-commit-decision
+      use: task-commit-decision
+      evidence_from:
+        - scope: local
+          node: task-acceptance
+          required: true
+          items:
+            - original-evidence
+            - grant-kind
+            - commit-resolution-mode
+            - grant-status
+            - grant-reference
+            - verified-commit-reference
+            - acceptance-source
+            - acceptance-authority
+            - accepted-target
+            - lifecycle-decision
+            - record-decision
+            - release-note-decision
+            - acceptance-basis-current
+            - commit-resolution-current
+            - approval-direction
+            - scope-unchanged
+      routes:
+        approved:
+          to: task-apply-records
+          effect: advance
+        verified-existing:
+          to: task-postcommit
+          effect: advance
+        stopped:
+          to: task-goal-stopped
+          effect: advance
+        changes-requested:
+          effect: replan
+        replan-requested:
+          effect: replan
+    - id: task-apply-records
+      use: task-apply-records
+      evidence_from:
+        - scope: local
+          node: task-acceptance
+          required: true
+          items:
+            - original-evidence
+            - accepted-target
+            - record-decision
+        - scope: local
+          node: task-commit-decision
+          required: true
+      next: task-commit
+    - id: task-commit
+      use: task-commit
+      evidence_from:
+        - scope: local
+          node: task-apply-records
+          required: true
+          items:
+            - approved-record-evidence
+        - scope: local
+          node: task-acceptance
+          required: true
+          items:
+            - grant-reference
+            - accepted-target
+      next: task-postcommit
+    - id: task-postcommit
+      use: task-postcommit
+      evidence_from:
+        - scope: local
+          node: task-acceptance
+          required: true
+          items:
+            - original-evidence
+            - commit-resolution-mode
+            - verified-commit-reference
+        - scope: local
+          node: task-commit-decision
+          required: true
+        - scope: local
+          node: task-commit
+          required: false
+          items:
+            - verified-commit-reference
+      next: task-postcommit-decision
+    - id: task-postcommit-decision
+      use: task-postcommit-decision
+      evidence_from:
+        - scope: local
+          node: task-postcommit
+          required: true
+          items:
+            - postcommit-state
+            - postcommit-evidence
+      routes:
+        verified:
+          to: task-goal-ready
+          effect: advance
+        readback-required:
+          to: task-postcommit
+          effect: rework
+    - id: task-goal-stopped
+      use: task-goal-stopped
+      evidence_from:
+        - scope: local
+          node: task-goal-proof-decision
+          required: true
+        - scope: local
+          node: task-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: task-commit-decision
+          required: false
+      next: task-goal-ready
+    - id: task-goal-ready
+      use: task-goal-ready
+      evidence_from:
+        - scope: local
+          node: task-goal-basis
+          required: true
+          items:
+            - terminal-candidate-basis
+        - scope: local
+          node: task-goal-assessment
+          required: true
+          items:
+            - evaluator-assessment
+            - evaluator-applicability
+            - evaluator-unmet-criteria
+            - evaluator-unverified-criteria
+            - evaluator-final-outcome
+        - scope: local
+          node: task-postcommit
+          required: false
+          items:
+            - postcommit-state
+            - postcommit-evidence
+        - scope: local
+          node: task-postcommit-decision
+          required: false
+        - scope: local
+          node: task-goal-stopped
+          required: false
+          items:
+            - negative-basis
+      next: task-goal-outcome
+    - id: task-goal-outcome
+      use: task-goal-outcome
+      evidence_from:
+        - scope: local
+          node: task-goal-ready
+          required: true
+          items:
+            - goal-disposition
+            - goal-disposition-evidence
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+      routes:
+        achieved:
+          to: task-closeout
+          effect: advance
+        not-achieved:
+          to: task-closeout
+          effect: advance
+        superseded:
+          to: task-closeout
+          effect: advance
+    - id: task-closeout
+      use: task-closeout
+      evidence_from:
+        - scope: local
+          node: task-goal-outcome
+          required: true
+        - scope: local
+          node: task-goal-ready
+          required: true
+          items:
+            - goal-disposition
+            - goal-disposition-evidence
+      terminal: true
+execution_group:
+  anchor: task-plan
+  success_return: task-goal-basis
+  plan_inputs:
+    - scope-evidence
+    - team-roster
+    - consumed-review-ordinals
+    - remaining-review-authority
+    - plan-assessment-check
+  result_items:
+    - id: execution-status
+      type: choice
+      prompt: Record the current execution status.
+      required: true
+      choices:
+        - completed
+        - stopped
+    - id: completion-boundary
+      type: check_result
+      prompt: Record the evidenced outcome for completion boundary.
+      help: Verify current exact candidate, required verification and review, scope and settlement against the selected complete work, with explicit stopped exclusion.
+      required: true
+      operation_id: aquarium-v3-completion-boundary
+      operation_digest: sha256:50270d1937e4a676584a4715cae0ca7d6471174dc1549d0a00c105caf0703614
+      accepted_outcomes:
+        - pass
+        - fail
+        - inconclusive
+    - id: review-route-binding-check
+      type: check_result
+      prompt: Record the evidenced outcome for review route binding check.
+      help: Reconcile approved policy, provider or waiver, exact operation identity, candidate digest, finding lineage, slot ordinal and current authority from retained evidence.
+      required: true
+      operation_id: aquarium-v3-review-route-binding
+      operation_digest: sha256:a91c10aebc00509994caa83e4846db6570ed042a18204e72eb72236bd09e3d92
+      accepted_outcomes:
+        - pass
+        - fail
+        - inconclusive
+    - id: candidate-evidence
+      type: artifact
+      prompt: Record the current candidate evidence.
+      required: true
+      allowed_media_types:
+        - application/json
+    - id: candidate-digest
+      type: text
+      prompt: Record the current candidate digest.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      min_length: 1
+      max_length: 71
+      multiline: true
+    - id: verification-evidence
+      type: artifact
+      prompt: Record the current verification evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      allowed_media_types:
+        - application/json
+    - id: review-evidence
+      type: artifact
+      prompt: Record the current review evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      allowed_media_types:
+        - application/json
+    - id: hardening-disposition
+      type: choice
+      prompt: Record the current hardening disposition.
+      required: true
+      choices:
+        - none
+        - deferred
+    - id: hardening-evidence
+      type: artifact
+      prompt: Record the current hardening evidence.
+      required: false
+      required_when:
+        - item: hardening-disposition
+          equals: deferred
+      allowed_media_types:
+        - application/json
+    - id: stop-evidence
+      type: artifact
+      prompt: Record the current stop evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: stopped
+      allowed_media_types:
+        - application/json
+  replan_decisions:
+    - task-commit-decision
