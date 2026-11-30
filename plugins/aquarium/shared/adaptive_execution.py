@@ -14278,6 +14278,17 @@ def execution_context(
         raise BundleError(error.code, str(error)) from error
     if skipped is not None:
         return skipped
+    if getattr(client, "generation", 2) == 3:
+        return scoped_execution_context(
+            repository,
+            roots=roots,
+            entrypoint=entrypoint,
+            qualification=qualification,
+            client=client,
+            session=session,
+            bootstrap=bootstrap,
+            route=route,
+        )
     if entrypoint not in ACTIVATED:
         raise BundleError(
             "not-established",
@@ -15942,7 +15953,15 @@ def verify_squad_early_channel(
 
 
 def handler_early_ee(
-    repository, assignment, checkpoint, status, client, evidence, *, bundle_id=None
+    repository,
+    assignment,
+    checkpoint,
+    status,
+    client,
+    evidence,
+    *,
+    bundle_id=None,
+    scoped_start=False,
 ):
     """Anchor continuity to the actual read-only planning result and begun session."""
     from adaptive_definitions import definition_id
@@ -16007,6 +16026,14 @@ def handler_early_ee(
         verify_squad_early_channel(
             repository, checkpoint, selected, issued, request, actor, original
         )
+
+    if scoped_start:
+        # Gen2 start/begin lineage is verified by its own typed receipt path.
+        return {
+            "operation": operation,
+            "report": selected["report"],
+            "approval": authority,
+        }
 
     def begun(entry):
         envelopes = {}
@@ -16936,3 +16963,4887 @@ def handoff_context(
         "artifact": artifact,
         "artifact_reference": reference,
     }
+
+
+# Generation 3 uses the scoped native frame directly. The legacy projection above
+# remains the only consumer of unscoped v2 observations.
+def scoped_runtime_packet(repository, entrypoint, qualification, roots, route=None):
+    from adaptive_native_runtime import bundle_id, require
+    from adaptive_suitability import resolver_scope
+
+    assignment = invocation_assignment(qualification)
+    plan = assignment["target"].get("procedure_plan", {})
+    review = assignment["authority"]["review"].get("route")
+    require(
+        plan.get("entrypoint") == entrypoint
+        and plan.get("generation", 3) == 3
+        and plan.get("family") in ACTIVATED.get(entrypoint, ())
+        and assignment["work"].get("workflow_owner", f"aquarium:{entrypoint}")
+        == f"aquarium:{entrypoint}"
+        and Path(assignment["work"]["repository"]).resolve() == repository
+        and (route is None or route == review),
+        "Scoped invocation differs from its admitted workflow or worktree",
+        "incompatible",
+    )
+    allowed_routes = {"mulgae", "herdr", "subagent-review", "waived"}
+    if entrypoint == "epic-squad":
+        allowed_routes.add("not-required")
+    if plan["family"] in {"design", "diagnosis"}:
+        allowed_routes = {"not-applicable"}
+    require(
+        review in allowed_routes, "Review route is unavailable", "route-unavailable"
+    )
+    resolver_scope(repository, assignment, roots)
+    packet = qualification.get("v3_runtime")
+    require(isinstance(packet, dict), "An exact retained v3 invocation is required")
+    bundle_id(packet.get("bundle_id"))
+    require(isinstance(packet.get("pairs"), dict), "Retained pair pins are missing")
+    packet = dict(packet)
+    packet.pop("_retained_settlement", None)
+    packet.pop("_retained_roles", None)
+    packet["_repository"] = str(repository)
+    packet["_review_route"] = review
+    ledgers = (assignment.get("native") or {}).get("settlement_ledgers")
+    if ledgers is not None:
+        require(
+            isinstance(ledgers, dict)
+            and set(ledgers) == {"admission", "dispatch", "channel", "continuation"},
+            "Settlement ledger pins are incomplete",
+        )
+        originals = {
+            key: handler_pinned_body(repository, pin) for key, pin in ledgers.items()
+        }
+        require(
+            all(
+                row.get("workspace") == packet.get("workspace")
+                and row.get("work") == assignment["work"]
+                for row in originals.values()
+            ),
+            "Settlement ledgers belong to another invocation",
+        )
+        packet["_retained_settlement"] = originals
+    roles = (assignment.get("native") or {}).get("scoped_role_ledger")
+    if roles is not None:
+        packet["_retained_roles"] = handler_pinned_body(repository, roles)
+    packet.pop("_retained_effect_grants", None)
+    owner_grants = (assignment.get("native") or {}).get("scoped_effect_grants")
+    if owner_grants is not None:
+        retained = handler_pinned_body(repository, owner_grants)
+        require(
+            retained.get("workspace") == packet.get("workspace")
+            and retained.get("work") == assignment["work"],
+            "Effect grants belong to another invocation",
+        )
+        packet["_retained_effect_grants"] = retained.get("grants")
+    return assignment, packet
+
+
+def scoped_pair(
+    repository,
+    roots,
+    client,
+    qualification,
+    assignment,
+    packet,
+    selected,
+    *,
+    bootstrap=None,
+    source_reader=None,
+):
+    from adaptive_admission import known_source, read_pair_package
+    from adaptive_bundles import resolve_bundle, roots_for, verified_bundle
+    from adaptive_definitions import GROUP_V1, pair_key
+    from adaptive_native_runtime import bundle_id, require
+    from adaptive_suitability import qualify_prepared
+
+    bundle_id(selected)
+    pin = packet["pairs"].get(selected)
+    require(
+        isinstance(pin, dict) and set(pin) == {"base_key", "group_key"},
+        "Selected pair has no original pin",
+    )
+    keys = tuple(tuple(pin[name]) for name in ("base_key", "group_key"))
+    require(all(len(row) == 3 for row in keys), "Invalid native pair keys")
+    candidates = roots_for(repository, roots)
+    resolved = resolve_bundle(
+        repository,
+        candidates,
+        keys,
+        native_identity=client.pair_identity,
+        generation=3,
+        bundle_id=selected,
+        bootstrap=bootstrap,
+    )
+    require(
+        resolved["status"] == "resolved" and resolved["bundle_id"] == selected,
+        "Exact retained pair is unavailable",
+        resolved["status"],
+    )
+    binding = resolved["binding"]
+    source_root = Path(resolved["path"])
+    path, group = source_root / "procedure.yaml", source_root / "group.yaml"
+    plan = assignment["target"]["procedure_plan"]
+    require(
+        pair_key(binding) == keys
+        and plan["entrypoint"] in binding["entrypoints"]
+        and binding["family"] == plan["family"],
+        "Retained v3 pair differs from the admitted invocation",
+        "incompatible",
+    )
+    graph = None
+    prepared = assignment["target"].get("prepared_definition")
+    if isinstance(prepared, dict) and prepared.get("bundle_id") == selected:
+        graph = qualify_prepared(
+            repository,
+            assignment,
+            client=client,
+            assessment=qualification.get("assessment"),
+            source_path=path,
+            group_path=group,
+            binding_path=source_root / "binding.json",
+            combined_task_plan=qualification.get("combined_task_plan", False),
+            in_session=True,
+            source_reader=source_reader,
+            generation=3,
+        )
+        require(
+            graph["status"] in {"qualified", "qualified-known"},
+            "Exact pair suitability remains due",
+            "reassessment-required",
+        )
+    else:
+        from adaptive_admission import selected_pair_graph
+
+        record, _ = known_source(
+            resolved["source"], group_source=resolved["group_source"], generation=3
+        )
+        _, _, binding_known = read_pair_package(record)
+        require(
+            binding_known == binding,
+            "Unregistered binding needs original suitability approval",
+            "reassessment-required",
+        )
+        graph = selected_pair_graph(
+            repository,
+            path,
+            group,
+            source_root / "binding.json",
+            client=client,
+            entrypoint=plan["entrypoint"],
+            qualification=qualification,
+        )
+    raw = verified_bundle(repository, source_root, generation=3)
+    require(
+        raw["source"] == resolved["source"]
+        and raw["group_source"] == resolved["group_source"]
+        and raw["binding"] == binding,
+        "Retained pair changed during admission",
+        "source-drift",
+    )
+    if "documents" not in graph:
+        from adaptive_definitions import BASE_V3, native_document
+
+        graph["documents"] = {
+            "base": native_document(resolved["source"], BASE_V3),
+            "group": native_document(resolved["group_source"], GROUP_V1),
+        }
+    return resolved | {"graph": graph, "base_path": path, "group_path": group}
+
+
+def scoped_live_pair(
+    repository,
+    roots,
+    runtime,
+    qualification,
+    assignment,
+    packet,
+    pair,
+    observation,
+    source_reader,
+):
+    from adaptive_native_runtime import request_from_pending, require
+
+    if observation is None or observation.get("selection") is None:
+        return pair
+    selection = observation["selection"]
+    execution = observation["cursor"]["selected_group"]
+    digest = selection["definition_digest"]
+    activation = packet.get("activation_keys", {}).get(execution)
+    if digest == pair["group_key"][2] and activation is None:
+        return pair
+    require(
+        isinstance(activation, str),
+        "Replacement Group needs its retained activation request",
+    )
+    journal, name = scoped_journal_location(
+        repository, roots, assignment, packet, activation
+    )
+    pending = scoped_pending_record(repository, journal, name)
+    require(isinstance(pending, dict), "Replacement Group activation is unavailable")
+    fingerprint = pending["fingerprint"]
+    request = fingerprint["request"]
+    native = request_from_pending(pending["native"])
+    require(
+        fingerprint["work"] == assignment["work"]
+        and fingerprint["native_identity"] == runtime.client.successor_identity()
+        and native.command == request["command"] == "group.activate"
+        and native.key == activation
+        and request["expected"]["bundle_id"] == pair["bundle_id"]
+        and native.workspace == observation["workspace"]
+        and pending["before"]["cursor"]["session"] == observation["cursor"]["session"],
+        "Replacement Group activation belongs to another invocation",
+    )
+    envelope = runtime.outcome(native)
+    require(
+        envelope is not None and envelope["result"]["execution_id"] == execution,
+        "Replacement Group activation outcome differs",
+    )
+    replacement = scoped_pair(
+        repository,
+        roots,
+        runtime.client,
+        qualification,
+        assignment,
+        packet,
+        request["input"]["group_bundle_id"],
+        source_reader=source_reader,
+    )
+    require(
+        replacement["base_key"] == pair["base_key"]
+        and replacement["group_key"][2] == digest
+        and json.loads(native.identity)["body"]["expected_definition"] == digest,
+        "Replacement Group definition differs from its original activation",
+    )
+    return replacement
+
+
+def scoped_original_sources(client, assignment, packet, observation):
+    from adaptive_finalization import (
+        approved_original_sources,
+        scoped_finalization_observation,
+    )
+    from adaptive_native_runtime import require
+    from adaptive_preparation import read_basis, requirements
+
+    if not assignment["work"].get("requirement_sources"):
+        return None
+    recovery = packet.get("original_sources")
+    if (
+        recovery is None
+        or observation is None
+        or observation["lifecycle"] == "prepared"
+    ):
+
+        def reader(reference):
+            return read_basis(client.repository, reference)
+    else:
+        scoped_finalization_observation(client, observation)
+        history = scoped_history(client, observation)
+        decisions = recovery.get("native_decisions")
+        count = len(recovery.get("changes", [None]))
+        require(
+            isinstance(decisions, list) and len(decisions) == count,
+            "Source recovery needs original native approval Decisions",
+        )
+        stamps = []
+        for decision in decisions:
+            rows = [
+                row
+                for row in history
+                if row.get("attempt") == decision.get("attempt")
+                and (row.get("decision") or {}).get("option") == decision.get("option")
+                and row.get("validity") == "valid"
+                and row.get("lifecycle") == "completed"
+                and row["attempt"]["scope"] == {"kind": "base"}
+                and row["attempt"]["node"]
+                in {
+                    "approve-diff",
+                    "approve-documentation",
+                    "approve-application",
+                    "approve-closeout",
+                    "epic-record-decision",
+                }
+                and decision.get("option") in {"approved", "delegated"}
+            ]
+            require(len(rows) == 1, "Original source approval is unverified")
+            stamps.append(rows[0]["trace_sequence"])
+        require(
+            stamps == sorted(set(stamps)), "Original source approvals are out of order"
+        )
+        reader, _ = approved_original_sources(client.repository, assignment, recovery)
+    requirements(
+        client.repository, assignment, verify_sources=False, source_reader=reader
+    )
+    return reader
+
+
+def scoped_retain(
+    repository,
+    roots,
+    entrypoint,
+    client,
+    qualification,
+    *,
+    source,
+    group,
+    binding,
+    write_root,
+):
+    from adaptive_admission import known_source, read_pair_package, selected_pair_graph
+    from adaptive_bundles import publish_bundle
+    from adaptive_native_runtime import require
+    from adaptive_suitability import qualify_prepared, retention_scope
+
+    assignment = invocation_assignment(qualification)
+    plan = assignment["target"]["procedure_plan"]
+    require(
+        plan["entrypoint"] == entrypoint
+        and Path(assignment["work"]["repository"]).resolve() == repository,
+        "Retention invocation scope differs",
+    )
+    retention_scope(repository, assignment, client, roots=roots, write_root=write_root)
+    if assignment["target"].get("prepared_definition"):
+        result = qualify_prepared(
+            repository,
+            assignment,
+            client=client,
+            assessment=qualification.get("assessment"),
+            source_path=source,
+            group_path=group,
+            binding_path=binding,
+            combined_task_plan=qualification.get("combined_task_plan", False),
+            retain=True,
+            generation=3,
+        )
+        require(
+            result["status"] in {"qualified", "qualified-known"}
+            and result["retention"] is not None,
+            "Prepared pair suitability remains due",
+        )
+        return {
+            "status": "retained",
+            "bundle_id": result["retention"]["bundle_id"],
+            "path": result["retention"]["path"],
+        }
+    proof = selected_pair_graph(
+        repository,
+        source,
+        group,
+        binding,
+        client=client,
+        entrypoint=entrypoint,
+        qualification=qualification,
+    )
+    raw = read_regular(repository, Path(source))
+    group_raw = read_regular(repository, Path(group))
+    record, _ = known_source(raw, group_source=group_raw, generation=3)
+    _, _, known = read_pair_package(record)
+    require(
+        known == proof["binding"] and plan["family"] == known["family"],
+        "Pair needs independently reviewed suitability",
+    )
+
+    def recheck(base_source, native_binding, *, group_source):
+        check = selected_pair_graph(
+            repository,
+            source,
+            group,
+            binding,
+            client=client,
+            entrypoint=entrypoint,
+            qualification=qualification,
+        )
+        require(
+            check["bundle_id"] == proof["bundle_id"]
+            and native_binding == known
+            and sha256(base_source) == check["artifacts"]["base"]["sha256"]
+            and sha256(group_source) == check["artifacts"]["group"]["sha256"],
+            "Qualified pair changed during retention",
+            "source-drift",
+        )
+
+    result = publish_bundle(
+        repository,
+        roots,
+        write_root,
+        raw,
+        known,
+        qualify=recheck,
+        native_identity=client.pair_identity,
+        generation=3,
+        group_source=group_raw,
+    )
+    return {
+        "status": "retained",
+        "bundle_id": result["bundle_id"],
+        "path": result["path"],
+        "base_key": result["base_key"],
+        "group_key": result["group_key"],
+    }
+
+
+def joined_pair_graph(proof):
+    documents = proof["documents"]
+    return {
+        "nodes": {
+            f"{scope}/{node['id']}": node
+            for scope, document in documents.items()
+            for node in document["graph"]["nodes"]
+        },
+        "boundary": documents["base"]["execution_group"],
+        "group_entry": "group/" + documents["group"]["graph"]["entry"],
+        "operations": proof["structural"]["operations"],
+        "obligations": proof["structural"]["obligations"],
+    }
+
+
+def scoped_frame(observation, pair):
+    from adaptive_admission import valid_digest
+    from adaptive_native_runtime import require
+
+    if observation is None:
+        return None, None, None
+    base = observation["base"]
+    require(
+        tuple(base[key] for key in ("id", "version", "digest"))
+        == tuple(pair["base_key"]),
+        "Native Base differs from retained identity",
+        "session-conflict",
+    )
+    selection = observation.get("selection")
+    if selection:
+        require(
+            selection.get("definition_digest") == pair["group_key"][2],
+            "Selected Group differs from retained pair",
+            "GROUP_SELECTION_STALE",
+        )
+    attempt = observation["cursor"]["attempt"]
+    if attempt is None:
+        return None, None, None
+    scope = attempt["scope"]["kind"]
+    key = f"{scope}/{attempt['node']}"
+    graph = pair["graph"]
+    operation = graph["structural"]["operations"].get(key)
+    require(
+        isinstance(operation, dict)
+        and valid_digest(operation.get("digest"))
+        and valid_digest(operation.get("origin_digest")),
+        "Scoped operation is not qualified",
+        "not-established",
+    )
+    document = graph["documents"][scope]
+    placement = joined_pair_graph(graph)["nodes"][key]
+    declaration = document["node_definitions"][placement["use"]]
+    guidance = observation.get("guidance") or {}
+    require(
+        guidance.get("placement", {}).get("id") == placement["id"]
+        and guidance["placement"].get("use") == placement["use"]
+        and guidance.get("definition", {}).get("type") == declaration["type"]
+        and sha256(canonical_json(declaration)) == operation["digest"],
+        "Native current operation differs from qualified placement",
+        "source-drift",
+    )
+    # The native renderer can fill declaration defaults. Semantic pins must agree.
+    for field in ("items", "options"):
+        live_items = {row["id"]: row for row in guidance["definition"].get(field, [])}
+        expected_items = {row["id"]: row for row in declaration.get(field, [])}
+        require(
+            live_items.keys() == expected_items.keys()
+            and all(
+                all(
+                    live_items[name].get(k) == v
+                    for k, v in row.items()
+                    if k not in {"prompt", "help", "label", "criteria"}
+                )
+                for name, row in expected_items.items()
+            ),
+            "Native operation declaration differs from the retained source",
+            "source-drift",
+        )
+    return key, operation, placement
+
+
+def scoped_pages(read, revision):
+    from adaptive_native_runtime import require
+
+    page, tokens = None, set()
+    while True:
+        previous = page
+        page = read(
+            **(
+                {"page_token": page["next_page_token"], "previous": page}
+                if page
+                else {}
+            )
+        )
+        require(
+            page.get("session_revision") == revision,
+            "Scoped read changed revision",
+            "stale-observation",
+        )
+        if previous and "offset" in page:
+            require(
+                page["offset"] == previous["offset"] + previous["size"]
+                and page["total"] == previous["total"]
+                and page["unit"] == previous["unit"],
+                "Scoped content pagination differs",
+            )
+        yield page
+        token = page.get("next_page_token")
+        if not token:
+            require(page.get("truncated") is False, "Scoped read has no terminal page")
+            return
+        require(
+            token not in tokens and page.get("truncated") is True,
+            "Repeated scoped page token",
+        )
+        tokens.add(token)
+
+
+def scoped_content(read, revision):
+    from adaptive_native_runtime import require
+
+    pages = list(scoped_pages(read, revision))
+    first, last = pages[0], pages[-1]
+    unit = first["unit"]
+    require(
+        first["offset"] == 0 and last["offset"] + last["size"] == first["total"],
+        "Scoped content is incomplete",
+    )
+    if unit == "unicode_scalar":
+        value = "".join(page["data"] for page in pages)
+    elif unit == "list_entry":
+        value = [value for page in pages for value in page["data"]]
+    else:
+        require(unit == "value" and len(pages) == 1, "Unexpected scoped scalar paging")
+        value = first["data"]
+    return {"detail": first["detail"], "value": value}
+
+
+def scoped_evidence(client, observation, pair=None):
+    from adaptive_native_runtime import require
+
+    cursor = observation["cursor"]
+    rows = []
+    for row in (observation.get("guidance") or {}).get("evidence", []):
+        declaration = row["declaration"]
+        attempt = row.get("attempt")
+        if attempt is None:
+            require(
+                not declaration.get("required"),
+                "Required evidence producer attempt is missing",
+                "not-established",
+            )
+            continue
+        declared_scope = declaration["scope"]
+        source = {"plan": "@plan", "execution_result": "@execution-result"}.get(
+            declared_scope, declaration.get("node")
+        )
+        require(isinstance(source, str), "Unknown resolved evidence scope")
+        for item in declaration.get("items", []):
+
+            def read(item=item, source=source, attempt=attempt, **page):
+                return client.evidence_read(
+                    source,
+                    item,
+                    expected_consumer=cursor["attempt"],
+                    expected_source_attempt=attempt,
+                    if_workspace_uuid=observation["workspace"],
+                    if_session_id=cursor["session"],
+                    expected_session_revision=cursor["session_revision"],
+                    **page,
+                )
+
+            try:
+                rows.append(scoped_content(read, cursor["session_revision"]))
+            except BundleError as error:
+                if error.code != "EVIDENCE_NOT_AVAILABLE":
+                    raise
+                if declaration.get("required") and not scoped_optional_evidence(
+                    client, observation, pair, attempt, item
+                ):
+                    raise
+    return rows
+
+
+def scoped_optional_evidence(client, observation, pair, attempt, name):
+    from adaptive_predicates import ABSENT, evaluate_v3
+
+    if pair is None:
+        return False
+    document = pair["graph"]["documents"][attempt["scope"]["kind"]]
+    placement = next(
+        row for row in document["graph"]["nodes"] if row["id"] == attempt["node"]
+    )
+    items = {
+        row["id"]: row
+        for row in document["node_definitions"][placement["use"]].get("items", [])
+    }
+    declaration = items.get(name)
+    if not declaration or declaration.get("required"):
+        return False
+    if (
+        scoped_item(client, observation, attempt, name)["detail"].get("recorded")
+        is not False
+    ):
+        return False
+    for guard in declaration.get("required_when", []):
+        record = scoped_item(client, observation, attempt, guard["item"])
+        value = (
+            ABSENT
+            if record["detail"].get("recorded") is False
+            else scoped_scalar(record["value"])
+        )
+        if (
+            evaluate_v3(
+                items[guard["item"]],
+                value,
+                {key: value for key, value in guard.items() if key != "item"},
+            )
+            is False
+        ):
+            return True
+    return not declaration.get("required_when")
+
+
+def scoped_history(client, observation, execution=None, definition=None):
+    cursor = observation["cursor"]
+    digest = definition or observation["base"]["digest"]
+    return [
+        row
+        for page in scoped_pages(
+            lambda **page: client.history_attempts(
+                cursor["session"],
+                digest,
+                group_execution=execution,
+                if_workspace_uuid=observation["workspace"],
+                **page,
+            ),
+            cursor["session_revision"],
+        )
+        for row in page["rows"]
+    ]
+
+
+def scoped_group_list(client, observation):
+    cursor = observation["cursor"]
+    return [
+        row
+        for page in scoped_pages(
+            lambda **page: client.group_list(
+                cursor["session"], if_workspace_uuid=observation["workspace"], **page
+            ),
+            cursor["session_revision"],
+        )
+        for row in page["rows"]
+    ]
+
+
+def scoped_item(client, observation, attempt, item):
+    cursor = observation["cursor"]
+    return scoped_content(
+        lambda **page: client.history_item(
+            cursor["session"],
+            attempt,
+            item,
+            if_workspace_uuid=observation["workspace"],
+            **page,
+        ),
+        cursor["session_revision"],
+    )
+
+
+def scoped_value(evidence, item, *, scope=None, node=None):
+    values = [
+        row["value"]
+        for row in evidence
+        if row["detail"]["item"] == item
+        and (scope is None or row["detail"]["source"]["scope"] == scope)
+        and (node is None or row["detail"]["source"].get("node") == node)
+    ]
+    if len(values) > 1 and any(value != values[0] for value in values):
+        raise BundleError("not-established", "Scoped evidence is ambiguous")
+    return scoped_scalar(values[0]) if values else None
+
+
+def scoped_scalar(value):
+    return (
+        value["value"]
+        if isinstance(value, dict) and "kind" in value and "value" in value
+        else value
+    )
+
+
+def scoped_artifact(repository, value):
+    """Reopen a native local JSON artifact by its recorded byte identity."""
+    from adaptive_native_runtime import require, strict_json
+
+    require(
+        isinstance(value, dict)
+        and value.get("kind") == "artifact"
+        and value.get("location_kind") == "local_path"
+        and value.get("media_type") == "application/json",
+        "Original native JSON artifact is unavailable",
+        "not-established",
+    )
+    raw = read_regular(repository, Path(value["location"]))
+    require(
+        sha256(raw) == value["digest"] and len(raw) == value["size_bytes"],
+        "Native artifact bytes differ",
+        "source-drift",
+    )
+    return handler_object(strict_json(raw), "native artifact payload")
+
+
+def scoped_record_artifact(repository, value):
+    from adaptive_native_runtime import strict_json
+
+    if "path" in value:
+        return handler_object(
+            strict_json(read_regular(repository, Path(value["path"]))),
+            "recorded artifact",
+        )
+    return scoped_artifact(repository, value)
+
+
+def scoped_settlement(packet, observation):
+    from adaptive_channel import scoped_reservation_surface
+    from adaptive_native_runtime import require
+    from adaptive_roles import (
+        _valid_wrapper_profile,
+        _wrapper_assignment_allowed,
+        scoped_role_reservation,
+        settle,
+    )
+
+    surfaces = {"native", "herdr-tui", "herdr-core", "herdr-zcode"}
+    proof = packet.get("settlement")
+    require(
+        isinstance(proof, dict)
+        and proof.get("cursor") == observation["cursor"]
+        and proof.get("workspace") == observation["workspace"]
+        and isinstance(proof.get("inventory"), dict)
+        and set(proof["inventory"]) == surfaces
+        and proof.get("pending_operations") == []
+        and packet.get("pending_operations") == []
+        and proof.get("active_writer") is None,
+        "Four-surface settlement is incomplete",
+        "not-established",
+    )
+    retained = packet.get("_retained_settlement")
+    require(
+        isinstance(retained, dict),
+        "Retained settlement ledgers are absent",
+        "not-established",
+    )
+    admission, dispatch, channel, continuation = (
+        retained[name] for name in ("admission", "dispatch", "channel", "continuation")
+    )
+    admitted = set(admission["surfaces"])
+    require(
+        admitted <= surfaces
+        and continuation.get("candidate")
+        == packet.get("candidate")
+        == proof.get("candidate")
+        and continuation.get("working_copy_basis")
+        == packet.get("working_copy_basis")
+        == proof.get("working_copy_basis")
+        and continuation.get("cursor") == observation["cursor"]
+        and channel.get("pending") == continuation.get("pending") == []
+        and "active_writer" in continuation
+        and continuation["active_writer"] is None,
+        "Retained settlement snapshot or active operation differs",
+        "not-established",
+    )
+    expected = {}
+    for ledger in (dispatch, channel, continuation):
+        rows = ledger.get("operations")
+        require(isinstance(rows, dict), "Retained operation inventory is missing")
+        for ref, stamp in rows.items():
+            require(
+                ref not in expected or expected[ref] == stamp,
+                "Retained operation identity conflicts",
+            )
+            expected[ref] = stamp
+    require(
+        proof.get("operations") == expected, "Settlement operation identities differ"
+    )
+    seen = set()
+    reservations = packet.get("reservations")
+    require(
+        isinstance(reservations, dict) and reservations.keys() == expected.keys(),
+        "Original reservation inventory is missing or incomplete",
+    )
+    for surface in sorted(surfaces):
+        row = proof["inventory"][surface]
+        references = row.get("reservations")
+        required = {
+            ref for ref, stamp in expected.items() if stamp["surface"] == surface
+        }
+        require(
+            isinstance(row, dict)
+            and isinstance(references, list)
+            and set(references) == required
+            and (bool(references) if surface in admitted else not references)
+            and isinstance(row.get("reference"), str)
+            and row["reference"].strip()
+            and row.get("state") == ("settled" if references else "unused"),
+            "Unknown surface inventory",
+            "not-established",
+        )
+        for reference in references:
+            require(
+                reference not in seen and reference in reservations,
+                "Reservation is missing or repeated",
+            )
+            seen.add(reference)
+            reservation = reservations[reference]
+            require(
+                scoped_reservation_surface(reservation) == surface
+                and expected[reference]
+                == {
+                    "surface": surface,
+                    "request": reservation["request"]["reference"],
+                    "assignment_digest": sha256(
+                        canonical_json(reservation["assignment"])
+                    ),
+                    "actor_digest": sha256(canonical_json(reservation["instance"])),
+                },
+                "Reservation belongs to another transport",
+            )
+            if "scoped_frame" in reservation:
+                scoped_role_reservation(reservation, completed=True)
+            elif surface == "herdr-zcode":
+                original = reservation["original"]
+                report = json.loads(original["body"])
+                assigned = reservation["assignment"]
+                profile = assigned["target"].get(
+                    "role_execution", reservation.get("profile", {})
+                )
+                require(
+                    _valid_wrapper_profile(
+                        profile, assigned["work"].get("display_role")
+                    )
+                    and _wrapper_assignment_allowed(assigned, profile),
+                    "SO transport is not factual and read-only",
+                )
+                require(
+                    not reservation.get("settlement", {}).get("modifying_descendants"),
+                    "SO has modifying descendants",
+                )
+                settled = settled_support_reservation(
+                    assigned, reservation["instance"], report, reservation
+                )
+                from adaptive_roles import factual_support_handoff
+
+                factual_support_handoff(
+                    assigned,
+                    reservation["instance"],
+                    report,
+                    settled_reservation=settled,
+                )
+            else:
+                require(
+                    settle(reservation, reservation.get("settlement", {}))["status"]
+                    == "settled",
+                    "Original role request is unsettled",
+                    "not-established",
+                )
+    require(
+        seen == set(reservations), "Unreconciled reservations remain", "not-established"
+    )
+    return sha256(canonical_json({"proof": proof, "retained": retained}))
+
+
+def scoped_authorization(packet, request, *, sources=("user", "coordinator")):
+    from adaptive_native_runtime import require
+
+    match = [
+        row
+        for row in packet.get("authorizations", [])
+        if row.get("command") == request["command"]
+        and row.get("expected") == request["expected"]
+        and row.get("input_digest") == sha256(canonical_json(request["input"]))
+        and row.get("source") in sources
+        and isinstance(row.get("reference"), str)
+        and row["reference"].strip()
+        and row.get("consumed") is False
+    ]
+    require(
+        len(match) == 1,
+        "Operation needs its exact current authority",
+        "authority-required",
+    )
+    return match[0]
+
+
+def scoped_writer_authority(reservation):
+    """A Writer is an original executor holding admitted repository-write effects."""
+    assignment = reservation.get("assignment") or {}
+    authority = assignment.get("authority") or {}
+    effects = {"work", "covered-work", "document", "records", "commit", "stage"}
+    return assignment.get("role") == "executor" and bool(
+        effects.intersection(authority.get("effects") or ())
+        or authority.get("writer_grant")
+        or (assignment.get("target") or {}).get("writer_scope")
+    )
+
+
+def scoped_retained_writers(packet, observation):
+    from adaptive_native_runtime import require
+
+    workspace, session = observation["workspace"], observation["cursor"]["session"]
+    ledger = packet.get("_retained_roles", {})
+    reservations = ledger.get("reservations", {})
+    require(
+        not reservations or ledger.get("workspace") == workspace,
+        "Retained Writer inventory is from another workspace",
+        "not-established",
+    )
+    known = {}
+    for reference, record in reservations.items():
+        if not scoped_writer_authority(record):
+            continue
+        frame = record.get("scoped_frame") or {}
+        native = (record["assignment"].get("procedure") or {}).get("native") or {}
+        source_session = (frame.get("attempt") or {}).get("session") or (
+            native.get("session") or {}
+        ).get("id")
+        require(
+            source_session is not None,
+            "Retained Writer has no original session",
+            "not-established",
+        )
+        if source_session == session and frame.get("workspace", workspace) == workspace:
+            require(
+                record.get("request", {}).get("reference") == reference,
+                "Retained Writer reservation has conflicting identity",
+                "not-established",
+            )
+            known[reference] = record
+    return known
+
+
+def scoped_writer_transfer(packet, observation, operation, reservation):
+    """Check the current replacement grant before offering an existing dispatch."""
+    from adaptive_native_runtime import require
+    from adaptive_roles import same_actor_identity
+
+    repository = packet.get("_repository") or (
+        reservation.get("scoped_frame") or {}
+    ).get("repository")
+    require(repository, "Original Writer worktree is unknown", "authority-required")
+    scoped_check_owner_reservations(Path(repository), observation["workspace"])
+    settlement = scoped_settlement(packet, observation)
+    transfer = packet.get("writer_transfer")
+    require(isinstance(transfer, dict), "Writer replacement grant is absent")
+    previous = transfer.get("previous_reservation")
+    grant = transfer.get("grant")
+    current_ref = reservation["request"]["reference"]
+    writers = scoped_retained_writers(packet, observation)
+    require(
+        all(
+            packet.get("reservations", {}).get(reference) == writer
+            for reference, writer in writers.items()
+            if reference != current_ref
+        ),
+        "Settlement does not account for every prior Writer reservation",
+        "authority-required",
+    )
+    writer = writers.get(previous)
+    current = reservation["assignment"].get("authority", {}).get("writer_grant") or {}
+    require(
+        writer is not None
+        and previous != reservation["request"]["reference"]
+        and isinstance(grant, dict)
+        and grant.get("source") in {"user", "coordinator"}
+        and grant.get("id")
+        and grant["id"] not in packet.get("consumed_grants", [])
+        and grant.get("scope") == observation["cursor"]["attempt"]
+        and grant.get("operation_digest") == operation["digest"]
+        and grant.get("settlement") == settlement
+        and grant.get("reservation") == reservation["request"]["reference"]
+        and (
+            current.get("id")
+            or current.get("reference")
+            or reservation["scoped_frame"].get("writer_grant")
+        )
+        == grant["id"]
+        and same_actor_identity(grant.get("actor"), transfer.get("actor"))
+        and same_actor_identity(grant.get("actor"), reservation["instance"]),
+        "Writer replacement does not bind the settled predecessor and current grant",
+        "authority-required",
+    )
+
+
+def scoped_role_dispatch(observation, packet, operation, reference, *, completed=False):
+    from adaptive_native_runtime import require
+    from adaptive_roles import scoped_role_reservation
+
+    ledger = packet.get("_retained_roles", {})
+    reservation = ledger.get("reservations", {}).get(reference)
+    require(
+        isinstance(reservation, dict)
+        and ledger.get("workspace") == observation["workspace"]
+        and reservation.get("request", {}).get("reference") == reference,
+        "Original role reservation is missing or foreign",
+        "authority-required",
+    )
+    frame = reservation["scoped_frame"]
+    cursor = observation["cursor"]
+    require(
+        frame.get("workspace") == observation["workspace"]
+        and frame.get("attempt") == cursor["attempt"]
+        and frame.get("goal_revision") == cursor["goal_revision"]
+        and frame.get("operation_digest") == operation["digest"]
+        and frame.get("candidate") == packet.get("candidate"),
+        "Original role reservation belongs to another action or candidate",
+        "authority-required",
+    )
+    writing = scoped_writer_authority(reservation)
+    if writing and not completed:
+        require(
+            packet.get("_repository"),
+            "Original Writer worktree is unknown",
+            "authority-required",
+        )
+        scoped_check_owner_reservations(
+            Path(packet["_repository"]), observation["workspace"]
+        )
+        scoped_settlement(packet, observation)
+    prior = scoped_retained_writers(packet, observation) if writing else {}
+    if packet.get("writer_transfer_requested") is True or set(prior) - {reference}:
+        scoped_writer_transfer(packet, observation, operation, reservation)
+    return scoped_role_reservation(reservation, completed=completed)
+
+
+def scoped_result_ready(observation, definition, current_values):
+    from adaptive_native_runtime import require
+    from adaptive_predicates import ABSENT, evaluate_v3
+
+    guidance = observation["guidance"]
+    current = {row["item"]: row for row in guidance["items"]}
+    declared = {row["id"]: row for row in definition}
+    require(
+        guidance.get("ready") is True, "Group Terminal is not ready", "not-established"
+    )
+    # Native evaluated required_when against its current typed controller items.
+    for name, item in declared.items():
+        row = current.get(name)
+        require(
+            isinstance(row, dict) and type(row.get("required")) is bool,
+            "Result item readiness is absent",
+        )
+        conditions = item.get("required_when", [])
+        due = (
+            bool(item.get("required"))
+            or bool(conditions)
+            and all(
+                evaluate_v3(
+                    declared[guard["item"]],
+                    current_values.get(guard["item"], ABSENT),
+                    {key: value for key, value in guard.items() if key != "item"},
+                )
+                is True
+                for guard in conditions
+            )
+        )
+        require(
+            row["required"] == due, "Result readiness contradicts its typed conditions"
+        )
+        if due:
+            require(
+                row["satisfied"] is True,
+                "An applicable Group result item is missing",
+                "not-established",
+            )
+
+
+def scoped_basis(packet, settlement):
+    from adaptive_admission import valid_digest
+    from adaptive_native_runtime import bounded_text, closed, require
+
+    basis = closed(packet.get("working_copy_basis"), "descriptor digest")
+    bounded_text(basis["descriptor"], 400)
+    require(valid_digest(basis["digest"]), "Missing exact working-copy digest")
+    return {
+        "descriptor": basis["descriptor"]
+        + (" · settled proof " + settlement if settlement else ""),
+        "digest": sha256(
+            canonical_json({"working_copy": basis, "settlement": settlement})
+        )
+        if settlement
+        else basis["digest"],
+    }
+
+
+def scoped_active_history(client, observation):
+    attempt = observation["cursor"]["attempt"]
+    scope = attempt["scope"]
+    return scoped_history(
+        client,
+        observation,
+        scope.get("group_execution_id"),
+        scope.get("definition_digest"),
+    )
+
+
+def scoped_decision_entry(observation, history, pin):
+    from adaptive_native_runtime import require
+
+    active = observation["cursor"]["attempt"]
+    current = [row for row in history if row["attempt"] == active]
+    ordinal = observation.get("decision_entry")
+    require(
+        isinstance(pin, dict)
+        and type(ordinal) is int
+        and ordinal >= 1
+        and len(current) == 1
+        and current[0]["decision_entry"] == ordinal
+        and pin.get("next_decision_entry") == ordinal
+        and pin.get("node") == active["node"]
+        and pin.get("scope") == active["scope"]
+        and pin.get("session") == active["session"]
+        and pin.get("goal_revision") == observation["cursor"]["goal_revision"],
+        "Current and predicted Decision entry ordinals differ",
+        "not-established",
+    )
+    return ordinal
+
+
+def scoped_assessment_stage(stage, score, verdict, ordinal, report):
+    from adaptive_native_runtime import require
+
+    require(type(score) is int and 0 <= score <= 100, "Invalid independent score")
+    if verdict == "success":
+        require(
+            stage == "not-scored" and score == 0,
+            "Successful assessment must be unscored",
+        )
+    elif stage == "scored":
+        components = report.get("components", {})
+        require(
+            isinstance(components, dict)
+            and set(components) == {"structural", "correction", "progress"}
+            and all(
+                type(components[key]) is int and 0 <= components[key] <= limit
+                for key, limit in (
+                    ("structural", 50),
+                    ("correction", 30),
+                    ("progress", 20),
+                )
+            )
+            and sum(components.values()) == score
+            and (
+                ordinal >= 3
+                or isinstance(report.get("structural_defect"), str)
+                and report["structural_defect"].strip()
+            ),
+            "Independent score or early structural basis differs",
+        )
+    else:
+        require(
+            score == 0
+            and (
+                (ordinal == 1 and stage == "not-scored")
+                or (ordinal == 2 and stage == "lightweight")
+            ),
+            "Assessment stage does not match the Decision ordinal",
+        )
+
+
+def scoped_guard_status(observation, option):
+    rows = [
+        row
+        for row in observation["guidance"].get("option_guard_statuses", [])
+        if row["option_id"] == option
+    ]
+    if rows and rows[0]["state"] != "met":
+        raise BundleError("authority-required", "Native Decision guard is not met")
+    return rows[0].get("predicates", []) if len(rows) == 1 else []
+
+
+def scoped_review_carryover(client, observation, groups, packet):
+    """Reconcile consumed initial technical reviews with native retained attempts."""
+    from adaptive_native_runtime import require
+
+    reviews = packet.get("review_receipts", [])
+    require(isinstance(reviews, list), "Missing technical review inventory")
+    by_attempt = {}
+    for row in reviews:
+        require(
+            isinstance(row, dict) and isinstance(row.get("attempt"), dict),
+            "Technical review receipt is malformed",
+        )
+        key = row["attempt"].get("attempt")
+        require(
+            key not in by_attempt
+            and isinstance(row.get("operation"), str)
+            and bool(row["operation"]),
+            "Duplicate technical review",
+        )
+        by_attempt[key] = row
+    consumed = []
+    used_operations = set()
+    known = set()
+    for group in sorted(groups, key=lambda row: row["activation_sequence"]):
+        execution = group["execution"]
+        cursor = observation["cursor"]
+        shown = next(
+            iter(
+                scoped_pages(
+                    lambda cursor=cursor, execution=execution, **page: (
+                        client.group_show(
+                            cursor["session"],
+                            execution,
+                            if_workspace_uuid=observation["workspace"],
+                            **page,
+                        )
+                    ),
+                    cursor["session_revision"],
+                )
+            )
+        )
+        require(
+            shown["group"]["summary"]["definition_digest"]
+            == group["definition_digest"],
+            "Retained review Group definition changed",
+        )
+        plan = shown["group"]["plan"]
+        design = next(
+            (
+                row["attempt"]
+                for row in scoped_history(client, observation)
+                if row["attempt"]["attempt"] == plan["design_attempt"]
+            ),
+            None,
+        )
+        require(design is not None, "Retained original Anchor is missing")
+        carry = scoped_item(client, observation, design, "consumed-review-ordinals")
+        require(
+            scoped_scalar(carry["value"]) == min(len(consumed), 4)
+            and any(
+                row["item"] == "consumed-review-ordinals"
+                and row["revision"] == carry["detail"]["item_revision"]
+                and row["value_digest"] == carry["detail"]["value_digest"]
+                for row in plan["items"]
+            ),
+            "Retained Anchor carryover differs from original review history",
+        )
+        for row in scoped_history(
+            client, observation, execution, group["definition_digest"]
+        ):
+            stamps = {item["item"]: item for item in row.get("items", [])}
+            ordinal_item = stamps.get("review-ordinal") or stamps.get(
+                "assessment-ordinal"
+            )
+            if (
+                not ordinal_item
+                or not ordinal_item.get("recorded")
+                or row["lifecycle"] != "completed"
+            ):
+                continue
+            attempt = row["attempt"]
+            name = attempt["attempt"]
+            entry = by_attempt.get(name)
+            value = scoped_item(client, observation, attempt, ordinal_item["item"])[
+                "value"
+            ]
+            number = value.get("value") if isinstance(value, dict) else None
+            require(
+                entry is not None
+                and entry["attempt"] == attempt
+                and type(number) is int
+                and entry.get("ordinal") == number
+                and entry["operation"] not in used_operations,
+                "Retained native review disagrees with original settlement",
+                "not-established",
+            )
+            review = scoped_verified_review(
+                client, observation, attempt, review_route=packet.get("_review_route")
+            )
+            require(
+                all(
+                    review.get(field) == entry.get(field)
+                    for field in ("operation", "provider", "ordinal", "candidate")
+                ),
+                "Native review artifact differs from the retained receipt",
+            )
+            used_operations.add(entry["operation"])
+            known.add(name)
+            if review["provider"] != "not-required":
+                consumed.append(number)
+    require(
+        known == set(by_attempt) and consumed == list(range(1, len(consumed) + 1)),
+        "Review authority history is discontinuous",
+        "not-established",
+    )
+    return min(len(consumed), 4)
+
+
+def scoped_not_required_policy(client, observation, attempt, policy, candidate):
+    """Reopen the selected policy and its original completed first-view basis."""
+    from adaptive_admission import valid_digest
+    from adaptive_native_runtime import require
+
+    node, scope = attempt["node"], attempt["scope"]
+    require(
+        node in {"task-record", "epic-record"} and scope["kind"] == "group",
+        "Not-required needs its qualified Squad policy path",
+        "not-established",
+    )
+    namespace = node.split("-", 1)[0]
+    history = scoped_history(
+        client, observation, scope["group_execution_id"], scope["definition_digest"]
+    )
+    current = next((row for row in history if row["attempt"] == attempt), None)
+    require(
+        current is not None, "Original review attempt is missing", "not-established"
+    )
+    prior = {
+        row["attempt"]["node"]: row
+        for row in sorted(history, key=lambda item: item["trace_sequence"])
+        if row["attempt"]["scope"] == scope
+        and row["trace_sequence"] < current["trace_sequence"]
+        and row["lifecycle"] == "completed"
+        and row["validity"] == "valid"
+    }
+    decision = prior.get(f"{namespace}-review-policy", {})
+    selected = prior.get(f"{namespace}-review-not-required", {})
+    first = prior.get(f"{namespace}-first-view-basis", {})
+    require(
+        (decision.get("decision") or {}).get("option") == "not-required"
+        and selected
+        and first
+        and first["trace_sequence"]
+        < decision["trace_sequence"]
+        < selected["trace_sequence"],
+        "Original not-required policy decision or first panel is missing",
+        "not-established",
+    )
+    native_policy = scoped_artifact(
+        client.repository,
+        scoped_item(client, observation, selected["attempt"], "policy-not-required")[
+            "value"
+        ],
+    )
+    basis = scoped_artifact(
+        client.repository,
+        scoped_item(client, observation, first["attempt"], "first-view-evidence")[
+            "value"
+        ],
+    )
+    panel = policy.get("first_panel")
+    require(
+        policy == native_policy
+        and policy.get("additional_review") == "not-required"
+        and policy.get("candidate") == basis.get("candidate") == candidate
+        and policy.get("attempt") == selected["attempt"]
+        and isinstance(panel, dict)
+        and panel == basis.get("reports")
+        and len(panel) == 3
+        and all(valid_digest(pin) for pin in panel.values())
+        and len(set(panel.values())) == 3,
+        "Original not-required policy does not bind its qualified first panel",
+        "not-established",
+    )
+
+
+def scoped_verified_review(client, observation, attempt, *, review_route=None):
+    from adaptive_native_runtime import require
+
+    value = scoped_item(client, observation, attempt, "review-evidence")["value"]
+    review = scoped_artifact(client.repository, value)
+    original = handler_pinned_body(client.repository, review.get("original"))
+    check = scoped_item(client, observation, attempt, "review-route-binding-check")[
+        "value"
+    ]
+    require(
+        review.get("attempt") == attempt
+        and review.get("provider")
+        in {"mulgae", "herdr", "subagent-review", "waived", "not-required"}
+        and isinstance(review.get("operation"), str)
+        and review["operation"].strip()
+        and all(
+            review.get(key) == original.get(key)
+            for key in ("provider", "operation", "candidate", "ordinal")
+        )
+        and (
+            original.get("status") == "completed"
+            if review["provider"] not in {"waived", "not-required"}
+            else original.get("status") == "approved"
+            and original.get("source") == "user"
+        )
+        and check.get("outcome") == "pass"
+        and check.get("input_basis", {}).get("digest") == review["candidate"]
+        and check.get("output_digest") == review["original"]["sha256"],
+        "Original provider or waiver and native review check disagree",
+        "not-established",
+    )
+    if review["provider"] == "not-required":
+        require(
+            review_route == "not-required" and review.get("ordinal") == 0,
+            "Original not-required policy must use the admitted route without spending an ordinal",
+            "not-established",
+        )
+        scoped_not_required_policy(
+            client,
+            observation,
+            attempt,
+            handler_pinned_body(client.repository, original.get("policy_basis")),
+            review["candidate"],
+        )
+    elif review["provider"] == "mulgae":
+        settlement = handler_pinned_body(
+            client.repository, original.get("settlement_receipt")
+        )
+        publication = original.get("publication_receipt")
+        require(
+            settlement.get("schema") == "aquarium.technical-review-settlement/v1"
+            and settlement.get("status") == "settled"
+            and settlement.get("publication") == "committed"
+            and isinstance(publication, str)
+            and bool(publication.strip())
+            and settlement.get("publication_receipt") == publication
+            and settlement.get("attempt") == attempt
+            and all(
+                settlement.get(field) == review.get(field)
+                for field in ("provider", "operation", "candidate", "ordinal")
+            )
+            and settlement.get("findings_digest")
+            == sha256(canonical_json(original.get("findings", []))),
+            "Original Mulgae publication settlement is unverified",
+            "not-established",
+        )
+    return review | {"original_result": original}
+
+
+def scoped_hardening_review(client, observation, evidence):
+    from adaptive_native_runtime import require
+
+    deferral = scoped_artifact(client.repository, evidence)
+    group = observation.get("selection") or {}
+    cursor = observation["cursor"]
+    require(
+        group.get("definition_digest") and cursor.get("selected_group"),
+        "Hardening needs the selected completed Group",
+    )
+    trace = scoped_history(
+        client, observation, cursor["selected_group"], group["definition_digest"]
+    )
+    terminals = [
+        row["attempt"]
+        for row in trace
+        if row["lifecycle"] == "completed"
+        and row["validity"] == "valid"
+        and {"hardening-evidence", "candidate-digest"}
+        <= {item["item"] for item in row.get("items", []) if item.get("recorded")}
+    ]
+    require(
+        len(terminals) == 1
+        and scoped_item(client, observation, terminals[0], "hardening-evidence")[
+            "value"
+        ]
+        == evidence,
+        "Hardening artifact does not belong to the selected native terminal",
+    )
+    selected_candidate = scoped_scalar(
+        scoped_item(client, observation, terminals[0], "candidate-digest")["value"]
+    )
+    matches = []
+    for row in trace:
+        if row["lifecycle"] != "completed":
+            continue
+        for item in row.get("items", []):
+            if (
+                item["item"] == "review-ordinal"
+                and item.get("recorded")
+                and scoped_scalar(
+                    scoped_item(client, observation, row["attempt"], "review-ordinal")[
+                        "value"
+                    ]
+                )
+                == 2
+            ):
+                matches.append(row["attempt"])
+    require(
+        len(matches) == 1 and deferral.get("review_attempt") == matches[0],
+        "Hardening does not bind the selected Group's second Mulgae attempt",
+    )
+    review = scoped_verified_review(client, observation, matches[0])
+    require(
+        review["candidate"] == selected_candidate,
+        "Second review belongs to a different selected candidate",
+    )
+    authority = handler_pinned_body(client.repository, deferral.get("approval"))
+    return {"review": review, "authority": authority, "deferral": deferral}
+
+
+def scoped_remaining_review_authority(count):
+    return (
+        "work-unit"
+        if count < 3
+        else "confirmation"
+        if count == 3
+        else "direction-required"
+    )
+
+
+def scoped_local_settle_route(
+    obligation,
+    evidence,
+    count,
+    packet,
+    *,
+    repository=None,
+    choice=None,
+    authorization=None,
+    correction=None,
+):
+    from adaptive_native_runtime import require
+
+    base = obligation["basis"]
+    verdict = scoped_value(evidence, "assessment-verdict")
+    producer, artifact = base[-2:]
+    require(
+        artifact == "local-settlement-authority-evidence",
+        "Qualification settlement basis differs",
+    )
+    recorded = (
+        choice
+        if choice is not None
+        else scoped_value(evidence, "local-settlement-authority", node=producer)
+    )
+    if authorization is None:
+        value = scoped_value(evidence, artifact, node=producer)
+        require(
+            repository is not None,
+            "Settlement authority artifact needs a verified repository",
+        )
+        authorization = scoped_artifact(repository, value)
+    fresh = correction is not None
+    expected = (
+        "correction-authorized"
+        if (fresh or scoped_remaining_review_authority(count) == "work-unit")
+        else "direction-required"
+    )
+    require(
+        recorded == expected
+        and isinstance(authorization, dict)
+        and authorization.get("candidate") == packet.get("candidate")
+        and authorization.get("review_count") == count
+        and authorization.get("authority") == expected
+        and authorization.get("grant") == (correction["id"] if fresh else None),
+        "Current Coordinator settlement authority must be refreshed",
+        "authority-required",
+    )
+    if verdict == "success":
+        return "settled"
+    return "await-direction" if expected == "direction-required" else verdict
+
+
+def scoped_correction_targets(pair, obligation):
+    scope, node = obligation["decision"]
+    graph = pair["graph"]["documents"][scope]["graph"]
+    decision = next(row for row in graph["nodes"] if row["id"] == node)
+    return {
+        route["to"]
+        for option, route in decision["routes"].items()
+        if option in obligation["routes"] and route["effect"] == "rework"
+    }
+
+
+def scoped_local_correction(packet, observation, targets):
+    from adaptive_native_runtime import require
+
+    grant = packet.get("local_correction")
+    if grant is None:
+        return None
+    cursor = observation["cursor"]
+    target = grant.get("target") if isinstance(grant, dict) else None
+    require(
+        isinstance(grant, dict)
+        and isinstance(grant.get("id"), str)
+        and grant["id"].strip()
+        and grant.get("source") == "user"
+        and isinstance(grant.get("reference"), str)
+        and grant["reference"].strip()
+        and type(grant.get("consumed")) is bool
+        and grant.get("candidate") == packet.get("candidate")
+        and isinstance(target, dict)
+        and target.get("node") in targets
+        and target
+        == {key: cursor[key] for key in ("session", "goal_revision", "selected_group")}
+        | {"node": target["node"]},
+        "Local correction grant needs an explicit ID and exact correction target",
+        "authority-required",
+    )
+    return (
+        None
+        if grant["consumed"] or grant["id"] in packet.get("consumed_grants", [])
+        else grant
+    )
+
+
+def scoped_current_values(client, observation, items):
+    active = observation["cursor"]["attempt"]
+    return {
+        name: scoped_scalar(scoped_item(client, observation, active, name)["value"])
+        for name in items
+    }
+
+
+def scoped_panel_proof(
+    client, observation, packet, reports, sources, candidate, *, full_criteria=False
+):
+    from adaptive_native_runtime import require
+    from adaptive_roles import scoped_role_reservation
+    from adaptive_squad import scoped_squad_reports
+
+    cursor = observation["cursor"]
+    selection = observation.get("selection") or {}
+    execution = cursor["selected_group"]
+    definition = cursor["attempt"]["scope"].get("definition_digest") or selection.get(
+        "definition_digest"
+    )
+    require(execution and definition, "Panel needs a selected Group")
+    history = scoped_history(client, observation, execution, definition)
+    ledger = packet.get("_retained_roles", {})
+    require(
+        ledger.get("workspace") == observation["workspace"],
+        "Panel original reservations are missing",
+    )
+    writers = [
+        row["instance"] for row in scoped_retained_writers(packet, observation).values()
+    ]
+
+    def verify(slot, row):
+        selector = slot["selector"]
+        _, node, item = sources[selector]
+        reserved = ledger.get("reservations", {}).get(row.get("reservation"))
+        require(
+            isinstance(reserved, dict)
+            and reserved["request"]["reference"] == row["reservation"],
+            "Panel response has no original reservation",
+        )
+        original = scoped_role_reservation(reserved, completed=True)
+        frame = original["issued"]["frame"]
+        attempt = frame["attempt"]
+        require(
+            frame.get("candidate") == candidate
+            and frame.get("role") == slot["role"]
+            and frame.get("selector") == selector
+            and frame.get("goal_revision") == cursor["goal_revision"]
+            and attempt["scope"].get("group_execution_id") == execution
+            and attempt["node"] == node
+            and original["issued"]["actor"]["public_handle"] == row["actor"]
+            and original["report_digest"] == row["original_digest"]
+            and any(
+                trace["attempt"] == attempt
+                and trace["validity"] == "valid"
+                and trace["lifecycle"] == "completed"
+                for trace in history
+            ),
+            "Panel original role, scope or native attempt differs",
+        )
+        artifact = scoped_item(client, observation, attempt, item)["value"]
+        native_report = scoped_artifact(client.repository, artifact)
+        require(
+            native_report == original["report"]
+            or native_report.get("reports", {}).get(row["reservation"])
+            == original["report_digest"],
+            "Native panel item does not attest the original report",
+        )
+        criteria = frame.get("criteria")
+        require(
+            isinstance(criteria, list)
+            and bool(criteria)
+            and original["report"].get("criteria") == criteria
+            and (
+                not full_criteria
+                or criteria == [row["id"] for row in observation["goal"]["criteria"]]
+            ),
+            "Panel report does not bind the applicable original criteria",
+        )
+        return original["issued"]["actor"], original["report_digest"]
+
+    return scoped_squad_reports(
+        [slot for slot, _, _ in sources.values()],
+        reports,
+        candidate,
+        verify=verify,
+        writers=writers,
+    )
+
+
+def scoped_scoring(client, observation, pair, packet, evidence, option):
+    from adaptive_native_runtime import checked_observation, require
+
+    active = observation["cursor"]["attempt"]
+    history = scoped_active_history(client, observation)
+    decision_pin = packet.get("decision_entry")
+    ordinal = scoped_decision_entry(
+        observation,
+        history,
+        decision_pin,
+    )
+    sources = scoped_guard_status(observation, option)
+    items = {"assessment-verdict", "assessment-stage", "assessment-score"}
+    typed = [guard for guard in sources if guard["item"] in items]
+    if active["scope"]["kind"] != "group":
+        return
+    require(
+        len(typed) == 3
+        and {row["item"] for row in typed} == items
+        and all(
+            row["state"] == "met" and isinstance(row["source"], dict) for row in typed
+        ),
+        "Replan lacks three current technical predicates",
+    )
+    producer = typed[0]["source"]
+    require(
+        all(row["source"] == producer for row in typed), "Replan guard sources differ"
+    )
+    report = packet.get("phase_assessment", {})
+    key = f"group/{producer['node']}"
+    role = pair["graph"]["structural"]["operations"].get(key, {}).get("role")
+    require(
+        role == "evaluator"
+        and report.get("producer") == producer
+        and report.get("candidate") == packet.get("candidate")
+        and report.get("original_digest"),
+        "Technical basis is not independently attributed",
+    )
+    value = {
+        field: scoped_value(evidence, field, node=producer["node"]) for field in items
+    }
+    if active["node"] == "task-first-view-decision":
+        basis = checked_observation(
+            decision_pin.get("basis_observation"),
+            observation["workspace"],
+            active["session"],
+        )
+        basis_cursor = basis["cursor"]
+        current_cursor = observation["cursor"]
+        current = next(row for row in history if row["attempt"] == active)
+        preceding = [
+            row for row in history if row["trace_sequence"] < current["trace_sequence"]
+        ]
+        prior = max(preceding, default=None, key=lambda row: row["trace_sequence"])
+        require(
+            producer["node"] == "task-result-assessment"
+            and prior is not None
+            and prior["attempt"] == basis_cursor["attempt"]
+            and prior.get("lifecycle") == "completed"
+            and prior.get("validity") == "valid"
+            and basis_cursor["attempt"]["node"] == "task-first-view-basis"
+            and basis_cursor["attempt"]["scope"] == active["scope"]
+            and basis_cursor["selected_group"] == current_cursor["selected_group"]
+            and basis_cursor["goal_revision"] == current_cursor["goal_revision"]
+            and basis["next_decision_entry"] == ordinal
+            and scoped_value(
+                evidence, "first-view-evidence", node="task-first-view-basis"
+            )
+            is not None,
+            "Squad first views are unresolved",
+        )
+        operations = pair["graph"]["structural"]["operations"]
+        slots = (
+            operations[key]["role_slots"]
+            + operations["group/task-epic-contribution"]["role_slots"]
+        )
+        panel_sources = {
+            "result-assessment": ("task-result-assessment", "task-result-te-report"),
+            "result-assessment-operator": (
+                "task-result-assessment",
+                "task-result-to-reports",
+            ),
+            "epic-contribution": ("task-epic-contribution", "epic-contribution-report"),
+        }
+        views = scoped_panel_proof(
+            client,
+            observation,
+            packet,
+            packet.get("first_views"),
+            {
+                slot["selector"]: (slot, *panel_sources[slot["selector"]])
+                for slot in slots
+            },
+            packet.get("candidate"),
+        )
+        bound_views = scoped_artifact(
+            client.repository,
+            scoped_value(evidence, "first-view-evidence", node="task-first-view-basis"),
+        )
+        require(
+            bound_views.get("reports") == views
+            and bound_views.get("candidate") == packet.get("candidate"),
+            "Coordinator first-view basis does not bind all original assessments",
+        )
+    require(
+        value["assessment-verdict"] == "failure"
+        and value["assessment-stage"] == "scored"
+        and type(value["assessment-score"]) is int
+        and value["assessment-score"] >= 80,
+        "Technical result does not authorize replan",
+    )
+    scoped_assessment_stage(
+        value["assessment-stage"],
+        value["assessment-score"],
+        value["assessment-verdict"],
+        ordinal,
+        report,
+    )
+
+
+def scoped_activation(client, observation, pair, replacement, packet, input_value):
+    from adaptive_bundles import read_regular
+    from adaptive_definitions import GROUP_V1
+    from adaptive_native_runtime import require
+
+    cursor = observation["cursor"]
+    plan = observation.get("plan")
+    base = pair["graph"]["documents"]["base"]
+    anchor = base["execution_group"]["anchor"]
+    require(
+        cursor["attempt"]["scope"]["kind"] == "base"
+        and cursor["attempt"]["node"] == anchor
+        and cursor["selected_group"] is None
+        and observation.get("remaining_activations", 0) > 0
+        and isinstance(plan, dict)
+        and plan["design_attempt"] == cursor["attempt"]["attempt"]
+        and replacement["base_key"] == pair["base_key"],
+        "Activation must bind the current ready Base Anchor and retained pair",
+    )
+    groups = scoped_group_list(client, observation)
+    previous = (
+        max(groups, key=lambda row: row["activation_sequence"]) if groups else None
+    )
+    require(
+        input_value["predecessor"] == (previous["execution"] if previous else None),
+        "Activation predecessor differs",
+        "GROUP_SELECTION_STALE",
+    )
+    by_id = {row["execution"]: row for row in groups}
+    for row in input_value["prior_work"]:
+        old = by_id.get(row["group_execution_id"])
+        require(
+            old is not None and old["outcome"] != "running",
+            "Prior work does not name retained closed work",
+        )
+        if "attempt" in row or "item" in row:
+            attempt_id = row["attempt"] if "attempt" in row else row["item"]["attempt"]
+            attempts = scoped_history(
+                client, observation, old["execution"], old["definition_digest"]
+            )
+            exact = [
+                attempt["attempt"]
+                for attempt in attempts
+                if attempt["attempt"]["attempt"] == attempt_id
+            ]
+            require(len(exact) == 1, "Prior work attempt is unknown")
+            if "item" in row:
+                item = scoped_item(client, observation, exact[0], row["item"]["item"])
+                require(
+                    item["detail"]["value_digest"] == row["item"]["value_digest"],
+                    "Prior-work item digest changed",
+                )
+    plan_inputs = set(base["execution_group"]["plan_inputs"])
+    checks = {name for name in plan_inputs if name.endswith("plan-assessment-check")}
+    fields = checks | (
+        {"consumed-review-ordinals", "remaining-review-authority"} & plan_inputs
+    )
+    selected = scoped_current_values(client, observation, fields)
+    for name in checks:
+        check = selected[name]
+        pin = packet.get("plan_assessments", {}).get(name, {})
+        require(
+            isinstance(check, dict)
+            and check.get("outcome") == "pass"
+            and pin.get("output_digest") == check.get("output_digest")
+            and pin.get("design_attempt") == plan["design_attempt"]
+            and pin.get("input_basis") == check.get("input_basis")
+            and bool(pin.get("evaluator"))
+            and pin.get("evaluator") not in packet.get("writers", []),
+            "Current independent Anchor plan assessment is missing",
+            "authority-required",
+        )
+    if "consumed-review-ordinals" in fields:
+        count = scoped_review_carryover(client, observation, groups, packet)
+        require(
+            selected["consumed-review-ordinals"] == count
+            and selected["remaining-review-authority"]
+            == scoped_remaining_review_authority(count),
+            "Anchor review carryover differs from retained history",
+        )
+    member = client.preview_member(replacement["group_path"], schema=GROUP_V1)
+    require(
+        member["key"] == replacement["group_key"],
+        "Replacement Group changed",
+        "source-drift",
+    )
+    source = read_regular(client.repository, replacement["group_path"])
+    require(
+        sha256(source) == member["source_sha256"], "Group changed before activation"
+    )
+    payload = {
+        "schema": "podway.group-activate-input/v1",
+        "source": {"kind": "document", "format": "yaml", "source": source.decode()},
+        "expected_definition": member["key"][2],
+        "plan": plan,
+        "predecessor": input_value["predecessor"],
+        "prior_work": input_value["prior_work"],
+        "working_copy_basis": scoped_basis(packet, None),
+    }
+    body = {
+        key: value for key, value in payload.items() if key not in {"schema", "source"}
+    }
+    body["group"] = member["document"]
+    body["prior_work"] = [
+        {
+            "group": row["group_execution_id"],
+            "item": row.get("item"),
+            "choice": row["choice"],
+            "rationale": row["rationale"],
+        }
+        for row in payload["prior_work"]
+    ]
+    return payload, body
+
+
+def scoped_templates(observation):
+    from adaptive_native_runtime import INPUT_FIELDS, require, stdin_context
+
+    if observation is None:
+        return {"session.start"}
+    cursor = observation["cursor"]
+    preconditions = stdin_context(observation["workspace"], cursor, "")["cursor"]
+    active = set()
+    for row in observation.get("mutation_templates", []):
+        name = row.get("command")
+        if name in INPUT_FIELDS:
+            require(
+                row.get("authority") == "optimistic_concurrency_only"
+                and row.get("preconditions") == preconditions,
+                "Native operation preconditions changed",
+                "stale-observation",
+            )
+            active.add(name)
+    lifecycle = observation["lifecycle"]
+    # No running preserve template or revise template exists in the v8 contract.
+    if lifecycle == "running":
+        active.update({"session.start_replace", "goal.revise"})
+    if lifecycle == "completed" and observation.get("goal"):
+        active.add("goal.revise")
+    return active
+
+
+def scoped_approval_history(client, observation, approval, *, target_cursor=None):
+    from adaptive_native_runtime import require
+
+    require(
+        isinstance(approval, dict),
+        "Original Base effect approval is missing",
+        "authority-required",
+    )
+    source = approval.get("decision_attempt")
+    target = approval.get("active_attempt")
+    cursor = target_cursor or observation["cursor"]
+    retry = approval.get("option") == "retry-application"
+    retry_targets = {
+        "approve-application": "apply-documents",
+        "approve-documentation": "document",
+        "epic-record-decision": "epic-apply-records",
+    }
+    require(
+        isinstance(source, dict)
+        and source.get("scope") == {"kind": "base"}
+        and source.get("node")
+        in {
+            "approve-closeout",
+            "approve-diff",
+            "approve-application",
+            "approve-documentation",
+            "task-commit-decision",
+            "epic-master-decision",
+            "epic-correction-commit-decision",
+            "epic-record-decision",
+        }
+        and approval.get("option")
+        in {
+            "approved",
+            "delegated",
+            "accepted-no-new-commit",
+            "accepted-verified-existing",
+            "retry-application",
+        }
+        and target == cursor["attempt"]
+        and (not retry or retry_targets.get(source["node"]) == target["node"]),
+        "Approval and current Base transition are unbound",
+        "authority-required",
+    )
+    history = scoped_history(client, observation)
+    past = [
+        row
+        for row in history
+        if row["attempt"] == source
+        and (row.get("decision") or {}).get("option") == approval["option"]
+    ]
+    current = [row for row in history if row["attempt"] == target]
+    require(
+        len(past) == len(current) == 1
+        and (past[0]["validity"] == "valid" or retry and past[0]["validity"] == "stale")
+        and past[0]["lifecycle"] == "completed"
+        and current[0]["trace_sequence"] > past[0]["trace_sequence"]
+        and past[0]["selected_group"] == cursor["selected_group"],
+        "Approval Decision and verified native history differ",
+        "authority-required",
+    )
+    span = [
+        row
+        for row in history
+        if past[0]["trace_sequence"]
+        <= row["trace_sequence"]
+        <= current[0]["trace_sequence"]
+    ]
+    lineage = [row["attempt"] for row in span]
+    require(
+        lineage[0] == source
+        and lineage[-1] == target
+        and all(row["validity"] == "valid" for row in (span[1:] if retry else span))
+        and (not retry or len(span) == 2)
+        and len({row["attempt"]["node"] for row in span}) == len(span)
+        and approval.get("trace") == lineage,
+        "Effect approval transition is stale",
+        "authority-required",
+    )
+
+
+def scoped_owner_preflight(client, observation, packet, grant, *, kind, expected):
+    """Existing effect owners call this while holding the Store lock."""
+    from adaptive_finalization import (
+        scoped_finalization_observation,
+        scoped_git_images,
+        scoped_staged_paths,
+        scoped_staged_tree,
+        scoped_worktree_fingerprint,
+    )
+    from adaptive_native_runtime import checked_observation, require
+
+    scoped_finalization_observation(client, observation)
+    fresh = checked_observation(
+        client.observe(
+            if_workspace_uuid=observation["workspace"],
+            if_session_id=expected["session"],
+        ),
+        observation["workspace"],
+        expected["session"],
+    )
+    require(
+        fresh["cursor"] == expected == observation["cursor"],
+        "Effect owner cursor changed",
+        "stale-observation",
+    )
+    node = expected["attempt"]["node"]
+    require(
+        expected["attempt"]["scope"] == {"kind": "base"}
+        and node in SCOPED_EFFECT_ACTIONS
+        and (
+            node != "closeout" or (fresh.get("goal") or {}).get("outcome") == "achieved"
+        )
+        and kind in {"document", "records", "stage", "commit"}
+        and SCOPED_EFFECT_ACTIONS[node]
+        in {kind, "closeout", "commit" if kind == "stage" else kind},
+        "Current attempt grants no such external effect",
+        "authority-required",
+    )
+    scoped_settlement(packet, fresh)
+    approval = packet.get("effect_approval")
+    scoped_approval_history(client, fresh, approval)
+    require(
+        isinstance(grant, dict)
+        and isinstance(grant.get("id"), str)
+        and grant["id"] not in packet.get("consumed_grants", [])
+        and grant.get("consumed_by") is None
+        and grant.get("target") == approval.get("candidate") == packet.get("candidate")
+        and grant.get("attempt") == expected["attempt"]
+        and grant.get("kind") == kind,
+        "Effect grant is consumed, absent, or belongs to a different attempt",
+        "authority-required",
+    )
+    require(
+        packet.get("_retained_effect_grants", {}).get(grant["id"]) == grant,
+        "Per-effect grant is absent from the admitted original owner record",
+        "authority-required",
+    )
+    before = scoped_git_images(client.repository, grant["paths"])
+    tree = scoped_staged_tree(client.repository) if kind == "commit" else None
+    if node in {"epic-apply-records", "epic-closeout-commit"}:
+        accepted = scoped_master_binding(client, fresh, packet, "new-commit")
+        accepted_paths = set(accepted["paths"])
+        require(
+            grant["target"] == accepted["candidate"]
+            and set(grant["paths"]) <= accepted_paths
+            and (
+                kind != "stage"
+                or scoped_staged_paths(client.repository) <= accepted_paths
+            ),
+            "Closeout effect grant or staged paths differ from the native Master acceptance",
+            "authority-required",
+        )
+    if kind == "commit" and node == "epic-closeout-commit":
+        scoped_master_commit_scope(accepted, grant, tree)
+        require(
+            scoped_staged_paths(client.repository) == accepted_paths,
+            "Staged paths differ from the native Master acceptance",
+            "authority-required",
+        )
+    require(
+        before == grant.get("before")
+        and (
+            kind != "commit"
+            or (grant.get("parent") == before["head"] and grant.get("tree") == tree)
+        ),
+        "Effect preimages, index, or approved commit composition changed",
+        "source-drift",
+    )
+    return {
+        "cursor": expected,
+        "grant": grant["id"],
+        "approval": sha256(canonical_json(approval)),
+        "paths": grant["paths"],
+        "before": before,
+        "kind": kind,
+        "grant_digest": sha256(canonical_json(grant)),
+        **(
+            {
+                "outside_scope": scoped_worktree_fingerprint(
+                    client.repository,
+                    grant["paths"],
+                    scoped_owner_path(
+                        client.repository, fresh["workspace"], grant["id"]
+                    ),
+                )
+            }
+            if kind in {"document", "records"}
+            else {}
+        ),
+    }
+
+
+def scoped_journal_entries(repository, journal, extension):
+    with directory(repository, journal, allow_missing=True) as fd:
+        if fd is None:
+            return []
+        return sorted(
+            name
+            for name in os.listdir(fd)
+            if re.fullmatch(r"[0-9a-f]{64}\." + extension, name)
+        )
+
+
+def scoped_owner_path(repository, workspace, grant_id):
+    journal = scoped_store_journal(repository, workspace, owner=True)
+    return journal / (sha256(grant_id.encode()).split(":")[1] + ".owner")
+
+
+def scoped_owner_ticket(repository, packet, grant_id):
+    from adaptive_native_runtime import require
+
+    path = scoped_owner_path(repository, packet["workspace"], grant_id)
+    row = scoped_pending_record(repository, path.parent, path.name)
+    require(
+        row is not None,
+        "Original effect owner authorization ticket is missing",
+        "authority-required",
+    )
+    return row
+
+
+def scoped_verify_owner_state(repository, packet, grant, receipt):
+    from adaptive_native_runtime import require
+
+    journal = scoped_store_journal(repository, packet["workspace"], owner=True)
+    name = sha256(grant["id"].encode()).split(":")[1] + ".owner"
+    proof = scoped_owner_ticket(repository, packet, grant["id"])
+    state = scoped_pending_state(repository, journal, name, proof)
+    require(
+        proof == grant.get("preflight")
+        and state is not None
+        and state["status"] == "verified"
+        and state.get("receipt_digest") == sha256(canonical_json(receipt)),
+        "Effect receipt has no reconciled original owner reservation",
+        "outcome-unknown",
+    )
+
+
+def scoped_reconcile_effect_owner(client, observation, packet, grant, *, receipt=None):
+    """Called by the effect owner while holding the Store lock, never by apply."""
+    from adaptive_finalization import (
+        scoped_effect_receipt,
+        scoped_git_images,
+        scoped_worktree_fingerprint,
+    )
+    from adaptive_native_runtime import checked_observation, require
+
+    repository, workspace = client.repository, observation["workspace"]
+    cursor = observation["cursor"]
+    current = checked_observation(
+        client.observe(if_workspace_uuid=workspace, if_session_id=cursor["session"]),
+        workspace,
+        cursor["session"],
+    )
+    require(
+        current["cursor"] == cursor,
+        "Native state changed at effect reconciliation",
+        "stale-observation",
+    )
+    approval = packet["effect_approval"]
+    proof = scoped_owner_ticket(repository, packet, grant["id"])
+    scoped_approval_history(client, current, approval)
+    revisions = scoped_same_attempt_revisions(client, packet, current)
+    require(
+        proof.get("approval") == sha256(canonical_json(approval))
+        and proof == grant.get("preflight")
+        and proof.get("cursor") in (cursor, *revisions),
+        "Effect reservation belongs to a different approval or attempt",
+        "authority-required",
+    )
+    path = scoped_owner_path(repository, workspace, grant["id"])
+    if proof["kind"] in {"records", "document"}:
+        require(
+            proof.get("outside_scope")
+            == scoped_worktree_fingerprint(
+                repository,
+                proof["paths"],
+                path,
+            ),
+            "Working tree changed outside the approved document or record paths",
+            "source-drift",
+        )
+    if receipt is None:
+        require(
+            grant.get("consumed_by") is None
+            and scoped_git_images(repository, grant["paths"]) == proof["before"],
+            "The original effect is neither reconciled nor provably absent",
+            "outcome-unknown",
+        )
+        resolution = {"resolution": "no-effect"}
+    else:
+        scoped_effect_receipt(
+            repository, current, receipt, approval, grant, revisions=revisions
+        )
+        resolution = {"receipt_digest": sha256(canonical_json(receipt))}
+    scoped_journal_state(
+        repository, path.parent, path.name, proof, status="verified", **resolution
+    )
+
+
+def scoped_check_owner_reservations(repository, workspace):
+    from adaptive_native_runtime import require
+
+    journal = scoped_store_journal(repository, workspace, owner=True)
+    for name in scoped_journal_entries(repository, journal, "owner"):
+        reservation = scoped_pending_record(repository, journal, name)
+        require(
+            reservation is not None,
+            "Original effect reservation disappeared",
+            "outcome-unknown",
+        )
+        state = scoped_pending_state(repository, journal, name, reservation)
+        require(
+            state is not None and state["status"] == "verified",
+            "An earlier effect owner reservation is unresolved",
+            "outcome-unknown",
+        )
+
+
+@contextmanager
+def scoped_effect_owner(client, observation, packet, grant, *, kind, expected):
+    """Hold the Store lock until the separate effect owner completes or fails."""
+    from adaptive_bundles import git
+    from adaptive_native_runtime import require
+
+    repository, workspace = client.repository, observation["workspace"]
+    with scoped_store_lock(repository, workspace) as locked:
+        scoped_check_journals(repository, workspace, None)
+        scoped_check_owner_reservations(repository, workspace)
+        proof = scoped_owner_preflight(
+            client, observation, packet, grant, kind=kind, expected=expected
+        )
+        path = scoped_owner_path(repository, workspace, grant["id"])
+        require(
+            git(repository, "check-ignore", "--quiet", "--", str(path)).returncode == 0,
+            "Owner authorization journal must be ignored",
+        )
+        require(
+            scoped_pending_record(repository, path.parent, path.name) is None,
+            "The one-time owner grant already has a reserved operation",
+            "authority-required",
+        )
+        scoped_save_pending(repository, path.parent, path.name, proof)
+        locked()
+        yield proof
+
+
+def scoped_verified_journals(repository, packet, workspace):
+    path = scoped_store_journal(repository, workspace)
+    for name in scoped_journal_entries(repository, path, "json"):
+        pending = scoped_pending_record(repository, path, name)
+        state = scoped_pending_state(repository, path, name, pending)
+        if state and state["status"] == "verified":
+            yield pending, state
+
+
+def scoped_same_attempt_revisions(client, packet, observation):
+    current = observation["cursor"]
+    chain = {}
+    for pending, state in scoped_verified_journals(
+        client.repository, packet, observation["workspace"]
+    ):
+        before = (pending["before"] or {}).get("cursor")
+        after = state["cursor"]
+        if (
+            pending["native"]["command"] in {"item.record_many", "goal.assess_criteria"}
+            and before
+            and all(
+                before[k] == after[k] == current[k]
+                for k in ("session", "attempt", "goal_revision", "selected_group")
+            )
+            and after["session_revision"] == before["session_revision"] + 1
+        ):
+            chain[after["session_revision"]] = before
+    version = current["session_revision"]
+    result = []
+    while version in chain:
+        result.append(chain[version])
+        version -= 1
+    return result
+
+
+def scoped_effect_gate(client, observation, packet, *, required, kind=None):
+    from adaptive_finalization import (
+        scoped_effect_receipt,
+        scoped_finalization_observation,
+    )
+    from adaptive_native_runtime import require
+
+    scoped_settlement(packet, observation)
+    scoped_finalization_observation(client, observation)
+    receipts = packet.get("effect_receipts", [])
+    require(isinstance(receipts, list), "Effect inventory is invalid")
+    if not receipts and not required:
+        return
+    approval = packet.get("effect_approval")
+    scoped_approval_history(client, observation, approval)
+    if not receipts:
+        require(
+            kind is None,
+            "Required external effect receipt is missing",
+            "not-established",
+        )
+        no_effect = packet.get("no_effect")
+        require(
+            isinstance(no_effect, dict)
+            and no_effect.get("approval") == approval
+            and no_effect.get("candidate") == packet.get("candidate")
+            and no_effect.get("reference")
+            and no_effect.get("outstanding") == [],
+            "Current external effect receipt is missing",
+            "not-established",
+        )
+        return
+    grants = packet.get("effect_grants")
+    require(isinstance(grants, dict), "Original effect grants are missing")
+    used = set()
+    for receipt in receipts:
+        gid = receipt.get("grant")
+        require(
+            gid not in used and gid in grants, "Missing or reused external effect grant"
+        )
+        used.add(gid)
+        scoped_verify_owner_state(client.repository, packet, grants[gid], receipt)
+        scoped_effect_receipt(
+            client.repository,
+            observation,
+            receipt,
+            approval,
+            grants[gid],
+            revisions=scoped_same_attempt_revisions(client, packet, observation),
+        )
+    require(
+        used == set(grants)
+        and (kind is None or kind in {r.get("kind") for r in receipts}),
+        "Required effect kind or receipt inventory is unresolved",
+    )
+
+
+def scoped_prior_effect(
+    client,
+    observation,
+    packet,
+    receipt,
+    approval,
+    grant,
+    *,
+    node=None,
+    allow_archived=False,
+    cursor_pin=None,
+):
+    from adaptive_finalization import scoped_effect_receipt
+    from adaptive_native_runtime import (
+        NativeRuntimeClient,
+        request_from_pending,
+        require,
+    )
+
+    runtime = NativeRuntimeClient(client)
+    target = approval.get("active_attempt") if isinstance(approval, dict) else None
+    require(
+        isinstance(target, dict) and (node is None or target.get("node") == node),
+        "Original native commit attempt is unavailable",
+    )
+    original = observation
+    if target["session"] != observation["cursor"]["session"]:
+        require(allow_archived, "New commit belongs to another session")
+        original = runtime.archive_show(observation["workspace"], target["session"])[
+            "observation"
+        ]
+    rows = [row for row in scoped_history(client, original) if row["attempt"] == target]
+    require(
+        len(rows) == 1
+        and rows[0]["lifecycle"] == "completed"
+        and rows[0]["validity"] == "valid",
+        "Native commit attempt is not completed and valid",
+    )
+    cursors = [
+        (pending, state)
+        for pending, state in scoped_verified_journals(
+            client.repository, packet, original["workspace"]
+        )
+        if pending["native"]["command"] == "session.complete"
+        and pending["before"]["cursor"]["attempt"] == target
+    ]
+    require(
+        len(cursors) == 1, "Original native commit completion transaction is missing"
+    )
+    pending, state = cursors[0]
+    before = pending["before"]
+    native = request_from_pending(pending["native"])
+    stored = runtime.outcome(native)
+    require(
+        stored is not None
+        and stored["request_id"] == state["request_id"]
+        and (cursor_pin is None or before["cursor"] == cursor_pin)
+        and sha256(canonical_json(receipt))
+        in pending["metadata"].get("owner_effect_digests", []),
+        "Original commit cursor or native outcome is unverified",
+    )
+    scoped_approval_history(client, original, approval, target_cursor=before["cursor"])
+    scoped_verify_owner_state(client.repository, packet, grant, receipt)
+    scoped_effect_receipt(
+        client.repository,
+        before,
+        receipt,
+        approval,
+        grant,
+        revisions=scoped_same_attempt_revisions(client, packet, before),
+    )
+
+
+def scoped_master_native(client, observation):
+    from adaptive_admission import valid_digest
+    from adaptive_native_runtime import require
+
+    cursor = observation["cursor"]
+    current = cursor["attempt"]
+    require(
+        current and current["scope"] == {"kind": "base"},
+        "Master acceptance requires the selected Base",
+    )
+    active = current["node"] == "epic-master-acceptance"
+    if active:
+        attempt = current
+    else:
+        history = scoped_history(client, observation)
+        matches = [
+            row
+            for row in history
+            if row["attempt"]["node"] == "epic-master-acceptance"
+            and row["attempt"]["scope"] == {"kind": "base"}
+            and row["lifecycle"] == "completed"
+            and row["validity"] == "valid"
+        ]
+        require(
+            len(matches) == 1,
+            "Prior native Master acceptance is missing or ambiguous",
+            "not-established",
+        )
+        attempt = matches[0]["attempt"]
+    values = {
+        item: scoped_scalar(scoped_item(client, observation, attempt, item)["value"])
+        for item in (
+            "master-state",
+            "closeout-resolution",
+            "closeout-resolution-evidence",
+            "accepted-closeout-readiness",
+        )
+    }
+    acceptance = scoped_artifact(
+        client.repository, values["closeout-resolution-evidence"]
+    )
+    mode = values["closeout-resolution"]
+    options = {
+        "new-commit": "approved",
+        "verified-existing": "accepted-verified-existing",
+        "no-new-commit": "accepted-no-new-commit",
+    }
+    paths = acceptance.get("paths")
+    tree = acceptance.get("tree")
+    require(
+        values["master-state"] == "accepted"
+        and mode in options
+        and acceptance.get("mode") == mode
+        and values["accepted-closeout-readiness"].get("outcome") == "pass"
+        and acceptance.get("session") == cursor["session"]
+        and acceptance.get("goal_revision") == cursor["goal_revision"]
+        and valid_digest(acceptance.get("candidate"))
+        and isinstance(tree, str)
+        and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", tree)
+        and isinstance(paths, list)
+        and all(
+            isinstance(path, str)
+            and path
+            and not Path(path).is_absolute()
+            and ".." not in Path(path).parts
+            and path == Path(path).as_posix()
+            for path in paths
+        )
+        and len(paths) == len(set(paths)),
+        "Exact native Master candidate, tree, and paths are unavailable",
+        "not-established",
+    )
+    if not active and current["node"] != "epic-master-decision":
+        decisions = [
+            row
+            for row in history
+            if row["attempt"]["node"] == "epic-master-decision"
+            and row["lifecycle"] == "completed"
+            and row["validity"] == "valid"
+            and row["trace_sequence"] > matches[0]["trace_sequence"]
+        ]
+        require(
+            len(decisions) == 1
+            and (decisions[0].get("decision") or {}).get("option") == options[mode],
+            "Original native decision did not select this closeout mode",
+            "not-established",
+        )
+    return acceptance
+
+
+def scoped_postcommit_master(client, observation, packet):
+    from adaptive_native_runtime import (
+        NativeRuntimeClient,
+        request_from_pending,
+        require,
+    )
+
+    acceptance = scoped_master_native(client, observation)
+    cursor = observation["cursor"]
+    history = scoped_history(client, observation)
+    completed = [
+        row["attempt"]
+        for row in history
+        if row["attempt"]["node"] == "epic-postcommit"
+        and row["lifecycle"] == "completed"
+        and row["validity"] == "valid"
+    ]
+    require(
+        len(completed) == 1,
+        "Original verified postcommit attempt is missing",
+        "not-established",
+    )
+    records = [
+        (original, state)
+        for original, state in scoped_verified_journals(
+            client.repository, packet, observation["workspace"]
+        )
+        if original["native"]["command"] == "session.complete"
+        and original["before"]["cursor"]["attempt"] == completed[0]
+        and state["cursor"]["attempt"] == cursor["attempt"]
+    ]
+    require(
+        len(records) == 1,
+        "Verified postcommit completion is not retained",
+        "not-established",
+    )
+    original, state = records[0]
+    saved = original["metadata"].get("master_closeout")
+    outcome = NativeRuntimeClient(client).outcome(
+        request_from_pending(original["native"])
+    )
+    require(
+        saved
+        == {
+            "mode": acceptance["mode"],
+            "acceptance_digest": sha256(canonical_json(acceptance)),
+        }
+        and outcome is not None
+        and outcome["request_id"] == state["request_id"],
+        "Postcommit mode or acceptance differs from the verified native completion",
+        "not-established",
+    )
+    return acceptance
+
+
+def scoped_master_binding(client, observation, packet, mode):
+    from adaptive_native_runtime import require
+
+    acceptance = scoped_master_native(client, observation)
+    cursor = observation["cursor"]
+    candidate = packet.get("candidate")
+    require(
+        packet.get("master_acceptance") == acceptance
+        and mode in {"new-commit", "verified-existing", "no-new-commit"}
+        and acceptance.get("source") == "user"
+        and acceptance.get("decision") == "accepted"
+        and acceptance.get("mode") == mode
+        and acceptance.get("candidate") == candidate
+        and acceptance.get("session") == cursor["session"]
+        and acceptance.get("goal_revision") == cursor["goal_revision"],
+        "Exact current Master acceptance is required",
+    )
+    return acceptance
+
+
+def scoped_master_commit_scope(acceptance, grant, tree):
+    from adaptive_native_runtime import require
+
+    require(
+        isinstance(grant, dict)
+        and grant.get("target") == acceptance["candidate"]
+        and grant.get("paths") == acceptance["paths"]
+        and grant.get("tree") == tree == acceptance["tree"],
+        "Closeout commit grant differs from the native Master candidate, tree or paths",
+        "authority-required",
+    )
+
+
+def scoped_master_closeout(client, observation, packet, mode, *, postcommit=False):
+    from adaptive_finalization import scoped_finalization_observation, scoped_git_images
+    from adaptive_native_runtime import require
+    from adaptive_squad import scoped_verified_existing
+
+    acceptance = scoped_master_binding(client, observation, packet, mode)
+    candidate = acceptance["candidate"]
+    scoped_settlement(packet, observation)
+    scoped_finalization_observation(client, observation)
+    if mode == "verified-existing":
+        receipt = packet.get("existing_commit")
+        scoped_verified_existing(acceptance, receipt, candidate)
+        original = packet.get("original_commit_grant")
+        require(
+            isinstance(original, dict)
+            and original.get("reference") == receipt["original_authority"]
+            and original.get("id") in packet.get("consumed_grants", [])
+            and receipt.get("kind") == "commit"
+            and packet.get("effect_receipts") == [],
+            "Original commit grant is missing or unconsumed",
+        )
+        original_approval = original.get("native_approval")
+        scoped_prior_effect(
+            client,
+            observation,
+            packet,
+            receipt,
+            original_approval,
+            original,
+            allow_archived=True,
+        )
+    elif mode == "no-new-commit":
+        no_effect = packet.get("no_effect", {})
+        require(
+            packet.get("effect_receipts") == []
+            and no_effect.get("candidate") == candidate
+            and no_effect.get("outstanding") == []
+            and no_effect.get("reference"),
+            "Read-only closeout needs verified proof of no outstanding effects",
+        )
+        require(
+            scoped_git_images(client.repository, acceptance.get("paths"))
+            == acceptance.get("zero_effect_basis")
+            == no_effect.get("baseline"),
+            "No-effect repository state changed",
+        )
+        from adaptive_bundles import git
+
+        live_tree = git(client.repository, "rev-parse", "--verify", "HEAD^{tree}")
+        require(
+            live_tree.returncode == 0
+            and live_tree.stdout.decode().strip() == acceptance["tree"],
+            "No-effect acceptance tree does not match native HEAD",
+        )
+    elif postcommit:
+        receipts = packet.get("effect_receipts", [])
+        approval = packet.get("effect_approval")
+        require(
+            len(receipts) == 1
+            and receipts[0].get("kind") == "commit"
+            and isinstance(approval, dict)
+            and approval.get("decision_attempt", {}).get("node")
+            == "epic-record-decision",
+            "New-commit requires the original approved closeout commit receipt",
+        )
+        grant = packet.get("effect_grants", {}).get(receipts[0].get("grant"))
+        scoped_master_commit_scope(acceptance, grant, receipts[0].get("tree"))
+        scoped_prior_effect(
+            client,
+            observation,
+            packet,
+            receipts[0],
+            approval,
+            grant,
+            node="epic-closeout-commit",
+        )
+    return acceptance
+
+
+def scoped_whole_epic_closeout(client, observation, packet, evidence, pair):
+    from adaptive_native_runtime import require
+
+    history = scoped_history(client, observation)
+    names = (
+        "epic-correction-postcommit-decision",
+        "epic-restore-integration-basis",
+        "epic-whole-epic-assessment",
+        "epic-whole-epic-confirmation-decision",
+    )
+    rows = {
+        row["attempt"]["node"]: row
+        for row in history
+        if row["attempt"]["node"] in names
+        and row["validity"] == "valid"
+        and row["lifecycle"] == "completed"
+    }
+    correction = rows.get(names[0])
+    if correction is None or correction["decision"]["option"] != "verified":
+        return
+    require(
+        set(rows) == set(names),
+        "Verified correction needs a fresh whole-Epic basis and confirmation",
+    )
+    sequence = [rows[node]["trace_sequence"] for node in names]
+    confirmation = packet.get("whole_epic_confirmation", {})
+    require(
+        sequence == sorted(set(sequence))
+        and rows[names[-1]]["decision"]["option"] == "confirmed"
+        and confirmation.get("status") == "confirmed"
+        and confirmation.get("candidate") == packet.get("candidate")
+        and confirmation.get("goal_revision") == observation["cursor"]["goal_revision"]
+        and confirmation.get("assessment_attempt") == rows[names[2]]["attempt"]
+        and confirmation.get("report") is not None
+        and confirmation["report"]
+        == scoped_value(evidence, "whole-epic-assessment-report", node=names[2])
+        and confirmation.get("basis") is not None
+        and confirmation["basis"]
+        == scoped_value(evidence, "integration-basis", node=names[1])
+        and scoped_value(
+            evidence, "postcommit-evidence", node="epic-correction-postcommit"
+        )
+        is not None,
+        "Post-correction confirmation does not bind the restored whole-Epic candidate",
+    )
+    correction_packet = packet.get("correction_effect", {})
+    receipt = correction_packet.get("receipt")
+    grant = correction_packet.get("grant")
+    approval = correction_packet.get("approval")
+    require(
+        isinstance(receipt, dict)
+        and receipt.get("kind") == "commit"
+        and isinstance(grant, dict),
+        "Current verified correction commit evidence is missing",
+    )
+    scoped_prior_effect(
+        client,
+        observation,
+        packet,
+        receipt,
+        approval,
+        grant,
+        node="epic-correction-commit",
+    )
+    basis = scoped_artifact(client.repository, confirmation["basis"])
+    report = scoped_artifact(client.repository, confirmation["report"])
+    slots = pair["graph"]["structural"]["operations"][
+        "group/epic-integration-assessment"
+    ]["role_slots"]
+    original_candidate = basis.get("original_candidate")
+    panel = scoped_panel_proof(
+        client,
+        observation,
+        packet,
+        packet.get("integration_reports"),
+        {
+            slot["selector"]: (slot, "epic-integration-assessment", slot["items"][0])
+            for slot in slots
+        },
+        original_candidate,
+        full_criteria=True,
+    )
+    check = scoped_value(evidence, "evaluator-applicability", node=names[2])
+    original_checks = basis.get("checks")
+    current_criteria = [row["id"] for row in observation["goal"]["criteria"]]
+    scoped_whole_epic_results(report, current_criteria)
+    require(
+        basis.get("candidate") == report.get("candidate") == packet["candidate"]
+        and basis.get("correction_commit")
+        == report.get("correction_commit")
+        == receipt["commit"]
+        and basis.get("tree") == report.get("tree") == receipt["tree"]
+        and basis.get("panel") == report.get("panel") == panel
+        and basis.get("criteria") == report.get("criteria") == current_criteria
+        and isinstance(original_checks, dict)
+        and original_checks
+        and report.get("checks") == original_checks
+        and isinstance(check, dict)
+        and check.get("outcome") == "pass"
+        and check.get("output_digest") == confirmation["report"].get("digest"),
+        "Whole-Epic confirmation omits verified commit, original panel, checks or current criteria",
+    )
+    for name, pin in original_checks.items():
+        proof = handler_pinned_body(client.repository, pin)
+        require(
+            proof.get("check") == name
+            and proof.get("candidate") == packet["candidate"]
+            and proof.get("outcome") == "pass",
+            "Current whole-Epic check evidence is unverified",
+        )
+
+
+def scoped_whole_epic_results(report, criteria):
+    from adaptive_native_runtime import require
+
+    results = report.get("criterion_results")
+    require(
+        isinstance(results, list)
+        and all(
+            isinstance(row, dict) and row.get("status") == "satisfied"
+            for row in results
+        )
+        and [row.get("id") for row in results] == criteria
+        and type(report.get("unmet")) is int
+        and report["unmet"] == 0
+        and type(report.get("unverified")) is int
+        and report["unverified"] == 0
+        and report.get("unresolved_obligations") == [],
+        "Whole-Epic assessment has unmet, unverified or unresolved obligations",
+        "not-established",
+    )
+
+
+def scoped_decision_policy(
+    client, observation, pair, packet, request, placement, evidence
+):
+    from adaptive_diagnosis import scoped_cause_route
+    from adaptive_finalization import scoped_hardening
+    from adaptive_native_runtime import require
+
+    option = request["input"]["option"]
+    node = observation["cursor"]["attempt"]["node"]
+    route = placement.get("routes", {}).get(option)
+    require(isinstance(route, dict), "Decision option is not in the retained route map")
+    scoped_guard_status(observation, option)
+    if node == "decide-investigation":
+        refs = scoped_current_values(client, observation, ["cause-evidence-refs"])
+        require(
+            isinstance(refs["cause-evidence-refs"], list),
+            "War Room must record the cause evidence list",
+        )
+    if node == "decide-cause-and-scope":
+        refs = scoped_value(
+            evidence, "cause-evidence-refs", node="decide-investigation"
+        )
+        verified = {}
+        if isinstance(refs, list) and refs:
+            scope = observation["cursor"]["attempt"]["scope"]
+            trace = scoped_history(
+                client,
+                observation,
+                scope["group_execution_id"],
+                scope["definition_digest"],
+            )
+            research = [
+                row["attempt"]
+                for row in trace
+                if row["attempt"]["node"] == "investigate"
+                and row["validity"] == "valid"
+                and row["lifecycle"] == "completed"
+            ]
+            require(len(research) == 1, "Current original investigation is unresolved")
+            value = scoped_item(client, observation, research[0], "research-evidence")[
+                "value"
+            ]
+            verified = scoped_artifact(client.repository, value).get("causes", {})
+            require(
+                isinstance(verified, dict),
+                "Original cause evidence inventory is missing",
+            )
+            verified = {
+                ref: handler_pinned_body(client.repository, pin)
+                for ref, pin in verified.items()
+                if ref in refs
+            }
+            require(
+                all(
+                    row.get("candidate") == packet.get("candidate")
+                    and row.get("producer") == research[0]
+                    for row in verified.values()
+                ),
+                "Original cause evidence is stale",
+            )
+        require(
+            scoped_cause_route(
+                scoped_value(evidence, "control-direction", node="investigate"),
+                scoped_value(evidence, "control-scope", node="investigate"),
+                refs,
+                originals=verified,
+            )
+            == option,
+            "War Room route disagrees with current cause and direction evidence",
+        )
+    if option == "verify-achieved":
+        scoped_settlement(packet, observation)
+        require(
+            scoped_value(evidence, "execution-status", scope="execution_result")
+            == "completed",
+            "Stopped Group cannot prove achievement",
+        )
+        for name in ("completion-boundary", "review-route-binding-check"):
+            check = scoped_value(evidence, name, scope="execution_result")
+            require(
+                isinstance(check, dict) and check.get("outcome") == "pass",
+                "Selected completion basis does not pass",
+            )
+        disposition = scoped_value(
+            evidence, "hardening-disposition", scope="execution_result"
+        )
+        if disposition is not None:
+            hardening = scoped_value(
+                evidence, "hardening-evidence", scope="execution_result"
+            )
+            candidate = scoped_value(
+                evidence, "candidate-digest", scope="execution_result"
+            ) or packet.get("candidate")
+            original = (
+                scoped_hardening_review(client, observation, hardening)
+                if disposition == "deferred"
+                else None
+            )
+            scoped_hardening(
+                disposition,
+                hardening,
+                candidate,
+                original,
+            )
+    if node == "approve-closeout" and option in {"approved", "delegated"}:
+        approval = scoped_authorization(
+            packet,
+            request,
+            sources=("user",) if option == "approved" else ("coordinator",),
+        )
+        require(
+            (observation.get("goal") or {}).get("outcome") == "achieved",
+            "Closeout requires current achieved native goal",
+        )
+        binding = scoped_value(evidence, "closeout-candidate-binding")
+        require(
+            isinstance(binding, dict)
+            and binding.get("outcome") == "pass"
+            and scoped_value(evidence, "accepted-target") == packet.get("candidate"),
+            "Current closeout candidate is not bound",
+        )
+        if option == "delegated":
+            family = pair["binding"]["family"]
+            owner = packet.get("workflow_owner")
+            require(
+                family == "goal"
+                or family == "validation"
+                and owner == "aquarium:epic-handler",
+                "Delegated closeout is unavailable",
+            )
+            require(
+                approval.get("delegated_grant")
+                and approval["delegated_grant"]
+                not in packet.get("consumed_grants", []),
+                "Delegated closeout grant is unavailable",
+            )
+        scoped_settlement(packet, observation)
+    if node in {
+        "approve-diff",
+        "approve-application",
+        "approve-documentation",
+        "task-commit-decision",
+        "epic-master-decision",
+        "epic-correction-commit-decision",
+        "epic-record-decision",
+    } and option in {
+        "approved",
+        "accepted-verified-existing",
+        "accepted-no-new-commit",
+        "verified-existing",
+        "retry-application",
+    }:
+        scoped_authorization(
+            packet,
+            request,
+            sources=("user",)
+            if node.startswith("approve-") or node == "epic-master-decision"
+            else ("user", "coordinator"),
+        )
+        scoped_settlement(packet, observation)
+    effect_source = {
+        "approve-application": ("apply-documents", "document"),
+        "approve-documentation": ("document", "document"),
+        "epic-record-decision": ("epic-apply-records", "records"),
+    }.get(node)
+    if effect_source and option == "approved":
+        effect_node, kind = effect_source
+        receipts = packet.get("effect_receipts", [])
+        require(
+            len(receipts) == 1 and receipts[0].get("kind") == kind,
+            "Decision needs its original application owner receipt",
+            "not-established",
+        )
+        grant = packet.get("effect_grants", {}).get(receipts[0].get("grant"))
+        require(
+            isinstance(grant, dict), "Decision needs its original application grant"
+        )
+        scoped_prior_effect(
+            client,
+            observation,
+            packet,
+            receipts[0],
+            packet.get("effect_approval"),
+            grant,
+            node=effect_node,
+        )
+    if node == "epic-integration-decision" and pair["binding"]["entrypoints"] == [
+        "epic-squad"
+    ]:
+        slots = pair["graph"]["structural"]["operations"][
+            "group/epic-integration-assessment"
+        ]["role_slots"]
+        scoped_panel_proof(
+            client,
+            observation,
+            packet,
+            packet.get("integration_reports"),
+            {
+                slot["selector"]: (
+                    slot,
+                    "epic-integration-assessment",
+                    slot["items"][0],
+                )
+                for slot in slots
+            },
+            packet.get("candidate"),
+            full_criteria=True,
+        )
+    if node == "epic-whole-epic-confirmation-decision" and option == "confirmed":
+        confirmation = packet.get("whole_epic_confirmation", {})
+        require(
+            confirmation.get("status") == "confirmed"
+            and confirmation.get("candidate") == packet.get("candidate")
+            and confirmation.get("report")
+            == scoped_value(evidence, "whole-epic-assessment-report"),
+            "Post-correction whole-Epic basis is unconfirmed",
+        )
+    for obligation in pair["graph"]["structural"]["obligations"]:
+        if (
+            obligation.get("property") == "local-settlement-live-authority"
+            and obligation["decision"]
+            == [
+                observation["cursor"]["attempt"]["scope"]["kind"],
+                node,
+            ]
+            and option != "replan"
+        ):
+            count = scoped_review_carryover(
+                client, observation, scoped_group_list(client, observation), packet
+            )
+            require(
+                option
+                == scoped_local_settle_route(
+                    obligation,
+                    evidence,
+                    count,
+                    packet,
+                    repository=client.repository,
+                    correction=scoped_local_correction(
+                        packet, observation, scoped_correction_targets(pair, obligation)
+                    ),
+                ),
+                "Local settlement would exceed current authority",
+            )
+    return route
+
+
+def scoped_qualification_for_record(
+    observation, pair, packet, operation, records, *, grant=None
+):
+    from adaptive_native_runtime import require
+    from adaptive_roles import scoped_slot_items
+
+    if operation["role"] == "coordinator":
+        return None
+    seat = packet.get("recording_assignment")
+    require(
+        isinstance(seat, dict)
+        and seat.get("attempt") == observation["cursor"]["attempt"]
+        and seat.get("operation_digest") == operation["digest"],
+        "Role record has no current assigned attempt",
+        "authority-required",
+    )
+    role = operation["role"]
+    slots = operation.get("role_slots", [])
+    node = observation["cursor"]["attempt"]["node"]
+    definition = (observation.get("guidance") or {}).get("definition")
+    eligible = [
+        slot
+        for slot in slots
+        if slot["selector"] == seat.get("selector") and slot["role"] == seat.get("role")
+    ]
+    if eligible and eligible[0]["role"] == "Coordinator":
+        require(
+            len(eligible) == 1
+            and isinstance(grant, dict)
+            and grant.get("source") == "coordinator",
+            "Secondary control items require exact Coordinator authority",
+            "authority-required",
+        )
+        return scoped_slot_items(node, eligible[0], definition)
+    primary = (
+        role == "executor" and seat.get("selector") is None and seat.get("role") == role
+    )
+    if slots:
+        require(
+            len(eligible) == 1
+            or primary
+            and any(slot["role"] == "Coordinator" for slot in slots),
+            "Scoped role slot is unqualified",
+        )
+    result = scoped_role_dispatch(
+        observation, packet, operation, seat.get("reservation"), completed=True
+    )
+    frame = result["issued"]["frame"]
+    require(
+        frame.get("selector") == seat.get("selector")
+        and frame.get("role") == seat.get("role")
+        and result["report"].get("records") == records,
+        "Recorded facts do not match the verified original role response",
+        "authority-required",
+    )
+    if slots:
+        if eligible:
+            return scoped_slot_items(node, eligible[0], definition)
+        delegated = set().union(
+            *(scoped_slot_items(node, slot, definition) for slot in slots)
+        )
+        return {item["id"] for item in definition.get("items", [])} - delegated
+    require(seat.get("role") == role, "Scoped recording role differs")
+    declaration = pair["binding"]["nodes"][
+        observation["cursor"]["attempt"]["scope"]["kind"]
+    ][observation["cursor"]["attempt"]["node"]]
+    require(declaration["role"] == role, "Native role binding changed")
+    return None
+
+
+def scoped_record_outcome(client, observation, packet, evidence, operations):
+    """Reconcile the consequential candidate-binding assertion with live evidence."""
+    from adaptive_native_runtime import require
+
+    records = {row["item_id"]: row.get("record") or {} for row in operations}
+    check = records.get("closeout-candidate-binding")
+    if not check:
+        return
+    goal = (observation.get("goal") or {}).get("outcome")
+    projected = {"not_achieved": "not-achieved"}.get(goal, goal)
+    proof = [
+        row
+        for row in scoped_history(client, observation)
+        if row["attempt"]["node"].endswith("-proof-decision")
+        and row.get("validity") == "valid"
+        and row.get("selected_group") == observation["cursor"]["selected_group"]
+        and isinstance(row.get("decision"), dict)
+    ]
+    candidate = scoped_value(evidence, "candidate-digest", scope="execution_result")
+    selected = scoped_value(evidence, "execution-status", scope="execution_result")
+    passed = (
+        goal == "achieved"
+        and selected == "completed"
+        and len(proof) == 1
+        and proof[0]["decision"]["option"] == "verify-achieved"
+        and isinstance(candidate, str)
+        and candidate == packet.get("candidate")
+        and records.get("accepted-target", {}).get("value") == candidate
+        and scoped_value(evidence, "commit-proof") is not None
+    )
+    require(
+        projected is not None
+        and records.get("current-goal-outcome", {}).get("value") == projected
+        and records.get("verify-achieved-status", {}).get("value")
+        == ("passed" if passed else "not-passed")
+        and (check["outcome"] == "pass") == passed,
+        "Closeout candidate-binding result contradicts current selected proof",
+        "authority-required",
+    )
+
+
+def scoped_read_context(client, observation, pair, packet):
+    from adaptive_native_runtime import require
+
+    if observation is None:
+        expected = {
+            "workspace_uuid": packet["workspace"],
+            "cursor": None,
+            "bundle_id": pair["bundle_id"],
+            "operation": None,
+        }
+        return {
+            "status": "start-required",
+            "generation": 3,
+            "expected": expected,
+            "affordances": [{"command": "session.start", "requires_authority": True}],
+        }
+    if (
+        observation["lifecycle"] in {"completed", "cancelled"}
+        and observation["lifecycle_guidance"].get("current_terminal_disposition")
+        is True
+        and observation["base"]["digest"] != pair["base_key"][2]
+    ):
+        return {
+            "status": "terminal-predecessor",
+            "generation": 3,
+            "expected": {
+                "workspace_uuid": observation["workspace"],
+                "cursor": observation["cursor"],
+                "bundle_id": pair["bundle_id"],
+                "operation": None,
+            },
+            "lifecycle": observation["lifecycle"],
+            "affordances": [
+                {
+                    "command": "session.start",
+                    "requires_authority": True,
+                    "existing": "archive-disposed",
+                }
+            ],
+        }
+    key, operation, placement = scoped_frame(observation, pair)
+    guidance = observation.get("guidance") or {}
+    status = observation["lifecycle"]
+    if placement:
+        anchor = pair["graph"]["documents"]["base"]["execution_group"]["anchor"]
+        status = (
+            "group-activate"
+            if key == f"base/{anchor}"
+            else "group-return"
+            if placement.get("terminal") and key.startswith("group/")
+            else "group-replan"
+            if guidance.get("replan_option_ids")
+            else "active"
+        )
+    expected = {
+        "workspace_uuid": observation["workspace"],
+        "cursor": observation["cursor"],
+        "bundle_id": packet["bundle_id"],
+        "operation": None
+        if operation is None
+        else {"node": key, "digest": operation["digest"]},
+    }
+    boundary = scoped_escalation(packet, observation["cursor"])
+    if boundary:
+        status = "await-direction"
+    operations = scoped_templates(observation)
+    affordances = []
+    settlement = None
+    for command in sorted(operations):
+        if boundary and command in {"group.activate", "group.replan", "session.rework"}:
+            continue
+        options = guidance.get(
+            {
+                "session.decide": "allowed_option_ids",
+                "group.replan": "replan_option_ids",
+            }.get(command, ""),
+            [],
+        )
+        if command == "session.decide" and placement:
+            options = [
+                name
+                for name in options
+                if placement["routes"].get(name, {}).get("effect") != "replan"
+            ]
+        if command in {"session.decide", "group.replan"} and not options:
+            continue
+        row = {"command": command, "options": options, "requires_authority": True}
+        if command in {
+            "group.replan",
+            "group.return",
+            "goal.revise",
+            "session.rework",
+            "session.start_replace",
+        }:
+            if settlement is None:
+                try:
+                    scoped_settlement(packet, observation)
+                    settlement = "settled"
+                except BundleError:
+                    settlement = "blocked"
+            row.update(requires_settlement=True, settlement=settlement)
+        affordances.append(row)
+    if packet.get("pending_operations"):
+        affordances = [
+            row
+            for row in affordances
+            if row["command"] in {"session.block", "session.unblock"}
+        ]
+    if key in {f"base/{name}" for name in SCOPED_EFFECT_ACTIONS} and (
+        key != "base/closeout"
+        or (observation.get("goal") or {}).get("outcome") == "achieved"
+    ):
+        kind = SCOPED_EFFECT_ACTIONS[key.split("/", 1)[1]]
+        affordances.append(
+            {
+                "effect": kind,
+                "owner": "existing-writer-or-task-commit",
+                "owner_entries": SCOPED_EFFECT_ENTRIES[kind],
+                "requires_grant": True,
+                "requires_settlement": True,
+            }
+        )
+    if packet.get("writer_transfer_requested") is True:
+        try:
+            require(
+                operation is not None, "Writer transfer needs a current role placement"
+            )
+            scoped_role_dispatch(
+                observation, packet, operation, packet.get("dispatch_reservation")
+            )
+            writer_transfer = {"status": "settled"}
+        except BundleError as error:
+            affordances = [
+                row
+                for row in affordances
+                if row.get("command") not in {"item.record_many", "session.complete"}
+            ]
+            writer_transfer = {"status": "blocked", "reason": str(error)}
+    else:
+        writer_transfer = None
+    evidence = scoped_evidence(client, observation, pair) if placement else []
+    require(isinstance(affordances, list), "Missing scoped affordances")
+    return {
+        "status": status,
+        "generation": 3,
+        "expected": expected,
+        "lifecycle": observation["lifecycle"],
+        "goal": observation["goal"],
+        "selection": observation["selection"],
+        "decision_entry": observation["decision_entry"],
+        "next_decision_entry": observation["next_decision_entry"],
+        "operation": operation,
+        "plan": observation.get("plan"),
+        "items": observation["items"],
+        "evidence": evidence,
+        "affordances": affordances,
+        "writer_transfer": writer_transfer,
+        **({"escalation": boundary} if boundary else {}),
+    }
+
+
+SCOPED_EFFECT_ACTIONS = {
+    "apply-documents": "document",
+    "document": "document",
+    "closeout": "closeout",
+    "task-apply-records": "records",
+    "epic-apply-records": "records",
+    "epic-correction-apply-records": "records",
+    "task-commit": "commit",
+    "epic-correction-commit": "commit",
+    "epic-closeout-commit": "commit",
+}
+
+SCOPED_EFFECT_ENTRIES = {
+    "document": ["adaptive_design.application"],
+    "records": ["adaptive_finalization.apply_owner_effect"],
+    "commit": ["adaptive_finalization.apply_owner_effect"],
+    "closeout": ["adaptive_finalization.apply_owner_effect"],
+}
+
+
+def scoped_escalation(packet, cursor):
+    change = packet.get("scope_change")
+    if (
+        isinstance(change, dict)
+        and change.get("scope") == "out-of-scope"
+        and change.get("source") in {"user", "coordinator"}
+        and change.get("cursor") == cursor
+        and change.get("candidate") == packet.get("candidate")
+        and isinstance(change.get("reference"), str)
+        and change["reference"].strip()
+    ):
+        return {
+            "owner": "user",
+            "routes": ["goal.revise", "new-feature", "refactor"],
+            "reference": change["reference"],
+        }
+    return None
+
+
+def scoped_build_request(
+    client, observation, pair, other_pair, assignment, packet, request, consent
+):
+    from adaptive_design import scoped_diff_approval, scoped_manual_target
+    from adaptive_native_runtime import (
+        disposition_request,
+        require,
+        scoped_request,
+        start_request,
+    )
+    from adaptive_roles import scoped_criterion_rows, scoped_record_operations
+    from adaptive_squad import scoped_squad_planning_approval
+
+    command, data, key = (
+        request["command"],
+        request["input"],
+        request["idempotency_key"],
+    )
+    expected = request["expected"]
+    workspace, cursor = expected["workspace_uuid"], expected["cursor"]
+    if observation is not None and cursor is not None:
+        live = observation["cursor"]
+        if live["session"] == cursor["session"]:
+            require(
+                live["selected_group"] == cursor["selected_group"],
+                "The selected execution Group changed",
+                "GROUP_SELECTION_STALE",
+            )
+            if live["session_revision"] == cursor["session_revision"]:
+                require(
+                    live["attempt"] == cursor["attempt"],
+                    "The scoped attempt is no longer current",
+                    "ATTEMPT_NOT_CURRENT",
+                )
+    require(
+        cursor == (observation["cursor"] if observation else None),
+        "Apply cursor differs from the current native cursor",
+        "stale-observation",
+    )
+    node, operation, placement = scoped_frame(
+        None if command == "session.start" else observation, pair
+    )
+    require(
+        expected["operation"]
+        == (
+            None
+            if command == "goal.revise"
+            and data["reactivate"]
+            or operation is None
+            or command
+            in {
+                "session.start",
+                "session.start_replace",
+                "session.begin",
+                "session.terminal_disposition",
+            }
+            else {"node": node, "digest": operation["digest"]}
+        ),
+        "Scoped operation digest differs",
+        "stale-observation",
+    )
+    sources = (
+        ("user",)
+        if command in {"session.start", "session.start_replace", "goal.revise"}
+        else ("coordinator", "user", "evaluator", "executor")
+    )
+    grant = scoped_authorization(packet, request, sources=sources)
+    if scoped_escalation(packet, cursor):
+        require(
+            command not in {"group.activate", "group.replan", "session.rework"},
+            "Scope expansion needs approved goal revision or Design escalation",
+            "scope-escalation-required",
+        )
+    if command in {"session.start", "session.start_replace"}:
+        starts_absent = cursor is None
+        require(
+            command in scoped_templates(observation),
+            "Native start disposition is unavailable",
+        )
+        if not starts_absent:
+            require(
+                command == "session.start_replace"
+                and observation["lifecycle"] == "running"
+                or command == "session.start"
+                and data["existing"] == "archive-disposed"
+                and observation["lifecycle"] in {"completed", "cancelled"}
+                and observation.get("lifecycle_guidance", {}).get(
+                    "current_terminal_disposition"
+                )
+                is True,
+                "Existing session cannot take the requested start route",
+                "authority-required",
+            )
+            require(
+                consent
+                == {
+                    "reference": grant["reference"],
+                    "expected": expected,
+                    "input_digest": grant["input_digest"],
+                    "source": "user",
+                },
+                "Separate exact start consent is missing",
+                "authority-required",
+            )
+            scoped_settlement(packet, observation)
+        selected = other_pair if command == "session.start_replace" else pair
+        selected_id = selected["binding"]["base"]["id"]
+        if selected_id in {
+            "aquarium-epic-squad-goal-v3",
+            "aquarium-epic-squad-validation-v3",
+        }:
+            p06 = scoped_squad_planning_approval(
+                client.repository, assignment, selected["binding"]
+            )
+            early = handler_early_ee(
+                client.repository,
+                assignment,
+                packet,
+                None,
+                client,
+                None,
+                scoped_start=True,
+            )
+            require(
+                early is not None and early["approval"] == p06,
+                "Squad start needs the original P04 independent EE report admitted at P06",
+                "authority-required",
+            )
+        if selected_id in {
+            "aquarium-epic-handler-validation-v3",
+            "aquarium-epic-squad-validation-v3",
+        }:
+            from adaptive_native_runtime import (
+                NativeRuntimeClient,
+                request_from_pending,
+            )
+
+            predecessor = packet.get("validation_predecessor", {})
+            require(
+                observation is not None
+                and observation["lifecycle"] == "completed"
+                and (observation.get("goal") or {}).get("outcome") == "achieved"
+                and predecessor.get("cursor") == cursor
+                and predecessor.get("approval") == grant["reference"]
+                and predecessor.get("task")
+                and grant.get("members", [])[-1:] == [predecessor["task"]],
+                "Validation needs the last approved substantive member's terminal proof",
+            )
+            original = request_from_pending(predecessor.get("disposition_request"))
+            outcome = NativeRuntimeClient(client).outcome(original)
+            require(
+                original.command == "session.terminal_disposition"
+                and original.workspace == workspace
+                and outcome is not None
+                and outcome["result"].get("session_id") == cursor["session"]
+                and outcome["result"].get("session_revision")
+                == cursor["session_revision"]
+                and outcome["result"].get("disposition", {}).get("kind")
+                == "handed_off",
+                "Validation predecessor disposition is not the original settled handoff",
+            )
+        source = selected["base_path"].relative_to(client.repository).as_posix()
+        return start_request(
+            command, workspace, key, cursor, source, selected["base_key"][2], data
+        ), {}
+    require(
+        observation is not None
+        and observation["workspace"] == workspace
+        and command in scoped_templates(observation),
+        "Native operation is unavailable",
+        "not-established",
+    )
+    evidence = scoped_evidence(client, observation, pair) if placement else []
+    guidance = observation["guidance"] or {}
+    metadata = {}
+    if command in {"session.decide", "group.replan"}:
+        route = scoped_decision_policy(
+            client, observation, pair, packet, request, placement, evidence
+        )
+        option = data["option"]
+        if node == "base/approve-diff" and option == "approved":
+            scoped_diff_approval(
+                client.repository,
+                assignment,
+                pair["binding"]["family"],
+                scoped_value(evidence, "approved-diff-digest"),
+            )
+        require(
+            (route["effect"] == "replan") == (command == "group.replan"),
+            "Replan must use the distinct native Group operation",
+        )
+        allowed = (
+            "replan_option_ids" if command == "group.replan" else "allowed_option_ids"
+        )
+        require(
+            option in guidance.get(allowed, []), "Selected native option is unavailable"
+        )
+        if route["effect"] == "rework":
+            require(
+                not scoped_escalation(packet, cursor),
+                "Scope expansion cannot take a declarative rework route",
+                "scope-escalation-required",
+            )
+            require(
+                grant["source"] in {"user", "coordinator"}
+                and grant.get("scope") == "in-scope",
+                "Rework target or authority is out of scope",
+                "authority-required",
+            )
+            require(
+                isinstance(grant.get("id"), str) and grant["id"].strip(),
+                "Declared rework needs a one-time authority ID",
+                "authority-required",
+            )
+            correction = None
+            if any(
+                obligation.get("property") == "local-settlement-live-authority"
+                and obligation["decision"]
+                == [cursor["attempt"]["scope"]["kind"], cursor["attempt"]["node"]]
+                for obligation in pair["graph"]["structural"]["obligations"]
+            ):
+                correction = scoped_local_correction(packet, observation, {route["to"]})
+                require(
+                    correction is None or grant["id"] == correction["id"],
+                    "The rework request must consume the exact local correction grant",
+                    "authority-required",
+                )
+            metadata["one_time_grant"] = (correction or grant)["id"]
+            settled = scoped_settlement(packet, observation)
+            data = data | {
+                "reason": data["reason"]
+                + " · authority "
+                + grant["reference"]
+                + " · "
+                + settled
+            }
+        if command == "group.replan":
+            require(
+                grant["source"] in {"user", "coordinator"}
+                and grant.get("scope") == "in-scope"
+                and observation["remaining_activations"] > 0,
+                "Scope expansion requires goal revision or design escalation",
+                "authority-required",
+            )
+            settled = scoped_settlement(packet, observation)
+            scoped_scoring(client, observation, pair, packet, evidence, option)
+            if (
+                "consumed-review-ordinals"
+                in pair["graph"]["documents"]["base"]["execution_group"]["plan_inputs"]
+            ):
+                metadata["consumed"] = scoped_review_carryover(
+                    client, observation, scoped_group_list(client, observation), packet
+                )
+            basis = scoped_basis(packet, settled)
+            feedback = "Settlement " + settled + " · " + grant["reference"]
+            data = {
+                "schema": "podway.group-replan-input/v1",
+                **data,
+                "working_copy_basis": basis,
+                "feedback": feedback,
+            }
+            native = {
+                "decision": cursor["attempt"],
+                **{name: value for name, value in data.items() if name != "schema"},
+            }
+            metadata["guards"] = scoped_guard_status(observation, option)
+            return scoped_request(
+                command, workspace, key, cursor, data, native_body=native
+            ), metadata
+        if node == "base/epic-postcommit-decision" and option == "verified":
+            restored = scoped_postcommit_master(client, observation, packet)
+            scoped_master_closeout(
+                client,
+                observation,
+                packet,
+                restored["mode"],
+                postcommit=True,
+            )
+        if (
+            packet.get("effect_receipts")
+            and packet.get("effect_approval", {}).get("active_attempt")
+            == cursor["attempt"]
+            and option
+            in {
+                "approved",
+                "verified",
+                "achieved",
+                "confirmed",
+            }
+        ):
+            scoped_effect_gate(client, observation, packet, required=False)
+    if command == "session.begin":
+        require(
+            observation["lifecycle"] == "prepared"
+            and bool(data) == observation["base"]["goal_tracking"],
+            "Prepared start needs the approved initial goal",
+        )
+    if command == "session.rework":
+        require(
+            grant["source"] in {"user", "coordinator"}
+            and grant.get("scope") == "in-scope",
+            "Manual rework exceeds current authority",
+        )
+        require(
+            isinstance(grant.get("id"), str) and grant["id"].strip(),
+            "Manual rework needs a one-time authority ID",
+            "authority-required",
+        )
+        if packet.get("local_correction") is not None:
+            correction = scoped_local_correction(packet, observation, {data["target"]})
+            require(
+                correction is not None and correction["id"] == grant["id"],
+                "The rework request must consume the exact local correction grant",
+                "authority-required",
+            )
+        metadata["one_time_grant"] = grant["id"]
+        attempt = cursor["attempt"]
+        scoped_manual_target(
+            observation,
+            pair["graph"]["documents"][attempt["scope"]["kind"]],
+            scoped_active_history(client, observation),
+            data["target"],
+        )
+        settled = scoped_settlement(packet, observation)
+        data = data | {
+            "reason": data["reason"]
+            + " · authority "
+            + grant["reference"]
+            + " · "
+            + settled
+        }
+    if command == "goal.revise":
+        lifecycle = "completed" if data["reactivate"] else "running"
+        require(
+            observation["lifecycle"] == lifecycle
+            and bool(observation["retained_group_count"])
+            and observation.get("goal", {}).get("statement") != data["goal"],
+            "Authorized new goal must return this eligible session to its Base Anchor",
+        )
+        if data["reactivate"]:
+            old_grants = packet.get("consumed_grants")
+            new_grants = grant.get("fresh_commit_grants", [])
+            require(
+                isinstance(old_grants, list)
+                and isinstance(new_grants, list)
+                and not set(old_grants).intersection(new_grants)
+                and grant.get("historical_effects_reconciled") is True
+                and (new_grants or grant.get("no_new_commit_effect") is True),
+                "Reactivation cannot revive consumed grants or unresolved effects",
+            )
+        settled = scoped_settlement(packet, observation)
+        data = data | {
+            "target": pair["graph"]["documents"]["base"]["execution_group"]["anchor"],
+            "working_copy_basis": scoped_basis(packet, settled),
+            "feedback": "Settlement " + settled + " · " + grant["reference"],
+        }
+    if command == "group.activate":
+        require(
+            other_pair["group_key"] != pair["group_key"]
+            or other_pair["bundle_id"] == pair["bundle_id"],
+            "An unchanged Group cannot replace its original governance binding",
+        )
+        data, native = scoped_activation(
+            client, observation, pair, other_pair, packet, data
+        )
+        return scoped_request(
+            command, workspace, key, cursor, data, native_body=native
+        ), metadata
+    if command == "group.return":
+        require(
+            node.startswith("group/") and placement.get("terminal") is True,
+            "Group return needs its Terminal",
+        )
+        declared = pair["graph"]["documents"]["base"]["execution_group"]["result_items"]
+        controllers = {
+            condition["item"]
+            for row in declared
+            for condition in row.get("required_when", [])
+        }
+        values = scoped_current_values(client, observation, controllers)
+        scoped_result_ready(observation, declared, values)
+        scoped_settlement(packet, observation)
+        metadata["execution_status"] = values.get("execution-status")
+    if command == "session.complete":
+        require(
+            placement is not None
+            and guidance.get("definition", {}).get("type") == "action"
+            and guidance.get("ready") is True
+            and not (node.startswith("group/") and placement.get("terminal")),
+            "Current Action cannot complete directly",
+        )
+        name = cursor["attempt"]["node"]
+        if node.startswith("base/") and name in SCOPED_EFFECT_ACTIONS:
+            outcome = (observation.get("goal") or {}).get("outcome")
+            if name == "closeout" and outcome != "achieved":
+                require(
+                    not packet.get("effect_receipts")
+                    and not packet.get("effect_grants"),
+                    "Stopped closeout permits zero effects",
+                )
+            scoped_effect_gate(
+                client,
+                observation,
+                packet,
+                required=name != "closeout"
+                or outcome == "achieved"
+                and pair["binding"]["family"] not in {"design", "diagnosis"},
+                kind="commit" if SCOPED_EFFECT_ACTIONS[name] == "commit" else None,
+            )
+            metadata["owner_effect_digests"] = [
+                sha256(canonical_json(receipt))
+                for receipt in packet.get("effect_receipts", [])
+            ]
+        if node == "base/epic-master-acceptance":
+            state = scoped_current_values(
+                client, observation, ("master-state", "closeout-resolution")
+            )
+            if state["master-state"] == "accepted":
+                mode = state["closeout-resolution"]
+                require(
+                    mode in {"new-commit", "verified-existing", "no-new-commit"},
+                    "Unknown closeout resolution",
+                )
+                if pair["binding"]["entrypoints"] == ["epic-squad"]:
+                    scoped_whole_epic_closeout(
+                        client, observation, packet, evidence, pair
+                    )
+                scoped_master_closeout(client, observation, packet, mode)
+        if node == "base/epic-postcommit":
+            mode = scoped_value(
+                evidence, "closeout-resolution", node="epic-master-acceptance"
+            )
+            require(
+                mode in {"new-commit", "verified-existing", "no-new-commit"},
+                "Unknown closeout resolution",
+            )
+            acceptance = scoped_master_closeout(
+                client, observation, packet, mode, postcommit=True
+            )
+            if (
+                scoped_current_values(client, observation, ("postcommit-state",))[
+                    "postcommit-state"
+                ]
+                == "verified"
+            ):
+                metadata["master_closeout"] = {
+                    "mode": acceptance["mode"],
+                    "acceptance_digest": sha256(canonical_json(acceptance)),
+                }
+    if command == "item.record_many":
+        authorized = scoped_qualification_for_record(
+            observation, pair, packet, operation, data["operations"], grant=grant
+        )
+        operations = scoped_record_operations(
+            observation, data["operations"], authorized_items=authorized
+        )
+        if node == "base/record-outcome":
+            scoped_record_outcome(client, observation, packet, evidence, operations)
+        for obligation in pair["graph"]["structural"]["obligations"]:
+            if obligation.get("property") != "local-settlement-live-authority":
+                continue
+            if cursor["attempt"]["node"] != obligation["basis"][-2]:
+                continue
+            authority_item = obligation["basis"][-1]
+            records = {row["item_id"]: row.get("record") for row in operations}
+            if (
+                authority_item not in records
+                and "local-settlement-authority" not in records
+            ):
+                continue
+
+            def live_item(name, records=records):
+                return (
+                    records[name]
+                    if name in records
+                    else scoped_item(client, observation, cursor["attempt"], name)[
+                        "value"
+                    ]
+                )
+
+            count = scoped_review_carryover(
+                client, observation, scoped_group_list(client, observation), packet
+            )
+            scoped_local_settle_route(
+                obligation,
+                evidence,
+                count,
+                packet,
+                repository=client.repository,
+                choice=live_item("local-settlement-authority")["value"],
+                authorization=scoped_record_artifact(
+                    client.repository, live_item(authority_item)
+                ),
+                correction=scoped_local_correction(
+                    packet, observation, scoped_correction_targets(pair, obligation)
+                ),
+            )
+        for row in operations:
+            record = row.get("record", {})
+            if "path" in record:
+                read_regular(client.repository, Path(record["path"]))
+        data = {
+            "schema": "podway.scoped-item-record-many-input/v1",
+            "operations": operations,
+        }
+        return scoped_request(
+            command, workspace, key, cursor, data, native_body=operations
+        ), metadata
+    if command == "goal.assess_criteria":
+        require(
+            grant["source"] in {"evaluator", "coordinator"},
+            "Assessments need current assessment authority",
+        )
+        metadata["citations"] = scoped_criterion_rows(
+            observation,
+            data["assessments"],
+            evidence,
+            read_local=lambda item: scoped_item(
+                client, observation, cursor["attempt"], item
+            ),
+        )
+        native = {"actor": data.get("actor"), "entries": data["assessments"]}
+        data = {"schema": "podway.scoped-criterion-assessment-input/v1", **data}
+        return scoped_request(
+            command, workspace, key, cursor, data, native_body=native
+        ), metadata
+    if command == "session.terminal_disposition":
+        return disposition_request(command, workspace, key, cursor, data), metadata
+    return scoped_request(command, workspace, key, cursor, data), metadata
+
+
+def scoped_store_journal(repository, workspace, *, owner=False):
+    """Use one ignored journal for each native Store, independently of bundle roots."""
+    from adaptive_native_runtime import uuid_argument
+
+    folder = "runtime-effect-owners-v3" if owner else "runtime-requests-v3"
+    return contained(
+        repository,
+        Path(".podway/procedures/.local") / folder / uuid_argument(workspace),
+    )
+
+
+@contextmanager
+def scoped_store_lock(repository, workspace):
+    """Serialize v3 Aquarium writers for this Store through final readback."""
+    import fcntl
+
+    from adaptive_bundles import git
+    from adaptive_native_runtime import require
+
+    root = Path(repository).resolve(strict=True)
+    folder = scoped_store_journal(root, workspace)
+    lock = folder / ".lock"
+    require(
+        git(root, "check-ignore", "--quiet", "--", str(lock)).returncode == 0,
+        "Store lock must be ignored",
+        "unsafe",
+    )
+    with directory(root, folder, create=True) as parent:
+        fd = os.open(
+            lock.name,
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+            dir_fd=parent,
+        )
+        try:
+            identity = os.fstat(fd)
+            require(
+                stat.S_ISREG(identity.st_mode) and identity.st_nlink == 1,
+                "Store lock is not a unique regular file",
+                "unsafe",
+            )
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise BundleError(
+                    "workspace-busy", "Another Aquarium writer holds the Store lock"
+                ) from error
+
+            def verify():
+                with directory(root, folder) as current:
+                    require(
+                        os.path.samestat(
+                            identity,
+                            os.stat(lock.name, dir_fd=current, follow_symlinks=False),
+                        ),
+                        "Store lock identity changed",
+                        "unsafe",
+                    )
+
+            verify()
+            yield verify
+            verify()
+        finally:
+            os.close(fd)
+
+
+def scoped_journal_location(repository, roots, assignment, packet, key):
+    from adaptive_bundles import git, roots_for
+    from adaptive_native_runtime import require
+
+    approved = assignment["authority"].get("preparation", {}).get("write_root")
+    require(
+        isinstance(approved, str)
+        and contained(repository, Path(approved)) in roots_for(repository, roots),
+        "Original recovery journal is not authorized",
+        "authority-required",
+    )
+    path = scoped_store_journal(repository, packet["workspace"])
+    name = sha256(key.encode()).split(":")[1] + ".json"
+    require(
+        git(repository, "check-ignore", "--quiet", "--", str(path / name)).returncode
+        == 0,
+        "Recovery journal must be ignored",
+        "unsafe",
+    )
+    return path, name
+
+
+def scoped_pending_record(repository, journal, name):
+    from adaptive_native_runtime import strict_json
+
+    try:
+        return strict_json(read_regular(repository, journal / name))
+    except BundleError as error:
+        if error.code != "missing":
+            raise
+        return None
+
+
+def scoped_save_pending(repository, journal, name, record):
+    from adaptive_native_runtime import require
+
+    with directory(repository, journal, create=True) as parent:
+        temp = "." + uuid.uuid4().hex
+        descriptor = os.open(
+            temp,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=parent,
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as output:
+                output.write(canonical_json(record))
+                output.flush()
+                os.fsync(output.fileno())
+            os.link(
+                temp, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False
+            )
+            os.fsync(parent)
+        finally:
+            os.unlink(temp, dir_fd=parent)
+    require(
+        scoped_pending_record(repository, journal, name) == record,
+        "Pre-submit recovery state was not retained",
+        "outcome-unknown",
+    )
+
+
+def scoped_pending_state(repository, journal, name, original):
+    from adaptive_native_runtime import require
+
+    state = scoped_pending_record(repository, journal, name + ".state")
+    if state is not None:
+        require(
+            state.get("original") == sha256(canonical_json(original))
+            and state.get("status") in {"verified", "refused", "incident"},
+            "Request journal state differs from the original",
+            "outcome-unknown",
+        )
+    return state
+
+
+def scoped_journal_state(repository, journal, name, original, **state):
+    state["original"] = sha256(canonical_json(original))
+    previous = scoped_pending_state(repository, journal, name, original)
+    if previous is None:
+        scoped_save_pending(repository, journal, name + ".state", state)
+    elif previous != state:
+        raise BundleError("outcome-unknown", "Original verified journal state differs")
+
+
+def scoped_recover_start_incident(runtime, native, journal, name, state, consent):
+    """A user can acknowledge an incident only after native replacement is verified."""
+    from adaptive_native_runtime import (
+        checked_observation,
+        closed,
+        mutation_result,
+        require,
+    )
+
+    approval = closed(
+        consent, "source reference request_digest archived_session successor_cursor"
+    )
+    client, workspace = runtime.client, native.workspace
+    session = state["details"].get("prepared_session")
+    require(
+        session
+        and approval["source"] == "user"
+        and isinstance(approval["reference"], str)
+        and approval["reference"].strip()
+        and approval["request_digest"] == native.digest
+        and approval["archived_session"] == session,
+        "Recovery consent must bind the original interrupted start and prepared session",
+        "authority-required",
+    )
+    envelope = runtime.outcome(native)
+    require(
+        envelope is not None, "Original incident outcome is missing", "outcome-unknown"
+    )
+    result, _ = mutation_result(native, envelope)
+    require(
+        result["session_id"] == session,
+        "Incident successor identity changed",
+        "outcome-unknown",
+    )
+    current = checked_observation(
+        client.observe(if_workspace_uuid=workspace), workspace, None
+    )
+    cursor = current["cursor"]
+    archived = runtime.archive_show(workspace, session)
+    disposition = archived.get("disposition") or {}
+    require(
+        cursor["session"] != session
+        and cursor == approval["successor_cursor"]
+        and archived["observation"]["lifecycle"] in {"completed", "cancelled"}
+        and disposition.get("kind") in {"not_required", "handed_off", "superseded"}
+        and (
+            disposition["kind"] != "superseded"
+            or disposition.get("successor_session_id") == cursor["session"]
+        ),
+        "Incident session must be explicitly archived and replaced before recovery",
+        "authority-required",
+    )
+    resolution = {"incident": sha256(canonical_json(state)), "consent": approval}
+    previous = scoped_pending_record(client.repository, journal, name + ".resolved")
+    if previous is None:
+        scoped_save_pending(client.repository, journal, name + ".resolved", resolution)
+    else:
+        require(
+            previous == resolution,
+            "Original incident recovery differs",
+            "outcome-unknown",
+        )
+    return {
+        "status": "incident-recovered",
+        "generation": 3,
+        "cursor": cursor,
+        "request_digest": native.digest,
+    }
+
+
+def scoped_check_journals(repository, workspace, current, grant_id=None):
+    from adaptive_native_runtime import require
+
+    journal = scoped_store_journal(repository, workspace)
+    for name in scoped_journal_entries(repository, journal, "json"):
+        original = scoped_pending_record(repository, journal, name)
+        require(
+            original is not None, "Request journal entry disappeared", "outcome-unknown"
+        )
+        state = scoped_pending_state(repository, journal, name, original)
+        if state is not None and state["status"] == "incident":
+            resolution = scoped_pending_record(repository, journal, name + ".resolved")
+            if resolution is None or resolution.get("incident") != sha256(
+                canonical_json(state)
+            ):
+                raise BundleError(
+                    state["code"],
+                    "First-start incident requires explicit recovery before another Store mutation",
+                    state["details"],
+                )
+        if (journal, name) != current:
+            require(
+                state is not None,
+                "An earlier scoped request still has an unresolved outcome",
+                "outcome-unknown",
+            )
+            require(
+                not grant_id
+                or original["metadata"].get("one_time_grant") != grant_id
+                or state["status"] == "refused",
+                "One-time authority already belongs to a verified request",
+                "authority-required",
+            )
+
+
+def scoped_prepared_receipt(
+    runtime, observation, pair, repository, roots, assignment, packet
+):
+    from adaptive_native_runtime import mutation_result, request_from_pending, require
+    from adaptive_supersede import verify_scoped_start
+
+    key = packet.get("start_key")
+    require(
+        isinstance(key, str), "Packaged begin needs its original prepared start receipt"
+    )
+    journal, name = scoped_journal_location(repository, roots, assignment, packet, key)
+    pending = scoped_pending_record(repository, journal, name)
+    require(isinstance(pending, dict), "Original prepared start request is missing")
+    native = request_from_pending(pending["native"])
+    request = pending["fingerprint"]["request"]
+    pinned = request["input"].get(
+        "successor_bundle_id", request["expected"]["bundle_id"]
+    )
+    require(
+        native.command in {"session.start", "session.start_replace"}
+        and native.key == key
+        and native.workspace == observation["workspace"]
+        and pending["fingerprint"]["work"] == assignment["work"]
+        and pinned == pair["bundle_id"],
+        "Original prepared start belongs to another admitted pair or scope",
+    )
+    envelope = runtime.outcome(native)
+    require(envelope is not None, "Original prepared start outcome is missing")
+    result, _ = mutation_result(native, envelope)
+    prior = pending["before"]
+    original = prior | {"reason": request["input"].get("reason")} if prior else None
+    verify_scoped_start(
+        runtime, observation, result, original, pair["binding"]["base"], native.command
+    )
+
+
+def scoped_readback(
+    runtime, native, envelope, before, pair, other_pair, requested, metadata
+):
+    from adaptive_native_runtime import (
+        BOUNDARY_RESULT,
+        CURSOR_RESULT,
+        DISPOSITION_RESULT,
+        REPLAN_RESULT,
+        START_RESULT,
+        checked_observation,
+        mutation_result,
+        require,
+    )
+    from adaptive_roles import verify_scoped_criterion_result
+    from adaptive_supersede import verify_scoped_start
+
+    client = runtime.client
+    command = native.command
+    result, wrapped = mutation_result(native, envelope)
+    session = (
+        result["session_id"]
+        if result["schema"] == START_RESULT
+        else before["cursor"]["session"]
+    )
+    fresh = checked_observation(
+        client.observe(if_workspace_uuid=native.workspace, if_session_id=session),
+        native.workspace,
+        session,
+    )
+    cursor = fresh["cursor"]
+    previous = before["cursor"] if before else None
+    data = requested["input"]
+    if result["schema"] == START_RESULT:
+        selected = other_pair if command == "session.start_replace" else pair
+        original = (
+            before | {"reason": data.get("reason")} if before is not None else None
+        )
+        verify_scoped_start(
+            runtime, fresh, result, original, selected["binding"]["base"], command
+        )
+        if wrapped is not None:
+            require(
+                wrapped["cursor"] == cursor,
+                "Prepared receipt and fresh readback differ",
+                "outcome-unknown",
+            )
+    elif result["schema"] in {BOUNDARY_RESULT, REPLAN_RESULT}:
+        require(
+            result.get("revision_before") == previous["session_revision"]
+            and result.get("revision") == cursor["session_revision"]
+            and result["revision"] > result["revision_before"]
+            and result.get("closed_attempt") == previous["attempt"]
+            and result.get("active_attempt") == cursor["attempt"],
+            "Group boundary receipt and current cursor differ",
+            "outcome-unknown",
+        )
+        execution = result["execution_id"]
+        group_definition = (
+            (other_pair or pair)["group_key"][2]
+            if command == "group.activate"
+            else pair["group_key"][2]
+        )
+        history = next(
+            iter(
+                scoped_pages(
+                    lambda **page: client.group_show(
+                        session, execution, if_workspace_uuid=native.workspace, **page
+                    ),
+                    cursor["session_revision"],
+                )
+            )
+        )["group"]
+        require(
+            history["summary"]["definition_digest"] == group_definition
+            and history["summary"]["outcome"] == result["group_outcome"],
+            "Group history and boundary receipt differ",
+        )
+        if command == "group.activate":
+            receipts = [
+                row
+                for page in scoped_pages(
+                    lambda **page: client.group_prior_work(
+                        session,
+                        execution,
+                        group_definition,
+                        if_workspace_uuid=native.workspace,
+                        **page,
+                    ),
+                    cursor["session_revision"],
+                )
+                for row in page["rows"]
+            ]
+            expected_rows = [
+                {
+                    name: row.get(name)
+                    for name in (
+                        "group_execution_id",
+                        "choice",
+                        "rationale",
+                        "item",
+                        "attempt",
+                    )
+                }
+                for row in data["prior_work"]
+            ]
+            actual_rows = [
+                {
+                    "group_execution_id": row["source"]["group"]["execution"],
+                    "choice": row["choice"],
+                    "rationale": row["rationale"],
+                    "item": (
+                        {
+                            "attempt": row["source"]["attempt"]["attempt"],
+                            "item": row["source"]["item"]["item"],
+                            "value_digest": row["source"]["item"]["value_digest"],
+                        }
+                        if row["source"]["item"] is not None
+                        else None
+                    ),
+                    "attempt": (
+                        row["source"]["attempt"]["attempt"]
+                        if row["source"]["attempt"] is not None
+                        and row["source"]["item"] is None
+                        else None
+                    ),
+                }
+                for row in receipts
+            ]
+            require(
+                cursor["selected_group"] == execution
+                and history["plan"] == before["plan"]
+                and history["summary"]["predecessor"] == data["predecessor"]
+                and cursor["attempt"]["node"]
+                == (other_pair or pair)["graph"]["documents"]["group"]["graph"]["entry"]
+                and fresh["remaining_activations"]
+                == before["remaining_activations"] - 1
+                and actual_rows == expected_rows,
+                "Group activation differs from qualified plan or prior work",
+                "outcome-unknown",
+            )
+        elif command == "group.return":
+            require(
+                execution == previous["selected_group"] == cursor["selected_group"]
+                and history["terminal_attempt"] == previous["attempt"]["attempt"]
+                and result["group_outcome"] == "completed"
+                and cursor["attempt"]["node"]
+                == pair["graph"]["documents"]["base"]["execution_group"][
+                    "success_return"
+                ],
+                "Group return did not select the exact Base result",
+                "outcome-unknown",
+            )
+            status = scoped_item(
+                client, fresh, previous["attempt"], "execution-status"
+            )["value"]
+            require(
+                status.get("value") == metadata["execution_status"],
+                "Group result execution status differs",
+            )
+        else:
+            identity = json.loads(native.identity)["body"]
+            closure = result["closure"]
+            guard_stamps = {
+                (row["source"]["attempt"], row["item"])
+                for row in result["decision"]["guard_values"]
+            }
+            expected_guards = {
+                (row["source"]["attempt"], row["item"])
+                for row in metadata["guards"]
+                if row.get("source")
+            }
+            require(
+                cursor["selected_group"] is None
+                and cursor["attempt"]["node"]
+                == pair["graph"]["documents"]["base"]["execution_group"]["anchor"]
+                and execution == previous["selected_group"]
+                and result["group_outcome"]
+                == (
+                    "abandoned"
+                    if previous["attempt"]["scope"]["kind"] == "group"
+                    else "completed"
+                )
+                and closure["cause"] == history["summary"]["closure_cause"] == "replan"
+                and closure["source"] == previous["attempt"]
+                and closure["working_copy_basis"] == identity["working_copy_basis"]
+                and closure["feedback"] == identity["feedback"]
+                and result["decision"]["option"] == data["option"]
+                and guard_stamps == expected_guards,
+                "Replan closure, guard stamps or Base Anchor differs",
+                "outcome-unknown",
+            )
+    elif result["schema"] == CURSOR_RESULT:
+        require(
+            result["cursor"] == cursor and result["lifecycle"] == fresh["lifecycle"],
+            "Mutation and fresh cursor differ",
+            "outcome-unknown",
+        )
+        if command == "session.begin":
+            require(
+                cursor["attempt"]["node"]
+                == pair["graph"]["documents"]["base"]["graph"]["entry"],
+                "Begin entered another placement",
+            )
+        if command == "goal.assess_criteria":
+            verify_scoped_criterion_result(
+                before["goal"], result.get("goal"), data["assessments"]
+            )
+            require(
+                result["goal"] == fresh["goal"],
+                "Criterion receipt differs from current goal",
+            )
+        if command == "item.record_many":
+            expected_items = {row["item_id"]: row for row in data["operations"]}
+            items = result.get("items")
+            require(
+                isinstance(items, list)
+                and len(items) == len(expected_items)
+                and {row["item"] for row in items} == set(expected_items),
+                "Native item receipt is incomplete",
+            )
+            current = {row["item"]: row for row in fresh["items"]}
+            for row in items:
+                requested_row = expected_items[row["item"]]
+                require(
+                    row["previous_revision"] == requested_row["expected_item_revision"]
+                    and row["recorded"] == ("record" in requested_row)
+                    and row["revision"] == current[row["item"]]["revision"]
+                    and row["recorded"] == current[row["item"]]["recorded"],
+                    "Scoped item write or revision differs",
+                )
+        if command == "goal.revise":
+            require(
+                fresh["lifecycle"] == "running"
+                and cursor["goal_revision"] == previous["goal_revision"] + 1
+                and cursor["selected_group"] is None
+                and cursor["attempt"]["node"]
+                == pair["graph"]["documents"]["base"]["execution_group"]["anchor"]
+                and fresh["goal"]["statement"] == data["goal"]
+                and fresh["goal"]["criteria"]
+                == [row | {"status": None} for row in data["criteria"]],
+                "Goal revision did not establish the exact new Anchor",
+            )
+            revisions = [
+                row
+                for page in scoped_pages(
+                    lambda **page: client.history_goal_revisions(
+                        session, if_workspace_uuid=native.workspace, **page
+                    ),
+                    cursor["session_revision"],
+                )
+                for row in page["rows"]
+            ]
+            require(
+                any(
+                    row.get("goal_revision") == cursor["goal_revision"]
+                    and row.get("successor") == cursor["attempt"]
+                    and row.get("closure", {}).get("cause")
+                    == ("reactivation" if data["reactivate"] else "goal_revision")
+                    for row in revisions
+                ),
+                "Original goal revision receipt is missing",
+            )
+            if (
+                previous["selected_group"]
+                and not data["reactivate"]
+                and before["selection"]["outcome"] == "running"
+            ):
+                old = [
+                    row
+                    for row in scoped_group_list(client, fresh)
+                    if row["execution"] == previous["selected_group"]
+                ]
+                require(
+                    len(old) == 1 and old[0]["closure_cause"] == "goal_revision",
+                    "Group goal-revision closure differs",
+                )
+        if command == "session.rework":
+            require(
+                cursor["attempt"]["node"] == data["target"]
+                and cursor["attempt"]["scope"] == previous["attempt"]["scope"]
+                and cursor["goal_revision"] == previous["goal_revision"]
+                and cursor["attempt"] != previous["attempt"],
+                "Rework crossed the admitted scope",
+            )
+    elif result["schema"] == DISPOSITION_RESULT:
+        require(
+            result.get("session_id") == session
+            and result.get("session_revision") == cursor["session_revision"]
+            and fresh.get("lifecycle_guidance", {}).get("current_terminal_disposition")
+            is True
+            and all(
+                result["disposition"].get(key) == value for key, value in data.items()
+            ),
+            "Terminal disposition does not match the admitted request",
+        )
+    return fresh, result
+
+
+def scoped_apply(
+    repository,
+    roots,
+    entrypoint,
+    qualification,
+    client,
+    value,
+    *,
+    consent=None,
+    route=None,
+    readback_only=False,
+):
+    from adaptive_native_runtime import (
+        FirstStartIncident,
+        NativeRuntimeClient,
+        checked_apply,
+        checked_observation,
+        definitive_refusal,
+        request_from_pending,
+        require,
+    )
+
+    initial = client.health()
+    request = checked_apply(value)
+    repository = Path(repository).resolve()
+    assignment, packet = scoped_runtime_packet(
+        repository, entrypoint, qualification, roots, route
+    )
+    expected = request["expected"]
+    runtime = NativeRuntimeClient(client)
+    workspace = runtime.workspace(expected["workspace_uuid"])
+    require(
+        workspace == packet.get("workspace")
+        and (initial is None or initial["workspace"] == workspace),
+        "Invocation belongs to another Store",
+    )
+    require(
+        expected["bundle_id"] == packet["bundle_id"],
+        "Requested pair differs from the original runtime pin",
+    )
+    source_reader = scoped_original_sources(
+        client,
+        assignment,
+        packet,
+        None if request["command"] == "session.start" else initial,
+    )
+    pair = scoped_pair(
+        repository,
+        roots,
+        client,
+        qualification,
+        assignment,
+        packet,
+        expected["bundle_id"],
+        source_reader=source_reader,
+    )
+    extras = {
+        "group.activate": "group_bundle_id",
+        "session.start_replace": "successor_bundle_id",
+    }
+    selected = request["input"].get(extras.get(request["command"], ""))
+    other_pair = (
+        (
+            pair
+            if selected == expected["bundle_id"]
+            else scoped_pair(
+                repository,
+                roots,
+                client,
+                qualification,
+                assignment,
+                packet,
+                selected,
+                source_reader=source_reader,
+            )
+        )
+        if selected
+        else None
+    )
+    journal, name = scoped_journal_location(
+        repository, roots, assignment, packet, request["idempotency_key"]
+    )
+    identity = client.successor_identity()
+    fingerprint = {
+        "request": request,
+        "work": assignment["work"],
+        "native_identity": identity,
+    }
+    with scoped_store_lock(repository, workspace) as verify_store:
+        verify_store()
+        state = None
+        pending = scoped_pending_record(repository, journal, name)
+        if pending is not None:
+            require(
+                pending["fingerprint"] == fingerprint,
+                "Idempotency key already belongs to another native request",
+                "IDEMPOTENCY_KEY_REUSED",
+            )
+            native = request_from_pending(pending["native"])
+            state = scoped_pending_state(repository, journal, name, pending)
+            if (
+                state is not None
+                and state["status"] == "incident"
+                and readback_only
+                and consent
+            ):
+                return scoped_recover_start_incident(
+                    runtime, native, journal, name, state, consent
+                )
+            if state is not None and state["status"] in {"refused", "incident"}:
+                raise BundleError(state["code"], state["message"], state["details"])
+            envelope = runtime.outcome(native)
+            require(
+                envelope is not None,
+                "No retained outcome. Reconcile the original request before any new effect.",
+                "outcome-unknown",
+            )
+            before, metadata = pending["before"], pending["metadata"]
+            recovered = True
+        else:
+            require(
+                not readback_only,
+                "Original pending request is missing",
+                "outcome-unknown",
+            )
+            if request["command"] not in {
+                "item.record_many",
+                "goal.assess_criteria",
+            }:
+                scoped_check_owner_reservations(repository, workspace)
+            scoped_check_journals(repository, workspace, (journal, name))
+            runtime.workspace(workspace)
+            try:
+                before = checked_observation(
+                    client.observe(if_workspace_uuid=workspace), workspace, None
+                )
+            except BundleError as error:
+                if error.code != "SESSION_NOT_FOUND":
+                    raise
+                before = None
+            if request["command"] != "session.start":
+                pair = scoped_live_pair(
+                    repository,
+                    roots,
+                    runtime,
+                    qualification,
+                    assignment,
+                    packet,
+                    pair,
+                    before,
+                    source_reader,
+                )
+            if (
+                request["command"] == "session.begin"
+                and before is not None
+                and before["lifecycle"] == "prepared"
+                and pair["binding"]["base"]["id"]
+                in {
+                    "aquarium-epic-squad-goal-v3",
+                    "aquarium-epic-squad-validation-v3",
+                    "aquarium-epic-handler-validation-v3",
+                }
+            ):
+                scoped_prepared_receipt(
+                    runtime, before, pair, repository, roots, assignment, packet
+                )
+            native, metadata = scoped_build_request(
+                client, before, pair, other_pair, assignment, packet, request, consent
+            )
+            scoped_check_journals(
+                repository,
+                workspace,
+                (journal, name),
+                metadata.get("one_time_grant"),
+            )
+            if native.command == "session.start" and before is None:
+                metadata["first_start"] = runtime.first_start_snapshot(workspace)
+            pending = {
+                "fingerprint": fingerprint,
+                "native": native.pending(),
+                "before": before,
+                "metadata": metadata,
+            }
+            scoped_save_pending(
+                repository,
+                journal,
+                name,
+                pending,
+            )
+            verify_store()
+            try:
+                envelope = runtime.execute(native)
+            except BundleError as error:
+                if definitive_refusal(error):
+                    scoped_journal_state(
+                        repository,
+                        journal,
+                        name,
+                        pending,
+                        status="refused",
+                        code=error.code,
+                        message=str(error),
+                        details=error.details,
+                    )
+                    raise
+                if error.code not in {
+                    "outcome-unknown",
+                    "runtime-failure",
+                    "unsupported-runtime",
+                    "invalid-input",
+                    "MUTATION_OUTCOME_UNKNOWN",
+                }:
+                    raise
+                envelope = runtime.outcome(native)
+                require(
+                    envelope is not None,
+                    "Submission needs original outcome recovery",
+                    "outcome-unknown",
+                )
+            recovered = False
+        try:
+            if "first_start" in metadata and state is None:
+                runtime.verify_first_start(native, envelope, metadata["first_start"])
+            current, result = scoped_readback(
+                runtime, native, envelope, before, pair, other_pair, request, metadata
+            )
+        except FirstStartIncident as error:
+            scoped_journal_state(
+                repository,
+                journal,
+                name,
+                pending,
+                status="incident",
+                code=error.code,
+                message=str(error),
+                details=error.details | {"request_digest": native.digest},
+            )
+            raise
+        except (BundleError, KeyError, TypeError, OSError) as error:
+            raise BundleError(
+                "outcome-unknown",
+                "Native transaction requires exact readback: " + str(error),
+                {"request_digest": native.digest},
+            ) from error
+        scoped_journal_state(
+            repository,
+            journal,
+            name,
+            pending,
+            status="verified",
+            request_id=envelope["request_id"],
+            cursor=current["cursor"],
+        )
+    return {
+        "status": "recovered" if recovered else "applied",
+        "generation": 3,
+        "command": native.command,
+        "request_id": envelope["request_id"],
+        "request_digest": native.digest,
+        "admission_scope": native.scope,
+        "outcome_scope": native.outcome_scope,
+        "cursor": current["cursor"],
+        "lifecycle": current["lifecycle"],
+        "decision_entry": current["decision_entry"],
+        "next_decision_entry": current["next_decision_entry"],
+        "receipt": {key: value for key, value in result.items() if key != "guidance"},
+        **{
+            key: metadata[key]
+            for key in ("execution_status", "consumed")
+            if key in metadata
+        },
+    }
+
+
+def scoped_execution_context(
+    repository,
+    *,
+    roots,
+    entrypoint,
+    qualification,
+    client,
+    session=None,
+    bootstrap=None,
+    route=None,
+):
+    from adaptive_native_runtime import (
+        NativeRuntimeClient,
+        checked_observation,
+        require,
+    )
+
+    current = client.health()
+    repository = Path(repository).resolve()
+    assignment, packet = scoped_runtime_packet(
+        repository, entrypoint, qualification, roots, route
+    )
+    workspace = NativeRuntimeClient(client).workspace(packet.get("workspace"))
+    if current is None:
+        require(
+            session is None, "Requested native session is missing", "missing-session"
+        )
+    else:
+        checked_observation(current, workspace, session)
+    source_reader = scoped_original_sources(client, assignment, packet, current)
+    pair = scoped_pair(
+        repository,
+        roots,
+        client,
+        qualification,
+        assignment,
+        packet,
+        packet["bundle_id"],
+        bootstrap=bootstrap,
+        source_reader=source_reader,
+    )
+    pair = scoped_live_pair(
+        repository,
+        roots,
+        NativeRuntimeClient(client),
+        qualification,
+        assignment,
+        packet,
+        pair,
+        current,
+        source_reader,
+    )
+    return scoped_read_context(client, current, pair, packet)

@@ -2507,8 +2507,12 @@ def _issued_request_header(operation, reference):
     return {"operation": operation, "issued_assignment": reference}
 
 
-def prepare_role_dispatch(assignment, operation, issued_assignment):
+def prepare_role_dispatch(assignment, operation, issued_assignment, *, scoped=None):
     """Render an investigation request from the exact issued assignment bytes."""
+    if scoped is not None:
+        return prepare_scoped_role_dispatch(
+            scoped, assignment, operation, issued_assignment
+        )
     assignment = _record(assignment, "Assignment")
     _assignment_records(assignment)
     _assignment_frame(assignment)
@@ -2549,6 +2553,90 @@ def prepare_role_dispatch(assignment, operation, issued_assignment):
     return {
         "request": {"reference": operation, "bytes": text},
         "issued_assignment": {**original, "reference": reference},
+    }
+
+
+def prepare_scoped_role_dispatch(scoped, assignment, operation, issued_assignment):
+    """Bind the real existing dispatch entry point to the live v3 role and Writer gate."""
+    from adaptive_admission import NativeClient
+    from adaptive_bundles import read_regular
+    from adaptive_definitions import canonical_json
+    from adaptive_execution import (
+        SCOPED_EFFECT_ACTIONS,
+        scoped_execution_context,
+        scoped_owner_preflight,
+        scoped_role_dispatch,
+        scoped_runtime_packet,
+        scoped_store_lock,
+        scoped_writer_authority,
+    )
+    from adaptive_native_runtime import checked_observation, closed, require
+
+    request = closed(scoped, "repository roots entrypoint qualification podway")
+    repository = Path(request["repository"]).resolve(strict=True)
+    qualification = request["qualification"]
+    client = NativeClient(repository, request["podway"], generation=3)
+    view = scoped_execution_context(
+        repository,
+        roots=request["roots"],
+        entrypoint=request["entrypoint"],
+        qualification=qualification,
+        client=client,
+    )
+    _, packet = scoped_runtime_packet(
+        repository, request["entrypoint"], qualification, request["roots"]
+    )
+    expected = view.get("expected") or {}
+    require(
+        view.get("operation") is not None and expected.get("cursor") is not None,
+        "Scoped role dispatch needs a live qualified Action",
+    )
+    cursor, workspace = expected["cursor"], expected["workspace_uuid"]
+    with scoped_store_lock(repository, workspace):
+        native = checked_observation(
+            client.observe(
+                if_workspace_uuid=workspace, if_session_id=cursor["session"]
+            ),
+            workspace,
+            cursor["session"],
+        )
+        require(
+            native["cursor"] == cursor,
+            "Role dispatch cursor is stale",
+            "stale-observation",
+        )
+        verified = scoped_role_dispatch(native, packet, view["operation"], operation)
+        attempt = cursor["attempt"]
+        effect = (
+            SCOPED_EFFECT_ACTIONS.get(attempt["node"])
+            if attempt["scope"] == {"kind": "base"}
+            else None
+        )
+        if effect and scoped_writer_authority({"assignment": verified["assignment"]}):
+            grant = (packet.get("_retained_effect_grants") or {}).get(
+                verified["frame"].get("owner_effect_grant")
+            )
+            require(
+                isinstance(grant, dict),
+                "No current pre-write grant for the Base effect owner",
+                "authority-required",
+            )
+            scoped_owner_preflight(
+                client, native, packet, grant, kind=grant["kind"], expected=cursor
+            )
+    original = closed(issued_assignment, "reference body")
+    reference = closed(original["reference"], "path bytes sha256")
+    require(
+        verified["assignment"] == assignment
+        and _byte_identity(reference, original["body"])
+        and _loads(original["body"]) == assignment
+        and read_regular(repository, Path(reference["path"]))
+        == original["body"].encode(),
+        "Issued assignment differs from the verified v3 role reservation",
+    )
+    return {
+        "request": {"reference": operation, "bytes": canonical_json(verified).decode()},
+        "issued_assignment": original,
     }
 
 
@@ -3549,3 +3637,380 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def scoped_role_reservation(reservation, *, completed):
+    """Verify a v3 dispatch or settle its exact original under the same role fence."""
+    from adaptive_bundles import sha256 as digest
+    from adaptive_definitions import canonical_json
+    from adaptive_native_runtime import require, strict_json
+
+    assignment = reservation["assignment"]
+    frame = reservation.get("scoped_frame")
+    actor = _actor_identity(reservation.get("instance"))
+    request = _request_record(reservation.get("request"))
+    issued = strict_json(request["bytes"])
+    require(
+        isinstance(frame, dict)
+        and actor is not None
+        and issued
+        == {
+            "assignment": assignment,
+            "frame": frame,
+            "operation": request["reference"],
+            "actor": actor,
+        }
+        and _wrapper_assignment_allowed(
+            assignment, assignment["target"].get("role_execution")
+        ),
+        "Scoped role dispatch does not bind its original assignment, actor and request",
+    )
+    profile = assignment["target"].get("role_execution") or {}
+    if _channel.scoped_zcode_claim(reservation):
+        settings = reservation["instance"].get("settings") or {}
+        approved = {key: profile.get(key) for key in ("cli", "model", "effort")}
+        claims = (reservation.get("profile"), reservation["instance"])
+        require(
+            actor["route"] == "herdr"
+            and _channel.scoped_reservation_surface(reservation) == "herdr-zcode"
+            and _valid_wrapper_profile(profile, assignment["work"].get("display_role"))
+            and settings.get("profile_status") == "matched"
+            and settings.get("observed") == approved == profile.get("requested")
+            and all(
+                all(claim.get(key, value) == value for key, value in approved.items())
+                for claim in claims
+                if isinstance(claim, dict)
+            ),
+            "Observed herdr-zcode profile differs from the approved Support Operator",
+        )
+    if not completed:
+        require(
+            reservation.get("original") is None, "Role request already has a result"
+        )
+        return issued
+    original = reservation.get("original")
+    settlement = reservation.get("settlement")
+    require(
+        isinstance(original, dict) and isinstance(settlement, dict),
+        "Scoped role original result or settlement is missing",
+    )
+    report = strict_json(original.get("body"))
+    operation = settlement.get("operation")
+    require(
+        isinstance(report, dict)
+        and original.get("media_type") == "application/json"
+        and original.get("status") == "complete"
+        and same_actor_identity(original.get("instance"), actor)
+        and _same_request(original.get("request"), request)
+        and original.get("receipt", {}).get("reference") == request["reference"]
+        and original["receipt"].get("body_sha256") == digest(original["body"].encode())
+        and report.get("issued") == issued
+        and same_actor_identity(settlement.get("instance"), actor)
+        and _same_request(settlement.get("request"), request)
+        and settlement.get("basis") == "current-observation"
+        and settlement.get("ready") is True
+        and _terminal_operation(operation)
+        and operation["reference"] == request["reference"]
+        and _settled_descendants(original, settlement.get("modifying_descendants"))
+        and _settled_outputs(
+            original, actor, settlement.get("outputs"), frame["repository"]
+        ),
+        "Scoped original response, execution, descendants or outputs are unsettled",
+    )
+    if actor["route"] == "herdr" or "channel_delivery" in reservation:
+        native_attempt = frame["attempt"]
+        legacy_shape = {
+            "node": {"graph_node_id": native_attempt["node"]},
+            "attempt": {"attempt_id": native_attempt["attempt"]},
+        }
+        captured, reason = _channel_intake(
+            reservation, original, assignment, legacy_shape, request
+        )
+        require(
+            captured is not None, f"Scoped Channel original is unverified ({reason})"
+        )
+        intake_evidence = {
+            "status": "intaken",
+            **{key: captured[key] for key in ("channel_id", "from", "seq", "sha256")},
+            "operation_ref": request["reference"],
+            "evidence": captured["decision"]["evidence"],
+        }
+        handling = settlement.get("channel_handling")
+        require(
+            isinstance(handling, dict)
+            and isinstance(handling.get("observation"), dict)
+            and _channel_handled(
+                {**reservation, "channel_intake": captured},
+                handling,
+                intake_evidence,
+            ),
+            "Scoped Channel acknowledgment is pending or conflicting",
+        )
+    if assignment["work"].get("display_role") == "Support Operator":
+        require(
+            not SUPPORT_DECISIONS & report.keys()
+            and report.get("records") in (None, [])
+            and report.get("changed_artifacts") == []
+            and settlement["modifying_descendants"] == []
+            and isinstance(report.get("results"), list)
+            and report["results"]
+            and all(
+                isinstance(row, dict)
+                and set(row) == {"fact", "evidence"}
+                and _known(row["fact"])
+                and isinstance(row["evidence"], list)
+                and row["evidence"]
+                for row in report["results"]
+            ),
+            "Support Operator result is not factual-only",
+        )
+    return {
+        "issued": issued,
+        "report": report,
+        "report_digest": digest(original["body"].encode()),
+        "canonical_report_digest": digest(canonical_json(report)),
+    }
+
+
+def scoped_record_operations(observation, rows, *, authorized_items=None):
+    """Bind closed item operations to the current attempt and authorized item set."""
+    from adaptive_admission import uint, valid_digest
+    from adaptive_native_runtime import bounded_text, closed, require
+
+    require(
+        isinstance(rows, list) and 1 <= len(rows) <= 128,
+        "Expected 1–128 scoped item operations",
+    )
+    definitions = {
+        row["id"]: row for row in observation["guidance"]["definition"].get("items", [])
+    }
+    current = {row["item"]: row for row in observation["items"]}
+    seen = set()
+    for row in rows:
+        closed(row, "item_id expected_item_revision", "record clear")
+        name = row["item_id"]
+        require(
+            isinstance(name, str) and name in definitions and name not in seen,
+            "Unknown or duplicate scoped item",
+        )
+        seen.add(name)
+        require(
+            authorized_items is None or name in authorized_items,
+            "Item is outside the assigned role slot",
+            "authority-required",
+        )
+        revision = row["expected_item_revision"]
+        require(
+            uint(revision) and revision == current.get(name, {}).get("revision"),
+            "Item revision is stale",
+            "stale-observation",
+        )
+        require(
+            ("clear" in row) != ("record" in row), "Select one scoped item operation"
+        )
+        if "clear" in row:
+            require(row["clear"] is True, "Invalid clear operation")
+            continue
+        record = row["record"]
+        definition = definitions[name]
+        kind = definition["type"]
+        require(
+            isinstance(record, dict) and record.get("type") == kind,
+            "Item type differs from its qualified declaration",
+        )
+        if kind == "artifact":
+            if "path" in record:
+                closed(record, "type path", "media_type")
+                bounded_text(record["path"], 4000)
+            else:
+                closed(record, "type reference digest size_bytes media_type")
+                bounded_text(record["reference"], 4000)
+                require(
+                    valid_digest(record["digest"]) and uint(record["size_bytes"]),
+                    "Invalid artifact reference",
+                )
+            if "media_type" in record:
+                bounded_text(record["media_type"], 255)
+        elif kind == "check_result":
+            closed(
+                record,
+                "type operation_id operation_digest input_basis executor outcome summary output_digest",
+            )
+            basis = closed(record["input_basis"], "descriptor digest")
+            executor = closed(record["executor"], "name version")
+            bounded_text(basis["descriptor"], 512)
+            bounded_text(executor["name"], 128)
+            bounded_text(executor["version"], 64)
+            bounded_text(record["summary"], 2000)
+            require(
+                all(
+                    record[key] == definition[key]
+                    for key in ("operation_id", "operation_digest")
+                )
+                and all(
+                    valid_digest(digest)
+                    for digest in (basis["digest"], record["output_digest"])
+                )
+                and record["outcome"] in {"pass", "fail", "inconclusive"},
+                "Unpinned check result",
+            )
+        else:
+            closed(record, "type value")
+            value = record["value"]
+            matches = {
+                "confirm": type(value) is bool,
+                "choice": isinstance(value, str)
+                and value in definition.get("choices", ()),
+                "text": isinstance(value, str),
+                "integer": type(value) is int and -(2**63) <= value < 2**63,
+                "list": isinstance(value, list)
+                and all(isinstance(item, str) for item in value),
+            }
+            require(matches.get(kind), "Invalid scoped item value")
+    return sorted(rows, key=lambda row: row["item_id"])
+
+
+def scoped_criterion_rows(observation, assessments, evidence, *, read_local=None):
+    """Resolve citations before submission and preserve the exact prior criteria."""
+    from adaptive_native_runtime import bounded_text, closed, require
+
+    goal = observation.get("goal")
+    require(
+        isinstance(goal, dict)
+        and goal["revision"] == observation["cursor"]["goal_revision"],
+        "Current goal is missing",
+    )
+    prior = {row["id"]: row for row in goal["criteria"]}
+    require(
+        isinstance(assessments, list) and 1 <= len(assessments) <= 16,
+        "Expected 1–16 criteria",
+    )
+    recorded = {
+        row["item"]: row for row in observation["items"] if row.get("recorded") is True
+    }
+    seen, pins = set(), []
+    for row in assessments:
+        closed(row, "criterion status reason citations")
+        criterion = row["criterion"]
+        require(
+            isinstance(criterion, str)
+            and criterion in prior
+            and criterion not in seen
+            and prior[criterion]["status"] is None,
+            "Criterion is unavailable or repeated",
+        )
+        seen.add(criterion)
+        status = row["status"]
+        require(
+            status in {"satisfied", "unsatisfied", "not_applicable"},
+            "Unknown criterion status",
+        )
+        bounded_text(row["reason"], 2000)
+        citations = row["citations"]
+        require(
+            isinstance(citations, list)
+            and len(citations) <= 4
+            and (status != "not_applicable" or not citations),
+            "Criterion citation requirements differ",
+        )
+        unique = set()
+        for citation in citations:
+            require(isinstance(citation, dict), "Expected scoped citation")
+            kind = citation.get("kind")
+            require(
+                kind in {"local", "plan", "execution_result", "item"},
+                "Unknown citation scope",
+            )
+            field = {"local": "node", "item": "item"}.get(kind)
+            closed(citation, "kind " + (field or ""))
+            marker = (kind, citation.get(field))
+            require(marker not in unique, "Duplicate criterion citation")
+            unique.add(marker)
+            if kind == "item":
+                require(
+                    citation["item"] in recorded, "Decision-local citation is absent"
+                )
+                require(
+                    read_local is not None,
+                    "Decision-local citation readback is missing",
+                )
+                current = recorded[citation["item"]]
+                detail = read_local(citation["item"])["detail"]
+                attempt = observation["cursor"]["attempt"]
+                from adaptive_admission import valid_digest
+
+                require(
+                    detail.get("source_attempt", {}).get("attempt") == attempt
+                    and detail.get("item") == citation["item"]
+                    and detail.get("item_revision") == current["revision"]
+                    and detail.get("recorded") is True
+                    and valid_digest(detail.get("value_digest")),
+                    "Decision-local citation readback changed",
+                )
+                selected = [
+                    {
+                        "attempt": attempt,
+                        "revision": detail["item_revision"],
+                        "value_digest": detail["value_digest"],
+                    }
+                ]
+            else:
+                selected = [
+                    row["detail"]
+                    for row in evidence
+                    if row["detail"]["source"]
+                    == {
+                        "scope": kind,
+                        **({"node": citation["node"]} if kind == "local" else {}),
+                    }
+                ]
+                require(selected, "Scoped citation source is unresolved")
+            pins.append(
+                {"criterion": criterion, "citation": citation, "sources": selected}
+            )
+    return pins
+
+
+def verify_scoped_criterion_result(prior, actual, assessments):
+    from adaptive_native_runtime import require
+
+    updates = {row["criterion"]: row["status"] for row in assessments}
+    require(
+        isinstance(actual, dict)
+        and all(
+            actual.get(field) == prior[field]
+            for field in ("statement", "revision", "actor")
+        )
+        and actual.get("criteria")
+        == [
+            row | {"status": updates.get(row["id"], row["status"])}
+            for row in prior["criteria"]
+        ],
+        "Native criterion receipt changed the approved goal or untouched criteria",
+        "stale-observation",
+    )
+
+
+def scoped_slot_items(node, slot, definition):
+    """Project the report owner and evaluator-owned assessment items."""
+    from adaptive_native_runtime import require
+
+    declared = {row["id"] for row in definition.get("items", [])}
+    by_selector = {
+        "result-assessment": {"task-result-te-report"},
+        "result-assessment-operator": {"task-result-to-reports"},
+        "epic-contribution": {"epic-contribution-report"},
+        "integration-assessment": {"integration-assessment-report"},
+    }
+    items = set(slot.get("items", by_selector.get(slot["selector"], ())))
+    if (
+        node == "task-result-assessment"
+        and slot["role"] == "Task Evaluator"
+        or node == "epic-integration-assessment"
+        and slot["role"] == "Epic Evaluator"
+    ):
+        items.update(("assessment-verdict", "assessment-stage", "assessment-score"))
+    require(
+        items and items <= declared, "Scoped role slot has no qualified item mapping"
+    )
+    return items

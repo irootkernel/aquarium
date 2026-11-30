@@ -169,9 +169,36 @@ def current_targets(repository, targets, *, applied=False):
 
 
 def application(
-    repository, proposal, approval, *, applied=False, approval_sources=("user",)
+    repository,
+    proposal,
+    approval,
+    *,
+    applied=False,
+    approval_sources=("user",),
+    scoped=None,
+    write_documents=None,
 ):
-    """Re-read the exact approved targets before dispatch; the Executor rechecks before writes."""
+    """Check document application or run its admitted v3 owner callback."""
+    if scoped is not None:
+        from adaptive_finalization import scoped_owner_inputs
+        from adaptive_native_runtime import closed, require
+
+        entry = closed(
+            scoped, "client roots entrypoint qualification expected grant_id"
+        )
+        require(
+            not applied
+            and callable(write_documents)
+            and entry["client"].repository == Path(repository).resolve(),
+            "Scoped document application needs its approved Writer callback",
+        )
+        return scoped_apply_documents(
+            *scoped_owner_inputs(**entry),
+            proposal,
+            approval,
+            expected=entry["expected"],
+            write_documents=write_documents,
+        )
     approved = approved_targets(proposal, approval, approval_sources=approval_sources)
     if approved["status"] != "approved":
         return approved
@@ -458,3 +485,91 @@ def context(repository, assignment, phase, *, scoped=False):
             assignment, value, result.get("application", {})
         )
     return result
+
+
+def scoped_manual_target(observation, document, attempts, target):
+    """Authorize the target only when it was visited in the active native scope."""
+    cursor = observation["cursor"]
+    active = cursor["attempt"]
+    allowed = document.get("manual_rework", {}).get("allowed_targets", [])
+    if (
+        target not in allowed
+        or target not in observation["guidance"].get("manual_rework_targets", [])
+        or not any(
+            row.get("validity") == "valid"
+            and row.get("lifecycle") == "completed"
+            and row.get("attempt", {}).get("node") == target
+            and row["attempt"].get("scope") == active["scope"]
+            and row["attempt"].get("session") == cursor["session"]
+            for row in attempts
+        )
+    ):
+        raise BundleError(
+            "authority-required",
+            "Manual rework target is not a visited placement in the current scope",
+        )
+
+
+def scoped_diff_approval(repository, assignment, family, digest):
+    """Verify the actual user decision, exact diff, and unchanged preimages."""
+    from adaptive_native_runtime import require
+
+    proposal = assignment["target"].get(family, {}).get("proposal")
+    approval = assignment["authority"].get("document_approval")
+    require(
+        isinstance(proposal, dict)
+        and isinstance(proposal.get("diff"), str)
+        and sha256(proposal["diff"].encode()) == digest
+        and isinstance(approval, dict)
+        and approval.get("proposal") == proposal
+        and approval.get("source") == "user"
+        and approval.get("decision") == "approved",
+        "Current pre-write approval must bind the exact proposed diff",
+        "authority-required",
+    )
+    if family == "diagnosis" and proposal.get("no_change") is True:
+        require(
+            proposal["diff"] == ""
+            and proposal.get("targets") == {}
+            and bool(proposal.get("reason")),
+            "War Room no-change approval is not exact",
+        )
+        return
+    require(
+        application(repository, proposal, approval)["status"] == "approved-current",
+        "Approved document preimages changed",
+        "source-drift",
+    )
+
+
+def scoped_apply_documents(
+    client, observation, packet, grant, proposal, approval, *, expected, write_documents
+):
+    from adaptive_finalization import scoped_run_owner
+    from adaptive_native_runtime import require
+
+    reviewed = application(client.repository, proposal, approval)
+    require(
+        reviewed["status"] == "approved-current",
+        "Document approval is not current",
+        "authority-required",
+    )
+    targets = reviewed["targets"]
+    require(
+        sorted(targets) == sorted(grant["paths"])
+        and {path: value["before"] for path, value in targets.items()}
+        == grant.get("before", {}).get("targets")
+        and {path: value["after"] for path, value in targets.items()}
+        == grant.get("after"),
+        "Document effect scope does not match the exact proposal",
+        "authority-required",
+    )
+    return scoped_run_owner(
+        client,
+        observation,
+        packet,
+        grant,
+        kind="document",
+        expected=expected,
+        perform=lambda: write_documents(targets),
+    )

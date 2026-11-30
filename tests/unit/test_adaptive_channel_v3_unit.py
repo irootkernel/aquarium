@@ -1,0 +1,179 @@
+"""Separate Herdr transport identities and support wrapper profiles."""
+
+import sys
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
+
+from adaptive_bundles import BundleError, canonical_json, sha256
+from adaptive_channel import scoped_reservation_surface
+from adaptive_roles import (
+    _actor_identity,
+    _channel_intake,
+    reserve,
+    scoped_role_reservation,
+)
+from test_adaptive_channel_unit import OTHER_ID, plan, response
+from test_adaptive_roles_unit import (
+    channel_role_case,
+    original_channel_report,
+    wrapper_assignment,
+)
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+def test_same_transport_can_carry_only_an_explicit_so_profile(adapter):
+    reservation = {
+        "instance": {"route": "herdr", "adapter": adapter},
+        "assignment": {"target": {"role_execution": {"cli": "codex"}}},
+    }
+    assert scoped_reservation_surface(reservation) == adapter
+    reservation["assignment"]["target"]["role_execution"]["cli"] = "herdr-zcode"
+    assert scoped_reservation_surface(reservation) == "herdr-zcode"
+    reservation["instance"]["route"] = "native"
+    assert scoped_reservation_surface(reservation) is None
+
+
+def test_wrong_herdr_address_family_is_not_projected():
+    assert (
+        scoped_reservation_surface(
+            {"instance": {"route": "herdr", "adapter": "herdr-core", "pane": "wrong"}}
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "adapter, support, nonfactual",
+    [
+        ("herdr-tui", False, False),
+        ("herdr-core", False, False),
+        ("herdr-tui", True, False),
+        ("herdr-core", True, False),
+        ("herdr-core", True, True),
+    ],
+)
+def test_original_scoped_channel_report_requires_uuid_sequence_body_and_ack(
+    adapter, support, nonfactual
+):
+    state, case = channel_role_case(adapter=adapter)
+    reservation = reserve(**case)["reservation"]
+    previous = reservation["request"]
+    if support:
+        approved = wrapper_assignment()
+        assignment = deepcopy(reservation["assignment"])
+        assignment["work"].update(approved["work"])
+        assignment["target"].update(approved["target"])
+        assignment["authority"]["effects"] = []
+        reservation["assignment"] = assignment
+        reservation["instance"]["settings"] = {
+            "profile_status": "matched",
+            "observed": assignment["target"]["role_execution"]["requested"],
+        }
+    else:
+        assignment = reservation["assignment"]
+    actor = _actor_identity(reservation["instance"])
+    attempt = {
+        "node": assignment["checkpoint"],
+        "attempt": previous["fences"]["attempt_id"],
+    }
+    frame = {"repository": assignment["work"]["repository"], "attempt": attempt}
+    reservation["scoped_frame"] = frame
+    issued = {
+        "assignment": assignment,
+        "actor": actor,
+        "frame": frame,
+        "operation": previous["reference"],
+    }
+    request = {**previous, "bytes": canonical_json(issued).decode()}
+    reservation["request"] = request
+    if not support:
+        for claim in (
+            {"instance": reservation["instance"] | {"cli": "herdr-zcode"}},
+            {"profile": {"cli": "herdr-zcode"}},
+            {"surface": "herdr-zcode"},
+        ):
+            with pytest.raises(BundleError, match="approved Support Operator"):
+                scoped_role_reservation(reservation | claim, completed=False)
+    body = canonical_json(
+        {
+            "issued": issued,
+            "results": [
+                {"fact": "Observed exit status", "evidence": ["retained readback"]}
+            ],
+            "changed_artifacts": [],
+        }
+        | ({"verdict": "pass"} if nonfactual else {})
+    ).decode()
+    original = {
+        "body": body,
+        "status": "complete",
+        "media_type": "application/json",
+        "instance": actor,
+        "request": request,
+        "receipt": {
+            "reference": request["reference"],
+            "body_sha256": sha256(body.encode()),
+        },
+    }
+    reservation["original"] = original_channel_report(state, reservation, original)
+    native = {
+        "node": {"graph_node_id": attempt["node"]},
+        "attempt": {"attempt_id": attempt["attempt"]},
+    }
+    captured, reason = _channel_intake(
+        reservation, reservation["original"], assignment, native, request
+    )
+    assert captured, reason
+    intake = {
+        "status": "intaken",
+        **{key: captured[key] for key in ("channel_id", "from", "seq", "sha256")},
+        "operation_ref": request["reference"],
+        "evidence": captured["decision"]["evidence"],
+    }
+    channel_observation = reservation["original"]["channel_observation"]
+    ack = plan(
+        "ack", state=state, items=[{**channel_observation, "intake_evidence": intake}]
+    )
+    assert ack["status"] == "intent", ack
+    handling = {
+        "channel": state["channel"],
+        "operation": ack["operation"],
+        "decision": captured["decision"],
+        "observation": response(
+            ack["operation"],
+            {"handled": [captured["seq"]], "alreadyHandled": [], "note": None},
+        ),
+    }
+    reservation["settlement"] = {
+        "instance": actor,
+        "request": request,
+        "operation": {"reference": request["reference"], "settled": True},
+        "basis": "current-observation",
+        "ready": True,
+        "outputs": [],
+        "modifying_descendants": [],
+        "channel_handling": handling,
+    }
+    if nonfactual:
+        with pytest.raises(BundleError, match="Support Operator"):
+            scoped_role_reservation(reservation, completed=True)
+        return
+    assert scoped_role_reservation(reservation, completed=True)[
+        "report_digest"
+    ] == sha256(body.encode())
+    for change in ("uuid", "sequence", "pending", "upstream-conflict"):
+        stale = deepcopy(reservation)
+        if change == "uuid":
+            stale["original"]["channel_observation"]["channel"]["id"] = OTHER_ID
+        elif change == "sequence":
+            stale["original"]["channel_observation"]["seq"] += 1
+        elif change == "pending":
+            stale["settlement"]["channel_handling"]["observation"] = None
+        else:
+            stale["channel_intake"] = captured | {"body": "foreign result"}
+        with pytest.raises(BundleError, match="Channel"):
+            scoped_role_reservation(stale, completed=True)

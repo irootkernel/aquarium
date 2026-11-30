@@ -2665,3 +2665,125 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def scoped_squad_planning_approval(repository, assignment, binding):
+    """Pin both packaged v3 choices to the original P06 plan approval."""
+    from adaptive_admission import installed_package, read_pair_package
+    from adaptive_bundles import canonical_json
+    from adaptive_definitions import definition_id
+    from adaptive_native_runtime import require
+
+    plan = selected_plan_reference(assignment["target"])
+    approvals = [
+        row
+        for row in assignment["authority"].get("user_directions", [])
+        if row.get("source") == "user"
+        and row.get("decision") == "approved"
+        and plan is not None
+        and row.get("plan") == plan
+        and isinstance(row.get("planning_basis"), dict)
+    ]
+    require(
+        len(approvals) == 1,
+        "Original Squad P06 approval is missing",
+        "authority-required",
+    )
+    approval = approvals[0]
+    raw = read_approved_plan(repository, plan)
+    require(
+        approval.get("plan_sha256") == sha256(raw)
+        and approval.get("plan_bytes") == len(raw),
+        "Approved Squad P06 plan bytes changed",
+        "source-drift",
+    )
+    for family in ("goal", "validation"):
+        record = installed_package(
+            f"adaptive/reusable/epic-squad-{family}-v3.yaml", generation=3
+        )
+        base, group, packaged = read_pair_package(record)
+        expected = {
+            "family": family,
+            "source_sha256": sha256(base),
+            "group_source_sha256": sha256(group),
+            "binding_sha256": sha256(canonical_json(packaged)),
+            "bundle_id": definition_id(packaged),
+            "native": {key: packaged[key] for key in ("base", "group")},
+            "review_route": assignment["authority"]["review"]["route"],
+        }
+        approved = approval["planning_basis"].get(family, {})
+        require(
+            all(approved.get(key) == value for key, value in expected.items())
+            and (binding["family"] != family or binding == packaged),
+            "Squad P06 did not approve the exact retained v3 pair",
+            "source-drift",
+        )
+    return approval
+
+
+def scoped_squad_reports(slots, reports, candidate, *, verify, writers=()):
+    """Match each qualified independent seat to its exact original report."""
+    from adaptive_native_runtime import require
+    from adaptive_roles import actor_keys, validate_independent_seats
+
+    require(
+        isinstance(reports, dict)
+        and set(reports) == {slot["selector"] for slot in slots},
+        "Qualified Squad reports are missing",
+    )
+    actors = []
+    originals = {}
+    for slot in slots:
+        row = reports[slot["selector"]]
+        require(
+            isinstance(row, dict)
+            and row.get("candidate") == candidate
+            and row.get("role") == slot["role"]
+            and isinstance(row.get("actor"), str)
+            and row["actor"].strip()
+            and isinstance(row.get("original_digest"), str)
+            and row["original_digest"].startswith("sha256:"),
+            "Squad assessment is stale, incomplete or not independent",
+            "not-established",
+        )
+        actor, original = verify(slot, row)
+        require(
+            isinstance(actor, dict) and actor.get("public_handle") == row["actor"],
+            "Squad report does not name its original observed actor",
+            "not-established",
+        )
+        actors.append(actor)
+        originals[slot["selector"]] = original
+    validate_independent_seats(set(), actors, [])
+    for writer in writers:
+        try:
+            author_keys = actor_keys(writer)
+        except ValueError as error:
+            raise BundleError(
+                "not-established", "Retained Writer identity is unavailable"
+            ) from error
+        validate_independent_seats(author_keys, actors, [writer])
+    return originals
+
+
+def scoped_verified_existing(acceptance, receipt, candidate):
+    """Read-only resolution still needs current acceptance and original authority."""
+    from adaptive_native_runtime import require
+
+    require(
+        isinstance(acceptance, dict)
+        and acceptance.get("source") == "user"
+        and acceptance.get("decision") == "accepted"
+        and acceptance.get("mode") == "verified-existing"
+        and acceptance.get("candidate") == candidate
+        and isinstance(receipt, dict)
+        and receipt.get("candidate") == candidate
+        and receipt.get("tree") == acceptance.get("tree")
+        and receipt.get("paths") == acceptance.get("paths")
+        and isinstance(receipt.get("original_authority"), str)
+        and bool(receipt["original_authority"].strip())
+        and isinstance(receipt.get("commit"), str)
+        and receipt.get("verified") is True,
+        "Verified-existing needs current acceptance and the original authorized commit",
+        "authority-required",
+    )

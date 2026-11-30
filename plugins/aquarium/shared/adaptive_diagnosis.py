@@ -130,3 +130,30 @@ def context(repository, assignment, phase):
         if result["application"].get("status") == "reapproval-required":
             result["application"]["owner"] = "investigation"
     return result
+
+
+def scoped_cause_route(direction, scope, refs, *, originals=None):
+    """An explicit empty list is required even for scope escalation."""
+    if not isinstance(refs, list) or any(
+        not isinstance(ref, str) or not ref.strip() for ref in refs
+    ):
+        raise BundleError(
+            "not-established", "War Room cause evidence is unrecorded or invalid"
+        )
+    if direction == "escalate" and scope == "out-of-scope":
+        return "escalate"
+    if direction == "continue" and scope == "in-scope":
+        if refs and (
+            not isinstance(originals, dict)
+            or set(refs) != originals.keys()
+            or any(
+                not isinstance(originals[ref], dict) or originals[ref].get("id") != ref
+                for ref in refs
+            )
+        ):
+            raise BundleError(
+                "not-established",
+                "Cause references lack their original verified research evidence",
+            )
+        return "diagnosis-only" if refs else "reinvestigate"
+    raise BundleError("authority-required", "War Room direction contradicts scope")

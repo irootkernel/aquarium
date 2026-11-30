@@ -2366,3 +2366,36 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def scoped_zcode_claim(reservation):
+    actor = reservation.get("instance") or {}
+    assignment = reservation.get("assignment") or {}
+    profiles = (
+        actor,
+        (actor.get("settings") or {}).get("observed"),
+        assignment.get("target", {}).get("role_execution"),
+        reservation.get("profile"),
+        reservation,
+    )
+    return any(
+        profile.get("surface") == "herdr-zcode"
+        or profile.get("route") == "herdr-zcode"
+        or isinstance(profile.get("cli"), str)
+        and profile["cli"].strip().rsplit("/", 1)[-1].casefold()
+        in {"herdr-zcode", "zcode"}
+        for profile in profiles
+        if isinstance(profile, dict)
+    )
+
+
+def scoped_reservation_surface(reservation):
+    """Classify both transports and any retained ZCode claim fail-closed."""
+    actor = reservation.get("instance") or {}
+    wrapper = scoped_zcode_claim(reservation)
+    if actor.get("route") == "native":
+        return None if wrapper else "native"
+    if actor.get("route") != "herdr":
+        return None
+    adapter = _herdr_adapter(actor)
+    return "herdr-zcode" if adapter and wrapper else adapter

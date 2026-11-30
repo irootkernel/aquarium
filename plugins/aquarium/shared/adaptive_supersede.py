@@ -454,3 +454,69 @@ def recover_transition(
         "checkpoint": checkpoint,
         "dispatch": None,
     }
+
+
+def verify_scoped_start(runtime, observation, result, original, successor, command):
+    """Verify a prepared successor and, when due, its exact inactive predecessor."""
+    from adaptive_native_runtime import require
+
+    old = original["cursor"] if original else None
+    cursor = observation["cursor"]
+    require(
+        result.get("procedure_schema") == "podway.procedure/v3"
+        and result.get("procedure_digest")
+        == successor["digest"]
+        == observation["base"]["digest"]
+        and result.get("default_group_digest") is None
+        and result.get("session_state") == observation["lifecycle"] == "prepared"
+        and result.get("revision") == cursor["session_revision"] == 0
+        and result.get("session_id") == cursor["session"]
+        and result.get("dry_run") is False
+        and result.get("goal_defined") is False
+        and all(result.get(key) is None for key in ("active_attempt", "goal_revision"))
+        and all(
+            cursor[key] is None
+            for key in ("attempt", "goal_revision", "selected_group")
+        ),
+        "Prepared successor does not match the admitted pair",
+        "outcome-unknown",
+    )
+    if old is None:
+        require(
+            "existing_session" not in result,
+            "First start unexpectedly affected an existing session",
+            "outcome-unknown",
+        )
+        return
+    preserved = command == "session.start_replace"
+    require(
+        cursor["session"] != old["session"]
+        and result.get("existing_session")
+        == {
+            "session_id": old["session"],
+            "session_revision": old["session_revision"],
+            "lifecycle": original["lifecycle"],
+            "action": "supersede_archive" if preserved else "archive",
+        },
+        "Original session transition differs",
+        "outcome-unknown",
+    )
+    archive = runtime.archive_show(observation["workspace"], old["session"])
+    archived = archive["observation"]
+    disposition = archive["disposition"]
+    require(
+        archived["base"] == original["base"]
+        and archived["cursor"]["session_revision"]
+        == old["session_revision"] + int(preserved)
+        and archived["lifecycle"]
+        == ("cancelled" if preserved else original["lifecycle"])
+        and (
+            disposition.get("kind") == "superseded"
+            and disposition.get("successor_session_id") == cursor["session"]
+            and disposition.get("reason") == original["reason"]
+            if preserved
+            else disposition.get("kind") in {"handed_off", "not_required", "superseded"}
+        ),
+        "Predecessor archive does not match the disclosed transition",
+        "outcome-unknown",
+    )

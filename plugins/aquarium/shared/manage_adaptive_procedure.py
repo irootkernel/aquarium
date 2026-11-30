@@ -29,6 +29,7 @@ def main():
             "retain",
             "resume",
             "context",
+            "apply",
             "transition-plan",
             "transition",
             "transition-recover",
@@ -37,6 +38,9 @@ def main():
     parser.add_argument("--repository", required=True)
     parser.add_argument("--root", action="append", default=[])
     parser.add_argument("--source")
+    parser.add_argument("--group", help="Exact v3 Execution Group source")
+    parser.add_argument("--generation", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--operation-input", help="Closed v3 native operation JSON")
     parser.add_argument(
         "--installed-package",
         help="Registered Epic Handler or Squad source locator for inspect --graph",
@@ -80,6 +84,12 @@ def main():
     from adaptive_entrypoint import EntryPointError, branch
 
     try:
+        if arguments.generation == 2 and (
+            arguments.action == "apply" or arguments.group or arguments.operation_input
+        ):
+            raise EntryPointError("Group selection and apply require --generation 3")
+        if arguments.operation_input and arguments.action != "apply":
+            raise EntryPointError("--operation-input requires apply")
         if arguments.graph and arguments.action != "inspect":
             raise EntryPointError("--graph requires inspect")
         if arguments.installed_package is not None and (
@@ -185,6 +195,10 @@ def main():
             arguments.repository = str(
                 inspector.resolve_repository(arguments.repository, 30)
             )
+            if arguments.generation == 3:
+                result = run_v3(arguments, qualification)
+                print(json.dumps(result, sort_keys=True))
+                return 0
             if arguments.action.startswith("transition"):
                 from adaptive_supersede import (
                     execute_transition,
@@ -381,6 +395,116 @@ def main():
             )
         )
         return 2
+
+
+def run_v3(arguments, qualification):
+    from adaptive_admission import NativeClient, selected_pair_graph
+    from adaptive_execution import (
+        execution_context,
+        joined_pair_graph,
+        scoped_apply,
+        scoped_retain,
+    )
+    from adaptive_native_runtime import checked_apply, require, strict_json
+
+    repository = Path(arguments.repository)
+    client = NativeClient(repository, arguments.podway, generation=3)
+    action = arguments.action
+    if action == "inspect":
+        result = selected_pair_graph(
+            repository,
+            arguments.source,
+            arguments.group,
+            arguments.binding,
+            client=client,
+            entrypoint=arguments.entrypoint,
+            package_locator=arguments.installed_package,
+            qualification=qualification,
+        )
+        if arguments.graph:
+            result["graph"] = joined_pair_graph(result)
+        return result
+    if action == "retain":
+        require(
+            all(
+                (
+                    arguments.source,
+                    arguments.group,
+                    arguments.binding,
+                    arguments.write_root,
+                )
+            ),
+            "Pair retention requires Base, Group, binding and an approved write root",
+        )
+        return scoped_retain(
+            repository,
+            arguments.root,
+            arguments.entrypoint,
+            client,
+            qualification,
+            source=arguments.source,
+            group=arguments.group,
+            binding=arguments.binding,
+            write_root=arguments.write_root,
+        )
+    if action in {"resume", "context", "transition-plan"}:
+        current = execution_context(
+            repository,
+            roots=arguments.root,
+            entrypoint=arguments.entrypoint,
+            qualification=qualification,
+            client=client,
+            session=arguments.session,
+            bootstrap=arguments.bootstrap,
+            route=arguments.review_route,
+        )
+        if action == "transition-plan":
+            require(
+                arguments.transition_input,
+                "Transition plan needs a proposed preserve request",
+            )
+            proposed = checked_apply(
+                strict_json(Path(arguments.transition_input).read_bytes())
+            )
+            expected = current["expected"]
+            require(
+                proposed["command"] == "session.start_replace"
+                and current.get("lifecycle") == "running"
+                and proposed["expected"] == {**expected, "operation": None},
+                "Preserve disclosure requires the exact current running predecessor",
+            )
+            from adaptive_bundles import sha256
+            from adaptive_definitions import canonical_json
+
+            return {
+                "status": "consent-required",
+                "expected": proposed["expected"],
+                "successor_bundle_id": proposed["input"]["successor_bundle_id"],
+                "input_digest": sha256(canonical_json(proposed["input"])),
+                "reason": proposed["input"]["reason"],
+            }
+        return current
+    if action == "transition":
+        require(False, "V3 preserve-start must use apply", "authority-required")
+    path = (
+        arguments.operation_input if action == "apply" else arguments.transition_input
+    )
+    require(path, "Missing exact v3 operation input")
+    operation = strict_json(Path(path).read_bytes())
+    consent = (
+        strict_json(Path(arguments.consent).read_bytes()) if arguments.consent else None
+    )
+    return scoped_apply(
+        repository,
+        arguments.root,
+        arguments.entrypoint,
+        qualification,
+        client,
+        operation,
+        consent=consent,
+        route=arguments.review_route,
+        readback_only=action == "transition-recover",
+    )
 
 
 if __name__ == "__main__":

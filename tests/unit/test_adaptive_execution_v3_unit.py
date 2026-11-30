@@ -1,0 +1,1399 @@
+"""Scoped runtime dispatch, conditional results and Coordinator controls."""
+
+import json
+import subprocess
+import sys
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
+
+from adaptive_bundles import BundleError, sha256
+from adaptive_execution import (
+    joined_pair_graph,
+    scoped_apply,
+    scoped_approval_history,
+    scoped_assessment_stage,
+    scoped_build_request,
+    scoped_check_journals,
+    scoped_decision_entry,
+    scoped_effect_gate,
+    scoped_effect_owner,
+    scoped_escalation,
+    scoped_evidence,
+    scoped_execution_context,
+    scoped_journal_location,
+    scoped_journal_state,
+    scoped_local_settle_route,
+    scoped_master_closeout,
+    scoped_original_sources,
+    scoped_prior_effect,
+    scoped_remaining_review_authority,
+    scoped_result_ready,
+    scoped_role_dispatch,
+    scoped_save_pending,
+    scoped_settlement,
+    scoped_store_journal,
+    scoped_templates,
+    scoped_whole_epic_closeout,
+    scoped_writer_transfer,
+)
+from adaptive_native_runtime import checked_apply
+
+
+def test_health_precedes_admission_and_all_native_mutations(tmp_path):
+    class Incompatible:
+        generation = 3
+
+        def health(self):
+            raise BundleError("unsupported-runtime", "v0.2.19 runtime is required")
+
+        def __getattr__(self, name):
+            raise AssertionError(f"Unexpected access before health: {name}")
+
+    with pytest.raises(BundleError, match="v0.2.19"):
+        scoped_execution_context(
+            tmp_path,
+            roots=[],
+            entrypoint="task-handler",
+            qualification=None,
+            client=Incompatible(),
+        )
+    with pytest.raises(BundleError, match="v0.2.19"):
+        scoped_apply(tmp_path, [], "task-handler", None, Incompatible(), {})
+
+
+def test_prepared_source_basis_requires_exact_current_bytes(tmp_path):
+    source = tmp_path / "requirements.md"
+    source.write_bytes(b"Original requirement\n")
+    assignment = {
+        "work": {
+            "requirement_sources": [
+                {
+                    "path": source.name,
+                    "id": "original",
+                    "sha256": sha256(source.read_bytes()),
+                }
+            ]
+        },
+        "target": {"procedure_plan": {"family": "goal"}},
+        "success_criteria": ["Original requirement"],
+    }
+    client = SimpleNamespace(repository=tmp_path)
+    reader = scoped_original_sources(client, assignment, {}, None)
+    assert reader(assignment["work"]["requirement_sources"][0]) == source.read_bytes()
+    source.write_bytes(b"Changed requirement\n")
+    with pytest.raises(BundleError, match="Original source changed"):
+        scoped_original_sources(
+            client, assignment, {"original_sources": {}}, {"lifecycle": "prepared"}
+        )
+
+
+WORKSPACE = "00000000-0000-4000-8000-000000000001"
+
+
+def test_writer_dispatch_gate_needs_the_exact_unused_replacement(monkeypatch, tmp_path):
+    monkeypatch.setattr("adaptive_execution.scoped_settlement", lambda *_: "settled")
+    attempt = {"node": "task-work", "scope": {"kind": "group"}, "session": "s"}
+    observation = {
+        "workspace": WORKSPACE,
+        "cursor": {"attempt": attempt, "session": "s", "goal_revision": 1},
+    }
+    operation = {"digest": "operation"}
+    actor = {
+        "route": "native",
+        "runtime_session": "writer-runtime",
+        "public_handle": "replacement",
+    }
+    reservation = {
+        "request": {"reference": "fresh"},
+        "scoped_frame": {
+            "writer_grant": "new",
+            "workspace": WORKSPACE,
+            "attempt": attempt,
+            "goal_revision": 1,
+            "operation_digest": "operation",
+        },
+        "assignment": {"role": "executor", "authority": {"effects": ["work"]}},
+        "instance": actor,
+    }
+    grant = {
+        "source": "user",
+        "id": "new",
+        "scope": attempt,
+        "operation_digest": "operation",
+        "settlement": "settled",
+        "actor": actor,
+        "reservation": "fresh",
+    }
+    previous = reservation | {"request": {"reference": "old"}}
+    packet = {
+        "_repository": tmp_path,
+        "_retained_roles": {
+            "workspace": WORKSPACE,
+            "reservations": {"old": previous, "fresh": reservation},
+        },
+        "reservations": {"old": previous},
+        "writer_transfer": {
+            "actor": actor,
+            "previous_reservation": "old",
+            "grant": grant,
+        },
+    }
+    scoped_writer_transfer(packet, observation, operation, reservation)
+    with pytest.raises(BundleError, match="current grant"):
+        scoped_writer_transfer(
+            packet | {"consumed_grants": ["new"]}, observation, operation, reservation
+        )
+    for inventory in ({}, {"old": previous}):
+        additional = previous | {"request": {"reference": "earlier"}}
+        incomplete = {
+            "workspace": WORKSPACE,
+            "reservations": {
+                "old": previous,
+                "fresh": reservation,
+                "earlier": additional,
+            },
+        }
+        with pytest.raises(BundleError, match="every prior Writer"):
+            scoped_writer_transfer(
+                packet | {"reservations": inventory, "_retained_roles": incomplete},
+                observation,
+                operation,
+                reservation,
+            )
+    scoped_writer_transfer(
+        packet
+        | {
+            "reservations": {"old": previous, "earlier": additional},
+            "_retained_roles": incomplete,
+        },
+        observation,
+        operation,
+        reservation,
+    )
+    with pytest.raises(BundleError, match="current grant"):
+        scoped_writer_transfer(
+            packet,
+            observation,
+            operation,
+            reservation | {"instance": actor | {"runtime_session": "different"}},
+        )
+    monkeypatch.setattr("adaptive_roles.scoped_role_reservation", lambda row, **_: row)
+    assert scoped_role_dispatch(observation, packet, operation, "fresh") == reservation
+    with pytest.raises(BundleError, match="replacement grant is absent"):
+        scoped_role_dispatch(
+            observation,
+            {k: v for k, v in packet.items() if k != "writer_transfer"},
+            operation,
+            "fresh",
+        )
+    nonwriter = previous | {"assignment": {"role": "evaluator"}}
+    with pytest.raises(BundleError, match="current grant"):
+        scoped_writer_transfer(
+            packet
+            | {
+                "reservations": {"old": nonwriter},
+                "_retained_roles": {
+                    "workspace": WORKSPACE,
+                    "reservations": {"old": nonwriter, "fresh": reservation},
+                },
+            },
+            observation,
+            operation,
+            reservation,
+        )
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text("/.podway/procedures/.local/\n")
+    owner = scoped_store_journal(tmp_path, WORKSPACE, owner=True)
+    scoped_save_pending(tmp_path, owner, "c" * 64 + ".owner", {"grant": "earlier"})
+    with pytest.raises(BundleError, match="owner reservation is unresolved"):
+        scoped_writer_transfer(packet, observation, operation, reservation)
+    with (
+        pytest.raises(BundleError, match="owner reservation is unresolved"),
+        scoped_effect_owner(
+            SimpleNamespace(repository=tmp_path),
+            observation,
+            {},
+            {"id": "different"},
+            kind="stage",
+            expected=observation["cursor"],
+        ),
+    ):
+        pytest.fail("an unresolved owner must block writes under a different grant")
+
+
+def test_out_of_scope_escalation_requires_current_direction_and_candidate():
+    cursor = {"attempt": {"node": "decide-review"}, "session_revision": 8}
+    change = {
+        "scope": "out-of-scope",
+        "source": "user",
+        "cursor": cursor,
+        "candidate": "selected-candidate",
+        "reference": "Original direction",
+    }
+    packet = {"candidate": "selected-candidate", "scope_change": change}
+    assert scoped_escalation(packet, cursor) == {
+        "owner": "user",
+        "routes": ["goal.revise", "new-feature", "refactor"],
+        "reference": "Original direction",
+    }
+    assert scoped_escalation(packet, cursor | {"session_revision": 9}) is None
+    assert scoped_escalation(packet | {"candidate": "other"}, cursor) is None
+
+
+def test_accepted_squad_correction_requires_current_whole_epic_reestablishment(
+    monkeypatch,
+):
+    names = (
+        "epic-correction-postcommit-decision",
+        "epic-restore-integration-basis",
+        "epic-whole-epic-assessment",
+        "epic-whole-epic-confirmation-decision",
+    )
+    history = [
+        {
+            "attempt": {"node": name},
+            "validity": "valid",
+            "lifecycle": "completed",
+            "trace_sequence": index,
+            "decision": {"option": option} if option else None,
+        }
+        for index, (name, option) in enumerate(
+            zip(names, ("verified", None, None, "confirmed"))
+        )
+    ]
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: history)
+    observation = {"cursor": {"goal_revision": 2}}
+    confirmation = {
+        "status": "confirmed",
+        "candidate": "accepted",
+        "goal_revision": 2,
+        "assessment_attempt": history[2]["attempt"],
+        "report": "whole report",
+        "basis": "restored basis",
+    }
+    packet = {"candidate": "accepted", "whole_epic_confirmation": confirmation}
+    evidence = [
+        {"detail": {"item": item, "source": {"node": node}}, "value": value}
+        for node, item, value in (
+            (names[1], "integration-basis", "restored basis"),
+            (names[2], "whole-epic-assessment-report", "whole report"),
+            ("epic-correction-postcommit", "postcommit-evidence", "commit proof"),
+        )
+    ]
+    with pytest.raises(BundleError, match="verified correction commit"):
+        scoped_whole_epic_closeout(None, observation, packet, evidence, {})
+    with pytest.raises(BundleError, match="restored whole-Epic candidate"):
+        scoped_whole_epic_closeout(
+            None, observation, packet | {"candidate": "stale"}, evidence, {}
+        )
+    history.pop()
+    with pytest.raises(BundleError, match="fresh whole-Epic basis"):
+        scoped_whole_epic_closeout(None, observation, packet, evidence, {})
+
+
+@pytest.mark.parametrize(
+    "command", ["writer.transfer", "closeout.commit", "closeout.stage"]
+)
+def test_external_effects_have_no_apply_command(command):
+    with pytest.raises(BundleError, match="Unknown native operation"):
+        checked_apply(
+            {
+                "schema": "aquarium.adaptive-apply-input/v1",
+                "command": command,
+                "expected": {},
+                "idempotency_key": "scope",
+                "input": {},
+            }
+        )
+
+
+def test_joined_graph_keeps_same_named_nodes_scoped():
+    node = {"id": "entry"}
+    proof = {
+        "documents": {
+            "base": {
+                "graph": {"nodes": [node]},
+                "execution_group": {"anchor": "entry"},
+            },
+            "group": {"graph": {"nodes": [node], "entry": "entry"}},
+        },
+        "structural": {
+            "operations": {
+                "base/entry": {"role": "coordinator"},
+                "group/entry": {"role": "executor"},
+            },
+            "obligations": [{"property": "local-settlement-live-authority"}],
+        },
+    }
+    graph = joined_pair_graph(proof)
+    assert set(graph["nodes"]) == {"base/entry", "group/entry"}
+    assert graph["group_entry"] == "group/entry"
+    assert graph["operations"] == proof["structural"]["operations"]
+
+
+@pytest.mark.parametrize("status", ["completed", "stopped"])
+def test_return_only_requires_current_conditional_items(status):
+    declaration = [
+        {"id": "execution-status", "type": "choice", "required": True},
+        {
+            "id": "stop-evidence",
+            "type": "artifact",
+            "required_when": [{"item": "execution-status", "equals": "stopped"}],
+        },
+        {
+            "id": "candidate-evidence",
+            "type": "artifact",
+            "required_when": [{"item": "execution-status", "equals": "completed"}],
+        },
+    ]
+    due = {
+        "execution-status",
+        "stop-evidence" if status == "stopped" else "candidate-evidence",
+    }
+    items = [
+        {"item": row["id"], "required": row["id"] in due, "satisfied": row["id"] in due}
+        for row in declaration
+    ]
+    observation = {"guidance": {"ready": True, "items": items}}
+    scoped_result_ready(observation, declaration, {"execution-status": status})
+    items[0]["satisfied"] = False
+    with pytest.raises(BundleError, match="missing"):
+        scoped_result_ready(observation, declaration, {"execution-status": status})
+
+
+def test_preserve_and_revise_do_not_require_a_running_native_template():
+    observation = {
+        "workspace": "fixture",
+        "cursor": {"session": "session"},
+        "lifecycle": "running",
+        "mutation_templates": [],
+    }
+    assert scoped_templates(observation) == {"session.start_replace", "goal.revise"}
+
+
+def test_post_ee_route_uses_its_own_history_row():
+    cursor = {
+        "attempt": {
+            "node": "task-first-view-decision",
+            "scope": {"kind": "group"},
+            "session": "session",
+        },
+        "goal_revision": 2,
+    }
+    observation = {"cursor": cursor, "decision_entry": 2}
+    history = [
+        {
+            "attempt": cursor["attempt"] | {"node": "task-result-decision"},
+            "decision_entry": 1,
+        },
+        {"attempt": cursor["attempt"], "decision_entry": 2},
+    ]
+    pin = cursor["attempt"] | {"goal_revision": 2, "next_decision_entry": 2}
+    assert scoped_decision_entry(observation, history, pin) == 2
+    with pytest.raises(BundleError, match="ordinals differ"):
+        scoped_decision_entry(observation, history, pin | {"next_decision_entry": 1})
+
+
+@pytest.mark.parametrize("ordinal,stage", [(1, "not-scored"), (2, "lightweight")])
+def test_unscored_early_stage_is_exact(ordinal, stage):
+    scoped_assessment_stage(stage, 0, "failure", ordinal, {})
+    with pytest.raises(BundleError):
+        scoped_assessment_stage(stage, 1, "failure", ordinal, {})
+
+
+def test_fourth_review_requires_fresh_local_correction_authority():
+    def evidence(item, value):
+        return {
+            "detail": {"item": item, "source": {"node": "local-settle"}},
+            "value": value,
+        }
+
+    obligation = {
+        "basis": ["group", "local-settle", "local-settlement-authority-evidence"]
+    }
+    items = [
+        evidence("assessment-verdict", "incomplete"),
+        evidence("local-settlement-authority", "direction-required"),
+        evidence("local-settlement-authority-evidence", "current"),
+    ]
+    packet = {"candidate": "target", "remaining_review_authority": "work-unit"}
+    artifact = {
+        "candidate": "target",
+        "review_count": 4,
+        "authority": "direction-required",
+        "grant": None,
+    }
+    assert (
+        scoped_local_settle_route(obligation, items, 4, packet, authorization=artifact)
+        == "await-direction"
+    )
+    items[1]["value"] = "correction-authorized"
+    with pytest.raises(BundleError, match="must be refreshed"):
+        scoped_local_settle_route(obligation, items, 4, packet, authorization=artifact)
+    assert [scoped_remaining_review_authority(count) for count in (0, 3, 4)] == [
+        "work-unit",
+        "confirmation",
+        "direction-required",
+    ]
+
+
+def test_all_four_settlement_surfaces_are_required():
+    observation = {"cursor": {"session": "fixture"}, "workspace": "workspace"}
+    proof = {
+        **observation,
+        "pending_operations": [],
+        "active_writer": None,
+        "candidate": "candidate",
+        "working_copy_basis": {"digest": "copy", "descriptor": "snapshot"},
+        "operations": {},
+        "inventory": {
+            surface: {
+                "state": "unused",
+                "reference": "Original dispatch inventory",
+                "reservations": [],
+            }
+            for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+        },
+    }
+    retained = {
+        "admission": {"surfaces": []},
+        "dispatch": {"operations": {}},
+        "channel": {"operations": {}, "pending": []},
+        "continuation": {
+            "cursor": observation["cursor"],
+            "operations": {},
+            "pending": [],
+            "active_writer": None,
+            "candidate": proof["candidate"],
+            "working_copy_basis": proof["working_copy_basis"],
+        },
+    }
+    packet = {
+        "settlement": proof,
+        "pending_operations": [],
+        "reservations": {},
+        "_retained_settlement": retained,
+        "candidate": proof["candidate"],
+        "working_copy_basis": proof["working_copy_basis"],
+    }
+    assert scoped_settlement(packet, observation).startswith("sha256:")
+    del proof["inventory"]["herdr-zcode"]
+    with pytest.raises(BundleError, match="Four-surface"):
+        scoped_settlement(packet, observation)
+
+    proof["inventory"]["herdr-zcode"] = {
+        "state": "unused",
+        "reference": "Original",
+        "reservations": [],
+    }
+    cases = [
+        ("admission", "surfaces", ["herdr-core"], "Unknown surface"),
+        ("continuation", "candidate", "foreign", "snapshot"),
+        ("channel", "pending", ["unsettled"], "active operation"),
+        ("dispatch", "operations", {"foreign": {"surface": "native"}}, "identities"),
+    ]
+    for ledger, field, value, error in cases:
+        changed = deepcopy(retained)
+        changed[ledger][field] = value
+        with pytest.raises(BundleError, match=error):
+            scoped_settlement(packet | {"_retained_settlement": changed}, observation)
+
+
+def test_required_evidence_cannot_skip_missing_native_producer():
+    observation = {
+        "cursor": {},
+        "guidance": {
+            "evidence": [{"declaration": {"required": True}, "attempt": None}]
+        },
+    }
+    with pytest.raises(BundleError) as error:
+        scoped_evidence(None, observation)
+    assert error.value.code == "not-established"
+
+
+@pytest.mark.parametrize(
+    "source,target",
+    [
+        ("approve-application", "apply-documents"),
+        ("approve-documentation", "document"),
+        ("epic-record-decision", "epic-apply-records"),
+    ],
+)
+def test_native_application_retry_admits_only_its_exact_new_attempt(
+    monkeypatch, source, target
+):
+    previous = {"node": source, "scope": {"kind": "base"}, "attempt": "stale-decision"}
+    current = {
+        "node": target,
+        "scope": {"kind": "base"},
+        "attempt": "fresh-application",
+    }
+    cursor = {"attempt": current, "selected_group": "group"}
+    approval = {
+        "decision_attempt": previous,
+        "active_attempt": current,
+        "option": "retry-application",
+        "trace": [previous, current],
+    }
+    history = [
+        {
+            "attempt": previous,
+            "lifecycle": "completed",
+            "validity": "stale",
+            "selected_group": "group",
+            "trace_sequence": 3,
+            "decision": {"option": "retry-application"},
+        },
+        {
+            "attempt": current,
+            "lifecycle": "active",
+            "validity": "valid",
+            "trace_sequence": 4,
+        },
+    ]
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: history)
+    scoped_approval_history(None, {"cursor": cursor}, approval)
+    with pytest.raises(BundleError, match="unbound"):
+        scoped_approval_history(
+            None,
+            {"cursor": cursor | {"attempt": current | {"attempt": "displaced"}}},
+            approval,
+        )
+
+
+def test_scope_escalation_also_rejects_the_resolved_declarative_route(monkeypatch):
+    from adaptive_bundles import canonical_json
+
+    operation = {"digest": "operation"}
+    attempt = {"scope": {"kind": "group"}, "node": "decide"}
+    cursor = {
+        "session": "session",
+        "session_revision": 7,
+        "selected_group": "group",
+        "attempt": attempt,
+    }
+    observation = {
+        "workspace": "workspace",
+        "cursor": cursor,
+        "guidance": {"allowed_option_ids": ["retry"]},
+    }
+    expected = {
+        "cursor": cursor,
+        "workspace_uuid": "workspace",
+        "operation": {"node": "group/decide", "digest": "operation"},
+    }
+    data = {"option": "retry", "reason": "requested"}
+    request = {
+        "command": "session.decide",
+        "input": data,
+        "expected": expected,
+        "idempotency_key": "request",
+    }
+    grant = {
+        "command": "session.decide",
+        "expected": expected,
+        "input_digest": sha256(canonical_json(data)),
+        "source": "user",
+        "reference": "old grant",
+        "scope": "in-scope",
+        "consumed": False,
+    }
+    packet = {
+        "candidate": "candidate",
+        "scope_change": {
+            "scope": "out-of-scope",
+            "source": "user",
+            "cursor": cursor,
+            "candidate": "candidate",
+            "reference": "new direction",
+        },
+        "authorizations": [grant],
+    }
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_frame", lambda *_: ("group/decide", operation, {})
+    )
+    monkeypatch.setattr("adaptive_execution.scoped_evidence", lambda *_: [])
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_templates", lambda *_: {"session.decide"}
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_decision_policy", lambda *_: {"effect": "rework"}
+    )
+    with pytest.raises(BundleError) as error:
+        scoped_build_request(None, observation, {}, None, {}, packet, request, None)
+    assert error.value.code == "scope-escalation-required"
+
+
+def test_unresolved_and_refused_native_keys_have_distinct_journal_states(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    repo = tmp_path.resolve()
+    (repo / ".gitignore").write_text("/.podway/procedures/.local/\n")
+    roots = [Path(".podway/procedures/one"), Path(".podway/procedures/two")]
+    for root in roots:
+        (repo / root).mkdir(parents=True)
+    inventory = {"workspace": WORKSPACE}
+
+    def location(root, key):
+        return scoped_journal_location(
+            repo,
+            [root],
+            {"authority": {"preparation": {"write_root": str(root)}}},
+            inventory,
+            key,
+        )
+
+    journal, name = location(roots[0], "first")
+    other_path, other = location(roots[1], "fresh")
+    assert other_path == journal
+    pending = {"metadata": {"one_time_grant": "grant"}}
+    scoped_save_pending(repo, journal, name, pending)
+    with pytest.raises(BundleError, match="earlier scoped request"):
+        scoped_check_journals(repo, WORKSPACE, (journal, other))
+    scoped_journal_state(
+        repo, journal, name, pending, status="refused", code="SESSION_REVISION_CONFLICT"
+    )
+    scoped_check_journals(repo, WORKSPACE, (journal, other), "grant")
+    scoped_save_pending(repo, journal, other, pending)
+    scoped_journal_state(
+        repo, journal, other, pending, status="verified", request_id="original"
+    )
+    with pytest.raises(BundleError, match="One-time authority"):
+        scoped_check_journals(repo, WORKSPACE, None, "grant")
+
+
+@pytest.mark.parametrize(
+    "operation", ["writer.transfer", "closeout.commit", "closeout.stage"]
+)
+def test_public_cli_refuses_external_effect_before_any_native_mutation(
+    tmp_path, operation
+):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".podway").mkdir()
+    (tmp_path / ".podway/config.yaml").write_text("fixture: true\n")
+    log = tmp_path / "native-log"
+    fake = tmp_path / "podway"
+    fake.write_text(f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+verb = args[args.index('--json') + 1]
+with Path({str(log)!r}).open('a') as log:
+    print(verb, file=log)
+if verb == 'observe':
+    print(json.dumps({{'schema':'podway.error/v2', 'code':'SESSION_NOT_FOUND'}}))
+    raise SystemExit(2)
+if verb == 'doctor':
+    result = {{'healthy':True}}
+    command = 'workspace.doctor'
+elif verb == 'version':
+    result = {{'schema':'podway.version-result/v2','version':'v0.2.19','product':'podway',
+              'target':'aarch64-apple-darwin','contract_manifest_schema':'podway.contract-manifest/v2',
+              'build_identity':'sha256:'+64*'0','contract_manifest_digest':'sha256:'+64*'1'}}
+    command = 'version'
+else:
+    raise SystemExit(5)
+print(json.dumps({{'schema':'podway.output/v4','command':command,'result':result}}))
+""")
+    fake.chmod(0o700)
+    request = tmp_path / "request.json"
+    request.write_text(
+        json.dumps(
+            {
+                "schema": "aquarium.adaptive-apply-input/v1",
+                "command": operation,
+                "expected": {},
+                "idempotency_key": "attempt",
+                "input": {},
+            }
+        )
+    )
+    cli = (
+        Path(__file__).resolve().parents[2]
+        / "plugins/aquarium/shared/manage_adaptive_procedure.py"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(cli),
+            "apply",
+            "--repository",
+            str(tmp_path),
+            "--generation",
+            "3",
+            "--entrypoint",
+            "epic-handler",
+            "--root",
+            ".podway/procedures",
+            "--podway",
+            str(fake),
+            "--operation-input",
+            str(request),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 2, result.stdout
+    assert "Unknown native operation" in json.loads(result.stdout)["message"]
+    assert log.read_text().splitlines() == ["version", "doctor", "observe"]
+    assert not (tmp_path / ".podway/runtime").exists()
+
+
+def test_squad_modes_bind_distinct_read_only_proofs(tmp_path, monkeypatch):
+    from adaptive_finalization import scoped_git_images
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    # Supply a legitimate immutable empty tree and baseline commit in the test fixture.
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "fixture baseline",
+        ],
+        check=True,
+    )
+    (tmp_path / "record.md").write_bytes(b"baseline")
+    images = scoped_git_images(tmp_path, ["record.md"])
+    observation = {
+        "cursor": {
+            "session": "validation",
+            "goal_revision": 2,
+            "attempt": {"node": "epic-postcommit"},
+        }
+    }
+    client = SimpleNamespace(repository=tmp_path)
+    monkeypatch.setattr("adaptive_execution.scoped_settlement", lambda *_: None)
+    monkeypatch.setattr(
+        "adaptive_finalization.scoped_finalization_observation", lambda *_: None
+    )
+    prior = []
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_prior_effect",
+        lambda *args, **kwargs: prior.append((args[3:], kwargs)),
+    )
+    tree = subprocess.check_output(
+        ["git", "-C", str(tmp_path), "rev-parse", "HEAD^{tree}"], text=True
+    ).strip()
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_master_native", lambda *_: acceptance
+    )
+    acceptance = {
+        "source": "user",
+        "decision": "accepted",
+        "candidate": "candidate",
+        "session": "validation",
+        "goal_revision": 2,
+        "paths": ["record.md"],
+        "tree": tree,
+    }
+    packet = {
+        "candidate": "candidate",
+        "master_acceptance": acceptance,
+        "effect_receipts": [],
+        "no_effect": {
+            "baseline": images,
+            "outstanding": [],
+            "reference": "original review",
+            "candidate": "candidate",
+        },
+    }
+    acceptance.update(mode="no-new-commit", zero_effect_basis=images)
+    scoped_master_closeout(
+        client, observation, packet, "no-new-commit", postcommit=True
+    )
+    assert not prior and scoped_git_images(tmp_path, ["record.md"]) == images
+    (tmp_path / "record.md").write_bytes(b"drift")
+    with pytest.raises(BundleError, match="repository state changed"):
+        scoped_master_closeout(
+            client, observation, packet, "no-new-commit", postcommit=True
+        )
+    (tmp_path / "record.md").write_bytes(b"baseline")
+    acceptance["mode"] = "verified-existing"
+    approval = {
+        "decision_attempt": {"node": "epic-record-decision"},
+        "active_attempt": {"node": "epic-closeout-commit"},
+    }
+    grant = {
+        "id": "old-grant",
+        "reference": "old-approval",
+        "target": "candidate",
+        "paths": ["record.md"],
+        "tree": tree,
+        "native_approval": approval,
+    }
+    receipt = {
+        "candidate": "candidate",
+        "commit": "original",
+        "kind": "commit",
+        "grant": "old-grant",
+        "paths": ["record.md"],
+        "tree": tree,
+        "original_authority": "old-approval",
+        "verified": True,
+        "approval": {"forged": "receipt assertions are not authoritative"},
+    }
+    packet |= {
+        "existing_commit": receipt,
+        "original_commit_grant": grant,
+        "consumed_grants": ["old-grant"],
+    }
+    scoped_master_closeout(
+        client, observation, packet, "verified-existing", postcommit=True
+    )
+    assert prior.pop() == ((receipt, approval, grant), {"allow_archived": True})
+    acceptance["mode"] = "new-commit"
+    with pytest.raises(BundleError, match="original approved closeout commit"):
+        scoped_master_closeout(
+            client, observation, packet, "new-commit", postcommit=True
+        )
+    packet |= {
+        "effect_receipts": [receipt],
+        "effect_grants": {"old-grant": grant},
+        "effect_approval": approval,
+    }
+    scoped_master_closeout(client, observation, packet, "new-commit", postcommit=True)
+    assert prior.pop() == ((receipt, approval, grant), {"node": "epic-closeout-commit"})
+    assert scoped_git_images(tmp_path, ["record.md"]) == images
+
+
+def test_postcommit_reuses_immutable_receipt_at_preserved_prior_cursor(
+    monkeypatch, tmp_path
+):
+    from adaptive_bundles import canonical_json
+
+    def attempt(node):
+        return {"session": "validation", "node": node, "scope": {"kind": "base"}}
+
+    approve, commit, postcommit = map(
+        attempt, ["epic-record-decision", "epic-closeout-commit", "epic-postcommit"]
+    )
+    original_cursor = {
+        "session": "validation",
+        "session_revision": 12,
+        "goal_revision": 2,
+        "selected_group": "group",
+        "attempt": commit,
+    }
+    before = {"workspace": "store", "cursor": original_cursor}
+    after = {
+        "workspace": "store",
+        "cursor": original_cursor | {"attempt": postcommit, "session_revision": 13},
+    }
+    approval = {
+        "decision_attempt": approve,
+        "active_attempt": commit,
+        "trace": [approve, commit],
+        "option": "approved",
+    }
+    grant = {"id": "original", "preflight": {"before": "pinned"}}
+    receipt = {"cursor": original_cursor, "attempt": commit, "kind": "commit"}
+    journal = {
+        "native": {"command": "session.complete"},
+        "before": before,
+        "metadata": {"owner_effect_digests": [sha256(canonical_json(receipt))]},
+    }
+    ledger = [(journal, {"cursor": after["cursor"], "request_id": "native"})]
+    trace = [
+        {
+            "attempt": approve,
+            "lifecycle": "completed",
+            "validity": "valid",
+            "selected_group": "group",
+            "trace_sequence": 5,
+            "decision": {"option": "approved"},
+        },
+        {
+            "attempt": commit,
+            "lifecycle": "completed",
+            "validity": "valid",
+            "trace_sequence": 6,
+        },
+        {
+            "attempt": postcommit,
+            "lifecycle": "active",
+            "validity": "valid",
+            "trace_sequence": 7,
+        },
+    ]
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: trace)
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_verified_journals", lambda *_: iter(ledger)
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_verify_owner_state", lambda *_: grant["preflight"]
+    )
+    monkeypatch.setattr(
+        "adaptive_native_runtime.request_from_pending", lambda value: value
+    )
+    monkeypatch.setattr(
+        "adaptive_native_runtime.NativeRuntimeClient.outcome",
+        lambda *_: {"request_id": "native"},
+    )
+    seen = []
+    monkeypatch.setattr(
+        "adaptive_finalization.scoped_effect_receipt",
+        lambda *args, **_: seen.append(args[1:]),
+    )
+    client = SimpleNamespace(repository=tmp_path, generation=3)
+    scoped_prior_effect(
+        client, after, {}, receipt, approval, grant, node="epic-closeout-commit"
+    )
+    assert seen == [(before, receipt, approval, grant)]
+    with pytest.raises(BundleError, match="outcome is unverified"):
+        scoped_prior_effect(
+            client,
+            after,
+            {},
+            receipt | {"cursor": after["cursor"]},
+            approval,
+            grant,
+            node="epic-closeout-commit",
+        )
+
+
+def test_effect_complete_requires_original_owner_receipt(monkeypatch):
+    monkeypatch.setattr("adaptive_execution.scoped_settlement", lambda *_: None)
+    monkeypatch.setattr("adaptive_execution.scoped_approval_history", lambda *_: None)
+    monkeypatch.setattr(
+        "adaptive_finalization.scoped_finalization_observation", lambda *_: None
+    )
+    packet = {"no_effect": {"outstanding": [], "reference": "absence"}}
+    with pytest.raises(BundleError, match="Required external effect receipt"):
+        scoped_effect_gate(None, {}, packet, required=True, kind="commit")
+
+
+@pytest.mark.parametrize("count", range(5))
+def test_not_required_does_not_consume_or_interrupt_review_ordinals(monkeypatch, count):
+    from adaptive_execution import scoped_review_carryover
+
+    design = {"attempt": "anchor"}
+    receipts = [
+        {
+            "attempt": {"attempt": f"review-{i}"},
+            "ordinal": i,
+            "operation": f"provider-operation-{i}",
+            "provider": "not-required" if i == 0 else "mulgae",
+            "candidate": "current",
+        }
+        for i in range(count + 1)
+    ]
+    history = [
+        {
+            "attempt": row["attempt"],
+            "items": [{"item": "review-ordinal", "recorded": True}],
+            "lifecycle": "completed",
+        }
+        for row in receipts
+    ]
+    observation = {
+        "workspace": WORKSPACE,
+        "cursor": {"session": "s", "session_revision": 7},
+    }
+    group = {"execution": "g", "definition_digest": "d", "activation_sequence": 1}
+    plan = {
+        "design_attempt": design["attempt"],
+        "items": [
+            {"item": "consumed-review-ordinals", "revision": 1, "value_digest": "zero"}
+        ],
+    }
+    client = SimpleNamespace(
+        group_show=lambda *_, **__: {
+            "session_revision": 7,
+            "truncated": False,
+            "group": {"summary": group, "plan": plan},
+        }
+    )
+    spent = {row["attempt"]["attempt"]: row for row in receipts}
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_history",
+        lambda *args: history if len(args) > 2 else [{"attempt": design}],
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_item",
+        lambda _, __, attempt, item: {
+            "value": {
+                "kind": "integer",
+                "value": spent[attempt["attempt"]]["ordinal"]
+                if item == "review-ordinal"
+                else 0,
+            },
+            "detail": {"item_revision": 1, "value_digest": "zero"},
+        },
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_verified_review",
+        lambda _, __, attempt, **___: spent[attempt["attempt"]],
+    )
+    assert (
+        scoped_review_carryover(
+            client, observation, [group], {"review_receipts": receipts}
+        )
+        == count
+    )
+
+
+def test_provider_completion_and_not_required_need_their_original_proof(
+    tmp_path, monkeypatch
+):
+    from adaptive_execution import scoped_verified_review
+
+    scope = {
+        "kind": "group",
+        "group_execution_id": "selected",
+        "definition_digest": "original",
+    }
+    history = [
+        {
+            "attempt": {"attempt": node, "node": node, "scope": scope},
+            "trace_sequence": i,
+            "validity": "valid",
+            "lifecycle": "completed",
+        }
+        for i, node in enumerate(
+            (
+                "task-first-view-basis",
+                "task-review-policy",
+                "task-review-not-required",
+                "task-record",
+            )
+        )
+    ]
+    history[1]["decision"] = {"option": "not-required"}
+    attempt = history[-1]["attempt"]
+    route = {
+        "attempt": attempt,
+        "candidate": sha256(b"candidate"),
+        "provider": "mulgae",
+        "operation": "review",
+        "ordinal": 1,
+        "original": {"sha256": sha256(b"original")},
+    }
+    original = route | {"status": "completed"}
+    pins = {"policy": {}, "settlement": {}}
+    values = {
+        "review-evidence": route,
+        "review-route-binding-check": {
+            "outcome": "pass",
+            "input_basis": {"digest": route["candidate"]},
+            "output_digest": route["original"]["sha256"],
+        },
+        "policy-not-required": {},
+        "first-view-evidence": {},
+    }
+    monkeypatch.setattr("adaptive_execution.scoped_artifact", lambda _, value: value)
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: history)
+    monkeypatch.setattr(
+        "adaptive_execution.handler_pinned_body",
+        lambda _, ref: original if ref == route["original"] else pins.get(ref, {}),
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_item", lambda *args: {"value": values[args[-1]]}
+    )
+    client = SimpleNamespace(repository=tmp_path)
+    with pytest.raises(BundleError, match="Mulgae publication settlement"):
+        scoped_verified_review(client, {}, attempt)
+
+    route.update(provider="not-required", ordinal=0)
+    original.update(route, status="approved", source="user", policy_basis="policy")
+    with pytest.raises(BundleError, match="not-required policy"):
+        scoped_verified_review(client, {}, attempt, review_route="not-required")
+    pins["policy"] = {
+        "candidate": route["candidate"],
+        "attempt": history[2]["attempt"],
+        "additional_review": "not-required",
+        "first_panel": {str(i): sha256(bytes([i])) for i in range(3)},
+    }
+    values["policy-not-required"] = pins["policy"]
+    values["first-view-evidence"] = {
+        "candidate": route["candidate"],
+        "reports": pins["policy"]["first_panel"],
+    }
+    assert (
+        scoped_verified_review(client, {}, attempt, review_route="not-required")[
+            "ordinal"
+        ]
+        == 0
+    )
+    with pytest.raises(BundleError, match="not-required policy"):
+        scoped_verified_review(client, {}, attempt, review_route="mulgae")
+    values["first-view-evidence"]["reports"] = {"unbound": sha256(b"unbound")}
+    with pytest.raises(BundleError, match="not-required policy"):
+        scoped_verified_review(client, {}, attempt, review_route="not-required")
+
+
+def test_local_correction_requires_exact_target_and_unspent_id(monkeypatch):
+    from adaptive_execution import scoped_local_correction
+
+    cursor = {
+        "session": "validation",
+        "selected_group": "new-group",
+        "goal_revision": 3,
+    }
+    grant = {
+        "id": "grant",
+        "source": "user",
+        "reference": "local correction decision",
+        "candidate": "current",
+        "consumed": False,
+        "target": cursor | {"node": "discover"},
+    }
+    packet = {"candidate": "current", "local_correction": grant}
+    assert scoped_local_correction(packet, {"cursor": cursor}, {"discover"}) == grant
+    for bad in ({"id": ""}, {"target": grant["target"] | {"selected_group": "prior"}}):
+        with pytest.raises(
+            BundleError, match="explicit ID and exact correction target"
+        ):
+            scoped_local_correction(
+                packet | {"local_correction": grant | bad},
+                {"cursor": cursor},
+                {"discover"},
+            )
+    assert (
+        scoped_local_correction(
+            packet | {"consumed_grants": ["grant"]}, {"cursor": cursor}, {"discover"}
+        )
+        is None
+    )
+
+    from adaptive_bundles import canonical_json
+
+    attempt = {"node": "await-user-direction", "scope": {"kind": "group"}}
+    actual = cursor | {"attempt": attempt, "session_revision": 10}
+    observation = {"workspace": WORKSPACE, "cursor": actual, "guidance": {}}
+    data = {"target": "discover", "reason": "new direction"}
+    node = "group/await-user-direction"
+    expected = {
+        "cursor": actual,
+        "workspace_uuid": WORKSPACE,
+        "operation": {"node": node, "digest": "operation"},
+    }
+    request = {
+        "expected": expected,
+        "command": "session.rework",
+        "input": data,
+        "idempotency_key": "replacement",
+    }
+    authority = {
+        "command": request["command"],
+        "expected": expected,
+        "input_digest": sha256(canonical_json(data)),
+        "source": "user",
+        "reference": "declared rework",
+        "scope": "in-scope",
+        "consumed": False,
+    }
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_frame",
+        lambda *_: (node, {"digest": "operation"}, {}),
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_templates", lambda *_: {request["command"]}
+    )
+    monkeypatch.setattr("adaptive_execution.scoped_active_history", lambda *_: [])
+    monkeypatch.setattr("adaptive_design.scoped_manual_target", lambda *_: None)
+    monkeypatch.setattr("adaptive_execution.scoped_settlement", lambda *_: "settled")
+    monkeypatch.setattr("adaptive_native_runtime.scoped_request", lambda *args: args)
+    pair = {"graph": {"documents": {"group": {}}}}
+
+    def build(id_, **context):
+        return scoped_build_request(
+            None,
+            observation,
+            pair,
+            None,
+            {},
+            packet | {"authorizations": [authority | {"id": id_}]} | context,
+            request,
+            None,
+        )
+
+    _, metadata = build("grant")
+    assert metadata["one_time_grant"] == grant["id"]
+    with pytest.raises(BundleError, match="exact local correction grant"):
+        build("different")
+    with pytest.raises(BundleError, match="exact local correction grant"):
+        build("grant", consumed_grants=["grant"])
+
+
+@pytest.mark.parametrize(
+    "status,unmet,unverified,obligations",
+    [
+        ("satisfied", 0, 0, []),
+        ("unsatisfied", 0, 0, []),
+        ("unverified", 0, 0, []),
+        ("satisfied", 1, 0, []),
+        ("satisfied", 0, 1, []),
+        ("satisfied", 0, 0, ["open"]),
+    ],
+)
+def test_whole_epic_needs_satisfied_criteria_and_zero_open_obligations(
+    status, unmet, unverified, obligations
+):
+    from adaptive_execution import scoped_whole_epic_results
+
+    report = {
+        "criterion_results": [{"id": "one", "status": status}],
+        "unmet": unmet,
+        "unverified": unverified,
+        "unresolved_obligations": obligations,
+    }
+    if status == "satisfied" and not (unmet or unverified or obligations):
+        scoped_whole_epic_results(report, ["one"])
+    else:
+        with pytest.raises(BundleError, match="unmet, unverified or unresolved"):
+            scoped_whole_epic_results(report, ["one"])
+
+
+def test_master_closeout_and_postcommit_reopen_exact_native_acceptance(
+    tmp_path, monkeypatch
+):
+    from adaptive_bundles import canonical_json
+    from adaptive_execution import scoped_master_native, scoped_postcommit_master
+
+    def attempt(node):
+        return {"scope": {"kind": "base"}, "node": node}
+
+    current = attempt("epic-postcommit-decision")
+    master = attempt("epic-master-acceptance")
+    postcommit = attempt("epic-postcommit")
+    decision = attempt("epic-master-decision")
+    observation = {
+        "workspace": WORKSPACE,
+        "cursor": {
+            "session": "s",
+            "goal_revision": 3,
+            "attempt": current,
+            "session_revision": 15,
+            "selected_group": "retained",
+        },
+    }
+    original = {
+        "mode": "verified-existing",
+        "candidate": sha256(b"native"),
+        "paths": ["record.md"],
+        "tree": "a" * 40,
+        "session": "s",
+        "goal_revision": 3,
+        "source": "user",
+        "decision": "accepted",
+    }
+    values = {
+        "master-state": "accepted",
+        "closeout-resolution": original["mode"],
+        "closeout-resolution-evidence": original,
+        "accepted-closeout-readiness": {"outcome": "pass"},
+    }
+    trace = [
+        {
+            "attempt": value,
+            "trace_sequence": i,
+            "lifecycle": "completed",
+            "validity": "valid",
+        }
+        for i, value in enumerate((master, decision, postcommit))
+    ]
+    trace[1]["decision"] = {"option": "accepted-verified-existing"}
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: trace)
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_item", lambda *args: {"value": values[args[-1]]}
+    )
+    monkeypatch.setattr("adaptive_execution.scoped_artifact", lambda _, value: value)
+    client = SimpleNamespace(repository=tmp_path, generation=3)
+    assert scoped_master_native(client, observation) == original
+    row = {
+        "native": {"command": "session.complete"},
+        "before": {"cursor": {"attempt": postcommit}},
+        "metadata": {
+            "master_closeout": {
+                "mode": original["mode"],
+                "acceptance_digest": sha256(canonical_json(original)),
+            }
+        },
+    }
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_verified_journals",
+        lambda *_: [(row, {"cursor": observation["cursor"], "request_id": "native"})],
+    )
+    monkeypatch.setattr(
+        "adaptive_native_runtime.request_from_pending", lambda value: value
+    )
+    monkeypatch.setattr(
+        "adaptive_native_runtime.NativeRuntimeClient.outcome",
+        lambda *_: {"request_id": "native"},
+    )
+    packet = {"candidate": original["candidate"], "master_acceptance": original}
+    assert scoped_postcommit_master(client, observation, packet) == original
+    for alteration in (
+        {"candidate": sha256(b"foreign")},
+        {"tree": "b" * 40},
+        {"paths": ["elsewhere.md"]},
+        {"mode": "no-new-commit"},
+    ):
+        forged = packet | {"master_acceptance": original | alteration}
+        restored = scoped_postcommit_master(client, observation, forged)
+        assert restored == original
+        with pytest.raises(BundleError, match="Exact current Master acceptance"):
+            scoped_master_closeout(
+                client, observation, forged, restored["mode"], postcommit=True
+            )
+    node = "base/epic-postcommit-decision"
+    expected = {
+        "workspace_uuid": WORKSPACE,
+        "cursor": observation["cursor"],
+        "operation": {"node": node, "digest": "operation"},
+    }
+    observation["guidance"] = {"allowed_option_ids": ["verified"]}
+    data = {"option": "verified", "reason": "verified closeout"}
+    request = {
+        "command": "session.decide",
+        "expected": expected,
+        "input": data,
+        "idempotency_key": "postcommit",
+    }
+    authority = {
+        "command": "session.decide",
+        "expected": expected,
+        "input_digest": sha256(canonical_json(data)),
+        "source": "user",
+        "reference": "verification",
+        "consumed": False,
+    }
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_frame",
+        lambda *_: (node, {"digest": "operation"}, {}),
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_templates", lambda *_: {"session.decide"}
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_decision_policy", lambda *_: {"effect": "advance"}
+    )
+    with pytest.raises(BundleError, match="Exact current Master acceptance"):
+        scoped_build_request(
+            client,
+            observation,
+            {},
+            None,
+            {},
+            forged | {"authorizations": [authority]},
+            request,
+            None,
+        )
+    trace[1]["decision"]["option"] = "accepted-no-new-commit"
+    with pytest.raises(BundleError, match="Original native decision"):
+        scoped_postcommit_master(client, observation, packet)

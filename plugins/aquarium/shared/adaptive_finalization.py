@@ -2,10 +2,14 @@
 
 import copy
 import json
+import os
+import stat
+from hashlib import file_digest
+from hashlib import new as hash_object
 from pathlib import Path
 
 from adaptive_bundles import BundleError, contained, git, read_regular, sha256
-from adaptive_definitions import definition_id
+from adaptive_definitions import canonical_json, definition_id
 from adaptive_design import approved_targets, current_targets
 from adaptive_preparation import object_rows, object_value, read_basis, requirements
 
@@ -514,3 +518,634 @@ def selected_assessment(binding, recovery, report):
             raise BundleError(
                 "not-established", "Affected report definition identity differs"
             )
+
+
+def scoped_finalization_observation(client, observation):
+    """Corroborate v8 identity with the verbose v7 history snapshot."""
+    from adaptive_native_runtime import require
+
+    cursor = observation["cursor"]
+    status = client.verbose_status(
+        if_workspace_uuid=observation["workspace"], if_session_id=cursor["session"]
+    )
+    observed = status["observation"]
+    fields = (
+        "workspace",
+        "workspace_sequence",
+        "base",
+        "cursor",
+        "lifecycle",
+        "goal",
+        "selection",
+    )
+    require(
+        all(observed.get(key) == observation.get(key) for key in fields),
+        "Finalization observation changed",
+        "stale-observation",
+    )
+    return status
+
+
+def scoped_hardening(disposition, evidence, candidate, original):
+    """Verify original ordinal-two review evidence for a selected result."""
+    from adaptive_native_runtime import require
+
+    if disposition == "none":
+        require(
+            evidence is None and not original,
+            "Hardening evidence contradicts the selected disposition",
+        )
+        return
+    require(
+        disposition == "deferred"
+        and isinstance(evidence, dict)
+        and isinstance(original, dict)
+        and set(original) == {"review", "authority", "deferral"},
+        "Current original hardening deferral is unverified",
+        "not-established",
+    )
+    review, authority, deferral = (
+        original[key] for key in ("review", "authority", "deferral")
+    )
+    findings = review["original_result"].get("findings")
+    require(
+        review.get("provider") == "mulgae"
+        and review.get("ordinal") == 2
+        and review.get("candidate")
+        == deferral.get("candidate")
+        == authority.get("candidate")
+        == candidate
+        and review.get("operation")
+        == deferral.get("operation")
+        == authority.get("operation")
+        and authority.get("source") in {"user", "coordinator"}
+        and authority.get("decision") == "approved-hardening-deferral"
+        and authority.get("finding_ids") == deferral.get("finding_ids")
+        and isinstance(findings, list)
+        and bool(findings)
+        and all(
+            isinstance(row, dict)
+            and row.get("id")
+            and row.get("status") in {"resolved", "open"}
+            for row in findings
+        ),
+        "Hardening approval, candidate or original Mulgae finding lineage differs",
+        "not-established",
+    )
+    open_findings = [row for row in findings if row["status"] == "open"]
+    require(
+        bool(open_findings)
+        and all(
+            row.get("severity") == "low"
+            and all(
+                row.get(flag, False) is False
+                for flag in (
+                    "completion_required",
+                    "completion-required",
+                    "blocking",
+                    "mandatory",
+                )
+            )
+            and not row.get("required_criteria")
+            for row in open_findings
+        )
+        and sorted(row["id"] for row in open_findings)
+        == sorted(deferral["finding_ids"]),
+        "Hardening deferral does not cover the exact eligible open findings",
+        "not-established",
+    )
+
+
+def scoped_git_images(repository, paths):
+    """Read immutable Git composition and the declared target bytes."""
+    from adaptive_native_runtime import require
+
+    require(
+        isinstance(paths, list) and len(set(paths)) == len(paths),
+        "Invalid effect path scope",
+    )
+    head = git(repository, "rev-parse", "--verify", "HEAD")
+    index = git(repository, "--no-optional-locks", "ls-files", "--stage", "-z")
+    require(
+        head.returncode == index.returncode == 0, "Git effect baseline is unavailable"
+    )
+    targets = {}
+    for name in paths:
+        require(
+            isinstance(name, str)
+            and name == Path(name).as_posix()
+            and not Path(name).is_absolute()
+            and ".." not in Path(name).parts,
+            "Invalid effect path",
+        )
+        try:
+            targets[name] = sha256(read_regular(repository, Path(name)))
+        except BundleError as error:
+            if error.code != "missing":
+                raise
+            targets[name] = None
+    return {
+        "head": head.stdout.decode().strip(),
+        "index_digest": sha256(index.stdout),
+        "targets": targets,
+    }
+
+
+def scoped_worktree_fingerprint(repository, paths, ticket):
+    """Hash all non-target working-tree files, including ignored files and links."""
+    from adaptive_native_runtime import require
+
+    repository = Path(repository)
+    # Podway's transient SQLite read-side files and this owner's own journal
+    # ticket are control state. Git HEAD and index are verified separately.
+    excluded = {
+        *paths,
+        ticket.relative_to(repository).as_posix(),
+        ".podway/runtime/state.sqlite3-shm",
+        ".podway/runtime/state.sqlite3-wal",
+    }
+    digest = hash_object("sha256")
+
+    def fail(error):
+        raise BundleError(
+            "source-drift", "Cannot snapshot the complete working tree"
+        ) from error
+
+    try:
+        for parent, dirs, files in os.walk(repository, onerror=fail, followlinks=False):
+            parent = Path(parent)
+            dirs[:] = sorted(name for name in dirs if name != ".git")
+            for name in sorted(
+                set(files) | {name for name in dirs if (parent / name).is_symlink()}
+            ):
+                file = parent / name
+                relative = file.relative_to(repository).as_posix()
+                if name == ".git" or relative in excluded:
+                    continue
+                before = file.lstat()
+                if stat.S_ISLNK(before.st_mode):
+                    body = sha256(os.fsencode(os.readlink(file)))
+                else:
+                    require(
+                        stat.S_ISREG(before.st_mode),
+                        "Working tree has an unsupported file",
+                        "unsafe",
+                    )
+                    fd = os.open(
+                        file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+                    )
+                    with os.fdopen(fd, "rb") as stream:
+                        opened = os.fstat(stream.fileno())
+                        require(
+                            stat.S_ISREG(opened.st_mode)
+                            and os.path.samestat(opened, before),
+                            "Working-tree file identity changed during snapshot",
+                            "source-drift",
+                        )
+                        body = file_digest(stream, "sha256").hexdigest()
+                after = file.lstat()
+                require(
+                    os.path.samestat(before, after)
+                    and before.st_mtime_ns == after.st_mtime_ns
+                    and before.st_ctime_ns == after.st_ctime_ns,
+                    "Working-tree file changed during snapshot",
+                    "source-drift",
+                )
+                digest.update(
+                    canonical_json([os.fsencode(relative).hex(), before.st_mode, body])
+                )
+    except OSError as error:
+        fail(error)
+    return "sha256:" + digest.hexdigest()
+
+
+def scoped_staged_paths(repository):
+    from adaptive_native_runtime import require
+
+    names = git(
+        repository,
+        "--no-optional-locks",
+        "diff",
+        "--cached",
+        "--name-only",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-z",
+        "--",
+    )
+    require(names.returncode == 0, "Staged path inventory is unavailable")
+    return {os.fsdecode(name) for name in names.stdout.split(b"\0") if name}
+
+
+def scoped_owner_inputs(
+    client, *, roots, entrypoint, qualification, expected, grant_id
+):
+    """Load the scoped owner's verified inputs from a public runtime qualification."""
+    from adaptive_execution import scoped_execution_context, scoped_runtime_packet
+    from adaptive_native_runtime import checked_observation, require
+
+    require(client.generation == 3, "The effect owner requires explicit generation 3")
+    repository = client.repository
+    view = scoped_execution_context(
+        repository,
+        roots=roots,
+        entrypoint=entrypoint,
+        qualification=qualification,
+        client=client,
+    )
+    frame = view.get("expected") or {}
+    require(
+        isinstance(expected, dict) and frame.get("cursor") == expected,
+        "Effect owner cursor changed",
+        "stale-observation",
+    )
+    _, packet = scoped_runtime_packet(repository, entrypoint, qualification, roots)
+    workspace = frame["workspace_uuid"]
+    observation = checked_observation(
+        client.observe(if_workspace_uuid=workspace, if_session_id=expected["session"]),
+        workspace,
+        expected["session"],
+    )
+    grant = (packet.get("_retained_effect_grants") or {}).get(grant_id)
+    require(
+        isinstance(grant, dict),
+        "Effect owner has no original admitted grant",
+        "authority-required",
+    )
+    return client, observation, packet, grant
+
+
+def apply_owner_effect(
+    client,
+    *,
+    roots,
+    entrypoint,
+    qualification,
+    expected,
+    grant_id,
+    kind,
+    perform,
+):
+    """Public v3 entry point for the separate record, stage or task-commit owner."""
+    from adaptive_native_runtime import require
+
+    owners = {
+        "records": (scoped_write_records, "write_records"),
+        "stage": (scoped_stage, "stage"),
+        "commit": (scoped_task_commit, "task_commit"),
+    }
+    require(kind in owners and callable(perform), "Unknown external effect owner")
+    owner, callback = owners[kind]
+    inputs = scoped_owner_inputs(
+        client,
+        roots=roots,
+        entrypoint=entrypoint,
+        qualification=qualification,
+        expected=expected,
+        grant_id=grant_id,
+    )
+    return owner(*inputs, expected=expected, **{callback: perform})
+
+
+def scoped_run_owner(client, observation, packet, grant, *, kind, expected, perform):
+    """Run the existing owner's effect only inside the checked authorization."""
+    from adaptive_execution import scoped_effect_owner, scoped_reconcile_effect_owner
+    from adaptive_native_runtime import require
+
+    operation = grant.get("operation")
+    require(
+        isinstance(operation, str) and operation.strip(),
+        "Effect owner needs its exact original operation",
+    )
+    with scoped_effect_owner(
+        client, observation, packet, grant, kind=kind, expected=expected
+    ) as preflight:
+        perform()
+        admitted = grant | {"preflight": preflight, "consumed_by": operation}
+        receipt = scoped_owner_receipt(
+            client.repository, observation, packet["effect_approval"], admitted
+        )
+        scoped_reconcile_effect_owner(
+            client, observation, packet, admitted, receipt=receipt
+        )
+        return admitted, receipt
+
+
+def scoped_write_records(
+    client, observation, packet, grant, *, expected, write_records
+):
+    return scoped_run_owner(
+        client,
+        observation,
+        packet,
+        grant,
+        kind="records",
+        expected=expected,
+        perform=write_records,
+    )
+
+
+def scoped_stage(client, observation, packet, grant, *, expected, stage):
+    return scoped_run_owner(
+        client,
+        observation,
+        packet,
+        grant,
+        kind="stage",
+        expected=expected,
+        perform=lambda: stage(tuple(grant["paths"])),
+    )
+
+
+def scoped_task_commit(client, observation, packet, grant, *, expected, task_commit):
+    return scoped_run_owner(
+        client,
+        observation,
+        packet,
+        grant,
+        kind="commit",
+        expected=expected,
+        perform=task_commit,
+    )
+
+
+def scoped_recover_owner(client, observation, packet, grant, *, receipt=None):
+    from adaptive_execution import scoped_reconcile_effect_owner, scoped_store_lock
+
+    with scoped_store_lock(client.repository, observation["workspace"]):
+        scoped_reconcile_effect_owner(
+            client, observation, packet, grant, receipt=receipt
+        )
+
+
+def scoped_owner_receipt(repository, observation, approval, grant):
+    from adaptive_native_runtime import require
+
+    def capture(*args):
+        result = git(repository, "--no-optional-locks", *args)
+        require(
+            result.returncode == 0,
+            "Effect owner Git readback is unavailable",
+            "outcome-unknown",
+        )
+        return result.stdout
+
+    cursor = observation["cursor"]
+    kind = grant["kind"]
+    images = scoped_git_images(repository, grant["paths"])
+    receipt = {
+        "kind": kind,
+        "cursor": cursor,
+        "attempt": cursor["attempt"],
+        "approval": approval,
+        "candidate": grant["target"],
+        "grant": grant["id"],
+        "operation": grant["consumed_by"],
+        "postimages": images["targets"],
+        "preflight_digest": sha256(canonical_json(grant["preflight"])),
+    }
+    if kind == "stage":
+        receipt["index_digest"] = sha256(
+            capture("diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv")
+        )
+    if kind == "commit":
+        commit = images["head"]
+        receipt.update(
+            commit=commit,
+            tree=grant["tree"],
+            parent=grant["parent"],
+            trailers=grant["trailers"],
+            diff_digest=sha256(
+                capture("diff-tree", "--no-commit-id", "-p", "--binary", "-r", commit)
+            ),
+            residue_digest=sha256(
+                capture("-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z")
+            ),
+        )
+    if kind in {"records", "document"}:
+        require(
+            grant.get("after") == images["targets"]
+            and images["head"] == grant["before"]["head"]
+            and images["index_digest"] == grant["before"]["index_digest"],
+            "Writer result does not match the approved postimages",
+            "outcome-unknown",
+        )
+    return receipt
+
+
+def scoped_staged_tree(repository):
+    """Compute the exact staged tree without invoking a Git command that writes it."""
+    from adaptive_native_runtime import require
+
+    index = git(repository, "--no-optional-locks", "ls-files", "--stage", "-z")
+    algorithm = git(repository, "rev-parse", "--show-object-format")
+    require(
+        index.returncode == algorithm.returncode == 0,
+        "Staged composition is unavailable",
+    )
+    name = algorithm.stdout.decode().strip()
+    require(name in {"sha1", "sha256"}, "Git object format is unsupported")
+    root = {}
+    for row in index.stdout.rstrip(b"\0").split(b"\0") if index.stdout else ():
+        metadata, path = row.split(b"\t", 1)
+        mode, oid, stage = metadata.split()
+        require(stage == b"0", "Unmerged Git index cannot authorize a commit")
+        parts = path.split(b"/")
+        tree = root
+        for part in parts[:-1]:
+            tree = tree.setdefault(part, {})
+        tree[parts[-1]] = (mode, bytes.fromhex(oid.decode()))
+
+    def tree_digest(tree):
+        data = b""
+        for key, entry in sorted(
+            tree.items(),
+            key=lambda row: row[0] + (b"/" if isinstance(row[1], dict) else b""),
+        ):
+            mode, oid = (
+                (b"40000", tree_digest(entry)) if isinstance(entry, dict) else entry
+            )
+            data += mode + b" " + key + b"\0" + oid
+        return hash_object(name, f"tree {len(data)}\0".encode() + data).digest()
+
+    return tree_digest(root).hex()
+
+
+def scoped_effect_receipt(
+    repository, observation, receipt, approval, grant, *, revisions=()
+):
+    """Check an existing owner's effect and exact native approval without writing."""
+    from adaptive_native_runtime import require
+
+    cursor = observation["cursor"]
+    current = cursor["attempt"]
+    require(
+        isinstance(receipt, dict)
+        and isinstance(approval, dict)
+        and isinstance(grant, dict)
+        and (receipt.get("cursor") == cursor or receipt.get("cursor") in revisions)
+        and receipt.get("attempt") == current
+        and receipt.get("approval") == approval
+        and approval.get("active_attempt") == current
+        and receipt.get("candidate") == approval.get("candidate") == grant.get("target")
+        and receipt.get("grant") == grant.get("id")
+        and receipt.get("operation") == grant.get("consumed_by")
+        and isinstance(grant.get("consumed_by"), str)
+        and bool(grant["consumed_by"])
+        and isinstance(receipt.get("postimages"), dict)
+        and isinstance(grant.get("paths"), list)
+        and set(receipt["postimages"]) <= set(grant["paths"]),
+        "External effect is detached from the current approval, cursor or consumed grant",
+        "authority-required",
+    )
+    preflight = grant.get("preflight")
+    require(
+        isinstance(preflight, dict)
+        and preflight.get("cursor") in (receipt["cursor"], *revisions)
+        and preflight.get("grant") == grant["id"]
+        and preflight.get("approval") == sha256(canonical_json(approval))
+        and preflight.get("paths") == grant["paths"]
+        and receipt.get("preflight_digest") == sha256(canonical_json(preflight))
+        and preflight.get("kind") == receipt.get("kind"),
+        "Original pre-write verification is missing",
+        "authority-required",
+    )
+    original_grant = {
+        key: value
+        for key, value in grant.items()
+        if key not in {"preflight", "consumed_by", "native_approval"}
+    }
+    require(
+        preflight.get("grant_digest") == sha256(canonical_json(original_grant)),
+        "Original effect grant changed after the owner's verification",
+        "authority-required",
+    )
+    for path, digest in receipt["postimages"].items():
+        try:
+            actual = sha256(read_regular(repository, Path(path)))
+        except BundleError as error:
+            if error.code != "missing":
+                raise
+            actual = None
+        require(
+            actual == digest,
+            "External effect postimage changed",
+            "source-drift",
+        )
+    kind = receipt.get("kind")
+    require(
+        kind in {"document", "records", "stage", "commit", "no-new-commit"},
+        "Unknown external effect receipt",
+    )
+    if kind == "stage":
+        index = git(
+            repository,
+            "--no-optional-locks",
+            "diff",
+            "--cached",
+            "--binary",
+            "--no-ext-diff",
+            "--no-textconv",
+        )
+        names = git(
+            repository,
+            "--no-optional-locks",
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "-z",
+        )
+        require(
+            not index.returncode
+            and names.returncode == 0
+            and set(os.fsdecode(names.stdout).rstrip("\0").split("\0")) - {""}
+            <= set(grant["paths"])
+            and sha256(index.stdout) == receipt.get("index_digest"),
+            "Staged receipt differs",
+        )
+    if kind == "commit":
+        commit = receipt.get("commit")
+        require(
+            isinstance(commit, str)
+            and len(commit) in {40, 64}
+            and all(c in "0123456789abcdef" for c in commit),
+            "Invalid commit receipt",
+        )
+        observed = git(
+            repository,
+            "--no-replace-objects",
+            "show",
+            "-s",
+            "--format=%T%n%P%n%B",
+            commit,
+        )
+        require(not observed.returncode, "Commit receipt is unreadable")
+        tree, parent, message = observed.stdout.decode().split("\n", 2)
+        diff = git(
+            repository,
+            "--no-replace-objects",
+            "diff-tree",
+            "--no-commit-id",
+            "-p",
+            "--binary",
+            "-r",
+            commit,
+        )
+        names = git(
+            repository,
+            "--no-replace-objects",
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "--no-renames",
+            "-r",
+            "-z",
+            parent,
+            commit,
+        )
+        head = git(repository, "rev-parse", "--verify", "HEAD")
+        actual_paths = set(os.fsdecode(names.stdout).rstrip("\0").split("\0")) - {""}
+        require(
+            not diff.returncode
+            and names.returncode == head.returncode == 0
+            and head.stdout.decode().strip() == commit
+            and actual_paths
+            and actual_paths <= set(grant["paths"])
+            and set(receipt["postimages"]) == actual_paths
+            and sha256(diff.stdout) == receipt.get("diff_digest")
+            and tree == receipt.get("tree") == grant.get("tree")
+            and parent
+            == receipt.get("parent")
+            == grant.get("parent")
+            == preflight["before"]["head"],
+            "Commit paths, HEAD, approved tree, parent or diff differs",
+        )
+        trailers = receipt.get("trailers")
+        require(
+            isinstance(trailers, dict)
+            and set(trailers) == {"Aquarium-Workflow", "Aquarium-Epic", "Aquarium-Task"}
+            and all(
+                [line for line in message.splitlines() if line.startswith(key + ":")]
+                == [f"{key}: {value}"]
+                for key, value in trailers.items()
+            ),
+            "Commit attribution differs",
+        )
+    if "residue_digest" in receipt or kind in {"commit", "no-new-commit"}:
+        residue = git(
+            repository,
+            "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=false",
+            "status",
+            "--porcelain=v1",
+            "-z",
+        )
+        require(
+            not residue.returncode
+            and sha256(residue.stdout) == receipt.get("residue_digest"),
+            "Git residue differs",
+        )
+    return True

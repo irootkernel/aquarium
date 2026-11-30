@@ -96,6 +96,17 @@ PYTHON_FILES := \
 	tests/unit/test_adaptive_promotion_v3_unit.py \
 	tests/unit/test_adaptive_qualification_v3_unit.py \
 	tests/unit/test_adaptive_suitability_v3_unit.py \
+	plugins/aquarium/shared/adaptive_native_runtime.py \
+	tests/smoke_adaptive_runtime_v3.py \
+	tests/unit/test_adaptive_native_runtime_v3_unit.py \
+	tests/unit/test_adaptive_execution_v3_unit.py \
+	tests/unit/test_adaptive_roles_v3_unit.py \
+	tests/unit/test_adaptive_channel_v3_unit.py \
+	tests/unit/test_adaptive_design_v3_unit.py \
+	tests/unit/test_adaptive_diagnosis_v3_unit.py \
+	tests/unit/test_adaptive_squad_v3_unit.py \
+	tests/unit/test_adaptive_finalization_v3_unit.py \
+	tests/unit/test_adaptive_supersede_v3_unit.py \
 	tests/vm/run_acceptance.py \
 	tests/vm/native_observation.py \
 	tests/vm/p04_followup.py \
