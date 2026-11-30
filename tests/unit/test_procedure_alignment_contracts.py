@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import subprocess
 from functools import cache
@@ -4259,54 +4258,6 @@ def test_local_core_and_rework_consumers_bind_current_settlement() -> None:
             } <= set(source["items"])
             if family == "validation":
                 assert "current-required-evidence-gaps" in source["items"]
-
-
-def test_validation_local_profiles_match_the_actual_clean_audit_guards() -> None:
-    spec = importlib.util.spec_from_file_location(
-        "podway_runtime_qualification", ROOT / "tests/podway_runtime_qualification.py"
-    )
-    assert spec is not None and spec.loader is not None
-    runtime = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(runtime)
-
-    procedure = load_procedure("aquarium-validation-v2.yaml")
-    graph = nodes(procedure)
-    audit = procedure["node_definitions"][graph["audit"]["use"]]
-    for scenario in ("validation-local-settled", "validation-local-retry"):
-        managed = runtime.ManagedRuntime(Path("/unused/podway"), PROCEDURES, 1)
-        managed.scenario = scenario
-        managed.current_procedure_id = "aquarium-validation-v2"
-        values = {}
-        for item in audit["items"]:
-            if item["type"] in {"integer", "check_result"}:
-                constraints = {
-                    key: item[key]
-                    for key in ("minimum", "operation_id", "operation_digest")
-                    if key in item
-                }
-                value = managed.value_for(
-                    {
-                        "item_id": item["id"],
-                        "type": item["type"],
-                        "constraints": constraints,
-                    },
-                    "audit",
-                )
-                values["audit", item["id"]] = (
-                    value["value"] if item["type"] == "integer" else value
-                )
-        assert all(
-            values["audit", item] == 0
-            for item in (
-                "confirmed-gap-count",
-                "blocking-gap-count",
-                "eligible-low-gap-count",
-                "confirmation-needed-gap-count",
-            )
-        )
-        choices = options(procedure, graph["decide-gaps"]["use"])
-        assert guards_match(choices["clean"], values)
-        assert not guards_match(choices["low-only"], values)
 
 
 def test_goal_current_unverified_evidence_owner_binds_its_local_target() -> None:

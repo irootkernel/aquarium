@@ -1,0 +1,74 @@
+schema: podway.execution-group/v1
+id: aquarium-delegated-example-default-v3
+version: "1"
+name: Aquarium delegated review work
+purpose: Bind a synthetic reviewer and return its accepted result.
+node_definitions:
+  review:
+    type: action
+    title: Receive the synthetic review
+    intent: Reconcile the caller-owned work receipt before completing.
+    items:
+      - id: result
+        type: text
+        prompt: Record the exact review result.
+        required: true
+        min_length: 0
+        max_length: 1000
+        multiline: true
+      - id: note
+        type: text
+        prompt: Record an optional scope note.
+        required: false
+        min_length: 0
+        max_length: 1000
+        multiline: true
+  returned:
+    type: action
+    title: Return the accepted review
+    intent: Copy the accepted result into the Group return interface.
+    items:
+      - id: result
+        type: text
+        prompt: Record the exact review result.
+        required: true
+        min_length: 0
+        max_length: 1000
+        multiline: true
+graph:
+  entry: review
+  nodes:
+    - id: review
+      use: review
+      evidence_from:
+        - scope: plan
+          required: true
+          items:
+            - scope
+      delegation:
+        binding_ref: fixture-specialist
+        role_ref: reviewer
+        role_snapshot_digest: sha256:fbddf1e24ade2305fe4c9cedb6beb793bb038e33adcb8aaa68d32ef10bd69fa5
+        max_rounds: 3
+        after_accept: retain
+      next: returned
+    - id: returned
+      use: returned
+      evidence_from:
+        - scope: local
+          node: review
+          required: true
+          items:
+            - result
+      terminal: true
+manual_rework:
+  allowed_targets:
+    - review
+plan_inputs:
+  - id: scope
+    type: text
+    prompt: Record the fixture input.
+    required: true
+    min_length: 0
+    max_length: 1000
+    multiline: true

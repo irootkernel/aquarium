@@ -1,4 +1,4 @@
-"""Verify one exact Podway v0.2.17 binary against Aquarium Procedures."""
+"""Verify the exact Podway v0.2.19 release from a disposable Aquarium checkout."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
-import subprocess
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -23,20 +23,22 @@ if RUNTIME_SPEC is None or RUNTIME_SPEC.loader is None:
 podway_runtime_qualification = importlib.util.module_from_spec(RUNTIME_SPEC)
 RUNTIME_SPEC.loader.exec_module(podway_runtime_qualification)
 
-EXPECTED_VERSION = "v0.2.17"
+EXPECTED_VERSION = "v0.2.19"
 OUTPUT_SCHEMA = "podway.output/v4"
-DIAGNOSTICS_SCHEMA = "podway.procedure-diagnostics-result/v1"
-SOURCE_SCHEMA = "podway.procedure-source-result/v1"
-PREVIEW_SCHEMA = "podway.procedure-preview-result/v1"
-DELEGATED_PREVIEW_SCHEMA = "podway.procedure-preview-result/v2"
-RESULT_SCHEMA = "aquarium-podway-compatibility.v11"
+AUTHORING_SCHEMA = "podway.successor-authoring-result/v1"
+RESULT_SCHEMA = "aquarium-podway-compatibility.v12"
 COMMAND_TIMEOUT_SECONDS = 30
+BASE_SCHEMA = "podway.procedure/v3"
+GROUP_SCHEMA = "podway.execution-group/v1"
+MANAGED = Path("plugins/aquarium/assets/podway/procedures")
+PACKAGED = Path("plugins/aquarium/assets/adaptive/reusable")
+FIXTURES = Path("tests/fixtures/podway")
 PROCEDURE_NAMES = (
-    "aquarium-design-v2.yaml",
-    "aquarium-goal-v2.yaml",
-    "aquarium-task-v2.yaml",
-    "aquarium-validation-v2.yaml",
-    "aquarium-war-room-v2.yaml",
+    "aquarium-design-v3.yaml",
+    "aquarium-goal-v3.yaml",
+    "aquarium-task-v3.yaml",
+    "aquarium-validation-v3.yaml",
+    "aquarium-war-room-v3.yaml",
 )
 
 
@@ -50,31 +52,64 @@ def exact_binary(value: str | None) -> Path:
     path = Path(value)
     if not path.is_absolute():
         raise CompatibilityError("PODWAY_BIN must be an absolute path")
+    # macOS names its physical temporary root through the system /tmp alias.
+    temporary = Path("/tmp")
+    if path.is_relative_to(temporary):
+        path = temporary.resolve() / path.relative_to(temporary)
     if path.is_symlink() or path.resolve() != path:
         raise CompatibilityError(
             "PODWAY_BIN and its path components must not be symlinks"
         )
-    if not path.is_file():
-        raise CompatibilityError("PODWAY_BIN must be a regular file")
-    if not os.access(path, os.X_OK):
-        raise CompatibilityError("PODWAY_BIN must be executable")
+    if not path.is_file() or not os.access(path, os.X_OK):
+        raise CompatibilityError("PODWAY_BIN must be an executable regular file")
+    if podway_runtime_qualification.sha256_file(path) != (
+        podway_runtime_qualification.RELEASE_BINARY_SHA256
+    ):
+        raise CompatibilityError("PODWAY_BIN does not match the official binary digest")
     return path
 
 
-def run(binary: Path, arguments: list[str], repository: Path) -> tuple[int, Any]:
-    try:
-        completed = subprocess.run(
-            [str(binary), "--contract-generation", "2", *arguments],
-            cwd=repository,
-            capture_output=True,
-            text=True,
-            timeout=COMMAND_TIMEOUT_SECONDS,
-            check=False,
+def pair_inventory():
+    def group(base):
+        return base.with_name(base.stem.removesuffix("-v3") + "-default-v3.yaml")
+
+    pairs = [(MANAGED / name, group(MANAGED / name), None) for name in PROCEDURE_NAMES]
+    for owner in ("handler", "squad"):
+        for family in ("goal", "validation"):
+            base = PACKAGED / f"epic-{owner}-{family}-v3.yaml"
+            pairs.append((base, group(base), base.with_suffix(".binding.json")))
+    for fixture in ("agent-interaction", "delegated-example"):
+        base = FIXTURES / f"{fixture}-v3.yaml"
+        pairs.append((base, group(base), None))
+    control = PACKAGED / "task-goal-control-v3.yaml"
+    pairs.append(
+        (
+            control,
+            MANAGED / "aquarium-task-default-v3.yaml",
+            control.with_suffix(".binding.json"),
         )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise CompatibilityError(
-            f"Podway execution failed: {type(error).__name__}"
-        ) from error
+    )
+    return pairs
+
+
+def child(arguments, repository):
+    runtime = podway_runtime_qualification
+    with tempfile.TemporaryDirectory(
+        dir=Path("/tmp").resolve(), prefix="aquarium-podway-cli-"
+    ) as directory:
+        return runtime.bounded_process(
+            arguments,
+            cwd=repository,
+            environment=runtime.fixture_environment(Path(directory)),
+            timeout_seconds=COMMAND_TIMEOUT_SECONDS,
+            expected_exit=None,
+        )
+
+
+def run(binary: Path, arguments: list[str], repository: Path) -> tuple[int, Any]:
+    completed = child(
+        [str(binary), "--contract-generation", "2", *arguments], repository
+    )
     try:
         payload = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
@@ -88,113 +123,90 @@ def require_version(binary: Path, repository: Path, name: str = "podway") -> Non
         raise CompatibilityError(f"{name} must report exactly {EXPECTED_VERSION}")
 
 
-def procedure_result(payload: Any) -> dict[str, Any]:
-    if not isinstance(payload, dict):
-        raise CompatibilityError("Podway procedure output must be an object")
+def authoring_result(payload, stage):
+    command = f"procedure.{stage}"
+    result = payload.get("result") if isinstance(payload, dict) else None
     if (
-        payload.get("schema") != OUTPUT_SCHEMA
-        or payload.get("command") != "procedure.check"
+        not isinstance(result, dict)
+        or payload.get("schema") != OUTPUT_SCHEMA
+        or payload.get("command") != command
+        or result.get("schema") != AUTHORING_SCHEMA
+        or result.get("operation") != command
     ):
-        raise CompatibilityError("Podway procedure output envelope is incompatible")
-    result = payload.get("result")
-    if not isinstance(result, dict) or result.get("schema") != DIAGNOSTICS_SCHEMA:
-        raise CompatibilityError("Podway procedure diagnostics schema is incompatible")
+        raise CompatibilityError(f"incompatible {stage} authoring envelope")
     return result
 
 
-def require_valid_procedure(binary: Path, repository: Path, procedure: Path) -> None:
+def procedure_result(payload):
+    return authoring_result(payload, "check")
+
+
+def require_valid_procedure(binary: Path, repository: Path, procedure: Path):
     relative = procedure.relative_to(repository).as_posix()
-    document = yaml.safe_load(procedure.read_bytes())
-    delegated = [
-        node["id"]
-        for node in document.get("graph", {}).get("nodes", [])
-        if "delegation" in node
-    ]
-    preview_schema = DELEGATED_PREVIEW_SCHEMA if delegated else PREVIEW_SCHEMA
+    raw = procedure.read_bytes()
+    document = yaml.safe_load(raw)
     stages = (
-        ("format", ["--check"], SOURCE_SCHEMA),
-        ("validate", [], DIAGNOSTICS_SCHEMA),
-        ("vet", [], DIAGNOSTICS_SCHEMA),
-        ("lint", ["--warnings-as-errors"], DIAGNOSTICS_SCHEMA),
-        ("check", ["--warnings-as-errors"], DIAGNOSTICS_SCHEMA),
-        ("preview", [], preview_schema),
+        ("format", ["--check"]),
+        ("validate", []),
+        ("vet", []),
+        ("lint", ["--warnings-as-errors"]),
+        ("check", ["--warnings-as-errors"]),
+        ("preview", []),
     )
-    results: dict[str, dict[str, Any]] = {}
-    for stage, flags, schema in stages:
+    digest = None
+    for stage, flags in stages:
         exit_code, payload = run(
-            binary,
-            ["--json", "procedure", stage, *flags, relative],
-            repository,
+            binary, ["--json", "procedure", stage, *flags, relative], repository
         )
+        result = authoring_result(payload, stage)
+        observed = result.get("digest")
         if (
             exit_code != 0
-            or not isinstance(payload, dict)
-            or payload.get("schema") != OUTPUT_SCHEMA
-            or payload.get("command") != f"procedure.{stage}"
+            or result.get("file") != relative
+            or result.get("document_schema") != document["schema"]
+            or not isinstance(observed, str)
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", observed) is None
+            or (digest is not None and observed != digest)
         ):
             raise CompatibilityError(
-                f"canonical Procedure failed {stage}: {procedure.name}"
+                f"canonical Procedure failed {stage}: {relative}: {result.get('diagnostics')}"
             )
-        result = payload.get("result")
-        if not isinstance(result, dict) or result.get("schema") != schema:
-            raise CompatibilityError(
-                f"canonical Procedure returned an incompatible {stage} result: "
-                f"{procedure.name}"
+        digest = observed
+        if stage == "format":
+            ready = result.get("mode") == "check" and result.get("changed") is False
+        elif stage == "preview":
+            ready = (
+                result.get("admissible") is True
+                and result.get("checks")
+                == {"validate": True, "vet": True, "lint": True}
+                and result.get("document_id") == document["id"]
+                and result.get("document_version") == document["version"]
             )
-        if (
-            stage in {"validate", "vet", "lint", "check"}
-            and result.get("valid") is not True
-        ):
-            raise CompatibilityError(
-                f"canonical Procedure was rejected by {stage}: {procedure.name}"
-            )
-        results[stage] = result
-    preview = results["preview"]
-    if delegated and (
-        preview.get("delegated_placement_count") != len(delegated)
-        or preview.get("delegated_placements") != delegated
-    ):
-        raise CompatibilityError("delegated preview omitted or changed placements")
-    digest = preview.get("procedure_digest")
-    suggestion = preview.get("start_suggestion", {}).get("argv")
-    if (
-        preview.get("admissible") is not True
-        or preview.get("procedure_id") != procedure.stem
-        or not isinstance(digest, str)
-        or suggestion
-        != [
-            "podway",
-            "start",
-            "--procedure",
-            relative,
-            "--expect-procedure-digest",
-            digest,
-            "--task",
-            "<title>",
-        ]
-    ):
-        raise CompatibilityError(
-            f"canonical Procedure preview was not exactly digest-fenced: {procedure.name}"
-        )
-
-
-def require_rejected_procedure(
-    binary: Path, repository: Path, procedure: Path, contract: str
-) -> None:
-    exit_code, payload = run(
-        binary,
-        ["--json", "procedure", "check", "--warnings-as-errors", str(procedure)],
-        repository,
-    )
-    result = procedure_result(payload)
-    diagnostics = result.get("diagnostics")
-    if (
-        exit_code == 0
-        or result.get("valid") is not False
-        or not isinstance(diagnostics, list)
-        or not diagnostics
-    ):
-        raise CompatibilityError(f"Podway did not reject {contract}")
+            if document["schema"] == BASE_SCHEMA:
+                ready &= result.get("start_argv") == [
+                    "podway",
+                    "start",
+                    "--procedure",
+                    relative,
+                    "--expect-procedure-digest",
+                    digest,
+                    "--task",
+                    "<task>",
+                ]
+            else:
+                ready &= (
+                    document["schema"] == GROUP_SCHEMA and "start_argv" not in result
+                )
+        else:
+            ready = result.get("valid") is True and result.get("diagnostics_total") == 0
+        if not ready:
+            raise CompatibilityError(f"incompatible {stage} result for {relative}")
+    return document, {
+        "id": document["id"],
+        "version": document["version"],
+        "digest": digest,
+        "source_sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+    }
 
 
 def replace_once(source: bytes, old: bytes, new: bytes, contract: str) -> bytes:
@@ -203,100 +215,191 @@ def replace_once(source: bytes, old: bytes, new: bytes, contract: str) -> bytes:
     return source.replace(old, new, 1)
 
 
-def repository_identity(repository: Path) -> tuple[str, bool]:
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=repository,
-        capture_output=True,
-        text=True,
-        timeout=COMMAND_TIMEOUT_SECONDS,
-        check=False,
-    )
-    status = subprocess.run(
-        ["git", "status", "--porcelain=v1"],
-        cwd=repository,
-        capture_output=True,
-        text=True,
-        timeout=COMMAND_TIMEOUT_SECONDS,
-        check=False,
-    )
-    revision = head.stdout.strip()
-    if head.returncode != 0 or len(revision) != 40 or status.returncode != 0:
-        raise CompatibilityError("cannot bind compatibility evidence to Aquarium Git")
-    if status.stdout:
+def negative_declarations(binary, repository):
+    control = (repository / MANAGED / "aquarium-task-v3.yaml").read_bytes()
+    design = (repository / MANAGED / "aquarium-design-default-v3.yaml").read_bytes()
+    goal = (repository / MANAGED / "aquarium-goal-default-v3.yaml").read_bytes()
+    rejected = {
+        "v2-schema": (
+            control.replace(b"podway.procedure/v3", b"podway.procedure/v2", 1),
+            "schema",
+        ),
+        "unguarded-replan": (
+            re.sub(
+                rb"(?ms)(^      - id: replan\n.*?)(^        guards:\n.*?)(?=^      - id:|^    reason:)",
+                rb"\1",
+                goal,
+                count=1,
+            ),
+            "graph.nodes.routes",
+        ),
+        "max_item_length=8193": (
+            replace_once(
+                design, b"max_item_length: 200", b"max_item_length: 8193", "list item"
+            ),
+            "list",
+        ),
+        "max_total_length=1000001": (
+            replace_once(
+                design,
+                b"max_total_length: 2400",
+                b"max_total_length: 1000001",
+                "list total",
+            ),
+            "list",
+        ),
+        "unknown_top_level_field": (
+            b"unknown_field: true\n" + control,
+            "$",
+        ),
+    }
+    if rejected["unguarded-replan"][0] == goal:
         raise CompatibilityError(
-            "cannot bind compatibility evidence to a dirty Aquarium worktree"
+            "replan guard negative fixture did not change its source"
         )
-    return revision, True
+    results = {}
+    with tempfile.TemporaryDirectory(
+        dir=Path("/tmp").resolve(), prefix="aquarium-podway-negative-"
+    ) as directory:
+        parent = Path(directory)
+        root = parent / "worktree"
+        root.mkdir()
+        if child(["git", "init", "-q"], root).returncode != 0:
+            raise CompatibilityError("could not initialize the declaration fixture")
+        for index, (contract, (contents, expected)) in enumerate(rejected.items()):
+            path = root / f"negative-{index}.yaml"
+            path.write_bytes(contents)
+            exit_code, payload = run(
+                binary,
+                ["--json", "procedure", "check", "--warnings-as-errors", path.name],
+                root,
+            )
+            result = procedure_result(payload)
+            codes = [row["code"] for row in result.get("diagnostics", [])]
+            if (
+                exit_code == 0
+                or result.get("valid") is not False
+                or not any(
+                    row["code"] == "AUTHORING_SCHEMA_INVALID"
+                    and (
+                        expected == row["field"]
+                        or row["field"] == f"list {contract.split('=')[0]}"
+                    )
+                    for row in result.get("diagnostics", [])
+                )
+            ):
+                raise CompatibilityError(
+                    f"unexpected diagnostics for {contract}: {codes}"
+                )
+            if path.read_bytes() != contents:
+                raise CompatibilityError(f"refused declaration changed: {contract}")
+            results[contract] = codes
+        outside = parent / "outside.yaml"
+        outside.write_bytes(control)
+        link = root / "escape.yaml"
+        link.symlink_to(outside)
+        for path, error in (
+            (str(outside), "REQUEST_INVALID"),
+            (link.name, "PATH_OUTSIDE_WORKTREE"),
+        ):
+            exit_code, payload = run(
+                binary, ["--json", "procedure", "preview", path], root
+            )
+            if (
+                exit_code == 0
+                or payload.get("schema") != "podway.error/v2"
+                or payload.get("code") != error
+            ):
+                raise CompatibilityError(
+                    f"worktree escape was not specifically refused: {payload}"
+                )
+        if outside.read_bytes() != control or (root / ".podway/runtime").exists():
+            raise CompatibilityError("authoring refusal changed the fixture")
+        results["worktree-escaping-path"] = ["REQUEST_INVALID", "PATH_OUTSIDE_WORKTREE"]
+    return results
 
 
 def verify(binary: Path, repository: Path) -> dict[str, Any]:
-    aquarium_head, aquarium_worktree_clean = repository_identity(repository)
-    require_version(binary, repository)
-    identity_exit, identity_payload = run(
-        binary, ["--json", "version", "--identity"], repository
+    if sys.flags.optimize != 0:
+        raise CompatibilityError("compatibility requires Python without optimization")
+    aquarium_head, aquarium_tree_sha = podway_runtime_qualification.check_repository(
+        repository
     )
+    binary = exact_binary(str(binary))
+    require_version(binary, repository)
+    code, payload = run(binary, ["--json", "version", "--identity"], repository)
+    if code != 0:
+        raise CompatibilityError("official CLI identity failed")
+    runtime = podway_runtime_qualification
+    identity = runtime.release_identity(runtime.process_for_payload(code, payload))
+
+    pairs = pair_inventory()
+    paths = dict.fromkeys(path for base, group, _ in pairs for path in (base, group))
+    verified = {}
+    for relative in paths:
+        path = runtime.checkout_input(repository, relative)
+        verified[relative] = require_valid_procedure(binary, repository, path)
+    shared = repository / "plugins/aquarium/shared"
+    sys.path.insert(0, str(shared))
     try:
-        if identity_exit != 0:
-            raise podway_runtime_qualification.RuntimeQualificationError(
-                "CLI identity failed"
+        from adaptive_admission import check_pair_interface
+        from adaptive_definitions import parse_definition
+    finally:
+        sys.path.remove(str(shared))
+    pair_results = []
+    for base, group, binding_path in pairs:
+        base_doc, base_identity = verified[base]
+        group_doc, group_identity = verified[group]
+        check_pair_interface(base_doc, group_doc)
+        if binding_path:
+            binding = parse_definition(
+                runtime.checkout_input(repository, binding_path).read_bytes()
             )
-        podway_runtime_qualification.release_identity(
-            subprocess.CompletedProcess(
-                [], identity_exit, json.dumps(identity_payload).encode(), b""
-            )
+            if binding["base"] != base_identity or binding["group"] != group_identity:
+                raise CompatibilityError(
+                    f"packaged binding does not match native authoring: {binding_path}"
+                )
+        pair_results.append(
+            {
+                "base": str(base),
+                "group": str(group),
+                "binding": str(binding_path) if binding_path else None,
+                "base_identity": base_identity,
+                "group_identity": group_identity,
+            }
         )
-    except podway_runtime_qualification.RuntimeQualificationError as error:
-        raise CompatibilityError(str(error)) from error
-    procedures = repository / "plugins/aquarium/assets/podway/procedures"
-    for name in PROCEDURE_NAMES:
-        require_valid_procedure(binary, repository, procedures / name)
 
-    goal = (procedures / "aquarium-goal-v2.yaml").read_bytes()
-    negative_fixtures = {
-        "max_item_length=8193": replace_once(
-            goal,
-            b"        max_item_length: 128\n",
-            b"        max_item_length: 8193\n",
-            "max_item_length",
-        ),
-        "max_total_length=1000001": replace_once(
-            goal,
-            b"        max_total_length: 1000000\n",
-            b"        max_total_length: 1000001\n",
-            "max_total_length",
-        ),
-        "unknown_top_level_field": b"unknown_field: true\n" + goal,
-    }
-    with tempfile.TemporaryDirectory(prefix="aquarium-podway-compat-") as directory:
-        fixture_root = Path(directory)
-        for index, (contract, contents) in enumerate(negative_fixtures.items()):
-            fixture = fixture_root / f"negative-{index}.yaml"
-            fixture.write_bytes(contents)
-            require_rejected_procedure(binary, repository, fixture, contract)
-
-    try:
-        runtime = podway_runtime_qualification.qualify_runtime(binary, repository)
-    except podway_runtime_qualification.RuntimeQualificationError as error:
-        raise CompatibilityError(str(error)) from error
-
+    negatives = negative_declarations(binary, repository)
     return {
         "schema": RESULT_SCHEMA,
         "podway_version": EXPECTED_VERSION,
+        "podway_identity": identity,
         "aquarium_head": aquarium_head,
-        "aquarium_worktree_clean": aquarium_worktree_clean,
-        "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-        "canonical_procedure_count": len(PROCEDURE_NAMES),
-        "negative_declaration_contracts": list(negative_fixtures),
-        **runtime,
+        "aquarium_tree_sha": aquarium_tree_sha,
+        "aquarium_worktree_clean": True,
+        "binary_sha256": runtime.sha256_file(binary),
+        "canonical_procedure_count": len(paths),
+        "pair_check_count": len(pair_results),
+        "packaged_binding_check_count": sum(
+            row["binding"] is not None for row in pair_results
+        ),
+        "pair_checks": pair_results,
+        "negative_declaration_contracts": negatives,
+        **runtime.qualify_runtime(binary, repository),
     }
 
 
 def main() -> int:
     repository = Path(__file__).resolve().parents[1]
     try:
-        result = verify(exact_binary(os.environ.get("PODWAY_BIN")), repository)
-    except (CompatibilityError, OSError) as error:
+        result = verify(Path(os.environ.get("PODWAY_BIN", "")), repository)
+    except (
+        CompatibilityError,
+        podway_runtime_qualification.RuntimeQualificationError,
+        OSError,
+        ValueError,
+        RuntimeError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))

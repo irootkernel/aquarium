@@ -166,7 +166,9 @@ def matches_restoration(prepared, cleanup, inventory):
 
 
 def restoration_verified(results, binding, *, inventory_name="inventories.json"):
-    phase_receipt(results / "candidate.json", binding)
+    candidate = physical(results / "candidate.json")
+    if candidate.exists():
+        phase_receipt(candidate, binding)
     prepared = phase_receipt(results / "prepared.json", binding)
     cleanup = phase_receipt(results / "consumer-cleanup.json", binding)
     receipt = document(results / "consumer-result.json")
@@ -237,11 +239,20 @@ def verify_export(results, binding, consumed, required_outputs, native):
     require_binding(consumed, binding)
     stage = document(results / STAGE)
     require_binding(stage, binding)
+    observed = physical(results / "candidate.json").is_file()
+    present = set(OUTPUTS)
+    if not observed:
+        if (
+            native.get("final_verdict") not in {"FAIL", "INCOMPLETE"}
+            or consumed.get("candidate_verification") != "unobserved"
+        ):
+            return False
+        present.remove("candidate.json")
     if consumed["evidence_sha256"] != {
-        name: digest(results / name) for name in OUTPUTS if name != "result.json"
+        name: digest(results / name) for name in present if name != "result.json"
     } or stage["evidence_sha256"] != {
         name: digest(results / name)
-        for name in OUTPUTS
+        for name in present
         if name not in (STAGE, "result.json")
     }:
         return False
@@ -249,6 +260,8 @@ def verify_export(results, binding, consumed, required_outputs, native):
     outcomes = case_outcomes(document(results / INDEX), binding, members)
     restored = restoration_verified(results, binding)
     expected = stage_outcome(outcomes, restored)
+    if not observed and expected == "pass":
+        expected = "incomplete"
     return (
         stage["state"] == "collected"
         and stage["outcome"] == consumed["outcome"] == expected
@@ -400,7 +413,11 @@ def capture_failed_restoration(work, binding):
     if not violations:
         return False
 
-    phase_receipt(work / "candidate.json", binding)
+    candidate = physical(work / "candidate.json")
+    if candidate.exists():
+        phase_receipt(candidate, binding)
+    else:
+        phase_receipt(work / "prepared.json", binding)
     capture(
         work,
         binding,
@@ -490,6 +507,9 @@ def stage_evidence(results, binding):
                 shutil.copyfile(physical(work / source), draft / name)
             restored = restoration_verified(draft, binding)
         outcome = stage_outcome(outcomes, restored)
+        candidate_observed = (draft / "candidate.json").is_file()
+        if outcome == "pass" and not candidate_observed:
+            outcome = "incomplete"
         pins = {
             name: digest(draft / name) for name in OUTPUTS if (draft / name).is_file()
         }
@@ -519,6 +539,9 @@ def stage_evidence(results, binding):
             "scope": SCOPE,
             "outcome": outcome,
             "consumer_cleanup": "verified" if restored else "unverified",
+            "candidate_verification": "observed"
+            if candidate_observed
+            else "unobserved",
             "evidence_sha256": {**pins, STAGE: digest(draft / STAGE)},
         }
         lib.write_document(draft / "result.json", result)

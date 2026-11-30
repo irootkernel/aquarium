@@ -61,7 +61,7 @@ approval and fences.
 For full selected values, `evidence read --source <node|@plan|@execution-result> --item <id>`
 in the exact Gen2 JSON workspace returns `podway.scoped-evidence-read-result/v1`.
 Match current consumer, source attempt, revision and digest across pages.
-These command and HANDS expectations are documented here. TASK-239/240 own
+The compatibility harness and installed acceptance procedures cover
 the runtime qualification.
 
 ### Managed exemplars
@@ -76,7 +76,7 @@ The five managed graphs account for 50 Base and 67 Group nodes.
 | [aquarium-task-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-task-v3.yaml) | [aquarium-task-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-task-default-v3.yaml) | 10 + 17. Integer review ordinals, `refine` with `skip: {allowed: true, reason_required: true}`, optional downstream refinement evidence and minimal `manual_rework`. |
 | [aquarium-design-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-v3.yaml) | [aquarium-design-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-default-v3.yaml) | 10 + 9. `required_when`, bounded lists, pinned `check_result` and `field: outcome`. Read-only drafts precede Base `approve-diff`. |
 | [aquarium-war-room-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-war-room-v3.yaml) | [aquarium-war-room-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-war-room-default-v3.yaml) | 10 + 9. Artifact and list evidence, `decide-cause-and-scope` empty/nonempty guards, product non-modification and approved Base diagnostic records. |
-| `tests/fixtures/podway/delegated-example-v3.yaml` | `tests/fixtures/podway/delegated-example-default-v3.yaml` | Pending TASK-239. Covers `binding_ref`, `role_ref`, `role_snapshot_digest`, `max_rounds`, `after_accept` and delegation acceptance/receipts. |
+| [Delegated example Base](../../tests/fixtures/podway/delegated-example-v3.yaml) | [Delegated example Group](../../tests/fixtures/podway/delegated-example-default-v3.yaml) | Covers `binding_ref`, `role_ref`, `role_snapshot_digest`, `max_rounds`, `after_accept` and delegation acceptance/receipts. |
 
 Use reusable `node_definitions`, Action and Decision-local items and Decision
 `reason: {required: true, prompt: ...}`. Keep required conditional controllers
@@ -140,7 +140,15 @@ round.
 
 ## Compatibility Evidence
 
-A local development Podway binary can establish development-contract evidence. It cannot satisfy a release requirement that names an official archive and checksum. When the release policy requires Podway v0.2.19 compatibility, the required invocation is `PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> gaori run test-podway-compat` against the exact Aquarium candidate in a physical disposable Git checkout without live runtime state, after the TASK-239 harness update. The agent performing the check must load `$use-gaori` and follow its transport and waiting policy. Use MCP only when it demonstrably preserves the exact environment input; an agent-shell assignment does not update an already running MCP server. When CLI is required, start it once and await the same process handle. Use the authoritative `make test-podway-compat` target directly only when Gaori is unavailable. Do not start or restart an MCP server or change host configuration to make MCP eligible.
+Run the official v0.2.19 compatibility gate against the exact Aquarium
+candidate in a physical disposable Git checkout under `/tmp`. Provision an
+offline local `.venv` and set `PODWAY_BIN` to the verified physical binary
+path before running `make test-podway-compat`. The gate refuses the live
+canonical checkout. A Gaori run is eligible only when its project root,
+process environment and evidence all belong to the disposable copy. Use
+`$use-gaori` for that route and await the original run. The distribution gate
+requires the official archive and checksum. Installed VM and Master
+verification remain separate.
 
 ### Maintaining the compatibility matrix
 

@@ -20,17 +20,26 @@ For the v0.1.24 Podway cutover, verify the official v0.2.19 Apple Silicon
 archive and checksum, provenance, extracted executable, release source and
 manifest identity. Run the exact-artifact gate in a disposable physical Git
 checkout under `/tmp` with no live `.podway/runtime/`. Use a physical absolute
-`PODWAY_BIN` for the extracted executable. The v0.2.19 gate requires the
-TASK-239 compatibility harness. Run it before release QA through the configured
-Gaori command:
+`PODWAY_BIN` for the extracted executable. The active
+`aquarium-podway-compatibility.v12` gate qualifies the v3 definitions and
+disposable Store 16 runtime before release QA. Provision the checkout's local
+`.venv` offline using verified dependency bytes and run from that checkout:
 
 ```bash
-PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> gaori run test-podway-compat
+PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> make test-podway-compat
 ```
 
-The invocation above expresses the required command and environment; it does not bypass the installed `$use-gaori` skill's execution and completion-waiting policy. The executing agent must load that skill and let it select the supported transport. An attached MCP path is eligible only when it demonstrably preserves the exact `PODWAY_BIN`; changing the agent shell environment does not prove that an already running MCP server received it. When the native contract requires CLI execution, start the CLI once and await that same process handle. Do not start another MCP server, restart an attached server, or alter host configuration to manufacture eligibility.
+The configured Gaori command wraps that target with a repository-owned
+deadline. Use it only when `$use-gaori` establishes that the project root,
+process cwd, offline environment and exact `PODWAY_BIN` all belong to the
+disposable copy. The live canonical attachment is ineligible. Await the
+original run. Keep host configuration and services untouched.
 
-The configured Gaori command wraps the authoritative `make test-podway-compat` target with its repository-owned timeout. If Gaori is unavailable, run that Make target directly with the same `PODWAY_BIN`; do not replace the configured command with an ad hoc Gaori run that uses the shorter default timeout. A local development binary is development-contract evidence only and cannot satisfy this distribution gate. In light mode, the required prior test confirmation must cover this result for the exact Aquarium candidate SHA; in full mode, run it in addition to the complete local release gate. Podway's own exact release-candidate gate remains authoritative for runtime record enforcement and Podway distribution readiness.
+Distribution readiness requires the exact official archive and checksum.
+In light mode, the prior test confirmation covers this result for the exact
+Aquarium candidate SHA. In full mode, run it alongside the complete local
+release gate. Task-level implementation, the installed UTM gate and Master's
+functional verification have separate evidence.
 
 Complete applicable functional verification during development, before release preparation. Verification that requires installing a candidate still runs only in the dedicated UTM VM. A local check may run a candidate binary by explicit path, such as `PODWAY_BIN`, only against disposable fixtures; run it in the UTM VM when it could touch host state. A breaking change must pass that installed UTM VM verification before release. A change is breaking when existing users need an update, migration, or manual step, or when another tool must change with it; decide this during Epic planning and record it in the Epic dossier. Preserve actual functional results separately from release acceptance; release acceptance does not replace those results or repeat the full feature suite.
 

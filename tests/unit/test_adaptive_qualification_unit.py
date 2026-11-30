@@ -46,6 +46,7 @@ def bound(document, mapping):
 
 
 def known(family):
+    """Read the untouched v2 source under test in the archived flat solver."""
     from test_procedure_alignment_contracts import historical_package_file
 
     raw = historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
@@ -54,6 +55,7 @@ def known(family):
 
 
 def with_review(document, mapping, context):
+    """Extend a v2 subject with released typed review and disposition fields."""
     """A work-specific review operation with current route and internal recovery."""
     registry = capability_signatures()
     control = copy.deepcopy(registry["aquarium.task.review-control/v2"])
@@ -236,6 +238,7 @@ def with_review(document, mapping, context):
 
 
 def adaptive(*, performance=False):
+    """Build v2 solver cases from the retired task-goal-control contract."""
     from test_procedure_alignment_contracts import historical_package_file
 
     document = yaml.safe_load(
@@ -433,10 +436,16 @@ def adaptive(*, performance=False):
 
 @pytest.mark.parametrize("family", ["task", "goal", "validation", "design", "war-room"])
 def test_current_canonical_structures_use_general_obligation_analysis(family):
-    document, binding = known(family)
-    result = qualify(document, binding)
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents(f"aquarium-{family}-v3")
+    result = qualify(base, binding, group=group)
     assert result["status"] == "compatible", result["issues"]
-    assert result["analysis"]["symbolic_nodes"] > 2
+    assert result["analysis"]["live_trace_states"] > 2
+    assert {placement.split("/", 1)[0] for placement in result["operations"]} == {
+        "base",
+        "group",
+    }
 
 
 @pytest.mark.parametrize("performance", [False, True])
@@ -1177,8 +1186,23 @@ def test_context_vocabulary_cannot_be_author_defined_or_silently_absent(meaning,
     ],
 )
 def test_supported_family_contexts_have_real_achieved_continuations(family, context):
-    document, binding = known(family)
-    assert qualify(document, binding, context=context)["status"] == "compatible"
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents(f"aquarium-{family}-v3")
+    assert (
+        qualify(base, binding, group=group, context=context)["status"] == "compatible"
+    )
+    [assessment] = binding["goal_assessments"]
+    assert assessment == {
+        "node": {"document": "base", "node": "assess-goal"},
+        "outcomes": {
+            "achieved": "achieved",
+            "not-achieved": "not_achieved",
+            "superseded": "superseded",
+        },
+    }
+    [accepted] = [row for row in binding["closeout"] if row["kind"] == "accepted"]
+    assert assessment["node"] in accepted["requires"]
 
 
 def test_due_success_is_not_established_by_an_impossible_achieved_guard():

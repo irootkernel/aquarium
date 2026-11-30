@@ -1,7 +1,12 @@
-# Podway v0.2.17 installed upgrade
+# Podway v0.2.19 installed upgrade
+
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
 
 This manual suite qualifies the exact Aquarium candidate with the
-official Podway v0.2.17 CLI and complete `use-podway` tree. Supply an explicit
+official Podway v0.2.19 CLI and complete `use-podway` and `create-podway-procedure` trees. Supply an explicit
 baseline profile matching the host's installed released combination. Historical
 v0.2.14 profiles remain unchanged. It does not replace a release's separate
 release-acceptance gate or turn preparation checks into installed acceptance.
@@ -33,11 +38,17 @@ skills/use-podway/references/delegation.md
 skills/use-podway/references/lifecycle.md
 skills/use-podway/references/goal.md
 skills/use-podway/references/recovery.md
+skills/create-podway-procedure/SKILL.md
+skills/create-podway-procedure/agents/openai.yaml
+skills/create-podway-procedure/references/authoring.md
+skills/create-podway-procedure/references/capabilities.md
+skills/create-podway-procedure/references/delegation.md
+skills/create-podway-procedure/references/distribution.md
 ```
 
-Use the unchanged official v0.2.17 archive, checksum file and provenance; `bin/podway` is their extracted executable. The skill files come
-from release commit `31cbd110573271ea3376cb07eb961f3dc257a05d`.
-The host sealer checks every file's pinned digest before and after copying,
+Use the unchanged official v0.2.19 archive, checksum file and provenance; `bin/podway` is their extracted executable. The skill files come
+from release commit `669c6f86866df4141af54970b24a59c0f1ea3f55`.
+The host sealer checks every file's pinned digest before and after copying, verifies all eleven skill modes against the tag,
 rejects extra or unsafe files, and performs no installation or upstream-code
 execution. Selected transport omits the duplicate candidate executable; the guest
 derives it from the sealed archive and checks both pinned digests before use.
@@ -51,24 +62,23 @@ fixture lock, calculated queue budget and new empty physical run directory. Add:
 AQUARIUM_VM_CANDIDATE_SHA="<exact-committed-sha>" \
 AQUARIUM_VM_BASELINE_PROFILE="<physical-current-released-profile.json>" \
 AQUARIUM_VM_PODWAY_RELEASE="<physical-absolute-release-input>" \
-AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE="<physical-v0.2.16-release-input>" \
+AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE="<physical-v0.2.17-release-input>" \
 make test-vm-host SUITE=podway-upgrade MODE=manual \
   HAEPARI="<verified-haepari-bin>" RESOURCE="utm-macos" \
   RUN_DIR="<new-empty-physical-run-dir>" GUEST_CONTEXT="<private-guest-context.json>"
 ```
 
-The bundle seals the dependency under `dependencies/podway-0.2.17/` and creates
+The bundle seals the dependency under `dependencies/podway-0.2.19/` and creates
 `profile/podway-candidate.json`; the existing stable and candidate profiles keep
 their previous dependency pins. `SUITE=all` includes `podway-upgrade` and
 requires this explicit release input. Select `epic-role-procedures` separately
 in manual mode. The aggregate selection does not install the dependency in
 the other suites.
 
-Also supply `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` with the same exact layout
-for official v0.2.16 and its release-tagged skill. The sealer pins that inventory
-separately at `dependencies/podway-0.2.16/`. Use its actual executable to create a
+Also supply `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` with the four release files and the five `use-podway` files for official v0.2.17. The predecessor inventory has nine members. The sealer pins that inventory
+separately at `dependencies/podway-0.2.17/`. Use its actual executable to create a
 populated fixture and retain an original successful mutation request and key.
-After switching that fixture to v0.2.17, verify that reads, fresh writes and exact
+After switching that fixture to v0.2.19, verify that reads, fresh writes and exact
 original-request replay refuse without changing the old Store. This authentic
 previous-writer fixture is separate from the original released-state fixtures.
 The historical v0.2.14 profiles and qualification records remain available;
@@ -76,8 +86,8 @@ they do not replace the current baseline.
 
 ## Native caller scenarios
 
-Use the authentic v0.2.16 fixture above to verify refusal before any runtime discard.
-In a fresh v0.2.17 workspace, load the installed complete skill and exercise
+Use the authentic v0.2.17 fixture above to verify refusal before any runtime discard.
+In a fresh v0.2.19 workspace, load the installed complete skill and exercise
 atomic assessment batches and the six supported `--with-observation` mutations.
 Retain the actual requests, first-submission history, responses and next fences.
 Exercise a negative assessment, invalid-entry rollback, exact replay and lookup,
@@ -105,9 +115,9 @@ Complete the following native manual scenarios with original evidence:
 | Scenario | Required observation |
 | --- | --- |
 | `released-baseline` | Create meaningful fixture state through the released installed Aquarium/Podway combination. Include a real admitted session, custom valid Procedure, tracked configuration, staged and unstaged work, and an unrelated sentinel. Record original identities, bytes and installed skill discovery. Finish or explicitly abandon each session through its original writer before replacing that writer; retain the original settlement observations. |
-| `writer-refusal` | Install the exact candidate plugin, official CLI and paired skill through the scoped approved setup proposals. Use generation 2 on the populated fixture created by the sealed v0.2.16 writer. Require `WORKSPACE_CONTRACT_MISMATCH`, details v2 naming `v0.2.16` and its stored manifest, and unchanged Store/source bytes for reads, fresh writes and exact original-request replay. Verify a UUID-fenced reset is refused without effect. Retain the requests and original errors. |
+| `writer-refusal` | Install the exact candidate plugin, official CLI and paired skill through the scoped approved setup proposals. Use generation 2 on the populated fixture created by the sealed v0.2.17 writer. Require `LEGACY_RUNTIME_STATE_UNSUPPORTED`, v2 details identifying Store generation 15, and unchanged Store/source bytes with SHM absent before and after for reads, fresh writes and exact original-request replay. Verify a UUID-fenced reset is refused without effect. Retain the requests and original errors. |
 | `approved-runtime-reset` | Review and approve history loss for each exact disposable fixture. Run the native unfenced reset-all once with its stable key. Retain its committed outcome lookup and confirm a new workspace UUID, no current session and unchanged configuration, Procedures, Git staging, custom sources and unrelated files. No old history is represented as converted or preserved. |
-| `skill-discovery` | Capture fresh native discovery and load the actual installed skill. Verify generation 2, observation v6, status v5, executable lifecycle templates, supported semantic arguments and no generation-1 fallback. Perform every [native caller scenario](#native-caller-scenarios): atomic batches, all six observation wrappers, negative assessment, invalid-entry rollback, exact replay and lookup followed by fresh observation, stdin-owned fences and outcome-to-option mapping. Retain original requests, responses and first-submission history. Exercise setup and citation/recovery guidance through the installed sources. A pasted skill or standalone acknowledgement does not establish functionality. |
+| `skill-discovery` | Capture fresh native discovery and load the actual installed skill. Verify generation 2, observation v8, and scoped successor status and mutation results, executable lifecycle templates, supported semantic arguments and no generation-1 fallback. Perform every [native caller scenario](#native-caller-scenarios): atomic batches, all six observation wrappers, negative assessment, invalid-entry rollback, exact replay and lookup followed by fresh observation, stdin-owned fences and outcome-to-option mapping. Retain original requests, responses and first-submission history. Exercise setup and citation/recovery guidance through the installed sources. A pasted skill or standalone acknowledgement does not establish functionality. |
 | `task-startup` | Invoke the installed Task handler in a fresh Codex conversation. Observe actual initial Executor/Evaluator delivery and Coordinator progression with native generation-2 evidence, without attributing a delegated decision to Master. Retain the public handles, complete results and the fixture's actual checks. |
 | `epic-startup` | Invoke the installed Epic handler in a fresh conversation and observe first-member delivery, independent evaluation and semantic progression. Stop at the approved startup boundary with later criteria open; retain the original results and remaining authority. |
 | `consumer-restoration` | Settle every run-owned native handle, then restore the exact original CLI, paired skill, released plugin registration and consumer inventory through the approved restoration path. Preserve original observations for collection; remove only this run's owned temporary effects. Verify restoration before native manual completion. |

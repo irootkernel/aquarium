@@ -76,7 +76,7 @@ class Oracle:
 
 
 @pytest.fixture
-def known(repository):
+def historical_single(repository):
     source = historical_package_file("podway/procedures/aquarium-task-v2.yaml")
     path = repository / "sources/task source.yaml"
     path.parent.mkdir()
@@ -84,21 +84,6 @@ def known(repository):
     client = Oracle(repository)
     binding = admission.reference_binding(source, client.preview(path))
     return source, path, client, binding
-
-
-def publish(repository, known, roots=("flows", "other flows"), write_root="flows"):
-    source, path, client, binding = known
-    return bundles.publish_bundle(
-        repository,
-        roots,
-        write_root,
-        source,
-        binding,
-        qualify=lambda raw, mapping: admission.qualify_known(
-            raw, mapping, client.preview(path)
-        ),
-        native_identity=client.identity,
-    )
 
 
 @pytest.fixture
@@ -947,7 +932,7 @@ def test_native_reads_bind_cwd_and_respect_authoring_request_contract(
 
 
 def test_known_contract_binds_every_managed_pair_and_preserves_historical_mapping(
-    repository, known, tmp_path, monkeypatch
+    historical_single, tmp_path, monkeypatch
 ):
     for family in ("task", "goal", "validation", "design", "war-room"):
         relative = f"podway/procedures/aquarium-{family}"
@@ -968,25 +953,27 @@ def test_known_contract_binds_every_managed_pair_and_preserves_historical_mappin
     )
     assets = tmp_path / "assets"
     (assets / "adaptive").mkdir(parents=True)
-    before = admission.reference_binding(known[0], known[2].preview(known[1]))
+    source, path, client, _binding = historical_single
+    before = admission.reference_binding(source, client.preview(path))
     contract["sources"].append({"source_sha256": "sha256:" + "0" * 64})
     (assets / "adaptive/known-sources-v2.json").write_text(json.dumps(contract))
     monkeypatch.setattr(admission, "ASSETS", assets)
-    assert admission.reference_binding(known[0], known[2].preview(known[1])) == before
+    assert admission.reference_binding(source, client.preview(path)) == before
 
 
 def test_active_discovery_lists_registered_pairs_and_excludes_legacy_or_unpaired_files(
-    repository, known
+    repository, historical_single
 ):
     plan = {
         "discovery_roots": ["flows"],
         "family": "task",
         "entrypoint": "task-handler",
     }
-    retained = repository / "flows/.local" / definitions.definition_id(known[3])
+    source, _path, _client, binding = historical_single
+    retained = repository / "flows/.local" / definitions.definition_id(binding)
     retained.mkdir(parents=True)
-    (retained / "procedure.yaml").write_bytes(known[0])
-    (retained / "binding.json").write_bytes(definitions.canonical_json(known[3]))
+    (retained / "procedure.yaml").write_bytes(source)
+    (retained / "binding.json").write_bytes(definitions.canonical_json(binding))
     (repository / "flows" / "unregistered-group-v3.yaml").write_text(
         "schema: podway.execution-group/v1"
     )
@@ -997,7 +984,7 @@ def test_active_discovery_lists_registered_pairs_and_excludes_legacy_or_unpaired
     }
     assert all(entry["group"]["id"] == "aquarium-task-default-v3" for entry in entries)
     assert diagnostics == []
-    assert (retained / "procedure.yaml").read_bytes() == known[0]
+    assert (retained / "procedure.yaml").read_bytes() == source
 
 
 @pytest.mark.parametrize(
@@ -1013,15 +1000,19 @@ def test_subagent_route_preserves_prior_sources_without_reinterpreting_them(
     version,
     entrypoint,
 ):
-    current = historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
-    prior = (ROOT / f"tests/fixtures/aquarium-{family}-v{version}.yaml").read_bytes()
-    admission.selection_contract(
-        current,
-        admission.reference_mapping(current),
-        entrypoint,
-        "subagent-review",
-        None,
+    from test_adaptive_admission_v3_unit import package
+
+    base, group, current = package(f"aquarium-{family}-v3")
+    admission.check_pair_interface(
+        definitions.native_document(base, definitions.BASE_V3),
+        definitions.native_document(group, definitions.GROUP_V1),
     )
+    prior = (ROOT / f"tests/fixtures/aquarium-{family}-v{version}.yaml").read_bytes()
+    assert entrypoint in current["entrypoints"]
+    assert admission.selected_pair_review(current, entrypoint, "subagent-review") == {
+        "route": "subagent-review",
+        "binding_check": "aquarium.shared.review-route-binding/v3",
+    }
     binding = admission.reference_mapping(prior)
     assert admission.known_source(prior, generation=2)[0]["version"] == version
     for adaptive in (False, True):
@@ -1315,16 +1306,18 @@ print(json.dumps(result))
     return json.loads(result.stdout)
 
 
-def test_regular_source_read_still_returns_exact_bytes(repository, known):
-    result = bounded_storage_read(repository, path=known[1])
-    assert result["sha256"] == bundles.sha256(known[0])
+def test_regular_source_read_still_returns_exact_bytes(repository, pair):
+    base = repository / "base.yaml"
+    base.write_bytes(pair[0])
+    result = bounded_storage_read(repository, path=base)
+    assert result["sha256"] == bundles.sha256(pair[0])
 
 
-def test_selected_source_fifo_is_rejected_without_writer(repository, known):
-    known[1].unlink()
-    os.mkfifo(known[1])
-    assert bounded_storage_read(repository, path=known[1])["status"] == "unsafe"
-    assert known[1].exists()
+def test_selected_source_fifo_is_rejected_without_writer(repository):
+    base = repository / "base.yaml"
+    os.mkfifo(base)
+    assert bounded_storage_read(repository, path=base)["status"] == "unsafe"
+    assert base.exists()
 
 
 @pytest.mark.parametrize("filename", ["procedure.yaml", "group.yaml", "binding.json"])

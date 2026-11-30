@@ -950,7 +950,7 @@ commit and final proof in place.
 | [Task](../assets/podway/procedures/aquarium-task-v3.yaml) | [Task Group](../assets/podway/procedures/aquarium-task-default-v3.yaml) | Required skip reason, optional refinement evidence and 3+1 |
 | [Design](../assets/podway/procedures/aquarium-design-v3.yaml) | [Design Group](../assets/podway/procedures/aquarium-design-default-v3.yaml) | Conditional evidence, read-only drafts and pre-write diff approval |
 | [War Room](../assets/podway/procedures/aquarium-war-room-v3.yaml) | [War Room Group](../assets/podway/procedures/aquarium-war-room-default-v3.yaml) | Read-only investigation, product-diff proof and approved diagnostic records |
-| `delegated-example-v3.yaml` | `delegated-example-default-v3.yaml` | Planned TASK-239 delegation and receipt fixture |
+| `delegated-example-v3.yaml` | `delegated-example-default-v3.yaml` | Scoped delegation and receipt fixture in the Aquarium test suite |
 
 For Design `discover` and `quality` and War Room `investigate` and `quality`,
 bind the primary Executor's factual evidence separately from the Coordinator's

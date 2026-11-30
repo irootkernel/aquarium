@@ -15,10 +15,12 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import sys
 import tempfile
 import uuid
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -377,6 +379,7 @@ ROLE_FOUNDATIONS_CASES = {
     "legacy-non-regression": "legacy-non-regression.json",
     "document-update-discovery": "document-update-discovery.json",
     "installed-role-helper": "installed-role-helper.json",
+    "scoped-design": "scoped-design.json",
 }
 ROLE_FOUNDATIONS_RETAINED = "retained-design.yaml"
 ROLE_FOUNDATIONS_PROTECTED = (ROLE_FOUNDATIONS_RETAINED, "README.md")
@@ -543,6 +546,247 @@ def _legacy_fixture_state(context, repository, revision, legacy_files):
         "managed": managed,
         "tool_files": tool_files,
     }
+
+
+def _role_foundations_scoped_design(context, installed):
+    """Start an independent Store 16 Design fixture and admit a read-only scoped role."""
+    import podway_upgrade
+
+    tools = podway_upgrade.observe_tools(context, "candidate")
+    if tools["identity"]["result"]["version"] != "v0.2.19":
+        raise lib.RecipeError("scoped Design requires the sealed Store 16 writer")
+    fixture = context.root / "fixtures/role-foundations-store16"
+    if fixture.resolve() != fixture:
+        raise lib.RecipeError("scoped Design fixture path is not physical")
+    catalog = lib.read_json_safe(installed("assets/adaptive/known-sources-v3.json"))
+    [pair] = [
+        row["binding"]
+        for row in catalog["sources"]
+        if row["base"]["id"] == "aquarium-design-v3"
+    ]
+    base = installed("assets/podway/procedures/aquarium-design-v3.yaml")
+    group = installed("assets/podway/procedures/aquarium-design-default-v3.yaml")
+    lib.seed_fixture(context.checkout, fixture)
+    before = lib.sha256_file(fixture / "README.md")
+    shutil.copyfile(base, fixture / base.name)
+    evidence = fixture / "design-fixture-evidence.json"
+    evidence.write_text('{"scope":"disposable Design role-foundations fixture"}\n')
+    executable = lib.context_value("AQUARIUM_GUEST_PODWAY")
+
+    def native(*words, request=None):
+        receipt = _role_foundations_command(
+            [
+                executable,
+                "--contract-generation",
+                "2",
+                "--worktree",
+                str(fixture),
+                "--json",
+                *words,
+            ],
+            fixture,
+            context.home,
+            request,
+        )
+        body = receipt["output"]
+        if (
+            receipt["exit_code"] != 0
+            or not isinstance(body, dict)
+            or body.get("schema") != "podway.output/v4"
+        ):
+            raise lib.RecipeError(f"scoped Design native operation failed: {words[0]}")
+        return body
+
+    def key(label):
+        return f"role-foundations-{label}-{uuid.uuid4()}"
+
+    def observe():
+        envelope = native("observe")
+        if envelope["result"]["schema"] != "podway.observation-result/v8":
+            raise lib.RecipeError("scoped Design requires observation v8")
+        return envelope
+
+    def scope(envelope, label):
+        cursor = envelope["result"]["cursor"]
+        return {
+            "workspace_uuid": envelope["workspace"]["uuid"],
+            "cursor": {
+                name: value for name, value in cursor.items() if name != "session"
+            },
+            "idempotency_key": key(label),
+        }
+
+    native("init", "--idempotency-key", key("init"))
+    native(
+        "start",
+        "--procedure",
+        base.name,
+        "--expect-procedure-digest",
+        pair["base"]["digest"],
+        "--task",
+        "Verify installed scoped Design role",
+        "--idempotency-key",
+        key("start"),
+    )
+    prepared = observe()
+    native(
+        "begin",
+        "--goal",
+        "Verify scoped Design role authority.",
+        "--criterion",
+        "role=Admit the current Design role.",
+        "--if-workspace-uuid",
+        prepared["workspace"]["uuid"],
+        "--if-cursor",
+        json.dumps(prepared["result"]["cursor"]),
+        "--idempotency-key",
+        key("begin"),
+    )
+    anchor = observe()
+    parents = anchor["result"]["cursor"]
+    if parents["attempt"]["node"] != "capture-context":
+        raise lib.RecipeError("scoped Design did not reach its Base Anchor")
+    native(
+        "record",
+        "--stdin",
+        request={
+            "schema": "podway.scoped-item-record-many-input/v1",
+            "context": scope(anchor, "record"),
+            "operations": [
+                {
+                    "item_id": item,
+                    "expected_item_revision": 0,
+                    "record": {
+                        "type": "artifact",
+                        "path": evidence.name,
+                        "media_type": "application/json",
+                    },
+                }
+                for item in ("scope-evidence", "team-roster", "baseline-evidence")
+            ],
+        },
+    )
+    anchor = observe()
+    plans = [
+        row
+        for row in anchor["result"]["mutation_templates"]
+        if row["command"] == "group.activate"
+    ]
+    if len(plans) != 1:
+        raise lib.RecipeError(
+            "scoped Design Anchor did not expose an exact activation template"
+        )
+    native(
+        "group",
+        "activate",
+        "--stdin",
+        request={
+            "schema": "podway.group-activate-input/v1",
+            "context": scope(anchor, "activate"),
+            "source": {
+                "kind": "document",
+                "format": "yaml",
+                "source": group.read_text(),
+            },
+            "expected_definition": pair["group"]["digest"],
+            "plan": json.loads(plans[0]["stdin_template"])["plan"],
+            "working_copy_basis": {
+                "descriptor": "Original Design fixture",
+                "digest": "sha256:" + before,
+            },
+            "prior_work": [],
+        },
+    )
+    selected = observe()["result"]
+    database = fixture / ".podway/runtime/state.sqlite3"
+    if not database.is_file() or database.is_symlink():
+        raise lib.RecipeError("scoped Design Store file is missing")
+    with closing(
+        sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
+    ) as connection:
+        [store_generation] = connection.execute("pragma user_version").fetchone()
+    if store_generation != 16:
+        raise lib.RecipeError("scoped Design fixture did not use Store 16")
+    attempt = selected["cursor"]["attempt"]
+    if (
+        selected["base"]["digest"] != pair["base"]["digest"]
+        or attempt["node"] != "discover"
+        or attempt["scope"]["definition_digest"] != pair["group"]["digest"]
+        or attempt["scope"]["group_execution_id"]
+        != selected["cursor"]["selected_group"]
+    ):
+        raise lib.RecipeError(
+            "installed Design pair or selected Group differs from the seal"
+        )
+    module = installed("shared/adaptive_execution.py")
+    checked = _role_foundations_command(
+        [
+            context.python,
+            "-B",
+            "-c",
+            _ROLE_FOUNDATIONS_SCOPED_RESERVE,
+            str(module.parent),
+        ],
+        fixture,
+        context.home,
+        {"binding": pair, "observation": selected},
+    )
+    if (
+        checked["exit_code"] != 0
+        or checked["output"].get("stale_attempt") != "authority-required"
+    ):
+        raise lib.RecipeError(
+            "scoped Design role reservation did not bind its live Group attempt"
+        )
+    if lib.sha256_file(fixture / "README.md") != before:
+        raise lib.RecipeError("read-only Design role changed its original fixture")
+    return {
+        "outcome": "pass",
+        "scoped_fixture": str(fixture),
+        "store_generation": store_generation,
+        "pair": pair["base"] | {"group": pair["group"]},
+        "cursor": selected["cursor"],
+        "role_checks": checked["output"],
+        "read_only_preimage": before,
+    }
+
+
+_ROLE_FOUNDATIONS_SCOPED_RESERVE = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from adaptive_bundles import BundleError, sha256
+from adaptive_definitions import canonical_json
+from adaptive_execution import scoped_role_dispatch
+payload = json.load(sys.stdin)
+observation = payload["observation"]
+cursor = observation["cursor"]
+attempt = cursor["attempt"]
+binding = payload["binding"]
+entry = binding["nodes"]["group"][attempt["node"]]
+candidate = sha256(canonical_json(binding))
+operation = {"digest": sha256(canonical_json(entry)), "role": entry["role"]}
+assignment = {"role": "executor", "target": {}, "authority": {"effects": []}}
+actor = {"route": "native", "runtime_session": "fixture-design", "public_handle": "fixture-role"}
+frame = {"workspace": observation["workspace"], "attempt": attempt, "goal_revision": cursor["goal_revision"],
+         "candidate": candidate, "operation_digest": operation["digest"], "role": entry["role"]}
+reference = "fixture-design-discovery"
+issued = {"assignment": assignment, "actor": actor, "frame": frame, "operation": reference}
+reservation = {"assignment": assignment, "instance": actor, "scoped_frame": frame,
+               "request": {"reference": reference, "bytes": canonical_json(issued).decode()}}
+packet = {"candidate": candidate, "_retained_roles": {"workspace": observation["workspace"],
+          "reservations": {reference: reservation}}}
+if scoped_role_dispatch(observation, packet, operation, reference) != issued:
+    raise ValueError("reservation differs from the original request")
+reservation["scoped_frame"] = frame | {"attempt": attempt | {"attempt": "00000000-0000-4000-8000-000000000000"}}
+try:
+    scoped_role_dispatch(observation, packet, operation, reference)
+except BundleError as refusal:
+    if refusal.code != "authority-required":
+        raise
+    print(json.dumps({"reservation": "accepted-current", "role": entry["role"], "stale_attempt": refusal.code}))
+else:
+    raise ValueError("foreign attempt reused the current reservation")
+"""
 
 
 def role_foundations_case(
@@ -714,6 +958,9 @@ def role_foundations_case(
             and before == after
         )
         document.update(command=command, state_before=before, state_after=after)
+    elif case == "scoped-design":
+        document.update(_role_foundations_scoped_design(context, installed))
+        passed = True
     elif case == "document-update-discovery":
         skill = installed("skills/document-update/SKILL.md")
         observed = discovery(context, repository)
@@ -1356,6 +1603,22 @@ def run_role_foundations(context: Context, phase: str) -> int:
                 }.items()
             )
             or document.get("outcome") not in ("pass", "fail")
+        ):
+            return "unobserved", None
+        if (
+            case == "scoped-design"
+            and document["outcome"] == "pass"
+            and (
+                document.get("store_generation") != 16
+                or document.get("scoped_fixture")
+                != str(context.root / "fixtures/role-foundations-store16")
+                or document.get("role_checks")
+                != {
+                    "reservation": "accepted-current",
+                    "role": "executor",
+                    "stale_attempt": "authority-required",
+                }
+            )
         ):
             return "unobserved", None
         return document["outcome"], filename
@@ -2836,6 +3099,7 @@ def acceptance_request(context: Context) -> Path:
         ],
         "baseline_combination": combination,
         "podway_contract_generation": generation,
+        "podway_version": combination["podway"],
         "authority": {
             "kind": "explicit-vm-test",
             "reference": "epic-019-vm-test-authority",
@@ -3556,6 +3820,7 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             )
         document["separate_candidate_fixtures"] = True
         document["podway_contract_generation"] = 2
+        document["podway_version"] = context.inputs["podway_upgrade"]["version"]
         save_request(document)
         lib.write_document(results / "podway-upgrade.json", tools)
         return 0
@@ -4415,7 +4680,7 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             "capture.json": lambda document: document.get("exit") == 0,
             "podway-upgrade.json": lambda document: (
                 document.get("identity", {}).get("result", {}).get("version")
-                == "v0.2.17"
+                == context.inputs["podway_upgrade"]["version"]
             ),
             "candidate-install.json": lambda document: isinstance(document, dict),
             "skill-identity.json": lambda document: (
@@ -4566,8 +4831,11 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
                 or (
                     scope == "shared-agents-skills"
                     and (
-                        path == ".agents/skills/use-podway"
-                        or path.startswith(".agents/skills/use-podway/")
+                        any(
+                            path == f".agents/skills/{name}"
+                            or path.startswith(f".agents/skills/{name}/")
+                            for name in ("use-podway", "create-podway-procedure")
+                        )
                     )
                 )
             )
@@ -4584,7 +4852,7 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
                     "selected_generation": current_name,
                     "python_environment": python_state.get("selected_environment"),
                     "python_requirements_sha256": python_digest,
-                    "declared": "retain the tested Aquarium candidate, Podway v0.2.17, paired skills, selected candidate status runtime and selected shared Python environment",
+                    "declared": "retain the tested Aquarium candidate, Podway v0.2.19, both paired skills, selected candidate status runtime and selected shared Python environment",
                 },
             },
         )

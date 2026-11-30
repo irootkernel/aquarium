@@ -385,34 +385,6 @@ class Oracle:
         )
 
 
-def known_candidate(repository, value):
-    path = repository / "definitions/custom name.yml"
-    path.parent.mkdir(exist_ok=True)
-    raw = (
-        ROOT / "plugins/aquarium/assets/podway/procedures/aquarium-task-v2.yaml"
-    ).read_bytes()
-    path.write_bytes(raw)
-    mapping = admission.reference_mapping(raw)
-    obligation = next(iter(mapping["obligations"]))
-    plan = value["target"]["procedure_plan"]
-    plan["effects"] = sorted(
-        {effect for node in mapping["nodes"].values() for effect in node["effects"]}
-    )
-    value["authority"]["effects"] = plan["effects"][:]
-    plan["candidates"] = [
-        {
-            "path": str(path.relative_to(repository)),
-            "sha256": bundles.sha256(raw),
-            "coverage": [
-                {**row, "obligation": obligation}
-                for row in plan["drafts"][0]["coverage"]
-            ],
-            "reason": "The existing full Task contract is adequate for this implementation.",
-        }
-    ]
-    return path
-
-
 def assert_code(code, call):
     with pytest.raises(bundles.BundleError) as caught:
         call()
@@ -1343,21 +1315,6 @@ def test_unknown_operation_field_names_do_not_establish_review_semantics(reposit
     assert selected["declarations_checked"] == []
 
 
-def managed_custom(repository):
-    from test_procedure_alignment_contracts import historical_package_file
-
-    path = repository / ".podway/procedures/aquarium-task-v2.yaml"
-    path.parent.mkdir(parents=True)
-    native = yaml.safe_load(
-        historical_package_file("podway/procedures/aquarium-task-v2.yaml")
-    )
-    native["node_definitions"]["plan-record"]["instructions"].append(
-        "Preserve the repository-specific API error guarantee."
-    )
-    path.write_text(yaml.safe_dump(native, sort_keys=False))
-    return path
-
-
 @pytest.fixture
 def adopted_group(repository):
     from test_adaptive_admission_v3_unit import package
@@ -1441,11 +1398,10 @@ def test_arbitrary_same_id_template_is_not_adopted_authority(repository):
 def test_static_managed_provenance_reads_v3_pair_and_preserves_legacy_bytes(repository):
     from test_adaptive_admission_v3_unit import package
     from test_adaptive_preparation_v3_unit import pair_assignment
-    from test_procedure_alignment_contracts import historical_package_file
 
     legacy = repository / ".podway/procedures/aquarium-task-v2.yaml"
     legacy.parent.mkdir(parents=True)
-    raw = historical_package_file("podway/procedures/aquarium-task-v2.yaml")
+    raw = b'schema: podway.procedure/v2\nid: aquarium-task-v2\nversion: "34"\n'
     legacy.write_bytes(raw)
     base, group, _ = package()
     for name, data in (
@@ -1680,9 +1636,12 @@ def test_recognized_optional_and_other_family_sources_remain_conditional(reposit
 
 
 @pytest.mark.parametrize("disposition", [True, ["preserve"], {"preserve": True}])
-def test_truthy_custom_disposition_is_not_preservation_basis(repository, disposition):
-    value = assignment(repository)
-    managed_custom(repository)
+def test_truthy_custom_disposition_is_not_preservation_basis(
+    repository, adopted_group, disposition
+):
+    from test_adaptive_preparation_v3_unit import pair_assignment
+
+    value = pair_assignment(repository, mode="plan-only")
     value["target"]["procedure_plan"]["customization_disposition"] = disposition
     assert_code("not-established", lambda: prep.select(repository, value))
 

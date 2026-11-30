@@ -1,5 +1,10 @@
 # Epic Handler role procedures
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 This manual suite uses one Haepari Job for the exact clean committed Aquarium
 candidate and its sealed harness. EPIC-043 Validation owns the observations.
 Master's approval applies to one explicit `SUITE=epic-role-procedures
@@ -10,7 +15,7 @@ After enrollment and separate execution authorization, use the registered
 `utm-macos` resource, shared `HAEPARI_HOME`, verified controller, private guest
 context and an empty physical mode-0700 run directory. Set
 `AQUARIUM_VM_CANDIDATE_SHA`, `AQUARIUM_VM_BASELINE_PROFILE` and the sealed
-official v0.2.17 `AQUARIUM_VM_PODWAY_RELEASE`. A v0.2.16 baseline also needs its
+official v0.2.19 `AQUARIUM_VM_PODWAY_RELEASE`. A v0.2.17 baseline also needs its
 sealed `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Submit
 `make test-vm-host SUITE=epic-role-procedures MODE=manual` through the
 [host runbook](../../../../docs/ops/haepari-vm-verification.md). Reconnect by the
@@ -22,7 +27,7 @@ context. The held Job supplies their allocation.
 The guest prepares the fixture from its committed case manifest and records
 the Job, candidate, fixture, profile and released inventory in
 `results/epic-role-procedures/prepared.json`. It checks the installed Podway
-executable and the complete `use-podway` tree against the sealed stable
+executable and the complete `use-podway` and `create-podway-procedure` trees against the sealed stable
 profile and records the native version identity. Use the prepared binding in
 each manual receipt. In the held Job, keep released and fresh Gen2 fixture histories
 separate. Establish the released retained and opted-out observations before
@@ -31,9 +36,10 @@ replacing the consumer. Store their original evidence under
 `released-retained-and-opt-out` check in the original `released-baseline.json`.
 Run the `released-baseline` guest phase. After authorized installation and
 profile verification, run `candidate`. This phase checks the installed
-v0.2.17 executable and paired skill against the candidate profile and records
+v0.2.19 executable and both paired skills against the candidate profile and records
 the native version, source and contract manifest identity. Keep the original
-discovery and tool receipts.
+discovery and tool receipts. Use the `released` and `generation_2` paths from
+`fixture_paths` for the original writer and the fresh Store 16 case, respectively.
 
 For each case, preserve native requests, original assignments, raw reports,
 observations and failures. The original `<case>.json` includes `case`,
@@ -65,8 +71,8 @@ and SHA-256. A bound or digest failure leaves staging incomplete.
 
 Restore the released consumer state under the Job's separate authority.
 Restore the exact released Podway executable and complete paired skill from
-the approved backup or matching sealed source. A v0.2.16 baseline must end on
-v0.2.16. Run `consumer-cleanup` to check the staged receipt and archive pins,
+the approved backup or matching sealed source. A v0.2.17 baseline must end on
+v0.2.17. Run `consumer-cleanup` to check the staged receipt and archive pins,
 consumer inventory and restored Podway identity. The result pins the staging
 record, cleanup receipt and inventories. The host checks those pins against
 the native export before accepting a pass. Record an unobserved case as

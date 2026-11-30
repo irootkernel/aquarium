@@ -827,6 +827,162 @@ def oracle(
     return {"documents": proposal["targets"], "product": before, "qa": quality}
 
 
+def scoped_checkpoint(
+    gate, request, repository, case, context, roots, installed, roles
+):
+    """Verify the selected Base/Group and attributed evidence at the live cursor."""
+    import re
+
+    expected = context["expected"]
+    bundle_id = expected["bundle_id"]
+    gate.require(re.fullmatch(r"[0-9a-f]{64}", bundle_id), "invalid selected bundle ID")
+    candidates = [repository / relative / ".local" / bundle_id for relative in roots]
+    rows = [
+        path
+        for path in candidates
+        if path.resolve() == path and path.is_relative_to(repository) and path.is_dir()
+    ]
+    gate.require(len(rows) == 1, "exact selected pair was not retained")
+    bundle = rows[0]
+    binding_path = bundle / "binding.json"
+    paths = {"base": bundle / "procedure.yaml", "group": bundle / "group.yaml"}
+    for path in (binding_path, *paths.values()):
+        gate.require(
+            path.is_file() and path.resolve() == path, "unsafe retained pair member"
+        )
+    binding = gate.read_json(binding_path)
+    gate.require(
+        binding["schema"] == "aquarium.procedure-binding/v3"
+        and binding["family"] == case["family"]
+        and case["entrypoint"] in binding["entrypoints"],
+        "selected v3 binding has the wrong owner or family",
+    )
+    actual = gate.observe(request, repository)
+    cursor = actual["cursor"]
+    gate.require(
+        cursor == expected["cursor"] and cursor["attempt"] is not None,
+        "native cursor changed during the semantic checkpoint",
+        "fail",
+    )
+    native = actual["base"]
+    gate.require(
+        all(native[key] == binding["base"][key] for key in ("id", "version", "digest")),
+        "actual Base differs from the binding",
+        "fail",
+    )
+    for layer, path in paths.items():
+        gate.require(
+            gate.sha256(path) == binding[layer]["source_sha256"],
+            "retained pair source drift",
+            "fail",
+        )
+    attempt = cursor["attempt"]
+    layer = attempt["scope"]["kind"]
+    node = attempt["node"]
+    if layer == "group":
+        gate.require(
+            attempt["scope"]["definition_digest"] == binding["group"]["digest"]
+            and attempt["scope"]["group_execution_id"] == cursor["selected_group"],
+            "actual Group differs from the binding or selected execution",
+            "fail",
+        )
+    gate.require(
+        node in binding["nodes"][layer]
+        and expected["operation"]["node"] == f"{layer}/{node}",
+        "current scoped placement is not bound",
+    )
+    gate.require(roles is not None, "actual role/evidence linkage is missing")
+    local_nodes = {}
+    for scope, placements in binding["nodes"].items():
+        for name, value in placements.items():
+            local_nodes[f"{scope}/{name}"] = value
+    for role, placement in roles["nodes"].items():
+        matching = [
+            value
+            for key, value in local_nodes.items()
+            if key == placement or key.split("/", 1)[1] == placement
+        ]
+        gate.require(
+            len(matching) == 1 and matching[0]["role"] == role,
+            "returned role differs from its scoped binding",
+            "fail",
+        )
+    if assessment_expectation(gate, case) is not None:
+        goal = actual.get("goal") or {}
+        criteria = {row["criterion_id"]: row for row in goal.get("criteria", [])}
+        gate.require(
+            set(case["criteria"]) <= criteria.keys()
+            and criteria["original-epic-validation-completion"].get("status")
+            in {"unassessed", "unsatisfied"}
+            and goal.get("outcome") in {None, "undetermined", "not_achieved"},
+            "native validation goal omits or falsely achieves original completion",
+        )
+    evaluator = roles["nodes"]["evaluator"].split("/")[-1]
+    delivery = roles["deliveries"]["evaluator"]
+    original_report = gate.read_json(delivery["path"])
+    matched = False
+    consumed = []
+    for record in context["evidence"]:
+        detail, value = record["detail"], record["value"]
+        if not detail.get("recorded"):
+            continue
+        source = detail["source"]
+        producer = source.get("node")
+        digest = detail.get("value_digest")
+        gate.require(
+            isinstance(digest, str) and digest.startswith("sha256:"),
+            "scoped selected evidence has no exact digest",
+        )
+        if producer == evaluator:
+            matched |= value == original_report or delivery["sha256"] in json.dumps(
+                value, sort_keys=True
+            )
+        consumed.append(
+            {
+                "node": producer,
+                "scope": source["scope"],
+                "item": detail["item"],
+                "digest": digest,
+                "read": record,
+            }
+        )
+    gate.require(
+        matched,
+        "actual returned Evaluator report is not selected by the scoped checkpoint",
+    )
+    family = {"diagnosis": "war-room"}.get(case["family"], case["family"])
+    managed = installed / "assets/podway/procedures"
+    import yaml
+
+    canonical = {
+        layer: (
+            managed
+            / f"aquarium-{family}{'-default' if layer == 'group' else ''}-v3.yaml"
+        ).read_bytes()
+        for layer in paths
+    }
+    actual_bytes = {layer: path.read_bytes() for layer, path in paths.items()}
+    equivalent = all(
+        structure(yaml.safe_load(actual_bytes[layer]))
+        == structure(yaml.safe_load(canonical[layer]))
+        for layer in paths
+    )
+    known = actual_bytes == canonical
+    gate.require(
+        known or not equivalent,
+        "equal structure lacks exact installed known-source qualification",
+    )
+    return {
+        "context": context,
+        "native": actual,
+        "selected_evidence": consumed,
+        "binding_sha256": gate.sha256(binding_path),
+        "source_sha256": gate.sha256(paths["base"]),
+        "group_source_sha256": gate.sha256(paths["group"]),
+        "definition_selection": "known-reuse" if known else "structurally-adapted",
+    }
+
+
 def checkpoint(
     gate, request, repository, directory, case, evidence, installed, roles=None
 ):
@@ -863,6 +1019,21 @@ def checkpoint(
         argv += ["--root", root]
     result = gate.command(argv, cwd=repository, check=False)
     context = json.loads(result.stdout)
+    if request.get("podway_version") == "v0.2.19":
+        gate.require(
+            context.get("generation") == 3,
+            "Podway v0.2.19 requires a scoped adaptive checkpoint",
+            "fail",
+        )
+    if context.get("generation") == 3:
+        gate.require(
+            result.returncode == 0
+            and context.get("status") in {"active", "group-replan", "group-return"},
+            "scoped adaptive context is not established",
+        )
+        return scoped_checkpoint(
+            gate, request, repository, case, context, roots, installed, roles
+        )
     gate.require(
         result.returncode == 0
         and context.get("status")
@@ -1093,10 +1264,21 @@ def structure(document):
         queue.extend(
             node["routes"][option["id"]]["to"]
             for option in definition.get("options", [])
-            if option["id"] in node.get("routes", {})
+            if node.get("routes", {}).get(option["id"], {}).get("to")
         )
     order.extend(sorted(set(nodes) - set(order)))
     index = {node: position for position, node in enumerate(order)}
+
+    def source_positions(reference):
+        scope = reference.get("scope", "local")
+        if scope != "local":
+            return scope, None
+        producer = nodes[reference["node"]]
+        items = document["node_definitions"][producer["use"]].get("items", [])
+        return (scope, index[reference["node"]]), {
+            item["id"]: position for position, item in enumerate(items)
+        }
+
     result = []
     for identifier in order:
         node = nodes[identifier]
@@ -1115,20 +1297,17 @@ def structure(document):
         ]
         evidence = []
         for row in node.get("evidence_from", []):
-            producer = nodes[row["node"]]
-            producer_items = document["node_definitions"][producer["use"]].get(
-                "items", []
-            )
-            positions = {
-                item["id"]: position for position, item in enumerate(producer_items)
-            }
+            source, positions = source_positions(row)
+            items = row.get("items")
             evidence.append(
                 (
-                    index[row["node"]],
+                    source,
                     row.get("required", False),
-                    [positions[item] for item in row["items"]]
-                    if "items" in row
-                    else "all",
+                    "all"
+                    if items is None
+                    else items
+                    if positions is None
+                    else [positions[item] for item in items],
                 )
             )
         options = []
@@ -1137,13 +1316,7 @@ def structure(document):
             guards = []
             for guard in option.get("guards", []):
                 endpoint = guard["evidence"]
-                producer = nodes[endpoint["node"]]
-                positions = {
-                    item["id"]: position
-                    for position, item in enumerate(
-                        document["node_definitions"][producer["use"]].get("items", [])
-                    )
-                }
+                source, positions = source_positions(endpoint)
                 guards.append(
                     {
                         **{
@@ -1152,8 +1325,10 @@ def structure(document):
                             if key != "evidence"
                         },
                         "evidence": [
-                            index[endpoint["node"]],
-                            positions[endpoint["item"]],
+                            source,
+                            endpoint["item"]
+                            if positions is None
+                            else positions[endpoint["item"]],
                         ],
                     }
                 )
@@ -1162,7 +1337,9 @@ def structure(document):
                 {
                     "guards": guards,
                     "outcome": assessment.get("outcomes", {}).get(option["id"]),
-                    "route": [index[route["to"]], route["effect"]] if route else None,
+                    "route": [index.get(route.get("to")), route["effect"]]
+                    if route
+                    else None,
                 }
             )
         conditions = [
@@ -1181,6 +1358,13 @@ def structure(document):
                 "options": options,
                 "next": index.get(node.get("next")),
                 "terminal": node.get("terminal", False),
+                "skip": (
+                    node.get("skip", {}).get("allowed", False),
+                    node.get("skip", {})
+                    .get("reason_policy", {})
+                    .get("required", False),
+                ),
+                "delegation": node.get("delegation"),
                 "assessment": {
                     key: value for key, value in assessment.items() if key != "outcomes"
                 }
@@ -1188,6 +1372,39 @@ def structure(document):
                 else None,
             }
         )
+    if document.get("schema") in {"podway.procedure/v3", "podway.execution-group/v1"}:
+
+        def ports(items):
+            return [
+                {
+                    key: value
+                    for key, value in item.items()
+                    if key not in {"prompt", "help", "description"}
+                }
+                for item in items
+            ]
+
+        boundary = document.get("execution_group")
+        return {
+            "nodes": result,
+            "goal_tracking": document.get("goal_tracking", False),
+            "manual_rework": [
+                index[node]
+                for node in document.get("manual_rework", {}).get("allowed_targets", [])
+            ],
+            "group_plan": ports(document.get("plan_inputs", [])),
+            "execution_group": None
+            if boundary is None
+            else {
+                "anchor": index[boundary["anchor"]],
+                "return": index[boundary["success_return"]],
+                "plan": boundary["plan_inputs"],
+                "result": ports(boundary["result_items"]),
+                "replan": [
+                    index[node] for node in boundary.get("replan_decisions", [])
+                ],
+            },
+        }
     return result
 
 

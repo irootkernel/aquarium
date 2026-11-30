@@ -2645,6 +2645,22 @@ def test_role_foundations_guest_dispatch_and_fixture_lifecycle(
             patches.setattr(driver, "discovery", discover)
             patches.setattr(
                 driver,
+                "_role_foundations_scoped_design",
+                lambda owner, _installed: {
+                    "outcome": "pass",
+                    "scoped_fixture": str(
+                        owner.root / "fixtures/role-foundations-store16"
+                    ),
+                    "store_generation": 16,
+                    "role_checks": {
+                        "reservation": "accepted-current",
+                        "role": "executor",
+                        "stale_attempt": "authority-required",
+                    },
+                },
+            )
+            patches.setattr(
+                driver,
                 "skill_identity_document",
                 lambda *_args, **_kw: skill_observation,
             )
@@ -2746,7 +2762,7 @@ def test_role_foundations_guest_dispatch_and_fixture_lifecycle(
     assert dispatch("released-legacy-baseline") == 0
     assert dispatch("stage-evidence") == 0
     partial = json.loads((results / "stage-evidence.json").read_text())
-    assert [row["status"] for row in partial["scenarios"]] == ["unobserved"] * 3
+    assert [row["status"] for row in partial["scenarios"]] == ["unobserved"] * 4
     context.established_plugin_version.return_value = context.dev_version.removeprefix(
         "v"
     )
@@ -2756,11 +2772,16 @@ def test_role_foundations_guest_dispatch_and_fixture_lifecycle(
         "legacy-non-regression",
         "document-update-discovery",
         "installed-role-helper",
+        "scoped-design",
         "stage-evidence",
     ):
         assert dispatch(phase) == 0
     stage = json.loads((results / "stage-evidence.json").read_text())
-    assert [row["status"] for row in stage["scenarios"]] == ["pass"] * 3
+    assert [row["status"] for row in stage["scenarios"]] == ["pass"] * 4
+    design = json.loads((results / "scoped-design.json").read_text())
+    assert design["fixture"] == str(repository)
+    assert design["scoped_fixture"] != design["fixture"]
+    assert design["store_generation"] == 16
     for path, digest in stage["sha256"].items():
         assert module.lib.sha256_file(context.root / path) == digest
     assert dispatch("consumer-cleanup") == 2
@@ -2843,7 +2864,8 @@ def test_role_foundations_guest_dispatch_and_fixture_lifecycle(
     required = json.loads((REPOSITORY / "tests/vm/host_suites.json").read_text())[
         "suites"
     ][suite]["required_outputs"]
-    assert len(required) == 11
+    assert len(required) == 12
+    assert f"results/{suite}/scoped-design.json" in required
     assert all((context.root / path).is_file() for path in required)
 
 
@@ -2894,14 +2916,17 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
         module = self.guest_main
         context = mock.MagicMock()
         context.dev_version = "0.1.21-dev.fixture"
-        context.inputs = {"candidate": {"git_sha": "a" * 40}}
+        context.inputs = {
+            "candidate": {"git_sha": "a" * 40},
+            "podway_upgrade": {"version": "v0.2.19"},
+        }
         records = {
             "machine-prepare.json": {},
             "record-setup-task.json": {},
             "record-setup-epic.json": {},
             "record-setup-preservation.json": {},
             "capture.json": {"exit": 0},
-            "podway-upgrade.json": {"identity": {"result": {"version": "v0.2.17"}}},
+            "podway-upgrade.json": {"identity": {"result": {"version": "v0.2.19"}}},
             "candidate-install.json": {},
             "skill-identity.json": {
                 "comparisons": {"all_passed": True},
@@ -4995,11 +5020,11 @@ class PodwayArchiveMaterializationTest(unittest.TestCase):
         self.module = podway_upgrade
         self.root = Path(tempfile.mkdtemp(prefix="vm-podway-archive-"))
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.payload = self.root / "dependencies/podway-0.2.17"
+        self.payload = self.root / "dependencies/podway-0.2.19"
         self.payload.mkdir(parents=True)
         self.binary = b"official candidate fixture"
         self.release = {
-            "payload_root": "dependencies/podway-0.2.17",
+            "payload_root": "dependencies/podway-0.2.19",
             "binary_sha256": hashlib.sha256(self.binary).hexdigest(),
         }
 
@@ -5008,7 +5033,7 @@ class PodwayArchiveMaterializationTest(unittest.TestCase):
         with tarfile.open(path, "w:gz") as package:
             for _ in range(2 if duplicate else 1):
                 member = tarfile.TarInfo(
-                    "podway-0.2.17-aarch64-apple-darwin/bin/podway"
+                    "podway-0.2.19-aarch64-apple-darwin/bin/podway"
                 )
                 member.type = kind
                 member.mode = 0o755
@@ -5101,6 +5126,7 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
             "candidate": candidate,
             "prior": {"version": "v0.1.23"},
             "podway_upgrade": {
+                "version": "v0.2.19",
                 "source_commit": "fixture-source",
                 "contract_manifest_digest": "fixture-contract",
             },
@@ -5118,13 +5144,13 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
     monkeypatch.setattr(recipe.lib, "verify_sealed_inputs", lambda _: None)
     binary = context.home / ".local/bin/podway"
     binary.parent.mkdir(parents=True)
-    prior, upgraded = b"fixture CLI v0.2.16", b"fixture CLI v0.2.17"
+    prior, upgraded = b"fixture CLI v0.2.17", b"fixture CLI v0.2.19"
     binary.write_bytes(prior)
     binary.chmod(0o755)
     monkeypatch.setenv("AQUARIUM_GUEST_PODWAY", str(binary))
     skill = context.home / ".agents/skills/use-podway/SKILL.md"
     skill.parent.mkdir(parents=True)
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     profile_validator = Path("tests/vm/profiles/validate_profiles.py")
     (context.checkout / profile_validator).parent.mkdir(parents=True)
     shutil.copyfile(
@@ -5150,10 +5176,28 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
             ]
         }
 
-    stable = profile("v0.2.16", prior)
+    authoring = context.home / ".agents/skills/create-podway-procedure/SKILL.md"
+    authoring.parent.mkdir()
+    authoring.write_bytes(b"synthetic stable and candidate authoring skill")
+    stable = profile("v0.2.17", prior)
+    skill.write_bytes(b"fixture paired skill v0.2.19")
+    candidate_profile = profile("v0.2.19", upgraded)
+    candidate_profile["components"].append(
+        {
+            "name": "create-podway-procedure",
+            "skill_tree": {
+                "sha256": recipe.lib.skill_tree_digest(
+                    context.checkout, authoring.parent
+                )
+            },
+        }
+    )
+    context.inputs["podway_upgrade"]["paired_skill_tree_sha256"] = {
+        row["name"]: row["skill_tree"]["sha256"]
+        for row in candidate_profile["components"]
+        if "skill_tree" in row
+    }
     skill.write_bytes(b"fixture paired skill v0.2.17")
-    candidate_profile = profile("v0.2.17", upgraded)
-    skill.write_bytes(b"fixture paired skill v0.2.16")
     context.profile = {
         "stable": stable,
         "podway-candidate": candidate_profile,
@@ -5167,10 +5211,7 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
             assert kwargs["cwd"] == context.checkout
             return SimpleNamespace(returncode=0, stdout=content)
         tool_argv.append(argv)
-        if argv == [str(binary), "--json", "version", "--identity"]:
-            assert binary.read_bytes() == prior
-            result = {"version": "v0.2.16"}
-        elif argv == [
+        if argv == [
             str(binary),
             "--contract-generation",
             "2",
@@ -5178,8 +5219,12 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
             "version",
             "--identity",
         ]:
-            assert binary.read_bytes() == upgraded
-            result = {"version": "v0.2.17", **context.inputs["podway_upgrade"]}
+            assert binary.read_bytes() in {prior, upgraded}
+            result = (
+                {"version": "v0.2.17"}
+                if binary.read_bytes() == prior
+                else {"version": "v0.2.19", **context.inputs["podway_upgrade"]}
+            )
         else:
             pytest.fail(f"Unexpected command: {argv}")
         return SimpleNamespace(
@@ -5210,7 +5255,10 @@ def test_epic_role_procedures_scenario_preparation(epic_role_procedures_fixture)
     assert len(tool_argv) == 1
     assert prepared["fixture_sha256"] == hashlib.sha256(content.encode()).hexdigest()
     assert not (result / "result.json").exists()
-    assert (Path(prepared["fixture"]) / "list.html").is_file()
+    released = Path(prepared["fixture_paths"]["released"])
+    successor = Path(prepared["fixture_paths"]["generation_2"])
+    assert (released / "list.html").is_file()
+    assert released != successor and not successor.exists()
     with pytest.raises(recipe.lib.RecipeError, match="Missing or foreign original"):
         recipe.run(context, "stage-evidence")
     manifest.write_text(content + "\n")
@@ -5268,7 +5316,14 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
     prepared = json.loads((results / "prepared.json").read_bytes())
     binding = {
         key: prepared[key]
-        for key in ("job", "candidate", "fixture", "fixture_sha256", "profile_sha256")
+        for key in (
+            "job",
+            "candidate",
+            "fixture",
+            "fixture_sha256",
+            "profile_sha256",
+            "fixture_paths",
+        )
     }
     originals = results / "originals"
     originals.mkdir()
@@ -5339,8 +5394,8 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
     receipt("released-baseline", ["released-retained-and-opt-out"])
     assert recipe.run(context, "released-baseline") == 0
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.17")
-    skill.write_bytes(b"fixture paired skill v0.2.17")
+    binary.write_bytes(b"fixture CLI v0.2.19")
+    skill.write_bytes(b"fixture paired skill v0.2.19")
     assert recipe.run(context, "candidate") == 0
     if fault == "dispatch-before-cleanup":
         case = recipe.CASE_IDS[0]
@@ -5387,9 +5442,9 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
     }
 
     if fault != "candidate-binary-left":
-        binary.write_bytes(b"fixture CLI v0.2.16")
+        binary.write_bytes(b"fixture CLI v0.2.17")
     if fault != "candidate-skill-left":
-        skill.write_bytes(b"fixture paired skill v0.2.16")
+        skill.write_bytes(b"fixture paired skill v0.2.17")
     target = results / f"{recipe.CASE_IDS[0]}.json"
 
     def substitute_receipt():
@@ -5431,7 +5486,7 @@ def test_epic_role_procedures_collects_originals_and_checks_restoration(
     assert len(tool_argv) == (3 if cleanup == "verified" else 2)
     if cleanup == "verified":
         assert (
-            actual_cleanup["podway_tools"]["identity"]["result"]["version"] == "v0.2.16"
+            actual_cleanup["podway_tools"]["identity"]["result"]["version"] == "v0.2.17"
         )
     else:
         expected_problem = (
@@ -5765,8 +5820,8 @@ def test_task211_squad_channel_collects_same_job_and_requires_restoration(
     publish("released-baseline", ["released-retained-and-opt-out"])
     assert squad_channel.run(context, "released-baseline") == 0
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.17")
-    skill.write_bytes(b"fixture paired skill v0.2.17")
+    binary.write_bytes(b"fixture CLI v0.2.19")
+    skill.write_bytes(b"fixture paired skill v0.2.19")
     assert squad_channel.run(context, "candidate") == 0
     assert Path(paths["generation_2"]).is_dir()
     case = "resume-review-evidence"
@@ -5774,8 +5829,8 @@ def test_task211_squad_channel_collects_same_job_and_requires_restoration(
     assert squad_channel.run(context, "capture", case) == 0
     assert squad_channel.run(context, "stage-evidence") == 0
     assert (results / "originals.tar").is_file()
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     context.installed_version = "0.1.23"
     assert (
         squad_channel.run(context, "consumer-cleanup")
@@ -5839,8 +5894,8 @@ def test_squad_channel_same_job_resumes_git_seed_after_init_and_before_receipt(
     }
     recipe.publish(results / "released-baseline.json", binding)
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.17")
-    skill.write_bytes(b"fixture paired skill v0.2.17")
+    binary.write_bytes(b"fixture CLI v0.2.19")
+    skill.write_bytes(b"fixture paired skill v0.2.19")
     gen2.mkdir()
     subprocess.run(
         ["git", "init", "--initial-branch=main"],
@@ -5944,8 +5999,8 @@ def t232_runtime_guest(epic_role_procedures_fixture, monkeypatch):
     assert recipe.run(context, "prepare") == 0 and len(calls) == 1
 
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.17")
-    skill.write_bytes(b"fixture paired skill v0.2.17")
+    binary.write_bytes(b"fixture CLI v0.2.19")
+    skill.write_bytes(b"fixture paired skill v0.2.19")
     assert recipe.run(context, "candidate") == 0
     return recipe, context, results, work, binary, skill, calls, lib
 
@@ -6063,8 +6118,8 @@ def test_t232_herdr_runtimes_same_job_capture_restore_and_stage(
             assert recipe.run(context, "capture", name) == 0
 
     context.installed_version = "0.1.23"
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     assert recipe.run(context, "consumer-cleanup") == 0
     receipt = (work / "consumer-result.json").read_bytes()
     assert_previous_checkpoint()
@@ -6101,8 +6156,8 @@ def test_t232_herdr_runtimes_stages_recorded_restoration_failure(
 
     recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
     context.installed_version = "0.1.23"
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     skill_identity = guest_main.skill_identity_document
 
     def drifted_configuration(*args, **kwargs):
@@ -6151,8 +6206,8 @@ def test_t232_herdr_runtimes_captures_codex_cache_observations(
 
     recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
     context.installed_version = "0.1.23"
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     snapshot = context.snapshot
     path = ".codex/plugins/cache/other-market/plugin/1/SKILL.md"
 
@@ -6248,8 +6303,8 @@ def test_t232_herdr_runtimes_records_operator_observation_after_cleanup_retry(
 
     recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
     context.installed_version = "0.1.23"
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     skill_identity = guest_main.skill_identity_document
 
     def drifted_configuration(*args, **kwargs):
@@ -6289,12 +6344,33 @@ def test_t232_herdr_runtimes_records_operator_observation_after_cleanup_retry(
     assert latest["outcome"] == "pass"
     assert latest["originals"][member]["sha256"] == recipe.digest(original)
     assert recipe.document(results / "result.json")["consumer_cleanup"] == "verified"
+
+
+def test_herdr_restoration_needs_only_original_baseline_after_partial_install(
+    t232_runtime_guest,
+):
+    recipe, context, results, work, binary, skill, _, lib = t232_runtime_guest
+    (work / "candidate.json").unlink()
+    context.installed_version = "0.1.23"
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+    assert recipe.run(context, "consumer-cleanup") == 0
+    assert (
+        recipe.document(work / "consumer-cleanup.json")["candidate_verification"]
+        == "unobserved"
+    )
+    assert recipe.restoration_verified(
+        work,
+        recipe.document(work / "binding.json"),
+        inventory_name=recipe.RECOVERED_INVENTORY,
+    )
+    assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
+    assert recipe.document(results / "result.json")["consumer_cleanup"] == "verified"
+    assert not (work / "candidate.json").exists()
     stage = recipe.document(results / recipe.STAGE)
-    assert [attempt["outcome"] for attempt in stage["attempts"]] == [
-        "fail",
-        "incomplete",
-    ]
-    assert "restoration" not in stage["gaps"]
+    assert [attempt["outcome"] for attempt in stage["attempts"]] == ["incomplete"]
+    assert "guest restoration unverified" not in stage["gaps"]
+    assert "candidate.json" not in stage["evidence_sha256"]
 
 
 def test_t232_herdr_runtimes_cleanup_retries_without_aggregate_result(
@@ -6304,8 +6380,8 @@ def test_t232_herdr_runtimes_cleanup_retries_without_aggregate_result(
     assert recipe.run(context, "stage-evidence") == lib.OUTCOME_EXITS["incomplete"]
     checkpoint = (results / "result.json").read_bytes()
     context.installed_version = "0.1.23"
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
 
     malformed_aggregate = b'{ "inventories": '
 
@@ -6371,8 +6447,8 @@ def test_t232_herdr_runtimes_retries_partial_cleanup_receipt(
 
     recipe, context, results, work, binary, skill, calls, lib = t232_runtime_guest
     context.installed_version = "0.1.23"
-    binary.write_bytes(b"fixture CLI v0.2.16")
-    skill.write_bytes(b"fixture paired skill v0.2.16")
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
     cleanup = work / "consumer-cleanup.json"
     cleanup.write_bytes(partial)
     write_document = lib.write_document

@@ -12,11 +12,9 @@ from contextlib import ExitStack, contextmanager
 from itertools import pairwise
 from pathlib import Path, PurePosixPath
 
-import yaml
 from adaptive_admission import (
     epic_package_binding,
     installed_package,
-    read_package,
 )
 from adaptive_bundles import (
     BundleError,
@@ -30,7 +28,6 @@ from adaptive_channel import selected_plan_reference, valid_plan_reference
 from adaptive_definitions import (
     canonical_json,
     capability_signatures,
-    native_key,
 )
 
 ACTIVATED = {
@@ -7284,9 +7281,6 @@ def validation_native_proof_defect(
     source,
     *,
     historical,
-    live=None,
-    context=None,
-    client=None,
 ):
     """Re-establish the earlier defect from native immutable evidence, never from a CO claim."""
     frame = record["observation"]
@@ -7371,56 +7365,14 @@ def validation_native_proof_defect(
         if placement in by_source and not fields <= by_source[placement].keys():
             return "earlier-proof-unavailable"
     packet_pin = recorded_artifact(actual(assessment, "original-evidence"))
-    reuse = None
     if packet_pin is not None:
         try:
             packet = handler_pinned_body(repository, packet_pin)
         except BundleError:
             return None
         if packet.get("schema") == FINAL_REUSE_SCHEMA:
-            if context is None or live is None or client is None:
-                return None
-            values = [
-                {
-                    "placement": placement,
-                    "attempt_id": snapshots[placement]["source_attempt_id"],
-                    "item_id": name,
-                    "value": value,
-                    "value_digest": native_value_digest(
-                        next(
-                            item["type"]
-                            for item in full[placement]
-                            if item["item_id"] == name
-                        ),
-                        value,
-                    ),
-                }
-                for placement, items in by_source.items()
-                for name, value in items.items()
-            ]
-            basis_pin = recorded_artifact(actual(basis, "terminal-candidate-basis"))
-            try:
-                # The new Action may have selected a different original after rework.
-                selection = handler_pinned_body(repository, record.get("final_reuse"))
-                basis_body = handler_pinned_body(repository, basis_pin)
-                reuse = validation_final_reuse(
-                    repository,
-                    assignment,
-                    frame,
-                    live["status"],
-                    context,
-                    client,
-                    basis_body,
-                    basis_pin,
-                    selection,
-                    values,
-                    recorded=True,
-                )
-            except ValidationReuseMismatch:
-                return "earlier-proof-invalid"
-            except BundleError:
-                # Absent or unauthenticated records cannot establish a historical defect.
-                return None
+            # Historical final-reuse receipts cannot establish a scoped defect.
+            return None
     if any(
         isinstance(value, dict) and value.get("outcome") in {"fail", "inconclusive"}
         for value in (
@@ -7447,11 +7399,7 @@ def validation_native_proof_defect(
         return None
     try:
         basis_body = handler_pinned_body(repository, basis_pin)
-        report = (
-            handler_pinned_body(repository, report_pin)
-            if reuse is None
-            else reuse["original_report"]
-        )
+        report = handler_pinned_body(repository, report_pin)
         attachment = (
             handler_pinned_body(repository, attachment_pin)
             if companion_required
@@ -7482,7 +7430,6 @@ def validation_native_proof_defect(
             "epic-goal-proof-decision",
             (basis_pin["sha256"], report_pin["sha256"]),
             authority,
-            reuse=reuse,
         )
         if companion_required:
             validation_commit_attachment(attachment, verified)
@@ -7571,9 +7518,6 @@ def validation_rework_fence(repository, assignment, observation, context, client
                     record,
                     source,
                     historical=False,
-                    live=observation,
-                    context=context,
-                    client=client,
                 )
                 == approval["defect"],
                 "the current earlier proof defect is not established",
@@ -7642,9 +7586,6 @@ def validation_rework_fence(repository, assignment, observation, context, client
                 record,
                 source,
                 historical=True,
-                live=observation,
-                context=context,
-                client=client,
             )
             == approval["defect"],
             "the settled rework has no verified earlier proof defect",
@@ -8625,54 +8566,6 @@ FINAL_REUSE_SCHEMA = "aquarium.handler-validation-final-reuse/v1"
 FINAL_ASSESSMENT = "epic-goal-assessment"
 
 
-def validation_reuse_projection(basis, report, observation):
-    """Derive current rows from the original independent judgment."""
-    from adaptive_roles import _criterion_citations, _criterion_states
-
-    assessed = _criterion_states(
-        report.get("checkpoint_assessment", {}).get("criteria", report.get("criteria"))
-    )
-    groups = basis.get("criterion_groups")
-    validation_require(
-        isinstance(groups, dict)
-        and groups
-        and assessed
-        and all(
-            isinstance(parts, list)
-            and parts
-            and all(
-                isinstance(key, list) and len(key) == 2 and all(map(known, key))
-                for key in parts
-            )
-            for parts in groups.values()
-        )
-        and {tuple(key) for parts in groups.values() for key in parts}
-        == assessed.keys()
-        and all(row[0] in {"met", "not-applicable"} for row in assessed.values()),
-        "original EE does not cover all current criterion parts",
-    )
-    rows = [
-        {
-            "criterion_id": name,
-            "status": "satisfied",
-            "reason": "Original independent Validation judgment covers "
-            + ", ".join(f"{part[0]}:{part[1]}" for part in parts)
-            + " under the exact accepted records-only change.",
-            "evidence": ["epic-goal-basis"],
-            "items": [],
-        }
-        for name, parts in groups.items()
-    ]
-    validation_require(
-        all(
-            _criterion_citations(row, observation["guidance"], observation)
-            for row in rows
-        ),
-        "record-only final projection lacks a resolved current basis citation",
-    )
-    return rows
-
-
 def validation_reuse_original(
     repository,
     assignment,
@@ -9001,515 +8894,8 @@ def validation_reuse_closeout(
     )
 
 
-def validation_reuse_item_values(packet, report, packet_pin=None, *, binding=None):
-    """Lower the final proof into the nine already-declared native items."""
-    entrypoint = "epic-handler" if binding is None else binding["entrypoints"][0]
-    record = installed_package(f"adaptive/reusable/{entrypoint}-validation.yaml")
-    validation_require(
-        binding is None or epic_package_binding(binding, entrypoint, "validation"),
-        "final reuse requires the exact Validation package",
-    )
-    executor_name = (
-        "aquarium-squad" if entrypoint == "epic-squad" else "aquarium-handler"
-    )
-    declarations = yaml.safe_load(read_package(record))["node_definitions"][
-        FINAL_ASSESSMENT
-    ]["items"]
-    scalars = {
-        "goal-outcome": "achieved",
-        "evaluator-verdict": "pass",
-        "evaluator-unmet-criteria": 0,
-        "evaluator-unverified-criteria": 0,
-    }
-    artifacts = {"original-evidence": packet_pin, "evaluator-assessment": report}
-    result = {}
-    for item in declarations:
-        name, kind = item["id"], item["type"]
-        record = {"type": kind}
-        if kind == "artifact":
-            pin = artifacts[name]
-            if pin is None:
-                continue
-            path = pin["path"]
-            record.update(
-                {"reference": path, "digest": pin["sha256"], "size_bytes": pin["bytes"]}
-                if Path(path).is_absolute()
-                else {"path": path}
-            )
-            record["media_type"] = pin["media_type"]
-        elif kind == "check_result":
-            record.update(
-                operation_id=item["operation_id"],
-                operation_digest=item["operation_digest"],
-                input_basis={
-                    "descriptor": "Exact record-only Validation closeout",
-                    "digest": sha256(canonical_json(packet)),
-                },
-                executor={"name": executor_name, "version": "1"},
-                outcome="pass",
-                summary=item["prompt"],
-                output_digest=sha256(canonical_json({"item": name, "packet": packet})),
-            )
-        else:
-            record["value"] = scalars[name]
-        result[name] = record
-    return result
-
-
-def validation_reuse_value(record, packet_pin, report_pin, name):
-    kind = record["type"]
-    if kind == "artifact":
-        pin = packet_pin if name == "original-evidence" else report_pin
-        return {
-            "location_type": "reference" if "reference" in record else "path",
-            "location": pin["path"],
-            "sha256_digest": pin["sha256"],
-            "size_bytes": pin["bytes"],
-            "media_type": pin["media_type"],
-        }
-    return (
-        {key: val for key, val in record.items() if key != "type"}
-        if kind == "check_result"
-        else record["value"]
-    )
-
-
-def validation_reuse_submission(
-    repository, observation, client, status, selection, control, *, binding=None
-):
-    from adaptive_roles import _item_batch
-
-    packet_pin = selection.get("packet")
-    if packet_pin is None:
-        return control
-    validation_require(
-        handler_pinned_body(repository, packet_pin) == control["packet"],
-        "CO reuse packet differs from the current computed projection",
-    )
-    control["values"] = validation_reuse_item_values(
-        control["packet"], control["report"], packet_pin, binding=binding
-    )
-    items = observation.get("active_items", [])
-    current = {item["item_id"]: item for item in items}
-    validation_require(
-        observation.get("active_items_truncated") is False
-        and observation.get("active_items_total") == len(items) == len(current)
-        and current.keys() == control["values"].keys(),
-        "native final Action item inventory differs",
-    )
-    attempt = status["current"]["attempt"]["attempt_id"]
-    if selection.get("complete") is not None:
-        validation_require(
-            selection.get("record") is not None,
-            "original completion lacks its prior recording",
-        )
-    if selection.get("record") is not None:
-        settlement = validation_reuse_receipts(
-            repository,
-            status,
-            client,
-            selection,
-            attempt,
-            packet_pin,
-            control["report"],
-            control["values"],
-            pending=True,
-        )
-        if settlement is None:
-            control["recovery"] = "item.record_many"
-            control["original_request"] = selection["record"]["request"]
-            return control
-        items, _ = settlement
-        revisions = {row["item_id"]: row["item_revision"] for row in items}
-        validation_require(
-            all(
-                item.get("satisfied") is True
-                and item.get("value_truncated") is False
-                and item.get("revision") == revisions.get(name)
-                and item.get("value")
-                == validation_reuse_value(
-                    control["values"][name], packet_pin, control["report"], name
-                )
-                for name, item in current.items()
-            ),
-            "final reuse items do not match the settled recording",
-        )
-        if selection.get("complete") is not None:
-            control["recovery"] = "session.complete"
-            control["original_request"] = selection["complete"]["request"]
-            return control
-        control["allow"] = "session.complete"
-    elif not any(item.get("value") is not None for item in items):
-        operations = [
-            {
-                "item_id": name,
-                "expected_item_revision": current[name]["revision"],
-                "record": value,
-            }
-            for name, value in control["values"].items()
-        ]
-        validation_require(
-            _item_batch(operations, observation),
-            "native final record constraints differ",
-        )
-        fences = {
-            "session_id": status["session"]["id"],
-            "session_revision": status["session"]["revision"],
-            "attempt_id": attempt,
-        }
-        workspaces = {
-            anchor["workspace_uuid"]
-            for item in observation.get("mutation_templates", [])
-            if item.get("command", "").startswith("item.")
-            and (anchor := item.get("preconditions", {})).get("session_id")
-            == fences["session_id"]
-            and anchor.get("attempt_id") == attempt
-            and known(anchor.get("workspace_uuid"))
-        }
-        validation_require(
-            len(workspaces) == 1, "final reuse lacks the current native workspace fence"
-        )
-        workspace = next(iter(workspaces))
-        control.update(
-            allow="item.record_many",
-            operations=operations,
-            record_request={
-                "schema": "podway.item-record-many-input/v1",
-                "workspace_uuid": workspace,
-                **fences,
-                "operations": operations,
-            },
-        )
-    return control
-
-
-def validation_reuse_receipts(
-    repository,
-    status,
-    client,
-    selection,
-    attempt,
-    packet_pin,
-    report_pin,
-    expected,
-    *,
-    proof_attempt=None,
-    pending=False,
-):
-    """Verify the exact current records and original completion without replay."""
-    record = selection.get("record")
-    complete = selection.get("complete")
-    req, readback, _ = validation_native_mutation(
-        repository,
-        client,
-        status,
-        handler_object(record, "the original final assessment item request"),
-        "item.record_many",
-        ("session_id", "session_revision", "attempt_id"),
-        lambda request: {
-            "operations": sorted(request["operations"], key=lambda row: row["item_id"])
-        },
-        pending=pending,
-    )
-    validation_require(
-        req.get("attempt_id") == attempt, "foreign final reuse recording"
-    )
-    if readback is None:
-        operations = req.get("operations")
-        validation_require(
-            complete is None
-            and isinstance(operations, list)
-            and len(operations) == len(expected)
-            and {op.get("item_id") for op in operations if isinstance(op, dict)}
-            == expected.keys()
-            and all(op.get("record") == expected[op["item_id"]] for op in operations),
-            "unsettled final recording differs from the checked Action request",
-        )
-        return None
-    operations = req.get("operations", [])
-    items = readback.get("items", [])
-    validation_require(
-        req.get("schema") == "podway.item-record-many-input/v1"
-        and readback.get("schema") == "podway.item-record-many-result/v2"
-        and readback.get("graph_node_id") == FINAL_ASSESSMENT
-        and req.get("attempt_id") == readback.get("attempt_id") == attempt
-        and len(operations) == len(items) == len(expected)
-        and {op.get("item_id") for op in operations} == expected.keys()
-        and all(
-            isinstance(op.get("record"), dict)
-            and op["record"].get("type") == expected[op["item_id"]]["type"]
-            and (
-                op["record"]["type"] != "artifact"
-                or op["record"] == expected[op["item_id"]]
-            )
-            and (
-                op["record"]["type"] != "check_result"
-                or all(
-                    op["record"].get(field) == expected[op["item_id"]][field]
-                    for field in ("executor", "operation_id", "operation_digest")
-                )
-            )
-            and any(
-                item.get("item_id") == op.get("item_id")
-                and item.get("expected_item_revision")
-                == op.get("expected_item_revision")
-                and type(item["expected_item_revision"]) is int
-                and type(item.get("item_revision")) is int
-                and item["item_revision"] >= item["expected_item_revision"]
-                and item.get("value_digest")
-                == native_value_digest(
-                    op["record"]["type"],
-                    validation_reuse_value(
-                        op["record"], packet_pin, report_pin, op["item_id"]
-                    ),
-                )
-                for item in items
-            )
-            for op in operations
-        ),
-        "final reuse recording differs from the exact original item request",
-    )
-    if complete is None:
-        validation_require(
-            all(op["record"] == expected[op["item_id"]] for op in operations),
-            "current final reuse items differ from the computed projection",
-        )
-        return items, False
-    request, outcome, _ = validation_native_mutation(
-        repository,
-        client,
-        status,
-        complete,
-        "session.complete",
-        ("session_id", "session_revision", "attempt_id"),
-        lambda request: {},
-        pending=pending,
-    )
-    validation_require(
-        request.get("attempt_id") == attempt
-        and request.get("workspace_uuid") == req.get("workspace_uuid")
-        and request.get("session_revision") == readback.get("revision"),
-        "original final reuse completion differs from the recorded Action",
-    )
-    if outcome is None:
-        validation_require(
-            all(op["record"] == expected[op["item_id"]] for op in operations),
-            "current final reuse items differ from the computed projection",
-        )
-        return items, False
-    validation_require(
-        request.get("attempt_id") == outcome.get("from_attempt_id") == attempt
-        and request.get("workspace_uuid") == req.get("workspace_uuid")
-        and request.get("session_revision") == readback.get("revision")
-        and outcome.get("schema") == "podway.stage-transition-result/v3"
-        and outcome.get("transition") == "complete"
-        and outcome.get("from_graph_node_id") == FINAL_ASSESSMENT
-        and outcome.get("to_graph_node_id") == "epic-goal-proof-decision"
-        and known(proof_attempt)
-        and outcome.get("to_attempt_id") == proof_attempt,
-        "original final reuse completion did not enter this proof",
-    )
-    return items, any(op["record"] != expected[op["item_id"]] for op in operations)
-
-
-def validation_reuse_proof_attempt(observation):
-    proof = "epic-goal-proof-decision"
-    current = observation["status"].get("current") or {}
-    if current.get("node", {}).get("graph_node_id") == proof:
-        return current["attempt"]["attempt_id"]
-    references = [
-        row.get("source_attempt_id")
-        for row in observation["guidance"].get("references", [])
-        if row.get("source_graph_node_id") == proof and row.get("state") == "resolved"
-    ]
-    validation_require(
-        len(references) == 1 and known(references[0]),
-        "final reuse lacks the exact resolved proof attempt",
-    )
-    return references[0]
-
-
-class ValidationReuseMismatch(BundleError):
-    """An authenticated recording contains a different semantic value."""
-
-
-def validation_final_reuse(
-    repository,
-    assignment,
-    observation,
-    status,
-    context,
-    client,
-    basis,
-    basis_pin,
-    selection,
-    values,
-    *,
-    recorded=False,
-):
-    from adaptive_roles import _actor_identity
-
-    entrypoint = epic_entrypoint(assignment)
-    binding = installed_package(f"adaptive/reusable/{entrypoint}-validation.yaml")[
-        "binding"
-    ]
-    validation_require(
-        native_key(binding)
-        == tuple(
-            status["procedure"].get(field) for field in ("id", "version", "digest")
-        ),
-        "final reuse belongs to a different Validation package",
-    )
-    selected = {(row["placement"], row["item_id"]): row for row in values}
-    source = selected.get(("epic-goal-basis", "terminal-candidate-basis"), {})
-    assessment = selected.get((FINAL_ASSESSMENT, "original-evidence"), {})
-    attempt = (
-        assessment.get("attempt_id")
-        if recorded
-        else status["current"]["attempt"]["attempt_id"]
-    )
-    coordinator = selection.get("coordinator")
-    coordinator_identity = handler_object(
-        assignment["target"].get("coordinator_identity"),
-        "the issued Coordinator identity",
-    )
-    issued = handler_pinned_body(repository, selection.get("recording_context"))
-    frame = issued.get("procedure", {}).get("native", {})
-    expected_revision = (
-        handler_pinned_body(repository, selection["record"]["request"])[
-            "session_revision"
-        ]
-        if selection.get("record") is not None
-        else status["session"]["revision"]
-    )
-    validation_require(
-        known(attempt)
-        and known(coordinator)
-        and coordinator == coordinator_identity.get("public_handle")
-        and _actor_identity(coordinator_identity, occupant_only=True) is not None
-        and issued.get("schema") == "aquarium.orchestration-checkpoint/v3"
-        and issued.get("work") == work_identity(assignment)
-        and issued.get("target") == basis["target"]
-        and issued.get("coordinator_identity") == coordinator_identity
-        and frame.get("procedure") == status["procedure"]
-        and frame.get("session")
-        == {
-            "id": status["session"]["id"],
-            "revision": expected_revision,
-            "lifecycle": "running",
-        }
-        and frame.get("goal_revision") == status["goal_revision"]
-        and frame.get("current", {}).get("node", {}).get("graph_node_id")
-        == FINAL_ASSESSMENT
-        and frame.get("current", {}).get("attempt", {}).get("attempt_id") == attempt,
-        "the final reuse packet needs the current attributed Coordinator recording context",
-    )
-    report, report_pin = validation_reuse_original(
-        repository,
-        assignment,
-        observation,
-        status,
-        context,
-        client,
-        basis,
-        selection,
-        source_observation={"status": frame},
-    )
-    rows = validation_reuse_projection(basis, report, observation)
-    packet = {
-        "schema": FINAL_REUSE_SCHEMA,
-        "coordinator": coordinator,
-        "coordinator_identity": coordinator_identity,
-        "recording_context": selection["recording_context"],
-        "work": work_identity(assignment),
-        "procedure": status["procedure"],
-        "session": status["session"]["id"],
-        "goal_revision": status["goal_revision"],
-        "attempt": attempt,
-        "target": basis["target"],
-        "basis": basis_pin,
-        "basis_attempt": source.get("attempt_id"),
-        "basis_value_digest": source.get("value_digest"),
-        "commit": basis["commit"],
-        "report": report_pin,
-        "original_target": selection["original_target"],
-        "origin": {
-            key: selection[key]
-            for key in (
-                "scope",
-                "scope_decision",
-                "proposal",
-                "proposal_attempt",
-                "assessment_attempt",
-                "relay_attempt",
-                "ee_settlement",
-                "approved_sources",
-            )
-        },
-        "rows": rows,
-    }
-    validation_require(
-        known(packet["basis_attempt"]) and digest_value(packet["basis_value_digest"]),
-        "final reuse lacks the selected terminal basis identity",
-    )
-    result = {
-        "status": "record-reused-assessment",
-        "packet": packet,
-        "report": report_pin,
-        "rows": rows,
-        "values": validation_reuse_item_values(packet, report_pin, binding=binding),
-    }
-    if not recorded:
-        return validation_reuse_submission(
-            repository, observation, client, status, selection, result, binding=binding
-        )
-    packet_pin = recorded_artifact(assessment.get("value"))
-    report_row = selected.get((FINAL_ASSESSMENT, "evaluator-assessment"), {})
-    attribution = original_for_item(
-        assignment, context[0], status["session"], assessment
-    )
-    validation_require(
-        attribution["source"]["producer"] == coordinator
-        and attribution["source"]["target"] == basis["target"],
-        "the selected reuse packet is not the attributed current CO evidence",
-    )
-    validation_require(
-        packet_pin
-        and handler_pinned_body(repository, packet_pin) == packet
-        and recorded_artifact(report_row.get("value")) == report_pin
-        and report_row.get("attempt_id") == attempt
-        and selection.get("complete") is not None,
-        "the selected CO packet or unchanged EE reference differs from the computed projection",
-    )
-    items, mismatch = validation_reuse_receipts(
-        repository,
-        status,
-        client,
-        selection,
-        attempt,
-        packet_pin,
-        report_pin,
-        validation_reuse_item_values(packet, report_pin, packet_pin, binding=binding),
-        proof_attempt=validation_reuse_proof_attempt(observation),
-    )
-    for item in items:
-        row = selected.get((FINAL_ASSESSMENT, item["item_id"]), {})
-        validation_require(
-            row.get("attempt_id") == attempt
-            and row.get("value_digest") == item["value_digest"],
-            "the computed proof was not the exact recorded final selection",
-        )
-    if mismatch:
-        raise ValidationReuseMismatch(
-            "not-established",
-            "authenticated final recording differs from current proof",
-        )
-    result["original_report"] = report
-    return result
-
-
 def validation_projection(
-    assignment, observation, basis, report, facts, node, pins, authority, *, reuse=None
+    assignment, observation, basis, report, facts, node, pins, authority
 ):
     from adaptive_roles import _criterion_citations, _criterion_states
 
@@ -9517,14 +8903,7 @@ def validation_projection(
     outcome = facts.get((source, "goal-outcome"))
     verdict = facts.get((source, "evaluator-verdict"))
     projected = handler_object(
-        report.get("criterion_projection")
-        if reuse is None
-        else {
-            "basis_sha256": pins[0],
-            "goal_revision": observation["status"]["goal_revision"],
-            "outcome": "achieved",
-            "rows": reuse["rows"],
-        },
+        report.get("criterion_projection"),
         "the scoped criterion projection",
     )
     assessed = _criterion_states(
@@ -9554,10 +8933,7 @@ def validation_projection(
         and report.get("schema") == "aquarium.evaluator-assessment/v3"
         and report.get("work", {}).get("display_role") == "Epic Evaluator"
         and report.get("authority", {}).get("effects") == []
-        and report.get("target", {}).get("candidate")
-        == (
-            basis.get("target") if reuse is None else reuse["packet"]["original_target"]
-        )
+        and report.get("target", {}).get("candidate") == basis.get("target")
         and basis.get("work") == work_identity(assignment)
         and report.get("verdict") == verdict
         and handler_pass(
@@ -10291,223 +9667,6 @@ def handler_member_git_identity(repository, receipt, work, task):
         )
 
 
-def handler_member_author_origin(repository, member, work, terminal, receipt, client):
-    """Read the complete accepted Task inventory from its settled native producers."""
-    validation_require(
-        client is not None, "member author origin needs native outcome lookup"
-    )
-    origin = handler_object(
-        member.get("author_origin"), "the member's original author evidence"
-    )
-    status = terminal["result"]["status"]
-    owner = work["workflow_owner"].removeprefix("aquarium:")
-    goal = installed_package(f"adaptive/reusable/{owner}-goal.yaml")["binding"]
-    validation_require(
-        native_key(goal)
-        == tuple(
-            status["procedure"].get(field) for field in ("id", "version", "digest")
-        ),
-        "Member author origin belongs to a different packaged Goal",
-    )
-    fences = validation_start_predecessor(
-        repository,
-        terminal["result"],
-        member,
-        origin.get("disposition_request"),
-        client,
-    )
-
-    def completed(node, successor):
-        entry = handler_object(origin.get(node), "the completed Task producer")
-        attempt = entry.get("attempt_id")
-        number = entry.get("attempt_number")
-        ref = entry.get("native_completion")
-        capture = handler_pinned_body(repository, ref)
-        request = handler_object(
-            capture.get("request"), "the original completion request"
-        )
-        validation_require(
-            known(attempt)
-            and type(number) is int
-            and number >= 1
-            and request.get("workspace_uuid") == fences["workspace_uuid"],
-            "member author producer has a foreign native origin",
-        )
-        value = handler_completed_artifact(
-            repository,
-            status,
-            {"graph_node_id": node, "attempt_id": attempt, "attempt_number": number},
-            {"source": {"item_id": "original-evidence"}, "native_completion": ref},
-            client,
-            successor=(successor, None),
-        )
-        return handler_pinned_body(repository, recorded_artifact(value))
-
-    delivery = completed("task-delivery", "task-result-assessment")
-    committed = completed("task-commit", "task-postcommit")
-    context = handler_object(committed.get("context"), "the accepted member context")
-    acceptance = handler_object(
-        committed.get("acceptance"), "the original Task acceptance"
-    )
-    snapshot = handler_object(committed.get("snapshot"), "the accepted Task snapshot")
-    verified = handler_object(
-        committed.get("original_commit"), "the original committed effect"
-    )
-    grant = handler_object(committed.get("grant"), "the original consumed Task grant")
-    change = handler_object(
-        committed.get("change_origin"), "the original accepted Task work"
-    )
-    authors = handler_object(
-        delivery.get("work_authors"), "the original Task delivery authors"
-    )
-    handles, reports = authors.get("authors"), authors.get("reports")
-    accepted_handles = context.get("authors")
-    task = member["task"]
-    validation_require(
-        known(context.get("candidate"))
-        and authors.get("target")
-        == context["candidate"]
-        == acceptance.get("target")
-        == snapshot.get("target")
-        and acceptance.get("decision") == "approved"
-        and context.get("work_unit_kind")
-        in {"member-task", "pre-validation-remediation"}
-        and change.get("repository") == work["repository"]
-        and change.get("epic") == work["epic"]
-        and change.get("task") == task
-        and change.get("workflow-owner") == work["workflow_owner"]
-        and change.get("candidate") == context["candidate"]
-        and all(
-            verified.get(key) == receipt[key] for key in ("commit", "parent", "tree")
-        )
-        and verified.get("effect_verified") is True
-        and verified.get("acceptance_sha256") == sha256(canonical_json(acceptance))
-        and known(verified.get("operation"))
-        and known(grant.get("id"))
-        and verified.get("grant") == grant["id"]
-        and grant.get("consumed_by") == verified["operation"]
-        and isinstance(handles, list)
-        and bool(handles)
-        and all(known(handle) for handle in handles)
-        and len(set(handles)) == len(handles)
-        and isinstance(accepted_handles, list)
-        and all(known(handle) for handle in accepted_handles)
-        and len(accepted_handles) == len(handles)
-        and set(accepted_handles) == set(handles)
-        and isinstance(reports, dict)
-        and reports.keys() == set(handles)
-        and all(artifact_identity(ref) for ref in reports.values()),
-        "member author inventory differs from its original accepted Task delivery or commit",
-    )
-    proofs = authors.get("investigation_proofs", {})
-    validation_require(
-        isinstance(proofs, dict) and proofs.keys() <= reports.keys(),
-        "Archived investigation proofs differ from the accepted author inventory",
-    )
-    investigations = {
-        handle: handler_archived_investigation(
-            repository,
-            proof,
-            reports[handle],
-            handle,
-            work,
-            task,
-            status,
-            fences["workspace_uuid"],
-            client,
-        )
-        for handle, proof in proofs.items()
-    }
-    return reports, investigations
-
-
-def handler_archived_investigation(
-    repository, proof, pin, handle, work, task, status, workspace, client
-):
-    from adaptive_roles import (
-        INVESTIGATION_REFERENCE_PROTOCOL,
-        archived_investigator_report,
-    )
-
-    fields = {
-        "source",
-        "artifact",
-        "attempt_number",
-        "team_attempt_id",
-        "native_completion",
-        "role_reservation",
-    }
-    protocol = None
-    if isinstance(proof, dict) and "investigation_protocol" in proof:
-        fields.add("investigation_protocol")
-        protocol = proof["investigation_protocol"]
-        validation_require(
-            protocol == INVESTIGATION_REFERENCE_PROTOCOL,
-            "Archived investigation proof has an invalid protocol",
-        )
-    validation_require(
-        exact_fields(proof, fields)
-        and proof["artifact"] == pin
-        and source_identity(proof["source"])
-        and artifact_identity(proof["native_completion"])
-        and type(proof["attempt_number"]) is int
-        and proof["attempt_number"] > 0
-        and known(proof["team_attempt_id"]),
-        "Archived investigator lacks exact selected original proof",
-    )
-    source = proof["source"]
-    validation_require(
-        source["work"] == {**work, "task": task}
-        and source["producer"] == handle
-        and source["session_id"] == status["session"]["id"]
-        and source["placement"] == "task-investigate"
-        and source["item_id"] == "original-evidence"
-        and source["scope"] == "task-investigation",
-        "Archived investigator selection is foreign to the accepted member",
-    )
-    capture = handler_pinned_body(repository, proof["native_completion"])
-    request = handler_object(
-        capture.get("request"), "the original investigation completion request"
-    )
-    validation_require(
-        request.get("workspace_uuid") == workspace,
-        "Archived investigation completion is outside the member workspace",
-    )
-    value = handler_completed_artifact(
-        repository,
-        status,
-        {
-            "graph_node_id": source["placement"],
-            "attempt_id": source["attempt_id"],
-            "attempt_number": proof["attempt_number"],
-        },
-        proof,
-        client,
-        successor=("task-team", proof["team_attempt_id"]),
-    )
-    validation_require(
-        recorded_artifact(value) == pin
-        and native_value_digest("artifact", value) == source["value_digest"],
-        "Archived investigator report differs from the native selection",
-    )
-    reservation = proof["role_reservation"]
-    report = archived_investigator_report(
-        handler_pinned_body(repository, pin), pin, reservation, protocol=protocol
-    )
-    validate_report_origin(source, report)
-    procedure = handler_object(
-        report["procedure"]["native"].get("procedure"), "the investigator Procedure"
-    )
-    validation_require(
-        all(
-            procedure.get(key) == status["procedure"].get(key)
-            for key in ("id", "version", "digest")
-        ),
-        "Archived investigation procedure differs from the accepted member",
-    )
-    return report
-
-
 def validation_author_keys(repository, assignment, checkpoint, references, client=None):
     from adaptive_roles import original_author_keys
 
@@ -10642,15 +9801,12 @@ def validation_member_roster(
         handler_git(repository, "merge-base", "--is-ancestor", commit, ancestry)
         last = member
         if author_reports is not None:
-            if scoped:
-                reports = scoped_validation_member_authors(
-                    client, member, status, receipt, group_key[2]
-                )
-                investigations = {}
-            else:
-                reports, investigations = handler_member_author_origin(
-                    repository, member, work, terminal, receipt, client
-                )
+            validation_require(
+                scoped, "Member author origin requires a retained v3 Goal pair"
+            )
+            reports = scoped_validation_member_authors(
+                client, member, status, receipt, group_key[2]
+            )
             if "original_authors" in member:
                 validation_require(
                     member["original_authors"] == reports,
@@ -10658,7 +9814,7 @@ def validation_member_roster(
                 )
             for handle, pin in reports.items():
                 author_reports.setdefault(handle, []).append(
-                    (member["task"], pin, investigations.get(handle))
+                    (member["task"], pin, None)
                 )
     validation_require(
         predecessor is None or predecessor_matches == 1,
@@ -10773,86 +9929,6 @@ def scoped_validation_member_authors(client, member, status, receipt, group_dige
         "not-established",
     )
     return reports
-
-
-def validation_start_predecessor(
-    repository, observation, member, original_request, client
-):
-    """Join the terminal slot, handed-off commit, and original native disposition."""
-    terminal = handler_pinned_body(repository, member["terminal"])
-    disposition = handler_pinned_body(repository, member["disposition"])
-    request = handler_pinned_body(repository, original_request)
-    status = observation["status"]
-    captured = terminal.get("result", {}).get("status", {})
-    session = status["session"]
-    recorded = disposition["result"]
-    handoff = recorded["disposition"]
-    workspace = terminal.get("workspace", {}).get("uuid")
-    key = request.get("idempotency_key")
-    identity = request.get("canonical_identity") or {}
-    payload = identity.get("payload") or {}
-    fences = {"session_id": session["id"], "session_revision": session["revision"]}
-    validation_require(
-        known(workspace)
-        and known(key)
-        and known(handoff.get("summary"))
-        and terminal.get("schema") == disposition.get("schema") == "podway.output/v4"
-        and terminal["result"].get("schema") == "podway.observation-result/v6"
-        and all(
-            captured.get(field) == status.get(field)
-            for field in (
-                "session",
-                "procedure",
-                "goal_revision",
-                "latest_goal_outcome",
-            )
-        )
-        and captured.get("current") is None
-        and status.get("current") is None
-        and observation.get("guidance") is None
-        and session["lifecycle"] == "completed"
-        and status.get("latest_goal_outcome") == "achieved"
-        and recorded.get("schema") == "podway.terminal-disposition-result/v2"
-        and handoff.get("session_revision") == session["revision"]
-        and disposition["workspace"]["uuid"] == workspace
-        and identity
-        == {
-            "protocol_major": 1,
-            "command": "session.terminal_disposition",
-            "workspace_id": workspace,
-            "preconditions": fences,
-            "payload": {
-                "disposition": {
-                    name: handoff[name] for name in ("kind", "summary", "reference")
-                },
-                "actor": payload.get("actor"),
-            },
-        }
-        and request.get("request_digest") == sha256(canonical_json(identity)),
-        "Validation start predecessor differs from its original terminal disposition",
-    )
-    lookup = client.read(
-        [
-            "outcome",
-            "lookup",
-            "--idempotency-key",
-            key,
-            "--if-workspace-uuid",
-            workspace,
-        ],
-        "outcome.lookup",
-        {"podway.outcome-lookup-result/v1"},
-    )
-    outcome = lookup.get("outcome") or {}
-    validation_require(
-        lookup.get("found") is True
-        and lookup.get("idempotency_key") == key
-        and outcome.get("scope") == "session"
-        and outcome.get("request_digest") == request["request_digest"]
-        and outcome.get("response") == disposition,
-        "Validation start needs the verified original disposition receipt",
-    )
-    return {**fences, "workspace_uuid": workspace}
 
 
 def validation_commit_attachment(attachment, verified):

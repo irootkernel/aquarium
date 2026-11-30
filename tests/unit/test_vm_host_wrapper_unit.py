@@ -2401,7 +2401,8 @@ class HostWrapperTest(unittest.TestCase):
             "skills": {"herdr_runtime_binding": binding},
         }
         write("prepared.json", {**phase, "inventory": entries})
-        write("candidate.json", phase)
+        if fault != "partial-candidate":
+            write("candidate.json", phase)
         write(
             "consumer-cleanup.json",
             {
@@ -2550,10 +2551,13 @@ class HostWrapperTest(unittest.TestCase):
             "undelivered",
             "partial-tamper",
             "missing-stage",
+            "partial-candidate",
         }:
             if fault == "missing-stage":
                 missing = f"{prefix}/{recipe.STAGE}"
             else:
+                if fault == "partial-candidate":
+                    missing = f"{prefix}/candidate.json"
                 native.update(
                     final_verdict="INCOMPLETE",
                     evidence_completeness="partial",
@@ -2563,7 +2567,7 @@ class HostWrapperTest(unittest.TestCase):
                     native["evidence_gaps"] = [
                         {"path": missing, "reason": "required_output_absent"}
                     ]
-            if fault != "undelivered":
+            if fault not in {"undelivered", "partial-candidate"}:
                 (destination / "artifacts" / missing).unlink()
 
         manifest_path = destination / "manifest.json"
@@ -2587,6 +2591,204 @@ class HostWrapperTest(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest))
         (destination / "result.json").write_text(json.dumps(native))
         return destination, entry, required, sealed, native
+
+    def test_herdr_partial_install_restoration_is_independently_verified(self):
+        module = self._load_host_wrapper_module("hw_herdr_partial_candidate")
+        partial, result = module._verify_export(
+            *self._t232_runtime_export(module, "partial-candidate")
+        )
+        self.assertTrue(partial)
+        self.assertEqual(result["outcome"], "incomplete")
+        self.assertEqual(result["candidate_verification"], "unobserved")
+        self.assertEqual(result["consumer_cleanup"], "verified")
+
+    def test_podway_partial_install_restoration_is_independently_verified(self):
+        module = self._load_host_wrapper_module("hw_podway_partial_candidate")
+        suite = "podway-upgrade"
+        for fault in ("none", "changed-inventory", "foreign-lease", "forged-baseline"):
+            with self.subTest(fault=fault):
+                destination, entry, _, candidate = self._real_layout_export(
+                    f"podway-partial-{fault}", suite
+                )
+                prefix = f"results/{suite}"
+                rows = destination / "artifacts" / prefix
+                (rows / "inventory-before.json").unlink()
+                native_path = destination / "result.json"
+                native = json.loads(native_path.read_text())
+                run = destination.parent
+                bundle = run / "bundle"
+                profile = "profile/stable.json"
+                (bundle / profile).parent.mkdir(parents=True, exist_ok=True)
+                (bundle / profile).write_text('{"profile_id":"sealed-stable"}')
+                candidate_profile = "a" * 64
+                stable_profile = hashlib.sha256(
+                    (bundle / profile).read_bytes()
+                ).hexdigest()
+                sealed = {
+                    **candidate,
+                    "environment": {"profile_digest": candidate_profile},
+                    "input": {
+                        "root": str(bundle),
+                        "selected_files": [profile],
+                        "inventory_digest": module.host_bundle.tree_sha256(
+                            bundle, [profile]
+                        ),
+                    },
+                }
+                if fault == "forged-baseline":
+                    stable_profile = "b" * 64
+                phase = {
+                    "job": {"job_id": entry["job_id"], "lease_generation": "1"},
+                    "candidate_sha": candidate["git_sha"],
+                    "suite": suite,
+                    "stable_profile_sha256": stable_profile,
+                    "candidate_profile_sha256": candidate_profile,
+                    "inventory": [{"path": "podway", "sha256": "c" * 64}],
+                    "tools": dict.fromkeys(
+                        (
+                            "binary_sha256",
+                            "skill_tree_sha256",
+                            "paired_skill_tree_sha256",
+                        ),
+                        "pinned",
+                    ),
+                    "skills": {
+                        "scopes": [{"scope": "codex-rules"}],
+                        "effective_configuration": {"skill": True},
+                    },
+                }
+                outcome = {
+                    "consumer_cleanup": "verified",
+                    "candidate_verification": "unobserved",
+                }
+                cleanup = {**phase, **outcome, "phase": "consumer-cleanup"}
+                if fault == "changed-inventory":
+                    cleanup["inventory"] = []
+                if fault == "foreign-lease":
+                    cleanup["job"] = {**phase["job"], "lease_generation": "2"}
+                documents = {
+                    "prepared.json": {**phase, "phase": "prepare"},
+                    "consumer-cleanup.json": cleanup,
+                    "inventories.json": {
+                        "inventories": {
+                            key: {
+                                "phase": key,
+                                "entries": row["inventory"],
+                                "profile_digest": stable_profile,
+                            }
+                            for key, row in (
+                                ("before", phase),
+                                ("post_cleanup", cleanup),
+                            )
+                        }
+                    },
+                    "result.json": {
+                        "schema": "aquarium.vm-suite-result/v1",
+                        "suite": suite,
+                        "candidate": candidate,
+                        "outcome": "fail",
+                        **outcome,
+                    },
+                }
+                artifacts = []
+                for name, row in documents.items():
+                    raw = json.dumps(row).encode()
+                    (rows / name).write_bytes(raw)
+                    artifacts.append(
+                        {
+                            "path": f"{prefix}/{name}",
+                            "sha256": hashlib.sha256(raw).hexdigest(),
+                            "size_bytes": len(raw),
+                        }
+                    )
+                missing = f"{prefix}/candidate.json"
+                native.update(
+                    artifacts=artifacts,
+                    evidence_gaps=[
+                        {"path": missing, "reason": "required_output_absent"}
+                    ],
+                    evidence_completeness="partial",
+                    workload_outcome="fail",
+                    final_verdict="FAIL",
+                    native_exit_code=1,
+                )
+                native_path.write_text(json.dumps(native))
+                manifest_path = destination / "manifest.json"
+                manifest = json.loads(manifest_path.read_text())
+                manifest.update(
+                    result=native,
+                    files=native["logs"]
+                    + [
+                        {**row, "path": f"artifacts/{row['path']}"} for row in artifacts
+                    ],
+                )
+                manifest_path.write_text(json.dumps(manifest))
+                result = module._verify_export(
+                    destination,
+                    entry,
+                    [*(row["path"] for row in artifacts), missing],
+                    sealed,
+                    native,
+                )
+                if fault == "none":
+                    self.assertEqual(result, (True, documents["result.json"]))
+                else:
+                    self.assertIsNone(result)
+                if fault in {"none", "forged-baseline"}:
+                    outputs = [*(row["path"] for row in artifacts), missing]
+
+                    def verify_export(
+                        _binary,
+                        _run,
+                        entry,
+                        required,
+                        candidate_input,
+                        detail,
+                        destination=destination,
+                    ):
+                        verified = module._verify_export(
+                            destination, entry, required, candidate_input, detail
+                        )
+                        return None if verified is None else verified[1]
+
+                    with (
+                        mock.patch.object(module, "save"),
+                        mock.patch.object(
+                            module,
+                            "read_spec",
+                            return_value={
+                                "workload": {"required_outputs": outputs},
+                                "environment": sealed["environment"],
+                                "input": sealed["input"],
+                            },
+                        ),
+                        mock.patch.object(
+                            module, "export_results", side_effect=verify_export
+                        ),
+                    ):
+                        module.settle_suite_result(
+                            "unused",
+                            run,
+                            {
+                                "installation_binding": {
+                                    "candidate_git_sha": candidate["git_sha"],
+                                    "development_version": candidate[
+                                        "development_version"
+                                    ],
+                                    "artifact_tree_sha256": candidate[
+                                        "artifact_tree_sha256"
+                                    ],
+                                }
+                            },
+                            entry,
+                            "FAIL",
+                            1,
+                            native,
+                        )
+                    self.assertEqual(
+                        entry["observation"]["consumer_cleanup"],
+                        "verified" if fault == "none" else "unverified",
+                    )
 
     def test_t232_runtime_export_reconciles_staging_restoration_and_native_identity(
         self,

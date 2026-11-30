@@ -97,7 +97,6 @@ PYTHON_FILES := \
 	tests/unit/test_adaptive_qualification_v3_unit.py \
 	tests/unit/test_adaptive_suitability_v3_unit.py \
 	plugins/aquarium/shared/adaptive_native_runtime.py \
-	tests/smoke_adaptive_runtime_v3.py \
 	tests/unit/test_adaptive_native_runtime_v3_unit.py \
 	tests/unit/test_adaptive_execution_v3_unit.py \
 	tests/unit/test_adaptive_roles_v3_unit.py \

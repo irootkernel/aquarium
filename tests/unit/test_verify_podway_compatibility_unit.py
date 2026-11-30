@@ -1,19 +1,15 @@
 from __future__ import annotations
 
-import copy
 import importlib.util
 import json
 import subprocess
-import threading
+import sys
+import tempfile
 from pathlib import Path
-from typing import Self
+from types import SimpleNamespace
 
 import pytest
 import yaml
-from test_procedure_alignment_contracts import (
-    historical_package_file,
-    materialize_historical_procedures,
-)
 
 SCRIPT = Path(__file__).parents[1] / "verify_podway_compatibility.py"
 SPEC = importlib.util.spec_from_file_location("verify_podway_compatibility", SCRIPT)
@@ -30,7 +26,7 @@ def test_combined_observation_preserves_unsigned_sequences(sequence):
         "schema": runtime.OUTPUT_SCHEMA,
         "command": "session.begin",
         "result": {
-            "schema": "podway.mutation-observation-result/v1",
+            "schema": "podway.mutation-observation-result/v2",
             "mutation_result": {"schema": "podway.session-begin-result/v2"},
             "observation": observation,
             "workspace_sequence": sequence,
@@ -52,7 +48,7 @@ def test_combined_observation_refuses_lossy_or_invalid_sequences(sequence):
         "schema": runtime.OUTPUT_SCHEMA,
         "command": "session.begin",
         "result": {
-            "schema": "podway.mutation-observation-result/v1",
+            "schema": "podway.mutation-observation-result/v2",
             "mutation_result": {"schema": "podway.session-begin-result/v2"},
             "observation": {"schema": runtime.OBSERVATION_SCHEMA},
             "workspace_sequence": sequence,
@@ -65,213 +61,49 @@ def test_combined_observation_refuses_lossy_or_invalid_sequences(sequence):
         )
 
 
-def reversed_json(value: dict[str, object]) -> str:
-    return json.dumps(dict(reversed(list(value.items()))), separators=(",", ":"))
+def git(repository, *args):
+    return subprocess.run(
+        ["git", *args], cwd=repository, check=True, capture_output=True
+    )
 
 
 @pytest.mark.parametrize(
-    ("scenario", "procedure", "node", "expected"),
-    [
-        (
-            "goal-completion-unmet",
-            "goal",
-            "evaluator-goal",
-            ("rework", "not-achieved", 1, 0),
-        ),
-        (
-            "goal-completion-unverified",
-            "goal",
-            "evaluator-goal",
-            ("evidence-needed", "not-achieved", 0, 1),
-        ),
-        (
-            "validation-completion-unmet",
-            "validation",
-            "evaluator-validation",
-            ("rework", "not-achieved", 1, 0),
-        ),
-        (
-            "validation-completion-unverified",
-            "validation",
-            "evaluator-stopped-validation",
-            ("evidence-needed", "not-achieved", 0, 1),
-        ),
-        (
-            "task-stop-preserves-completion",
-            "task",
-            "evaluator-stopped-task",
-            ("rework", "not-achieved", 1, 0),
-        ),
-        (
-            "goal-stop-preserves-completion",
-            "goal",
-            "evaluator-stopped-goal",
-            ("rework", "not-achieved", 1, 0),
-        ),
-        (
-            "validation-stop-preserves-completion",
-            "validation",
-            "evaluator-stopped-validation",
-            ("rework", "not-achieved", 1, 0),
-        ),
-        ("goal-completion-unmet", "goal", "evaluator-work", ("pass", "achieved", 0, 0)),
-        (
-            "goal-completion-unverified",
-            "goal",
-            "evaluator-goal-evidence",
-            ("pass", "achieved", 0, 0),
-        ),
-        (
-            "validation-completion-unmet",
-            "validation",
-            "evaluator-remediation",
-            ("pass", "achieved", 0, 0),
-        ),
-        (
-            "validation-completion-unverified",
-            "validation",
-            "evaluator-validation-evidence",
-            ("pass", "achieved", 0, 0),
-        ),
-        ("standard", "goal", "evaluator-goal", ("pass", "achieved", 0, 0)),
-        ("standard", "validation", "evaluator-validation", ("pass", "achieved", 0, 0)),
-    ],
+    "fault", ["dirty-worktree", "staged", "assume-unchanged", "skip-worktree"]
 )
-def test_fixture_evaluator_preserves_final_gaps_and_phase_results(
-    tmp_path: Path,
-    scenario: str,
-    procedure: str,
-    node: str,
-    expected: tuple[str, str, int, int],
-) -> None:
+def test_direct_runtime_refuses_dirty_or_hidden_index(monkeypatch, fault):
     runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.scenario = scenario
-    managed.current_procedure_id = f"aquarium-{procedure}-v2"
-    actual = []
-    for item_id, item_type, constraints in [
-        (
-            "evaluator-verdict",
-            "choice",
-            {"choices": ["pass", "rework", "evidence-needed"]},
-        ),
-        (
-            "evaluator-goal-outcome",
-            "choice",
-            {"choices": ["achieved", "not-achieved", "superseded"]},
-        ),
-        ("evaluator-unmet-criteria", "integer", {"minimum": 0}),
-        ("evaluator-unverified-criteria", "integer", {"minimum": 0}),
-    ]:
-        record = managed.value_for(
-            {"item_id": item_id, "type": item_type, "constraints": constraints}, node
+    with tempfile.TemporaryDirectory(dir=Path("/tmp").resolve()) as directory:
+        repository = Path(directory)
+        git(repository, "init", "-q")
+        (repository / "tracked.txt").write_text("initial\n", encoding="utf-8")
+        git(repository, "add", "tracked.txt")
+        git(
+            repository,
+            "-c",
+            "user.name=Test User",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-qm",
+            "initial",
         )
-        assert record["type"] == item_type
-        actual.append(record["value"])
-    assert tuple(actual) == expected
-
-
-def git(repository: Path, *arguments: str) -> None:
-    subprocess.run(["git", *arguments], cwd=repository, check=True)
-
-
-@pytest.mark.parametrize(
-    ("scenario", "review_visit", "verdict", "unmet", "unverified", "checkpoint"),
-    [
-        ("task-stop-preserves-completion", 1, "rework", 1, 0, "fail"),
-        ("task-stop-preserves-completion", 3, "rework", 1, 0, "fail"),
-        ("task-stop-preserves-completion", 4, "pass", 0, 0, "pass"),
-        ("task-completion-unverified", 2, "evidence-needed", 0, 1, "inconclusive"),
-        ("task-completion-unverified", 3, "pass", 0, 0, "pass"),
-        ("task-completion-mixed-owners", 2, "rework", 1, 0, "fail"),
-        ("task-completion-owner-inconsistent", 2, "rework", 1, 0, "fail"),
-    ],
-)
-def test_fixture_review_evaluator_preserves_completion_and_checkpoint_results(
-    tmp_path: Path,
-    scenario: str,
-    review_visit: int,
-    verdict: str,
-    unmet: int,
-    unverified: int,
-    checkpoint: str,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.current_procedure_id = "aquarium-task-v2"
-    managed.scenario = scenario
-    managed.node_visits["review"] = review_visit
-    for item_id, item_type, constraints, expected in [
-        (
-            "evaluator-verdict",
-            "choice",
-            {"choices": ["pass", "rework", "evidence-needed"]},
-            verdict,
-        ),
-        ("evaluator-unmet-criteria", "integer", {"minimum": 0}, unmet),
-        ("evaluator-unverified-criteria", "integer", {"minimum": 0}, unverified),
-        (
-            "evaluator-checkpoint-result",
-            "check_result",
-            {
-                "operation_id": "fixture-checkpoint",
-                "operation_digest": "sha256:" + "1" * 64,
-            },
-            checkpoint,
-        ),
-        (
-            "evaluator-applicability",
-            "check_result",
-            {
-                "operation_id": "fixture-applicability",
-                "operation_digest": "sha256:" + "2" * 64,
-            },
-            "pass",
-        ),
-    ]:
-        record = managed.value_for(
-            {"item_id": item_id, "type": item_type, "constraints": constraints},
-            "evaluator-review",
+        monkeypatch.chdir(repository)
+        repository = repository.resolve()
+        if fault in {"assume-unchanged", "skip-worktree"}:
+            git(repository, "update-index", f"--{fault}", "tracked.txt")
+        (repository / "tracked.txt").write_text("changed\n", encoding="utf-8")
+        if fault == "staged":
+            git(repository, "add", "tracked.txt")
+        message = (
+            "index hides paths"
+            if fault in {"assume-unchanged", "skip-worktree"}
+            else "dirty Aquarium worktree"
         )
-        assert record["type"] == item_type
-        assert record["outcome" if item_type == "check_result" else "value"] == expected
-
-
-@pytest.mark.parametrize("node", ["remediate", "settle-remediation-group"])
-@pytest.mark.parametrize("completed", [0, 2, 3, 4])
-def test_fixture_preserves_completed_assessments_through_group_settlement(
-    tmp_path: Path, node: str, completed: int
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.current_procedure_id = "aquarium-validation-v2"
-    managed.completed_assessments["aquarium-validation-v2"] = completed
-    assert managed.value_for(
-        {
-            "item_id": "completed-review-assessments",
-            "type": "integer",
-            "constraints": {"minimum": 0},
-        },
-        node,
-    ) == {"type": "integer", "value": completed}
-
-
-def test_repository_identity_rejects_dirty_worktree(tmp_path: Path) -> None:
-    repository = tmp_path / "repository"
-    repository.mkdir()
-    git(repository, "init", "-q")
-    git(repository, "config", "user.name", "Test User")
-    git(repository, "config", "user.email", "test@example.com")
-    (repository / "tracked.txt").write_text("initial\n", encoding="utf-8")
-    git(repository, "add", "tracked.txt")
-    git(repository, "commit", "-qm", "initial")
-    (repository / "tracked.txt").write_text("changed\n", encoding="utf-8")
-
-    with pytest.raises(
-        verify_podway_compatibility.CompatibilityError,
-        match="dirty Aquarium worktree",
-    ):
-        verify_podway_compatibility.repository_identity(repository)
+        with pytest.raises(
+            runtime.RuntimeQualificationError,
+            match=message,
+        ):
+            runtime.qualify_runtime(Path("/unused/podway"), repository)
 
 
 def test_replace_once_applies_one_exact_declaration_change() -> None:
@@ -296,7 +128,11 @@ def test_replace_once_rejects_fixture_drift(source: bytes) -> None:
 
 
 def test_procedure_result_accepts_only_the_expected_contract() -> None:
-    result = {"schema": "podway.procedure-diagnostics-result/v1", "valid": True}
+    result = {
+        "schema": "podway.successor-authoring-result/v1",
+        "operation": "procedure.check",
+        "valid": True,
+    }
     assert (
         verify_podway_compatibility.procedure_result(
             {
@@ -312,7 +148,7 @@ def test_procedure_result_accepts_only_the_expected_contract() -> None:
 def test_procedure_result_rejects_an_unexpected_envelope() -> None:
     with pytest.raises(
         verify_podway_compatibility.CompatibilityError,
-        match="output envelope is incompatible",
+        match="incompatible check authoring envelope",
     ):
         verify_podway_compatibility.procedure_result(
             {"schema": "podway.output/v3", "command": "procedure.check"}
@@ -342,1030 +178,30 @@ def removal_replay_process(**changes: object) -> subprocess.CompletedProcess[byt
     )
 
 
-def decision_process(target: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.CompletedProcess(
-        ["podway"],
-        0,
-        stdout=json.dumps(
-            {
-                "schema": "podway.output/v4",
-                "command": "session.decide",
-                "result": {
-                    "schema": "podway.decision-result/v2",
-                    "target_graph_node_id": target,
-                },
-            }
-        ).encode(),
-        stderr=b"",
+def test_goal_review_ordinal_is_bound_to_the_current_group_plan():
+    module = verify_podway_compatibility
+    runtime = module.podway_runtime_qualification
+    repository = SCRIPT.parents[1]
+    base = yaml.safe_load(
+        (repository / module.MANAGED / "aquarium-goal-v3.yaml").read_text()
     )
-
-
-def test_decision_destination_uses_decision_result_target() -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    runtime.ManagedRuntime.decision_destination(
-        decision_process("complete-work"), "complete-work"
+    group = yaml.safe_load(
+        (repository / module.MANAGED / "aquarium-goal-default-v3.yaml").read_text()
     )
-    with pytest.raises(runtime.RuntimeQualificationError, match="wrong destination"):
-        runtime.ManagedRuntime.decision_destination(
-            decision_process("record-evidence"), "complete-work"
+    assert "consumed-review-ordinals" in base["execution_group"]["plan_inputs"]
+    for option in ("hardening", "correct-work-unit"):
+        expected = runtime.pair_guard_values(base, group, {"decide-review": option})
+        assert any(
+            "equals" in guard or "at_most" in guard
+            for guard in expected[("group", "review-work", "review-ordinal")]
         )
-
-
-@pytest.mark.parametrize(
-    ("procedure_id", "expected"),
-    (
-        ("aquarium-task-v2", "confirm-goal-assessment-core"),
-        ("aquarium-goal-v2", "confirm-goal-assessment-core"),
-        ("aquarium-validation-v2", "confirm-goal-assessment-core"),
-    ),
-)
-def test_completed_low_settlement_destination_is_procedure_specific(
-    procedure_id: str, expected: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    assert runtime.completed_low_settlement_destination(procedure_id) == expected
-
-
-@pytest.mark.parametrize(
-    ("scenario", "review_visits", "expected"),
-    (
-        ("standard", 1, 1),
-        ("standard", 2, 2),
-        ("standard", 3, 3),
-        ("standard", 4, 4),
-        ("task-confirmation-only-wait", 1, 3),
-        ("task-confirmation-only-wait", 2, 4),
-        ("task-confirmation-only-wait", 3, 5),
-        ("task-completed-continue-mulgae", 3, 2),
-        ("task-resume-active-mulgae", 3, 0),
-    ),
-)
-def test_task_assessment_ordinal_uses_one_scenario_aware_calculation(
-    tmp_path: Path, scenario: str, review_visits: int, expected: int
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(
-        tmp_path / "podway",
-        tmp_path / "procedures",
-        1,
+    decision = next(
+        node for node in group["graph"]["nodes"] if node["id"] == "decide-review"
     )
-    managed.scenario = scenario
-    managed.node_visits["review"] = review_visits
+    assert decision["routes"]["replan"]["effect"] == "replan"
 
-    assert managed.task_assessment_ordinal() == expected
 
-
-@pytest.mark.parametrize(
-    ("ordinal", "expected"),
-    (
-        (0, "work-unit"),
-        (1, "work-unit"),
-        (2, "work-unit"),
-        (3, "work-unit"),
-        (4, "remediation-confirmation"),
-        (5, "remediation-confirmation"),
-    ),
-)
-def test_task_review_kind_uses_the_ordinal_three_boundary(
-    ordinal: int, expected: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    assert runtime.task_review_kind(ordinal) == expected
-
-
-@pytest.mark.parametrize("ordinal", (-1, True, 1.5, "4"))
-def test_task_review_kind_rejects_invalid_ordinals(ordinal: object) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    with pytest.raises(runtime.RuntimeQualificationError, match="invalid Task"):
-        runtime.task_review_kind(ordinal)
-
-
-def test_goal_completed_assessment_counter_matches_ordinal_route_destinations() -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    goal = yaml.safe_load(
-        historical_package_file("podway/procedures/aquarium-goal-v2.yaml")
-    )
-    graph = {node["id"]: node for node in goal["graph"]["nodes"]}
-    ordinal_nodes = {
-        "confirm-completed-assessment-ordinal",
-        "confirm-waived-assessment-ordinal",
-    }
-    destinations = {
-        route["to"]
-        for node_id in ordinal_nodes
-        for route in graph[node_id]["routes"].values()
-        if route["to"] != "confirm-extra-assessment-ordinal"
-    }
-    destinations.add(
-        graph["confirm-extra-assessment-ordinal"]["routes"]["authorized-extra"]["to"]
-    )
-
-    assert runtime.GOAL_COMPLETED_ASSESSMENT_NODES == destinations
-
-
-def test_runtime_job_inventory_preserves_behavior_scope() -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    waits = runtime.wait_scenario_specs()
-    terminals = runtime.terminal_scenario_specs()
-    reusable = runtime.reusable_scenario_specs()
-    isolated = runtime.isolated_scenario_specs()
-    jobs = runtime.runtime_jobs()
-
-    expected_waits = {
-        ("aquarium-task-v2.yaml", "task-low-blocker-implementation"),
-        ("aquarium-task-v2.yaml", "task-low-blocker-verification"),
-        ("aquarium-task-v2.yaml", "task-low-blocker-documentation"),
-        ("aquarium-task-v2.yaml", "task-low-blocker-stop"),
-        ("aquarium-task-v2.yaml", "task-low-blocker-one-shot"),
-        ("aquarium-goal-v2.yaml", "goal-low-blocker-remediation"),
-        ("aquarium-validation-v2.yaml", "validation-low-blocker-remediation"),
-        ("aquarium-goal-v2.yaml", "low-blocker-wait"),
-        ("aquarium-validation-v2.yaml", "validation-low-blocker-wait"),
-        ("aquarium-goal-v2.yaml", "medium-wait"),
-        ("aquarium-goal-v2.yaml", "goal-closeout-unmet-wait"),
-        ("aquarium-validation-v2.yaml", "validation-medium-wait"),
-        ("aquarium-task-v2.yaml", "task-confirmation-only-wait"),
-        ("aquarium-task-v2.yaml", "task-resume-active-mulgae"),
-        ("aquarium-task-v2.yaml", "task-current-only-switch-rejected"),
-        ("aquarium-task-v2.yaml", "task-current-only-waive-rejected"),
-        ("aquarium-task-v2.yaml", "task-resume-terminal-herdr"),
-        ("aquarium-task-v2.yaml", "task-switch-with-waiver-basis-rejected"),
-        ("aquarium-task-v2.yaml", "task-waive-with-route-change-basis-rejected"),
-        ("aquarium-task-v2.yaml", "task-resume-with-explicit-change-rejected"),
-        ("aquarium-task-v2.yaml", "task-planned-with-direction-rejected"),
-        (
-            "aquarium-task-v2.yaml",
-            "task-completed-switch-with-waiver-basis-rejected",
-        ),
-        (
-            "aquarium-task-v2.yaml",
-            "task-completed-waive-with-route-change-basis-rejected",
-        ),
-    }
-    expected_terminals = {
-        ("war-room-no-work", "aquarium-war-room-v2.yaml"),
-        ("task-route-mulgae", "aquarium-task-v2.yaml"),
-        ("task-route-herdr", "aquarium-task-v2.yaml"),
-        ("task-route-subagent-review", "aquarium-task-v2.yaml"),
-        ("task-route-waived", "aquarium-task-v2.yaml"),
-        ("goal-route-mulgae", "aquarium-goal-v2.yaml"),
-        ("goal-route-herdr", "aquarium-goal-v2.yaml"),
-        ("goal-route-subagent-review", "aquarium-goal-v2.yaml"),
-        ("goal-route-waived", "aquarium-goal-v2.yaml"),
-        ("validation-route-mulgae", "aquarium-validation-v2.yaml"),
-        ("validation-route-herdr", "aquarium-validation-v2.yaml"),
-        ("validation-route-subagent-review", "aquarium-validation-v2.yaml"),
-        ("validation-route-waived", "aquarium-validation-v2.yaml"),
-        ("goal-resume-changed-herdr-after-incomplete", "aquarium-goal-v2.yaml"),
-        ("goal-resume-provider-mismatch-rejected", "aquarium-goal-v2.yaml"),
-        (
-            "validation-resume-changed-herdr-after-incomplete",
-            "aquarium-validation-v2.yaml",
-        ),
-        (
-            "validation-resume-provider-mismatch-rejected",
-            "aquarium-validation-v2.yaml",
-        ),
-        (
-            "validation-waiver-followup-preserves-prior",
-            "aquarium-validation-v2.yaml",
-        ),
-        ("goal-operational-matrix", "aquarium-goal-v2.yaml"),
-        ("task-completion-unverified", "aquarium-task-v2.yaml"),
-        ("task-completion-mixed-owners", "aquarium-task-v2.yaml"),
-        ("task-finding-inconsistent", "aquarium-task-v2.yaml"),
-        ("goal-finding-inconsistent", "aquarium-goal-v2.yaml"),
-        ("goal-hardening-defer", "aquarium-goal-v2.yaml"),
-        ("task-completed-continue-mulgae", "aquarium-task-v2.yaml"),
-        ("task-completed-continue-subagent-review", "aquarium-task-v2.yaml"),
-        ("task-completed-continue-herdr", "aquarium-task-v2.yaml"),
-        ("task-completed-continue-waiver", "aquarium-task-v2.yaml"),
-        ("task-completed-switch-herdr", "aquarium-task-v2.yaml"),
-        ("task-legacy-orca-switch-herdr", "aquarium-task-v2.yaml"),
-        ("task-completed-waiver", "aquarium-task-v2.yaml"),
-        ("task-completed-waiver-switch-subagent-review", "aquarium-task-v2.yaml"),
-        ("task-completion-implementation-owner", "aquarium-task-v2.yaml"),
-        ("task-completion-verification-owner", "aquarium-task-v2.yaml"),
-        ("task-completion-documentation-owner", "aquarium-task-v2.yaml"),
-        ("task-completion-owner-inconsistent", "aquarium-task-v2.yaml"),
-        ("goal-completion-unmet", "aquarium-goal-v2.yaml"),
-        ("goal-completion-unverified", "aquarium-goal-v2.yaml"),
-        ("validation-completion-unmet", "aquarium-validation-v2.yaml"),
-        ("validation-completion-unverified", "aquarium-validation-v2.yaml"),
-        ("goal-kind-member-closeout", "aquarium-goal-v2.yaml"),
-        ("goal-kind-prevalidation-closeout", "aquarium-goal-v2.yaml"),
-        ("goal-kind-epic-closeout", "aquarium-goal-v2.yaml"),
-        ("goal-kind-member-native", "aquarium-goal-v2.yaml"),
-        ("validation-review-fail", "aquarium-validation-v2.yaml"),
-        ("validation-review-inconclusive", "aquarium-validation-v2.yaml"),
-        ("validation-review-pass-gaps-1", "aquarium-validation-v2.yaml"),
-        ("validation-review-pass-gaps-0", "aquarium-validation-v2.yaml"),
-        ("task-stop-preserves-completion", "aquarium-task-v2.yaml"),
-        ("goal-stop-preserves-completion", "aquarium-goal-v2.yaml"),
-        ("validation-stop-preserves-completion", "aquarium-validation-v2.yaml"),
-        ("validation-provider-low-settlement", "aquarium-validation-v2.yaml"),
-    }
-
-    expected_terminals.update(
-        (f"{family}-local-{mode}", f"aquarium-{family}-v2.yaml")
-        for family in ("task", "goal", "validation")
-        for mode in ("settled", "retry")
-    )
-    assert set(waits) == expected_waits
-    expected_terminals.update(
-        (scenario, "aquarium-task-v2.yaml") for scenario in runtime.GROUPED_TASK_OWNERS
-    )
-    expected_terminals.update(
-        (scenario, f"{procedure}.yaml")
-        for scenario, (
-            procedure,
-            _phase,
-            _owner,
-        ) in runtime.GROUPED_EVIDENCE_OWNERS.items()
-    )
-    assert set(terminals) == expected_terminals
-    assert len(waits) == 23
-    assert len(terminals) == 65
-    assert len({scenario for _procedure, scenario in waits}) == len(waits)
-    assert len({scenario for scenario, _procedure in terminals}) == len(terminals)
-    assert sum(job["kind"] == "wait" for job in jobs) == len(waits)
-    terminal_jobs = [job for job in jobs if job["kind"] == "terminal"]
-    assert len(terminal_jobs) == len(reusable)
-    assert all(len(job["scenarios"]) == 1 for job in terminal_jobs)
-    assert sum(job["kind"] == "isolated" for job in jobs) == len(isolated) == 17
-    assert len(reusable) == 48
-    assert [job["batch_id"] for job in jobs if job["kind"] == "historical-formal"] == [
-        "historical-formal-task-v30"
-    ]
-    assert sorted(
-        spec for job in jobs if job["kind"] == "terminal" for spec in job["scenarios"]
-    ) == sorted(reusable)
-    assert sorted(
-        (job["scenario"], job["procedure_name"])
-        for job in jobs
-        if job["kind"] == "isolated"
-    ) == sorted(isolated)
-    assert sorted((*reusable, *isolated)) == sorted(terminals)
-    assert [
-        (job["procedure_name"], job["scenario"])
-        for job in jobs
-        if job["kind"] == "wait"
-    ] == list(waits)
-    assert 1 + len(jobs) == 4 + len(terminals) + len(waits)
-    assert 6 + len(waits) + len(terminals) == 94
-    assert (
-        sum(
-            scenario == runtime.VALIDATION_PROVIDER_LOW_SCENARIO
-            for scenario, _procedure in terminals
-        )
-        == 1
-    )
-    assert runtime.MAX_PARALLEL_RUNTIMES == 4
-
-
-@pytest.mark.parametrize(
-    "scenario",
-    [
-        "task-grouped-implementation",
-        "task-grouped-refinement",
-        "task-grouped-verification",
-        "design-context-evidence",
-        "design-discovery-evidence",
-        "war-room-baseline-evidence",
-        "war-room-investigation-evidence",
-    ],
-)
-def test_grouped_owner_fixture_records_failure_and_selects_exact_route(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.sandbox = tmp_path
-    evidence_group = runtime.GROUPED_EVIDENCE_OWNERS.get(scenario)
-    if evidence_group:
-        procedure, phase, owner = evidence_group
-        option = owner
-        source = f"record-{phase}-evidence-needed"
-        gate = f"confirm-{phase}-evidence-needed-authority"
-        expected_route, expected_outcome = "evidence-needed", "inconclusive"
-        owners = {
-            value[2]
-            for value in runtime.GROUPED_EVIDENCE_OWNERS.values()
-            if value[0] == procedure
-        }
-        rejected_options = owners - {owner}
-    else:
-        procedure, phase = "aquarium-task-v2", "verification"
-        option, owner = runtime.GROUPED_TASK_OWNERS[scenario]
-        source, gate = (
-            "record-verification-followup",
-            "confirm-verification-followup-authority",
-        )
-        expected_route, expected_outcome = "rework", "fail"
-        owners = {value[1] for value in runtime.GROUPED_TASK_OWNERS.values()}
-        rejected_options = {"implementation", "refinement", "verification"} - {option}
-    installed = tmp_path / f".podway/procedures/{procedure}.yaml"
-    installed.parent.mkdir(parents=True)
-    installed.write_text(f"id: {procedure}\n")
-    digest = "sha256:" + "0" * 64
-    monkeypatch.setattr(
-        managed,
-        "preview",
-        lambda _: {
-            "procedure_id": procedure,
-            "procedure_digest": digest,
-            "start_suggestion": {
-                "argv": [
-                    "podway",
-                    "start",
-                    "--procedure",
-                    f".podway/procedures/{procedure}.yaml",
-                    "--expect-procedure-digest",
-                    digest,
-                    "--task",
-                    "<title>",
-                ]
-            },
-        },
-    )
-    monkeypatch.setattr(
-        managed,
-        "raw",
-        lambda *_args, **_kwargs: subprocess.CompletedProcess(
-            [],
-            0,
-            json.dumps(
-                {
-                    "schema": runtime.OUTPUT_SCHEMA,
-                    "command": "session.start",
-                    "result": {
-                        "schema": "podway.session-start-result/v4",
-                        "session_state": "prepared",
-                    },
-                }
-            ).encode(),
-            b"",
-        ),
-    )
-    monkeypatch.setattr(managed, "begin_goal", lambda *_: None)
-
-    def observation(node: str) -> dict:
-        return {
-            "status": {
-                "procedure": {"digest": digest},
-                "session": {"lifecycle": "running"},
-            },
-            "guidance": {"node": {"graph_node_id": node, "node_type": "decision"}},
-        }
-
-    observed = iter(
-        [
-            observation("prepared"),
-            observation(
-                f"decide-{phase}-assessment"
-                if evidence_group
-                else "decide-verification"
-            ),
-            observation(gate),
-            observation(owner),
-        ]
-    )
-    monkeypatch.setattr(managed, "observe", lambda: next(observed))
-    rejected = []
-    monkeypatch.setattr(
-        managed,
-        "reject_guarded_decision",
-        lambda obs, value: rejected.append(value) or obs,
-    )
-    monkeypatch.setattr(managed, "decide", lambda _obs, value: value)
-    destinations = []
-    monkeypatch.setattr(
-        managed,
-        "decision_destination",
-        lambda decision, target: destinations.append((decision, target)),
-    )
-    result = managed.drive_procedure(installed.name, scenario=scenario)
-    assert result["semantic_owner"] == owner
-    assert result["guarded_owner_route"] == option
-    assert destinations == [(expected_route, source), (option, owner)]
-    assert set(rejected) == {
-        "passed",
-        "blocked",
-        *rejected_options,
-    }
-    owner_record = managed.value_for(
-        {
-            "type": "choice",
-            "item_id": "semantic-owner",
-            "constraints": {"choices": sorted(owners)},
-        },
-        source,
-    )
-    assert owner_record["value"] == owner
-    check = managed.value_for(
-        {
-            "type": "check_result",
-            "item_id": "evaluator-checkpoint-result",
-            "constraints": {"operation_id": "checkpoint", "operation_digest": digest},
-        },
-        f"evaluator-{phase}",
-    )
-    assert check["outcome"] == expected_outcome
-
-
-@pytest.mark.parametrize(
-    "item_id,formal,expected_schema",
-    [
-        ("worker-handoff", True, "aquarium.worker-handoff/v1"),
-        ("judge-assessment", True, "aquarium.judge-assessment/v1"),
-        ("worker-handoff", False, "aquarium.worker-handoff/v2"),
-        ("judge-assessment", False, "aquarium.judge-assessment/v2"),
-        ("executor-handoff", False, "aquarium.executor-handoff/v3"),
-        ("evaluator-assessment", False, "aquarium.evaluator-assessment/v3"),
-    ],
-)
-def test_structural_reports_select_contract_without_claiming_actual_delivery(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    formal: bool,
-    item_id: str,
-    expected_schema: str,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.sandbox = tmp_path
-    managed.placements = {"fixture": {}} if formal else {}
-    monkeypatch.setattr(managed, "raw", lambda *_args, **_kwargs: None)
-    managed.attach_fixture_report(
-        {
-            "guidance": {"node": {"graph_node_id": "fixture"}},
-            "mutation_templates": [
-                {
-                    "command": "item.attach",
-                    "argv": ["podway", item_id, "<path>", "<idempotency-key>"],
-                }
-            ],
-        },
-        {"item_id": item_id},
-    )
-    report = json.loads(next(tmp_path.glob("synthetic-*.json")).read_text())
-    assert report["schema"] == "aquarium.synthetic-structural-report/v1"
-    assert report["synthetic"] is True
-    assert report["expected_report_schema"] == expected_schema
-
-
-def test_prepare_scenario_restores_procedure_and_resets_session_state(
-    tmp_path: Path,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    procedures = tmp_path / "procedures"
-    procedures.mkdir()
-    source = procedures / "aquarium-task-v2.yaml"
-    source.write_bytes(b"id: aquarium-task-v2\n")
-    other_source = procedures / "aquarium-goal-v2.yaml"
-    other_source.write_bytes(b"id: aquarium-goal-v2\n")
-    sandbox = tmp_path / "sandbox"
-    installed = sandbox / ".podway" / "procedures"
-    installed.mkdir(parents=True)
-    target = installed / source.name
-    target.write_bytes(b"mutated: true\n")
-    other_target = installed / other_source.name
-    other_target.write_bytes(b"other-mutated: true\n")
-    managed = runtime.ManagedRuntime(tmp_path / "podway", procedures, 1)
-    managed.sandbox = sandbox
-    managed.fixture_target = "fixture-target"
-    managed.command_sequence = 7
-    managed.correction_case_variants = {"C-16": {"variant"}}
-    managed.task_review_reworked = True
-    managed.node_visits = {"review": 3}
-    managed.completed_assessments = {"aquarium-task-v2": 2}
-
-    managed.prepare_scenario(source.name)
-
-    assert target.read_bytes() == source.read_bytes()
-    assert other_target.read_bytes() == other_source.read_bytes()
-    assert managed.fixture_target == "fixture-target"
-    assert managed.command_sequence == 7
-    assert managed.correction_case_variants == {"C-16": {"variant"}}
-    assert managed.task_review_reworked is False
-    assert managed.node_visits == {}
-    assert managed.completed_assessments == {}
-    assert managed.deadline is not None
-
-
-def test_execute_runtime_job_stops_between_scenarios_and_cleans_up(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    cancel_event = threading.Event()
-    driven: list[str] = []
-    cleanup: list[bool] = []
-
-    class FakeRuntime:
-        def __init__(self, *_args: object) -> None:
-            self.correction_case_variants: dict[str, set[str]] = {}
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            cleanup.append(True)
-
-        def prepare_scenario(self, _procedure_name: str) -> None:
-            pass
-
-        def drive_procedure(
-            self, _procedure_name: str, *, scenario: str = "standard"
-        ) -> None:
-            driven.append(scenario)
-            cancel_event.set()
-
-    monkeypatch.setattr(runtime, "ManagedRuntime", FakeRuntime)
-    job = {
-        "kind": "terminal",
-        "batch_id": "terminal-test",
-        "scenarios": (
-            ("first", "aquarium-task-v2.yaml"),
-            ("second", "aquarium-goal-v2.yaml"),
-        ),
-        "order": 1,
-    }
-
-    with pytest.raises(runtime.RuntimeJobCancelled, match="between scenarios"):
-        runtime.execute_runtime_job(
-            tmp_path / "podway",
-            tmp_path / "procedures",
-            job,
-            cancel_event,
-        )
-
-    assert driven == ["first"]
-    assert cleanup == [True]
-
-
-def test_execute_runtime_jobs_signals_peer_cancellation(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    rendezvous = threading.Barrier(2)
-    peer_cancelled = threading.Event()
-    jobs = [
-        {"kind": "test", "batch_id": "failure", "order": 1},
-        {"kind": "test", "batch_id": "peer", "order": 2},
-    ]
-
-    def fake_execute_runtime_job(
-        _binary: Path,
-        _procedures: Path,
-        job: dict[str, object],
-        cancel_event: threading.Event,
-    ) -> dict[str, object]:
-        rendezvous.wait(timeout=2)
-        if job["batch_id"] == "failure":
-            raise runtime.RuntimeQualificationError("injected failure")
-        if cancel_event.wait(timeout=2):
-            peer_cancelled.set()
-        raise runtime.RuntimeJobCancelled("peer cancelled")
-
-    monkeypatch.setattr(runtime, "runtime_jobs", lambda: jobs)
-    monkeypatch.setattr(runtime, "execute_runtime_job", fake_execute_runtime_job)
-
-    with pytest.raises(runtime.RuntimeQualificationError, match="injected failure"):
-        runtime.execute_runtime_jobs(
-            tmp_path / "podway",
-            tmp_path / "procedures",
-        )
-
-    assert peer_cancelled.is_set()
-
-
-def test_lifecycle_job_renews_each_scenario_deadline(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    procedures = tmp_path / "procedures"
-    procedures.mkdir()
-    names = [
-        "aquarium-design-v2.yaml",
-        "aquarium-goal-v2.yaml",
-        "aquarium-task-v2.yaml",
-        "aquarium-validation-v2.yaml",
-        "aquarium-war-room-v2.yaml",
-    ]
-    for name in names:
-        (procedures / name).write_text(f"id: {name}\n", encoding="utf-8")
-    renewals: list[str] = []
-    driven: list[str] = []
-
-    class FakeRuntime:
-        delegation_receipt_count = 0
-        missing_receipt_guards = frozenset()
-        stale_receipt_guards = frozenset()
-        task_required_failure = True
-        task_list_limit = True
-        task_guard_failure = True
-        task_verification_reworked = True
-        task_review_reworked = True
-        task_medium_reworked = True
-        task_review_guard_failure = True
-        task_evidence_reworked = True
-        task_stale_token = True
-        task_snapshot_immutable = True
-        preparation_reworks = 2
-        low_delta_composed = True
-        plan_artifact_verified_nodes = frozenset(
-            {"record-plan", "prepare-implementation", "implement"}
-        )
-
-        def __init__(self, *_args: object) -> None:
-            self.low_settlement_procedures = {
-                "aquarium-task-v2",
-                "aquarium-goal-v2",
-                "aquarium-validation-v2",
-            }
-            self.correction_case_variants: dict[str, set[str]] = {}
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            pass
-
-        def renew_deadline(self) -> None:
-            renewals.append("renewed")
-
-        def drive_procedure(self, name: str, *, scenario: str = "standard") -> None:
-            assert scenario == "standard"
-            driven.append(name)
-
-        def exercise_pagination(self) -> None:
-            driven.append("pagination")
-
-        def raw(self, arguments: list[str]) -> subprocess.CompletedProcess[bytes]:
-            assert arguments == ["archive", "list", "--json"]
-            summary = {"session_id": "archived-session"}
-            return subprocess.CompletedProcess(
-                arguments,
-                0,
-                stdout=json.dumps(
-                    {
-                        "schema": "podway.output/v4",
-                        "command": "session.archive_list",
-                        "result": {
-                            "schema": "podway.session-archive-list-result/v2",
-                            "count": 1,
-                            "truncated": False,
-                            "oldest": summary,
-                            "sessions": [summary],
-                        },
-                    }
-                ).encode(),
-                stderr=b"",
-            )
-
-    monkeypatch.setattr(runtime, "ManagedRuntime", FakeRuntime)
-    result = runtime.execute_runtime_job(
-        tmp_path / "podway",
-        procedures,
-        {"kind": "lifecycle", "batch_id": "lifecycle", "order": 1},
-        threading.Event(),
-    )
-
-    assert driven == [*names, "pagination"]
-    assert len(renewals) == len(names) + 1
-    assert result["lifecycle_run"]["cleanup"] == "passed"
-
-
-@pytest.mark.parametrize(
-    ("scenario", "direction", "basis", "rejection_node"),
-    (
-        (
-            "task-switch-with-waiver-basis-rejected",
-            "switch-route",
-            "explicit-waiver",
-            "confirm-changed-review-continuity",
-        ),
-        (
-            "task-waive-with-route-change-basis-rejected",
-            "waive",
-            "explicit-route-change",
-            "confirm-changed-review-continuity",
-        ),
-        (
-            "task-resume-with-explicit-change-rejected",
-            "resume-current",
-            "explicit-route-change",
-            "validate-review-route-entry",
-        ),
-        (
-            "task-planned-with-direction-rejected",
-            "switch-route",
-            None,
-            "authorize-planned-review-route",
-        ),
-        (
-            "task-completed-switch-with-waiver-basis-rejected",
-            "switch-route",
-            "explicit-waiver",
-            "confirm-changed-review-continuity",
-        ),
-        (
-            "task-completed-waive-with-route-change-basis-rejected",
-            "waive",
-            "explicit-route-change",
-            "confirm-changed-review-continuity",
-        ),
-    ),
-)
-def test_task_direction_mismatch_runtime_scenarios_reject_before_review(
-    scenario: str,
-    direction: str,
-    basis: str | None,
-    rejection_node: str,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    configuration = runtime.TASK_RESUME_SCENARIOS[scenario]
-
-    assert scenario in runtime.TASK_DIRECTION_MISMATCH_SCENARIOS
-    assert configuration["direction"] == direction
-    assert configuration.get("checkpoint_basis") == basis
-    assert configuration["rejection_node"] == rejection_node
-    assert rejection_node not in {
-        "enter-mulgae-review-route",
-        "enter-herdr-review-route",
-        "enter-subagent-review-route",
-        "enter-waived-review-route",
-        "review",
-    }
-
-
-@pytest.mark.parametrize(
-    ("scenario", "effective_route", "direction", "basis"),
-    (
-        (
-            "task-completed-switch-herdr",
-            "herdr",
-            "switch-route",
-            "explicit-route-change",
-        ),
-        (
-            "task-completed-waiver",
-            "waived",
-            "waive",
-            "explicit-waiver",
-        ),
-    ),
-)
-def test_completed_checkpoint_runtime_scenarios_map_to_guarded_next_ordinal(
-    scenario: str,
-    effective_route: str,
-    direction: str,
-    basis: str,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    configuration = runtime.TASK_RESUME_SCENARIOS[scenario]
-
-    assert scenario in runtime.TASK_COMPLETED_CHANGE_SCENARIOS
-    assert scenario in runtime.TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS
-    assert scenario not in runtime.TASK_DIRECTION_MISMATCH_SCENARIOS
-    assert configuration["route"] == "mulgae"
-    assert configuration["effective_route"] == effective_route
-    assert configuration["operation"] == "complete"
-    assert configuration["prior_operation"] == "complete"
-    assert configuration["readiness"] == "completed-checkpoint"
-    assert configuration["direction"] == direction
-    assert configuration["checkpoint_basis"] == basis
-
-
-@pytest.mark.parametrize(
-    ("scenario", "route", "prior_operation"),
-    (
-        ("task-completed-continue-mulgae", "mulgae", "complete"),
-        ("task-completed-continue-herdr", "herdr", "complete"),
-        (
-            "task-completed-continue-subagent-review",
-            "subagent-review",
-            "complete",
-        ),
-        ("task-completed-continue-waiver", "waived", "waived"),
-    ),
-)
-def test_completed_current_runtime_scenarios_preserve_route_and_consume_next_ordinal(
-    scenario: str, route: str, prior_operation: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    configuration = runtime.TASK_RESUME_SCENARIOS[scenario]
-
-    assert scenario in runtime.TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS
-    assert configuration["route"] == route
-    assert configuration["effective_route"] == route
-    assert configuration["prior_operation"] == prior_operation
-    assert configuration["readiness"] == "completed-checkpoint"
-    assert configuration["direction"] == "continue-current"
-    assert configuration["checkpoint_basis"] == "continued-checkpoint"
-
-
-def test_completed_waiver_runtime_scenario_can_switch_to_delegated_route() -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    scenario = "task-completed-waiver-switch-subagent-review"
-    configuration = runtime.TASK_RESUME_SCENARIOS[scenario]
-
-    assert scenario in runtime.TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS
-    assert configuration["route"] == "waived"
-    assert configuration["effective_route"] == "subagent-review"
-    assert configuration["prior_operation"] == "waived"
-    assert configuration["readiness"] == "completed-checkpoint"
-    assert configuration["direction"] == "switch-route"
-    assert configuration["checkpoint_basis"] == "explicit-route-change"
-
-
-def test_goal_recovery_runtime_scenario_preserves_changed_herdr_provider() -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-
-    assert runtime.GOAL_RECOVERY_SCENARIOS == {
-        "goal-resume-changed-herdr-after-incomplete",
-        "goal-resume-provider-mismatch-rejected",
-    }
-
-
-def test_validation_recovery_runtime_scenario_preserves_previous_operation() -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-
-    assert runtime.VALIDATION_RECOVERY_SCENARIOS == {
-        "validation-resume-changed-herdr-after-incomplete",
-        "validation-resume-provider-mismatch-rejected",
-    }
-    assert runtime.VALIDATION_WAIVER_FOLLOWUP_SCENARIOS == {
-        "validation-waiver-followup-preserves-prior"
-    }
-
-
-@pytest.mark.parametrize(
-    "scenario",
-    ["low-blocker-wait", "validation-low-blocker-wait"],
-)
-@pytest.mark.parametrize(
-    "variant",
-    [
-        "exact",
-        "wrong-source",
-        "missing-blocker",
-        "wrong-blocker",
-        "wrong-description",
-        "wrong-scope",
-        "wrong-target",
-        "wrong-count",
-    ],
-)
-def test_low_blocker_readback_requires_exact_scenario_content(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    scenario: str,
-    variant: str,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path / "procedures", 1)
-    managed.scenario = scenario
-    managed.fixture_target = "a" * 40
-    expected = runtime.low_blocker_fixture(scenario, managed.fixture_target)
-    source_basis = copy.deepcopy(expected["source_basis"])
-    disposition = copy.deepcopy(expected["disposition_summary"])
-    blockers = 1
-    after_target = managed.fixture_target
-
-    if variant == "wrong-source":
-        source_basis["source_id"] = "fixture:unrelated-source:01"
-    elif variant == "missing-blocker":
-        disposition.pop("new_blocker")
-    elif variant == "wrong-blocker":
-        disposition["new_blocker"]["id"] = "fixture:blocker:unrelated:01"
-    elif variant == "wrong-description":
-        disposition["new_blocker"]["description"] = "An unrelated condition."
-    elif variant == "wrong-scope":
-        disposition["new_blocker"]["affected_scope"] = "fixture/unrelated"
-    elif variant == "wrong-target":
-        after_target = "b" * 40
-    elif variant == "wrong-count":
-        blockers = 2
-
-    readback = {
-        "source-review-basis": reversed_json(source_basis),
-        "low-disposition-summary": reversed_json(disposition),
-        "current-blocking-findings": blockers,
-        "after-target": after_target,
-    }
-    monkeypatch.setattr(
-        managed,
-        "read_complete_evidence",
-        lambda _observation, _source, item: readback[item],
-    )
-    observation = {
-        "guidance": {"node": {"graph_node_id": "await-user-direction"}},
-        "active_items": [],
-    }
-
-    if variant == "exact":
-        managed.fill_action(observation, "unused")
-        assert managed.low_blocker_readback_verified is True
-    else:
-        with pytest.raises(
-            runtime.RuntimeQualificationError,
-            match="exact settlement evidence|source basis",
-        ):
-            managed.fill_action(observation, "unused")
-        assert managed.low_blocker_readback_verified is False
-
-
-@pytest.mark.parametrize(
-    "scenario,authority_node,effect_node",
-    [
-        (
-            "goal-low-blocker-remediation",
-            "decide-goal-rework-authority",
-            "confirm-goal-rework-effect-authority",
-        ),
-        (
-            "validation-low-blocker-remediation",
-            "decide-validation-rework-authority",
-            "confirm-validation-rework-effect-authority",
-        ),
-    ],
-)
-def test_low_blocker_rework_effect_records_complete_cause(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    scenario: str,
-    authority_node: str,
-    effect_node: str,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path / "procedures", 1)
-    managed.scenario = scenario
-    managed.fixture_target = "a" * 40
-    basis = '{"source_id":"fixture:low-source","blocker":"current"}\n'
-    evidence = {
-        "low-disposition-summary": basis,
-        "after-target": managed.fixture_target,
-    }
-    monkeypatch.setattr(
-        managed,
-        "read_complete_evidence",
-        lambda _observation, source, item: (
-            evidence[item]
-            if source == "record-low-disposition"
-            else pytest.fail("The rework cause must come from its original disposition")
-        ),
-    )
-    observation = {
-        "guidance": {"node": {"graph_node_id": authority_node}},
-        "mutation_templates": [
-            {
-                "command": "session.decide",
-                "argv": [
-                    "podway",
-                    "decide",
-                    "--option",
-                    "remediation",
-                    "--reason",
-                    "<reason>",
-                    "--if-attempt",
-                    "current-effect-attempt",
-                    "--idempotency-key",
-                    "<idempotency-key>",
-                ],
-            }
-        ],
-    }
-    calls = []
-
-    def raw(arguments: list[str], **kwargs) -> subprocess.CompletedProcess[bytes]:
-        calls.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0, b"", b"")
-
-    monkeypatch.setattr(managed, "raw", raw)
-    managed.decide(observation, "remediation")
-    original_cause = managed.entry_rework_reason
-    observation["guidance"]["node"]["graph_node_id"] = effect_node
-    observation["mutation_templates"][0]["argv"][3] = "authorized"
-    monkeypatch.setattr(
-        managed,
-        "read_complete_evidence",
-        lambda *_args: pytest.fail("The effect must reuse the complete original cause"),
-    )
-    managed.decide(observation, "authorized")
-    assert len(calls) == 2
-    arguments = calls[1]
-    cause = arguments[arguments.index("--reason") + 1]
-    assert json.loads(cause) == {
-        "basis": basis,
-        "target": managed.fixture_target,
-        "authority": "fixture-current-envelope",
-    }
-    assert managed.entry_rework_reason == cause == original_cause
-    assert arguments[arguments.index("--if-attempt") + 1] == "current-effect-attempt"
-
-
-def test_workspace_removal_replay_requires_success_with_v10_receipt() -> None:
+def test_workspace_removal_replay_requires_success_with_v12_receipt() -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
     result = runtime.workspace_removal_result(
         removal_replay_process(), "/tmp/repository", None
@@ -1373,15 +209,16 @@ def test_workspace_removal_replay_requires_success_with_v10_receipt() -> None:
     assert result["already_absent"] is True
     assert result["workspace_uuid"] is None
     assert (
-        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v11"
+        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v12"
     )
-    assert verify_podway_compatibility.EXPECTED_VERSION == "v0.2.17"
+    assert verify_podway_compatibility.EXPECTED_VERSION == "v0.2.19"
 
 
 @pytest.mark.parametrize(
     ("name", "version", "accepted"),
     [
-        ("podway", "v0.2.17", True),
+        ("podway", "v0.2.19", True),
+        ("podway", "v0.2.17", False),
         ("podway", "v0.2.16", False),
         ("podway", "v0.2.14", False),
         ("podway", "v0.2.13", False),
@@ -1491,7 +328,7 @@ def test_workspace_removal_replay_rejects_the_old_error(returncode: int) -> None
         runtime.workspace_removal_result(completed, "/tmp/repository", None)
 
 
-def test_managed_runtime_cleans_up_when_setup_fails(
+def test_scoped_runtime_cleans_up_when_setup_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runtime_module = verify_podway_compatibility.podway_runtime_qualification
@@ -1508,7 +345,7 @@ def test_managed_runtime_cleans_up_when_setup_fails(
         raise runtime_module.RuntimeQualificationError("setup fixture failed")
 
     monkeypatch.setattr(runtime_module, "bounded_process", fail_setup)
-    managed = runtime_module.ManagedRuntime(binary, procedures, 1)
+    managed = runtime_module.ScopedRuntime(binary, procedures, 1)
 
     with pytest.raises(
         runtime_module.RuntimeQualificationError, match="setup fixture failed"
@@ -1519,7 +356,7 @@ def test_managed_runtime_cleans_up_when_setup_fails(
     assert not managed.root.exists()
 
 
-def test_managed_runtime_preserves_failure_before_snapshot_setup(
+def test_scoped_runtime_preserves_failure_before_snapshot_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runtime_module = verify_podway_compatibility.podway_runtime_qualification
@@ -1534,7 +371,7 @@ def test_managed_runtime_preserves_failure_before_snapshot_setup(
         raise OSError("chmod fixture failed")
 
     monkeypatch.setattr(runtime_module.Path, "chmod", fail_chmod)
-    managed = runtime_module.ManagedRuntime(binary, procedures, 1)
+    managed = runtime_module.ScopedRuntime(binary, procedures, 1)
 
     with pytest.raises(OSError, match="chmod fixture failed"):
         managed.__enter__()
@@ -1551,72 +388,55 @@ def test_exact_binary_requires_an_absolute_path() -> None:
         verify_podway_compatibility.exact_binary("podway")
 
 
-@pytest.mark.parametrize(
-    "procedure_name",
-    [
-        "aquarium-task-v2.yaml",
-        "aquarium-goal-v2.yaml",
-        "aquarium-validation-v2.yaml",
-        "aquarium-design-v2.yaml",
-        "aquarium-war-room-v2.yaml",
-    ],
-)
-@pytest.mark.parametrize("delegated", [False, True])
+@pytest.mark.parametrize("schema", ["podway.procedure/v3", "podway.execution-group/v1"])
 @pytest.mark.parametrize("wrong_schema", [False, True])
-def test_procedure_authoring_binds_preview_schema_to_delegation(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    delegated: bool,
-    wrong_schema: bool,
-    procedure_name: str,
-) -> None:
+def test_authoring_verifies_native_identity_and_only_base_may_start(
+    tmp_path, monkeypatch, schema, wrong_schema
+):
     module = verify_podway_compatibility
-    procedure = tmp_path / procedure_name
-    placement = {"id": "candidate", "use": "work"}
-    if delegated:
-        placement["delegation"] = {"role_ref": "worker"}
+    procedure = tmp_path / "candidate.yaml"
     procedure.write_text(
-        yaml.safe_dump(
-            {"schema": "podway.procedure/v2", "graph": {"nodes": [placement]}}
-        )
+        yaml.safe_dump({"schema": schema, "id": "declared-id", "version": "1"})
     )
     digest = "sha256:" + "a" * 64
 
-    def run(binary: Path, arguments: list[str], repository: Path) -> tuple[int, dict]:
+    def run(_binary, arguments, _repository):
         stage = arguments[2]
-        schema = (
-            module.SOURCE_SCHEMA if stage == "format" else module.DIAGNOSTICS_SCHEMA
-        )
-        result = {"schema": schema, "valid": True}
+        operation = f"procedure.{stage}"
+        result = {
+            "schema": module.AUTHORING_SCHEMA,
+            "document_schema": schema,
+            "file": procedure.name,
+            "operation": operation,
+            "digest": digest,
+            "valid": True,
+            "diagnostics_total": 0,
+        }
+        if stage == "format":
+            result.update(mode="check", changed=False)
         if stage == "preview":
-            is_delegated_schema = delegated != wrong_schema
-            result = {
-                "schema": module.DELEGATED_PREVIEW_SCHEMA
-                if is_delegated_schema
-                else module.PREVIEW_SCHEMA,
-                "admissible": True,
-                "procedure_id": procedure.stem,
-                "procedure_digest": digest,
-                "start_suggestion": {
-                    "argv": [
-                        "podway",
-                        "start",
-                        "--procedure",
-                        procedure.name,
-                        "--expect-procedure-digest",
-                        digest,
-                        "--task",
-                        "<title>",
-                    ]
-                },
-            }
-            if delegated:
-                result.update(
-                    delegated_placement_count=1, delegated_placements=["candidate"]
-                )
+            result.update(
+                document_id="declared-id",
+                document_version="1",
+                admissible=True,
+                checks={name: True for name in ("validate", "vet", "lint")},
+            )
+            if schema == module.BASE_SCHEMA:
+                result["start_argv"] = [
+                    "podway",
+                    "start",
+                    "--procedure",
+                    procedure.name,
+                    "--expect-procedure-digest",
+                    digest,
+                    "--task",
+                    "<task>",
+                ]
+            if wrong_schema:
+                result["schema"] = "podway.procedure-preview-result/v2"
         return 0, {
             "schema": module.OUTPUT_SCHEMA,
-            "command": "procedure." + stage,
+            "command": operation,
             "result": result,
         }
 
@@ -1625,293 +445,10 @@ def test_procedure_authoring_binds_preview_schema_to_delegation(
         with pytest.raises(module.CompatibilityError, match="incompatible preview"):
             module.require_valid_procedure(tmp_path / "podway", tmp_path, procedure)
     else:
-        module.require_valid_procedure(tmp_path / "podway", tmp_path, procedure)
-
-
-@pytest.mark.parametrize("delegated", [False, True])
-@pytest.mark.parametrize("wrong_schema", [False, True])
-def test_runtime_preview_and_observation_follow_admitted_source(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    delegated: bool,
-    wrong_schema: bool,
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.sandbox = tmp_path
-    declaration = {"role_ref": "fixture-worker"}
-    node = {"id": "fixture-action", "use": "fixture"}
-    if delegated:
-        node["delegation"] = declaration
-    (tmp_path / "fixture.yaml").write_text(
-        yaml.safe_dump(
-            {
-                "schema": "podway.procedure/v2",
-                "id": "fixture",
-                "version": "7",
-                "graph": {"nodes": [node]},
-            }
+        _, identity = module.require_valid_procedure(
+            tmp_path / "podway", tmp_path, procedure
         )
-    )
-
-    def raw(arguments: list[str], **kwargs) -> subprocess.CompletedProcess[bytes]:
-        preview = "procedure" in arguments
-        version = (2 if delegated else 1) if preview else 6
-        if wrong_schema:
-            version = (3 - version) if preview else 5
-        result = {
-            "schema": f"podway.procedure-preview-result/v{version}"
-            if preview
-            else f"podway.observation-result/v{version}"
-        }
-        if preview:
-            result.update(
-                procedure_id="fixture",
-                procedure_schema="podway.procedure/v2",
-                procedure_version="7",
-                admissible=True,
-            )
-        if preview and delegated:
-            result.update(
-                delegated_placement_count=1, delegated_placements=["fixture-action"]
-            )
-        payload = {
-            "schema": runtime.OUTPUT_SCHEMA,
-            "command": "procedure.preview" if preview else "session.observe",
-            "result": result,
-        }
-        return subprocess.CompletedProcess(
-            arguments, 0, json.dumps(payload).encode(), b""
-        )
-
-    monkeypatch.setattr(managed, "raw", raw)
-    if wrong_schema:
-        with pytest.raises(runtime.RuntimeQualificationError):
-            managed.preview("fixture.yaml")
-    else:
-        managed.preview("fixture.yaml")
-        assert managed.placements == (
-            {"fixture-action": declaration} if delegated else {}
-        )
-        managed.observe()
-        monkeypatch.setattr(
-            managed,
-            "raw",
-            lambda args, **kw: subprocess.CompletedProcess(
-                args,
-                0,
-                json.dumps(
-                    {
-                        "schema": runtime.OUTPUT_SCHEMA,
-                        "command": "session.observe",
-                        "result": {"schema": "podway.observation-result/v4"},
-                    }
-                ).encode(),
-                b"",
-            ),
-        )
-        with pytest.raises(runtime.RuntimeQualificationError):
-            managed.observe()
-
-
-@pytest.mark.parametrize(
-    "field",
-    [
-        "placement_id",
-        "procedure_digest",
-        "workspace_uuid",
-        "session_id",
-        "attempt_id",
-        "goal",
-        "delegation",
-    ],
-)
-def test_runtime_rejects_delegation_package_for_different_inputs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    declaration = {
-        "binding_ref": "fixture",
-        "role_ref": "worker",
-        "role_snapshot_digest": "sha256:" + "a" * 64,
-        "after_accept": "retain",
-        "max_rounds": 32,
-    }
-    managed.placements = {"fixture-action": declaration}
-    status = {
-        "session": {"id": "fixture-session", "revision": 3},
-        "current": {"attempt": {"attempt_id": "fixture-attempt"}},
-        "procedure": {"digest": "sha256:" + "b" * 64},
-        "goal_revision": 1,
-    }
-    observation = {
-        "status": status,
-        "guidance": {
-            "node": {"graph_node_id": "fixture-action"},
-            "goal": {"revision": 1, "statement": "Fixture goal", "criteria": []},
-        },
-        "mutation_templates": [
-            {"preconditions": {"workspace_uuid": "fixture-workspace"}}
-        ],
-    }
-    package = {
-        "workspace_uuid": "fixture-workspace",
-        "session_id": "fixture-session",
-        "attempt_id": "fixture-attempt",
-        "placement_id": "fixture-action",
-        "procedure_digest": status["procedure"]["digest"],
-        "schema": "podway.delegation-work-package/v1",
-        "goal": {"revision": 1, "statement": "Fixture goal", "criteria": []},
-        "delegation": declaration,
-    }
-    package[field] = (
-        {"revision": 2}
-        if field == "goal"
-        else {}
-        if field == "delegation"
-        else "different"
-    )
-    calls = []
-
-    def raw(arguments: list[str], **kwargs) -> subprocess.CompletedProcess[bytes]:
-        calls.append(arguments)
-        result = {
-            "schema": "podway.delegation-package-result/v1",
-            "session_revision": 3,
-            "workspace_uuid": "fixture-workspace",
-            "session_id": "fixture-session",
-            "attempt_id": "fixture-attempt",
-            "package": package,
-        }
-        return subprocess.CompletedProcess(
-            arguments,
-            0,
-            json.dumps(
-                {
-                    "schema": runtime.OUTPUT_SCHEMA,
-                    "command": "delegation.package",
-                    "result": result,
-                }
-            ).encode(),
-            b"",
-        )
-
-    monkeypatch.setattr(managed, "raw", raw)
-    with pytest.raises(
-        runtime.RuntimeQualificationError, match="changed admitted inputs"
-    ):
-        managed.accept_fixture_delegation(observation)
-    assert calls == [["--json", "delegation", "package"]]
-
-
-def test_delegated_completion_uses_accepted_revision_and_attempt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.placements = {"fixture-action": {}}
-    original = {"guidance": {"node": {"graph_node_id": "fixture-action"}}}
-    accepted = {
-        "mutation_templates": [
-            {
-                "command": "session.complete",
-                "argv": [
-                    "podway",
-                    "complete",
-                    "--if-session-revision",
-                    "7",
-                    "--if-attempt",
-                    "retried-attempt",
-                    "--idempotency-key",
-                    "<idempotency-key>",
-                ],
-            }
-        ]
-    }
-    monkeypatch.setattr(managed, "accept_fixture_delegation", lambda _: accepted)
-    monkeypatch.setattr(
-        managed, "observe", lambda: pytest.fail("No mutation needs another observation")
-    )
-    calls = []
-
-    def raw(arguments: list[str], **kwargs) -> subprocess.CompletedProcess[bytes]:
-        calls.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0, b"", b"")
-
-    monkeypatch.setattr(managed, "raw", raw)
-    managed.invoke_template(original, "session.complete")
-    assert len(calls) == 1
-    arguments = calls[0]
-    assert arguments[arguments.index("--if-session-revision") + 1] == "7"
-    assert arguments[arguments.index("--if-attempt") + 1] == "retried-attempt"
-
-
-def test_action_returns_observation_after_its_last_record(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    before = {
-        "guidance": {"node": {"graph_node_id": "fixture-action"}},
-        "active_items": [{"item_id": "summary", "type": "text", "required_now": True}],
-    }
-    after = {**before, "active_items": [], "revision": 2}
-    records = []
-    monkeypatch.setattr(managed, "value_for", lambda *_: {"type": "text", "value": "x"})
-    monkeypatch.setattr(managed, "record", lambda _, values: records.append(values))
-    monkeypatch.setattr(managed, "observe", lambda: after)
-    assert managed.fill_action(before, "fixture-procedure") is after
-    assert records == [{"summary": {"type": "text", "value": "x"}}]
-
-
-def test_conditional_verification_returns_fresh_post_rejection_observation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    before = {
-        "guidance": {"node": {"graph_node_id": "verify"}},
-        "active_items": [
-            {
-                "item_id": "verification-result",
-                "type": "check_result",
-                "required_now": True,
-            },
-            {"item_id": "verification-observations", "type": "list"},
-        ],
-    }
-    missing = copy.deepcopy(before)
-    full = {**before, "revision": 3}
-    after_rejection = {**full, "post_rejection_readback": True}
-    readbacks = iter([before, missing, full, after_rejection])
-    monkeypatch.setattr(managed, "qualify_plan_artifact", lambda *_: None)
-    monkeypatch.setattr(managed, "observe", lambda: next(readbacks))
-    monkeypatch.setattr(managed, "record", lambda *_: None)
-    monkeypatch.setattr(managed, "value_for", lambda *_: {"type": "check_result"})
-    monkeypatch.setattr(
-        managed,
-        "invoke_template",
-        lambda *_args, **_kwargs: subprocess.CompletedProcess(
-            [],
-            1,
-            json.dumps(
-                {"schema": runtime.ERROR_SCHEMA, "code": "REQUIRED_ITEMS_MISSING"}
-            ).encode(),
-            b"",
-        ),
-    )
-    rejected = []
-
-    def reject(observation, values):
-        rejected.append((observation, values))
-        return "ITEM_CONSTRAINT_FAILED"
-
-    monkeypatch.setattr(managed, "try_record_failure", reject)
-    assert managed.fill_action(before, "aquarium-task-v2") is after_rejection
-    assert rejected[0][0] is full
-    assert len(rejected[0][1]["verification-observations"]["value"]) == 21
-    assert managed.task_required_failure and managed.task_list_limit
+        assert identity["id"] == "declared-id"
 
 
 @pytest.mark.parametrize("elapsed", [0, 1])
@@ -1919,7 +456,7 @@ def test_expired_runtime_deadline_rejects_before_invoking_a_child(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, elapsed: int
 ) -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
+    managed = runtime.ScopedRuntime(tmp_path / "podway", tmp_path, 1)
     managed.snapshot_binary = tmp_path / "podway"
     managed.sandbox = tmp_path
     managed.environment = {}
@@ -1939,7 +476,7 @@ def test_runtime_clips_child_timeout_to_remaining_scenario_and_command_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remaining_fraction: float
 ) -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
+    managed = runtime.ScopedRuntime(tmp_path / "podway", tmp_path, 1)
     managed.snapshot_binary = tmp_path / "podway"
     managed.sandbox = tmp_path
     managed.environment = {}
@@ -1957,272 +494,29 @@ def test_runtime_clips_child_timeout_to_remaining_scenario_and_command_cap(
     assert timeouts == [min(remaining, runtime.COMMAND_TIMEOUT_SECONDS)]
 
 
-def test_execute_runtime_jobs_isolates_lifecycle_and_preserves_results(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    jobs = [
-        {"kind": "terminal", "batch_id": "first", "order": 1, "scenario": "alpha"},
-        {"kind": "wait", "batch_id": "waiting", "order": 2},
-        {"kind": "lifecycle", "batch_id": "canonical", "order": 3},
-        {"kind": "terminal", "batch_id": "second", "order": 4, "scenario": "beta"},
-        {"kind": "workspace-removal", "batch_id": "removal", "order": 5},
-        {"kind": "isolated", "batch_id": "isolated", "order": 6, "scenario": "gamma"},
-    ]
-    original_jobs = copy.deepcopy(jobs)
-    canonical_started = threading.Event()
-    canonical_release = threading.Event()
-    canonical_finished = threading.Event()
-    independent_started = threading.Event()
-    first_wave_started = threading.Event()
-    independent_release = threading.Event()
-    lock = threading.Lock()
-    observed_jobs: list[dict[str, object]] = []
-    active = 0
-    maximum_active = 0
-
-    def fake_execute_runtime_job(
-        _binary: Path,
-        _procedures: Path,
-        job: dict[str, object],
-        _cancel_event: threading.Event,
-    ) -> dict[str, object]:
-        nonlocal active, maximum_active
-        with lock:
-            observed_jobs.append(job)
-        if job["kind"] == "lifecycle":
-            canonical_started.set()
-            assert canonical_release.wait(timeout=3)
-            canonical_finished.set()
-        else:
-            independent_started.set()
-            assert canonical_finished.is_set()
-            with lock:
-                active += 1
-                maximum_active = max(maximum_active, active)
-                if active == 4:
-                    first_wave_started.set()
-            try:
-                assert independent_release.wait(timeout=3)
-            finally:
-                with lock:
-                    active -= 1
-        result: dict[str, object] = {
-            "order": job["order"],
-            "batch": {"batch_id": job["batch_id"]},
-            "case_variants": {"fixture-case": {str(job["order"])}},
-        }
-        if job["kind"] == "lifecycle":
-            result["lifecycle_run"] = {"pass": "canonical"}
-        elif job["kind"] == "workspace-removal":
-            result["workspace_removal"] = {"removed": True}
-        elif job["kind"] == "wait":
-            result["wait_scenario"] = {"batch_id": job["batch_id"]}
-        else:
-            result["scenario_runs"] = [{"scenario": job["scenario"]}]
-        return result
-
-    monkeypatch.setattr(runtime, "runtime_jobs", lambda: jobs)
-    monkeypatch.setattr(runtime, "execute_runtime_job", fake_execute_runtime_job)
-    monkeypatch.setattr(
-        runtime,
-        "terminal_scenario_specs",
-        lambda: (("gamma", "fixture"), ("alpha", "fixture"), ("beta", "fixture")),
-    )
-    from concurrent.futures import ThreadPoolExecutor
-
-    with ThreadPoolExecutor(max_workers=1) as driver:
-        future = driver.submit(
-            runtime.execute_runtime_jobs,
-            tmp_path / "podway",
-            tmp_path / "procedures",
-        )
-        try:
-            assert canonical_started.wait(timeout=3)
-            assert not independent_started.wait(timeout=0.02)
-            canonical_release.set()
-            assert first_wave_started.wait(timeout=3)
-            with lock:
-                assert active == 4
-                assert maximum_active == 4
-            independent_release.set()
-            result = future.result(timeout=3)
-        finally:
-            canonical_release.set()
-            independent_release.set()
-
-    assert jobs == original_jobs
-    assert observed_jobs[0] is jobs[2]
-    assert len(observed_jobs) == len(jobs)
-    assert {id(job) for job in observed_jobs} == {id(job) for job in jobs}
-    assert maximum_active == 4
-    assert [batch["batch_id"] for batch in result["runtime_batches"]] == [
-        job["batch_id"] for job in jobs
-    ]
-    assert result["case_variants"] == {"fixture-case": {"1", "2", "3", "4", "5", "6"}}
-    assert result["lifecycle_runs"] == [{"pass": "canonical"}]
-    assert result["workspace_removal"] == {"removed": True}
-    assert result["wait_scenarios"] == [{"batch_id": "waiting"}]
-    assert [item["scenario"] for item in result["scenario_runs"]] == [
-        "gamma",
-        "alpha",
-        "beta",
-    ]
-
-
-def test_execute_runtime_jobs_failed_lifecycle_dispatches_no_independent_jobs(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    jobs = [
-        {"kind": "test", "batch_id": "independent", "order": 1},
-        {"kind": "lifecycle", "batch_id": "canonical", "order": 2},
-    ]
-    original_jobs = copy.deepcopy(jobs)
-    called: list[dict[str, object]] = []
-    failure = runtime.RuntimeQualificationError("canonical failure")
-
-    def fake_execute_runtime_job(
-        _binary: Path,
-        _procedures: Path,
-        job: dict[str, object],
-        _cancel_event: threading.Event,
-    ) -> dict[str, object]:
-        called.append(job)
-        if job["kind"] != "lifecycle":
-            raise AssertionError("independent work dispatched before canonical pass")
-        raise failure
-
-    monkeypatch.setattr(runtime, "runtime_jobs", lambda: jobs)
-    monkeypatch.setattr(runtime, "execute_runtime_job", fake_execute_runtime_job)
-    with pytest.raises(runtime.RuntimeQualificationError) as captured:
-        runtime.execute_runtime_jobs(tmp_path / "podway", tmp_path / "procedures")
-    assert captured.value is failure
-    assert called == [jobs[1]]
-    assert called[0] is jobs[1]
-    assert jobs == original_jobs
-
-
 @pytest.mark.parametrize("family", ["task", "goal", "validation"])
-@pytest.mark.parametrize("mode", ["settled", "retry"])
-def test_local_qualification_profiles_retain_source_and_retry_current_checks(
-    tmp_path: Path, family: str, mode: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    scenario = f"{family}-local-{mode}"
-    assert (scenario, f"aquarium-{family}-v2.yaml") in runtime.terminal_scenario_specs()
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.scenario = scenario
-    managed.current_procedure_id = f"aquarium-{family}-v2"
-    source = {
-        "task": "review",
-        "goal": "record-evidence",
-        "validation": "final-review",
-    }[family]
-    procedure = yaml.safe_load(
-        historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
+def test_local_settlement_route_uses_current_scoped_assessment(family):
+    module = verify_podway_compatibility
+    runtime = module.podway_runtime_qualification
+    repository = SCRIPT.parents[1]
+    base = yaml.safe_load(
+        (repository / module.MANAGED / f"aquarium-{family}-v3.yaml").read_text()
     )
-    graph = {node["id"]: node for node in procedure["graph"]["nodes"]}
-    source_items = {
-        item["id"]: item
-        for item in procedure["node_definitions"][graph[source]["use"]]["items"]
+    group = yaml.safe_load(
+        (repository / module.MANAGED / f"aquarium-{family}-default-v3.yaml").read_text()
+    )
+    placement = next(
+        node for node in group["graph"]["nodes"] if node["id"] == "decide-local-settle"
+    )
+    assert placement["routes"]["settled"] == {
+        "to": "return-group-result",
+        "effect": "advance",
     }
-    settlement_items = {
-        item["id"]: item
-        for item in procedure["node_definitions"][
-            graph["record-low-disposition"]["use"]
-        ]["items"]
-    }
-    for visit in (1, 2):
-        managed.node_visits["record-low-disposition"] = visit
-        for item_id in (
-            "local-correction-count",
-            "medium-or-higher-findings"
-            if family == "validation"
-            else "effective-medium-or-higher-findings",
-            "completion-unmet-criteria",
-        ):
-            assert source_items[item_id]["type"] == "integer"
-            assert (
-                managed.value_for(
-                    {
-                        "item_id": item_id,
-                        "type": "integer",
-                        "constraints": {"minimum": 0},
-                    },
-                    source,
-                )["value"]
-                == 1
-            )
-        pending = managed.value_for(
-            {
-                "item_id": "pending-local-corrections",
-                "type": "integer",
-                "constraints": {"minimum": 0},
-            },
-            "record-low-disposition",
-        )
-        assert pending["value"] == int(mode == "retry" and visit == 1)
-        managed.low_settlement_rounds[managed.current_procedure_id] = visit - 1
-        for item_id in (
-            "pending-low-dispositions",
-            "current-blocking-findings",
-            "completion-unmet-criteria",
-            "completion-unverified-criteria",
-            *(("current-required-evidence-gaps",) if family == "validation" else ()),
-        ):
-            assert settlement_items[item_id]["type"] == "integer"
-            assert (
-                managed.value_for(
-                    {
-                        "item_id": item_id,
-                        "type": "integer",
-                        "constraints": {"minimum": 0},
-                    },
-                    "record-low-disposition",
-                )["value"]
-                == 0
-            )
-        check = managed.value_for(
-            {
-                "item_id": "low-disposition-verification",
-                "type": "check_result",
-                "constraints": {
-                    "operation_id": "fixture",
-                    "operation_digest": "sha256:" + "a" * 64,
-                },
-            },
-            "record-low-disposition",
-        )
-        assert check["outcome"] == (
-            "fail" if mode == "retry" and visit == 1 else "pass"
-        )
-        assert isinstance(check["input_basis"], dict)
-        assert isinstance(check["executor"], dict)
-
-
-@pytest.mark.parametrize(
-    "verdict,expected",
-    [
-        ("pass", "complete"),
-        ("rework", "rework"),
-        ("evidence-needed", "evidence-needed"),
-    ],
-)
-def test_local_task_qualification_routes_latest_evaluator_verdict(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: str, expected: str
-) -> None:
-    runtime = verify_podway_compatibility.podway_runtime_qualification
-    managed = runtime.ManagedRuntime(tmp_path / "podway", tmp_path, 1)
-    managed.scenario = "task-local-settled"
-
-    def read(observation: dict, node: str, item: str) -> str:
-        assert node == "evaluator-review" and item == "evaluator-verdict"
-        return verdict
-
-    monkeypatch.setattr(managed, "read_complete_evidence", read)
-    assert (
-        managed.local_correction_decision({}, "confirm-review-completion") == expected
+    assert placement["routes"]["incomplete"]["effect"] == "rework"
+    guards = runtime.pair_guard_values(base, group, {"decide-local-settle": "settled"})
+    assert any(
+        scope == "group" and producer == "assess-local-settle"
+        for scope, producer, _item in guards
     )
 
 
@@ -2249,7 +543,7 @@ def test_exact_artifact_identity_requires_release_contract(changes: dict) -> Non
         "source_commit": runtime.RELEASE_SOURCE_COMMIT,
         "contract_manifest_digest": runtime.CONTRACT_MANIFEST_DIGEST,
         "contract_manifest_schema": "podway.contract-manifest/v2",
-        "build_identity": "sha256:" + "b" * 64,
+        "build_identity": runtime.RELEASE_BUILD_IDENTITY,
     } | changes
     completed = subprocess.CompletedProcess(
         [],
@@ -2266,60 +560,139 @@ def test_exact_artifact_identity_requires_release_contract(changes: dict) -> Non
         assert runtime.release_identity(completed) == identity
 
 
-@pytest.mark.parametrize("guards_exercised", [False, True])
-def test_historical_formal_job_requires_its_preserved_source_and_receipt_guards(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, guards_exercised: bool
-) -> None:
+def test_v12_inventory_refuses_live_root_before_any_child(monkeypatch):
+    module = verify_podway_compatibility
+
+    def unexpected(*_args):
+        pytest.fail("unsafe checkout reached a subprocess")
+
+    monkeypatch.setattr(module, "child", unexpected)
+    with pytest.raises(
+        module.podway_runtime_qualification.RuntimeQualificationError,
+        match="physical /tmp",
+    ):
+        module.verify(Path("/not-needed/podway"), SCRIPT.parents[1])
+    pairs = module.pair_inventory()
+    assert len(pairs) == 12
+    assert len({source for base, group, _ in pairs for source in (base, group)}) == 23
+    assert sum(binding is not None for _, _, binding in pairs) == 5
+
+
+def test_disposable_environment_ignores_inherited_git_and_home(tmp_path, monkeypatch):
     runtime = verify_podway_compatibility.podway_runtime_qualification
-    history = tmp_path / "historical"
-    procedures = materialize_historical_procedures(
-        history / "plugins/aquarium/assets/podway/procedures"
+    outside = tmp_path / "caller"
+    outside.mkdir()
+    original_environment = runtime.fixture_environment(tmp_path)
+    runtime.bounded_process(
+        ["git", "init", "-q"], cwd=outside, environment=original_environment
     )
-    fixture = Path(__file__).parents[1] / "fixtures/aquarium-task-v30.yaml"
-    retained = history / "tests/fixtures" / fixture.name
-    retained.parent.mkdir(parents=True)
-    retained.write_bytes(fixture.read_bytes())
-    target = tmp_path / ".podway/procedures/aquarium-task-v2.yaml"
-    target.parent.mkdir(parents=True)
-    cleaned = []
-
-    class FakeRuntime:
-        def __init__(self, *_args: object) -> None:
-            self.sandbox = tmp_path
-            self.correction_case_variants = {}
-            self.delegation_receipt_count = int(guards_exercised)
-            self.missing_receipt_guards = (
-                {("record-plan", "attempt")} if guards_exercised else set()
-            )
-            self.stale_receipt_guards = (
-                {("record-plan", "attempt")} if guards_exercised else set()
-            )
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            cleaned.append(True)
-
-        def drive_procedure(self, name: str) -> None:
-            assert name == target.name
-            assert target.read_bytes() == fixture.read_bytes()
-
-    monkeypatch.setattr(runtime, "ManagedRuntime", FakeRuntime)
-    job = {
-        "kind": "historical-formal",
-        "batch_id": "historical-formal-task-v30",
-        "order": 1,
+    hook = outside / ".git/hooks/pre-commit"
+    marker = outside / "caller-hook-ran"
+    hook.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 1\n')
+    hook.chmod(0o755)
+    config = outside / "caller.gitconfig"
+    config.write_text(f"[core]\n\thooksPath = {hook.parent}\n")
+    sentinel = outside / "sentinel"
+    sentinel.write_bytes(b"caller content")
+    original = {
+        path.relative_to(outside): path.read_bytes()
+        for path in outside.rglob("*")
+        if path.is_file()
     }
-    if guards_exercised:
-        result = runtime.execute_runtime_job(
-            tmp_path / "podway", procedures, job, threading.Event()
+    fixture = tmp_path / "isolated"
+    fixture.mkdir()
+    monkeypatch.setenv("GIT_DIR", str(outside / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(outside))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(outside / ".git/index"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(hook.parent))
+    monkeypatch.setenv("HOME", str(outside))
+    monkeypatch.setenv("TMPDIR", str(outside))
+    environment = runtime.fixture_environment(fixture)
+    assert environment["HOME"] == str(fixture / "home")
+    assert environment["TMPDIR"] == str(fixture / "tmp")
+    assert (
+        environment.keys()
+        & {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT"}
+        == set()
+    )
+    runtime.bounded_process(["git", "init", "-q"], cwd=fixture, environment=environment)
+    wrapper = """
+import os
+import subprocess
+assert os.environ["GIT_CONFIG_GLOBAL"] == "/dev/null"
+assert os.environ["GIT_CONFIG_NOSYSTEM"] == "1"
+assert subprocess.check_output(["git", "rev-parse", "--show-toplevel"]).decode().strip() == os.getcwd()
+subprocess.run(["git", "-c", "user.name=Isolated", "-c", "user.email=fixture@example.invalid",
+                "commit", "--allow-empty", "-qm", "fixture"], check=True)
+"""
+    runtime.bounded_process(
+        [sys.executable, "-B", "-c", wrapper], cwd=fixture, environment=environment
+    )
+    assert (fixture / ".git").is_dir()
+    assert not marker.exists()
+    assert {
+        path.relative_to(outside): path.read_bytes()
+        for path in outside.rglob("*")
+        if path.is_file()
+    } == original
+
+
+@pytest.mark.parametrize(
+    ("config", "metadata"),
+    [
+        ("\thooksPath = /external/hooks\n", None),
+        ("\tworktree = /external/repository\n", None),
+        ('[includeIf "gitdir:/external/**"]\npath = /external/config\n', None),
+        ("", "objects/info/alternates"),
+        ("", "gitdir"),
+        ("", "hooks/pre-commit"),
+    ],
+)
+def test_v12_entry_refuses_external_local_git_before_any_child(
+    config, metadata, monkeypatch
+):
+    module = verify_podway_compatibility
+    with tempfile.TemporaryDirectory(dir=Path("/tmp").resolve()) as directory:
+        root = Path(directory)
+        git = root / ".git"
+        git.mkdir()
+        (git / "config").write_text(
+            "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = true\n"
+            + config
         )
-        assert result["batch"]["synthetic_delegation_receipt_count"] == 1
-        assert result["batch"]["cleanup"] == "passed"
-    else:
-        with pytest.raises(runtime.RuntimeQualificationError, match="receipt guards"):
-            runtime.execute_runtime_job(
-                tmp_path / "podway", procedures, job, threading.Event()
-            )
-    assert cleaned == [True]
+        if metadata:
+            marker = git / metadata
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("/external/repository\n")
+        monkeypatch.chdir(root)
+        monkeypatch.setenv("GIT_DIR", "/external/caller.git")
+        monkeypatch.setattr(
+            module.podway_runtime_qualification,
+            "bounded_process",
+            lambda *_args, **_options: pytest.fail("unsafe Git metadata opened"),
+        )
+        for entry in (
+            module.verify,
+            module.podway_runtime_qualification.qualify_runtime,
+        ):
+            with pytest.raises(
+                module.podway_runtime_qualification.RuntimeQualificationError
+            ):
+                entry(Path("/unused/podway"), root)
+
+
+def test_v12_entry_refuses_optimized_python_before_checkout_access(monkeypatch):
+    module = verify_podway_compatibility
+    monkeypatch.setattr(
+        module, "sys", SimpleNamespace(flags=SimpleNamespace(optimize=1))
+    )
+    monkeypatch.setattr(
+        module.podway_runtime_qualification,
+        "check_repository",
+        lambda *_: pytest.fail("checkout was accessed"),
+    )
+    with pytest.raises(module.CompatibilityError, match="without optimization"):
+        module.verify(Path("/unused/podway"), Path("/unused/checkout"))

@@ -16,7 +16,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Unit tests: `make test-unit`
 - Integration tests: `make test-int`
 - End-to-end tests: `make test-e2e`
-- Podway v0.2.19 compatibility after TASK-239: `PODWAY_BIN=<absolute-path> make test-podway-compat`
+- Podway v0.2.19 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
 - Exact Gaori v0.1.20 compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
 - Exact Sanho v0.2.10 compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
@@ -25,7 +25,7 @@ The aggregate uses recursive Make recipe calls in prepare, unit, integration, an
 
 ## Podway generation-2 installed qualification
 
-The v0.2.19 rehearsal requires the TASK-239 harness with both pinned skills
+The v0.2.19 rehearsal requires the sealed inputs with both pinned skills
 and the authentic v0.2.17 predecessor. The existing operator scenario remains
 its original-release procedure until that task updates it.
 
@@ -82,10 +82,9 @@ require the existing installation and VM-test authorization; ordinary tests do
 not install the candidate or run `make test-vm`.
 
 `test-podway-compat` is an external-artifact gate outside ordinary
-`make test`. The current .v11 implementation is the prior v0.2.17 harness.
-It does not qualify v0.2.19. TASK-239 replaces it with .v12 and ports the
-fixtures and VM inputs. See [Podway v0.2.19 adoption](#podway-v0219-adoption)
-for the candidate coverage.
+`make test`. The active `aquarium-podway-compatibility.v12` gate binds the official v0.2.19
+artifact and exact Aquarium candidate. See [Podway v0.2.19 adoption](#podway-v0219-adoption)
+for the disposable checkout and installed verification boundaries.
 
 For distribution readiness, verify the official v0.2.19 Apple Silicon
 archive, checksum, provenance, executable, source and manifest identity.
@@ -250,7 +249,7 @@ meaningful application artifacts are required; success sentences are insufficien
 Release acceptance requires `AQUARIUM_VM_BASELINE_PROFILE` for the host's
 installed released combination and the sealed `AQUARIUM_VM_PODWAY_RELEASE`
 input for v0.2.19 and both fixed skill trees. A v0.2.17 baseline also requires
-`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. TASK-239 updates the current harness.
+`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
 The host refuses missing or mismatched writer inputs before Job submission.
 The suite uses `podway-candidate`. Its successful final state retains the tested Aquarium,
 Podway v0.2.19, both pinned skills and candidate status runtime in the dedicated VM.
@@ -701,7 +700,14 @@ Gaori is optional evidence compression. Each command wraps one authoritative Mak
 | `test-e2e` | `make test-e2e` | pytest | `pytest` |
 | `test-podway-compat` | `make test-podway-compat` | Mixed Python and Podway runtime output | `generic` |
 
-The Podway compatibility command inherits `PODWAY_BIN` from the Gaori process environment. The required invocation is `PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> gaori run test-podway-compat`; this expresses the command and environment rather than bypassing `$use-gaori`. The executing agent must load that skill and let it select the transport and completion-waiting path. An attached MCP path is eligible only when it demonstrably preserves the exact environment input. Changing the agent shell environment does not prove that an already running MCP server received it. When the native contract selects CLI, run it once and await the same process handle. Do not start or restart an MCP server or change host configuration to make MCP eligible. The configured gate allows up to 9000 seconds for the complete native runtime scenario inventory, running the canonical lifecycle alone before the independent batches with at most four executors. The existing scenario and command limits remain 900 and 20 seconds. The configured gate does not use Gaori's shorter ad-hoc default.
+Run the authoritative `make test-podway-compat` from a physical disposable
+candidate checkout, with its offline local `.venv` and exact `PODWAY_BIN`.
+The configured Gaori route allows 9000 seconds and is eligible only from a
+disposable project root bound to the same process environment. The live
+canonical attachment cannot run this gate. Follow `$use-gaori` when the
+disposable route is eligible and await the original process. The qualifier
+uses bounded fixture and command deadlines and limits concurrent runtimes
+to four.
 
 ## E2E Environment
 
@@ -1330,9 +1336,10 @@ The supported stable floor is v0.2.19 on Apple Silicon macOS without an
 upper version bound. Qualify the official v0.2.19 artifact at
 `669c6f86866df4141af54970b24a59c0f1ea3f55` and manifest
 `sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
-Use Store 16 and explicit Gen2. TASK-239 moves the harness to
-`aquarium-podway-compatibility.v12`, seals authentic v0.2.17 previous
-inputs and both fixed v0.2.19 skill trees, and adds the v3 fixtures.
+Use Store 16 and explicit Gen2. The `aquarium-podway-compatibility.v12` gate
+checks 12 joined pairs across 23 unique YAML files, with five packaged bindings.
+The harness seals the authentic v0.2.17 previous input and both fixed v0.2.19
+skill trees. The caller and delegation fixture pairs are in [Podway fixtures](tests/fixtures/podway/README.md).
 
 Require strict authoring/preview and joined-interface coverage for the five
 managed pairs and packaged Handler/Squad pairs. Verify v2 definition refusal,
@@ -1346,16 +1353,12 @@ and installed results at their original identities. TASK-240 runs the official
 exact-artifact gates. The dedicated UTM rehearsal and Master observations
 remain installed/manual acceptance evidence.
 
-The temporary opt-in smoke is:
-
-~~~bash
-python3 -B tests/smoke_adaptive_runtime_v3.py --podway <physical-absolute-v0.2.19-binary>
-~~~
-
-Run it only from a physical disposable Git checkout under `/tmp` without
-`.podway/runtime`, using the verified official executable. TASK-239 folds
-the smoke cases into `tests/podway_runtime_qualification.py`. A smoke pass
-covers the selected disposable scenarios only.
+The runtime qualifier carries the fifteen former Store 16 smoke scenarios.
+Use direct Make from the physical disposable copy with an offline local
+`.venv`. The live Gaori attachment runs in the live canonical checkout;
+use Gaori only from a configuration independently bound to the disposable
+copy and its exact binary environment. See [release policy](docs/ops/release-policy.md)
+for evidence and lifecycle boundaries.
 
 ## Single-project setup verification
 

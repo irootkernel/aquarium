@@ -1,5 +1,10 @@
 # Exact Haepari combination qualification
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 Run this manual suite under explicit VM-test authority. It uses one outer
 Haepari Job P on the registered capacity-one macOS resource. It adds no scheduling
 or lock policy. Ordinary tests never submit it. Follow the installed paired skills
@@ -75,9 +80,9 @@ archive carries the original acquisition records. Preserve negative signature
 observations and keep artifact preparation separate from qualification.
 
 Keep Podway inputs separate, with no copies in the combination root.
-Use the existing `AQUARIUM_VM_PODWAY_RELEASE` official v0.2.17 seal layout,
+Use the existing `AQUARIUM_VM_PODWAY_RELEASE` official v0.2.19 seal layout,
 published archive/checksum and all five release-pinned skill files. Supply
-`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` for a v0.2.16 baseline and its authentic
+`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` for a v0.2.17 baseline and its authentic
 original-writer test. Current catalog and host_bundle constants own these pins.
 If the baseline uses another original writer, preserve it and resolve the
 supported writer path before the affected test. Never reset its Store.

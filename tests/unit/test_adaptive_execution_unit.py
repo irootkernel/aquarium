@@ -7250,7 +7250,7 @@ def test_handler_completed_negative_keeps_commit_and_requires_actual_authority(
         "tagged-author-bad-settlement",
     ],
 )
-def test_handler_hosts_scoped_ee_with_actual_role_and_operation(tmp_path, case):
+def test_archived_handler_current_issues_uses_original_v2_ee_authority(tmp_path, case):
     import adaptive_roles as roles
     from test_adaptive_roles_unit import slot_claim
     from test_procedure_alignment_contracts import historical_package_file
@@ -8826,7 +8826,8 @@ def test_a6_handler_reentry_requires_retained_correction_without_fallback(
 
 
 @pytest.fixture
-def packaged_verification_basis(current_action):
+def archived_packaged_verification_basis(current_action):
+    """Keep the original Store 15 Handler Goal verification-wire subject."""
     import yaml
     from test_procedure_alignment_contracts import historical_package_file
 
@@ -8944,9 +8945,9 @@ def select_packaged_candidate_original(
 
 @pytest.mark.parametrize("case", ["current", "missing", "truncated", "wrong-attempt"])
 def test_a8_packaged_handler_first_verification_basis_uses_native_trace(
-    packaged_verification_basis, case
+    archived_packaged_verification_basis, case
 ):
-    f = packaged_verification_basis
+    f = archived_packaged_verification_basis
     node = "task-verification-basis"
     f.observation = f.observe(node)
     select_packaged_candidate_original(f, "exact-candidate")
@@ -8989,9 +8990,9 @@ def test_a8_packaged_handler_first_verification_basis_uses_native_trace(
 
 @pytest.mark.parametrize("case", ["matching", "copied-artifact", "wrong-attempt"])
 def test_a8_packaged_handler_affected_postcommit_reentry_pages_native_producer(
-    packaged_verification_basis, monkeypatch, case
+    archived_packaged_verification_basis, monkeypatch, case
 ):
-    f = packaged_verification_basis
+    f = archived_packaged_verification_basis
     node, producer = "task-verification-basis", "task-postcommit"
     base, commit, tree = "a" * 40, "b" * 40, "c" * 40
     _, previous, packet = handler_snapshot_case(
@@ -9191,9 +9192,9 @@ def test_a8_packaged_handler_affected_postcommit_reentry_pages_native_producer(
 )
 @pytest.mark.parametrize("case", ["exact", "wrong-target", "substituted-artifact"])
 def test_a9_packaged_verification_uses_the_exact_corrected_original(
-    packaged_verification_basis, origin, case
+    archived_packaged_verification_basis, origin, case
 ):
-    f = packaged_verification_basis
+    f = archived_packaged_verification_basis
     node, producer = "task-verification-basis", "task-correct"
     target_a, target_b = (
         sha256(b"initial implementation A"),
@@ -9411,9 +9412,9 @@ def test_a9_packaged_verification_uses_the_exact_corrected_original(
 
 @pytest.mark.parametrize("case", ["candidate", "no-candidate", "wrong-producer"])
 def test_a9_packaged_focused_check_obeys_the_native_correction_choice(
-    packaged_verification_basis, case
+    archived_packaged_verification_basis, case
 ):
-    f = packaged_verification_basis
+    f = archived_packaged_verification_basis
     node, producer = "task-focused-check", "task-correct"
     f.observation = f.observe(node, attempt="focused-verification")
     original = select_packaged_candidate_original(
@@ -9653,7 +9654,8 @@ def test_a6_handler_copied_disposition_kind_cannot_reach_goal_outcome(
 
 
 @pytest.fixture
-def packaged_handler_validation(current_action):
+def archived_packaged_handler_validation(current_action):
+    """Keep the original Store 15 Handler Validation routes and role packet."""
     import yaml
     from test_procedure_alignment_contracts import historical_package_file
 
@@ -9765,11 +9767,11 @@ def archived_verification_result(fixture):
     "case", ["first", "changed-goal", "direct-manual", "reactivated"]
 )
 def test_packaged_handler_validation_initial_context_and_direct_bypass(
-    packaged_handler_validation, case
+    archived_packaged_handler_validation, case
 ):
     from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
 
-    f = packaged_handler_validation
+    f = archived_packaged_handler_validation
     entry = {
         "trace_sequence": 7,
         "kind": "manual",
@@ -9830,11 +9832,11 @@ def test_packaged_handler_validation_initial_context_and_direct_bypass(
     ],
 )
 def test_packaged_handler_validation_checks_substantive_member_roster(
-    packaged_handler_validation, fault
+    archived_packaged_handler_validation, fault
 ):
     import subprocess
 
-    f = packaged_handler_validation
+    f = archived_packaged_handler_validation
     f.assignment["work"]["task"] = None
     f.assignment["target"]["plan"] = "approved-epic"
     f.assignment["target"].pop("member_scope", None)
@@ -10006,12 +10008,12 @@ def test_packaged_handler_validation_checks_substantive_member_roster(
     ],
 )
 def test_archived_handler_validation_manual_proof_reentry(
-    packaged_handler_validation, source, fault
+    archived_packaged_handler_validation, source, fault
 ):
     from adaptive_finalization import finalization_observation
     from test_adaptive_recovery_matrix_unit import retained_pair_case
 
-    f = packaged_handler_validation
+    f = archived_packaged_handler_validation
     if fault == "terminal":
         client, invocation, state, pair = retained_pair_case(
             f.repository, "validation", "epic-handler-validation", "epic-handler"
@@ -10582,9 +10584,9 @@ def a5_validation_completed(
     ],
 )
 def test_a5_packaged_handler_validation_ordinary_decisions(
-    packaged_handler_validation, node
+    archived_packaged_handler_validation, node
 ):
-    f = packaged_handler_validation
+    f = archived_packaged_handler_validation
     validation_observe(f, node)
     f.assignment["authority"]["commit_grants"] = [{"id": "unrelated"}]
     if node == "epic-scope-decision":
@@ -10734,10 +10736,12 @@ def a7_project_originals(f, mode):
 
 
 @pytest.mark.parametrize("selected", ["support", "direct", "foreign"])
-def test_handler_selected_native_support_branch(packaged_handler_validation, selected):
+def test_handler_selected_native_support_branch(
+    archived_packaged_handler_validation, selected
+):
     from types import SimpleNamespace
 
-    f = packaged_handler_validation
+    f = archived_packaged_handler_validation
     node = "epic-check-support"
     decision = {
         "graph_node_id": "epic-check-route",
@@ -11133,11 +11137,11 @@ def handler_final_reuse_git(f, fault=None):
     "fault", [None, "source-drift", "wrong-check", "foreign-postcommit"]
 )
 def test_handler_final_reuse_reads_original_git_and_postcommit(
-    packaged_handler_validation, fault
+    archived_packaged_handler_validation, fault
 ):
     from types import SimpleNamespace
 
-    f = packaged_handler_validation
+    f = archived_packaged_handler_validation
     worktree = f.repository
     basis, selection, _, _ = handler_final_reuse_git(f, fault)
     status = f.native_reads["status", "--verbose"][1]
@@ -11404,21 +11408,14 @@ def intake_readonly_investigation(reservation, issued, report):
 
 
 @pytest.mark.parametrize("entrypoint", ["epic-handler", "epic-squad"])
-def test_task211_retained_owner_bound_packaged_final_reuse(
+def test_task211_historical_owner_bound_validation_catalogue(
     tmp_path, monkeypatch, entrypoint
 ):
-    from functools import partial
-
     import adaptive_admission
     from test_procedure_alignment_contracts import materialize_historical_assets
 
     archive = materialize_historical_assets(tmp_path / "legacy-assets")
     monkeypatch.setattr(adaptive_admission, "ASSETS", archive)
-    monkeypatch.setattr(
-        execution,
-        "installed_package",
-        partial(adaptive_admission.installed_package, generation=2),
-    )
     binding = adaptive_admission.installed_package(
         f"adaptive/reusable/{entrypoint}-validation.yaml", generation=2
     )["binding"]
@@ -11431,24 +11428,6 @@ def test_task211_retained_owner_bound_packaged_final_reuse(
     assert not execution.packaged_epic(assignment, binding, "goal")
     assignment["work"]["workflow_owner"] = f"aquarium:{other}"
     assert not execution.packaged_epic(assignment, binding, "validation")
-    pin = {
-        "path": "report.json",
-        "sha256": "sha256:" + "0" * 64,
-        "bytes": 10,
-        "media_type": "application/json",
-    }
-    values = execution.validation_reuse_item_values({}, pin, binding=binding)
-    checks = [value for value in values.values() if value["type"] == "check_result"]
-    assert checks
-    assert all(
-        value["executor"]
-        == {"name": entrypoint.replace("epic-", "aquarium-"), "version": "1"}
-        for value in checks
-    )
-    if entrypoint == "epic-handler":
-        assert execution.canonical_json(values) == execution.canonical_json(
-            execution.validation_reuse_item_values({}, pin)
-        )
 
 
 def test_task211_policy_does_not_lower_a_review_operation():
@@ -11981,3 +11960,81 @@ def test_t232_settled_support_compares_canonical_json_and_actor(
     foreign = {**proof, "request": {**proof["request"], "reference": "foreign"}}
     with pytest.raises(BundleError, match="settled original support operation"):
         execution.settled_support_reservation(scoped, actor, report, foreign)
+
+
+@pytest.mark.parametrize(
+    ("owner", "family", "node", "selector"),
+    [
+        (
+            "handler",
+            "validation",
+            "epic-integration-assessment",
+            "integration-assessment",
+        ),
+        ("squad", "goal", "task-epic-contribution", "epic-contribution"),
+    ],
+)
+def test_packaged_v3_epic_evaluator_reservation_uses_exact_group_operation(
+    owner, family, node, selector
+):
+    from adaptive_definitions import canonical_json
+    from adaptive_qualification import qualify
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents(f"aquarium-epic-{owner}-{family}-v3")
+    qualified = qualify(base, binding, group=group)
+    assert qualified["status"] == "compatible", qualified
+    operation = qualified["operations"][f"group/{node}"]
+    [slot] = operation["role_slots"]
+    assert (slot["role"], slot["duty"], slot["selector"]) == (
+        "Epic Evaluator",
+        "verification",
+        selector,
+    )
+    attempt = {
+        "node": node,
+        "attempt": "group-evaluation-attempt",
+        "scope": {"kind": "group", "group_execution_id": "selected-execution"},
+    }
+    observation = {
+        "workspace": "fixture-workspace",
+        "cursor": {"attempt": attempt, "goal_revision": 2},
+    }
+    candidate = sha256(canonical_json(binding))
+    assignment = {"role": operation["role"], "target": {}, "authority": {"effects": []}}
+    actor = {"route": "native", "runtime_session": "epic-ee", "public_handle": "ee"}
+    frame = {
+        "workspace": observation["workspace"],
+        "attempt": attempt,
+        "goal_revision": 2,
+        "candidate": candidate,
+        "operation_digest": operation["digest"],
+    }
+    reference = "fixture-ee"
+    issued = {
+        "assignment": assignment,
+        "actor": actor,
+        "frame": frame,
+        "operation": reference,
+    }
+    reservation = {
+        "assignment": assignment,
+        "instance": actor,
+        "scoped_frame": frame,
+        "request": {"reference": reference, "bytes": canonical_json(issued).decode()},
+    }
+    packet = {
+        "candidate": candidate,
+        "_retained_roles": {
+            "workspace": observation["workspace"],
+            "reservations": {reference: reservation},
+        },
+    }
+    assert (
+        execution.scoped_role_dispatch(observation, packet, operation, reference)
+        == issued
+    )
+    with pytest.raises(BundleError, match="another action or candidate"):
+        execution.scoped_role_dispatch(
+            observation, packet, {**operation, "digest": sha256(b"foreign")}, reference
+        )

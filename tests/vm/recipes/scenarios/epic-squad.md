@@ -1,5 +1,10 @@
 # Squad installed verification
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 The manual `epic-squad` suite retains EPIC-027's native cases and adds EPIC-028's
 candidate-bound mixed cases.
 Its [case inventory](../../fixtures/squad/cases.json) retains every applicable
@@ -19,7 +24,7 @@ Use `SUITE=epic-squad MODE=manual make test-vm-host` under the approved VM-test
 authority and installed `use-haepari` contract. Supply the physical external
 `AQUARIUM_VM_PODWAY_RELEASE` described by the
 [Podway upgrade scenario](podway-upgrade.md). The existing bundle seals the
-published v0.2.17 archive, checksum, provenance, executable and complete paired
+published v0.2.19 archive, checksum, provenance, executable and complete paired
 skill. Follow the linked scenario to derive the candidate executable in the guest.
 Supply `AQUARIUM_VM_BASELINE_PROFILE` for the actual installed released combination.
 Historical v0.2.14 profiles and the ordinary candidate remain separate from

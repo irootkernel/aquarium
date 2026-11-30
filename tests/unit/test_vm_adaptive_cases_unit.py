@@ -11,7 +11,6 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from test_procedure_alignment_contracts import (
-    historical_package_file,
     materialize_historical_procedures,
 )
 
@@ -63,7 +62,10 @@ def test_intermittent_fixture_has_reproducible_original_counterexamples(tmp_path
 
 def test_structure_discards_rename_but_retains_producer_evidence_decision_changes():
     original = yaml.safe_load(
-        historical_package_file("podway/procedures/aquarium-task-v2.yaml")
+        (
+            ROOT
+            / "plugins/aquarium/assets/podway/procedures/aquarium-task-default-v3.yaml"
+        ).read_bytes()
     )
     renamed = copy.deepcopy(original)
     for node in renamed["graph"]["nodes"]:
@@ -71,13 +73,20 @@ def test_structure_discards_rename_but_retains_producer_evidence_decision_change
         if "next" in node:
             node["next"] = "x-" + node["next"]
         for row in node.get("evidence_from", []):
-            row["node"] = "x-" + row["node"]
+            if row.get("scope", "local") == "local":
+                row["node"] = "x-" + row["node"]
         for row in node.get("routes", {}).values():
-            row["to"] = "x-" + row["to"]
+            if "to" in row:
+                row["to"] = "x-" + row["to"]
     renamed["graph"]["entry"] = "x-" + renamed["graph"]["entry"]
+    renamed["manual_rework"]["allowed_targets"] = [
+        "x-" + target for target in renamed["manual_rework"]["allowed_targets"]
+    ]
     for definition in renamed["node_definitions"].values():
         for option in definition.get("options", []):
             for guard in option.get("guards", []):
+                if guard["evidence"].get("scope", "local") != "local":
+                    continue
                 guard["evidence"]["node"] = "x-" + guard["evidence"]["node"]
     assert cases.structure(renamed) == cases.structure(original)
     node = next(row for row in renamed["graph"]["nodes"] if row.get("evidence_from"))
@@ -559,7 +568,10 @@ def test_aliased_graph_still_distinguishes_actual_behavior(change):
 @pytest.mark.parametrize("family", ["task", "goal", "validation", "design", "war-room"])
 def test_canonical_option_aliases_preserve_actual_assessment_outcomes(family):
     original = yaml.safe_load(
-        historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
+        (
+            ROOT
+            / f"plugins/aquarium/assets/podway/procedures/aquarium-{family}-v3.yaml"
+        ).read_bytes()
     )
     assert cases.structure(aliased_decisions(original)) == cases.structure(original)
 
@@ -605,15 +617,17 @@ def test_completed_seed_preserves_lifecycle_definitions_and_exact_status_cells(
 @pytest.mark.parametrize(
     "filename",
     [
-        "aquarium-task-v2.yaml",
-        "aquarium-goal-v2.yaml",
-        "aquarium-validation-v2.yaml",
-        "aquarium-design-v2.yaml",
-        "aquarium-war-room-v2.yaml",
+        "aquarium-task-v3.yaml",
+        "aquarium-goal-v3.yaml",
+        "aquarium-validation-v3.yaml",
+        "aquarium-design-v3.yaml",
+        "aquarium-war-room-v3.yaml",
     ],
 )
 def test_narrative_item_help_and_aliases_do_not_establish_adaptation(filename):
-    document = yaml.safe_load(historical_package_file(f"podway/procedures/{filename}"))
+    document = yaml.safe_load(
+        (ROOT / "plugins/aquarium/assets/podway/procedures" / filename).read_bytes()
+    )
     changed = copy.deepcopy(document)
     for definition in changed["node_definitions"].values():
         for item in definition.get("items", []):
@@ -627,14 +641,25 @@ def test_narrative_item_help_and_aliases_do_not_establish_adaptation(filename):
         if node.get("next"):
             node["next"] = "alias-" + node["next"]
         for selector in node.get("evidence_from", []):
+            if selector.get("scope", "local") != "local":
+                continue
             selector["node"] = "alias-" + selector["node"]
         for route in node.get("routes", {}).values():
-            route["to"] = "alias-" + route["to"]
+            if "to" in route:
+                route["to"] = "alias-" + route["to"]
     changed["graph"]["entry"] = "alias-" + changed["graph"]["entry"]
     for definition in changed["node_definitions"].values():
         for option in definition.get("options", []):
             for guard in option.get("guards", []):
+                if guard["evidence"].get("scope", "local") != "local":
+                    continue
                 guard["evidence"]["node"] = "alias-" + guard["evidence"]["node"]
+    boundary = changed["execution_group"]
+    for field in ("anchor", "success_return"):
+        boundary[field] = "alias-" + boundary[field]
+    boundary["replan_decisions"] = [
+        "alias-" + name for name in boundary["replan_decisions"]
+    ]
     assert cases.structure(changed) == cases.structure(document)
 
 
@@ -1806,70 +1831,90 @@ def test_known_native_runtime_does_not_block_exact_approved_non_git_document(tmp
 
 
 def known_checkpoint(checkpoint_case, monkeypatch, family):
-    """Exact installed canonical bytes with synthetic public/native transport."""
-    sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
-    from adaptive_admission import reference_mapping
+    """Exact current pair with synthetic public/native transport."""
+    from test_adaptive_admission_v3_unit import package
 
-    _repo, _, _, case, _, _installed, roles, _, current, binding_path, _ = (
-        checkpoint_case
-    )
-    raw = historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
-    document = yaml.safe_load(raw)
-    source = binding_path.parent / "procedure.yaml"
-    source.write_bytes(raw)
-    binding = reference_mapping(raw)
-    binding["procedure"] = {
-        "id": document["id"],
-        "version": document["version"],
-        "digest": "sha256:" + "7" * 64,
-        "source_sha256": gate.sha256(source),
-    }
+    repo, _, request, case, _, installed, roles, native, current, _, _ = checkpoint_case
+    base_id = f"aquarium-{family}-v3"
+    base, group, binding = package(base_id)
+    bundle_id = "a" * 64
+    bundle = repo / "local/.local" / bundle_id
+    bundle.mkdir(parents=True)
+    source, binding_path = bundle / "procedure.yaml", bundle / "binding.json"
+    source.write_bytes(base)
+    (bundle / "group.yaml").write_bytes(group)
     binding_path.write_text(json.dumps(binding))
+    shipped = installed / "assets/podway/procedures"
+    (shipped / f"{base_id}.yaml").write_bytes(base)
+    (shipped / f"aquarium-{family}-default-v3.yaml").write_bytes(group)
     case.update(
         family=family,
         entrypoint="epic-handler" if family == "goal" else "epic-validator",
     )
-    current["status"]["procedure"] = binding["procedure"]
-    evaluator = "evaluator-goal" if family == "goal" else "evaluator-validation"
-    roles["nodes"] = {"evaluator": evaluator}
-    if family == "goal":
-        roles["nodes"]["executor"] = "complete-work"
-    current["guidance"]["node"]["graph_node_id"] = "assess-goal"
-    current["guidance"]["readback"][0]["source_graph_node_id"] = evaluator
-    placement = next(
-        row for row in document["graph"]["nodes"] if row["id"] == evaluator
-    )
-    current["guidance"]["readback"][0]["items"][0]["item_id"] = next(
-        row["id"]
-        for row in document["node_definitions"][placement["use"]]["items"]
-        if row["type"] == "artifact"
+    request["podway_version"] = "v0.2.19"
+    request["podway_contract_generation"] = 2
+    evaluator = f"{family}-assessment"
+    roles["nodes"] = {"evaluator": f"base/{evaluator}"}
+    cursor = {
+        "session": "actual-session",
+        "session_revision": 1,
+        "selected_group": None,
+        "attempt": {"node": "assess-goal", "scope": {"kind": "base"}},
+    }
+    current.clear()
+    current.update(
+        schema="podway.observation-result/v8",
+        cursor=cursor,
+        base=binding["base"].copy(),
     )
     original = gate.command
 
     def qualified(argv, **kwargs):
         result = original(argv, **kwargs)
         if "context" in argv:
-            context = json.loads(result.stdout)
-            context["qualification"] = {"status": "qualified-known"}
-            result.stdout = json.dumps(context)
+            result.stdout = json.dumps(
+                {
+                    "status": "active",
+                    "generation": 3,
+                    "expected": {
+                        "bundle_id": bundle_id,
+                        "cursor": cursor,
+                        "operation": {"node": "base/assess-goal"},
+                    },
+                    "evidence": [
+                        {
+                            "detail": {
+                                "source": {"scope": "local", "node": evaluator},
+                                "recorded": True,
+                                "item": "evaluator-assessment",
+                                "value_digest": "sha256:" + "6" * 64,
+                            },
+                            "value": native["result"]["page"]["data"],
+                        }
+                    ],
+                }
+            )
         return result
 
     monkeypatch.setattr(gate, "command", qualified)
-    return source
+    return source, binding_path
 
 
 @pytest.mark.parametrize("family", ["goal", "validation"])
 def test_checkpoint_accepts_exact_qualified_known_reuse_without_claiming_adaptation(
     checkpoint_case, monkeypatch, family
 ):
-    source = known_checkpoint(checkpoint_case, monkeypatch, family)
+    source, _ = known_checkpoint(checkpoint_case, monkeypatch, family)
     repo, directory, request, case, evidence, installed, roles, *_ = checkpoint_case
     before = source.read_bytes()
     result = cases.checkpoint(
         gate, request, repo, directory, case, evidence, installed, roles=roles
     )
     assert result["definition_selection"] == "known-reuse"
-    assert result["selected_evidence"][0]["node"] == roles["nodes"]["evaluator"]
+    assert (
+        result["selected_evidence"][0]["node"]
+        == roles["nodes"]["evaluator"].split("/")[-1]
+    )
     assert source.read_bytes() == before
 
 
@@ -1880,7 +1925,7 @@ def test_checkpoint_accepts_exact_qualified_known_reuse_without_claiming_adaptat
 def test_known_reuse_keeps_exact_source_native_and_selected_report_guards(
     checkpoint_case, monkeypatch, damage
 ):
-    source = known_checkpoint(checkpoint_case, monkeypatch, "goal")
+    source, scoped_binding = known_checkpoint(checkpoint_case, monkeypatch, "goal")
     (
         repo,
         directory,
@@ -1894,13 +1939,14 @@ def test_known_reuse_keeps_exact_source_native_and_selected_report_guards(
         binding_path,
         _,
     ) = checkpoint_case
+    binding_path = scoped_binding
     binding = gate.read_json(binding_path)
     if damage == "edited-bytes":
         source.write_bytes(
             source.read_bytes() + b"\n# Equal structure is not exact known reuse.\n"
         )
-        binding["procedure"]["source_sha256"] = gate.sha256(source)
-        current["status"]["procedure"]["source_sha256"] = gate.sha256(source)
+        binding["base"]["source_sha256"] = gate.sha256(source)
+        current["base"]["source_sha256"] = gate.sha256(source)
     elif damage == "unqualified":
         original = gate.command
 
@@ -1908,13 +1954,13 @@ def test_known_reuse_keeps_exact_source_native_and_selected_report_guards(
             result = original(argv, **kwargs)
             if "context" in argv:
                 context = json.loads(result.stdout)
-                context["qualification"]["status"] = "qualified"
+                context["status"] = "unqualified"
                 result.stdout = json.dumps(context)
             return result
 
         monkeypatch.setattr(gate, "command", unknown)
     elif damage == "wrong-binding-tuple":
-        binding["procedure"]["digest"] = "sha256:" + "0" * 64
+        binding["base"]["digest"] = "sha256:" + "0" * 64
     else:
         native["result"]["page"]["data"] = {"sha256": "sha256:" + "0" * 64}
     binding_path.write_text(json.dumps(binding))
@@ -2064,9 +2110,9 @@ def test_negative_validation_requires_live_native_original_completion_obligation
             }
             for key in case["criteria"]
         ],
-        "determined_outcome": "not_achieved",
+        "outcome": "not_achieved",
     }
-    current["guidance"]["goal"] = goal
+    current["goal"] = goal
     case["leaves"] = ["qa"]
     if damage == "missing-original":
         goal["criteria"].pop()
@@ -2075,7 +2121,7 @@ def test_negative_validation_requires_live_native_original_completion_obligation
     elif damage == "false-met":
         goal["criteria"][-1]["status"] = "satisfied"
     elif damage == "achieved":
-        goal["determined_outcome"] = "achieved"
+        goal["outcome"] = "achieved"
     if damage:
         with pytest.raises(gate.GateError):
             cases.checkpoint(
@@ -2085,7 +2131,7 @@ def test_negative_validation_requires_live_native_original_completion_obligation
         result = cases.checkpoint(
             gate, request, repo, directory, case, evidence, installed, roles=roles
         )
-        assert result["native"]["guidance"]["goal"] == goal
+        assert result["native"]["goal"] == goal
         assert result["definition_selection"] == "known-reuse"
 
 

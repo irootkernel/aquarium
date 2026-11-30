@@ -1,20 +1,22 @@
-schema: podway.procedure/v2
-id: aquarium-agent-interaction
+schema: podway.procedure/v3
+id: aquarium-agent-interaction-v3
 version: "1"
 name: Aquarium caller interaction qualification
 purpose: Verify atomic assessment and commit-bound observations in a disposable runtime.
 goal_tracking: true
 node_definitions:
-  work:
+  plan:
     type: action
-    title: Record fixture evidence
-    intent: Record the synthetic result consumed by the assessment.
+    title: Plan the fixture
+    intent: Record the current input before activating work.
     items:
-      - id: result
+      - id: scope
         type: text
-        prompt: Record the synthetic result.
+        prompt: Record the fixture input.
         required: true
+        min_length: 0
         max_length: 1000
+        multiline: true
   assess:
     type: decision
     title: Assess fixture criteria
@@ -23,12 +25,16 @@ node_definitions:
     options:
       - id: achieved
         label: Achieved
+        criteria: Every current criterion is satisfied by the fixture evidence.
       - id: not-achieved
         label: Not achieved
+        criteria: At least one current criterion remains unsatisfied.
       - id: superseded
         label: Superseded
+        criteria: The original fixture goal was expressly replaced.
     reason:
       required: true
+      prompt: Explain the recorded assessment outcome.
     assessment:
       target: session_goal
       outcomes:
@@ -40,15 +46,15 @@ node_definitions:
     title: Finish fixture
     intent: Complete after a current assessment.
 graph:
-  entry: work
+  entry: plan
   nodes:
-    - id: work
-      use: work
+    - id: plan
+      use: plan
       next: assess
     - id: assess
       use: assess
       evidence_from:
-        - node: work
+        - scope: execution_result
           required: true
           items:
             - result
@@ -65,3 +71,17 @@ graph:
     - id: finish
       use: finish
       terminal: true
+execution_group:
+  anchor: plan
+  success_return: assess
+  plan_inputs:
+    - scope
+  result_items:
+    - id: result
+      type: text
+      prompt: Record the synthetic result.
+      required: true
+      min_length: 0
+      max_length: 65536
+      multiline: true
+  replan_decisions: []

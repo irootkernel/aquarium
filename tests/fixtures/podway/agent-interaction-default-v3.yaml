@@ -1,0 +1,37 @@
+schema: podway.execution-group/v1
+id: aquarium-agent-interaction-default-v3
+version: "1"
+name: Aquarium caller interaction work
+purpose: Return the scoped result to its Base assessment.
+node_definitions:
+  work:
+    type: action
+    title: Record fixture evidence
+    intent: Record the synthetic result consumed by the assessment.
+    items:
+      - id: result
+        type: text
+        prompt: Record the synthetic result.
+        required: true
+        min_length: 0
+        max_length: 65536
+        multiline: true
+graph:
+  entry: work
+  nodes:
+    - id: work
+      use: work
+      evidence_from:
+        - scope: plan
+          required: true
+          items:
+            - scope
+      terminal: true
+plan_inputs:
+  - id: scope
+    type: text
+    prompt: Record the fixture input.
+    required: true
+    min_length: 0
+    max_length: 1000
+    multiline: true

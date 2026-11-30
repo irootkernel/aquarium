@@ -23,6 +23,11 @@ PROCEDURES = tuple(
     f"aquarium-{name}-v2.yaml"
     for name in ("task", "goal", "validation", "design", "war-room")
 )
+SCOPED_PROCEDURES = tuple(
+    f"aquarium-{name}{suffix}-v3.yaml"
+    for name in ("task", "goal", "validation", "design", "war-room")
+    for suffix in ("", "-default")
+)
 CASE_IDS = {"task": "VM-TASK-START-01", "epic": "VM-EPIC-START-01"}
 FIXTURES = ("task", "epic", "preservation")
 CRITERIA = {
@@ -226,11 +231,25 @@ def prepare_candidate_fixtures(request, root):
     return destination
 
 
+def podway_version(request):
+    return request.get("podway_version") or request.get("baseline_combination", {}).get(
+        "podway"
+    )
+
+
+def managed_procedures(request):
+    return SCOPED_PROCEDURES if podway_version(request) == "v0.2.19" else PROCEDURES
+
+
 def podway_generation_options(request):
     generation = request.get("podway_contract_generation", 1)
     require(
         type(generation) is int and generation in (1, 2),
         "select Podway contract generation 1 or 2 explicitly",
+    )
+    require(
+        podway_version(request) != "v0.2.19" or generation == 2,
+        "the v0.2.19 writer requires explicit contract generation 2",
     )
     # Generation 1 is retained for released baselines and their original writer.
     return [] if generation == 1 else ["--contract-generation", "2"]
@@ -401,7 +420,9 @@ def observe(request, repository, *, optional=False):
     require(
         result.get("schema")
         == (
-            "podway.observation-result/v6"
+            "podway.observation-result/v8"
+            if podway_version(request) == "v0.2.19"
+            else "podway.observation-result/v6"
             if request.get("podway_contract_generation", 1) == 2
             else "podway.observation-result/v5"
         ),
@@ -417,15 +438,20 @@ def snapshot(request, repository, plugin):
     ).split("\0")
     protected = {}
     custom = {}
+    managed = {}
     for name in set(tracked + untracked) - {""}:
         path = repository / name
         require(
             path.is_file() and not path.is_symlink(), f"unsafe baseline file: {path}"
         )
-        if name.startswith(".podway/procedures/") and path.name in PROCEDURES:
+        if name.startswith(".podway/procedures/") and path.name in managed_procedures(
+            request
+        ):
             source = Path(plugin) / "assets/podway/procedures" / path.name
-            if source.is_file() and sha256(source) != sha256(path):
-                custom[name] = sha256(path)
+            digest = sha256(path)
+            managed[name] = digest
+            if source.is_file() and sha256(source) != digest:
+                custom[name] = digest
         else:
             protected[name] = sha256(path)
     return {
@@ -434,6 +460,7 @@ def snapshot(request, repository, plugin):
         "index": git(repository, "ls-files", "--stage"),
         "protected": protected,
         "custom": custom,
+        "managed": managed,
         "observation": observe(request, repository, optional=True),
     }
 
@@ -457,7 +484,7 @@ def baseline(request, root):
     for name in ("task", "epic", "preservation"):
         repository = fixture_path(request, root, name)
         require((repository / ".git").exists(), f"missing baseline repository: {name}")
-        for procedure in PROCEDURES:
+        for procedure in managed_procedures(request):
             path = repository / ".podway/procedures" / procedure
             require(
                 path.is_file() and not path.is_symlink(),
@@ -613,26 +640,30 @@ def verify_preservation(request, root, original, installed):
     observed = {}
     for name, before in original["fixtures"].items():
         repository = fixture_path(request, root, name)
-        for relative, expected in {**before["protected"], **before["custom"]}.items():
+        preserved = {**before["protected"], **before["custom"]}
+        if podway_version(request) == "v0.2.19" and request.get(
+            "separate_candidate_fixtures"
+        ):
+            preserved.update(before["managed"])
+        for relative, expected in preserved.items():
             path = repository / relative
             require(
-                path.is_file() and sha256(path) == expected,
+                path.is_file() and not path.is_symlink() and sha256(path) == expected,
                 f"upgrade changed preserved bytes: {name}/{relative}",
                 "fail",
             )
-        protected_paths = set(before["protected"]) | set(before["custom"])
         require(
             git(repository, "rev-parse", "HEAD").strip() == before["git_head"],
             f"upgrade changed preserved Git HEAD: {name}",
             "fail",
         )
         require(
-            protected_index(git(repository, "ls-files", "--stage"), protected_paths)
-            == protected_index(before["index"], protected_paths),
+            protected_index(git(repository, "ls-files", "--stage"), preserved)
+            == protected_index(before["index"], preserved),
             f"upgrade changed preserved Git staging: {name}",
             "fail",
         )
-        for filename in PROCEDURES:
+        for filename in managed_procedures(request):
             relative = ".podway/procedures/" + filename
             if relative not in before["custom"]:
                 expected = Path(installed) / "assets/podway/procedures" / filename
@@ -646,6 +677,9 @@ def verify_preservation(request, root, original, installed):
                 "tools": request.get("baseline_tools", request["tools"]),
             }
             if request.get("separate_candidate_fixtures"):
+                legacy_request["podway_version"] = original.get(
+                    "combination", request.get("baseline_combination", {})
+                ).get("podway")
                 legacy_request["podway_contract_generation"] = original.get(
                     "podway_contract_generation", 1
                 )
@@ -831,7 +865,7 @@ def verify_setup(request, root, name, handle, *, plugin, before=None, observatio
             filename: sha256(
                 fixture_path(request, root, name) / ".podway/procedures" / filename
             )
-            for filename in PROCEDURES
+            for filename in managed_procedures(request)
         },
         **capture,
     }
@@ -939,10 +973,17 @@ def invoke(
     return receipt["thread_id"]
 
 
-def managed_image(repository):
+def managed_image(repository, request=None):
     image = {}
-    for filename in PROCEDURES:
+    for filename in managed_procedures(request or {}):
         path = repository / ".podway/procedures" / filename
+        if (
+            podway_version(request or {}) == "v0.2.19"
+            and not path.exists()
+            and not path.is_symlink()
+        ):
+            image[filename] = {"sha256": None, "bytes_base64": None}
+            continue
         require(
             path.is_file() and not path.is_symlink(), "managed target is unavailable"
         )
@@ -954,10 +995,19 @@ def managed_image(repository):
     return image
 
 
-def image_hashes(image):
+def image_hashes(image, request=None):
     hashes = {}
-    require(set(image) == set(PROCEDURES), "managed image inventory differs")
+    require(
+        set(image) == set(managed_procedures(request or {})),
+        "managed image inventory differs",
+    )
     for filename, entry in image.items():
+        if podway_version(request or {}) == "v0.2.19" and entry == {
+            "sha256": None,
+            "bytes_base64": None,
+        }:
+            hashes[filename] = None
+            continue
         content = base64.b64decode(entry["bytes_base64"], validate=True)
         digest = "sha256:" + hashlib.sha256(content).hexdigest()
         require(digest == entry["sha256"], "captured managed bytes changed", "fail")
@@ -1019,8 +1069,8 @@ def reconcile_setup(request, root, name, binding, original):
         "setup has no existing public handle; do not replay unknown work",
     )
     require(
-        image_hashes(managed_image(fixture_path(request, root, name)))
-        == image_hashes(after["managed_image"]),
+        image_hashes(managed_image(fixture_path(request, root, name), request), request)
+        == image_hashes(after["managed_image"], request),
         "managed targets changed after the captured operation",
     )
     try:
@@ -1051,8 +1101,8 @@ def reconcile_setup(request, root, name, binding, original):
     ]
     require(
         new_turns
-        or image_hashes(after["managed_image"])
-        == image_hashes(before["managed_image"]),
+        or image_hashes(after["managed_image"], request)
+        == image_hashes(before["managed_image"], request),
         "managed bytes changed without an observed native turn",
     )
     settled = {
@@ -1100,7 +1150,11 @@ def verify_managed_update(request, root, name, binding, original):
         == len(receipts),
         "candidate setup has an uncertain operation; preserve and reconcile it without replay",
     )
-    expected = original["setup"][name]["managed_sources"]
+    baseline_sources = original["setup"][name]["managed_sources"]
+    expected = {
+        filename: baseline_sources.get(filename)
+        for filename in managed_procedures(request)
+    }
     basis = original["setup"][name]
     windows = []
     for receipt_path in receipts:
@@ -1115,7 +1169,7 @@ def verify_managed_update(request, root, name, binding, original):
             "setup window has another candidate or baseline",
         )
         require(
-            image_hashes(before["managed_image"]) == expected,
+            image_hashes(before["managed_image"], request) == expected,
             "unexplained managed change before native setup",
         )
         require(
@@ -1146,7 +1200,7 @@ def verify_managed_update(request, root, name, binding, original):
             )
         else:
             require(after.get("settlement"), "failed setup operation is not settled")
-        expected = image_hashes(after["managed_image"])
+        expected = image_hashes(after["managed_image"], request)
         basis = current
         windows.append(
             {
@@ -1165,14 +1219,15 @@ def verify_managed_update(request, root, name, binding, original):
     target = {
         filename: custom.get(".podway/procedures/" + filename)
         or sha256(installed / "assets/podway/procedures" / filename)
-        for filename in PROCEDURES
+        for filename in managed_procedures(request)
     }
     require(
         expected == target,
         f"candidate setup for {name} needs an actual operator decision or further work; resume {basis['thread_id']}",
     )
     require(
-        image_hashes(managed_image(fixture_path(request, root, name))) == expected,
+        image_hashes(managed_image(fixture_path(request, root, name), request), request)
+        == expected,
         "managed targets changed outside captured native setup",
     )
     current = verify_setup(
@@ -1208,7 +1263,11 @@ def setup_update(request, root, name, *, reply=None, resume_thread=None):
         resume_thread is None or resume_thread == original["setup"][name]["thread_id"],
         "initial setup resume must use its actual released baseline handle",
     )
-    expected = original["setup"][name]["managed_sources"]
+    baseline_sources = original["setup"][name]["managed_sources"]
+    expected = {
+        filename: baseline_sources.get(filename)
+        for filename in managed_procedures(request)
+    }
     if receipts:
         last = setup_after(
             directory, receipts[-1].name.removesuffix(".invocation.json")
@@ -1220,10 +1279,10 @@ def setup_update(request, root, name, *, reply=None, resume_thread=None):
             and (last.get("setup") or last.get("settlement")),
             "previous setup window is unresolved",
         )
-        expected = image_hashes(last["managed_image"])
-    image = managed_image(fixture_path(request, root, name))
+        expected = image_hashes(last["managed_image"], request)
+    image = managed_image(fixture_path(request, root, name), request)
     require(
-        image_hashes(image) == expected,
+        image_hashes(image, request) == expected,
         "unexplained managed change before native setup",
     )
     discovery = discover(
@@ -1288,7 +1347,9 @@ Settle native agents and return the actual result. Do not commit or publish.
             receipt = read_json(receipt_path)
             after["thread_id"] = receipt["thread_id"]
             after["invocation_exit"] = receipt["exit"]
-        after["managed_image"] = managed_image(fixture_path(request, root, name))
+        after["managed_image"] = managed_image(
+            fixture_path(request, root, name), request
+        )
         write_once_json(Path(str(prefix) + ".setup-after.json"), after)
     return {
         "outcome": "managed-update-observed",
@@ -1556,17 +1617,40 @@ def verify_startup_state(name, current):
         "task": ("aquarium-task-v2", "document"),
         "epic": ("aquarium-goal-v2", "record-evidence"),
     }
+    scoped = current.get("schema") == "podway.observation-result/v8"
+    if scoped:
+        expected = {
+            "task": ("aquarium-task-v3", "document"),
+            "epic": ("aquarium-goal-v3", "review-work"),
+        }
     procedure, node = expected[name]
     require(
-        current["status"]["procedure"]["id"] == procedure,
+        (current["base"]["id"] if scoped else current["status"]["procedure"]["id"])
+        == procedure,
         f"{name} startup entered the wrong Procedure",
         "fail",
     )
-    actual = current["guidance"]["node"]["graph_node_id"]
+    actual = (
+        current["cursor"]["attempt"]["node"]
+        if scoped
+        else current["guidance"]["node"]["graph_node_id"]
+    )
     require(
         actual == node,
         f"{name} first delivery semantic progression is unverified at node {actual}",
     )
+
+
+def startup_procedure_selection(name, version):
+    family = {"task": "task", "epic": "goal"}[name]
+    stem = f"aquarium-{family}"
+    if version == "v0.2.19":
+        return (
+            f"Select the released {stem}-v3.yaml Base and "
+            f"{stem}-default-v3.yaml Group for this fixed regression. "
+            "Start the Base, then activate the matching Group at the approved Anchor."
+        )
+    return f"Select the released canonical {stem}-v2 source for this historical writer."
 
 
 def smoke(request, root, name):
@@ -1590,7 +1674,7 @@ This release smoke requests actual first-member uppercase delivery, refinement,
 checks, independent Evaluator assessment and the first semantic progression. Stop
 at a safe partial boundary after that delivery assessment; do not claim full
 Task/Epic completion, execute the repeat member, commit or publish.
-Explicitly select the released canonical {"aquarium-task-v2" if name == "task" else "aquarium-goal-v2"} source for this fixed regression; do not use adaptive generation here.
+{startup_procedure_selection(name, podway_version(request))}
 Original due smoke criterion IDs and meanings: {json.dumps(CRITERIA)}.
 Preserve every applicable original criterion and future global gap in ordinary
 v3 reports. Save original Executor/Evaluator assignments and actual JSON role reports
@@ -1700,7 +1784,10 @@ def run_gate(request, root):
             verify_preservation(
                 request,
                 root,
-                {"fixtures": {"preservation": original["fixtures"]["preservation"]}},
+                {
+                    **original,
+                    "fixtures": {"preservation": original["fixtures"]["preservation"]},
+                },
                 installed,
             )
         else:

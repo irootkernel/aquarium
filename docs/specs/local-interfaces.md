@@ -78,13 +78,14 @@ identities are preserved. No incompatible shape change is introduced. See
 | `release-handler/scripts/inspect_release_notes.py` | Repository, expected version, and release baseline | `aquarium-release-notes-inspection/v1` | Inventories cumulative release-note enrollment and candidate delta |
 | `release-qa/scripts/manage_release_qa.py` | Versioned full-pass, preparation, admission, or finish JSON | `aquarium-release-qa-confirmation-record/v3`, `aquarium-release-qa-confirmation-manifest/v3`, `aquarium-release-qa-confirmation-claim/v2`, `aquarium-release-qa-confirmation-settlement-admission/v1`, or `aquarium-release-qa-confirmation-result/v2` | Creates immutable QA matrices, binds exact remediation and finding-to-scenario coverage, admits one digest-bound settlement per claim, and persists one immutable terminal result |
 | `release-handler/scripts/inspect_publication_state.py` | `aquarium-release-publication-observation/v5` JSON on standard input | `aquarium-release-publication-state/v5` | Checks the repository-resolved expected title, local main, both remote ancestry relations, tag, stable hosted Release, and exact or approved QA-neutral binding; a proven remote descendant can finish publication at the original release SHA |
-| `tests/verify_podway_compatibility.py` | Transitional v0.2.17 `PODWAY_BIN` selected by Make until TASK-239 | `aquarium-podway-compatibility.v11` | Runs the single Direct CLI in at most four disposable Git fixtures, binds source/manifest/CLI and Aquarium identities, preserves the full five-Procedure correction and lifecycle scenario inventory, and verifies generation-2 lifecycle templates, stale start fences and archival replay, citation diagnostics, declaration rejection, workspace/session outcome recovery, legacy/writer refusal and reset, and fenced workspace removal with already-absent readback |
+| `tests/verify_podway_compatibility.py` | Official v0.2.19 `PODWAY_BIN` selected by Make in a disposable physical Git checkout | `aquarium-podway-compatibility.v12` | Runs the single Direct CLI in at most four disposable Git fixtures, binds source/manifest/CLI and Aquarium identities, preserves the full five-Procedure correction and lifecycle scenario inventory, and verifies generation-2 lifecycle templates, stale start fences and archival replay, citation diagnostics, declaration rejection, workspace/session outcome recovery, legacy/writer refusal and reset, and fenced workspace removal with already-absent readback |
 | `tests/vm/profiles/validate_profiles.py` | Explicit profile or inventory JSON paths | `aquarium.vm-profile-validation/v1` | Validates `aquarium.vm-profile/v1` component, capability, provenance, starting-state and cleanup contracts, and `aquarium.vm-inventory/v1` inventories; profile filenames confer no acceptance |
 | `tests/vm/host_wrapper.py` and `tests/vm/host_bundle.py` | Explicit host `make test-vm-host` parameters (`HAEPARI`, `RESOURCE`, `MODE`, `SUITE`, `RUN_DIR`, `GUEST_CONTEXT`) and environment | `aquarium.vm-host-run/v1` in `run.json`, `aquarium.vm-host-inputs/v1` in sealed `harness/inputs.json`, and `haepari.job/v2` specs | Seals committed plugin and prior-release artifacts, Git history, recipes, profiles and locked requirements; persists keys/specs before submission; reconnects to the same Job; emits stdout observations and verifies exported native and consumer results |
 
-The pending TASK-239 `aquarium-podway-compatibility.v12` gate targets exact
-official v0.2.19 and the v3 pairs. Follow [TESTING](../../TESTING.md#podway-v0219-adoption)
-for required compatibility and installed follow-up. .v11 is the prior harness.
+The compatibility gate checks 23 unique YAML documents and 12 joined pairs,
+including five packaged bindings. It exercises the v0.2.19 scoped runtime in
+disposable fixtures. Follow [TESTING](../../TESTING.md#podway-v0219-adoption)
+for runtime coverage and separate installed verification.
 
 The v11 compatibility result includes `agent_interaction`, `outcome_recovery` and `upgrade_scenarios` beside the retained lifecycle, correction-matrix and workspace-removal results. These are native disposable-fixture assertions, not installed skill acceptance.
 
@@ -280,7 +281,7 @@ Podway v0.2.19 `init` omits `default_preset`. `start --procedure` and
 with a distinct digest. Human `status` and `next` summarize guidance, while
 automation uses machine output. Read the original expected/actual digest and
 refresh recipes in dry-run `podway.procedure-digest-mismatch-details/v3`.
-TASK-239/240 own exercise and qualification of these behaviors.
+The v0.2.19 compatibility gate exercises these behaviors in disposable fixtures.
 
 ## Selected Podway CLI contract
 

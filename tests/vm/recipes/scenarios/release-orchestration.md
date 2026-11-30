@@ -1,5 +1,10 @@
 # Installed release orchestration
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 This separately authorized manual feature suite uses the existing managed VM
 adapter. It prepares all original EPIC-031 obligations in the
 [case inventory](../../fixtures/release-orchestration/cases.json).

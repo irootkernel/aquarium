@@ -411,6 +411,7 @@
         "results/role-foundations/legacy-non-regression.json",
         "results/role-foundations/document-update-discovery.json",
         "results/role-foundations/installed-role-helper.json",
+        "results/role-foundations/scoped-design.json",
         "results/role-foundations/stage-evidence.json",
         "results/role-foundations/consumer-cleanup.json",
         "results/role-foundations/inventories.json",
@@ -421,7 +422,8 @@
         "required_scenarios": [
           "legacy-non-regression",
           "document-update-discovery",
-          "installed-role-helper"
+          "installed-role-helper",
+          "scoped-design"
         ]
       },
       "effects_mode": "live",

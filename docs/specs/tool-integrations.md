@@ -117,9 +117,9 @@ CLI and paired skills, authoring, updating managed pairs and resetting
 runtime state have separate owners and approvals.
 
 The official compatibility gate qualifies the v0.2.19 CLI and exact Aquarium
-candidate in a physical disposable Git checkout. TASK-239 provides the .v12
-coverage and seals v0.2.19 candidate plus both skills and authentic v0.2.17
-previous input for the dedicated UTM rehearsal. Installed VM and Master
+candidate in a physical disposable Git checkout. The .v12 harness covers
+the scoped runtime and the VM sealer binds the v0.2.19 candidate, both skill
+trees and the authentic v0.2.17 previous input for the dedicated UTM rehearsal. Installed VM and Master
 functional observations are separate release requirements. Preserve
 historical observations at their original identities.
 

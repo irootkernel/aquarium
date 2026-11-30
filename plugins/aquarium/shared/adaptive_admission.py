@@ -5,7 +5,6 @@ import os
 import re
 import shutil
 import subprocess
-from copy import deepcopy
 from pathlib import Path
 from uuid import UUID
 
@@ -28,7 +27,6 @@ from adaptive_definitions import (
     capability_signatures,
     definition_id,
     native_document,
-    native_key,
     pair_key,
     parse_definition,
     validate_definition,
@@ -1857,108 +1855,6 @@ def selected_pair_graph(
     }
 
 
-def selected_graph(
-    repository,
-    source_root,
-    source_path,
-    binding_path,
-    binding_bytes,
-    selected,
-    document,
-):
-    from adaptive_composition import project_graph
-
-    source, binding, preview = (
-        selected[key] for key in ("source", "binding", "preview")
-    )
-
-    def artifact(path, raw):
-        return {"path": str(path), "byte_size": len(raw), "sha256": sha256(raw)}
-
-    bundle_id = definition_id(binding)
-    native = binding["procedure"]
-    key = tuple(
-        preview.get(field)
-        for field in ("procedure_id", "procedure_version", "procedure_digest")
-    )
-    if (
-        sha256(source) != native["source_sha256"]
-        or key != native_key(binding)
-        or document.get("schema") != "podway.procedure/v2"
-        or (document.get("id"), document.get("version")) != key[:2]
-    ):
-        raise BundleError(
-            "source-drift",
-            "Selected source, binding and native preview identities differ",
-        )
-    if preview.get("admissible") is not True or (
-        "checks" in preview
-        and (
-            not isinstance(preview["checks"], dict)
-            or any(
-                preview["checks"].get(name) is not True
-                for name in ("validate", "vet", "lint")
-            )
-        )
-    ):
-        raise BundleError(
-            "native-invalid",
-            "Selected Procedure preview did not verify admission checks",
-        )
-    if "file" in preview and preview["file"] != str(
-        source_path.relative_to(Path(source_root).resolve())
-    ):
-        raise BundleError(
-            "source-drift", "Native preview names a different source file"
-        )
-
-    resolved = selected["retention"]
-    retention = {"status": resolved["status"]}
-    if resolved["status"] == "resolved":
-        if (
-            bundle_id != resolved["bundle_id"]
-            or binding != resolved["binding"]
-            or source != resolved["source"]
-        ):
-            raise BundleError(
-                "source-drift",
-                "Selected canonical binding differs from the resolved retained bundle",
-            )
-        for alias in resolved["aliases"]:
-            directory = Path(alias)
-            if read_regular(
-                repository, directory / "procedure.yaml"
-            ) != source or read_regular(
-                repository, directory / "binding.json"
-            ) != canonical_json(binding):
-                raise BundleError(
-                    "source-drift", "Resolved retained bundle changed during inspection"
-                )
-        retention.update(bundle_id=bundle_id, aliases=resolved["aliases"])
-
-    graph = project_graph(document, binding)
-    binding_identity = {"bundle_id": bundle_id, "schema": binding["schema"]}
-    if binding_path is None:
-        binding_identity["basis"] = "known-source-reference"
-    else:
-        path = contained(source_root, Path(binding_path))
-        if read_regular(source_root, path) != binding_bytes:
-            raise BundleError(
-                "source-drift", "Selected binding changed during inspection"
-            )
-        binding_identity.update(artifact(path, binding_bytes))
-    if read_regular(source_root, source_path) != source:
-        raise BundleError("source-drift", "Selected source changed during inspection")
-    graph["provenance"] = {
-        "source": artifact(source_path, source),
-        "binding": binding_identity,
-        "native": dict(native),
-        "retention": retention,
-        "origins": binding.get("origins", []),
-    }
-    return graph
-
-
 def session_context(observation, binding):
     if observation is None:
         return {"state": "none", "work_identity_reconciliation_required": False}
@@ -1972,149 +1868,6 @@ def session_context(observation, binding):
         "definition_conflict": procedure
         != {field: binding["procedure"][field] for field in procedure},
         "work_identity_reconciliation_required": True,
-    }
-
-
-def recover_squad_start(client, binding, checkpoint, original, *, predecessor=None):
-    """Reconcile a pending plain start before offering the separate Squad begin."""
-    if isinstance(client, NativeClient):
-        raise BundleError("unsupported", "Use scoped recovery for v3 Squad starts")
-    hold = {"status": "hold-start", "checkpoint": checkpoint}
-    pending = checkpoint.get("pending_operations", [])
-    identity = original.get("canonical_identity", {})
-    key = original.get("idempotency_key")
-    digest = original.get("request_digest")
-    workspace = identity.get("workspace_id")
-    preconditions = identity.get("preconditions", {})
-    with_observation = identity.get("return_observation", False)
-    native = dict(zip(("id", "version", "digest"), native_key(binding)))
-    previous = checkpoint.get("procedure")
-    previous_id = previous.get("session") if isinstance(previous, dict) else None
-    if previous is None:
-        if (
-            binding.get("family") != "goal"
-            or predecessor is not None
-            or {"session_id", "session_revision"} & preconditions.keys()
-        ):
-            return hold
-        archived = None
-    else:
-        if (
-            not previous_id
-            or not isinstance(predecessor, dict)
-            or predecessor.get("workspace_uuid") != workspace
-            or predecessor.get("session_id") != previous_id
-            or type(predecessor.get("session_revision")) is not int
-            or preconditions.get("session_id") != previous_id
-            or preconditions.get("session_revision") != predecessor["session_revision"]
-        ):
-            return hold
-        archived = {
-            "action": "archive",
-            "lifecycle": "completed",
-            "session_id": previous_id,
-            "session_revision": predecessor["session_revision"],
-        }
-    if (
-        not squad_package_binding(binding)
-        or pending.count(original) != 1
-        or not isinstance(key, str)
-        or not key.strip()
-        or not isinstance(workspace, str)
-        or not workspace.strip()
-        or identity.get("command") != "session.start"
-        or identity.get("protocol_major") != 1
-        or type(with_observation) is not bool
-        or preconditions.get("expected_procedure_digest") != native["digest"]
-        or preconditions.get("procedure_digest") != native["digest"]
-        or digest != sha256(canonical_json(identity))
-    ):
-        return hold
-
-    lookup = client.read(
-        [
-            "outcome",
-            "lookup",
-            "--idempotency-key",
-            key,
-            "--if-workspace-uuid",
-            workspace,
-        ],
-        "outcome.lookup",
-        {"podway.outcome-lookup-result/v1"},
-    )
-    outcome = lookup.get("outcome") or {}
-    if (
-        lookup.get("found") is not True
-        or lookup.get("idempotency_key") != key
-        or outcome.get("request_digest") != digest
-    ):
-        return hold
-    receipt = outcome.get("response") or {}
-    started = receipt.get("result")
-    if with_observation:
-        if (
-            not isinstance(started, dict)
-            or started.get("schema") != "podway.mutation-observation-result/v1"
-        ):
-            return hold
-        started = started.get("mutation_result")
-    if not isinstance(started, dict):
-        return hold
-    session_id = started.get("session_id")
-    if (
-        receipt.get("schema") != "podway.output/v4"
-        or receipt.get("command") != "session.start"
-        or (receipt.get("workspace") or {}).get("uuid") != workspace
-        or started.get("schema") != "podway.session-start-result/v4"
-        or started.get("session_state") != "prepared"
-        or type(started.get("revision")) is not int
-        or started["revision"] != 0
-        or started.get("goal_defined") is not False
-        or started.get("existing_session") != archived
-        or session_id == previous_id
-        or started.get("procedure_digest") != native["digest"]
-        or not isinstance(session_id, str)
-        or not session_id.strip()
-    ):
-        return hold
-
-    try:
-        observed = client.read(
-            ["observe"],
-            "session.observe",
-            {"podway.observation-result/v6"},
-            include_envelope=True,
-        )
-    except BundleError as error:
-        if error.code == "SESSION_NOT_FOUND":
-            return hold
-        raise
-    status = observed["result"].get("status") or {}
-    session = status.get("session") or {}
-    procedure = status.get("procedure") or {}
-    if (
-        observed.get("schema") != "podway.output/v4"
-        or observed.get("command") != "session.observe"
-        or observed["result"].get("schema") != "podway.observation-result/v6"
-        or (observed.get("workspace") or {}).get("uuid") != workspace
-        or any(procedure.get(field) != value for field, value in native.items())
-        or session.get("id") != session_id
-        or session.get("lifecycle") != "prepared"
-        or type(session.get("revision")) is not int
-        or session["revision"] != 0
-        or status.get("current") is not None
-        or status.get("goal_revision") is not None
-    ):
-        return hold
-
-    successor = deepcopy(checkpoint)
-    successor["procedure"] = {"session": session_id, **native}
-    successor["pending_operations"].remove(original)
-    return {
-        "status": "begin-due",
-        "checkpoint": successor,
-        "start": {"request": original, "receipt": receipt, "observation": observed},
     }
 
 

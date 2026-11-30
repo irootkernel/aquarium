@@ -225,6 +225,7 @@ def design(tmp_path):
 
 
 def reusable(family="goal"):
+    """Read the retired flat Squad composition for retained v2 obligations."""
     stem = f"adaptive/reusable/squad-{family}"
     return yaml.safe_load(historical_package_file(stem + ".yaml")), json.loads(
         historical_package_file(stem + ".binding.json")
@@ -4086,46 +4087,50 @@ def test_retained_composition_consumes_original_basis_with_typed_errors(
 
 
 def test_scoped_validation_original_producers_reach_strict_composition():
-    document, binding = reusable("validation")
-    assert proof(document, binding)["status"] == "compatible"
-    nodes = {r["id"]: r for r in document["graph"]["nodes"]}
-    assert nodes["assess-integration"]["next"] == "restore-closeout-basis"
-    assert (
-        nodes["prepare-final-closeout"]["routes"]["ready"]["to"]
-        == "restore-closeout-basis"
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents("aquarium-epic-squad-validation-v3")
+    result = qualify(base, binding, group=group)
+    assert result["status"] == "compatible", result
+    nodes = {row["id"]: row for row in base["graph"]["nodes"]}
+    recovery = nodes["epic-restore-integration-basis"]
+    assert recovery["next"] == "epic-whole-epic-assessment"
+    assert any(
+        edge["scope"] == "execution_result"
+        and edge["required"]
+        and {"candidate-evidence", "verification-evidence", "review-evidence"}
+        <= set(edge["items"])
+        for edge in recovery["evidence_from"]
     )
-    assert nodes["decide-corrections"]["routes"]["closeout"]["to"] == "assess-affected"
-    for obligation in binding["obligations"].values():
-        assert {
-            "node": "restore-closeout-basis",
-            "item": "integration-basis",
-        } in obligation["producers"]
-        assert {"node": "baseline", "item": "context-brief"} not in obligation[
-            "producers"
-        ]
-    nodes["current-composition"]["evidence_from"] = [
-        r
-        for r in nodes["current-composition"]["evidence_from"]
-        if r["node"] != "restore-closeout-basis"
-    ]
-    assert proof(document, binding)["status"] != "compatible"
+    for name in (
+        "epic-whole-epic-assessment",
+        "epic-whole-epic-confirmation-decision",
+    ):
+        assert any(
+            edge.get("node") == recovery["id"]
+            and edge["required"]
+            and "integration-basis" in edge["items"]
+            for edge in nodes[name]["evidence_from"]
+        )
 
 
 @pytest.mark.parametrize("fault", ["missing-producer", "unconsumed-producer"])
 def test_restored_integration_obligation_cannot_lose_its_native_endpoint(fault):
-    document, binding = reusable("validation")
-    assert proof(document, binding)["status"] == "compatible"
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents("aquarium-epic-squad-validation-v3")
+    assert qualify(base, binding, group=group)["status"] == "compatible"
+    recovery = "epic-restore-integration-basis"
     if fault == "missing-producer":
-        document["node_definitions"]["restore-closeout-basis"]["items"] = []
+        items = base["node_definitions"][recovery]["items"]
+        items[:] = [item for item in items if item["id"] != "integration-basis"]
     else:
-        for row in document["graph"]["nodes"]:
-            if row["id"] in {"current-composition", "classify-corrections"}:
-                row["evidence_from"] = [
-                    ref
-                    for ref in row["evidence_from"]
-                    if ref["node"] != "restore-closeout-basis"
-                ]
-    assert proof(document, binding)["status"] != "compatible"
+        for row in base["graph"]["nodes"]:
+            for ref in row.get("evidence_from", []):
+                if ref.get("node") == recovery and "integration-basis" in ref["items"]:
+                    ref["items"].remove("integration-basis")
+    result = qualify(base, binding, group=group)
+    assert result["status"] != "compatible", result
 
 
 def test_preserved_old_ee_target_cannot_replace_exact_final_closeout_assessment(basis):

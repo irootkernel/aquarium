@@ -4,6 +4,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -40,7 +41,7 @@ def test_release_sealing_updates_only_the_selected_candidate(tmp_path, release):
     files, identity = bundle.seal_podway_release(source, tmp_path / "bundle", profile)
     current = {row["name"]: row for row in profile["components"]}
     before = {row["name"]: row for row in previous["components"]}
-    assert current["podway"]["version"] == "v0.2.17"
+    assert current["podway"]["version"] == "v0.2.19"
     assert before["podway"]["version"] == "v0.2.14"
     assert current["use-podway"]["pin"] == {"commit": bundle.PODWAY_RELEASE_COMMIT}
     assert (
@@ -64,7 +65,7 @@ def test_release_profile_identity_tracks_the_selected_podway(
     )
     ordinary_id = profile["profile_id"]
     bundle.seal_podway_release(source, tmp_path / "bundle", profile)
-    assert "-podway-0.2.17-" in profile["profile_id"]
+    assert "-podway-0.2.19-" in profile["profile_id"]
     assert profile["profile_id"] != ordinary_id
 
 
@@ -112,17 +113,53 @@ def test_release_sealing_checks_copied_bytes_again(tmp_path, monkeypatch, releas
 
 def test_previous_release_is_sealed_separately(tmp_path, release, monkeypatch):
     source, _ = release
+    shutil.rmtree(source / "skills/create-podway-procedure")
     inventory = {
         name: hashlib.sha256((source / name).read_bytes()).hexdigest()
         for name in bundle.PODWAY_PREVIOUS_RELEASE_FILES
     }
     monkeypatch.setattr(bundle, "PODWAY_PREVIOUS_RELEASE_FILES", inventory)
-    files = bundle.seal_release_files(
-        source, tmp_path / "bundle", "dependencies/podway-0.2.16", inventory
-    )
+    files, tree = bundle.seal_previous_podway_release(source, tmp_path / "bundle")
     assert all((tmp_path / "bundle" / name).is_file() for name in files)
-    assert not (tmp_path / "bundle/dependencies/podway-0.2.17").exists()
+    assert not (tmp_path / "bundle/dependencies/podway-0.2.19").exists()
+    assert tree == bundle.skill_tree_digest_from_directory(source / "skills/use-podway")
+    skill = source / "skills/use-podway/SKILL.md"
+    unchanged = skill.read_bytes()
+    skill.chmod(0o755)
+    with pytest.raises(bundle.BundleError, match="file mode differs"):
+        bundle.seal_previous_podway_release(source, tmp_path / "mode-refused")
+    assert skill.read_bytes() == unchanged
+    assert not (tmp_path / "mode-refused").exists()
+    skill.chmod(0o644)
     (source / "bin/podway").write_bytes(b"tampered previous executable")
     with pytest.raises(bundle.BundleError, match="digest differs"):
-        bundle.seal_release_files(source, tmp_path / "refused", "previous", inventory)
+        bundle.seal_previous_podway_release(source, tmp_path / "refused")
     assert not (tmp_path / "refused").exists()
+
+
+@pytest.mark.parametrize("skill", ["use-podway", "create-podway-procedure"])
+def test_release_refuses_mode_only_tampering_before_sealing(tmp_path, release, skill):
+    source, profile = release
+    file = source / "skills" / skill / "SKILL.md"
+    image = file.read_bytes()
+    original = copy.deepcopy(profile)
+    file.chmod(0o755)
+    assert file.read_bytes() == image
+    with pytest.raises(bundle.BundleError, match="file mode differs"):
+        bundle.seal_podway_release(source, tmp_path / "refused", profile)
+    assert profile == original
+    assert not (tmp_path / "refused").exists()
+
+
+def test_release_refuses_mode_drift_after_copy(tmp_path, release, monkeypatch):
+    source, profile = release
+    copier = bundle._copy_tree
+
+    def change_mode(source, target):
+        paths = copier(source, target)
+        (target / "skills/create-podway-procedure/SKILL.md").chmod(0o755)
+        return paths
+
+    monkeypatch.setattr(bundle, "_copy_tree", change_mode)
+    with pytest.raises(bundle.BundleError, match="file mode changed"):
+        bundle.seal_podway_release(source, tmp_path / "refused", profile)

@@ -669,6 +669,7 @@ class HostBundleTest(unittest.TestCase):
                         podway_release=current_release,
                         podway_previous_release=previous,
                     )
+        podway["version"] = "v0.2.17"
         podway["executable_sha256"] = (
             "sha256:" + self.module.PODWAY_PREVIOUS_RELEASE_FILES["bin/podway"]
         )
@@ -839,6 +840,7 @@ class HostBundleTest(unittest.TestCase):
                     "legacy-non-regression",
                     "document-update-discovery",
                     "installed-role-helper",
+                    "scoped-design",
                 ],
             )
             self.assertIn(manual["scenario_document"], spec["input"]["selected_files"])
@@ -859,6 +861,7 @@ class HostBundleTest(unittest.TestCase):
                     "legacy-non-regression.json",
                     "document-update-discovery.json",
                     "installed-role-helper.json",
+                    "scoped-design.json",
                     "stage-evidence.json",
                     "consumer-cleanup.json",
                     "inventories.json",
@@ -985,7 +988,12 @@ class HostBundleTest(unittest.TestCase):
         document = json.loads(profile.read_text())
         podway = next(row for row in document["components"] if row["name"] == "podway")
         podway.update(
-            version="v0.2.16", executable_sha256="sha256:" + hashes["bin/podway"]
+            version="v0.2.17", executable_sha256="sha256:" + hashes["bin/podway"]
+        )
+        next(row for row in document["components"] if row["name"] == "use-podway")[
+            "skill_tree"
+        ]["sha256"] = self.module.skill_tree_digest_from_directory(
+            release / "skills/use-podway"
         )
         profile.write_text(json.dumps(document))
         with mock.patch.object(self.module, "PODWAY_PREVIOUS_RELEASE_FILES", hashes):
@@ -1000,7 +1008,9 @@ class HostBundleTest(unittest.TestCase):
         self.assertEqual(
             upgrade["previous_release"],
             {
-                "version": "v0.2.16",
+                "version": "v0.2.17",
+                "source_commit": self.module.PODWAY_PREVIOUS_RELEASE_COMMIT,
+                "contract_manifest_digest": self.module.PODWAY_PREVIOUS_RELEASE_MANIFEST,
                 "binary_sha256": hashes["bin/podway"],
                 "contract_generation": 2,
             },
@@ -1109,7 +1119,7 @@ class HostBundleTest(unittest.TestCase):
             )
             self.assertEqual(
                 podway["version"],
-                "v0.2.17" if name == "podway-candidate" else "v0.2.14",
+                "v0.2.19" if name == "podway-candidate" else "v0.2.14",
             )
         for index, name in enumerate(record["declared_suites"]):
             spec = json.loads((run_dir / f"spec-{index}.json").read_text())
@@ -1166,23 +1176,37 @@ class HostBundleTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(f"synthetic {name}\n".encode())
             hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        previous = (self.work / "herdr-previous").resolve()
+        previous_hashes = {}
+        for name in self.module.PODWAY_PREVIOUS_RELEASE_FILES:
+            old = previous / name
+            old.parent.mkdir(parents=True, exist_ok=True)
+            old.write_bytes(f"previous {name}\n".encode())
+            previous_hashes[name] = hashlib.sha256(old.read_bytes()).hexdigest()
         profile = self.baseline()
         baseline = json.loads(profile.read_text())
         components = {row["name"]: row for row in baseline["components"]}
         components["podway"].update(
-            version="v0.2.17", executable_sha256="sha256:" + hashes["bin/podway"]
+            version="v0.2.17",
+            executable_sha256="sha256:" + previous_hashes["bin/podway"],
         )
         skill = components["use-podway"]["skill_tree"]
         skill["sha256"] = self.module.skill_tree_digest_from_directory(
-            release / "skills/use-podway"
+            previous / "skills/use-podway"
         )
         profile.write_text(json.dumps(baseline))
         arguments = {
             "repository": clean,
             "baseline_profile": profile,
             "podway_release": release,
+            "podway_previous_release": previous,
         }
-        with mock.patch.object(self.module, "PODWAY_RELEASE_FILES", hashes):
+        with (
+            mock.patch.object(self.module, "PODWAY_RELEASE_FILES", hashes),
+            mock.patch.object(
+                self.module, "PODWAY_PREVIOUS_RELEASE_FILES", previous_hashes
+            ),
+        ):
             run_dir, record = self.build(suite, mode="manual", **arguments)
             with pytest.raises(self.module.BundleError, match="mode is not declared"):
                 self.build(suite, mode="auto", **arguments)
@@ -1256,8 +1280,19 @@ class HostBundleTest(unittest.TestCase):
         previous_bytes = b"synthetic bin/podway\n"
         podway = next(row for row in document["components"] if row["name"] == "podway")
         podway.update(
-            version="v0.2.16",
+            version="v0.2.17",
             executable_sha256="sha256:" + hashlib.sha256(previous_bytes).hexdigest(),
+        )
+        runtime = Path(tempfile.mkdtemp(prefix="epic-role-skill-", dir=self.work))
+        for member in self.module.PODWAY_PREVIOUS_RELEASE_FILES:
+            if member.startswith("skills/use-podway/"):
+                path = runtime / member
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(f"synthetic {member}\n".encode())
+        next(row for row in document["components"] if row["name"] == "use-podway")[
+            "skill_tree"
+        ]["sha256"] = self.module.skill_tree_digest_from_directory(
+            runtime / "skills/use-podway"
         )
         profile.write_text(json.dumps(document))
         with mock.patch.object(self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"):
@@ -1290,7 +1325,7 @@ class HostBundleTest(unittest.TestCase):
             )
         inputs = json.loads((run_dir / "bundle/harness/inputs.json").read_text())
         self.assertEqual(
-            inputs["podway_upgrade"]["previous_release"]["version"], "v0.2.16"
+            inputs["podway_upgrade"]["previous_release"]["version"], "v0.2.17"
         )
 
     def test_candidate_profile_binds_sealed_artifact_bytes(self):

@@ -1,0 +1,50 @@
+schema: podway.procedure/v3
+id: aquarium-delegated-example-v3
+version: "1"
+name: Aquarium supervised delegation fixture
+purpose: Verify acceptance and return for one synthetic delegated Group Action.
+node_definitions:
+  plan:
+    type: action
+    title: Plan the fixture
+    intent: Record the current input before activating work.
+    items:
+      - id: scope
+        type: text
+        prompt: Record the fixture input.
+        required: true
+        min_length: 0
+        max_length: 1000
+        multiline: true
+  finish:
+    type: action
+    title: Read the returned review
+    intent: Record completion after receiving the scoped review.
+graph:
+  entry: plan
+  nodes:
+    - id: plan
+      use: plan
+      next: finish
+    - id: finish
+      use: finish
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - result
+      terminal: true
+execution_group:
+  anchor: plan
+  success_return: finish
+  plan_inputs:
+    - scope
+  result_items:
+    - id: result
+      type: text
+      prompt: Record the exact review result.
+      required: true
+      min_length: 0
+      max_length: 1000
+      multiline: true
+  replan_decisions: []

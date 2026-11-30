@@ -30,8 +30,39 @@ PROFILES_ROOT = REPOSITORY / "tests/vm/profiles"
 STABLE_PROFILE_NAME = (
     "proposed-stable-haepari-0.1.0-aquarium-0.1.21-codex-0.164.0-podway-0.2.14.json"
 )
-PODWAY_RELEASE_COMMIT = "31cbd110573271ea3376cb07eb961f3dc257a05d"
+PODWAY_RELEASE_VERSION = "v0.2.19"
+PODWAY_PREVIOUS_RELEASE_VERSION = "v0.2.17"
+PODWAY_RELEASE_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
+PODWAY_PREVIOUS_RELEASE_COMMIT = "31cbd110573271ea3376cb07eb961f3dc257a05d"
+PODWAY_RELEASE_MANIFEST = (
+    "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+)
+PODWAY_PREVIOUS_RELEASE_MANIFEST = (
+    "sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100"
+)
+PODWAY_SKILLS = ("use-podway", "create-podway-procedure")
 PODWAY_RELEASE_FILES = {
+    "archive.tar.gz": "c1350e0aefff99c3e33dfb3a06d88883db99a96ddcd9a3e766f32ff93712c81d",
+    "archive.tar.gz.sha256": "a0c3c6ddd58ad8ceb9e7d582d3b71c74cb1e257e28c9da5402b30334436fb6f4",
+    "bin/podway": "f28ab86d469643797c95f66a8f0148884435374237b6f89409f0b9f682f98615",
+    "provenance.json": "1f652c18ab0d5d60f080f5b896e0df1e1f2f804312f1a1ca327a25b93b999a36",
+    "skills/use-podway/SKILL.md": "a285a12d4ad5e854d1510ec434c2d029a06d7ad719d4ed7e6ffeea9996a5915c",
+    "skills/use-podway/references/delegation.md": "4a306bdcc0c5639ed604d9d894281cf7552112f11f6355e5c713d65ad8e3870d",
+    "skills/use-podway/references/goal.md": "fc8bcad7a5dee087ce886168df6f1efbb74391651058147a0631898b6c94ad9d",
+    "skills/use-podway/references/lifecycle.md": "b80f8614bfc3349494cc965e53cf4de2c78b05f986e62d710e9081f06349a980",
+    "skills/use-podway/references/recovery.md": "fa7e3c83683c8a4596ecc00cd739e76e527e0546a54562f050f00c5ca6be0997",
+    "skills/create-podway-procedure/SKILL.md": "c659abab74849b8fec4947de20b4c089432ed3ac69f6712bf61c42ea2941e6f4",
+    "skills/create-podway-procedure/agents/openai.yaml": "7d7bd2181f662e5911b3f55af74dd31c039a8a0b1b0fa0569ad6e92bafb96167",
+    "skills/create-podway-procedure/references/authoring.md": "4226db83b75a652e9029e30dd627f25f717d38649e7e3298d3d294d4ea901deb",
+    "skills/create-podway-procedure/references/capabilities.md": "3fd3d4c8803c0f80e64664c971e1e97ed3b01fb7e390ffa59db9235f051fa605",
+    "skills/create-podway-procedure/references/delegation.md": "db3c25d4f57927fff4a8990214f0c1bf42ecb88e3589a26dbc8f9c0c599391cb",
+    "skills/create-podway-procedure/references/distribution.md": "7391323f895447ddab1178f3391b5271e8fdccf2c95c887edc062b2babd37d18",
+}
+# Both complete v0.2.19 skill trees are 100644 in the release tag.
+PODWAY_RELEASE_SKILL_MODES = {
+    name: 0o644 for name in PODWAY_RELEASE_FILES if name.startswith("skills/")
+}
+PODWAY_PREVIOUS_RELEASE_FILES = {
     "archive.tar.gz": "4ca62ec943aa21e59c3173201c1f2e80cf274bb459dbb2ff3af0f01e34926546",
     "archive.tar.gz.sha256": "ee9dd6295032d0e9d9ad67a11b532a0a62ad2c56a34a213434d78fd01c7f8cd0",
     "bin/podway": "c9923c6c1fee8c31e595c8163863051ebc5d62ae651c3a947b8662cd3aa927a7",
@@ -42,16 +73,9 @@ PODWAY_RELEASE_FILES = {
     "skills/use-podway/references/lifecycle.md": "b5460fd4eb5f101cc3f63412dc2e1d52be33902f835baa1df029412e0e81d83b",
     "skills/use-podway/references/recovery.md": "1153c6b60ddb1831b7a726ea0f1f63ca3e29962514183e0e85d3a4fe7262b83a",
 }
-PODWAY_PREVIOUS_RELEASE_FILES = {
-    "archive.tar.gz": "cc91c083790da53977e193b09742836a7cec68aa18864df93989fed2df645835",
-    "archive.tar.gz.sha256": "4eb8b039a022c1d3c6773e71f1284002c99bc48f95b22ec843cfbd81b865bab4",
-    "bin/podway": "249685e65402049ecad83f1ecef8efee361f6ac979bde686a9ebabd10c685cf2",
-    "provenance.json": "63a7b1385fa766e6b23edb5eed0d0f63cf68f1008c04a4de8e4aceacb591553e",
-    "skills/use-podway/SKILL.md": "e1b067e8e64dc1d297c295ad6f17d0db202c4763fb496dce0d98e13513710200",
-    "skills/use-podway/references/delegation.md": "ea314acd2179ede83c19e92df6cb4db20a2b55b7c7e8a1ded907dd9617be232d",
-    "skills/use-podway/references/goal.md": "facf835661b08da9432d3d063df8be0c064d6899e132256b55ab6155a6bf41d9",
-    "skills/use-podway/references/lifecycle.md": "736998ddb12262da2a3fca6fc90c84001207623928c9e876908fa9b9e502f4f3",
-    "skills/use-podway/references/recovery.md": "ac839571e629ef05c7e4cbb5dec2e6683dfa5fde11d91fe0d77a84557d8e465c",
+# Every use-podway member in the v0.2.17 tag is a regular 100644 file.
+PODWAY_PREVIOUS_RELEASE_SKILL_MODES = {
+    name: 0o644 for name in PODWAY_PREVIOUS_RELEASE_FILES if name.startswith("skills/")
 }
 HARNESS_ROOT = REPOSITORY / "tests/vm/recipes"
 SUITES_PATH = REPOSITORY / "tests/vm/host_suites.json"
@@ -533,7 +557,12 @@ def derive_candidate_profile(
 
 
 def seal_release_files(
-    source: Path, bundle: Path, prefix: str, inventory: dict[str, str]
+    source: Path,
+    bundle: Path,
+    prefix: str,
+    inventory: dict[str, str],
+    *,
+    modes: dict[str, int] | None = None,
 ) -> list[str]:
     """Copy only an exact pinned release inventory, checking both sides."""
     if not source.is_absolute() or source.resolve() != source or not source.is_dir():
@@ -548,7 +577,13 @@ def seal_release_files(
         raise BundleError(
             "Podway release input must contain the exact archive, provenance, binary and complete skill tree"
         )
+    modes = modes or {}
     for relative, expected in inventory.items():
+        if (
+            relative in modes
+            and stat.S_IMODE((source / relative).stat().st_mode) != modes[relative]
+        ):
+            raise BundleError(f"Podway release input file mode differs: {relative}")
         if hashlib.sha256((source / relative).read_bytes()).hexdigest() != expected:
             raise BundleError(f"Podway release input digest differs: {relative}")
     copied = _copy_tree(source, bundle / prefix)
@@ -558,6 +593,12 @@ def seal_release_files(
         for relative, expected in inventory.items()
     ):
         raise BundleError("Podway release input changed while sealing")
+    if any(
+        stat.S_IMODE((source / relative).stat().st_mode) != mode
+        or stat.S_IMODE((bundle / prefix / relative).stat().st_mode) != mode
+        for relative, mode in modes.items()
+    ):
+        raise BundleError("Podway release input file mode changed while sealing")
     return [f"{prefix}/{name}" for name in copied]
 
 
@@ -565,38 +606,110 @@ def seal_podway_release(
     source: Path, bundle: Path, profile: dict[str, Any]
 ) -> tuple[list[str], dict[str, Any]]:
     """Seal one qualified release without changing the historical baseline."""
-    prefix = "dependencies/podway-0.2.17"
-    copied = seal_release_files(source, bundle, prefix, PODWAY_RELEASE_FILES)
-    skill_digest = skill_tree_digest_from_directory(
-        bundle / prefix / "skills/use-podway"
+    prefix = f"dependencies/podway-{PODWAY_RELEASE_VERSION.removeprefix('v')}"
+    copied = seal_release_files(
+        source, bundle, prefix, PODWAY_RELEASE_FILES, modes=PODWAY_RELEASE_SKILL_MODES
     )
     components = {row["name"]: row for row in profile["components"]}
     if not {"podway", "use-podway"} <= set(components):
-        raise BundleError("candidate profile lacks Podway and its paired skill")
+        raise BundleError("candidate profile lacks Podway and its runtime skill")
     baseline_version = components["podway"]["version"].removeprefix("v")
     components["podway"].update(
-        version="v0.2.17",
+        version=PODWAY_RELEASE_VERSION,
         executable_sha256="sha256:" + PODWAY_RELEASE_FILES["bin/podway"],
         archive_sha256=PODWAY_RELEASE_FILES["archive.tar.gz"],
-        provenance={"release_tag": "v0.2.17", "tag_commit": PODWAY_RELEASE_COMMIT},
+        provenance={
+            "release_tag": PODWAY_RELEASE_VERSION,
+            "tag_commit": PODWAY_RELEASE_COMMIT,
+        },
     )
-    components["use-podway"]["pin"] = {"commit": PODWAY_RELEASE_COMMIT}
-    components["use-podway"]["skill_tree"]["sha256"] = skill_digest
+    digests = {}
+    for name in PODWAY_SKILLS:
+        skill_prefix = f"skills/{name}/"
+        digest = _PROFILE_VALIDATOR.tree_digest(
+            [
+                {
+                    "relative_path": path.removeprefix(skill_prefix),
+                    "sha256": digest,
+                    "executable": bool(PODWAY_RELEASE_SKILL_MODES[path] & 0o111),
+                }
+                for path, digest in PODWAY_RELEASE_FILES.items()
+                if path.startswith(skill_prefix)
+            ]
+        )
+        if (
+            skill_tree_digest_from_directory(bundle / prefix / "skills" / name)
+            != digest
+        ):
+            raise BundleError(f"sealed skill differs from release identity: {name}")
+        if name not in components:
+            components[name] = {
+                "name": name,
+                "role": "guest",
+                "installation_scope": "shared-agents-skills",
+                "skill_tree": {
+                    "name": name,
+                    "installation_scope": "shared-agents-skills",
+                    "digest_algorithm": _PROFILE_VALIDATOR.TREE_DIGEST_ALGORITHM,
+                },
+            }
+            profile["components"].append(components[name])
+        components[name]["pin"] = {"commit": PODWAY_RELEASE_COMMIT}
+        components[name]["skill_tree"]["sha256"] = digest
+        digests[name] = digest
+    if "absent_components" in profile:
+        profile["absent_components"] = [
+            row
+            for row in profile["absent_components"]
+            if row["name"] not in PODWAY_SKILLS
+        ]
+    if problems := _PROFILE_VALIDATOR.validate_profile(profile):
+        raise BundleError(
+            "invalid sealed Podway candidate profile: " + "; ".join(problems)
+        )
     profile["profile_id"] = (
         profile["profile_id"].replace(
-            f"-podway-{baseline_version}-", "-podway-0.2.17-", 1
+            f"-podway-{baseline_version}-",
+            f"-podway-{PODWAY_RELEASE_VERSION.removeprefix('v')}-",
+            1,
         )
         + "-podway-upgrade"
     )
     return copied, {
         "payload_root": prefix,
-        "version": "v0.2.17",
+        "version": PODWAY_RELEASE_VERSION,
         "source_commit": PODWAY_RELEASE_COMMIT,
         "contract_generation": 2,
-        "contract_manifest_digest": "sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100",
+        "contract_manifest_digest": PODWAY_RELEASE_MANIFEST,
         "binary_sha256": PODWAY_RELEASE_FILES["bin/podway"],
-        "skill_tree_sha256": skill_digest,
+        "skill_tree_sha256": digests["use-podway"],
+        "paired_skill_tree_sha256": digests,
     }
+
+
+def seal_previous_podway_release(source, bundle):
+    prefix = f"dependencies/podway-{PODWAY_PREVIOUS_RELEASE_VERSION.removeprefix('v')}"
+    copied = seal_release_files(
+        source,
+        bundle,
+        prefix,
+        PODWAY_PREVIOUS_RELEASE_FILES,
+        modes=PODWAY_PREVIOUS_RELEASE_SKILL_MODES,
+    )
+    skill_root = "skills/use-podway/"
+    expected = _PROFILE_VALIDATOR.tree_digest(
+        [
+            {
+                "relative_path": name.removeprefix(skill_root),
+                "sha256": PODWAY_PREVIOUS_RELEASE_FILES[name],
+                "executable": bool(mode & 0o111),
+            }
+            for name, mode in PODWAY_PREVIOUS_RELEASE_SKILL_MODES.items()
+        ]
+    )
+    if skill_tree_digest_from_directory(bundle / prefix / skill_root) != expected:
+        raise BundleError("previous Podway skill differs from its tagged tree")
+    return copied, expected
 
 
 def _check_fixture_lock(path: Path) -> None:
@@ -816,7 +929,7 @@ def load_combination(profile_path: Path, source: Path) -> dict[str, Any]:
             "codex",
             "guest-python",
             "podway",
-            "use-podway",
+            *PODWAY_SKILLS,
         }
     )
     if not required <= set(components):
@@ -1219,35 +1332,22 @@ def build_bundle(
         raise BundleError("previous Podway release requires a manual dependency suite")
     if "podway-upgrade" in names and podway_previous_release is None:
         raise BundleError("podway-upgrade requires the sealed previous Podway release")
-    if {
-        "release-acceptance",
-        "role-foundations",
-        "epic-role-procedures",
-        "squad-channel",
-        HERDR_RUNTIMES.SUITE,
-    }.intersection(names):
-        baseline_podway = next(
-            row for row in stable_profile["components"] if row["name"] == "podway"
-        )
+    if dependency_suites.intersection(names):
+        baseline_components = {row["name"]: row for row in stable_profile["components"]}
+        baseline_podway = baseline_components["podway"]
         version = baseline_podway["version"].removeprefix("v")
-        expected_binary = (
-            PODWAY_RELEASE_FILES["bin/podway"]
-            if version == "0.2.17"
-            else PODWAY_PREVIOUS_RELEASE_FILES["bin/podway"]
-            if version == "0.2.16" and podway_previous_release is not None
-            else None
+        historical = version == "0.2.14" and not {
+            "epic-role-procedures",
+            "squad-channel",
+            HERDR_RUNTIMES.SUITE,
+        }.intersection(names)
+        exact_previous = (
+            version == PODWAY_PREVIOUS_RELEASE_VERSION.removeprefix("v")
+            and podway_previous_release is not None
+            and baseline_podway["executable_sha256"]
+            == "sha256:" + PODWAY_PREVIOUS_RELEASE_FILES["bin/podway"]
         )
-        if (
-            version != "0.2.14"
-            or {
-                "epic-role-procedures",
-                "squad-channel",
-                HERDR_RUNTIMES.SUITE,
-            }.intersection(names)
-        ) and (
-            expected_binary is None
-            or baseline_podway["executable_sha256"] != "sha256:" + expected_binary
-        ):
+        if not historical and not exact_previous:
             raise BundleError(
                 "release baseline requires its matching sealed Podway input"
             )
@@ -1264,7 +1364,10 @@ def build_bundle(
         baseline_podway = (
             baseline_components.get("podway", {}).get("version", "").removeprefix("v")
         )
-        if baseline_podway == "0.2.16" and podway_previous_release is None:
+        if (
+            baseline_podway == PODWAY_PREVIOUS_RELEASE_VERSION.removeprefix("v")
+            and podway_previous_release is None
+        ):
             raise BundleError(
                 "combination baseline requires its original Podway writer input"
             )
@@ -1360,23 +1463,15 @@ def build_bundle(
         dependency_files.remove(podway_upgrade["payload_root"] + "/bin/podway")
         dependency_files.append("profile/podway-candidate.json")
     if podway_previous_release is not None:
-        dependency_files.extend(
-            seal_release_files(
-                podway_previous_release,
-                bundle,
-                "dependencies/podway-0.2.16",
-                PODWAY_PREVIOUS_RELEASE_FILES,
-            )
+        copied, previous_skill = seal_previous_podway_release(
+            podway_previous_release, bundle
         )
-    if {"squad-channel", HERDR_RUNTIMES.SUITE}.intersection(names):
+        dependency_files.extend(copied)
+    if dependency_suites.intersection(names) and exact_previous:
         baseline_components = {row["name"]: row for row in stable_profile["components"]}
-        baseline_version = baseline_components["podway"]["version"].removeprefix("v")
-        release_skill = (
-            bundle / f"dependencies/podway-{baseline_version}/skills/use-podway"
-        )
-        if skill_tree_digest_from_directory(release_skill) != baseline_components.get(
-            "use-podway", {}
-        ).get("skill_tree", {}).get("sha256"):
+        if previous_skill != baseline_components.get("use-podway", {}).get(
+            "skill_tree", {}
+        ).get("sha256"):
             suite_label = (
                 HERDR_RUNTIMES.SUITE if HERDR_RUNTIMES.SUITE in names else "Squad"
             )
@@ -1405,7 +1500,7 @@ def build_bundle(
         # The released Podway input is independently sealed above. Do not silently
         # replace a mismatching declaration with the desired release identity.
         sealed_podway = {row["name"]: row for row in podway_profile["components"]}
-        for name in ("podway", "use-podway"):
+        for name in ("podway", *PODWAY_SKILLS):
             declared = combination["components"][name]
             if name == "podway":
                 if (
@@ -1555,10 +1650,12 @@ def build_bundle(
         inputs["podway_upgrade"] = podway_upgrade
         if podway_previous_release is not None:
             inputs["podway_upgrade"]["previous_payload_root"] = (
-                "dependencies/podway-0.2.16"
+                f"dependencies/podway-{PODWAY_PREVIOUS_RELEASE_VERSION.removeprefix('v')}"
             )
             inputs["podway_upgrade"]["previous_release"] = {
-                "version": "v0.2.16",
+                "version": PODWAY_PREVIOUS_RELEASE_VERSION,
+                "source_commit": PODWAY_PREVIOUS_RELEASE_COMMIT,
+                "contract_manifest_digest": PODWAY_PREVIOUS_RELEASE_MANIFEST,
                 "binary_sha256": PODWAY_PREVIOUS_RELEASE_FILES["bin/podway"],
                 "contract_generation": 2,
             }

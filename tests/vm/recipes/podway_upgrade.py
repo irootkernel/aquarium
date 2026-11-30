@@ -21,7 +21,7 @@ import recipe_lib as lib
 
 def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
     """Derive the pinned executable from the admitted official archive."""
-    relative = "dependencies/podway-0.2.17"
+    relative = "dependencies/podway-0.2.19"
     if release.get("payload_root") != relative:
         raise lib.RecipeError("candidate release path differs from the sealed contract")
     payload = root / relative
@@ -49,7 +49,7 @@ def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
             members = [
                 member
                 for member in package.getmembers()
-                if member.name == "podway-0.2.17-aarch64-apple-darwin/bin/podway"
+                if member.name == "podway-0.2.19-aarch64-apple-darwin/bin/podway"
             ]
             if len(members) != 1 or not members[0].isfile():
                 raise lib.RecipeError(
@@ -92,14 +92,39 @@ def observe_tools(context: Any, stage: str) -> dict[str, Any]:
             "installed Podway differs from the selected profile; it was not executed",
             "incomplete",
         )
-    skill = context.home / ".agents/skills/use-podway"
-    digest = lib.skill_tree_digest(context.checkout, skill)
-    if digest != components["use-podway"]["skill_tree"]["sha256"]:
-        raise lib.RecipeError(
-            "installed use-podway tree differs from the selected profile", "incomplete"
-        )
-    # Original-writer observation deliberately uses its release's grammar.
-    generation = [] if stage == "prior" else ["--contract-generation", "2"]
+    installed_digests = {}
+    names = ("use-podway", "create-podway-procedure")
+    scoped_candidate = (
+        stage == "candidate" and components["podway"]["version"] == "v0.2.19"
+    )
+    for name in names:
+        skill = context.home / ".agents/skills" / name
+        pin = components.get(name)
+        if scoped_candidate or pin is not None:
+            if pin is None:
+                raise lib.RecipeError(f"candidate profile lacks {name}", "incomplete")
+            digest = lib.skill_tree_digest(context.checkout, skill)
+            if digest != pin["skill_tree"]["sha256"]:
+                raise lib.RecipeError(
+                    f"installed {name} tree differs from the selected profile",
+                    "incomplete",
+                )
+            installed_digests[name] = digest
+        elif name == "create-podway-procedure":
+            # A pre-existing authoring skill has no Podway baseline pin.
+            # Retain its actual identity for exact rollback.
+            if skill.is_symlink():
+                raise lib.RecipeError(f"unsafe installed {name} tree", "incomplete")
+            installed_digests[name] = (
+                lib.skill_tree_digest(context.checkout, skill)
+                if skill.exists()
+                else None
+            )
+    generation = (
+        []
+        if components["podway"]["version"] == "v0.2.14"
+        else ["--contract-generation", "2"]
+    )
     output = lib.run(
         [str(executable), *generation, "--json", "version", "--identity"], timeout=30
     )
@@ -121,7 +146,19 @@ def observe_tools(context: Any, stage: str) -> dict[str, Any]:
             raise lib.RecipeError(
                 "candidate Podway source or manifest differs", "incomplete"
             )
-    return {"identity": identity, "binary_sha256": actual, "skill_tree_sha256": digest}
+    if (
+        scoped_candidate
+        and release.get("paired_skill_tree_sha256") != installed_digests
+    ):
+        raise lib.RecipeError(
+            "candidate Podway paired skill identities differ", "incomplete"
+        )
+    return {
+        "identity": identity,
+        "binary_sha256": actual,
+        "skill_tree_sha256": installed_digests["use-podway"],
+        "paired_skill_tree_sha256": installed_digests,
+    }
 
 
 def restoration_state(skills: dict[str, Any]) -> dict[str, Any]:
@@ -205,19 +242,43 @@ def run(
         raise lib.RecipeError(
             "preserve the existing phase observation; do not recapture it", "incomplete"
         )
-    if phase != "prepare" and not (results / "prepared.json").is_file():
-        raise lib.RecipeError("prepare the released baseline first", "incomplete")
+    binding = {
+        "job": context.job,
+        "suite": suite,
+        "candidate_sha": context.inputs["candidate"]["git_sha"],
+        "stable_profile_sha256": context.profile_digest("stable"),
+        "candidate_profile_sha256": context.profile_digest("podway-candidate"),
+    }
+    baseline_path = results / "prepared.json"
+    baseline = None
     if phase != "prepare":
-        baseline = lib.read_json_safe(results / "prepared.json")
+        if not baseline_path.is_file() or baseline_path.is_symlink():
+            raise lib.RecipeError("prepare the released baseline first", "incomplete")
+        baseline = lib.read_json_safe(baseline_path)
         if (
             not isinstance(baseline, dict)
-            or baseline.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
+            or baseline.get("phase") != "prepare"
+            or any(baseline.get(key) != value for key, value in binding.items())
         ):
-            raise lib.RecipeError("baseline belongs to another candidate", "incomplete")
-    if phase == "consumer-cleanup" and not (results / "candidate.json").is_file():
-        raise lib.RecipeError(
-            "capture the installed candidate before restoration", "incomplete"
-        )
+            raise lib.RecipeError(
+                "baseline belongs to another Job, candidate or profile", "incomplete"
+            )
+    candidate_path = results / "candidate.json"
+    candidate_observed = candidate_path.exists() or candidate_path.is_symlink()
+    if phase == "consumer-cleanup" and candidate_observed:
+        observed_candidate = lib.read_json_safe(candidate_path)
+        if (
+            candidate_path.is_symlink()
+            or not isinstance(observed_candidate, dict)
+            or any(
+                observed_candidate.get(key) != value for key, value in binding.items()
+            )
+            or observed_candidate.get("phase") != "candidate"
+        ):
+            raise lib.RecipeError(
+                "existing installed candidate observation differs from its binding",
+                "incomplete",
+            )
     stage = "candidate" if phase == "candidate" else "prior"
     tools = observe_tools(context, stage)
     skills = skill_identity(stage)
@@ -236,7 +297,7 @@ def run(
         profile="podway-candidate" if stage == "candidate" else "stable",
     )
     document = {
-        "candidate_sha": context.inputs["candidate"]["git_sha"],
+        **binding,
         "phase": phase,
         "tools": tools,
         "skills": skills,
@@ -244,14 +305,7 @@ def run(
         "functional_cases": "unverified; supply original observations through native manual completion",
     }
     if phase == "consumer-cleanup":
-        before = lib.read_json_safe(results / "prepared.json")
-        if (
-            not isinstance(before, dict)
-            or before.get("candidate_sha") != document["candidate_sha"]
-        ):
-            raise lib.RecipeError(
-                "restoration lacks the original candidate-bound baseline", "incomplete"
-            )
+        before = baseline
 
         def codex_cache(scope: str, path: str) -> bool:
             prefix = ".codex/plugins/cache/"
@@ -274,7 +328,7 @@ def run(
                 "effective configuration, native registration or Codex rules differ from the baseline"
             )
         # Identity envelopes include fresh request IDs and timestamps.
-        for key in ("binary_sha256", "skill_tree_sha256"):
+        for key in ("binary_sha256", "skill_tree_sha256", "paired_skill_tree_sha256"):
             if before["tools"].get(key) != tools.get(key):
                 problems.append(f"restored {key} differs from the baseline")
         if problems:
@@ -286,6 +340,9 @@ def run(
                 "consumer restoration failed: " + "; ".join(problems), "incomplete"
             )
         document["consumer_cleanup"] = "verified"
+        document["candidate_verification"] = (
+            "observed" if candidate_observed else "unobserved"
+        )
     lib.write_document(target, document)
     if phase == "consumer-cleanup":
         outcome = lib.finish(
@@ -294,6 +351,7 @@ def run(
             {
                 "phase": phase,
                 "scope": "consumer restoration only",
+                "candidate_verification": document["candidate_verification"],
                 "functional_cases": "not assessed; native manual completion owns their verdict",
             },
             consumer_cleanup="verified",

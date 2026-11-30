@@ -253,13 +253,13 @@ Observe `fixture-check`, leave the demonstration's `discovery-check` unobserved,
 then finish consumer cleanup and verify all five declared outputs before
 completion. That truthful demonstration yields native INCOMPLETE, not PASS.
 
-After the TASK-239 harness update, supply `AQUARIUM_VM_BASELINE_PROFILE` and
+Supply `AQUARIUM_VM_BASELINE_PROFILE` and
 `AQUARIUM_VM_PODWAY_RELEASE` with the v0.2.19 archive/provenance and both
 pinned skill trees. A v0.2.17 baseline also requires
-`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Until that update the current sealer
-only accepts the prior v0.2.17 candidate contract. The host refuses mismatched
-writer inputs before submitting a Job. Use `MODE=manual SUITE=release-acceptance`
-and follow the
+`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. The sealer pins the v0.2.19 CLI and both
+skill trees, along with the exact v0.2.17 previous release for that baseline.
+The host refuses mismatched writer inputs before submitting a Job. Use
+`MODE=manual SUITE=release-acceptance` and follow the
 [complete operator runbook](../../tests/vm/recipes/scenarios/release-acceptance.md).
 It owns the phase commands, fixed profiles, model-use budget, actual proposal and
 result decisions, twelve required scenarios, eleven bounded evidence archives and
@@ -402,7 +402,7 @@ Job bindings. Starting new work crosses the saved plan's rollback boundary.
 
 ## Explicit Podway upgrade qualification
 
-Use `SUITE=podway-upgrade MODE=manual` only under the exact VM-test authority described by the [operator scenario](../../tests/vm/recipes/scenarios/podway-upgrade.md). Supply physical paths for `AQUARIUM_VM_BASELINE_PROFILE`, matching the host's installed released combination, `AQUARIUM_VM_PODWAY_RELEASE` and `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`, in addition to the normal candidate, resource and private guest context. The selected Job retains that original baseline and a separate v0.2.19 candidate profile with both pinned skills and authentic sealed v0.2.17 previous-release input. Preserve the original Store 15 fixtures and evidence. Use fresh Store 16 workspaces for candidate verification. TASK-239 updates the adapter and scenarios. This contract records no installed pass. Historical v0.2.14 profiles remain unchanged. Seven native manual cases, actual installed skill observations and verified restoration remain required; the helper never installs tools or discards runtime state. Recover the original Job and phase captures after disconnect.
+Use `SUITE=podway-upgrade MODE=manual` only under the exact VM-test authority described by the [operator scenario](../../tests/vm/recipes/scenarios/podway-upgrade.md). Supply physical paths for `AQUARIUM_VM_BASELINE_PROFILE`, matching the host's installed released combination, `AQUARIUM_VM_PODWAY_RELEASE` and `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`, in addition to the normal candidate, resource and private guest context. The selected Job retains that original baseline and a separate v0.2.19 candidate profile with both pinned skills and authentic sealed v0.2.17 previous-release input. Preserve the original Store 15 fixtures and evidence. Use fresh Store 16 workspaces for candidate verification. This contract records no installed pass. Historical v0.2.14 profiles remain unchanged. Seven native manual cases, actual installed skill observations and verified restoration remain required; the helper never installs tools or discards runtime state. Recover the original Job and phase captures after disconnect.
 
 ## TASK-102 bounded host observation
 

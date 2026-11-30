@@ -4,7 +4,6 @@ import copy
 import json
 from pathlib import Path
 
-import yaml
 from adaptive_admission import known_source
 from adaptive_bundles import (
     BundleError,
@@ -22,7 +21,6 @@ from adaptive_definitions import (
     capability_signatures,
     definition_id,
     native_document,
-    native_key,
     pair_key,
     parse_definition,
 )
@@ -1224,133 +1222,6 @@ def retention_scope(repository, assignment, client, *, roots=None, write_root=No
             "authority-required", "Retention locations differ from the disclosed scope"
         )
     return grant
-
-
-def established_reuse(
-    repository,
-    source,
-    binding,
-    *,
-    client,
-    roots,
-    prior,
-    context=None,
-    criteria=None,
-    execution_info=False,
-):
-    """Establish retained definition reuse, not current product/assessment success."""
-    from adaptive_bundles import resolve_bundle
-
-    if client is None:
-        raise BundleError(
-            "not-established",
-            "Plan-only cannot run the native proof for retained adaptive reuse",
-            {"candidate_reuse_pending": True},
-        )
-    if Path(client.repository).resolve() != Path(repository).resolve():
-        raise BundleError("unsafe", "Reuse native proof uses another worktree")
-    resolved = resolve_bundle(
-        repository,
-        roots,
-        native_key(binding),
-        native_identity=client.identity,
-        bundle_id=definition_id(binding),
-    )
-    if resolved["status"] != "resolved":
-        raise BundleError(
-            resolved["status"],
-            "Adaptive reuse needs an intact exact already-retained bundle",
-            resolved,
-        )
-    if resolved["source"] != source or resolved["binding"] != binding:
-        raise BundleError(
-            "source-drift", "Adaptive reuse differs from retained exact bytes"
-        )
-    target = object_value(
-        object_value(prior, "Prior ordinary assessment").get("target"),
-        "Prior assessment target",
-    ).get("procedure_suitability")
-    target = object_value(target, "Prior suitability scope")
-    if target.get("candidate") != {
-        "bundle_id": definition_id(binding),
-        "procedure": binding["procedure"],
-    }:
-        raise BundleError(
-            "not-established",
-            "Prior suitability does not establish this exact definition",
-        )
-    assess_current(prior, target)
-    document = yaml.safe_load(source)
-    verified = operation_proofs(prior, document, binding)
-    context = {} if context is None else copy.deepcopy(context)
-    context.pop("criterion_capacity", None)
-    capacity = (
-        prior.get("applicability", {}).get("criterion_capacity")
-        if isinstance(prior.get("applicability"), dict)
-        else None
-    )
-    if capacity is not None and (
-        isinstance(capacity, dict)
-        and type(capacity.get("value")) is int
-        and criteria is not None
-        and capacity.get("basis") == criteria
-        and capacity["value"] >= sum(len(row["parts"]) for row in criteria.values())
-        and capacity.get("evidence")
-    ):
-        context["criterion_capacity"] = capacity["value"]
-    for invocation, retained in [
-        ("operation_contracts", "semantic_contracts"),
-        ("signatures", "capability_definitions"),
-    ]:
-        if any(
-            binding.get(retained, {}).get(key) != value
-            for key, value in context.get(invocation, {}).items()
-        ):
-            raise BundleError(
-                "not-established", "Reuse semantic definitions are not retained"
-            )
-    result = qualify(
-        document,
-        binding,
-        context=context,
-        verified_operation_contracts=verified,
-        execution_info=execution_info,
-    )
-    if result["status"] != "compatible":
-        raise BundleError(
-            result["status"], "Current reused structure is unqualified", result
-        )
-    if not any(
-        cap["signature"] == BOOTSTRAP_SIGNATURE
-        for node in binding["nodes"].values()
-        for cap in node["capabilities"]
-    ):
-        raise BundleError(
-            "not-established",
-            "This retained source lacks a supported established-reuse bootstrap contract",
-        )
-    bootstrap = next(
-        (node, cap)
-        for node, declaration in binding["nodes"].items()
-        for cap in declaration["capabilities"]
-        if cap["signature"] == BOOTSTRAP_SIGNATURE
-    )
-    placement, capability = bootstrap
-    native_node = next(
-        node for node in document["graph"]["nodes"] if node["id"] == placement
-    )
-    timing_id = capability["fields"].get("suitability-timing", "suitability-timing")
-    timing = next(
-        item
-        for item in document["node_definitions"][native_node["use"]]["items"]
-        if item["id"] == timing_id
-    )
-    if "established-reuse" not in timing.get("choices", []):
-        raise BundleError(
-            "not-established",
-            "This bootstrap cannot record truthful established-reuse timing",
-        )
-    return {**resolved, "structural": result, "verified_operation_contracts": verified}
 
 
 def reuse_import(document, binding, assignment, basis, prior):

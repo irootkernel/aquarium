@@ -1661,6 +1661,43 @@ def test_changed_upgrade_candidate_cannot_reuse_old_success(
     assert result["candidate"] == {"git_sha": "new-candidate"}
 
 
+def test_release_acceptance_reconnect_retains_v017_writer_contract(
+    tmp_path, candidate, monkeypatch
+):
+    binding = {"git_sha": "candidate"}
+    combination = {"podway": "v0.2.19"}
+    legacy = {
+        "schema": "aquarium.vm-baseline/v1",
+        "podway_contract_generation": 2,
+        "combination": {"podway": "v0.2.17"},
+        "fixtures": {name: {"observation": "v6"} for name in gate.FIXTURES},
+    }
+    baseline_path = tmp_path / "baseline.json"
+    write_json(baseline_path, legacy)
+    upgrade = {
+        "candidate": binding,
+        "baseline_sha256": gate.sha256(baseline_path),
+        "combination": combination,
+        "fixtures": legacy["fixtures"],
+    }
+    write_json(tmp_path / "upgrade-observation.json", upgrade)
+    monkeypatch.setattr(gate, "verify_candidate", lambda *_: binding)
+    monkeypatch.setattr(gate, "versions", lambda *_: combination)
+    monkeypatch.setattr(gate, "installed_plugin", lambda *_: {})
+    monkeypatch.setattr(gate, "smoke", lambda *_: {"outcome": "pass"})
+    preservation = []
+    monkeypatch.setattr(
+        gate,
+        "verify_preservation",
+        lambda _request, _root, original, _installed: preservation.append(original),
+    )
+    result = gate.run_gate({"candidate": candidate, "authority": {}}, tmp_path)
+    assert result["outcome"] == "pass"
+    assert preservation == [
+        {**legacy, "fixtures": {"preservation": legacy["fixtures"]["preservation"]}}
+    ]
+
+
 def test_make_target_is_external_to_normal_aggregate():
     result = subprocess.run(
         ["make", "-n", "test"], cwd=ROOT, capture_output=True, text=True, check=False
@@ -1947,3 +1984,53 @@ def test_optional_observation_accepts_only_absent_runtime(monkeypatch, tmp_path,
     )
     with pytest.raises(gate.GateError):
         gate.observe(request, tmp_path, optional=True)
+
+
+@pytest.mark.parametrize(
+    ("version", "schema", "accepted"),
+    [
+        ("v0.2.17", "podway.observation-result/v6", True),
+        ("v0.2.19", "podway.observation-result/v6", False),
+        ("v0.2.19", "podway.observation-result/v8", True),
+    ],
+)
+def test_vm_observer_selects_the_sealed_writer_schema(
+    tmp_path, monkeypatch, version, schema, accepted
+):
+    def command(argv, *, check):
+        assert argv[1:3] == ["--contract-generation", "2"]
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "schema": "podway.output/v4",
+                    "result": {"schema": schema},
+                }
+            ),
+        )
+
+    monkeypatch.setattr(gate, "command", command)
+    request = {
+        "tools": {"podway": "/fixture/podway"},
+        "podway_version": version,
+        "podway_contract_generation": 2,
+    }
+    if accepted:
+        assert gate.observe(request, tmp_path)["schema"] == schema
+    else:
+        with pytest.raises(gate.GateError, match="unsupported Podway observation"):
+            gate.observe(request, tmp_path)
+
+
+def test_fresh_v3_setup_windows_record_absent_sources(tmp_path):
+    request = {"podway_version": "v0.2.19"}
+    missing = gate.managed_image(tmp_path, request)
+    assert len(missing) == 10 and all(
+        value is None for value in gate.image_hashes(missing, request).values()
+    )
+    path = tmp_path / ".podway/procedures/aquarium-task-v3.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text("fixture candidate Base")
+    observed = gate.image_hashes(gate.managed_image(tmp_path, request), request)
+    assert observed["aquarium-task-v3.yaml"] == gate.sha256(path)
+    assert observed["aquarium-task-default-v3.yaml"] is None

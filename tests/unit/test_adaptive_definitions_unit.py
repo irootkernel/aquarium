@@ -24,7 +24,8 @@ def example(name="documentation.binding.json"):
     return adaptive.parse_definition((FIXTURES / name).read_bytes())
 
 
-def source(family):
+def archived_source(family):
+    """Read the released definitions used by the flat v2 signature tests."""
     return yaml.safe_load(
         historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     )
@@ -149,8 +150,12 @@ def test_fragments_exclude_parent_goal_and_require_local_boundaries():
 
 
 @pytest.mark.parametrize("family", ["task", "goal", "validation", "design", "war-room"])
-def test_canonical_final_assessment_positive_control(family):
-    definition = source(family)["node_definitions"]["final-evaluator-assessment-record"]
+def test_archived_flat_final_assessment_signature_preserves_released_type_semantics(
+    family,
+):
+    definition = archived_source(family)["node_definitions"][
+        "final-evaluator-assessment-record"
+    ]
     signature = (
         "aquarium."
         + ("diagnosis" if family == "war-room" else family)
@@ -163,7 +168,9 @@ def test_canonical_final_assessment_positive_control(family):
 
 
 def test_namespaces_typed_aliases_and_extra_bookkeeping_are_supported():
-    definition = source("task")["node_definitions"]["final-evaluator-assessment-record"]
+    definition = archived_source("task")["node_definitions"][
+        "final-evaluator-assessment-record"
+    ]
     aliases = {item["id"]: "typed-" + item["id"] for item in definition["items"]}
     for item in definition["items"]:
         item["id"] = aliases[item["id"]]
@@ -184,7 +191,9 @@ def test_namespaces_typed_aliases_and_extra_bookkeeping_are_supported():
 
 
 def test_negative_results_record_but_unrelated_pass_only_checks_are_allowed():
-    definition = source("task")["node_definitions"]["final-evaluator-assessment-record"]
+    definition = archived_source("task")["node_definitions"][
+        "final-evaluator-assessment-record"
+    ]
     applicability = next(
         i for i in definition["items"] if i["id"] == "evaluator-applicability"
     )
@@ -208,7 +217,9 @@ def test_negative_results_record_but_unrelated_pass_only_checks_are_allowed():
 
 
 def test_unknown_operations_are_not_established_and_explicit_extensions_work():
-    definition = source("task")["node_definitions"]["final-evaluator-assessment-record"]
+    definition = archived_source("task")["node_definitions"][
+        "final-evaluator-assessment-record"
+    ]
     signature = "aquarium.example.changed-assessment/v1"
     assert (
         adaptive.check_capability(definition, signature)["status"] == "not-established"
@@ -261,7 +272,9 @@ def test_retained_reference_registry_matches_historical_operation_declarations(
             )
             definitions = add_bootstrap(native, mapping)[0]["node_definitions"]
         else:
-            definitions = source(families.get(family, family))["node_definitions"]
+            definitions = archived_source(families.get(family, family))[
+                "node_definitions"
+            ]
         if family == "design" and name in {
             "aquarium.design.approval/v2",
             "aquarium.design.application-approval/v2",
@@ -295,7 +308,7 @@ def test_unchanged_foreign_native_versions_are_preserved():
 
 
 def test_executor_handoff_label_cannot_supply_assessment_signature():
-    executor = source("goal")["node_definitions"]["work-record"]
+    executor = archived_source("goal")["node_definitions"]["work-record"]
     assert (
         adaptive.check_capability(executor, "aquarium.goal.final-assessment/v2")[
             "status"
@@ -306,51 +319,31 @@ def test_executor_handoff_label_cannot_supply_assessment_signature():
 
 @pytest.mark.parametrize("family", ["task", "goal", "validation", "design", "war-room"])
 def test_native_goal_mapping_and_shared_closeout_are_representable(family):
-    native = source(family)
-    value = example()
-    bound_family = "diagnosis" if family == "war-room" else family
-    value.update(
-        family=bound_family,
-        entrypoints=sorted(adaptive.FAMILY_ENTRYPOINTS[bound_family]),
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents(f"aquarium-{family}-v3")
+    adaptive.validate_definition(binding)
+    [assessment] = binding["goal_assessments"]
+    assert base["goal_tracking"] is True
+    assert (
+        base["node_definitions"]["assess-goal"]["assessment"]["outcomes"]
+        == assessment["outcomes"]
     )
-    value["procedure"].update(id=native["id"], version=native["version"])
-    value["nodes"] = {
-        node["id"]: {
-            "kind": native["node_definitions"][node["use"]]["type"],
-            "role": "coordinator",
-            "effects": [],
-            "capabilities": [],
-        }
-        for node in native["graph"]["nodes"]
+    assert set(assessment["outcomes"].values()) == {
+        "achieved",
+        "not_achieved",
+        "superseded",
     }
-    value["obligations"] = {}
-    value["goal_assessments"] = [
-        {
-            "node": node["id"],
-            "outcomes": native["node_definitions"][node["use"]]["assessment"][
-                "outcomes"
-            ],
-        }
-        for node in native["graph"]["nodes"]
-        if native["node_definitions"][node["use"]].get("assessment", {}).get("target")
-        == "session_goal"
-    ]
-    terminal = next(
-        node["id"] for node in native["graph"]["nodes"] if node.get("terminal")
+    assert {row["kind"] for row in binding["closeout"]} == {"accepted", "stopped"}
+    assert all(
+        row["node"]["document"] == "base" and assessment["node"] in row["requires"]
+        for row in binding["closeout"]
     )
-    value["closeout"] = [{"node": terminal, "kind": "shared", "requires": []}]
-    adaptive.validate_definition(value)
-    assert native["goal_tracking"] is True
-    outcomes = {
-        outcome
-        for mapping in value["goal_assessments"]
-        for outcome in mapping["outcomes"].values()
-    }
-    assert {"achieved", "not_achieved", "superseded"} <= outcomes
+    assert all("assessment" not in item for item in group["node_definitions"].values())
 
 
 def test_selected_provider_and_unused_outcome_specializations_are_supported():
-    review = source("goal")["node_definitions"]["evidence-record"]
+    review = archived_source("goal")["node_definitions"]["evidence-record"]
     for item in review["items"]:
         if item["id"] == "review-route":
             item["choices"] = ["herdr"]
@@ -360,7 +353,9 @@ def test_selected_provider_and_unused_outcome_specializations_are_supported():
         adaptive.check_capability(review, "aquarium.goal.review-routing/v2")["status"]
         == "compatible"
     )
-    final = source("goal")["node_definitions"]["final-evaluator-assessment-record"]
+    final = archived_source("goal")["node_definitions"][
+        "final-evaluator-assessment-record"
+    ]
     next(i for i in final["items"] if i["id"] == "evaluator-goal-outcome")[
         "choices"
     ] = [
@@ -371,7 +366,7 @@ def test_selected_provider_and_unused_outcome_specializations_are_supported():
         adaptive.check_capability(final, "aquarium.goal.final-assessment/v2")["status"]
         == "compatible"
     )
-    approval = source("goal")["node_definitions"]["approval-decision"]
+    approval = archived_source("goal")["node_definitions"]["approval-decision"]
     approval["options"] = [o for o in approval["options"] if o["id"] != "delegated"]
     assert (
         adaptive.check_capability(approval, "aquarium.goal.approval/v2")["status"]
@@ -380,7 +375,7 @@ def test_selected_provider_and_unused_outcome_specializations_are_supported():
 
 
 def test_changed_conditional_requirement_needs_proof_but_stronger_requirement_matches():
-    review = source("goal")["node_definitions"]["evidence-record"]
+    review = archived_source("goal")["node_definitions"]["evidence-record"]
     item = next(
         i for i in review["items"] if i["id"] == "assessment-ordinal-continuity"
     )
@@ -417,30 +412,25 @@ def test_origin_versions_preserve_foreign_sources_and_parameters_exclude_run_val
 def test_every_required_canonical_evaluator_and_quality_operation_has_a_signature(
     family,
 ):
-    registry = adaptive.capability_signatures()
-    bound_family = "diagnosis" if family == "war-room" else family
-    quality_operations = {"aquarium-design-quality", "aquarium-diagnostic-quality"}
-    for definition in source(family)["node_definitions"].values():
-        items = definition.get("items", [])
-        operations = {i["operation_id"] for i in items if "operation_id" in i}
-        if (
-            not any(i["id"] == "evaluator-assessment" for i in items)
-            and not operations & quality_operations
-        ):
-            continue
-        matched_operations = set()
-        for name, signature in registry.items():
-            if (
-                name.startswith(f"aquarium.{bound_family}.")
-                and adaptive.check_capability(definition, name)["status"]
-                == "compatible"
-            ):
-                matched_operations.update(
-                    field["operation_id"]
-                    for field in signature.get("fields", {}).values()
-                    if "operation_id" in field
-                )
-        assert operations <= matched_operations, operations - matched_operations
+    from adaptive_qualification import qualify
+    from test_adaptive_admission_v3_unit import documents
+
+    base, group, binding = documents(f"aquarium-{family}-v3")
+    result = qualify(base, binding, group=group)
+    assert result["status"] == "compatible", result
+    registry = adaptive.capability_signatures(3)
+    placements = [
+        (part, name, node)
+        for part, nodes in binding["nodes"].items()
+        for name, node in nodes.items()
+        if node["kind"] == "action"
+        and ("assessment" in node["effects"] or name == "quality")
+    ]
+    assert {part for part, _, _ in placements} == {"base", "group"}
+    for part, name, node in placements:
+        assert f"{part}/{name}" in result["operations"]
+        assert node["capabilities"]
+        assert all(row["signature"] in registry for row in node["capabilities"])
 
 
 @pytest.mark.parametrize(
@@ -448,7 +438,9 @@ def test_every_required_canonical_evaluator_and_quality_operation_has_a_signatur
 )
 @pytest.mark.parametrize("maximum", [0, 1, 7])
 def test_mandatory_gap_capacity_needs_exact_proof(field, maximum):
-    definition = source("task")["node_definitions"]["final-evaluator-assessment-record"]
+    definition = archived_source("task")["node_definitions"][
+        "final-evaluator-assessment-record"
+    ]
     next(i for i in definition["items"] if i["id"] == field)["maximum"] = maximum
     signature = "aquarium.task.final-assessment/v2"
     assert (
@@ -510,7 +502,7 @@ def test_adaptive_identity_requires_its_actual_family_and_nonempty_token(family)
 
 @pytest.mark.parametrize("mutation", ["missing-rejection", "optional-reason"])
 def test_approval_negative_controls(mutation):
-    definition = source("goal")["node_definitions"]["approval-decision"]
+    definition = archived_source("goal")["node_definitions"]["approval-decision"]
     if mutation == "missing-rejection":
         definition["options"] = [
             option
@@ -559,7 +551,7 @@ def test_fragment_port_and_exit_negative_controls(mutation):
 def test_acceptance_and_review_declaration_negative_controls(
     capability, definition, field
 ):
-    declaration = source("goal")["node_definitions"][definition]
+    declaration = archived_source("goal")["node_definitions"][definition]
     declaration["items"] = [
         item for item in declaration["items"] if item["id"] != field
     ]

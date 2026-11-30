@@ -1,5 +1,10 @@
 # Role foundations
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 Use one dedicated Haepari Job to compare the released and candidate Design
 opt-out on the same Git repository, check installed document-update discovery
 and exercise the installed role reservation helper. The Job's authorization
@@ -13,7 +18,7 @@ fixture.
 Use a clean checkout at the committed candidate SHA. The host wrapper seals the
 [candidate artifact](../../candidate_artifact.py), matching harness and physical
 `AQUARIUM_VM_BASELINE_PROFILE` for the released combination. Supply the official
-v0.2.17 `AQUARIUM_VM_PODWAY_RELEASE` and, for a v0.2.16 baseline, the official
+v0.2.19 `AQUARIUM_VM_PODWAY_RELEASE` and, for a v0.2.17 baseline, the official
 `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Follow the
 [Podway input layout](podway-upgrade.md#authority-and-sealed-inputs) for the
 archive, checksum, provenance, executable and complete paired skill. Use the
@@ -24,7 +29,7 @@ mode-0700 run directory from [the host runbook](../../../../docs/ops/haepari-vm-
 HAEPARI_HOME="<selected-shared-home>" \
 AQUARIUM_VM_CANDIDATE_SHA="<exact-committed-sha>" \
 AQUARIUM_VM_BASELINE_PROFILE="<physical-released-profile.json>" \
-AQUARIUM_VM_PODWAY_RELEASE="<physical-v0.2.17-input>" \
+AQUARIUM_VM_PODWAY_RELEASE="<physical-v0.2.19-input>" \
 make test-vm-host SUITE=role-foundations MODE=manual \
   HAEPARI="<verified-haepari-bin>" RESOURCE="<registered-utm-resource>" \
   RUN_DIR="<new-empty-physical-run-dir>" GUEST_CONTEXT="<private-context.json>"
@@ -89,7 +94,7 @@ candidate_marketplace="$(cd ../artifact && pwd -P)"
 ```
 
 If the installed Podway CLI or paired skill differs from the candidate profile,
-use the sealed `dependencies/podway-0.2.17/` inputs and preserve the prior
+use the sealed `dependencies/podway-0.2.19/` inputs and preserve the prior
 executable and full skill tree for restoration. Reuse an installed shared
 `aquarium-python` environment that matches the candidate lock. Before the
 helper case, confirm `runtime.py inspect` reports `current` when invoked with
@@ -103,6 +108,7 @@ role_phase candidate
 role_phase legacy-non-regression
 role_phase document-update-discovery
 role_phase installed-role-helper
+role_phase scoped-design
 role_phase stage-evidence
 ```
 
@@ -116,6 +122,7 @@ result even if a later phase fails.
 | `legacy-non-regression` | The released and candidate opt-out return the same full response. Each call preserves its fixture and observed managed state. The worktree, Git directory, revision, retained source and sentinel match across the two calls. | `legacy-baseline.json`, `legacy-non-regression.json` |
 | `document-update-discovery` | A fresh native `skills/list` request with `forceReload: true` returns exactly one enabled `aquarium:document-update` row at the sealed candidate's installed skill path. | `document-update-discovery.json` |
 | `installed-role-helper` | The first call returns `reserved`. The exact replay returns `recover-original` with the original reservation. A changed request returns `held/conflicting-pending-operation` with the original still pending. With empty pending operations, a lookup-only observation returns `held/current-worker-assignment-unverified` without a reservation. | `installed-role-helper.json` |
+| `scoped-design` | A separate fixture initializes Store 16 with the sealed binary. The exact installed Design Base and Group reach the scoped `discover` attempt. The installed role helper admits its read-only reservation and refuses a foreign attempt. The released comparison fixture remains separate. | `scoped-design.json` |
 
 The role helper uses `python3 -I <installed-plugin-root>/tools/aquarium-python/runtime.py run shared/adaptive_roles.py reserve`.
 The recipe supplies inert JSON from the disposable fixture and preserves all

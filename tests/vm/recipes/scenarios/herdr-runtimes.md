@@ -1,5 +1,10 @@
 # Herdr runtime verification
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 ## Guest prerequisites
 
 TASK-233 uses one held Haepari Job in the dedicated UTM macOS VM. Master
@@ -30,7 +35,7 @@ regressions have no provider requests.
 Supply the clean committed TASK-232 candidate SHA through
 `AQUARIUM_VM_CANDIDATE_SHA`, a matching physical
 `AQUARIUM_VM_BASELINE_PROFILE`, `AQUARIUM_VM_PODWAY_RELEASE` and, for a
-v0.2.16 baseline, `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Follow the
+v0.2.17 baseline, `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Follow the
 [sealed release input procedure](podway-upgrade.md) and the
 [managed Job contract](../../../../docs/ops/haepari-vm-verification.md).
 Select the installed Haepari CLI and home, registered resource, private

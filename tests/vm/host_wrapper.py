@@ -1143,6 +1143,84 @@ def _verify_epic_role_outputs(
     )
 
 
+def _podway_baseline_restored(run, results, sealed, consumed, native):
+    """Verify the baseline-only restoration using exported phase and inventory bytes."""
+
+    def document(name):
+        return json.loads((results / name).read_text())
+
+    try:
+        baseline = document("prepared.json")
+        cleanup = document("consumer-cleanup.json")
+        inventories = document("inventories.json")["inventories"]
+        job = {
+            "job_id": native["job_id"],
+            "lease_generation": str(native["lease_generation"]),
+        }
+        seal = sealed["input"]
+        bundle = host_bundle.MULGAE.physical(seal["root"])
+        profile = "profile/stable.json"
+        if (
+            bundle != run / "bundle"
+            or profile not in seal["selected_files"]
+            or host_bundle.tree_sha256(bundle, seal["selected_files"])
+            != seal["inventory_digest"]
+        ):
+            return False
+        stable = host_bundle.MULGAE.file_digest(bundle, profile)
+        keys = {
+            "job": job,
+            "suite": "podway-upgrade",
+            "candidate_sha": sealed["git_sha"],
+            "stable_profile_sha256": stable,
+            "candidate_profile_sha256": sealed["environment"]["profile_digest"],
+        }
+        if any(
+            row.get(key) != value
+            for row in (baseline, cleanup)
+            for key, value in keys.items()
+        ):
+            return False
+        for receipt, phase in ((baseline, "before"), (cleanup, "post_cleanup")):
+            inventory = inventories[phase]
+            if (
+                inventory["phase"] != phase
+                or inventory["profile_digest"] != stable
+                or inventory["entries"] != receipt["inventory"]
+            ):
+                return False
+        baseline_skills, cleanup_skills = baseline["skills"], cleanup["skills"]
+
+        def rules(skills):
+            [row] = [row for row in skills["scopes"] if row["scope"] == "codex-rules"]
+            return row
+
+        return (
+            baseline["phase"] == "prepare"
+            and cleanup["phase"] == "consumer-cleanup"
+            and cleanup["inventory"] == baseline["inventory"]
+            and cleanup["consumer_cleanup"]
+            == consumed["consumer_cleanup"]
+            == "verified"
+            and cleanup["candidate_verification"]
+            == consumed["candidate_verification"]
+            == "unobserved"
+            and baseline_skills["effective_configuration"]
+            == cleanup_skills["effective_configuration"]
+            and rules(baseline_skills) == rules(cleanup_skills)
+            and all(
+                baseline["tools"][key] == cleanup["tools"][key]
+                for key in (
+                    "binary_sha256",
+                    "skill_tree_sha256",
+                    "paired_skill_tree_sha256",
+                )
+            )
+        )
+    except (OSError, KeyError, ValueError, TypeError, host_bundle.TreeDigestError):
+        return False
+
+
 def _verify_export(
     destination: Path,
     entry: dict[str, Any],
@@ -1286,7 +1364,24 @@ def _verify_export(
         if not _valid_artifact_path(required):
             return None
     missing_outputs = set(required_outputs) - declared.keys()
-    if missing_outputs:
+    suite = entry["suite"]
+    baseline_only = (
+        suite in {"podway-upgrade", host_bundle.HERDR_RUNTIMES.SUITE}
+        and missing_outputs == {f"results/{suite}/candidate.json"}
+        and result["schema"] == "haepari.result/v2"
+        and result.get("final_verdict") in {"INCOMPLETE", "FAIL"}
+        and result.get("evidence_completeness") == "partial"
+        and type(result.get("lease_generation")) is int
+        and result["lease_generation"] > 0
+        and any(
+            isinstance(gap, dict)
+            and gap.get("path") in missing_outputs
+            and gap.get("reason") == "required_output_absent"
+            for gap in gaps
+        )
+        and not os.path.lexists(destination / "artifacts" / next(iter(missing_outputs)))
+    )
+    if missing_outputs and not baseline_only:
         if (
             entry["suite"] == host_bundle.HERDR_RUNTIMES.SUITE
             and result["schema"] == "haepari.result/v2"
@@ -1328,6 +1423,18 @@ def _verify_export(
     if not all(
         candidate.get(key) == sealed_candidate.get(key)
         for key in ("git_sha", "development_version", "artifact_tree_sha256")
+    ):
+        return None
+    if (
+        baseline_only
+        and suite == "podway-upgrade"
+        and not _podway_baseline_restored(
+            destination.parent,
+            destination / "artifacts/results/podway-upgrade",
+            sealed_candidate,
+            consumed,
+            result,
+        )
     ):
         return None
     if entry["suite"] in {
@@ -1398,7 +1505,7 @@ def _verify_export(
                 return None
         except (OSError, KeyError, ValueError, TypeError, tarfile.TarError):
             return None
-    return missing_guest_log, consumed
+    return missing_guest_log or baseline_only, consumed
 
 
 def export_results(
@@ -1497,8 +1604,11 @@ def settle_suite_result(
         if entry["suite"] in {
             host_bundle.MULGAE.SUITE,
             host_bundle.HERDR_RUNTIMES.SUITE,
+            "podway-upgrade",
         }:
             sealed_candidate["environment"] = spec["environment"]
+        if entry["suite"] == "podway-upgrade":
+            sealed_candidate["input"] = spec.get("input")
         suite_result = export_results(
             binary, run, entry, required_outputs, sealed_candidate, detail
         )
@@ -1507,6 +1617,14 @@ def settle_suite_result(
         value = suite_result.get("consumer_cleanup")
         if value in ("verified", "failed"):
             consumer = value
+        if suite_result.get("candidate_verification") in (
+            "observed",
+            "unobserved",
+            "failed",
+        ):
+            entry["observation"]["candidate_verification"] = suite_result[
+                "candidate_verification"
+            ]
     entry["observation"]["consumer_cleanup"] = consumer
     if consumer != "verified" and outcome == "PASS":
         entry["observation"]["acceptance"] = "blocked"

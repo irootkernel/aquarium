@@ -44,13 +44,23 @@ def environment(tmp_path, monkeypatch):
             "components": [
                 {
                     "name": "podway",
-                    "version": "v0.2.15" if candidate else "v0.2.14",
+                    "version": "v0.2.19" if candidate else "v0.2.14",
                     "executable_sha256": "sha256:"
                     + hashlib.sha256(
                         b"candidate" if candidate else b"prior"
                     ).hexdigest(),
                 },
                 {"name": "use-podway", "skill_tree": {"sha256": "b" * 64}},
+                *(
+                    [
+                        {
+                            "name": "create-podway-procedure",
+                            "skill_tree": {"sha256": "b" * 64},
+                        }
+                    ]
+                    if candidate
+                    else []
+                ),
             ]
         }
 
@@ -60,10 +70,15 @@ def environment(tmp_path, monkeypatch):
         checkout=tmp_path,
         marketplace="fixture",
         profile=profile,
+        profile_digest=lambda name: f"{name}-digest",
+        job={"job_id": "fixture-job", "lease_generation": "1"},
         inputs={
             "candidate": {"git_sha": "a" * 40},
             "podway_upgrade": {
                 "contract_generation": 2,
+                "paired_skill_tree_sha256": {
+                    name: "b" * 64 for name in ("use-podway", "create-podway-procedure")
+                },
                 "source_commit": "released-source",
                 "contract_manifest_digest": "sha256:" + "c" * 64,
             },
@@ -82,7 +97,7 @@ def environment(tmp_path, monkeypatch):
                     "schema": "podway.output/v4",
                     "result": {
                         "schema": "podway.version-result/v2",
-                        "version": "v0.2.15" if candidate else "v0.2.14",
+                        "version": "v0.2.19" if candidate else "v0.2.14",
                         **context.inputs["podway_upgrade"],
                     },
                 }
@@ -133,11 +148,9 @@ def test_manual_phase_captures_are_not_overwritten(environment):
     assert run.call_count == 1
 
 
-def test_restore_requires_candidate_and_exact_baseline_inventory(environment):
+def test_restore_requires_exact_baseline_inventory(environment):
     context, state, binary, results, _run, skills = environment
     upgrade.run(context, "prepare", skills)
-    with pytest.raises(upgrade.lib.RecipeError):
-        upgrade.run(context, "consumer-cleanup", skills)
     binary.write_bytes(b"candidate")
     upgrade.run(context, "candidate", skills)
     binary.write_bytes(b"prior")
@@ -336,3 +349,53 @@ def test_native_driver_preserves_invalid_cleanup_history(
     result = json.loads((results / "result.json").read_text())
     assert result["outcome"] == "incomplete"
     assert result["consumer_cleanup"] == "unverified"
+
+
+def test_partial_install_can_restore_without_candidate_receipt(
+    environment, monkeypatch
+):
+    context, _state, binary, results, _run, skills = environment
+    upgrade.run(context, "prepare", skills)
+    binary.write_bytes(b"candidate")
+    monkeypatch.setattr(
+        upgrade.lib,
+        "skill_tree_digest",
+        lambda _root, path: (
+            "c" * 64 if path.name == "create-podway-procedure" else "b" * 64
+        ),
+    )
+    with pytest.raises(upgrade.lib.RecipeError, match="create-podway-procedure"):
+        upgrade.run(context, "candidate", skills)
+    assert not (results / "candidate.json").exists()
+
+    binary.write_bytes(b"prior")
+    assert upgrade.run(context, "consumer-cleanup", skills) == 0
+    restored = json.loads((results / "consumer-cleanup.json").read_bytes())
+    assert restored["consumer_cleanup"] == "verified"
+    assert restored["candidate_verification"] == "unobserved"
+    assert not (results / "candidate.json").exists()
+
+
+@pytest.mark.parametrize("foreign", ["baseline-job", "baseline-profile", "candidate"])
+def test_partial_install_cannot_restore_with_foreign_observation(environment, foreign):
+    context, _state, _binary, results, native, skills = environment
+    upgrade.run(context, "prepare", skills)
+    baseline = results / "prepared.json"
+    data = json.loads(baseline.read_bytes())
+    if foreign == "baseline-job":
+        baseline.write_text(json.dumps(data | {"job": {"job_id": "other-job"}}))
+    elif foreign == "baseline-profile":
+        baseline.write_text(json.dumps(data | {"stable_profile_sha256": "other"}))
+    else:
+        (results / "candidate.json").write_text(
+            json.dumps(
+                data | {"phase": "candidate", "candidate_profile_sha256": "other"}
+            )
+        )
+    calls = native.call_count
+    with pytest.raises(
+        upgrade.lib.RecipeError, match="baseline belongs|candidate observation"
+    ):
+        upgrade.run(context, "consumer-cleanup", skills)
+    assert native.call_count == calls
+    assert not (results / "consumer-cleanup.json").exists()

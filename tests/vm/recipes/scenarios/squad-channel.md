@@ -1,12 +1,17 @@
 # Installed Squad Channel verification
 
+Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+A v0.2.17 baseline requires its exact sealed previous input and original writer.
+Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+The actual installed results come from the separately authorized VM Job.
+
 EPIC-044 Validation owns the installed observations. Select
 `make test-vm-host SUITE=squad-channel MODE=manual` under the explicit VM-test
 authority and the [host runbook](../../../../docs/ops/haepari-vm-verification.md).
 Use one registered `utm-macos` Job, the shared `HAEPARI_HOME`, private guest
 context, and an empty physical mode-0700 run directory. Supply the clean
 committed `AQUARIUM_VM_CANDIDATE_SHA`, `AQUARIUM_VM_BASELINE_PROFILE` and the
-sealed official v0.2.17 `AQUARIUM_VM_PODWAY_RELEASE`. A v0.2.16 baseline also
+sealed official v0.2.19 `AQUARIUM_VM_PODWAY_RELEASE`. A v0.2.17 baseline also
 requires its sealed `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
 
 ## Capture in the held Job

@@ -350,13 +350,15 @@ def run(
         "fixture_sha256": manifest_digest,
         "profile_sha256": context.profile_digest("podway-candidate"),
     }
-    baseline_fixture = fixture / "released" if observe_environment else fixture
-    candidate_fixture = fixture / "gen2" if observe_environment else fixture
+    scoped = context.inputs["podway_upgrade"]["version"] == "v0.2.19"
+    separate_fixtures = scoped or observe_environment is not None
+    baseline_fixture = fixture / "released" if separate_fixtures else fixture
+    candidate_fixture = fixture / "gen2" if separate_fixtures else fixture
     fixture_paths = {
         "released": str(baseline_fixture),
         "generation_2": str(candidate_fixture),
     }
-    if observe_environment:
+    if separate_fixtures:
         binding["fixture_paths"] = fixture_paths
     prepared = results / "prepared.json"
     if phase == "prepare":
@@ -445,6 +447,10 @@ def run(
         tools = observe_tools(context, "candidate")
         if observe_environment:
             seed_squad_fixture(candidate_fixture, cases["fixture"])
+        elif scoped:
+            if (candidate_fixture / ".podway/runtime").exists():
+                raise lib.RecipeError("Preserve the existing candidate runtime fixture")
+            seed(candidate_fixture, cases["fixture"])
         publish(
             results / "candidate.json",
             {

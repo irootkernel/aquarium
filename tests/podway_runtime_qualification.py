@@ -13,915 +13,56 @@ import sys
 import tempfile
 import time
 import uuid
-from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from hashlib import sha1
 from pathlib import Path
-from threading import Event
 from typing import Any, Self
+from uuid import uuid4
 
 import yaml
 
+ROOT = Path(__file__).resolve().parents[1]
+SHARED = ROOT / "plugins/aquarium/shared"
+sys.path.insert(0, str(SHARED))
+from adaptive_admission import NativeClient, read_pair_package, source_records
+from adaptive_bundles import BundleError, sha256
+from adaptive_definitions import canonical_json, definition_id, pair_key
+from adaptive_design import scoped_apply_documents, scoped_diff_approval
+from adaptive_execution import scoped_item, scoped_scalar, scoped_store_journal
+from adaptive_finalization import (
+    apply_owner_effect,
+    scoped_git_images,
+    scoped_stage,
+    scoped_task_commit,
+    scoped_write_records,
+)
+
 OUTPUT_SCHEMA = "podway.output/v4"
 ERROR_SCHEMA = "podway.error/v2"
-OBSERVATION_SCHEMA = "podway.observation-result/v6"
-EXPECTED_VERSION = "v0.2.17"
-RELEASE_SOURCE_COMMIT = "31cbd110573271ea3376cb07eb961f3dc257a05d"
+OBSERVATION_SCHEMA = "podway.observation-result/v8"
+EXPECTED_VERSION = "v0.2.19"
+RELEASE_SOURCE_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
+RELEASE_BINARY_SHA256 = (
+    "f28ab86d469643797c95f66a8f0148884435374237b6f89409f0b9f682f98615"
+)
+RELEASE_BUILD_IDENTITY = (
+    "sha256:8c6a30c582c0bceebec580f3b224a1b3bde726358dc228db36ff52e17688bc2f"
+)
 COMMAND_TIMEOUT_SECONDS = 20
 # The delegated Task scenario needs 150 loop iterations and about 576s; allow
 # room for required rework coverage and variation in native command latency.
 RUN_TIMEOUT_SECONDS = 900
+GOAL_RUNTIME_TIMEOUT_SECONDS = 1800
 MAX_GRAPH_STEPS = 192
 MAX_PARALLEL_RUNTIMES = 4
 CONTRACT_MANIFEST_DIGEST = (
-    "sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100"
+    "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
 )
-
-TASK_REVIEW_ENTRY_NODES = {
-    "mulgae": "enter-mulgae-review-route",
-    "herdr": "enter-herdr-review-route",
-    "subagent-review": "enter-subagent-review-route",
-    "waived": "enter-waived-review-route",
-}
-
-SUCCESS_OPTIONS = {
-    "decide-plan-assessment": "passed",
-    "decide-implementation-assessment": "passed",
-    "decide-refinement-assessment": "passed",
-    "decide-documentation-assessment": "passed",
-    "decide-work-assessment": "passed",
-    "decide-goal-evidence-assessment": "passed",
-    "decide-context-assessment": "passed",
-    "decide-discovery-assessment": "passed",
-    "decide-draft-assessment": "passed",
-    "decide-challenge-assessment": "passed",
-    "decide-quality-assessment": "passed",
-    "decide-application-assessment": "passed",
-    "decide-baseline-assessment": "passed",
-    "decide-investigation-assessment": "passed",
-    "decide-proposal-assessment": "passed",
-    "decide-remediation-assessment": "passed",
-    "confirm-remediation-group-settlement": "verified",
-    "decide-remediation-groups": "complete",
-    "decide-validation-evidence-assessment": "passed",
-    "confirm-audit-checkpoint": "ready",
-    "confirm-re-audit-checkpoint": "ready",
-    "confirm-goal-assessment-applicability": "current",
-    "confirm-stopped-goal-assessment-applicability": "current",
-    "confirm-task-assessment-applicability": "current",
-    "confirm-stopped-task-assessment-applicability": "current",
-    "confirm-design-assessment-applicability": "current",
-    "confirm-diagnosis-assessment-applicability": "current",
-    "confirm-evaluator-validation-applicability": "current",
-    "confirm-evaluator-stopped-validation-applicability": "current",
-    "confirm-application-approval": "current",
-    "confirm-documentation-approval": "current",
-    "confirm-closeout-substitute-applicability": "current",
-    "confirm-verification-operation": "check-passed",
-    "approve-closeout": "approved",
-    "approve-stopped-closeout": "approved",
-    "approve-diff": "approved",
-    "review-applied": "accepted",
-    "classify-scope": "task",
-    "decide-cause": "established",
-    "decide-evidence": "clean",
-    "decide-goal-rework-authority": "remediation",
-    "confirm-goal-rework-effect-authority": "authorized",
-    "confirm-review-evidence-authority": "authorized",
-    "decide-low-handling": "settle",
-    "decide-low-completion": "completed",
-    "decide-low-result": "passed",
-    "classify-local-corrections": "none",
-    "classify-local-evidence-corrections": "none",
-    "classify-local-incomplete-corrections": "none",
-    "confirm-local-corrections-settled": "settled",
-    "confirm-local-corrections-eligibility": "local",
-    "confirm-local-evidence-corrections-eligibility": "local",
-    "confirm-local-incomplete-corrections-eligibility": "local",
-    "confirm-local-corrections-consistency": "consistent",
-    "confirm-local-evidence-corrections-consistency": "consistent",
-    "confirm-local-incomplete-corrections-consistency": "consistent",
-    "confirm-local-current-completion": "complete",
-    "confirm-local-required-evidence": "complete",
-    "decide-operational-evidence": "passed",
-    "decide-review-basis": "native-review",
-    "decide-final-review": "validated",
-    "confirm-final-review-route-binding": "bound",
-    "decide-final-review-operation": "assessed",
-    "confirm-final-assessment-ordinal": "work-unit",
-    "confirm-assessed-final-review-provenance": "valid",
-    "confirm-remediation-assessed-final-review-provenance": "valid",
-    "confirm-unassessed-final-review-provenance": "valid",
-    "determine-final-backend-applicability": "required",
-    "confirm-final-route-settlement": "change-safe",
-    "choose-current-route-direction": "resume-current",
-    "choose-settled-route-direction": "recover",
-    "decide-final-backend-check": "passed",
-    "decide-final-review-readiness": "passed",
-    "confirm-final-review-findings": "resolved",
-    "confirm-completion-assessment": "complete",
-    "confirm-review-completion": "complete",
-    "decide-required-evidence": "complete",
-    "decide-current-blockers": "clear",
-    "decide-validation-rework-authority": "remediation",
-    "confirm-validation-rework-effect-authority": "authorized",
-    "decide-gaps": "clean",
-    "decide-validation-pass": "initial-audit",
-    "decide-remediation-audit-authority": "current-envelope",
-    "decide-remediation-audit-scope": "full",
-    "decide-re-audit": "clean",
-    "decide-quality": "passed",
-    "decide-review": "clean",
-    "validate-review-route-entry": "planned",
-    "confirm-changed-review-continuity": "pass",
-    "authorize-planned-review-route": "planned-mulgae",
-    "enter-mulgae-review-route": "start",
-    "enter-herdr-review-route": "start",
-    "enter-subagent-review-route": "start",
-    "enter-waived-review-route": "start",
-    "confirm-goal-assessment-core": "ready",
-    "confirm-stopped-goal-assessment-core": "ready",
-    "confirm-stopped-goal-boundary": "confirmed",
-    "confirm-review-route-binding": "mulgae",
-    "decide-mulgae-review-operation": "assessed",
-    "decide-herdr-review-operation": "assessed",
-    "decide-subagent-review-operation": "assessed",
-    "confirm-assessment-ordinal": "work-unit",
-    "confirm-first-review-evidence": "mulgae",
-    "confirm-extra-review-evidence": "mulgae",
-    "confirm-mulgae-provenance": "delegated",
-    "confirm-static-delegated-provenance": "delegated",
-    "confirm-waived-provenance": "waived",
-    "confirm-incomplete-mulgae-provenance": "delegated",
-    "confirm-incomplete-static-delegated-provenance": "delegated",
-    "decide-planned-mulgae-review-operation": "completed",
-    "decide-planned-herdr-review-operation": "completed",
-    "decide-planned-subagent-review-operation": "completed",
-    "decide-planned-waiver-review-operation": "waived",
-    "decide-changed-mulgae-review-operation": "completed",
-    "decide-changed-herdr-review-operation": "completed",
-    "decide-changed-subagent-review-operation": "completed",
-    "decide-changed-waiver-review-operation": "waived",
-    "confirm-completed-assessment-ordinal": "first",
-    "confirm-waived-assessment-ordinal": "first",
-    "confirm-extra-assessment-ordinal": "authorized-extra",
-    "confirm-first-route-evidence": "mulgae-pass",
-    "confirm-second-route-evidence": "mulgae-pass",
-    "confirm-third-route-evidence": "mulgae-pass",
-    "confirm-extra-route-evidence": "mulgae-pass",
-    "confirm-hardening-review-eligibility": "eligible",
-    "confirm-hardening-record": "recorded",
-    "decide-backend-check": "non-failing",
-    "decide-task-rework-authority": "remediation",
-    "decide-implementation-owner": "clear",
-    "decide-verification-owner": "clear",
-    "decide-documentation-owner": "clear",
-    "decide-verification": "passed",
-    "confirm-review-findings": "resolved",
-    "confirm-waived-review-findings": "resolved",
-    "confirm-mulgae-pass-finding-validity": "resolved",
-    "confirm-mulgae-fail-finding-validity": "resolved",
-    "confirm-herdr-finding-validity": "resolved",
-    "confirm-subagent-review-finding-validity": "resolved",
-    "confirm-waived-finding-validity": "resolved",
-    "assess-goal": "achieved",
-    "assess-stopped-goal": "not-achieved",
-}
-
-GOAL_COMPLETED_ASSESSMENT_NODES = frozenset(
-    {
-        "confirm-first-route-evidence",
-        "confirm-second-route-evidence",
-        "confirm-third-route-evidence",
-        "confirm-extra-route-evidence",
-    }
-)
-
-TASK_OWNER_SCENARIOS = {
-    "task-completion-implementation-owner": "implementation-rework-obligations",
-    "task-completion-verification-owner": "verification-rework-obligations",
-    "task-completion-documentation-owner": "documentation-rework-obligations",
-}
-
-COMPLETION_GAP_SCENARIOS = {
-    "goal-completion-unmet": ("aquarium-goal-v2", "unmet"),
-    "goal-completion-unverified": ("aquarium-goal-v2", "unverified"),
-    "validation-completion-unmet": ("aquarium-validation-v2", "unmet"),
-    "validation-completion-unverified": ("aquarium-validation-v2", "unverified"),
-}
-
-STOP_EVIDENCE_SCENARIOS = {
-    "task-stop-preserves-completion": ("aquarium-task-v2", "review"),
-    "goal-stop-preserves-completion": ("aquarium-goal-v2", "record-evidence"),
-    "validation-stop-preserves-completion": (
-        "aquarium-validation-v2",
-        "final-review",
-    ),
-}
-TASK_CONFIRMATION_SCENARIOS = {
-    "task-confirmation-only-wait",
-    "task-stop-preserves-completion",
-}
-GOAL_CLOSEOUT_GAP_SCENARIOS = {
-    "goal-closeout-unmet-wait",
-    "goal-stop-preserves-completion",
-}
-VALIDATION_CONFIRMATION_SCENARIOS = {
-    "validation-medium-wait",
-    "validation-stop-preserves-completion",
-}
-
-
-def completed_low_settlement_destination(procedure_id: str) -> str:
-    return "confirm-goal-assessment-core"
-
-
-def task_review_kind(ordinal: int) -> str:
-    if isinstance(ordinal, bool) or not isinstance(ordinal, int) or ordinal < 0:
-        raise RuntimeQualificationError(f"invalid Task assessment ordinal: {ordinal!r}")
-    return "work-unit" if ordinal <= 3 else "remediation-confirmation"
-
-
-GOAL_OPERATIONAL_VARIANTS = (
-    ("verification-fail-review-pass", "fail", "pass", "verification-incomplete"),
-    (
-        "verification-inconclusive-review-pass",
-        "inconclusive",
-        "pass",
-        "verification-incomplete",
-    ),
-    ("verification-pass-review-fail", "pass", "fail", "review-incomplete"),
-    (
-        "verification-pass-review-inconclusive",
-        "pass",
-        "inconclusive",
-        "review-incomplete",
-    ),
-    ("verification-pass-review-pass", "pass", "pass", "passed"),
-)
-
-LOW_BLOCKER_ROUTE_CASES = {
-    "task-low-blocker-implementation": ("task", "implementation", "remediation"),
-    "task-low-blocker-verification": ("task", "verification", "remediation"),
-    "task-low-blocker-documentation": ("task", "documentation", "remediation"),
-    "task-low-blocker-stop": ("task", "implementation", "stop"),
-    "task-low-blocker-one-shot": ("task", "implementation", "one-shot"),
-    "goal-low-blocker-remediation": ("goal", None, "remediation"),
-    "validation-low-blocker-remediation": ("validation", None, "remediation"),
-}
-
-VALIDATION_FINAL_REVIEW_SCENARIOS = {
-    "validation-review-fail": ("fail", None, "review-operation-incomplete"),
-    "validation-review-inconclusive": (
-        "inconclusive",
-        None,
-        "review-operation-incomplete",
-    ),
-    "validation-review-pass-gaps-1": ("pass", 1, "incomplete"),
-    "validation-review-pass-gaps-0": ("pass", 0, "validated"),
-}
-
-LOW_BLOCKER_SCENARIOS = {
-    "low-blocker-wait": {
-        "source_kind": "review",
-        "source_id": "fixture:review:goal:01",
-        "frozen_low_ids": ["fixture:goal:low:01", "fixture:goal:low:02"],
-        "blocker": {
-            "id": "fixture:blocker:goal:01",
-            "description": (
-                "The goal fixture-owned acceptance invariant remains unsatisfied."
-            ),
-            "affected_scope": "fixture/goal-owned-component",
-        },
-    },
-    "validation-low-blocker-wait": {
-        "source_kind": "audit",
-        "source_id": "audit:A1",
-        "frozen_low_ids": ["audit:A1:L1", "audit:A1:L2"],
-        "blocker": {
-            "id": "fixture:blocker:validation:01",
-            "description": (
-                "The validation fixture-owned acceptance invariant remains unsatisfied."
-            ),
-            "affected_scope": "fixture/validation-owned-component",
-        },
-    },
-}
-for scenario_name, (
-    procedure_kind,
-    phase_owner,
-    direction,
-) in LOW_BLOCKER_ROUTE_CASES.items():
-    LOW_BLOCKER_SCENARIOS[scenario_name] = {
-        "source_kind": "review",
-        "source_id": f"fixture:review:{procedure_kind}:01",
-        "frozen_low_ids": [f"fixture:{procedure_kind}:low:01"],
-        "blocker": {
-            "id": f"fixture:blocker:{procedure_kind}:{phase_owner or 'work'}",
-            "description": "A new current blocker differs from the reviewed zero phase obligations.",
-            "affected_scope": f"fixture/{procedure_kind}/{phase_owner or 'work'}",
-        },
-    }
-    if procedure_kind == "goal":
-        LOW_BLOCKER_SCENARIOS[scenario_name]["frozen_low_ids"] = [
-            "fixture:goal:low:01",
-            "fixture:goal:low:02",
-        ]
-    elif procedure_kind == "validation":
-        LOW_BLOCKER_SCENARIOS[scenario_name].update(
-            source_kind="audit",
-            source_id="audit:A1",
-            frozen_low_ids=["audit:A1:L1", "audit:A1:L2"],
-        )
-
-
-GOAL_KIND_SCENARIOS = {
-    "goal-kind-member-closeout": ("member-task", "validated-closeout"),
-    "goal-kind-prevalidation-closeout": (
-        "pre-validation-remediation",
-        "validated-closeout",
-    ),
-    "goal-kind-epic-closeout": ("epic-closeout", "validated-closeout"),
-    "goal-kind-member-native": ("member-task", "native-review"),
-}
-
-ROUTE_QUALIFICATION_SCENARIOS = {
-    f"{procedure_id.removeprefix('aquarium-').removesuffix('-v2')}-route-{route}": (
-        procedure_id,
-        route,
-    )
-    for procedure_id in (
-        "aquarium-task-v2",
-        "aquarium-goal-v2",
-        "aquarium-validation-v2",
-    )
-    for route in ("mulgae", "herdr", "subagent-review", "waived")
-}
-
-GOAL_RESUME_PROVIDER_MISMATCH_SCENARIOS = {
-    "goal-resume-provider-mismatch-rejected",
-}
-
-GOAL_RECOVERY_SCENARIOS = {
-    "goal-resume-changed-herdr-after-incomplete",
-    *GOAL_RESUME_PROVIDER_MISMATCH_SCENARIOS,
-}
-
-VALIDATION_RESUME_PROVIDER_MISMATCH_SCENARIOS = {
-    "validation-resume-provider-mismatch-rejected",
-}
-
-VALIDATION_RECOVERY_SCENARIOS = {
-    "validation-resume-changed-herdr-after-incomplete",
-    *VALIDATION_RESUME_PROVIDER_MISMATCH_SCENARIOS,
-}
-
-VALIDATION_WAIVER_FOLLOWUP_SCENARIOS = {
-    "validation-waiver-followup-preserves-prior",
-}
-
-VALIDATION_PROVIDER_LOW_SCENARIO = "validation-provider-low-settlement"
-VALIDATION_LOW_SETTLEMENT_SCENARIOS = {
-    "standard",
-    VALIDATION_PROVIDER_LOW_SCENARIO,
-}
-
-TASK_RESUME_SCENARIOS = {
-    "task-resume-active-mulgae": {
-        "route": "mulgae",
-        "operation": "failed",
-        "prior_state": "active-or-unknown",
-        "readiness": "current-route-only",
-        "direction": "resume-current",
-    },
-    "task-current-only-switch-rejected": {
-        "route": "mulgae",
-        "operation": "failed",
-        "prior_state": "active-or-unknown",
-        "readiness": "current-route-only",
-        "direction": "switch-route",
-    },
-    "task-current-only-waive-rejected": {
-        "route": "mulgae",
-        "operation": "failed",
-        "prior_state": "active-or-unknown",
-        "readiness": "current-route-only",
-        "direction": "waive",
-    },
-    "task-resume-terminal-herdr": {
-        "route": "herdr",
-        "operation": "incomplete",
-        "prior_state": "terminal-incomplete-or-failed",
-        "readiness": "safe-to-change",
-        "direction": "resume-current",
-    },
-    "task-switch-with-waiver-basis-rejected": {
-        "route": "mulgae",
-        "effective_route": "waived",
-        "operation": "failed",
-        "prior_state": "terminal-incomplete-or-failed",
-        "readiness": "safe-to-change",
-        "direction": "switch-route",
-        "checkpoint_basis": "explicit-waiver",
-        "rejection_node": "confirm-changed-review-continuity",
-        "rejection_option": "pass",
-    },
-    "task-waive-with-route-change-basis-rejected": {
-        "route": "mulgae",
-        "effective_route": "herdr",
-        "operation": "failed",
-        "prior_state": "terminal-incomplete-or-failed",
-        "readiness": "safe-to-change",
-        "direction": "waive",
-        "checkpoint_basis": "explicit-route-change",
-        "rejection_node": "confirm-changed-review-continuity",
-        "rejection_option": "pass",
-    },
-    "task-resume-with-explicit-change-rejected": {
-        "route": "mulgae",
-        "operation": "failed",
-        "prior_state": "terminal-incomplete-or-failed",
-        "readiness": "safe-to-change",
-        "direction": "resume-current",
-        "checkpoint_basis": "explicit-route-change",
-        "rejection_node": "validate-review-route-entry",
-        "rejection_option": "resumed",
-    },
-    "task-planned-with-direction-rejected": {
-        "route": "herdr",
-        "operation": "failed",
-        "prior_state": "not-applicable",
-        "readiness": "not-applicable",
-        "direction": "switch-route",
-        "planned_only": True,
-        "rejection_node": "authorize-planned-review-route",
-        "rejection_option": "planned-herdr",
-    },
-    "task-completed-switch-herdr": {
-        "route": "mulgae",
-        "effective_route": "herdr",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "switch-route",
-        "checkpoint_basis": "explicit-route-change",
-        "completed_transition": True,
-    },
-    "task-legacy-orca-switch-herdr": {
-        "route": "mulgae",
-        "prior_route": "orca",
-        "effective_route": "herdr",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "switch-route",
-        "checkpoint_basis": "explicit-route-change",
-        "completed_transition": True,
-    },
-    "task-completed-waiver": {
-        "route": "mulgae",
-        "effective_route": "waived",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "waive",
-        "checkpoint_basis": "explicit-waiver",
-        "completed_transition": True,
-    },
-    "task-completed-switch-with-waiver-basis-rejected": {
-        "route": "mulgae",
-        "effective_route": "waived",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "switch-route",
-        "checkpoint_basis": "explicit-waiver",
-        "completed_transition": True,
-        "rejection_node": "confirm-changed-review-continuity",
-        "rejection_option": "pass",
-    },
-    "task-completed-waive-with-route-change-basis-rejected": {
-        "route": "mulgae",
-        "effective_route": "herdr",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "waive",
-        "checkpoint_basis": "explicit-route-change",
-        "completed_transition": True,
-        "rejection_node": "confirm-changed-review-continuity",
-        "rejection_option": "pass",
-    },
-    "task-completed-continue-mulgae": {
-        "route": "mulgae",
-        "effective_route": "mulgae",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "continue-current",
-        "checkpoint_basis": "continued-checkpoint",
-        "completed_transition": True,
-        "continued_checkpoint": True,
-    },
-    "task-completed-continue-waiver": {
-        "route": "waived",
-        "effective_route": "waived",
-        "operation": "waived",
-        "prior_operation": "waived",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "continue-current",
-        "checkpoint_basis": "continued-checkpoint",
-        "completed_transition": True,
-        "continued_checkpoint": True,
-    },
-    "task-completed-continue-herdr": {
-        "route": "herdr",
-        "effective_route": "herdr",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "continue-current",
-        "checkpoint_basis": "continued-checkpoint",
-        "completed_transition": True,
-        "continued_checkpoint": True,
-    },
-    "task-completed-continue-subagent-review": {
-        "route": "subagent-review",
-        "effective_route": "subagent-review",
-        "operation": "complete",
-        "prior_operation": "complete",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "continue-current",
-        "checkpoint_basis": "continued-checkpoint",
-        "completed_transition": True,
-        "continued_checkpoint": True,
-    },
-    "task-completed-waiver-switch-subagent-review": {
-        "route": "waived",
-        "effective_route": "subagent-review",
-        "operation": "waived",
-        "prior_operation": "waived",
-        "prior_state": "terminal-complete",
-        "readiness": "completed-checkpoint",
-        "direction": "switch-route",
-        "checkpoint_basis": "explicit-route-change",
-        "completed_transition": True,
-    },
-}
-
-TASK_DIRECTION_MISMATCH_SCENARIOS = {
-    scenario
-    for scenario, configuration in TASK_RESUME_SCENARIOS.items()
-    if "rejection_node" in configuration
-}
-
-TASK_COMPLETED_CHANGE_SCENARIOS = {
-    scenario
-    for scenario, configuration in TASK_RESUME_SCENARIOS.items()
-    if configuration.get("completed_transition")
-}
-
-TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS = (
-    TASK_COMPLETED_CHANGE_SCENARIOS - TASK_DIRECTION_MISMATCH_SCENARIOS
-)
-
-GROUPED_TASK_OWNERS = {
-    "task-grouped-implementation": ("implementation", "prepare-implementation"),
-    "task-grouped-refinement": ("refinement", "refine"),
-    "task-grouped-verification": ("verification", "verify"),
-}
-
-GROUPED_EVIDENCE_OWNERS = {
-    "design-context-evidence": ("aquarium-design-v2", "discovery", "capture-context"),
-    "design-discovery-evidence": ("aquarium-design-v2", "discovery", "discover"),
-    "war-room-baseline-evidence": (
-        "aquarium-war-room-v2",
-        "investigation",
-        "capture-baseline",
-    ),
-    "war-room-investigation-evidence": (
-        "aquarium-war-room-v2",
-        "investigation",
-        "investigate",
-    ),
-}
-
-ISOLATED_BOUNDED_SCENARIOS = (
-    TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS
-    | GOAL_RESUME_PROVIDER_MISMATCH_SCENARIOS
-    | VALIDATION_RESUME_PROVIDER_MISMATCH_SCENARIOS
-    | GROUPED_TASK_OWNERS.keys()
-    | GROUPED_EVIDENCE_OWNERS.keys()
-)
-
-
-def route_qualification_provenance(route: str) -> str:
-    return {
-        "mulgae": "mulgae-reviewer:official-runtime",
-        "herdr": "herdr-reviewer:official-runtime",
-        "subagent-review": "host-delegation:official-runtime",
-        "waived": "coordinator-waiver",
-    }[route]
-
-
-def route_qualification_evidence_reference(route: str, scenario: str) -> str:
-    kind = {
-        "mulgae": "mulgae-root",
-        "herdr": "herdr-lifecycle",
-        "subagent-review": "host-delegation",
-        "waived": "coordinator-waiver",
-    }[route]
-    return f"{kind}:official-runtime:{scenario}"
-
-
-LOCAL_CORRECTION_SCENARIOS = {
-    f"{family}-local-{mode}": (f"aquarium-{family}-v2", mode)
-    for family in ("task", "goal", "validation")
-    for mode in ("settled", "retry")
-}
-
-LOCAL_CORRECTION_SOURCE_ITEMS = {
-    "aquarium-task-v2": ("review", "effective-medium-or-higher-findings"),
-    "aquarium-goal-v2": ("record-evidence", "effective-medium-or-higher-findings"),
-    "aquarium-validation-v2": ("final-review", "medium-or-higher-findings"),
-}
-
-EXPECTED_NATIVE_CASE_VARIANTS = {
-    "C-17": set(LOCAL_CORRECTION_SCENARIOS),
-    "C-01": {"audit-2-provider-0"},
-    "C-02": {"audit-2-provider-1"},
-    "C-03": {
-        "aquarium-goal-v2",
-        "aquarium-task-v2",
-        "aquarium-validation-v2",
-    },
-    "C-04": {
-        "verification-fail-review-pass",
-        "verification-inconclusive-review-pass",
-        "verification-pass-review-pass",
-    },
-    "C-05": {
-        "verification-pass-review-fail",
-        "verification-pass-review-inconclusive",
-        "verification-pass-review-pass",
-    },
-    "C-06": {
-        "aquarium-goal-v2",
-        "aquarium-task-v2",
-        "aquarium-validation-v2",
-    },
-    "C-07": {
-        "aquarium-goal-v2",
-        "aquarium-task-v2",
-        "aquarium-validation-v2",
-    },
-    "C-08": {
-        "goal-low-blocker-wait",
-        "validation-low-blocker-wait",
-        *LOW_BLOCKER_ROUTE_CASES,
-    },
-    "C-09": set(GOAL_KIND_SCENARIOS),
-    "C-10": {
-        "goal-closeout-unmet-wait",
-        "goal-medium-wait",
-        "goal-stop-preserves-completion",
-        "task-confirmation-only-wait",
-        "task-stop-preserves-completion",
-        "validation-medium-wait",
-        "validation-stop-preserves-completion",
-    },
-    "C-16": set(VALIDATION_FINAL_REVIEW_SCENARIOS),
-}
-
-CASE_ASSERTIONS = {
-    "C-17": [
-        "a positive local candidate reached current settlement and final judgment",
-        "source Medium severity and criterion gap remained historical",
-        "failed local checks rejected the passing route then retried without another review",
-        "local settlement preserved the original provider assessment count",
-    ],
-    "C-01": [
-        "validated guard rejected pending audit Low obligations",
-        "domain state unchanged after rejection",
-        "audit-only settlement reached goal assessment",
-    ],
-    "C-02": [
-        "audit and provider namespaces survived consolidation",
-        "all source identities received fixture dispositions",
-        "completed settlement preserved historical source counts",
-    ],
-    "C-03": ["completed Low settlement bypassed review and audit nodes"],
-    "C-04": ["zero-finding verification failures rejected operational success"],
-    "C-05": ["zero-finding review-readiness failures rejected operational success"],
-    "C-06": ["failed Low verification rejected the passing route"],
-    "C-07": ["pending Low dispositions rejected completion"],
-    "C-08": [
-        "exact current settlement source and blocker content was readable at the wait action",
-        "current settlement blocker used remaining authority or an unset user choice",
-        "fresh Task phase ownership overrode historical zero review obligations",
-        "Task stop and one-shot correction preserved current Low blocker evidence",
-    ],
-    "C-09": ["goal kind independently constrained the closeout substitute"],
-    "C-10": [
-        "rework evidence routed to an unset user choice",
-        "goal authority guards rejected the opposite remediation mode",
-        "each exercised user decision authorized only one correction pass",
-        "user stop preserved completion evidence and direction through goal assessment",
-        "stopped work produced a not-achieved goal outcome",
-    ],
-    "C-16": [
-        "validation final-review outcomes and evidence gaps selected distinct routes",
-        "guard rejection preserved domain state",
-    ],
-}
-
-
-def wait_scenario_specs() -> tuple[tuple[str, str], ...]:
-    return (
-        *(
-            (f"aquarium-{kind}-v2.yaml", name)
-            for name, (kind, _owner, _direction) in LOW_BLOCKER_ROUTE_CASES.items()
-        ),
-        ("aquarium-goal-v2.yaml", "low-blocker-wait"),
-        ("aquarium-validation-v2.yaml", "validation-low-blocker-wait"),
-        ("aquarium-goal-v2.yaml", "medium-wait"),
-        ("aquarium-goal-v2.yaml", "goal-closeout-unmet-wait"),
-        ("aquarium-validation-v2.yaml", "validation-medium-wait"),
-        ("aquarium-task-v2.yaml", "task-confirmation-only-wait"),
-        *(
-            ("aquarium-task-v2.yaml", scenario)
-            for scenario in TASK_RESUME_SCENARIOS
-            if scenario not in TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS
-        ),
-    )
-
-
-def terminal_scenario_specs() -> tuple[tuple[str, str], ...]:
-    return (
-        *((scenario, "aquarium-task-v2.yaml") for scenario in GROUPED_TASK_OWNERS),
-        *(
-            (scenario, f"{procedure}.yaml")
-            for scenario, (procedure, _phase, _owner) in GROUPED_EVIDENCE_OWNERS.items()
-        ),
-        *(
-            (scenario, f"{procedure_id}.yaml")
-            for scenario, (procedure_id, _mode) in LOCAL_CORRECTION_SCENARIOS.items()
-        ),
-        *(
-            (scenario, f"{procedure_id}.yaml")
-            for scenario, (procedure_id, _route) in (
-                ROUTE_QUALIFICATION_SCENARIOS.items()
-            )
-        ),
-        *(
-            (scenario, "aquarium-goal-v2.yaml")
-            for scenario in sorted(GOAL_RECOVERY_SCENARIOS)
-        ),
-        *(
-            (scenario, "aquarium-validation-v2.yaml")
-            for scenario in sorted(VALIDATION_RECOVERY_SCENARIOS)
-        ),
-        *(
-            (scenario, "aquarium-validation-v2.yaml")
-            for scenario in sorted(VALIDATION_WAIVER_FOLLOWUP_SCENARIOS)
-        ),
-        ("goal-operational-matrix", "aquarium-goal-v2.yaml"),
-        ("task-completion-unverified", "aquarium-task-v2.yaml"),
-        ("task-completion-mixed-owners", "aquarium-task-v2.yaml"),
-        ("task-finding-inconsistent", "aquarium-task-v2.yaml"),
-        ("goal-finding-inconsistent", "aquarium-goal-v2.yaml"),
-        ("goal-hardening-defer", "aquarium-goal-v2.yaml"),
-        *(
-            (scenario, "aquarium-task-v2.yaml")
-            for scenario in sorted(TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS)
-        ),
-        *(
-            (scenario, "aquarium-task-v2.yaml")
-            for scenario in (
-                *TASK_OWNER_SCENARIOS,
-                "task-completion-owner-inconsistent",
-            )
-        ),
-        *(
-            (scenario, f"{procedure_id}.yaml")
-            for scenario, (procedure_id, _gap) in COMPLETION_GAP_SCENARIOS.items()
-        ),
-        *((scenario, "aquarium-goal-v2.yaml") for scenario in GOAL_KIND_SCENARIOS),
-        *(
-            (scenario, "aquarium-validation-v2.yaml")
-            for scenario in VALIDATION_FINAL_REVIEW_SCENARIOS
-        ),
-        *(
-            (scenario, f"{procedure_id}.yaml")
-            for scenario, (procedure_id, _source) in STOP_EVIDENCE_SCENARIOS.items()
-        ),
-        (VALIDATION_PROVIDER_LOW_SCENARIO, "aquarium-validation-v2.yaml"),
-        ("war-room-no-work", "aquarium-war-room-v2.yaml"),
-    )
-
-
-def reusable_scenario_specs() -> tuple[tuple[str, str], ...]:
-    return tuple(
-        spec
-        for spec in terminal_scenario_specs()
-        if spec[0] not in ISOLATED_BOUNDED_SCENARIOS
-    )
-
-
-def isolated_scenario_specs() -> tuple[tuple[str, str], ...]:
-    return tuple(
-        spec
-        for spec in terminal_scenario_specs()
-        if spec[0] in ISOLATED_BOUNDED_SCENARIOS
-    )
 
 
 class RuntimeQualificationError(RuntimeError):
     """One bounded external-artifact runtime assertion failed."""
-
-
-class RuntimeJobCancelled(RuntimeQualificationError):
-    """One runtime job stopped after a peer job failed."""
-
-
-class ExpectedCleanupProbe(RuntimeError):
-    """Deliberately unwind one managed runtime to prove failure cleanup."""
-
-
-def low_blocker_fixture(scenario: str, target: str) -> dict[str, Any]:
-    try:
-        definition = LOW_BLOCKER_SCENARIOS[scenario]
-    except KeyError as error:
-        raise RuntimeQualificationError(
-            f"unsupported Low blocker fixture scenario: {scenario!r}"
-        ) from error
-    source_id = definition["source_id"]
-    frozen_low_ids = list(definition["frozen_low_ids"])
-    return {
-        "source_basis": {
-            "source_kind": definition["source_kind"],
-            "source_id": source_id,
-            "frozen_low_ids": frozen_low_ids,
-            "target": target,
-        },
-        "disposition_summary": {
-            "source_id": source_id,
-            "dispositions": [
-                {"id": identity, "disposition": "fixture-recorded"}
-                for identity in frozen_low_ids
-            ],
-            "new_blocker": {
-                **definition["blocker"],
-                "source_id": source_id,
-            },
-        },
-    }
-
-
-def decoded_fixture_object(value: Any, label: str) -> dict[str, Any]:
-    if not isinstance(value, str):
-        raise RuntimeQualificationError(f"{label} was not text")
-    try:
-        decoded = json.loads(value)
-    except json.JSONDecodeError as error:
-        raise RuntimeQualificationError(
-            f"{label} was not valid fixture JSON"
-        ) from error
-    if not isinstance(decoded, dict):
-        raise RuntimeQualificationError(f"{label} was not a fixture object")
-    return decoded
-
-
-def assert_low_blocker_readback(
-    expected: dict[str, Any],
-    source_basis: Any,
-    disposition_summary: Any,
-    blockers: Any,
-    after_target: Any,
-) -> None:
-    if (
-        decoded_fixture_object(source_basis, "Low blocker source basis")
-        != expected["source_basis"]
-        or decoded_fixture_object(
-            disposition_summary, "Low blocker disposition summary"
-        )
-        != expected["disposition_summary"]
-        or type(blockers) is not int
-        or blockers != 1
-        or not isinstance(after_target, str)
-        or after_target != expected["source_basis"]["target"]
-    ):
-        raise RuntimeQualificationError(
-            "Low blocker wait did not preserve its exact settlement evidence"
-        )
 
 
 def sha256_file(path: Path) -> str:
@@ -930,6 +71,171 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def checkout_input(repository: Path, relative: Path) -> Path:
+    path = repository / relative
+    if relative.is_absolute() or ".." in relative.parts or path.resolve() != path:
+        raise RuntimeQualificationError(f"unsafe checkout input: {relative}")
+    if not path.is_file():
+        raise RuntimeQualificationError(f"missing checkout input: {relative}")
+    return path
+
+
+def disposable_checkout(repository: Path) -> None:
+    temporary_root = Path("/tmp").resolve()
+    git = repository / ".git"
+    podway = repository / ".podway"
+    if (
+        repository != repository.resolve()
+        or repository != Path.cwd()
+        or repository == temporary_root
+        or not repository.is_relative_to(temporary_root)
+        or not git.is_dir()
+        or git.is_symlink()
+        or any(path.is_symlink() for path in git.rglob("*"))
+        or any(
+            (git / name).exists() for name in ("commondir", "objects/info/alternates")
+        )
+        or podway.is_symlink()
+        or any(
+            os.path.lexists(podway / name) for name in ("runtime", "procedures/.local")
+        )
+    ):
+        raise RuntimeQualificationError(
+            "use an independent physical /tmp checkout without imported Podway runtime state"
+        )
+
+
+def _check_git_metadata(repository: Path) -> None:
+    """Accept only the local core settings of a standalone, offline copy."""
+    git = repository / ".git"
+    for relative in (
+        "commondir",
+        "gitdir",
+        "config.worktree",
+        "objects/info/alternates",
+        "objects/info/http-alternates",
+        "info/grafts",
+        "worktrees",
+    ):
+        if os.path.lexists(git / relative):
+            raise RuntimeQualificationError(
+                f"external Git metadata is forbidden: {relative}"
+            )
+    config = git / "config"
+    if not config.is_file() or config.is_symlink() or config.stat().st_nlink != 1:
+        raise RuntimeQualificationError("Git config must be an owned regular file")
+    settings = {
+        "repositoryformatversion": {"0"},
+        "filemode": {"true"},
+        "bare": {"false"},
+        "logallrefupdates": {"true", "false"},
+        "ignorecase": {"true", "false"},
+        "precomposeunicode": {"true", "false"},
+        "symlinks": {"true", "false"},
+    }
+    core = False
+    seen = set()
+    for line in config.read_text(encoding="utf-8").splitlines():
+        line = line.strip().lower()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if not core and line == "[core]":
+            core = True
+            continue
+        match = re.fullmatch(r"([a-z]+)\s*=\s*([a-z0-9]+)", line)
+        if not core or match is None:
+            raise RuntimeQualificationError("unsafe local Git config")
+        key, value = match.groups()
+        if key in seen or value not in settings.get(key, ()):
+            raise RuntimeQualificationError(f"unsafe local Git config key: {key}")
+        seen.add(key)
+    if not core or not {"repositoryformatversion", "bare", "filemode"} <= seen:
+        raise RuntimeQualificationError("incomplete standalone Git config")
+    hooks = git / "hooks"
+    if hooks.is_dir() and any(
+        not path.name.endswith(".sample") for path in hooks.iterdir()
+    ):
+        raise RuntimeQualificationError("local Git hooks are forbidden")
+
+
+def check_repository(repository: Path) -> tuple[str, str]:
+    """Admit only a physical, independently owned and clean fixture checkout."""
+    disposable_checkout(repository)
+    _check_git_metadata(repository)
+    with tempfile.TemporaryDirectory(
+        dir=Path("/tmp").resolve(), prefix="aquarium-podway-git-"
+    ) as directory:
+        environment = fixture_environment(Path(directory))
+
+        def git(*args):
+            return bounded_process(
+                ["git", *args],
+                cwd=repository,
+                environment=environment,
+                expected_exit=None,
+            )
+
+        location = git(
+            "rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"
+        )
+        if location.returncode or location.stdout.decode().splitlines() != [
+            str(repository),
+            str(repository / ".git"),
+            ".git",
+        ]:
+            raise RuntimeQualificationError(
+                "compatibility requires an independent physical Git checkout"
+            )
+        head = git("rev-parse", "HEAD", "HEAD^{tree}")
+        identities = head.stdout.decode().splitlines()
+        if (
+            head.returncode
+            or len(identities) != 2
+            or any(
+                re.fullmatch(r"[0-9a-f]{40}", identity) is None
+                for identity in identities
+            )
+        ):
+            raise RuntimeQualificationError(
+                "cannot bind compatibility evidence to Aquarium Git"
+            )
+        index = git("ls-files", "-v", "-z")
+        if index.returncode or any(
+            not row.startswith(b"H ") for row in index.stdout.split(b"\0") if row
+        ):
+            raise RuntimeQualificationError(
+                "Aquarium Git index hides paths or is unreadable"
+            )
+        status = git("status", "--porcelain=v1", "--untracked-files=all")
+        if status.returncode or status.stdout:
+            raise RuntimeQualificationError(
+                "cannot bind compatibility evidence to a dirty Aquarium worktree"
+            )
+        return identities[0], identities[1]
+
+
+def fixture_environment(directory: Path) -> dict[str, str]:
+    home, temporary = directory / "home", directory / "tmp"
+    for path in (home, temporary):
+        path.mkdir(mode=0o700, exist_ok=True)
+    return {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(home),
+        "TMPDIR": str(temporary),
+        "XDG_CONFIG_HOME": str(home / "config"),
+        "XDG_CACHE_HOME": str(home / "cache"),
+        "XDG_DATA_HOME": str(home / "data"),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONNOUSERSITE": "1",
+    }
+
+
+def process_for_payload(code: int, payload: Any) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.CompletedProcess([], code, json.dumps(payload).encode(), b"")
 
 
 def release_identity(completed: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
@@ -941,11 +247,10 @@ def release_identity(completed: subprocess.CompletedProcess[bytes]) -> dict[str,
         or identity.get("source_commit") != RELEASE_SOURCE_COMMIT
         or identity.get("contract_manifest_schema") != "podway.contract-manifest/v2"
         or identity.get("contract_manifest_digest") != CONTRACT_MANIFEST_DIGEST
-        or not isinstance(identity.get("build_identity"), str)
-        or re.fullmatch(r"sha256:[0-9a-f]{64}", identity["build_identity"]) is None
+        or identity.get("build_identity") != RELEASE_BUILD_IDENTITY
     ):
         raise RuntimeQualificationError(
-            "CLI does not match the official v0.2.17 identity"
+            "CLI does not match the official v0.2.19 identity"
         )
     return identity
 
@@ -1022,7 +327,7 @@ def output_result(
 
 def mutation_observation(completed, command, mutation_schema):
     """Validate a combined response; submission history remains caller-owned."""
-    result = output_result(completed, command, "podway.mutation-observation-result/v1")
+    result = output_result(completed, command, "podway.mutation-observation-result/v2")
     mutation = result.get("mutation_result")
     observation = result.get("observation")
     sequence = result.get("workspace_sequence")
@@ -1079,101 +384,1553 @@ def private_directory(path: Path) -> None:
     path.chmod(0o700)
 
 
-class ManagedRuntime:
-    """Own one exact official CLI and a disposable Git workspace."""
+LOCAL = Path(".podway/procedures/.local")
+GOAL = {
+    "goal": "Exercise the approved runtime fixture.",
+    "criteria": [
+        {"id": "first", "statement": "Return approved work."},
+        {"id": "second", "statement": "Keep closeout authority exact."},
+    ],
+}
+
+
+class GoalRuntimeFixture:
+    def __init__(self, directory, binary, trace):
+        self.directory = directory
+        self.directory.mkdir()
+        self.environment = fixture_environment(directory)
+        self.binary = binary
+        self.trace = trace
+        self.calls = 0
+        self.git("-c", "init.defaultBranch=main", "init", "-q")
+        self.git(
+            "-c",
+            "user.name=Aquarium Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "Fixture baseline",
+        )
+        self.initialization_key = f"fixture-init-{uuid4()}"
+        self.native("init", "--idempotency-key", self.initialization_key)
+        self.client = NativeClient(
+            directory, binary, environment=self.environment, generation=3
+        )
+        self.workspace = self.native("workspace", "show")["workspace"]["uuid"]
+        record = next(
+            row
+            for _, row in source_records(generation=3)
+            if row["base"]["id"] == "aquarium-goal-v3"
+        )
+        base, group, self.binding = read_pair_package(record)
+        (directory / LOCAL).mkdir(exist_ok=True)
+        self.base = self.write("base.yaml", base)
+        self.group = self.write("group.yaml", group)
+        self.binding_file = self.write("binding.json", canonical_json(self.binding))
+        self.fixture_evidence = self.write(
+            "fixture-evidence.json", b'{"kind":"synthetic-store-16-smoke-evidence"}'
+        )
+        self.candidate = sha256(self.fixture_evidence.read_bytes())
+        pair = definition_id(self.binding)
+        keys = pair_key(self.binding)
+        self.packet = {
+            "workspace": self.workspace,
+            "bundle_id": pair,
+            "pairs": {pair: {"base_key": list(keys[0]), "group_key": list(keys[1])}},
+            "journal_root": str(LOCAL / "requests"),
+            "pending_operations": [],
+            "reservations": {},
+            "writers": [],
+            "review_receipts": [],
+            "working_copy_basis": {
+                "descriptor": "Fixture candidate",
+                "digest": self.candidate,
+            },
+            "remaining_review_authority": "work-unit",
+            "candidate": self.candidate,
+            "workflow_owner": "aquarium:epic-handler",
+            "consumed_grants": [],
+        }
+        self.assignment = {
+            "schema": "aquarium.assignment/v3",
+            "role": "executor",
+            "purpose": "Store 16 fixture",
+            "instructions": "Operate one disposable fixture.",
+            "checkpoint": "fixture",
+            "work": {
+                "repository": str(directory),
+                "workflow_owner": "aquarium:epic-handler",
+            },
+            "target": {
+                "procedure_plan": {
+                    "generation": 3,
+                    "family": "goal",
+                    "entrypoint": "epic-handler",
+                }
+            },
+            "authority": {
+                "allowed": ["fixture runtime operations"],
+                "excluded": ["external operations"],
+                "review": {"route": "mulgae"},
+                "preparation": {
+                    "native_authoring": True,
+                    "roots": [".podway/procedures"],
+                    "write_root": ".podway/procedures",
+                },
+            },
+            "native": {"harness": "fixture"},
+            "procedure": None,
+            "evidence": [],
+            "gaps": [],
+            "deliverables": ["Smoke evidence"],
+            "success_criteria": ["Current fenced native state"],
+        }
+        self.manage(
+            "inspect",
+            "--graph",
+            "--source",
+            str(self.base),
+            "--group",
+            str(self.group),
+            "--binding",
+            str(self.binding_file),
+        )
+        retained = self.manage(
+            "retain",
+            "--source",
+            str(self.base),
+            "--group",
+            str(self.group),
+            "--binding",
+            str(self.binding_file),
+            "--write-root",
+            ".podway/procedures",
+        )
+        assert retained["bundle_id"] == pair
+        self.database = next(
+            path
+            for path in (directory / ".podway/runtime").rglob("*")
+            if path.is_file() and path.read_bytes()[:16] == b"SQLite format 3\x00"
+        )
+        with closing(
+            sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True)
+        ) as database:
+            assert database.execute("pragma user_version").fetchone() == (16,)
+
+    def write(self, name, data):
+        path = self.directory / LOCAL / name
+        path.write_bytes(data)
+        return path
+
+    def pin(self, name, value):
+        raw = canonical_json(value)
+        file = self.write(name, raw)
+        return {
+            "path": file.relative_to(self.directory).as_posix(),
+            "bytes": len(raw),
+            "sha256": sha256(raw),
+            "media_type": "application/json",
+        }
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.directory,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+            timeout=15,
+        ).stdout
+
+    def native(self, *args, error=None):
+        result = subprocess.run(
+            [
+                str(self.binary),
+                "--contract-generation",
+                "2",
+                "--worktree",
+                str(self.directory),
+                "--json",
+                *args,
+            ],
+            cwd=self.directory,
+            env=self.environment,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        value = json.loads(result.stdout)
+        if error is not None:
+            if result.returncode == 0 or value.get("code") != error:
+                raise RuntimeQualificationError(f"expected native {error}: {value}")
+        elif result.returncode:
+            raise RuntimeError((args, value))
+        return value
+
+    def manage(
+        self,
+        action,
+        *args,
+        failure=None,
+        lose_response=False,
+        native_refusal=None,
+        external_start_race=False,
+    ):
+        self.calls += 1
+        qualification = self.write(
+            "qualification.json",
+            canonical_json({"assignment": self.assignment, "v3_runtime": self.packet}),
+        )
+        launcher = [str(SHARED / "manage_adaptive_procedure.py")]
+        if lose_response:
+            launcher = [
+                "-c",
+                """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+from adaptive_native_runtime import NativeRuntimeClient, BundleError
+from manage_adaptive_procedure import main
+execute = NativeRuntimeClient.execute
+def drop(self, request):
+    execute(self, request)
+    Path('.podway/procedures/.local/lost-native-stdout').write_text(request.digest)
+    raise BundleError('runtime-failure', 'Injected response loss after real Podway success')
+NativeRuntimeClient.execute = drop
+raise SystemExit(main())
+""",
+                str(SHARED),
+            ]
+        if native_refusal:
+            launcher = [
+                "-c",
+                """
+import json, sys
+from dataclasses import replace
+sys.path.insert(0, sys.argv.pop(1))
+code = sys.argv.pop(1)
+import adaptive_execution as execution
+from adaptive_definitions import canonical_json
+from manage_adaptive_procedure import main
+build = execution.scoped_build_request
+def refused_request(*args):
+    request, metadata = build(*args)
+    value = json.loads(request.stdin)
+    identity = json.loads(request.identity)
+    if code == 'SESSION_REVISION_CONFLICT':
+        value['context']['cursor']['session_revision'] += 1
+        identity['fences']['session_revision'] += 1
+    elif code == 'ITEM_REVISION_CONFLICT':
+        value['operations'][0]['expected_item_revision'] += 1
+        identity['body'][0]['expected_item_revision'] += 1
+    elif code == 'REQUEST_INVALID':
+        value['unexpected_field'] = True
+    else:
+        raise AssertionError(code)
+    return replace(request, stdin=canonical_json(value), identity=canonical_json(identity)), metadata
+execution.scoped_build_request = refused_request
+raise SystemExit(main())
+""",
+                str(SHARED),
+                native_refusal,
+            ]
+        if external_start_race:
+            launcher = [
+                "-c",
+                """
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+from adaptive_native_runtime import NativeRuntimeClient
+from manage_adaptive_procedure import main
+
+execute = NativeRuntimeClient.execute
+def race(self, request):
+    args = list(request.argv)
+    args.remove("--with-observation")
+    args[args.index("--idempotency-key") + 1] = "external-start"
+    self.client.read(args, "session.start", None)
+    self.client.read(
+        ["begin", "--goal", "External race", "--criterion", "one=Close fixture",
+         "--idempotency-key", "external-begin"], "session.begin", None,
+    )
+    self.client.read(
+        ["cancel", "--reason", "External terminal change", "--idempotency-key",
+         "external-cancel"], "session.cancel", None,
+    )
+    self.client.read(
+        ["disposition", "not-required", "--reason", "External owner disposition",
+         "--idempotency-key", "external-disposition"], "session.terminal_disposition", None,
+    )
+    return execute(self, request)
+
+NativeRuntimeClient.execute = race
+raise SystemExit(main())
+""",
+                str(SHARED),
+            ]
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-E",
+                "-s",
+                "-B",
+                *launcher,
+                action,
+                "--generation",
+                "3",
+                "--repository",
+                str(self.directory),
+                "--root",
+                ".podway/procedures",
+                "--entrypoint",
+                "epic-handler",
+                "--qualification",
+                str(qualification),
+                "--podway",
+                str(self.binary),
+                *args,
+            ],
+            cwd=self.directory,
+            env=self.environment,
+            capture_output=True,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+            check=False,
+        )
+        try:
+            value = json.loads(result.stdout)
+        except ValueError as error:
+            raise RuntimeError((action, result.stderr.decode())) from error
+        if failure:
+            assert result.returncode == 2 and value["status"] == failure, value
+        elif result.returncode:
+            raise RuntimeError((self.directory.name, action, self.calls, value))
+        return value
+
+    def observation(self):
+        return self.client.observe(if_workspace_uuid=self.workspace)
+
+    def settle(self, cursor):
+        basis = self.packet["working_copy_basis"]
+        records = {
+            "admission": {"surfaces": []},
+            "dispatch": {"operations": {}},
+            "channel": {"operations": {}, "pending": []},
+            "continuation": {
+                "operations": {},
+                "pending": [],
+                "active_writer": None,
+                "candidate": self.candidate,
+                "working_copy_basis": basis,
+                "cursor": cursor,
+            },
+        }
+        self.assignment["native"]["settlement_ledgers"] = {
+            key: self.pin(
+                f"settlement-{key}.json",
+                {
+                    "work": self.assignment["work"],
+                    "workspace": self.workspace,
+                    **record,
+                },
+            )
+            for key, record in records.items()
+        }
+        self.packet["settlement"] = {
+            "cursor": cursor,
+            "workspace": self.workspace,
+            "inventory": {
+                surface: {
+                    "state": "unused",
+                    "reference": "Fixture dispatch ledger",
+                    "reservations": [],
+                }
+                for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+            },
+            "pending_operations": [],
+            "active_writer": None,
+            "candidate": self.candidate,
+            "working_copy_basis": basis,
+            "operations": {},
+        }
+
+    def record_role_original(self, expected, operation, body, key):
+        frame = {
+            "repository": str(self.directory),
+            "workspace": self.workspace,
+            "attempt": expected["cursor"]["attempt"],
+            "goal_revision": expected["cursor"]["goal_revision"],
+            "operation_digest": operation["digest"],
+            "role": operation["role"],
+            "candidate": self.candidate,
+        }
+        actor = {
+            "route": "native",
+            "runtime_session": "fixture-runtime",
+            "public_handle": f"fixture-{operation['role']}",
+        }
+        issued = {
+            "assignment": self.assignment | {"native": {"harness": "fixture"}},
+            "frame": frame,
+            "actor": actor,
+            "operation": key,
+        }
+        request = {"reference": key, "bytes": canonical_json(issued).decode()}
+        report = canonical_json(
+            {"issued": issued, "records": body["operations"]}
+        ).decode()
+        reservation = {
+            "assignment": issued["assignment"],
+            "instance": actor,
+            "scoped_frame": frame,
+            "request": request,
+            "original": {
+                "body": report,
+                "receipt": {"reference": key, "body_sha256": sha256(report.encode())},
+                "instance": actor,
+                "request": request,
+                "media_type": "application/json",
+                "status": "complete",
+            },
+            "settlement": {
+                "request": request,
+                "instance": actor,
+                "ready": True,
+                "basis": "current-observation",
+                "operation": {"reference": key, "settled": True, "status": "completed"},
+                "outputs": [],
+                "modifying_descendants": [],
+            },
+        }
+        self.assignment["native"]["scoped_role_ledger"] = self.pin(
+            "scoped-role-ledger.json",
+            {"workspace": self.workspace, "reservations": {key: reservation}},
+        )
+        self.packet["recording_assignment"] = {
+            "reservation": key,
+            "attempt": frame["attempt"],
+            "operation_digest": operation["digest"],
+            "role": operation["role"],
+        }
+
+    def apply(
+        self,
+        command,
+        data=None,
+        *,
+        source="coordinator",
+        check_lookup=False,
+        failure=None,
+        stale=None,
+        lose_response=False,
+        native_refusal=None,
+        external_start_race=False,
+        **extra,
+    ):
+        context = self.manage("context")
+        assert "mutation_templates" not in json.dumps(context)
+        expected = context["expected"]
+        if (
+            command
+            in {
+                "session.start",
+                "session.start_replace",
+                "session.begin",
+                "session.terminal_disposition",
+            }
+            or command == "goal.revise"
+            and data.get("reactivate")
+        ):
+            expected["operation"] = None
+        if stale:
+            expected["cursor"] = stale
+        body = data or {}
+        key = f"fixture-{self.calls}-{command}"
+        application = {
+            "schema": "aquarium.adaptive-apply-input/v1",
+            "command": command,
+            "expected": expected,
+            "input": body,
+            "idempotency_key": key,
+        }
+        authorization = {
+            "command": command,
+            "expected": expected,
+            "input_digest": sha256(canonical_json(body)),
+            "source": source,
+            "reference": "Fixture authorization of this exact request",
+            "consumed": False,
+            "scope": "in-scope",
+            **extra,
+        }
+        self.packet["authorizations"] = [authorization]
+        self.settle(expected["cursor"])
+        if (
+            context.get("operation")
+            and command == "item.record_many"
+            and context["operation"]["role"] != "coordinator"
+        ):
+            operation = context["operation"]
+            self.record_role_original(expected, operation, body, key)
+        path = self.write("apply.json", canonical_json(application))
+        args = ["--operation-input", str(path)]
+        if (
+            command == "session.start_replace"
+            or command == "session.start"
+            and expected["cursor"]
+        ):
+            consent = self.write(
+                "consent.json",
+                canonical_json(
+                    {
+                        name: authorization[name]
+                        for name in ("reference", "expected", "input_digest", "source")
+                    }
+                ),
+            )
+            args.extend(("--consent", str(consent)))
+        value = self.manage(
+            "apply",
+            *args,
+            failure=failure,
+            lose_response=lose_response,
+            native_refusal=native_refusal,
+            external_start_race=external_start_race,
+        )
+        if lose_response:
+            marker = self.directory / LOCAL / "lost-native-stdout"
+            assert marker.read_text() == value["request_digest"]
+            assert (
+                value["cursor"]["session_revision"]
+                == expected["cursor"]["session_revision"] + 1
+            )
+            marker.unlink()
+        if failure:
+            refusal = {}
+            if native_refusal:
+                journal = scoped_store_journal(self.directory, self.workspace)
+                name = sha256(key.encode()).split(":")[1] + ".json.state"
+                state = json.loads((journal / name).read_bytes())
+                assert state["status"] == "refused" and state["code"] == failure
+                assert not self.native("outcome", "lookup", "--idempotency-key", key)[
+                    "result"
+                ]["found"]
+                assert self.observation()["cursor"] == expected["cursor"]
+                refusal = {
+                    "journal_state": state["status"],
+                    "native_exit_status": state["details"]["native_exit_status"],
+                }
+            if external_start_race:
+                journal = scoped_store_journal(self.directory, self.workspace)
+                name = sha256(key.encode()).split(":")[1] + ".json.state"
+                state = json.loads((journal / name).read_bytes())
+                assert state["status"] == "incident" and state["code"] == failure
+                details = state["details"]
+                assert details["pre_start"]["archive_ids"] == []
+                assert details["post_start"]["archive_ids"] == [
+                    details["archived_predecessor"]["session_id"]
+                ]
+                assert (
+                    self.observation()["cursor"]["session"]
+                    == details["prepared_session"]
+                )
+                refusal = {
+                    "journal_state": "incident",
+                    "external_auto_archive_verified": True,
+                }
+            self.trace.append(
+                {
+                    "fixture": self.directory.name,
+                    "command": command,
+                    "refusal": value["status"],
+                    **refusal,
+                }
+            )
+            return value
+        if check_lookup:
+            lookup = self.native("outcome", "lookup", "--idempotency-key", key)[
+                "result"
+            ]
+            assert lookup["outcome"]["request_digest"] == value["request_digest"], (
+                command,
+                key,
+                lookup["outcome"]["request_digest"],
+                value["request_digest"],
+            )
+            assert lookup["outcome"]["scope"] == value["outcome_scope"]
+            # Discard the calling-process response and recover with the original input.
+            recovered = self.manage("apply", *args)
+            assert recovered == {**value, "status": "recovered"}, (value, recovered)
+        self.trace.append(
+            {
+                "fixture": self.directory.name,
+                "command": command,
+                "session": value["cursor"]["session"],
+                "revision": value["cursor"]["session_revision"],
+                "goal_revision": value["cursor"]["goal_revision"],
+                "group": value["cursor"]["selected_group"],
+                "node": (value["cursor"]["attempt"] or {}).get("node"),
+                "lifecycle": value["lifecycle"],
+                "request_digest": value["request_digest"],
+                "outcome_scope": value["outcome_scope"],
+                "lookup_verified": check_lookup,
+                **({"response_loss_injected": True} if lose_response else {}),
+                **(
+                    {"execution_status": value["execution_status"]}
+                    if "execution_status" in value
+                    else {}
+                ),
+            }
+        )
+        return value
+
+    def start(self):
+        self.apply(
+            "session.start",
+            {"title": "Disposable Goal", "existing": "absent"},
+            source="user",
+            check_lookup=True,
+        )
+        self.apply("session.begin", GOAL, check_lookup=True)
+
+    def record(self, values=None, *, check_lookup=False, native_refusal=None):
+        view = self.observation()
+        index = {item["id"]: item for item in view["guidance"]["definition"]["items"]}
+        current = {item["item"]: item["revision"] for item in view["items"]}
+        rows = []
+        for name, value in (
+            values or {name: None for name, spec in index.items() if spec["required"]}
+        ).items():
+            kind = index[name]["type"]
+            if kind == "artifact":
+                record = {
+                    "type": kind,
+                    "path": (
+                        value if isinstance(value, Path) else self.fixture_evidence
+                    )
+                    .relative_to(self.directory)
+                    .as_posix(),
+                    "media_type": "application/json",
+                }
+            elif kind == "check_result":
+                basis = {
+                    "descriptor": "Fixture candidate and scope",
+                    "digest": self.candidate,
+                }
+                record = {
+                    "type": kind,
+                    "operation_id": index[name]["operation_id"],
+                    "operation_digest": index[name]["operation_digest"],
+                    "input_basis": basis,
+                    "executor": {"name": "aquarium-fixture", "version": "1"},
+                    "outcome": value.get("outcome", "pass")
+                    if isinstance(value, dict)
+                    else value or "pass",
+                    "summary": "Disposable fixture evidence",
+                    "output_digest": value["output_digest"]
+                    if isinstance(value, dict)
+                    else self.candidate,
+                }
+                if name.endswith("plan-assessment-check"):
+                    self.packet.setdefault("plan_assessments", {})[name] = {
+                        "design_attempt": view["cursor"]["attempt"]["attempt"],
+                        "input_basis": basis,
+                        "output_digest": self.candidate,
+                        "evaluator": "fixture-independent-plan-evaluator",
+                    }
+            else:
+                record = {"type": kind, "value": value}
+            rows.append(
+                {
+                    "item_id": name,
+                    "expected_item_revision": current[name],
+                    "record": record,
+                }
+            )
+        return self.apply(
+            "item.record_many",
+            {"operations": rows},
+            check_lookup=check_lookup,
+            failure=native_refusal,
+            native_refusal=native_refusal,
+        )
+
+    def action(self, values=None):
+        self.record(values)
+        return self.apply("session.complete")
+
+    def decide(self, option, *, source="coordinator"):
+        return self.apply(
+            "session.decide",
+            {
+                "option": option,
+                "reason": "The current fixture evidence admits this route.",
+            },
+            source=source,
+        )
+
+    def activate(self, count, predecessor=None, *, failure=None):
+        self.record(
+            {
+                "scope-evidence": None,
+                "team-roster": None,
+                "consumed-review-ordinals": count,
+                "remaining-review-authority": "work-unit"
+                if count < 3
+                else "confirmation"
+                if count == 3
+                else "direction-required",
+                "plan-assessment-check": None,
+            },
+            check_lookup=True,
+        )
+        before = self.observation()["cursor"] if failure else None
+        result = self.apply(
+            "group.activate",
+            {
+                "group_bundle_id": self.packet["bundle_id"],
+                "predecessor": predecessor,
+                "prior_work": []
+                if predecessor is None
+                else [
+                    {
+                        "group_execution_id": predecessor,
+                        "choice": "revalidate",
+                        "rationale": "Confirm the original candidate against the revised plan.",
+                    }
+                ],
+            },
+            check_lookup=failure is None,
+            failure=failure,
+        )
+        if failure and self.observation()["cursor"] != before:
+            raise RuntimeQualificationError(
+                "refused Group activation changed the cursor"
+            )
+        return result
+
+    def work(self, *, stop=False):
+        self.action()
+        self.action()
+        self.action(
+            {
+                "assessment-verdict": "incomplete" if stop else "success",
+                "assessment-stage": "not-scored",
+                "assessment-score": 0,
+            }
+        )
+        self.decide("request-direction" if stop else "acceptable")
+
+    def review(self, ordinal, *, fail=False):
+        review_attempt = self.observation()["cursor"]["attempt"]
+        original = {
+            "provider": "mulgae",
+            "ordinal": ordinal,
+            "candidate": self.candidate,
+            "operation": f"fixture-review-{ordinal}",
+            "status": "completed",
+        }
+        original["publication_receipt"] = f"fixture-mulgae-publication-{ordinal}"
+        original["settlement_receipt"] = self.pin(
+            f"review-{ordinal}-settlement.json",
+            {
+                "schema": "aquarium.technical-review-settlement/v1",
+                "status": "settled",
+                "publication": "committed",
+                "attempt": review_attempt,
+                "publication_receipt": original["publication_receipt"],
+                "findings_digest": sha256(canonical_json([])),
+                **{
+                    field: original[field]
+                    for field in ("candidate", "provider", "operation", "ordinal")
+                },
+            },
+        )
+        pin = self.pin(f"review-{ordinal}-original.json", original)
+        review = self.write(
+            f"review-{ordinal}.json",
+            canonical_json(original | {"attempt": review_attempt, "original": pin}),
+        )
+        self.action(
+            {
+                "review-evidence": review,
+                "review-summary": "Synthetic settled technical review",
+                "review-ordinal": ordinal,
+                "review-route-binding-check": {"output_digest": pin["sha256"]},
+                "review-direction": "standard",
+            }
+        )
+        self.packet["review_receipts"].append(
+            {
+                "attempt": review_attempt,
+                "ordinal": ordinal,
+                "operation": original["operation"],
+                "provider": "mulgae",
+                "candidate": self.candidate,
+            }
+        )
+        producer = self.observation()["cursor"]["attempt"]
+        self.record(
+            {
+                "assessment-verdict": "failure" if fail else "success",
+                "assessment-stage": "scored" if fail else "not-scored",
+                "assessment-score": 85 if fail else 0,
+            }
+        )
+        before = self.observation()
+        self.apply("session.complete")
+        if not fail:
+            return self.decide("reviewed")
+        self.packet["phase_assessment"] = {
+            "producer": producer,
+            "candidate": self.candidate,
+            "original_digest": self.candidate,
+            "components": {"structural": 45, "correction": 25, "progress": 15},
+            "structural_defect": "Fixture work is bound to the wrong execution order.",
+        }
+        self.packet["decision_entry"] = {
+            "next_decision_entry": before["next_decision_entry"],
+            "node": "decide-review",
+            "scope": producer["scope"],
+            "session": producer["session"],
+            "goal_revision": before["cursor"]["goal_revision"],
+        }
+        return self.apply(
+            "group.replan",
+            {"option": "replan", "reason": "Replace the fixture Group in scope."},
+            check_lookup=True,
+        )
+
+    def finish_group(self, status):
+        values = {
+            "execution-status": status,
+            "completion-boundary": "pass" if status == "completed" else "fail",
+            "review-route-binding-check": "pass"
+            if status == "completed"
+            else "inconclusive",
+            "candidate-evidence": None,
+            "hardening-disposition": "none",
+        }
+        if status == "completed":
+            values.update(
+                {
+                    "candidate-digest": self.candidate,
+                    "verification-evidence": None,
+                    "review-evidence": None,
+                }
+            )
+        else:
+            values["stop-evidence"] = None
+        self.record(values)
+        return self.apply("group.return", check_lookup=True)
+
+    def proof(self, *, direction="approved"):
+        self.action()
+        self.action(
+            {
+                "evaluator-assessment": None,
+                "evaluator-applicability": None,
+                "evaluator-unmet-criteria": 0,
+                "evaluator-unverified-criteria": 0,
+                "evaluator-final-outcome": "achieved",
+            }
+        )
+        self.decide("verify-achieved")
+        self.action()
+        for criterion in GOAL["criteria"]:
+            row = {
+                "criterion": criterion["id"],
+                "status": "satisfied",
+                "reason": "Applicable original fixture proof.",
+                "citations": [{"kind": "local", "node": "goal-commit-proof"}],
+            }
+            self.apply(
+                "goal.assess_criteria",
+                {"assessments": [row]},
+                source="evaluator",
+                check_lookup=True,
+            )
+        self.decide("achieved")
+        self.action(
+            {
+                "verify-achieved-status": "passed",
+                "current-goal-outcome": "achieved",
+                "closeout-candidate-binding": None,
+                "closeout-direction": direction,
+                "closeout-basis": None,
+                "acceptance-source": "user",
+                "scope-unchanged": "in-scope",
+                "accepted-target": self.candidate,
+            }
+        )
+
+    def owner_effect(self, cursor, grant, kind, perform):
+        self.settle(cursor)
+        self.assignment["native"]["scoped_effect_grants"] = self.pin(
+            "owner-grants.json",
+            {
+                "workspace": self.workspace,
+                "work": self.assignment["work"],
+                "grants": {grant["id"]: grant} if "id" in grant else {},
+            },
+        )
+        return apply_owner_effect(
+            self.client,
+            roots=[".podway/procedures"],
+            entrypoint="epic-handler",
+            qualification={"assignment": self.assignment, "v3_runtime": self.packet},
+            expected=cursor,
+            grant_id=grant.get("id"),
+            kind=kind,
+            perform=perform,
+        )
+
+    def closeout(self, label="fixture"):
+        decision = self.observation()["cursor"]["attempt"]
+        self.decide("approved", source="user")
+        self.record()
+        cursor = self.observation()["cursor"]
+        approval = {
+            "decision_attempt": decision,
+            "active_attempt": cursor["attempt"],
+            "option": "approved",
+            "candidate": self.candidate,
+            "trace": [decision, cursor["attempt"]],
+        }
+        self.packet["effect_approval"] = approval
+        postimage = self.directory / "approved-closeout.txt"
+        paths = [postimage.name]
+        raw = f"Approved {label} record\n".encode()
+
+        def git_object(kind, contents):
+            return sha1(f"{kind} {len(contents)}\0".encode() + contents).digest()
+
+        target_tree = git_object(
+            "tree",
+            b"100644 " + postimage.name.encode() + b"\0" + git_object("blob", raw),
+        ).hex()
+        baseline = scoped_git_images(self.directory, paths)
+        scope = {"target": self.candidate, "paths": paths, "attempt": cursor["attempt"]}
+        stage = scope | {
+            "id": f"{label}-stage",
+            "kind": "stage",
+            "before": baseline,
+            "operation": f"{label}-owner-stage",
+        }
+        retry_cursor = cursor | {
+            "attempt": cursor["attempt"] | {"attempt": decision["attempt"]}
+        }
+
+        def forbidden(*_):
+            raise AssertionError("Stale effect owner executed a write")
+
+        try:
+            self.owner_effect(retry_cursor, stage, "stage", forbidden)
+        except ValueError:
+            assert scoped_git_images(self.directory, paths) == baseline
+        else:
+            raise AssertionError("Stale effect owner was accepted")
+        records = scope | {
+            "id": f"{label}-records",
+            "kind": "records",
+            "before": baseline,
+            "after": {postimage.name: sha256(raw)},
+            "operation": f"{label}-owner-records",
+        }
+        self.owner_effect(
+            cursor, records, "records", lambda: postimage.write_bytes(raw)
+        )
+        stage["before"] = scoped_git_images(self.directory, paths)
+        self.owner_effect(
+            cursor, stage, "stage", lambda selected: self.git("add", "--", *selected)
+        )
+        trailers = {
+            "Aquarium-Workflow": "aquarium:epic-handler",
+            "Aquarium-Epic": "EPIC-050",
+            "Aquarium-Task": "none",
+        }
+        commit_grant = scope | {
+            "id": f"{label}-closeout",
+            "kind": "commit",
+            "parent": baseline["head"],
+            "tree": target_tree,
+            "before": scoped_git_images(self.directory, paths),
+            "trailers": trailers,
+            "operation": f"{label}-owner-commit",
+        }
+
+        def task_commit():
+            self.git(
+                "-c",
+                "user.name=Aquarium Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "commit",
+                "-qm",
+                "Fixture closeout",
+                "-m",
+                "\n".join(f"{key}: {value}" for key, value in trailers.items()),
+            )
+
+        verified, receipt = self.owner_effect(
+            cursor, commit_grant, "commit", task_commit
+        )
+        self.packet["effect_grants"] = {f"{label}-closeout": verified}
+        self.packet["effect_receipts"] = [receipt]
+        commit = receipt["commit"]
+        self.packet["consumed_grants"].extend(
+            [
+                f"{label}-records",
+                f"{label}-stage",
+                f"{label}-closeout",
+            ]
+        )
+        assert self.apply("session.complete")["lifecycle"] == "completed"
+        return commit
+
+    def stopped_base_closeout(self):
+        paths = ["approved-closeout.txt"]
+        baseline = scoped_git_images(self.directory, paths)
+        self.action()
+        self.action(
+            {
+                "evaluator-assessment": None,
+                "evaluator-applicability": "fail",
+                "evaluator-unmet-criteria": 2,
+                "evaluator-unverified-criteria": 0,
+                "evaluator-final-outcome": "not-achieved",
+            }
+        )
+        self.apply(
+            "session.decide",
+            {"option": "verify-achieved", "reason": "Deliberate incorrect proof"},
+            failure="authority-required",
+        )
+        self.decide("record-nonachievement")
+        self.action()
+        self.apply(
+            "goal.assess_criteria",
+            {
+                "assessments": [
+                    {
+                        "criterion": row["id"],
+                        "status": "unsatisfied",
+                        "reason": "Stopped before delivery.",
+                        "citations": [],
+                    }
+                    for row in GOAL["criteria"]
+                ]
+            },
+            source="evaluator",
+            check_lookup=True,
+        )
+        self.decide("not-achieved")
+        self.action(
+            {
+                "verify-achieved-status": "not-passed",
+                "current-goal-outcome": "not-achieved",
+                "closeout-candidate-binding": "fail",
+                "closeout-direction": "stopped",
+                "closeout-basis": None,
+                "acceptance-source": "user",
+                "scope-unchanged": "in-scope",
+            }
+        )
+        self.decide("stopped", source="user")
+        context = self.manage("context")
+        assert all("effect" not in affordance for affordance in context["affordances"])
+        cursor = self.observation()["cursor"]
+
+        def forbidden(*_):
+            raise AssertionError("Stopped closeout granted a Writer")
+
+        try:
+            self.owner_effect(
+                cursor,
+                {"paths": paths, "operation": "stopped-test"},
+                "stage",
+                forbidden,
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Stopped closeout authorized an effect")
+        self.record()
+        assert self.apply("session.complete")["lifecycle"] == "completed"
+        assert scoped_git_images(self.directory, paths) == baseline
+
+
+def prove_exhausted_review_budget(case, predecessor):
+    original = case.observation()["cursor"]
+    refused = case.activate(0, predecessor, failure="invalid-input")
+    if refused["message"] != "Anchor review carryover differs from retained history":
+        raise RuntimeQualificationError(
+            f"reset review budget refused for the wrong reason: {refused}"
+        )
+
+    selected = case.activate(4, predecessor)["cursor"]
+    active = case.observation()
+    anchor = original["attempt"]
+    recorded = {
+        name: scoped_scalar(scoped_item(case.client, active, anchor, name)["value"])
+        for name in ("consumed-review-ordinals", "remaining-review-authority")
+    }
+    if recorded != {
+        "consumed-review-ordinals": 4,
+        "remaining-review-authority": "direction-required",
+    } or selected["selected_group"] in {None, predecessor}:
+        raise RuntimeQualificationError(
+            "replacement did not retain the exhausted review budget"
+        )
+
+    case.work()
+    # Record a direction-only checkpoint, without dispatching a provider or
+    # adding a technical review receipt. The zero ordinal spends no slot.
+    case.action(
+        {
+            "review-evidence": None,
+            "review-summary": "Four original reviews consumed. Fresh direction is required.",
+            "review-ordinal": 0,
+            "review-route-binding-check": "pass",
+            "review-direction": "direction-required",
+        }
+    )
+    case.action(
+        {
+            "assessment-verdict": "rework",
+            "assessment-stage": "not-scored",
+            "assessment-score": 0,
+        }
+    )
+    before = case.observation()
+    cursor = before["cursor"]
+    key = "out-of-budget-fifth-review"
+    refused_extra = case.native(
+        "decide",
+        "--option",
+        "correct-work-unit",
+        "--reason",
+        "Attempt another work-unit correction and technical review without a new grant.",
+        "--if-workspace-uuid",
+        case.workspace,
+        "--if-cursor",
+        json.dumps(cursor),
+        "--idempotency-key",
+        key,
+        error="OPTION_GUARD_UNSATISFIED",
+    )
+    details = refused_extra["details"]
+    unmet = [
+        (predicate["item"], predicate["source"], predicate["state"])
+        for predicate in details["predicates"]
+        if predicate["state"] != "met"
+    ]
+    if (
+        before["decision_entry"] != 1
+        or details["option"] != "correct-work-unit"
+        or details["decision"] != cursor["attempt"]
+        or details["state"] != "unmet"
+        or unmet != [("consumed-review-ordinals", anchor, "unmet")]
+        or case.observation() != before
+        or case.native("outcome", "lookup", "--idempotency-key", key)["result"]["found"]
+        or [row["ordinal"] for row in case.packet["review_receipts"]] != [1, 2, 3, 4]
+    ):
+        raise RuntimeQualificationError(
+            "out-of-budget review refusal changed the live review state"
+        )
+    direction = case.decide("budget-exhausted")["cursor"]["attempt"]["node"]
+    if direction != "await-user-direction":
+        raise RuntimeQualificationError(
+            "exhausted review budget did not wait for fresh direction"
+        )
+    return {
+        "requested_review_ordinal": 5,
+        "consumed_review_ordinals": [1, 2, 3, 4],
+        "remaining_review_authority": recorded["remaining-review-authority"],
+        "remaining_review_slots": 0,
+        "replacement_group": selected["selected_group"],
+        "replacement_decision_entry": before["decision_entry"],
+        "counter_reset_refusal": refused["message"],
+        "extra_review_refusal": refused_extra["code"],
+        "guard_details": details,
+        "refusal_preserved_cursor_and_outcome": True,
+        "destination": direction,
+    }
+
+
+def exercise_goal_runtime(root: Path, binary: Path) -> dict[str, Any]:
+    revised_goal = {
+        "goal": "Verify historical authority remains consumed.",
+        "criteria": GOAL["criteria"],
+        "reason": "Start a bounded follow-up.",
+        "reactivate": True,
+    }
+
+    def raced_start():
+        trace = []
+        raced = GoalRuntimeFixture(root / "runtime-start-race", binary, trace)
+        raced.apply(
+            "session.start",
+            {"title": "Raced first start", "existing": "absent"},
+            source="user",
+            failure="stale-observation",
+            external_start_race=True,
+        )
+        raced.apply("session.begin", GOAL, failure="stale-observation")
+        return trace
+
+    def disposed_start():
+        trace = []
+        disposed = GoalRuntimeFixture(root / "runtime-disposed-start", binary, trace)
+        disposed.start()
+        disposed.apply("session.cancel", {"reason": "End this fixture"}, source="user")
+        disposed.apply(
+            "session.terminal_disposition",
+            {"kind": "not_required", "reason": "No additional effects"},
+            source="user",
+        )
+        old_terminal = disposed.observation()["cursor"]
+        fenced = disposed.apply(
+            "session.start",
+            {"title": "Fenced successor", "existing": "archive-disposed"},
+            source="user",
+            check_lookup=True,
+        )
+        archived = disposed.native("archive", "list")["result"]
+        if (
+            fenced["cursor"]["session"] == old_terminal["session"]
+            or archived["schema"] != "podway.session-archive-list-result/v2"
+            or archived["count"] != 1
+            or archived["truncated"] is not False
+            or archived["sessions"] != [archived["oldest"]]
+            or archived["oldest"]["session_id"] != old_terminal["session"]
+        ):
+            raise RuntimeQualificationError(
+                "fenced start did not retain the old session in archive"
+            )
+        trace.append({"archive_list": archived})
+        return trace
+
+    def review_and_consumed_grant():
+        trace = []
+        main_case = GoalRuntimeFixture(root / "runtime-goal", binary, trace)
+        identity = main_case.client.successor_identity()
+        assert (
+            identity["version"] == "v0.2.19"
+            and identity["source_commit"] == RELEASE_SOURCE_COMMIT
+            and identity["contract_manifest_digest"] == CONTRACT_MANIFEST_DIGEST
+        )
+        main_case.start()
+        predecessor = None
+        for ordinal in range(1, 5):
+            current = main_case.activate(ordinal - 1, predecessor)["cursor"]
+            if predecessor is not None:
+                prior_work = main_case.native(
+                    "group",
+                    "prior-work",
+                    "--session",
+                    current["session"],
+                    "--execution",
+                    current["selected_group"],
+                    "--definition-digest",
+                    current["attempt"]["scope"]["definition_digest"],
+                )["result"]
+                assert (
+                    prior_work["schema"]
+                    == "podway.successor-history-prior-work-result/v1"
+                )
+                assert prior_work["total"] == len(prior_work["rows"]) == 1
+                [carried] = prior_work["rows"]
+                assert carried["source"]["group"]["execution"] == predecessor
+                assert carried["choice"] == "revalidate"
+            main_case.work()
+            if ordinal < 4:
+                replan = main_case.review(ordinal, fail=True)
+                assert replan["consumed"] == ordinal
+                assert replan["cursor"]["attempt"]["node"] == "record-goal-plan"
+                predecessor = current["selected_group"]
+            else:
+                main_case.review(ordinal)
+        assert [row["ordinal"] for row in main_case.packet["review_receipts"]] == [
+            1,
+            2,
+            3,
+            4,
+        ]
+        assert main_case.finish_group("completed")["execution_status"] == "completed"
+        main_case.proof()
+        commit = main_case.closeout()
+        reactivated = main_case.apply(
+            "goal.revise",
+            revised_goal,
+            source="user",
+            historical_effects_reconciled=True,
+            no_new_commit_effect=True,
+            check_lookup=True,
+        )
+        assert (
+            reactivated["cursor"]["goal_revision"] == 2
+            and main_case.git("rev-parse", "HEAD").decode().strip() == commit
+        )
+        trace.append(
+            {
+                "review_budget_exhaustion": prove_exhausted_review_budget(
+                    main_case, current["selected_group"]
+                )
+            }
+        )
+        return trace
+
+    def fresh_grant():
+        trace = []
+        fresh = GoalRuntimeFixture(root / "runtime-fresh-reactivation", binary, trace)
+        fresh.start()
+        first_fresh = fresh.activate(0)["cursor"]["selected_group"]
+        fresh.work()
+        fresh.review(1)
+        fresh.finish_group("completed")
+        fresh.proof()
+        old_tip = fresh.closeout()
+        prior = fresh.observation()["cursor"]
+        fresh.apply(
+            "goal.revise",
+            revised_goal,
+            source="user",
+            historical_effects_reconciled=True,
+            fresh_commit_grants=["fixture-closeout"],
+            failure="invalid-input",
+        )
+        assert fresh.observation()["cursor"] == prior
+        revised = fresh.apply(
+            "goal.revise",
+            revised_goal,
+            source="user",
+            check_lookup=True,
+            historical_effects_reconciled=True,
+            fresh_commit_grants=["next-closeout"],
+        )
+        assert revised["cursor"]["attempt"]["node"] == "record-goal-plan"
+        assert fresh.git("rev-parse", "HEAD").decode().strip() == old_tip
+        fresh.activate(1, first_fresh)
+        fresh.work()
+        fresh.review(2)
+        fresh.finish_group("completed")
+        fresh.proof()
+        new_tip = fresh.closeout("next")
+        assert new_tip != old_tip
+        assert fresh.git("rev-parse", "HEAD^").decode().strip() == old_tip
+        assert (
+            fresh.git("show", f"{old_tip}:approved-closeout.txt")
+            == b"Approved fixture record\n"
+        )
+        return trace
+
+    def scope_escalation():
+        trace = []
+        scope = GoalRuntimeFixture(root / "runtime-scope-escalation", binary, trace)
+        scope.start()
+        scope.activate(0)
+        current = scope.observation()["cursor"]
+        git_before = scoped_git_images(scope.directory, ["approved-closeout.txt"])
+        scope.packet["scope_change"] = {
+            "scope": "out-of-scope",
+            "source": "user",
+            "cursor": current,
+            "candidate": scope.candidate,
+            "reference": "Fixture mandate excludes the proposed design",
+        }
+        escalation = scope.manage("context")
+        assert escalation["status"] == "await-direction"
+        assert escalation["escalation"]["routes"] == [
+            "goal.revise",
+            "new-feature",
+            "refactor",
+        ]
+        assert all(
+            row.get("command")
+            not in {"group.replan", "session.rework", "group.activate"}
+            for row in escalation["affordances"]
+        )
+        scope.apply(
+            "group.replan",
+            {"reason": "Attempt to expand scope", "option": "replan"},
+            failure="scope-escalation-required",
+        )
+        assert scope.observation()["cursor"] == current
+        assert (
+            scoped_git_images(scope.directory, ["approved-closeout.txt"]) == git_before
+        )
+        return trace
+
+    def stopped_goal():
+        trace = []
+        stopped = GoalRuntimeFixture(root / "runtime-stopped", binary, trace)
+        stopped.start()
+        stopped.activate(0)
+        stopped.work(stop=True)
+        stopped.action(
+            {
+                "user-direction": "stop",
+                "scope-unchanged": "in-scope",
+                "direction-evidence": None,
+            }
+        )
+        stopped.decide("stop", source="user")
+        assert stopped.finish_group("stopped")["execution_status"] == "stopped"
+        stopped.stopped_base_closeout()
+        return trace
+
+    def start_replacement():
+        trace = []
+        replaced = GoalRuntimeFixture(root / "runtime-supersede", binary, trace)
+        replaced.start()
+        old = replaced.observation()
+        assert not any(
+            row["command"] == "session.start_replace"
+            for row in old["mutation_templates"]
+        )
+        successor = replaced.apply(
+            "session.start_replace",
+            {
+                "title": "Prepared successor",
+                "reason": "Preserve the running fixture.",
+                "successor_bundle_id": replaced.packet["bundle_id"],
+            },
+            source="user",
+            check_lookup=True,
+        )
+        assert (
+            successor["lifecycle"] == "prepared"
+            and successor["cursor"]["session"] != old["cursor"]["session"]
+        )
+        return trace
+
+    def base_replan():
+        trace = []
+        base = GoalRuntimeFixture(root / "runtime-base-replan", binary, trace)
+        base.start()
+        original = base.activate(0)["cursor"]["selected_group"]
+        base.work()
+        base.review(1)
+        base.finish_group("completed")
+        base.proof(direction="replan-requested")
+        active = base.observation()
+        base.packet["decision_entry"] = {
+            "next_decision_entry": active["decision_entry"],
+            "node": "approve-closeout",
+            "scope": {"kind": "base"},
+            "session": active["cursor"]["session"],
+            "goal_revision": active["cursor"]["goal_revision"],
+        }
+        assert (
+            base.apply(
+                "group.replan",
+                {
+                    "option": "replan-requested",
+                    "reason": "Change the plan within scope.",
+                },
+                source="user",
+                check_lookup=True,
+            )["receipt"]["execution_id"]
+            == original
+        )
+        return trace
+
+    def running_goal_revise():
+        trace = []
+        running = GoalRuntimeFixture(root / "runtime-running-revise", binary, trace)
+        running.start()
+        for refusal in (
+            "SESSION_REVISION_CONFLICT",
+            "ITEM_REVISION_CONFLICT",
+            "REQUEST_INVALID",
+        ):
+            running.record({"scope-evidence": None}, native_refusal=refusal)
+            assert (
+                running.record({"scope-evidence": None}, check_lookup=True)["status"]
+                == "applied"
+            )
+        prior = running.observation()["cursor"]
+        running.activate(0)
+        running.apply(
+            "session.block",
+            {"reason": "Old cursor"},
+            stale=prior,
+            failure="GROUP_SELECTION_STALE",
+        )
+        current = running.observation()["cursor"]
+        running.apply(
+            "session.block",
+            {"reason": "Old revision in the current Group"},
+            stale=current | {"session_revision": current["session_revision"] - 1},
+            failure="stale-observation",
+        )
+        running.apply(
+            "goal.revise",
+            {**revised_goal, "reactivate": False},
+            source="user",
+            check_lookup=True,
+            lose_response=True,
+        )
+        return trace
+
+    cases = (
+        raced_start,
+        disposed_start,
+        review_and_consumed_grant,
+        fresh_grant,
+        scope_escalation,
+        stopped_goal,
+        start_replacement,
+        base_replan,
+        running_goal_revise,
+    )
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_RUNTIMES) as executor:
+        trace = [
+            entry for case in executor.map(lambda case: case(), cases) for entry in case
+        ]
+    return {
+        "store_generation": 16,
+        "trace": trace,
+        "additional_cases": [
+            "fresh-reactivation-grant",
+            "scope-escalation",
+            "review-budget-three-plus-one",
+        ],
+        "cases": [
+            "first-start-external-auto-archive-incident",
+            "explicit-disposed-archive-fenced-start",
+            "native-definitive-refusals-allow-fresh-requests",
+            "response-loss-after-native-commit",
+            "stopped-base-zero-effect-closeout",
+            "group-replan-and-carryover",
+            "completed-conditional-return",
+            "fixture-owner-closeout",
+            "goal-reactivation",
+            "stopped-conditional-return",
+            "preserve-start",
+            "base-replan",
+            "stale-cursor",
+            "running-goal-revision",
+            "same-key-outcome-recovery",
+        ],
+    }
+
+
+class ScopedRuntime:
+    """Drive scoped native contracts with an isolated binary and Git fixture."""
 
     def __init__(self, binary: Path, procedures: Path, run_index: int):
         self.binary = binary
         self.procedures = procedures
         self.run_index = run_index
-        self.root: Path | None = None
-        self.sandbox: Path | None = None
-        self.snapshot_binary: Path | None = None
-        self.environment: dict[str, str] | None = None
-        self.deadline: float | None = None
+        self.root = None
         self.command_sequence = 0
-        self.native_invocations = 0
-        self.missing_receipt_guards: set[tuple[str, str]] = set()
-        self.delegation_receipt_count = 0
-        self.stale_receipt_guards: set[tuple[str, str]] = set()
-        self.correction_case_variants: dict[str, set[str]] = {}
-        self.fixture_target = ""
-        self.reset_scenario_state()
-
-    def reset_scenario_state(self) -> None:
-        self.old_page_token: str | None = None
-        self.task_verification_reworked = False
-        self.task_review_reworked = False
-        self.task_medium_reworked = False
-        self.task_review_guard_failure = False
-        self.task_evidence_reworked = False
-        self.task_guard_failure = False
-        self.task_required_failure = False
-        self.task_list_limit = False
-        self.task_stale_token = False
-        self.task_snapshot_immutable = False
-        self.low_settlement_procedures: set[str] = set()
-        self.low_settlement_rounds: dict[str, int] = {}
-        self.node_visits: dict[str, int] = {}
-        self.goal_evidence_round = 0
-        self.validation_review_round = 0
-        self.completed_assessments: dict[str, int] = {}
-        self.validation_source_basis_verified = False
-        self.validation_waiver_continuity_verified = False
-        self.low_blocker_readback_verified = False
-        self.task_one_shot_decision_used = False
-        self.task_optional_waiver_absence_recorded = False
-        self.goal_one_shot_decision_used = False
-        self.validation_one_shot_decision_used = False
-        self.validation_extra_authority_rejected = False
-        self.current_procedure_id = ""
-        self.placements: dict[str, dict[str, Any]] = {}
-        self.entry_rework_reason = None
-        self.preparation_reworks = 0
-        self.low_delta_composed = False
-        self.low_review_ordinal = None
-        self.local_source_basis_checked = False
-        self.plan_artifact_verified_nodes = set()
-        self.scenario = "standard"
-
-    def task_assessment_ordinal(self) -> int:
-        if self.scenario in LOW_BLOCKER_ROUTE_CASES:
-            return (
-                4
-                if LOW_BLOCKER_ROUTE_CASES[self.scenario][2] in {"stop", "one-shot"}
-                else 1
-            )
-        if (
-            self.scenario in TASK_RESUME_SCENARIOS
-            and self.scenario not in TASK_COMPLETED_CHANGE_SCENARIOS
-        ):
-            return 0
-        if self.scenario in TASK_CONFIRMATION_SCENARIOS:
-            return 2 + self.node_visits.get("review", 1)
-        if self.scenario in TASK_COMPLETED_CHANGE_SCENARIOS:
-            return 2
-        return max(1, self.node_visits.get("review", 1))
-
-    def prepare_scenario(self, procedure_name: str) -> None:
-        assert self.sandbox is not None
-        self.reset_scenario_state()
-        self.renew_deadline()
-        if not (self.procedures / procedure_name).is_file():
-            raise RuntimeQualificationError(
-                f"canonical Procedure is missing: {procedure_name}"
-            )
-        target_directory = self.sandbox / ".podway" / "procedures"
-        for source in sorted(self.procedures.glob("*.yaml")):
-            target = target_directory / source.name
-            source_bytes = source.read_bytes()
-            target.write_bytes(source_bytes)
-            if target.read_bytes() != source_bytes:
-                raise RuntimeQualificationError(
-                    f"canonical Procedure restore changed bytes: {source.name}"
-                )
-
-    def renew_deadline(self) -> None:
-        self.deadline = time.monotonic() + RUN_TIMEOUT_SECONDS
 
     def __enter__(self) -> Self:
         try:
@@ -1187,7 +1944,7 @@ class ManagedRuntime:
         root = Path(
             tempfile.mkdtemp(
                 prefix=f"podway-release-{uid}-",
-                dir=Path(tempfile.gettempdir()).resolve(),
+                dir=Path("/tmp").resolve(),
             )
         )
         self.root = root
@@ -1203,30 +1960,25 @@ class ManagedRuntime:
         self.snapshot_binary.chmod(0o755)
         if sha256_file(self.snapshot_binary) != sha256_file(self.binary):
             raise RuntimeQualificationError("CLI snapshot changed artifact bytes")
-        self.environment = {
-            "PATH": "/usr/bin:/bin",
-            "TMPDIR": str(temporary),
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-        }
+        self.environment = fixture_environment(root)
         release_identity(self.raw(["--json", "version", "--identity"]))
-        bounded_process(["git", "init", "-q"], cwd=self.sandbox)
+        bounded_process(
+            ["git", "init", "-q"], cwd=self.sandbox, environment=self.environment
+        )
         bounded_process(
             ["git", "config", "user.name", "Aquarium Qualification"],
             cwd=self.sandbox,
+            environment=self.environment,
         )
         bounded_process(
             ["git", "config", "user.email", "aquarium@example.invalid"],
             cwd=self.sandbox,
+            environment=self.environment,
         )
         bounded_process(
             ["git", "commit", "--allow-empty", "-q", "-m", "qualification fixture"],
             cwd=self.sandbox,
-        )
-        self.fixture_target = (
-            bounded_process(["git", "rev-parse", "HEAD"], cwd=self.sandbox)
-            .stdout.decode("utf-8")
-            .strip()
+            environment=self.environment,
         )
         self.init_arguments = [
             "--json",
@@ -1244,6 +1996,9 @@ class ManagedRuntime:
             raise RuntimeQualificationError("isolated workspace did not initialize")
         installed = self.sandbox / ".podway" / "procedures"
         installed.mkdir(parents=True, exist_ok=True)
+        local = self.sandbox / LOCAL
+        local.mkdir(exist_ok=True)
+        (local / ".gitignore").write_text("*\n")
         for source in self.procedures.glob("*.yaml"):
             target = installed / source.name
             target.write_bytes(source.read_bytes())
@@ -1262,1294 +2017,6 @@ class ManagedRuntime:
                 ) from exc
         return False
 
-    def exercise_adaptive_known_slice(self) -> dict[str, Any]:
-        """Observe known-source retained start/resume; no agent-execution claim."""
-        assert self.sandbox is not None
-        assert self.snapshot_binary is not None
-        assert self.environment is not None
-        shared = Path(__file__).resolve().parents[1] / "plugins/aquarium/shared"
-        sys.path.insert(0, str(shared))
-        try:
-            from adaptive_admission import (
-                NativeClient,
-                resume_selected,
-                retain_selected,
-            )
-            from adaptive_definitions import native_key
-        finally:
-            sys.path.remove(str(shared))
-        archive = output_result(
-            self.raw(["archive", "list", "--json"]),
-            "session.archive_list",
-            "podway.session-archive-list-result/v2",
-        )
-        if archive["count"] != 0:
-            raise RuntimeQualificationError(
-                "fresh adaptive fixture has unexpected archives"
-            )
-        self.raw(["help", "session.start"])
-        client = NativeClient(
-            self.sandbox, self.snapshot_binary, environment=self.environment
-        )
-        source_path = self.sandbox / ".podway/procedures/aquarium-task-v2.yaml"
-        expected = client.preview(source_path)
-        for relative in (
-            "-known.yaml",
-            "-custom flows 한글/-known.yaml",
-            ":(bad)/known.yaml",
-        ):
-            path = self.sandbox / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(source_path.read_bytes())
-            observed = client.preview(path)
-            if any(
-                observed[field] != expected[field]
-                for field in ("procedure_id", "procedure_version", "procedure_digest")
-            ):
-                raise RuntimeQualificationError(
-                    "Custom source name changed native preview"
-                )
-        roots = [".podway/procedures", "custom flows 한글"]
-        retained = retain_selected(
-            self.sandbox,
-            source_path,
-            roots=roots,
-            write_root=roots[0],
-            entrypoint="task-handler",
-            route="herdr",
-            client=client,
-        )
-        binding = retained["binding"]
-        retained_source = Path(retained["path"]) / "procedure.yaml"
-        if retained_source.read_bytes() != source_path.read_bytes():
-            raise RuntimeQualificationError(
-                "retention changed exact known source bytes"
-            )
-        (self.sandbox / ".podway/procedures/aquarium-war-room-v2.yaml").unlink()
-        script = (
-            Path(__file__).resolve().parents[1]
-            / "plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py"
-        )
-        environment = {
-            **self.environment,
-            "PATH": str(self.snapshot_binary.parent) + ":/usr/bin:/bin",
-        }
-        inspected = bounded_process(
-            [
-                sys.executable,
-                str(script),
-                "--repository",
-                str(self.sandbox),
-                "--selected-podway-source",
-                str(retained_source),
-                "--podway-root",
-                roots[0],
-                "--podway-root",
-                roots[1],
-                "--podway-entrypoint",
-                "task-handler",
-                "--podway-review-route",
-                "herdr",
-            ],
-            cwd=self.sandbox,
-            environment=environment,
-        )
-        diagnostic = json.loads(inspected.stdout)
-        if (
-            diagnostic["selected_procedure"]["status"] != "ready"
-            or diagnostic["tools"]["podway"]["readiness_status"] == "ready"
-        ):
-            raise RuntimeQualificationError(
-                "selected admission remained coupled to aggregate library readiness"
-            )
-        key = self.next_key("adaptive-known-start")
-        started = output_result(
-            self.raw(
-                [
-                    "--json",
-                    "start",
-                    "--procedure",
-                    str(retained_source.relative_to(self.sandbox)),
-                    "--expect-procedure-digest",
-                    binding["procedure"]["digest"],
-                    "--task",
-                    "isolated adaptive known-source slice",
-                    "--idempotency-key",
-                    key,
-                ]
-            ),
-            "session.start",
-            "podway.session-start-result/v4",
-        )
-        prepared = self.observe()
-        if (
-            started.get("session_state") != "prepared"
-            or prepared["status"]["session"]["lifecycle"] != "prepared"
-            or prepared["status"]["current"] is not None
-        ):
-            raise RuntimeQualificationError(
-                "selected start did not prepare the native session"
-            )
-        restored = resume_selected(
-            self.sandbox, roots, prepared["status"]["procedure"], client=client
-        )
-        if restored["bundle_id"] != retained["bundle_id"]:
-            raise RuntimeQualificationError(
-                "prepared native tuple restored another binding"
-            )
-        self.begin_goal(prepared, binding["procedure"]["id"])
-        running = self.observe()
-        restored = resume_selected(
-            self.sandbox, roots, running["status"]["procedure"], client=client
-        )
-        entry = yaml.safe_load(retained_source.read_bytes())["graph"]["entry"]
-        node = running["status"]["current"]["node"]["graph_node_id"]
-        if node != entry or restored["bundle_id"] != retained["bundle_id"]:
-            raise RuntimeQualificationError(
-                "running non-bootstrap recovery changed the known definition"
-            )
-        launcher = shared / "manage_adaptive_procedure.py"
-        recovered = bounded_process(
-            [
-                sys.executable,
-                str(launcher),
-                "resume",
-                "--repository",
-                str(self.sandbox),
-                "--root",
-                roots[0],
-                "--root",
-                roots[1],
-                "--entrypoint",
-                "task-handler",
-                "--review-route",
-                "herdr",
-                "--podway",
-                str(self.snapshot_binary),
-            ],
-            cwd=self.sandbox,
-            environment=self.environment,
-        )
-        recovered_value = json.loads(recovered.stdout)
-        if recovered_value["retention"]["bundle_id"] != retained["bundle_id"]:
-            raise RuntimeQualificationError(
-                "public selected-resume CLI changed the bundle"
-            )
-        return {
-            "procedure_key": list(native_key(binding)),
-            "source_sha256": binding["procedure"]["source_sha256"],
-            "bundle_id": retained["bundle_id"],
-            "native_prepared_resume": True,
-            "native_running_resume_without_bootstrap": True,
-            "public_selected_resume_cli": True,
-            "custom_source_names_preview": True,
-            "running_node": node,
-            "selected_admission_with_missing_unrelated_template": True,
-            "aggregate_library_readiness": diagnostic["tools"]["podway"][
-                "readiness_status"
-            ],
-            "binary_sha256": sha256_file(self.snapshot_binary),
-            "agent_execution": "not-observed",
-            "installed_behavior": "not-observed",
-        }
-
-    def exercise_adaptive_admitted_slice(self, qualification, *, roots, entrypoint):
-        """Observe a genuinely assessed exact candidate without inventing product work."""
-        assert self.sandbox is not None
-        assert self.snapshot_binary is not None
-        shared = Path(__file__).resolve().parents[1] / "plugins/aquarium/shared"
-        sys.path.insert(0, str(shared))
-        try:
-            from adaptive_admission import NativeClient
-            from adaptive_execution import execution_context
-            from adaptive_suitability import qualify_prepared
-        finally:
-            sys.path.remove(str(shared))
-        client = NativeClient(
-            self.sandbox, self.snapshot_binary, environment=self.environment
-        )
-        qualified = qualify_prepared(
-            self.sandbox,
-            qualification["assignment"],
-            client=client,
-            assessment=qualification.get("assessment"),
-            retain=True,
-        )
-        if qualified["status"] not in {"qualified", "qualified-known"}:
-            raise RuntimeQualificationError("Actual definition assessment remains due")
-        retained = qualified["retention"]
-        source = Path(retained["path"]) / "procedure.yaml"
-        self.raw(
-            [
-                "--json",
-                "start",
-                "--procedure",
-                str(source.relative_to(self.sandbox)),
-                "--expect-procedure-digest",
-                qualified["binding"]["procedure"]["digest"],
-                "--task",
-                "Disposable admitted adaptive runtime observation; product criteria remain unverified",
-                "--idempotency-key",
-                self.next_key("adaptive-admitted-start"),
-            ]
-        )
-        context = lambda: execution_context(
-            self.sandbox,
-            roots=roots,
-            entrypoint=entrypoint,
-            qualification=qualification,
-            client=client,
-        )
-        prepared = context()
-        if prepared["status"] != "prepared-resolved":
-            raise RuntimeQualificationError(
-                "Admitted prepared tuple did not resolve before begin"
-            )
-        self.begin_goal(self.observe(), qualified["binding"]["procedure"]["id"])
-        boot = qualified.get("bootstrap")
-        if boot is not None:
-            observation = self.observe()
-            if observation["guidance"]["node"]["graph_node_id"] != boot["node"]:
-                raise RuntimeQualificationError("Actual bootstrap is not current")
-            for item, report in boot["artifact_evidence"].items():
-                report_path = self.sandbox / "actual-suitability-report.json"
-                report_path.write_text(json.dumps(report, sort_keys=True))
-                templates = [
-                    template
-                    for template in observation["mutation_templates"]
-                    if template["command"] == "item.attach" and item in template["argv"]
-                ]
-                if len(templates) != 1:
-                    raise RuntimeQualificationError(
-                        "Actual report attachment is unavailable"
-                    )
-                argv = [
-                    {
-                        "<path>": report_path.name,
-                        "<idempotency-key>": self.next_key("attach-actual-suitability"),
-                    }.get(arg, arg)
-                    for arg in templates[0]["argv"][1:]
-                ]
-                self.raw(["--json", *argv, "--media-type", "application/json"])
-                observation = self.observe()
-            records = {}
-            for item, value in boot["items"].items():
-                declaration = next(
-                    row for row in observation["active_items"] if row["item_id"] == item
-                )
-                if declaration["type"] == "check_result":
-                    records[item] = {
-                        "type": "check_result",
-                        **value,
-                        "input_basis": {
-                            "descriptor": "Actual exact pre-start suitability scope; product criteria remain unverified",
-                            "digest": "sha256:"
-                            + hashlib.sha256(
-                                json.dumps(boot["items"], sort_keys=True).encode()
-                            ).hexdigest(),
-                        },
-                        "executor": {
-                            "name": "adaptive_suitability.qualify_prepared",
-                            "version": "aquarium.adaptive/v1",
-                        },
-                        "summary": "Current exact source/binding and actual ordinary suitability scope verified before start",
-                        "output_digest": "sha256:"
-                        + hashlib.sha256(
-                            json.dumps(
-                                boot["artifact_evidence"], sort_keys=True
-                            ).encode()
-                        ).hexdigest(),
-                    }
-                else:
-                    records[item] = {"type": declaration["type"], "value": value}
-            self.record(observation, records)
-            self.invoke_template(self.observe(), "session.complete")
-            self.decide(self.observe(), "current")
-        running = context()
-        if running["status"] not in {"dispatch-ready", "primary-owned"}:
-            raise RuntimeQualificationError(
-                "Running non-bootstrap tuple did not resolve"
-            )
-        public_path = self.sandbox / "ordinary-qualification-context.json"
-        public_path.write_text(json.dumps(qualification, sort_keys=True))
-        script = shared / "manage_adaptive_procedure.py"
-        public = bounded_process(
-            [
-                sys.executable,
-                str(script),
-                "context",
-                "--repository",
-                str(self.sandbox),
-                *[arg for root in roots for arg in ("--root", root)],
-                "--entrypoint",
-                entrypoint,
-                "--qualification",
-                str(public_path),
-                "--session",
-                self.observe()["status"]["session"]["id"],
-                "--podway",
-                str(self.snapshot_binary),
-            ],
-            cwd=self.sandbox,
-            environment=self.environment,
-        )
-        recovered = json.loads(public.stdout)
-        if (
-            recovered["bundle_id"] != retained["bundle_id"]
-            or recovered["node"] != running["node"]
-        ):
-            raise RuntimeQualificationError(
-                "Public admitted-context recovery changed identity"
-            )
-        return {
-            "procedure": qualified["binding"]["procedure"],
-            "bundle_id": retained["bundle_id"],
-            "prepared": prepared,
-            "running": running,
-            "public": recovered,
-            "actual_suitability_imported": boot is not None,
-            "product_execution": "not-observed",
-            "technical_review_execution": "not-observed",
-            "actual_final_acceptance": "not-observed",
-            "installed_behavior": "not-observed",
-        }
-
-    def exercise_outcomes(self) -> dict[str, bool]:
-        original = json_payload(self.init_response)
-        key = self.init_arguments[-1]
-        found = output_result(
-            self.raw(["--json", "outcome", "lookup", "--idempotency-key", key]),
-            "outcome.lookup",
-            "podway.outcome-lookup-result/v1",
-        )
-        if (
-            found.get("found") is not True
-            or found.get("outcome", {}).get("response") != original
-        ):
-            raise RuntimeQualificationError(
-                "outcome lookup lost the committed response"
-            )
-        if json_payload(self.raw(self.init_arguments)) != original:
-            raise RuntimeQualificationError("exact init replay changed its response")
-        rejected_key = self.next_key("rejected-init")
-        rejected = self.raw(
-            ["--json", "init", "--idempotency-key", rejected_key], expected_exit=None
-        )
-        if (
-            rejected.returncode == 0
-            or error_code(rejected) != "WORKSPACE_ALREADY_INITIALIZED"
-        ):
-            raise RuntimeQualificationError(
-                "a new init replaced an initialized workspace"
-            )
-        for missing_key in (rejected_key, self.next_key("missing-outcome")):
-            missing = output_result(
-                self.raw(
-                    ["--json", "outcome", "lookup", "--idempotency-key", missing_key]
-                ),
-                "outcome.lookup",
-                "podway.outcome-lookup-result/v1",
-            )
-            if missing.get("found") is not False or missing.get("outcome") is not None:
-                raise RuntimeQualificationError(
-                    "a rejected or unknown key retained an outcome"
-                )
-        relative = ".podway/procedures/aquarium-task-v2.yaml"
-        preview = self.preview(relative)
-        session_key = self.next_key("session-outcome")
-        start = [
-            "--json",
-            "start",
-            "--procedure",
-            relative,
-            "--expect-procedure-digest",
-            preview["procedure_digest"],
-            "--task",
-            "session outcome qualification",
-            "--idempotency-key",
-            session_key,
-        ]
-        started = self.raw(start)
-        session_response = json_payload(started)
-        if (
-            output_result(
-                started, "session.start", "podway.session-start-result/v4"
-            ).get("session_state")
-            != "prepared"
-        ):
-            raise RuntimeQualificationError(
-                "session outcome fixture did not prepare a session"
-            )
-        before = self.observe()["status"]
-        session_outcome = output_result(
-            self.raw(["--json", "outcome", "lookup", "--idempotency-key", session_key]),
-            "outcome.lookup",
-            "podway.outcome-lookup-result/v1",
-        )
-        if (
-            session_outcome.get("found") is not True
-            or session_outcome.get("outcome", {}).get("response") != session_response
-            or json_payload(self.raw(start)) != session_response
-            or self.observe()["status"] != before
-        ):
-            raise RuntimeQualificationError(
-                "session outcome lookup or exact replay changed state"
-            )
-        return {
-            "success_lookup": True,
-            "exact_replay": True,
-            "rejection_not_retained": True,
-            "missing_lookup": True,
-            "session_success_lookup": True,
-            "session_exact_replay": True,
-        }
-
-    def exercise_generation2(self) -> dict[str, Any]:
-        """Execute released lifecycle templates only in this disposable fixture."""
-        rejected = self.raw(
-            [
-                "--json",
-                "procedure",
-                "check",
-                ".podway/procedures/aquarium-task-v2.yaml",
-                "--if-goal-revision",
-                "1",
-            ],
-            expected_exit=None,
-        )
-        if rejected.returncode == 0 or error_code(rejected) != "REQUEST_INVALID":
-            raise RuntimeQualificationError(
-                "local authoring accepted a workspace request option"
-            )
-        self.raw(
-            [
-                "--json",
-                "start",
-                "--preset",
-                "small-change-v2",
-                "--task",
-                "generation-2 lifecycle qualification",
-                "--idempotency-key",
-                self.next_key("generation2-start"),
-            ]
-        )
-        prepared = self.observe()
-        if sorted(row["command"] for row in prepared["mutation_templates"]) != [
-            "session.begin",
-            "session.reset",
-            "session.start_replace",
-            "session.start_replace",
-        ]:
-            raise RuntimeQualificationError("generation-2 prepared window differs")
-        self.invoke_template(prepared, "session.begin")
-        self.invoke_template(
-            self.observe(),
-            "session.cancel",
-            {
-                "<reason>": "Disposable lifecycle qualification; no external work was performed.",
-            },
-        )
-        undisposed = self.observe()
-        if [row["command"] for row in undisposed["mutation_templates"]] != [
-            "session.terminal_disposition",
-            "session.terminal_disposition",
-        ]:
-            raise RuntimeQualificationError("generation-2 undisposed window differs")
-        self.invoke_template(
-            undisposed,
-            "session.terminal_disposition",
-            {
-                "<reason>": "Disposable native guard exercise requires no handoff.",
-            },
-            variant="not-required",
-        )
-        disposed = self.observe()
-        if sorted(row["command"] for row in disposed["mutation_templates"]) != [
-            "session.archive",
-            "session.reset",
-            "session.start",
-            "session.start",
-        ]:
-            raise RuntimeQualificationError("generation-2 disposed window differs")
-
-        starts = [
-            row
-            for row in disposed["mutation_templates"]
-            if row["command"] == "session.start"
-        ]
-        for row in starts:
-            argv = row["argv"]
-            for flag, value in (
-                ("--if-workspace-uuid", self.workspace_uuid(disposed)),
-                ("--if-session-id", disposed["status"]["session"]["id"]),
-                (
-                    "--if-session-revision",
-                    str(disposed["status"]["session"]["revision"]),
-                ),
-            ):
-                if argv.count(flag) != 1 or argv[argv.index(flag) + 1] != value:
-                    raise RuntimeQualificationError(
-                        "plain start omitted current lifecycle fences"
-                    )
-            if row.get("requires_explicit_authorization") is not True:
-                raise RuntimeQualificationError(
-                    "start template lost its authorization boundary"
-                )
-
-        # Both preset and custom-source variants must execute, with distinct keys.
-        relative = ".podway/procedures/aquarium-task-v2.yaml"
-        preview = self.preview(relative)
-        values = {
-            "<preset>": "small-change-v2",
-            "<task>": "fenced successor",
-            "<procedure-file>": relative,
-            "<procedure-digest>": preview["procedure_digest"],
-        }
-        for variant in ("--preset", "--procedure"):
-            template = next(
-                row
-                for row in disposed["mutation_templates"]
-                if row["command"] == "session.start" and variant in row["argv"]
-            )
-            argv = [values.get(value, value) for value in template["argv"][1:]]
-            argv[argv.index("<idempotency-key>")] = self.next_key("generation2-start")
-            for flag, value, expected in (
-                ("--if-session-id", str(uuid.uuid4()), "SESSION_ID_MISMATCH"),
-                (
-                    "--if-session-revision",
-                    str(disposed["status"]["session"]["revision"] + 1),
-                    "SESSION_REVISION_CONFLICT",
-                ),
-            ):
-                stale = list(argv)
-                stale[stale.index(flag) + 1] = value
-                rejected = self.raw(["--json", *stale], expected_exit=None)
-                if (
-                    rejected.returncode == 0
-                    or error_code(rejected) != expected
-                    or self.observe() != disposed
-                ):
-                    raise RuntimeQualificationError(
-                        "stale plain start changed current state"
-                    )
-            started = self.raw(["--json", *argv])
-            if json_payload(started) != json_payload(self.raw(["--json", *argv])):
-                raise RuntimeQualificationError(
-                    "fenced start did not replay after archival"
-                )
-            successor = self.observe()
-            self.invoke_template(successor, "session.reset")
-            # Restore a disposed current session for the second variant.
-            self.raw(
-                [
-                    "--json",
-                    "start",
-                    "--preset",
-                    "small-change-v2",
-                    "--task",
-                    "next lifecycle variant",
-                    "--idempotency-key",
-                    self.next_key("next-lifecycle"),
-                ]
-            )
-            self.invoke_template(self.observe(), "session.begin")
-            self.invoke_template(
-                self.observe(),
-                "session.cancel",
-                {"<reason>": "Disposable variant completed."},
-            )
-            self.invoke_template(
-                self.observe(),
-                "session.terminal_disposition",
-                {
-                    "<reason>": "Disposable guard exercise requires no handoff.",
-                },
-                variant="not-required",
-            )
-            disposed = self.observe()
-        self.invoke_template(self.observe(), "session.archive")
-        absent = self.raw(["--json", "observe"], expected_exit=None)
-        if absent.returncode == 0 or error_code(absent) != "SESSION_NOT_FOUND":
-            raise RuntimeQualificationError(
-                "archive template retained the current session"
-            )
-        return {
-            "prepared": True,
-            "undisposed": True,
-            "disposed": True,
-            "fenced_start_variants": 2,
-            "stale_fences": True,
-            "replay_after_archival": True,
-            "archive": True,
-        }
-
-    def exercise_integration_settings(self) -> dict[str, Any]:
-        assert self.sandbox is not None and self.root is not None
-        assert self.environment is not None
-        config = self.sandbox / ".podway/config.yaml"
-        original = config.read_bytes()
-        original_home = self.environment.get("HOME")
-        home = self.root / "settings-home"
-        user = home / ".config/podway/config.yaml"
-        user.parent.mkdir(parents=True)
-        self.environment["HOME"] = str(home)
-
-        def query(enabled: bool, source: str) -> None:
-            result = output_result(
-                self.raw(["--json", "integration", "show", "dolgorae"]),
-                "integration.show",
-                "podway.integration-settings-result/v1",
-            )
-            if result != {
-                "schema": "podway.integration-settings-result/v1",
-                "integration": "dolgorae",
-                "enabled": enabled,
-                "source": source,
-            }:
-                raise RuntimeQualificationError("integration permission differs")
-
-        try:
-            query(False, "default")
-            user.write_text(
-                "schema: podway.user-config/v1\nintegrations:\n  dolgorae:\n    enabled: true\n"
-            )
-            query(True, "user")
-            config.write_text(
-                "schema: podway.workspace/v3\nintegrations:\n  dolgorae:\n    enabled: false\n"
-            )
-            expected_config = config.read_bytes()
-            query(False, "project")
-            self.raw(["--json", "doctor"])
-            user.write_text("invalid: true\n")
-            invalid = self.raw(
-                ["--json", "integration", "show", "dolgorae"], expected_exit=None
-            )
-            if invalid.returncode == 0 or error_code(invalid) != "USER_CONFIG_INVALID":
-                raise RuntimeQualificationError("invalid user settings were accepted")
-            self.raw(["--json", "doctor"])
-            if config.read_bytes() != expected_config:
-                raise RuntimeQualificationError("native reads rewrote workspace v3")
-            return {
-                "precedence": ["default", "user", "project"],
-                "invalid_user_refused": True,
-                "direct_home_independent": True,
-                "workspace_v3_preserved": True,
-            }
-        finally:
-            config.write_bytes(original)
-            if original_home is None:
-                self.environment.pop("HOME", None)
-            else:
-                self.environment["HOME"] = original_home
-
-    def exercise_agent_interaction(self, fixture: Path) -> dict[str, Any]:
-        """Exercise the released caller APIs without external work or installation."""
-        assert self.sandbox is not None
-        relative = ".podway/procedures/agent-interaction.yaml"
-        (self.sandbox / relative).write_bytes(fixture.read_bytes())
-        cases = []
-        for count, assessment_status, option in (
-            (1, "unsatisfied", "not-achieved"),
-            (3, "satisfied", "achieved"),
-            (16, "not_applicable", "superseded"),
-        ):
-            if cases:
-                self.invoke_template(self.observe(), "session.reset")
-            started = self.raw(
-                [
-                    "--json",
-                    "start",
-                    "--procedure",
-                    relative,
-                    "--expect-procedure-digest",
-                    self.preview(relative)["procedure_digest"],
-                    "--task",
-                    "Qualify native caller interaction",
-                    "--idempotency-key",
-                    self.next_key("agent-start"),
-                    "--with-observation",
-                ]
-            )
-            prepared = mutation_observation(
-                started, "session.start", "podway.session-start-result/v4"
-            )
-            criteria = [
-                f"c{index}=Fixture criterion {index} is assessed."
-                for index in range(count)
-            ]
-            begin_args = ["--goal", "Qualify the fixture's native assessment contract."]
-            for criterion in criteria:
-                begin_args.extend(["--criterion", criterion])
-            began = self.invoke_template(
-                prepared,
-                "session.begin",
-                semantic_arguments=[*begin_args, "--with-observation"],
-            )
-            current = mutation_observation(
-                began, "session.begin", "podway.session-begin-result/v2"
-            )
-            if any(
-                row["command"] == "item.record_many"
-                for row in current["mutation_templates"]
-            ):
-                raise RuntimeQualificationError(
-                    "text-only fixture unexpectedly emitted a batch template"
-                )
-            record = {
-                "schema": "podway.item-record-many-input/v1",
-                "workspace_uuid": self.workspace_uuid(current),
-                "session_id": current["status"]["session"]["id"],
-                "session_revision": current["status"]["session"]["revision"],
-                "attempt_id": current["status"]["current"]["attempt"]["attempt_id"],
-                "idempotency_key": self.next_key("agent-record"),
-                "operations": [
-                    {
-                        "item_id": "result",
-                        "expected_item_revision": current["active_items"][0][
-                            "revision"
-                        ],
-                        "record": {
-                            "type": "text",
-                            "value": "Synthetic native contract evidence.",
-                        },
-                    }
-                ],
-            }
-            action_before = self.native_invocations
-            recorded = self.raw(
-                ["--json", "record", "--stdin", "--with-observation"],
-                stdin=json.dumps(record).encode(),
-            )
-            current = mutation_observation(
-                recorded, "item.record_many", "podway.item-record-many-result/v2"
-            )
-            completed = self.invoke_template(
-                current, "session.complete", semantic_arguments=["--with-observation"]
-            )
-            action_calls = self.native_invocations - action_before
-            if action_calls != 2:
-                raise RuntimeQualificationError(
-                    "normal record/complete path performed extra calls"
-                )
-            checkpoint = mutation_observation(
-                completed, "session.complete", "podway.stage-transition-result/v3"
-            )
-            template = next(
-                row
-                for row in checkpoint["mutation_templates"]
-                if row["command"] == "goal.assess_criterion"
-            )
-            criterion_ids = [
-                row["criterion_id"]
-                for row in checkpoint["guidance"]["goal"]["criteria"]
-            ]
-            batch = {
-                "schema": "podway.criterion-assessment-many-input/v1",
-                **{
-                    field: template["preconditions"][field]
-                    for field in (
-                        "workspace_uuid",
-                        "session_id",
-                        "session_revision",
-                        "attempt_id",
-                        "goal_revision",
-                    )
-                },
-                "idempotency_key": self.next_key("agent-assess"),
-                "assessments": [
-                    {
-                        "criterion_id": criterion_id,
-                        "status": assessment_status,
-                        "reason": "Synthetic caller contract assessment.",
-                        "evidence": []
-                        if assessment_status == "not_applicable"
-                        else ["work"],
-                    }
-                    for criterion_id in criterion_ids
-                ],
-            }
-            if any(
-                row["command"] == "goal.assess_criteria"
-                for row in checkpoint["mutation_templates"]
-            ):
-                raise RuntimeQualificationError(
-                    "batch assessment unexpectedly emitted a template"
-                )
-            for unsupported in (
-                ["--json", "status", "--with-observation"],
-                ["--json", "version", "--identity", "--with-observation"],
-                [
-                    "--json",
-                    "start",
-                    "--preset",
-                    "small-change-v2",
-                    "--task",
-                    "Refused fixture",
-                    "--dry-run",
-                    "--with-observation",
-                ],
-                [
-                    "--json",
-                    "start",
-                    "--preset",
-                    "small-change-v2",
-                    "--task",
-                    "Refused fixture",
-                    "--on-existing",
-                    "preserve",
-                    "--with-observation",
-                ],
-            ):
-                refused = self.raw(unsupported, expected_exit=None)
-                if (
-                    refused.returncode != 2
-                    or error_code(refused) != "REQUEST_INVALID"
-                    or self.observe() != checkpoint
-                ):
-                    raise RuntimeQualificationError(
-                        "unsupported observation mode changed state"
-                    )
-            refused = self.invoke_template(
-                checkpoint,
-                "goal.assess_criterion",
-                {
-                    "<status>": assessment_status,
-                    "<reason>": "Unsupported single assessment mode.",
-                },
-                variant="c0",
-                semantic_arguments=["--with-observation"],
-                expected_exit=None,
-            )
-            if (
-                refused.returncode != 2
-                or error_code(refused) != "REQUEST_INVALID"
-                or self.observe() != checkpoint
-            ):
-                raise RuntimeQualificationError(
-                    "single assessment accepted observation mode"
-                )
-            batch["assessments"].reverse()
-            invalid_batches = []
-            for label, expected_code in (
-                ("empty", "REQUEST_INVALID"),
-                ("too-many", "REQUEST_INVALID"),
-                ("duplicate", "REQUEST_INVALID"),
-                (
-                    "citation",
-                    "REQUEST_INVALID"
-                    if assessment_status == "not_applicable"
-                    else "CRITERION_CITATION_INVALID",
-                ),
-                ("stale-session", "SESSION_REVISION_CONFLICT"),
-                ("stale-goal", "GOAL_REVISION_STALE"),
-                ("unknown-field", "REQUEST_INVALID"),
-            ):
-                invalid = json.loads(json.dumps(batch))
-                invalid["idempotency_key"] = self.next_key(label)
-                if label == "empty":
-                    invalid["assessments"] = []
-                elif label == "too-many":
-                    # Goals also cap declarations at 16; overflow IDs cannot all
-                    # be declared. Avoid conflating this case with duplicate IDs.
-                    invalid["assessments"].extend(
-                        {
-                            **invalid["assessments"][0],
-                            "criterion_id": f"overflow-{index}",
-                        }
-                        for index in range(17 - len(invalid["assessments"]))
-                    )
-                elif label == "duplicate":
-                    if len(invalid["assessments"]) == 1:
-                        invalid["assessments"].append(invalid["assessments"][0])
-                    else:
-                        invalid["assessments"][-1] = invalid["assessments"][0]
-                elif label == "citation":
-                    invalid["assessments"][-1]["evidence"] = ["missing-source"]
-                elif label == "stale-session":
-                    invalid["session_revision"] += 1
-                elif label == "stale-goal":
-                    invalid["goal_revision"] += 1
-                else:
-                    invalid["unexpected"] = True
-                rejected = self.raw(
-                    [
-                        "--json",
-                        "goal",
-                        "assess-criteria",
-                        "--stdin",
-                        "--with-observation",
-                    ],
-                    stdin=json.dumps(invalid).encode(),
-                    expected_exit=None,
-                )
-                if (
-                    rejected.returncode == 0
-                    or error_code(rejected) != expected_code
-                    or self.observe() != checkpoint
-                ):
-                    raise RuntimeQualificationError(
-                        f"batch {label} did not return {expected_code} without mutation"
-                    )
-                missing = output_result(
-                    self.raw(
-                        [
-                            "--json",
-                            "outcome",
-                            "lookup",
-                            "--idempotency-key",
-                            invalid["idempotency_key"],
-                        ]
-                    ),
-                    "outcome.lookup",
-                    "podway.outcome-lookup-result/v1",
-                )
-                if missing.get("found") is not False:
-                    raise RuntimeQualificationError(
-                        "rejected batch retained an outcome"
-                    )
-                invalid_batches.append({"case": label, "code": error_code(rejected)})
-            argv = [
-                "--json",
-                "goal",
-                "assess-criteria",
-                "--stdin",
-                "--with-observation",
-            ]
-            body = json.dumps(batch).encode()
-            for flag in ("--if-goal-revision", "--idempotency-key"):
-                probe = {**batch, "idempotency_key": self.next_key("cli-identity")}
-                value = (
-                    str(probe["goal_revision"])
-                    if flag == "--if-goal-revision"
-                    else probe["idempotency_key"]
-                )
-                refused = self.raw(
-                    [*argv, flag, value],
-                    stdin=json.dumps(probe).encode(),
-                    expected_exit=None,
-                )
-                if (
-                    refused.returncode != 2
-                    or error_code(refused) != "REQUEST_INVALID"
-                    or self.observe() != checkpoint
-                ):
-                    raise RuntimeQualificationError(
-                        "batch accepted CLI-owned identity alongside stdin"
-                    )
-            goal_before = self.native_invocations
-            assessed = self.raw(argv, stdin=body)
-            current = mutation_observation(
-                assessed,
-                "goal.assess_criteria",
-                "podway.criterion-assessment-many-result/v1",
-            )
-            result = json_payload(assessed)["result"]["mutation_result"]
-            expected_outcome = {
-                "satisfied": "achieved",
-                "unsatisfied": "not_achieved",
-                "not_applicable": "superseded",
-            }[assessment_status]
-            if (
-                result.get("complete") is not True
-                or result.get("determined_outcome") != expected_outcome
-                or [row["criterion_id"] for row in result["results"]] != criterion_ids
-            ):
-                raise RuntimeQualificationError(
-                    "batch omitted or reordered criterion results"
-                )
-            decided = self.invoke_template(
-                current,
-                "session.decide",
-                {
-                    "<reason>": "Use the fixture's declared goal outcome mapping.",
-                },
-                variant=option,
-                semantic_arguments=["--with-observation"],
-            )
-            current = mutation_observation(
-                decided, "session.decide", "podway.decision-result/v2"
-            )
-            if (
-                json_payload(decided)["result"]["mutation_result"].get("option_id")
-                != option
-            ):
-                raise RuntimeQualificationError(
-                    "decision did not use the expected declared option"
-                )
-            goal_calls = self.native_invocations - goal_before
-            if goal_calls != 2:
-                raise RuntimeQualificationError(
-                    "normal assessment/decide path performed extra calls"
-                )
-            # Replay intentionally happens after a successor mutation. Its observation
-            # is historical; only the fresh observe below may drive the next write.
-            replay = self.raw(argv, stdin=body)
-            if replay.stdout != assessed.stdout:
-                raise RuntimeQualificationError(
-                    "exact batch replay changed its stored envelope"
-                )
-            lookup = output_result(
-                self.raw(
-                    [
-                        "--json",
-                        "outcome",
-                        "lookup",
-                        "--idempotency-key",
-                        batch["idempotency_key"],
-                    ]
-                ),
-                "outcome.lookup",
-                "podway.outcome-lookup-result/v1",
-            )
-            if lookup.get("found") is not True or lookup.get("outcome", {}).get(
-                "response"
-            ) != json_payload(assessed):
-                raise RuntimeQualificationError("batch outcome is not recoverable")
-            if count > 1:
-                reordered = {
-                    **batch,
-                    "assessments": list(reversed(batch["assessments"])),
-                }
-                rejected = self.raw(
-                    argv, stdin=json.dumps(reordered).encode(), expected_exit=None
-                )
-                if (
-                    rejected.returncode == 0
-                    or error_code(rejected) != "IDEMPOTENCY_KEY_REUSED"
-                ):
-                    raise RuntimeQualificationError(
-                        "reordered assessment replay changed request identity"
-                    )
-            rejected = self.raw(argv[:-1], stdin=body, expected_exit=None)
-            if (
-                rejected.returncode == 0
-                or error_code(rejected) != "IDEMPOTENCY_KEY_REUSED"
-            ):
-                raise RuntimeQualificationError(
-                    "response mode was absent from request identity"
-                )
-            fresh = self.observe()
-            if fresh != current or fresh == mutation_observation(
-                replay,
-                "goal.assess_criteria",
-                "podway.criterion-assessment-many-result/v1",
-            ):
-                raise RuntimeQualificationError(
-                    "historical replay was mistaken for current readiness"
-                )
-            self.invoke_template(
-                fresh, "session.complete", semantic_arguments=["--with-observation"]
-            )
-            terminal = self.observe()
-            self.invoke_template(
-                terminal,
-                "session.terminal_disposition",
-                {
-                    "<reason>": "Disposable caller qualification has no external handoff."
-                },
-                variant="not-required",
-            )
-            cases.append(
-                {
-                    "action_calls": action_calls,
-                    "assessment_and_decision_calls": goal_calls,
-                    "criteria": count,
-                    "status": assessment_status,
-                    "option": option,
-                    "rejections": invalid_batches,
-                    "stdin_owned_fences": True,
-                    "exact_replay": True,
-                    "fresh_observation_after_recovery": True,
-                }
-            )
-        return {
-            "cases": cases,
-            "normal_action_calls": cases[0]["action_calls"],
-            "normal_three_criteria_and_decision_calls": cases[1][
-                "assessment_and_decision_calls"
-            ],
-            "scope": "Native disposable caller contracts; no provider or installed-skill qualification.",
-        }
-
-    def exercise_upgrade(self, legacy_sql: Path) -> list[dict[str, Any]]:
-        assert self.sandbox is not None
-        podway = self.sandbox / ".podway"
-        database = podway / "runtime/state.sqlite3"
-        sentinel = self.sandbox / "upgrade-sentinel.txt"
-        sentinel.write_bytes(b"preserve unrelated work\n")
-        config = podway / "config.yaml"
-        config.write_bytes(
-            config.read_bytes() + b"\n# Preserve local configuration bytes.\n"
-        )
-        preserved = {
-            path.relative_to(self.sandbox): path.read_bytes()
-            for path in (
-                podway / "config.yaml",
-                podway / ".gitignore",
-                *sorted((podway / "procedures").glob("*.yaml")),
-                sentinel,
-            )
-        }
-        results = []
-        for kind, expected_code, manifest, writer_version in (
-            ("legacy-generation-13", "LEGACY_RUNTIME_STATE_UNSUPPORTED", None, None),
-            (
-                "v0.2.16-writer-manifest",
-                "WORKSPACE_CONTRACT_MISMATCH",
-                "sha256:57cb8463f0f24033f9bd0437ed1943e77b21b754a888e654bd847bec13f4b91d",
-                "v0.2.16",
-            ),
-            (
-                "v0.2.13-writer-manifest",
-                "WORKSPACE_CONTRACT_MISMATCH",
-                "sha256:dc47bcc5449f7c2e60c920c5b820eb793405b5f2d2f573346ee326f90264d2aa",
-                "v0.2.13",
-            ),
-            (
-                "v0.2.14-writer-manifest",
-                "WORKSPACE_CONTRACT_MISMATCH",
-                "sha256:c699977dd232891041f4063d66295b94004702875855baace876f8a7e0c6391d",
-                "v0.2.14",
-            ),
-            (
-                "v0.2.15-writer-manifest",
-                "WORKSPACE_CONTRACT_MISMATCH",
-                "sha256:293cfcf7bcaebb55b55b9e7cabb5842df228dbd9afacea5d1ae78474c25ae01b",
-                "v0.2.15",
-            ),
-        ):
-            shown = json_payload(self.raw(["--json", "workspace", "show"]))
-            old_uuid = shown["workspace"]["uuid"]
-            if kind == "legacy-generation-13":
-                shutil.rmtree(database.parent)
-                database.parent.mkdir()
-                with closing(sqlite3.connect(database)) as connection:
-                    connection.executescript(legacy_sql.read_text())
-                    connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                    old_uuid = connection.execute(
-                        "SELECT workspace_uuid FROM workspace_state WHERE singleton = 1"
-                    ).fetchone()[0]
-            else:
-                with closing(sqlite3.connect(database)) as connection:
-                    connection.execute(
-                        "UPDATE writer_contract SET contract_manifest_digest = ?",
-                        (manifest,),
-                    )
-                    connection.commit()
-                    connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-
-            def image() -> dict[str, tuple[bytes, int, int]]:
-                return {
-                    path.relative_to(podway).as_posix(): (
-                        path.read_bytes(),
-                        path.stat().st_mode,
-                        path.stat().st_ino,
-                    )
-                    for path in podway.rglob("*")
-                    if path.is_file()
-                    and path.name not in {"maintenance.lock", "maintenance-intent.lock"}
-                }
-
-            before = image()
-            for arguments in (
-                ["--json", "status"],
-                ["--json", "doctor"],
-                [
-                    "--json",
-                    "init",
-                    "--idempotency-key",
-                    self.next_key("rejected-old-init"),
-                ],
-                [
-                    "--json",
-                    "reset",
-                    "--all",
-                    "--yes",
-                    "--if-workspace-uuid",
-                    old_uuid,
-                    "--idempotency-key",
-                    self.next_key("fenced-old-reset"),
-                ],
-            ):
-                rejected = self.raw(arguments, expected_exit=None)
-                code = error_code(rejected)
-                if code == "WORKSPACE_CONTRACT_MISMATCH":
-                    details = json_payload(rejected).get("details", {})
-                    if (
-                        details.get("actual_contract_manifest_digest") != manifest
-                        or details.get("actual_product_version") != writer_version
-                    ):
-                        raise RuntimeQualificationError(
-                            "writer mismatch omitted its released identity"
-                        )
-                expected_errors = {expected_code}
-                if "--if-workspace-uuid" in arguments:
-                    expected_errors.add("WORKSPACE_ID_CONFLICT")
-                if (
-                    rejected.returncode == 0
-                    or code not in expected_errors
-                    or image() != before
-                ):
-                    raise RuntimeQualificationError(
-                        f"{kind} refusal changed Store/source or error class: {code}"
-                    )
-            reset = json_payload(
-                self.raw(
-                    [
-                        "--json",
-                        "reset",
-                        "--all",
-                        "--yes",
-                        "--idempotency-key",
-                        self.next_key("approved-fixture-reset"),
-                    ]
-                )
-            )
-            after = json_payload(self.raw(["--json", "workspace", "show"]))
-            if (
-                reset.get("schema") != OUTPUT_SCHEMA
-                or reset.get("command") != "workspace.reset_all"
-                or reset.get("result")
-                != {
-                    "reset": True,
-                    "revision": 0,
-                    "workspace_uuid": after["workspace"]["uuid"],
-                }
-            ):
-                raise RuntimeQualificationError(
-                    "fixture reset returned an invalid result"
-                )
-            if after["workspace"]["uuid"] == old_uuid:
-                raise RuntimeQualificationError(
-                    "fixture reset retained the old workspace UUID"
-                )
-            if any(
-                (self.sandbox / path).read_bytes() != contents
-                for path, contents in preserved.items()
-            ):
-                raise RuntimeQualificationError(
-                    "fixture reset changed configuration or unrelated files"
-                )
-            no_session = self.raw(["--json", "observe"], expected_exit=None)
-            if (
-                no_session.returncode == 0
-                or error_code(no_session) != "SESSION_NOT_FOUND"
-            ):
-                raise RuntimeQualificationError(
-                    "fixture reset retained a current session"
-                )
-            release_identity(self.raw(["--json", "version", "--identity"]))
-            results.append(
-                {
-                    "scenario": kind,
-                    "store_and_source_unchanged": True,
-                    "fenced_reset_refused": True,
-                    "fresh_uuid": True,
-                    "preserved_source_and_files": True,
-                }
-            )
-        return results
-
     def raw(
         self,
         arguments: list[str],
@@ -2567,7 +2034,6 @@ class ManagedRuntime:
             raise RuntimeQualificationError(
                 "isolated runtime exceeded overall deadline"
             )
-        self.native_invocations += 1
         return bounded_process(
             [str(self.snapshot_binary), "--contract-generation", "2", *arguments],
             cwd=self.sandbox,
@@ -2577,388 +2043,9 @@ class ManagedRuntime:
             expected_exit=expected_exit,
         )
 
-    def observe(self) -> dict[str, Any]:
-        return output_result(
-            self.raw(["observe", "--json"]),
-            "session.observe",
-            OBSERVATION_SCHEMA,
-        )
-
-    def preview(self, relative: str) -> dict[str, Any]:
-        assert self.sandbox is not None
-        document = yaml.safe_load((self.sandbox / relative).read_bytes())
-        self.placements = {
-            node["id"]: node["delegation"]
-            for node in document["graph"]["nodes"]
-            if "delegation" in node
-        }
-        preview = output_result(
-            self.raw(["--json", "procedure", "preview", relative]),
-            "procedure.preview",
-            "podway.procedure-preview-result/v2"
-            if self.placements
-            else "podway.procedure-preview-result/v1",
-        )
-        if (
-            preview.get("procedure_id") != document["id"]
-            or preview.get("procedure_schema") != document["schema"]
-            or preview.get("procedure_version") != document["version"]
-            or preview.get("admissible") is not True
-        ):
-            raise RuntimeQualificationError(
-                "preview changed admitted Procedure identity"
-            )
-        if self.placements and (
-            preview.get("delegated_placement_count") != len(self.placements)
-            or preview.get("delegated_placements") != list(self.placements)
-        ):
-            raise RuntimeQualificationError("preview changed delegated placements")
-        return preview
-
-    def accept_fixture_delegation(
-        self, observation: dict[str, Any], *, missing_item: str | None = None
-    ) -> dict[str, Any]:
-        node = observation["guidance"]["node"]["graph_node_id"]
-        declaration = self.placements[node]
-        status = observation["status"]
-        result = output_result(
-            self.raw(["--json", "delegation", "package"]),
-            "delegation.package",
-            "podway.delegation-package-result/v1",
-        )
-        package = result["package"]
-        goal = observation["guidance"]["goal"]
-        expected_goal = {
-            "revision": goal["revision"],
-            "statement": goal["statement"],
-            "criteria": [
-                {key: criterion[key] for key in ("criterion_id", "statement")}
-                for criterion in goal["criteria"]
-            ],
-        }
-        identities = {
-            "workspace_uuid": self.workspace_uuid(observation),
-            "session_id": status["session"]["id"],
-            "attempt_id": status["current"]["attempt"]["attempt_id"],
-        }
-        if (
-            package.get("schema") != "podway.delegation-work-package/v1"
-            or any(package.get(key) != value for key, value in identities.items())
-            or any(result.get(key) != value for key, value in identities.items())
-            or result.get("session_revision") != status["session"]["revision"]
-            or package.get("placement_id") != node
-            or package.get("procedure_digest") != status["procedure"]["digest"]
-            or package.get("goal") != expected_goal
-            or expected_goal["revision"] != status["goal_revision"]
-            or package.get("delegation") != declaration
-        ):
-            raise RuntimeQualificationError(
-                "delegation package changed admitted inputs"
-            )
-        guard = (status["procedure"]["digest"], declaration["role_ref"])
-        if guard not in self.missing_receipt_guards:
-            before = self.domain_state(observation)
-            rejected = self.invoke_template(
-                observation, "session.complete", expected_exit=None
-            )
-            after = self.observe()
-            if (
-                rejected.returncode == 0
-                or error_code(rejected) != "DELEGATION_RECEIPT_REQUIRED"
-                or self.domain_state(after) != before
-            ):
-                raise RuntimeQualificationError(
-                    "missing receipt did not block completion"
-                )
-            self.missing_receipt_guards.add(guard)
-        digest = "sha256:" + hashlib.sha256(b"synthetic structural fixture").hexdigest()
-        execution = {
-            "adapter_id": "aquarium.synthetic-qualification",
-            "adapter_version": "v1",
-            "primary_host": "external",
-            "scope_kind": "fixture",
-            "scope_ref": "disposable-official-artifact-runtime",
-            "supervisor_ref": "synthetic-primary",
-            "worker_ref": "synthetic-" + node,
-            "task_ref": "synthetic-" + identities["attempt_id"],
-            "binding_ref": declaration["binding_ref"],
-            "role_ref": declaration["role_ref"],
-            "role_snapshot_digest": declaration["role_snapshot_digest"],
-            "agent_configuration_digest": digest,
-            "accepted_task_digest": digest,
-        }
-        request = {
-            "schema": "podway.delegation-accept-input/v1",
-            **identities,
-            "session_revision": status["session"]["revision"],
-            "idempotency_key": self.next_key("synthetic-accept"),
-            "package_digest": result["package_digest"],
-            "execution": execution,
-            "accepted": True,
-            "result_digest": digest,
-            "rounds_used": 1,
-            "summary": (
-                "Synthetic disposable fixture exercises native receipt and graph guards. "
-                "It does not prove provider execution, role acknowledgement, semantic "
-                "assessment, or user approval."
-            ),
-            "worker_disposition": (
-                "idle" if declaration["after_accept"] == "retain" else "released"
-            ),
-        }
-        before = self.domain_state(observation)
-        response = self.raw(
-            ["--json", "delegation", "accept", "--stdin"],
-            stdin=json.dumps(request).encode(),
-            expected_exit=None if missing_item else 0,
-        )
-        if missing_item:
-            payload = json_payload(response)
-            current = self.observe()
-            if (
-                response.returncode == 0
-                or error_code(response) != "REQUIRED_ITEMS_MISSING"
-                or missing_item not in payload.get("details", {}).get("item_ids", [])
-                or self.domain_state(current) != before
-            ):
-                raise RuntimeQualificationError(
-                    "delegation accepted missing conditional evidence"
-                )
-            return current
-        accepted = output_result(
-            response, "delegation.accept", "podway.delegation-accept-result/v2"
-        )
-        current = self.observe()
-        if (
-            accepted.get("acceptance_state") != "accepted"
-            or any(accepted.get(key) != value for key, value in identities.items())
-            or accepted.get("package_digest") != request["package_digest"]
-            or accepted.get("result_digest") != request["result_digest"]
-            or current["status"]["delegation"]["state"] != "accepted"
-        ):
-            raise RuntimeQualificationError(
-                "synthetic receipt is not currently applicable"
-            )
-        self.delegation_receipt_count += 1
-        if self.scenario == "standard" and guard not in self.stale_receipt_guards:
-            editable = next(
-                item for item in current["active_items"] if item["type"] == "text"
-            )
-            changed = editable["value"] + "; fixture edit after acceptance"
-            self.record(
-                current, {editable["item_id"]: {"type": "text", "value": changed}}
-            )
-            stale = self.observe()
-            before = self.domain_state(stale)
-            rejected = self.invoke_template(
-                stale, "session.complete", expected_exit=None
-            )
-            after = self.observe()
-            if (
-                rejected.returncode == 0
-                or error_code(rejected) != "DELEGATION_RECEIPT_STALE"
-                or after["status"]["delegation"]["state"] != "stale_acceptance"
-                or self.domain_state(after) != before
-            ):
-                raise RuntimeQualificationError(
-                    "edited evidence retained a current receipt"
-                )
-            self.stale_receipt_guards.add(guard)
-            self.invoke_template(
-                after,
-                "session.retry",
-                {"<reason>": "Retry the stale synthetic fixture receipt."},
-            )
-            retried = self.observe()
-            if (
-                retried["status"]["current"]["attempt"]["attempt_id"]
-                == identities["attempt_id"]
-            ):
-                raise RuntimeQualificationError(
-                    "stale receipt retry reused its original attempt"
-                )
-            self.fill_action(retried, self.current_procedure_id)
-            return self.accept_fixture_delegation(self.observe())
-        return current
-
     def next_key(self, label: str) -> str:
         self.command_sequence += 1
         return f"qualification-{self.run_index}-{self.command_sequence}-{label}"
-
-    def invoke_template(
-        self,
-        observation: dict[str, Any],
-        command: str,
-        replacements: dict[str, str] | None = None,
-        *,
-        expected_exit: int | None = 0,
-        variant: str | None = None,
-        semantic_arguments: list[str] | None = None,
-    ) -> subprocess.CompletedProcess[bytes]:
-        if command == "session.complete" and expected_exit == 0:
-            node = observation["guidance"]["node"]["graph_node_id"]
-            if node in self.placements:
-                observation = self.accept_fixture_delegation(observation)
-        templates = [
-            template
-            for template in observation.get("mutation_templates", [])
-            if template.get("command") == command
-            and (variant is None or variant in template.get("argv", []))
-        ]
-        if not templates and command == "session.complete":
-            status = observation["status"]
-            current = status["current"]
-            return self.raw(
-                [
-                    "complete",
-                    "--if-workspace-uuid",
-                    self.workspace_uuid(observation),
-                    "--if-session-id",
-                    status["session"]["id"],
-                    "--if-session-revision",
-                    str(status["session"]["revision"]),
-                    "--if-attempt",
-                    current["attempt"]["attempt_id"],
-                    "--idempotency-key",
-                    self.next_key("complete"),
-                    "--json",
-                ],
-                expected_exit=expected_exit,
-            )
-        if not templates:
-            raise RuntimeQualificationError(
-                f"observation omitted {command} template: "
-                f"node={observation.get('guidance', {}).get('node', {}).get('graph_node_id')!r}; "
-                "commands="
-                f"{[item.get('command') for item in observation.get('mutation_templates', [])]!r}"
-            )
-        if len(templates) != 1:
-            raise RuntimeQualificationError(
-                f"ambiguous {command} template; select its variant"
-            )
-        argv = list(templates[0]["argv"])[1:]
-        if "--json" not in argv:
-            argv.insert(0, "--json")
-        values = {"<idempotency-key>": self.next_key(command)}
-        values.update(replacements or {})
-        argv = [values.get(argument, argument) for argument in argv]
-        argv.extend(semantic_arguments or [])
-        if any(
-            argument.startswith("<") and argument.endswith(">") for argument in argv
-        ):
-            raise RuntimeQualificationError(
-                f"unresolved placeholder in {command} template"
-            )
-        return self.raw(argv, expected_exit=expected_exit)
-
-    @staticmethod
-    def workspace_uuid(observation: dict[str, Any]) -> str:
-        for template in observation.get("mutation_templates", []):
-            value = template.get("preconditions", {}).get("workspace_uuid")
-            if isinstance(value, str):
-                return value
-        raise RuntimeQualificationError("observation omitted workspace UUID fences")
-
-    def mark_case_variant(self, case_id: str, variant: str) -> None:
-        if case_id not in EXPECTED_NATIVE_CASE_VARIANTS:
-            raise RuntimeQualificationError(f"unknown correction case: {case_id}")
-        self.correction_case_variants.setdefault(case_id, set()).add(variant)
-
-    def domain_state(self, observation: dict[str, Any]) -> dict[str, Any]:
-        status = observation["status"]
-        current = status["current"]
-        return {
-            "workspace_uuid": self.workspace_uuid(observation),
-            "session_id": status["session"]["id"],
-            "session_lifecycle": status["session"]["lifecycle"],
-            "session_revision": status["session"]["revision"],
-            "graph_node_id": current["node"]["graph_node_id"],
-            "attempt_id": current["attempt"]["attempt_id"],
-            "goal_revision": status.get("goal_revision"),
-        }
-
-    def reject_guarded_decision(
-        self,
-        observation: dict[str, Any],
-        option: str,
-        *,
-        expected_code: str = "OPTION_GUARD_UNSATISFIED",
-    ) -> dict[str, Any]:
-        before = self.domain_state(observation)
-        rejected = self.decide(observation, option, expected_exit=None)
-        observed_code = error_code(rejected) if rejected.returncode != 0 else None
-        if rejected.returncode == 0 or observed_code != expected_code:
-            node = observation["guidance"]["node"]["graph_node_id"]
-            raise RuntimeQualificationError(
-                f"guarded option was not rejected: scenario={self.scenario}; "
-                f"node={node}; option={option!r}; "
-                f"exit={rejected.returncode}; code={observed_code!r}; "
-                f"expected_code={expected_code!r}"
-            )
-        after = self.observe()
-        after_state = self.domain_state(after)
-        if after_state != before:
-            raise RuntimeQualificationError(
-                "guard rejection changed domain state: "
-                f"before={before!r}; after={after_state!r}"
-            )
-        return after
-
-    def read_complete_evidence(
-        self, observation: dict[str, Any], source: str, item: str
-    ) -> Any:
-        expected_digest = None
-        for readback in observation.get("guidance", {}).get("readback", []):
-            if readback.get("source_graph_node_id") != source:
-                continue
-            for selected in readback.get("items", []):
-                if selected.get("item_id") == item:
-                    expected_digest = selected.get("value_digest")
-        if not isinstance(expected_digest, str):
-            raise RuntimeQualificationError(
-                f"evidence was not selected by the current consumer: {source}:{item}"
-            )
-        status = observation["status"]
-        result = output_result(
-            self.raw(
-                [
-                    "--json",
-                    "evidence",
-                    "read",
-                    "--source",
-                    source,
-                    "--item",
-                    item,
-                    "--if-workspace-uuid",
-                    self.workspace_uuid(observation),
-                    "--if-session-id",
-                    status["session"]["id"],
-                ]
-            ),
-            "evidence.read",
-            "podway.evidence-read-result/v1",
-        )
-        if (
-            result.get("truncated") is not False
-            or result.get("next_page_token") is not None
-            or result.get("value_digest") != expected_digest
-        ):
-            raise RuntimeQualificationError(
-                f"evidence read was incomplete or changed: {source}:{item}"
-            )
-        return result["page"]["data"]
-
-    @staticmethod
-    def decision_destination(
-        completed: subprocess.CompletedProcess[bytes], expected: str
-    ) -> None:
-        result = output_result(completed, "session.decide", "podway.decision-result/v2")
-        if result.get("target_graph_node_id") != expected:
-            raise RuntimeQualificationError(
-                "decision reached the wrong destination: "
-                f"expected={expected!r}; "
-                f"actual={result.get('target_graph_node_id')!r}"
-            )
 
     def exercise_workspace_removal(self) -> dict[str, Any]:
         assert self.sandbox is not None
@@ -3056,4474 +2143,2139 @@ class ManagedRuntime:
             "git_worktree_preserved": True,
         }
 
-    def begin_goal(self, observation: dict[str, Any], procedure_id: str) -> None:
-        templates = [
-            template
-            for template in observation.get("mutation_templates", [])
-            if template.get("command") == "session.begin"
-        ]
-        if len(templates) != 1:
+    def call(self, *args, payload=None, error=None, human=False):
+        if self.sandbox is None:
+            raise RuntimeQualificationError("fixture has no worktree")
+        local = args[0] in {"procedure", "version", "help", "preset"}
+        worktree = [] if local else ["--worktree", str(self.sandbox)]
+        argv = [*worktree, *([] if human else ["--json"]), *args]
+        process = self.raw(
+            argv,
+            stdin=json.dumps(payload).encode() if payload is not None else None,
+            expected_exit=None if error else 0,
+        )
+        if human:
+            return process.stdout.decode()
+        result = json_payload(process)
+        if error:
+            if (
+                process.returncode == 0
+                or result.get("schema") != ERROR_SCHEMA
+                or result.get("code") != error
+            ):
+                raise RuntimeQualificationError(
+                    f"expected {error} for {args[0]}: {result}"
+                )
+        elif result.get("schema") != OUTPUT_SCHEMA:
             raise RuntimeQualificationError(
-                "prepared observation omitted one begin template"
+                f"expected native output for {args[0]}: {result}"
             )
-        argv = list(templates[0]["argv"])[1:]
-        key = self.next_key("begin")
-        if "--idempotency-key" in argv:
-            argv[argv.index("--idempotency-key") + 1] = key
-        else:
-            argv.extend(["--idempotency-key", key])
-        if "--json" not in argv:
-            argv.insert(0, "--json")
-        begin_index = argv.index("begin") + 1
-        argv[begin_index:begin_index] = [
-            "--goal",
-            f"Complete isolated {procedure_id} qualification.",
-            "--criterion",
-            "runtime=The disposable fixture exercises this Procedure graph.",
-        ]
-        output_result(self.raw(argv), "session.begin", "podway.session-begin-result/v2")
+        return result
 
-    def decide(
-        self,
-        observation: dict[str, Any],
-        option: str,
-        *,
-        expected_exit: int | None = 0,
-    ) -> subprocess.CompletedProcess[bytes]:
-        templates = [
-            template
-            for template in observation.get("mutation_templates", [])
-            if template.get("command") == "session.decide"
-            and "--option" in template.get("argv", [])
-            and template["argv"][template["argv"].index("--option") + 1] == option
-        ]
-        if not templates and expected_exit is None:
-            status = observation["status"]
-            current = status["current"]
-            return self.raw(
-                [
-                    "decide",
-                    "--option",
-                    option,
-                    "--reason",
-                    f"qualification probed guarded option {option}",
-                    "--if-workspace-uuid",
-                    self.workspace_uuid(observation),
-                    "--if-session-id",
-                    status["session"]["id"],
-                    "--if-session-revision",
-                    str(status["session"]["revision"]),
-                    "--if-attempt",
-                    current["attempt"]["attempt_id"],
-                    "--idempotency-key",
-                    self.next_key(f"guarded-{option}"),
-                    "--json",
+    def observation(self):
+        envelope = self.call("observe")
+        if envelope["result"].get("schema") != "podway.observation-result/v8":
+            raise RuntimeQualificationError("scoped observation must use v8")
+        return envelope
+
+    def context(self, observation):
+        cursor = observation["result"]["cursor"].copy()
+        del cursor["session"]
+        return {
+            "workspace_uuid": observation["workspace"]["uuid"],
+            "cursor": cursor,
+            "idempotency_key": self.next_key("scoped"),
+        }
+
+    def mutate(self, *args, observation=None, error=None):
+        current = observation or self.observation()
+        return self.call(
+            *args,
+            "--if-workspace-uuid",
+            current["workspace"]["uuid"],
+            "--if-cursor",
+            json.dumps(current["result"]["cursor"]),
+            "--idempotency-key",
+            self.next_key("mutate"),
+            error=error,
+        )
+
+    def record_items(
+        self, records, *, observation=None, error=None, with_observation=False
+    ):
+        current = observation or self.observation()
+        revisions = {
+            item["item"]: item["revision"] for item in current["result"]["items"]
+        }
+        args = ["record", "--stdin"]
+        if with_observation:
+            args.append("--with-observation")
+        result = self.call(
+            *args,
+            payload={
+                "schema": "podway.scoped-item-record-many-input/v1",
+                "context": self.context(current),
+                "operations": [
+                    {
+                        "item_id": item,
+                        "expected_item_revision": revisions[item],
+                        "record": value,
+                    }
+                    for item, value in records.items()
                 ],
-                expected_exit=None,
-            )
-        if len(templates) != 1:
-            node = observation["guidance"]["node"]["graph_node_id"]
-            allowed = observation["guidance"].get("allowed_option_ids", [])
-            raise RuntimeQualificationError(
-                "observation omitted one decision template: "
-                f"scenario={self.scenario}; node={node}; option={option}; "
-                f"allowed={allowed}"
-            )
-        argv = list(templates[0]["argv"])[1:]
-        if "--json" not in argv:
-            argv.insert(0, "--json")
-        reason = f"qualification selected {option}"
-        node = observation["guidance"]["node"]["graph_node_id"]
-        if (
-            node
-            in {
-                "decide-implementation-owner",
-                "decide-verification-owner",
-                "decide-documentation-owner",
-            }
-            and option == "required"
-        ):
-            basis = self.read_complete_evidence(
-                observation, "record-task-rework-basis", "rework-basis-summary"
-            )
-            reason = json.dumps(
-                {
-                    "basis": basis,
-                    "authority": "fixture-one-shot"
-                    if self.scenario.endswith("one-shot")
-                    else "fixture-current-envelope",
-                    "owner": node,
-                },
-                separators=(",", ":"),
-            )
-            self.entry_rework_reason = reason
-        elif (
-            self.scenario in LOW_BLOCKER_ROUTE_CASES
-            and node
-            in {"decide-goal-rework-authority", "decide-validation-rework-authority"}
-            and option == "remediation"
-        ):
-            basis = self.read_complete_evidence(
-                observation, "record-low-disposition", "low-disposition-summary"
-            )
-            target = self.read_complete_evidence(
-                observation, "record-low-disposition", "after-target"
-            )
-            reason = json.dumps(
-                {
-                    "basis": basis,
-                    "target": target,
-                    "authority": "fixture-current-envelope",
-                },
-                separators=(",", ":"),
-            )
-            self.entry_rework_reason = reason
-        elif (
-            self.scenario in LOW_BLOCKER_ROUTE_CASES
-            and node
-            in {
-                "confirm-goal-rework-effect-authority",
-                "confirm-validation-rework-effect-authority",
-            }
-            and option == "authorized"
-        ):
-            reason = self.entry_rework_reason
-        values = {
-            "<reason>": reason,
-            "<idempotency-key>": self.next_key(f"decide-{option}"),
-        }
-        argv = [values.get(argument, argument) for argument in argv]
-        return self.raw(argv, expected_exit=expected_exit)
-
-    def rework_to(self, observation: dict[str, Any], target: str) -> None:
-        reason = json.dumps(
-            {
-                "manual_source_attempt": observation["status"]["current"]["attempt"][
-                    "attempt_id"
-                ],
-                "target": target,
-                "authority": "fixture-manual-rework",
             },
-            separators=(",", ":"),
+            error=error,
         )
-        if target == "prepare-implementation":
-            self.entry_rework_reason = reason
-        templates = [
-            template
-            for template in observation.get("mutation_templates", [])
-            if template.get("command") == "session.rework"
-            and "--to" in template.get("argv", [])
-            and template["argv"][template["argv"].index("--to") + 1] == target
-        ]
-        if not templates:
-            status = observation["status"]
-            current = status["current"]
-            self.raw(
-                [
-                    "rework",
-                    "--to",
-                    target,
-                    "--reason",
-                    reason,
-                    "--if-workspace-uuid",
-                    self.workspace_uuid(observation),
-                    "--if-session-id",
-                    status["session"]["id"],
-                    "--if-session-revision",
-                    str(status["session"]["revision"]),
-                    "--if-attempt",
-                    current["attempt"]["attempt_id"],
-                    "--idempotency-key",
-                    self.next_key(f"rework-{target}"),
-                    "--json",
-                ]
+        if with_observation and not error:
+            mutation_observation(
+                process_for_payload(0, result),
+                "item.record_many",
+                result["result"]["mutation_result"]["schema"],
             )
-            return
-        if len(templates) != 1:
-            raise RuntimeQualificationError(
-                f"observation omitted one rework template for {target}"
-            )
-        argv = list(templates[0]["argv"])[1:]
-        if "--json" not in argv:
-            argv.insert(0, "--json")
-        values = {
-            "<reason>": reason,
-            "<idempotency-key>": self.next_key(f"rework-{target}"),
-        }
-        argv = [values.get(argument, argument) for argument in argv]
-        self.raw(argv)
+        return result
 
-    def record(self, observation: dict[str, Any], records: dict[str, Any]) -> None:
-        status = observation["status"]
-        current = status["current"]
-        items = {item["item_id"]: item for item in observation["active_items"]}
-        document = {
-            "schema": "podway.item-record-many-input/v1",
-            "workspace_uuid": self.workspace_uuid(observation),
-            "session_id": status["session"]["id"],
-            "session_revision": status["session"]["revision"],
-            "attempt_id": current["attempt"]["attempt_id"],
-            "idempotency_key": self.next_key("record"),
-            "operations": [
-                {
-                    "item_id": item_id,
-                    "expected_item_revision": items[item_id]["revision"],
-                    **({"clear": True} if value is None else {"record": value}),
-                }
-                for item_id, value in records.items()
-            ],
-        }
-        try:
-            completed = self.raw(
-                ["record", "--stdin", "--json"],
-                stdin=json.dumps(document).encode("utf-8"),
-            )
-        except RuntimeQualificationError as error:
-            raise RuntimeQualificationError(
-                "record_many failed: "
-                f"scenario={self.scenario}; node={current['node']}; "
-                f"items={sorted(records)}; {error}"
-            ) from error
-        output_result(
-            completed,
-            "item.record_many",
-            "podway.item-record-many-result/v2",
-        )
+    def preview_source(self, path):
+        result = self.call("procedure", "preview", str(path))["result"]
+        assert result["schema"] == "podway.successor-authoring-result/v1"
+        assert result["admissible"] is True
+        return result
 
-    def try_record_failure(
-        self, observation: dict[str, Any], records: dict[str, Any]
-    ) -> str:
-        status = observation["status"]
-        current = status["current"]
-        items = {item["item_id"]: item for item in observation["active_items"]}
-        document = {
-            "schema": "podway.item-record-many-input/v1",
-            "workspace_uuid": self.workspace_uuid(observation),
-            "session_id": status["session"]["id"],
-            "session_revision": status["session"]["revision"],
-            "attempt_id": current["attempt"]["attempt_id"],
-            "idempotency_key": self.next_key("rejected-record"),
-            "operations": [
-                {
-                    "item_id": item_id,
-                    "expected_item_revision": items[item_id]["revision"],
-                    "record": value,
-                }
-                for item_id, value in records.items()
-            ],
-        }
-        return error_code(
-            self.raw(
-                ["record", "--stdin", "--json"],
-                stdin=json.dumps(document).encode("utf-8"),
-                expected_exit=None,
-            )
-        )
-
-    def value_for(self, item: dict[str, Any], node: str) -> dict[str, Any]:
-        item_type = item["type"]
-        item_id = item["item_id"]
-        constraints = item.get("constraints", {})
-        grouped_evidence = GROUPED_EVIDENCE_OWNERS.get(self.scenario)
-        local_scenario = LOCAL_CORRECTION_SCENARIOS.get(self.scenario)
-        if local_scenario:
-            source, medium_item = LOCAL_CORRECTION_SOURCE_ITEMS[
-                self.current_procedure_id
-            ]
-            retry = (
-                local_scenario[1] == "retry"
-                and self.node_visits.get("record-low-disposition", 0) == 1
-            )
-            if (
-                item_type == "integer"
-                and node == source
-                and item_id
-                in {
-                    "local-correction-count",
-                    medium_item,
-                    "medium-findings",
-                    "current-applicable-blockers",
-                    "unresolved-valid-findings",
-                    "completion-unmet-criteria",
-                    "effective-low-findings",
-                    "low-findings",
-                }
-            ):
-                return {
-                    "type": "integer",
-                    "value": int(
-                        item_id not in {"effective-low-findings", "low-findings"}
-                    ),
-                }
-            if (
-                item_type == "integer"
-                and node == "record-low-disposition"
-                and item_id == "pending-local-corrections"
-            ):
-                return {"type": "integer", "value": int(retry)}
-            if (
-                item_type == "integer"
-                and node == "record-low-disposition"
-                and item_id
-                in {
-                    "pending-low-dispositions",
-                    "current-blocking-findings",
-                    "completion-unmet-criteria",
-                    "completion-unverified-criteria",
-                    "current-required-evidence-gaps",
-                }
-            ):
-                return {"type": "integer", "value": 0}
-            if item_type == "choice" and item_id == "coverage-relationship":
-                return {"type": "choice", "value": "review-predates-local-correction"}
-        evaluator_gap = None
-        if self.scenario in GROUPED_TASK_OWNERS and node == "evaluator-verification":
-            evaluator_gap = "unmet"
-        if grouped_evidence and node == f"evaluator-{grouped_evidence[1]}":
-            evaluator_gap = "unverified"
-        if node in {
-            "evaluator-goal",
-            "evaluator-stopped-goal",
-            "evaluator-validation",
-            "evaluator-stopped-validation",
-            "evaluator-stopped-task",
-        }:
-            if self.scenario in COMPLETION_GAP_SCENARIOS:
-                evaluator_gap = COMPLETION_GAP_SCENARIOS[self.scenario][1]
-            elif self.scenario in STOP_EVIDENCE_SCENARIOS:
-                evaluator_gap = "unmet"
-        if node == "evaluator-review":
-            for gap in ("unmet", "unverified"):
-                completion = self.value_for(
-                    {
-                        "item_id": f"completion-{gap}-criteria",
-                        "type": "integer",
-                        "constraints": {"minimum": 0},
-                    },
-                    "review",
-                )
-                if completion["value"]:
-                    evaluator_gap = gap
-                    break
-        if (
-            evaluator_gap
-            and item_type == "integer"
-            and item_id
-            in {
-                "evaluator-unmet-criteria",
-                "evaluator-unverified-criteria",
-            }
-        ):
-            return {
-                "type": "integer",
-                "value": int(item_id == f"evaluator-{evaluator_gap}-criteria"),
-            }
-        provider_low_ids = (
-            ["provider:R1:L1"]
-            if self.scenario == VALIDATION_PROVIDER_LOW_SCENARIO
-            and self.current_procedure_id == "aquarium-validation-v2"
-            else []
-        )
-        audit_low_ids = (
-            ["audit:A1:L1", "audit:A1:L2"]
-            if self.current_procedure_id == "aquarium-validation-v2"
-            and self.scenario
-            in {
-                *VALIDATION_LOW_SETTLEMENT_SCENARIOS,
-                "validation-low-blocker-wait",
-                "validation-low-blocker-remediation",
-            }
-            else []
-        )
-        applicable_low_ids = [*audit_low_ids, *provider_low_ids]
-        blocker_fixture = (
-            low_blocker_fixture(self.scenario, self.fixture_target)
-            if self.scenario in LOW_BLOCKER_SCENARIOS
-            else None
-        )
-        route_qualification = ROUTE_QUALIFICATION_SCENARIOS.get(self.scenario)
-        qualified_route = route_qualification[1] if route_qualification else None
-        goal_recovery = self.scenario in GOAL_RECOVERY_SCENARIOS
-        validation_recovery = self.scenario in VALIDATION_RECOVERY_SCENARIOS
-        validation_waiver_followup = (
-            self.scenario in VALIDATION_WAIVER_FOLLOWUP_SCENARIOS
-        )
-        blocker_case = LOW_BLOCKER_ROUTE_CASES.get(self.scenario)
-        if blocker_case and item_type == "integer":
-            if node == "review":
-                return {
-                    "type": "integer",
-                    "value": (
-                        self.task_assessment_ordinal()
-                        if item_id == "assessment-ordinal"
-                        else 1
-                        if item_id
-                        in {"unresolved-valid-findings", "effective-low-findings"}
-                        else 0
-                    ),
-                }
-            if node == "record-low-disposition" and item_id in {
-                "pending-low-dispositions",
-                "current-blocking-findings",
-            }:
-                return {
-                    "type": "integer",
-                    "value": int(item_id == "current-blocking-findings"),
-                }
-        if blocker_case and item_type == "choice" and item_id == "backend-check-result":
-            return {"type": "choice", "value": "pass"}
-        if item_type == "text":
-            maximum = constraints.get("max_length", 256)
-            if route_qualification and item_id == "assessment-provenance":
-                value = route_qualification_provenance(qualified_route)
-            elif route_qualification and item_id == "review-evidence-reference":
-                value = route_qualification_evidence_reference(
-                    qualified_route, self.scenario
-                )
-            elif route_qualification and item_id == "waiver-summary":
-                value = (
-                    "review waived by fixture authority for the exact target; "
-                    "no delegated-review assurance is claimed"
-                )
-            elif item_id == "implementation-summary":
-                value = (
-                    f"runtime-{self.run_index}-{self.command_sequence}-" + "x" * 5000
-                )[:maximum]
-            elif item_id == "applicable-obligation-summary":
-                value = json.dumps(
-                    {
-                        "audit_count": len(audit_low_ids),
-                        "audit_low_ids": audit_low_ids,
-                        "provider_count": len(provider_low_ids),
-                        "provider_low_ids": provider_low_ids,
-                        "pending_low_ids": applicable_low_ids,
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif node == "final-review" and item_id == "valid-finding-ids":
-                value = json.dumps(
-                    {"provider_low_ids": provider_low_ids},
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif node == "final-review" and item_id == "finding-disposition-summary":
-                value = json.dumps(
-                    {
-                        "audit_low_ids": audit_low_ids,
-                        "provider_low_ids": provider_low_ids,
-                        "state": "pending-local-disposition",
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif (
-                blocker_fixture is not None
-                and node == "record-low-disposition"
-                and item_id == "source-review-basis"
-            ):
-                value = json.dumps(
-                    blocker_fixture["source_basis"],
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif (
-                blocker_fixture is not None
-                and node == "record-low-disposition"
-                and item_id == "low-disposition-summary"
-            ):
-                value = json.dumps(
-                    blocker_fixture["disposition_summary"],
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif (
-                self.current_procedure_id == "aquarium-validation-v2"
-                and node == "record-low-disposition"
-                and item_id == "source-review-basis"
-            ):
-                value = json.dumps(
-                    {
-                        "audit_low_ids": audit_low_ids,
-                        "provider_low_ids": provider_low_ids,
-                        "target": self.fixture_target,
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif (
-                self.current_procedure_id == "aquarium-validation-v2"
-                and node == "record-low-disposition"
-                and item_id == "low-disposition-summary"
-            ):
-                value = json.dumps(
-                    {
-                        "dispositions": [
-                            {"id": identity, "result": "fixture-corrected-and-verified"}
-                            for identity in applicable_low_ids
-                        ]
-                    },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-            elif item_id in {"audit-basis-target", "before-target", "after-target"}:
-                value = self.fixture_target
-                if (
-                    self.scenario == "standard"
-                    and self.current_procedure_id == "aquarium-task-v2"
-                    and item_id == "after-target"
-                ):
-                    value += "-permitted-low-delta"
-            elif self.scenario == "goal-hardening-defer" and item_id in {
-                "hardening-deferral-evidence-sha256",
-                "hardening-deferral-native-binding-sha256",
-            }:
-                value = (
-                    "sha256:"
-                    + hashlib.sha256(b"qualification-hardening-deferral").hexdigest()
-                )
-            else:
-                value = f"qualification {node} {item_id}"
-            return {"type": "text", "value": value}
-        if item_type == "integer":
-            low_counts = {
-                ("audit", "confirmed-gap-count"),
-                ("audit", "eligible-low-gap-count"),
-                ("record-evidence", "effective-low-findings"),
-                ("record-evidence", "unresolved-valid-findings"),
-            }
-            value = (
-                2
-                if (node, item_id) in low_counts
-                and route_qualification is None
-                and not goal_recovery
-                and not validation_recovery
-                else constraints.get("minimum", 0)
-            )
-            if (
-                self.current_procedure_id == "aquarium-task-v2"
-                and node == "prepare-review"
-                and item_id == "prior-assessment-ordinal"
-            ):
-                value = (
-                    self.task_assessment_ordinal() - 1
-                    if self.scenario in LOW_BLOCKER_ROUTE_CASES
-                    else 2 + self.node_visits.get("review", 0)
-                    if self.scenario in TASK_CONFIRMATION_SCENARIOS
-                    else 1
-                    if self.scenario in TASK_COMPLETED_CHANGE_SCENARIOS
-                    else max(0, self.node_visits.get("review", 0))
-                )
-            if (
-                self.current_procedure_id == "aquarium-task-v2"
-                and node == "review"
-                and item_id == "assessment-ordinal"
-            ):
-                value = self.task_assessment_ordinal()
-            if (
-                self.current_procedure_id == "aquarium-goal-v2"
-                and node == "record-evidence"
-                and item_id == "prior-assessment-ordinal"
-            ):
-                value = self.completed_assessments.get(self.current_procedure_id, 0)
-            if (
-                self.current_procedure_id == "aquarium-goal-v2"
-                and node == "record-evidence"
-                and item_id == "assessment-ordinal"
-            ):
-                value = (
-                    0
-                    if goal_recovery and self.goal_evidence_round == 0
-                    else self.completed_assessments.get(self.current_procedure_id, 0)
-                    + 1
-                )
-            if (
-                self.current_procedure_id == "aquarium-validation-v2"
-                and node == "final-review"
-                and item_id == "prior-assessment-ordinal"
-            ):
-                value = self.completed_assessments.get(self.current_procedure_id, 0)
-            if (
-                self.current_procedure_id == "aquarium-validation-v2"
-                and node == "final-review"
-                and item_id == "assessment-ordinal"
-            ):
-                value = (
-                    0
-                    if validation_recovery and self.validation_review_round == 0
-                    else self.completed_assessments.get(self.current_procedure_id, 0)
-                    + 1
-                )
-            if (
-                self.scenario in VALIDATION_FINAL_REVIEW_SCENARIOS
-                and node == "final-review"
-                and item_id == "required-evidence-gaps"
-            ):
-                expected_gaps = VALIDATION_FINAL_REVIEW_SCENARIOS[self.scenario][1]
-                value = expected_gaps if expected_gaps is not None else 0
-            if (
-                self.scenario in VALIDATION_FINAL_REVIEW_SCENARIOS
-                and node == "audit"
-                and item_id
-                in {
-                    "confirmed-gap-count",
-                    "blocking-gap-count",
-                    "eligible-low-gap-count",
-                    "confirmation-needed-gap-count",
-                }
-            ):
-                value = 0
-            if (
-                self.scenario == "goal-operational-matrix"
-                and node == "record-evidence"
-                and item_id
-                in {
-                    "unresolved-valid-findings",
-                    "effective-medium-or-higher-findings",
-                    "effective-low-findings",
-                    "confirmation-needed-findings",
-                }
-            ):
-                value = 0
-            if (
-                self.scenario in GOAL_KIND_SCENARIOS
-                and node == "record-evidence"
-                and item_id
-                in {
-                    "unresolved-valid-findings",
-                    "effective-medium-or-higher-findings",
-                    "effective-low-findings",
-                    "confirmation-needed-findings",
-                }
-            ):
-                value = 0
-            if (
-                self.scenario.startswith("goal-completion-")
-                and node == ("record-evidence")
-                and item_id
-                in {
-                    "unresolved-valid-findings",
-                    "effective-medium-or-higher-findings",
-                    "effective-low-findings",
-                    "confirmation-needed-findings",
-                }
-            ):
-                value = 0
-            if (
-                (
-                    self.scenario.startswith("validation-completion-")
-                    or self.scenario
-                    in {"validation-local-settled", "validation-local-retry"}
-                )
-                and node == ("audit")
-                and item_id
-                in {
-                    "confirmed-gap-count",
-                    "blocking-gap-count",
-                    "eligible-low-gap-count",
-                    "confirmation-needed-gap-count",
-                }
-            ):
-                value = 0
-            if self.scenario == "medium-wait" and node == "record-evidence":
-                if item_id in {
-                    "effective-medium-or-higher-findings",
-                    "unresolved-valid-findings",
-                }:
-                    value = 1
-                elif item_id == "effective-low-findings":
-                    value = 0
-            if (
-                self.scenario == "goal-finding-inconsistent"
-                and node == "record-evidence"
-                and item_id
-                in {
-                    "unresolved-valid-findings",
-                    "effective-medium-or-higher-findings",
-                    "effective-low-findings",
-                }
-            ):
-                inconsistent = self.node_visits.get(node) == 1
-                value = (
-                    2
-                    if inconsistent and item_id == "unresolved-valid-findings"
-                    else int(inconsistent and item_id == "effective-low-findings")
-                )
-            if self.scenario == "goal-hardening-defer" and node == "record-evidence":
-                if item_id in {
-                    "unresolved-valid-findings",
-                    "effective-low-findings",
-                }:
-                    value = 1
-                elif item_id == "effective-medium-or-higher-findings":
-                    value = 0
-            if (
-                self.scenario in VALIDATION_CONFIRMATION_SCENARIOS
-                or validation_waiver_followup
-            ):
-                if node == "audit" and item_id in {
-                    "confirmed-gap-count",
-                    "blocking-gap-count",
-                    "eligible-low-gap-count",
-                    "confirmation-needed-gap-count",
-                }:
-                    value = 0
-                if (
-                    self.scenario == "validation-medium-wait"
-                    and node == "audit"
-                    and self.node_visits.get("audit") == 2
-                ):
-                    if item_id in {"confirmed-gap-count", "blocking-gap-count"}:
-                        value = 1
-                    elif item_id == "blocking-rework-authority":
-                        value = "current-envelope"
-                if self.scenario == "validation-medium-wait" and node == "final-review":
-                    if item_id in {
-                        "unresolved-valid-findings",
-                        "medium-or-higher-findings",
-                        "medium-findings",
-                        "current-applicable-blockers",
-                    }:
-                        value = 1
-                    elif item_id in {
-                        "blocker-findings",
-                        "critical-findings",
-                        "high-findings",
-                        "low-findings",
-                        "confirmation-needed-findings",
-                        "pending-applicable-low-dispositions",
-                        "required-evidence-gaps",
-                    }:
-                        value = 0
-            if (
-                validation_waiver_followup
-                and node == "final-review"
-                and self.validation_review_round == 0
-            ):
-                if item_id in {
-                    "unresolved-valid-findings",
-                    "medium-or-higher-findings",
-                    "medium-findings",
-                    "current-applicable-blockers",
-                }:
-                    value = 1
-                elif item_id in {
-                    "blocker-findings",
-                    "critical-findings",
-                    "high-findings",
-                    "low-findings",
-                    "confirmation-needed-findings",
-                    "pending-applicable-low-dispositions",
-                    "required-evidence-gaps",
-                }:
-                    value = 0
-            if (
-                self.scenario == "validation-stop-preserves-completion"
-                and node == "final-review"
-                and item_id == "completion-unmet-criteria"
-            ):
-                value = 1
-            if (
-                self.scenario
-                in {
-                    *VALIDATION_LOW_SETTLEMENT_SCENARIOS,
-                    "validation-low-blocker-wait",
-                    "validation-low-blocker-remediation",
-                }
-                and node == "final-review"
-                and item_id
-                in {
-                    "low-findings",
-                    "unresolved-valid-findings",
-                }
-            ):
-                value = len(provider_low_ids)
-            if (
-                self.scenario
-                in {
-                    *VALIDATION_LOW_SETTLEMENT_SCENARIOS,
-                    "validation-low-blocker-wait",
-                    "validation-low-blocker-remediation",
-                }
-                and node == "final-review"
-                and item_id == "pending-applicable-low-dispositions"
-            ):
-                value = len(applicable_low_ids)
-            if (
-                self.scenario == "task-completion-unverified"
-                and node == "review"
-                and self.node_visits.get("review") == 2
-                and item_id == "completion-unverified-criteria"
-            ):
-                value = 1
-            if (
-                self.scenario == "task-completion-mixed-owners"
-                and node == "review"
-                and self.node_visits.get("review") == 2
-                and item_id
-                in {
-                    "completion-unmet-criteria",
-                    "implementation-rework-obligations",
-                    "verification-rework-obligations",
-                    "documentation-rework-obligations",
-                }
-            ):
-                value = 1
-            if (
-                self.scenario
-                in {
-                    *TASK_OWNER_SCENARIOS,
-                    "task-completion-owner-inconsistent",
-                    "task-finding-inconsistent",
-                }
-                and node == "review"
-                and self.node_visits.get("review") == 2
-            ):
-                owned_item = TASK_OWNER_SCENARIOS.get(self.scenario)
-                if self.scenario != "task-finding-inconsistent" and item_id in {
-                    "completion-unmet-criteria",
-                    owned_item,
-                }:
-                    value = 1
-                if self.scenario == "task-finding-inconsistent" and item_id in {
-                    "unresolved-valid-findings",
-                    "effective-low-findings",
-                }:
-                    value = 2 if item_id == "unresolved-valid-findings" else 1
-            if (
-                self.scenario in TASK_CONFIRMATION_SCENARIOS
-                and node == "review"
-                and self.node_visits.get("review") in {1, 2, 3}
-                and item_id
-                in {
-                    "completion-unmet-criteria",
-                    "implementation-rework-obligations",
-                }
-            ):
-                value = 1
-            if (
-                self.scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                and node == "record-evidence"
-                and item_id == "completion-unmet-criteria"
-            ):
-                value = 1
-            if (
-                self.scenario in COMPLETION_GAP_SCENARIOS
-                and node
-                == (
-                    "record-evidence"
-                    if self.current_procedure_id == "aquarium-goal-v2"
-                    else "final-review"
-                )
-                and self.node_visits.get(node) == 1
-            ):
-                _procedure, gap = COMPLETION_GAP_SCENARIOS[self.scenario]
-                if item_id == f"completion-{gap}-criteria":
-                    value = 1
-            if (
-                node == "record-audit-low-basis"
-                and item_id == "audit-low-finding-count"
-            ):
-                value = 2
-            if node == "record-low-disposition":
-                round_index = self.low_settlement_rounds.get(
-                    self.current_procedure_id, 0
-                )
-                if self.scenario in {
-                    "low-blocker-wait",
-                    "validation-low-blocker-wait",
-                    "validation-low-blocker-remediation",
-                }:
-                    if item_id == "pending-low-dispositions":
-                        value = 0
-                    elif item_id == "current-blocking-findings":
-                        value = 1
-                elif item_id == "pending-low-dispositions":
-                    value = 0 if round_index >= 2 else 1
-                elif item_id == "current-blocking-findings":
-                    value = 0
-            if self.scenario == "standard" and node == "review":
-                if not self.task_review_reworked and item_id == (
-                    "implementation-rework-obligations"
-                ):
-                    value = 1
-                elif (
-                    self.task_review_reworked
-                    and self.task_medium_reworked
-                    and item_id
-                    in {
-                        "effective-low-findings",
-                        "unresolved-valid-findings",
-                    }
-                ):
-                    value = 2
-                elif (
-                    self.task_review_reworked
-                    and not self.task_medium_reworked
-                    and item_id
-                    in {
-                        "effective-medium-or-higher-findings",
-                        "unresolved-valid-findings",
-                        "unresolved-implementation-findings",
-                        "implementation-rework-obligations",
-                    }
-                ):
-                    value = 1
-            if (
-                node in {"remediate", "settle-remediation-group"}
-                and item_id == "completed-review-assessments"
-            ):
-                value = self.completed_assessments.get(self.current_procedure_id, 0)
-            return {"type": "integer", "value": value}
-        if item_type == "choice":
-            choices = constraints.get("choices", [])
-            task_resume = TASK_RESUME_SCENARIOS.get(self.scenario)
-            task_review_route = (
-                task_resume.get("effective_route", task_resume["route"])
-                if task_resume
-                and (
-                    task_resume.get("completed_transition")
-                    or (node == "review" and self.node_visits.get("review", 0) > 1)
-                )
-                else task_resume["route"]
-                if task_resume
-                else None
-            )
-            goal_kind = None
-            review_evidence_kind = None
-            if self.scenario in GOAL_KIND_SCENARIOS:
-                goal_kind, review_evidence_kind = GOAL_KIND_SCENARIOS[self.scenario]
-                if (
-                    self.goal_evidence_round > 0
-                    and review_evidence_kind == "validated-closeout"
-                ):
-                    review_evidence_kind = "native-review"
-            preferred = {
-                "evaluator-verdict": (
-                    "rework"
-                    if evaluator_gap == "unmet"
-                    else "evidence-needed"
-                    if evaluator_gap == "unverified"
-                    else "pass"
-                ),
-                "evaluator-goal-outcome": (
-                    "not-achieved" if evaluator_gap or "stopped" in node else "achieved"
-                ),
-                "evaluator-cause-outcome": (
-                    "no-work" if self.scenario == "war-room-no-work" else "established"
-                ),
-                "evaluator-scope-outcome": "task",
-                "workflow-owner": (
-                    "epic-handler" if self.scenario == "standard" else "epic-validator"
-                ),
-                "acceptance-source": (
-                    "user"
-                    if node == "record-stopped-outcome"
-                    or (
-                        self.current_procedure_id == "aquarium-goal-v2"
-                        and (
-                            goal_kind == "epic-closeout"
-                            or self.scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                        )
-                    )
-                    or (
-                        self.current_procedure_id == "aquarium-validation-v2"
-                        and self.scenario != "standard"
-                    )
-                    else "epic-delegation"
-                ),
-                "pass-kind": (
-                    "remediation"
-                    if self.node_visits.get("prepare-validation-pass", 0) > 1
-                    else "initial-audit"
-                ),
-                "remediation-authority": (
-                    "one-shot"
-                    if self.validation_one_shot_decision_used
-                    else "current-envelope"
-                ),
-                "review-route": (
-                    "mulgae"
-                    if goal_recovery and node == "complete-work"
-                    else "subagent-review"
-                    if goal_recovery
-                    and node == "record-evidence"
-                    and self.scenario in GOAL_RESUME_PROVIDER_MISMATCH_SCENARIOS
-                    and self.goal_evidence_round > 0
-                    else "herdr"
-                    if goal_recovery and node == "record-evidence"
-                    else "mulgae"
-                    if validation_recovery and node == "capture-baseline"
-                    else "herdr"
-                    if validation_recovery
-                    and node == "final-review"
-                    and not (
-                        self.scenario in VALIDATION_RESUME_PROVIDER_MISMATCH_SCENARIOS
-                        and self.validation_review_round > 0
-                    )
-                    else "subagent-review"
-                    if validation_recovery and node == "final-review"
-                    else "waived"
-                    if validation_waiver_followup and node == "final-review"
-                    else task_review_route
-                    if task_review_route is not None
-                    else qualified_route
-                ),
-                "effective-review-route": (
-                    task_resume.get("effective_route", task_resume["route"])
-                    if task_resume
-                    and (
-                        task_resume.get("completed_transition")
-                        or (
-                            node == "prepare-review"
-                            and self.node_visits.get("prepare-review", 0) > 1
-                        )
-                    )
-                    else task_resume["route"]
-                    if task_resume
-                    else qualified_route
-                ),
-                "review-operation": (
-                    ("incomplete" if self.goal_evidence_round == 0 else "complete")
-                    if goal_recovery
-                    else (
-                        "incomplete"
-                        if self.validation_review_round == 0
-                        else "complete"
-                    )
-                    if validation_recovery
-                    else "waived"
-                    if validation_waiver_followup
-                    else (
-                        "waived"
-                        if task_resume.get("effective_route") == "waived"
-                        else "complete"
-                    )
-                    if task_resume
-                    and task_resume.get("completed_transition")
-                    and node == "review"
-                    else task_resume["operation"]
-                    if task_resume
-                    else "waived"
-                    if qualified_route == "waived"
-                    else "complete"
-                    if qualified_route is not None
-                    else None
-                ),
-                "route-authorization-basis": (
-                    "explicit-route-change"
-                    if goal_recovery or validation_recovery
-                    else "approved-envelope"
-                    if validation_waiver_followup
-                    else task_resume.get("checkpoint_basis", "resume-current")
-                    if task_resume
-                    and node == "prepare-review"
-                    and (
-                        task_resume.get("completed_transition")
-                        or self.node_visits.get("prepare-review", 0) > 1
-                    )
-                    else "approved-plan"
-                    if (route_qualification or task_resume)
-                    and self.current_procedure_id == "aquarium-task-v2"
-                    else "approved-envelope"
-                    if route_qualification
-                    and self.current_procedure_id == "aquarium-goal-v2"
-                    else None
-                ),
-                "checkpoint-requested-direction": (
-                    task_resume["direction"]
-                    if task_resume
-                    and node == "prepare-review"
-                    and (
-                        task_resume.get("completed_transition")
-                        or self.node_visits.get("prepare-review", 0) > 1
-                        or task_resume.get("planned_only")
-                    )
-                    else "not-applicable"
-                    if self.current_procedure_id == "aquarium-task-v2"
-                    else None
-                ),
-                "prior-review-operation": (
-                    "not-applicable"
-                    if validation_recovery and self.validation_review_round == 0
-                    else "incomplete"
-                    if validation_recovery
-                    else "not-applicable"
-                    if validation_waiver_followup and self.validation_review_round == 0
-                    else "waived"
-                    if validation_waiver_followup
-                    else "not-applicable"
-                    if goal_recovery and self.goal_evidence_round == 0
-                    else "incomplete"
-                    if goal_recovery
-                    else task_resume.get("prior_operation", task_resume["operation"])
-                    if task_resume
-                    and node == "prepare-review"
-                    and (
-                        task_resume.get("completed_transition")
-                        or self.node_visits.get("prepare-review", 0) > 1
-                    )
-                    else "not-applicable"
-                    if self.current_procedure_id == "aquarium-task-v2"
-                    else None
-                ),
-                "prior-review-route": (
-                    "mulgae"
-                    if validation_recovery and self.validation_review_round == 0
-                    else "herdr"
-                    if validation_recovery
-                    else "not-applicable"
-                    if validation_waiver_followup and self.validation_review_round == 0
-                    else "waived"
-                    if validation_waiver_followup
-                    else "mulgae"
-                    if goal_recovery and self.goal_evidence_round == 0
-                    else "herdr"
-                    if goal_recovery
-                    else task_resume.get("prior_route", task_resume["route"])
-                    if task_resume
-                    and node == "prepare-review"
-                    and (
-                        task_resume.get("completed_transition")
-                        or self.node_visits.get("prepare-review", 0) > 1
-                    )
-                    else "not-applicable"
-                    if self.current_procedure_id == "aquarium-task-v2"
-                    else None
-                ),
-                "prior-route-change-readiness": (
-                    task_resume["readiness"]
-                    if task_resume
-                    and node == "prepare-review"
-                    and (
-                        task_resume.get("completed_transition")
-                        or self.node_visits.get("prepare-review", 0) > 1
-                    )
-                    else "not-applicable"
-                    if self.current_procedure_id == "aquarium-task-v2"
-                    else None
-                ),
-                "prior-route-lifecycle-state": (
-                    "terminal-incomplete-or-failed"
-                    if goal_recovery
-                    else "not-started"
-                    if validation_recovery and self.validation_review_round == 0
-                    else "terminal-incomplete-or-failed"
-                    if validation_recovery
-                    else "not-started"
-                    if validation_waiver_followup and self.validation_review_round == 0
-                    else "terminal-complete"
-                    if validation_waiver_followup
-                    else task_resume["prior_state"]
-                    if task_resume
-                    else None
-                ),
-                "route-change-readiness": (
-                    "safe-to-change"
-                    if goal_recovery or validation_recovery
-                    else task_resume["readiness"]
-                    if task_resume
-                    else None
-                ),
-                "requested-route-direction": (
-                    task_resume["direction"] if task_resume else None
-                ),
-                "route-direction": (
-                    "resume-current" if goal_recovery or validation_recovery else None
-                ),
-                "finding-count-consistency": (
-                    "inconsistent"
-                    if (
-                        self.scenario == "goal-finding-inconsistent"
-                        and node == "record-evidence"
-                        and self.node_visits.get(node) == 1
-                    )
-                    or (
-                        self.scenario == "task-finding-inconsistent"
-                        and node == "review"
-                        and self.node_visits.get(node) == 2
-                    )
-                    else "consistent"
-                ),
-                "assessment-provenance-kind": (
-                    "coordinator-waiver"
-                    if qualified_route == "waived"
-                    or validation_waiver_followup
-                    or (
-                        task_resume
-                        and task_resume.get("completed_transition")
-                        and node == "review"
-                        and task_resume.get("effective_route") == "waived"
-                    )
-                    else "delegated-reviewer"
-                ),
-                "hardening-deferral-state": (
-                    "recorded"
-                    if self.scenario == "goal-hardening-defer"
-                    else "not-applicable"
-                ),
-                "goal-kind": (
-                    "epic-closeout"
-                    if self.scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                    else goal_kind or "member-task"
-                ),
-                "review-evidence-kind": (
-                    "validated-closeout"
-                    if self.scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                    else review_evidence_kind or "native-review"
-                ),
-                "review-mode": (
-                    "closeout-not-required"
-                    if self.scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                    else (
-                        "confirmation-only"
-                        if self.current_procedure_id == "aquarium-validation-v2"
-                        and node == "final-review"
-                        and self.completed_assessments.get(self.current_procedure_id, 0)
-                        >= 3
-                        else (
-                            "confirmation-only"
-                            if self.current_procedure_id == "aquarium-goal-v2"
-                            and node == "record-evidence"
-                            and self.completed_assessments.get(
-                                self.current_procedure_id, 0
-                            )
-                            >= 3
-                            else (
-                                "confirmation-only"
-                                if self.current_procedure_id == "aquarium-task-v2"
-                                and node == "review"
-                                and task_review_kind(self.task_assessment_ordinal())
-                                == "remediation-confirmation"
-                                else "remediation-eligible"
-                            )
-                        )
-                    )
-                ),
-                "assessment-kind": (
-                    "closeout-not-applicable"
-                    if self.scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                    else "remediation-confirmation"
-                    if (
-                        self.current_procedure_id == "aquarium-task-v2"
-                        and node == "review"
-                        and task_review_kind(self.task_assessment_ordinal())
-                        == "remediation-confirmation"
-                    )
-                    or (
-                        self.current_procedure_id
-                        in {"aquarium-goal-v2", "aquarium-validation-v2"}
-                        and self.completed_assessments.get(self.current_procedure_id, 0)
-                        >= 3
-                    )
-                    else "work-unit"
-                ),
-                "audit-basis-status": "applicable",
-                "coverage-relationship": "review-predates-low-delta",
-                "backend-check-result": (
-                    "pass"
-                    if qualified_route == "mulgae" or task_review_route == "mulgae"
-                    else "not-provided"
-                    if goal_recovery
-                    or validation_recovery
-                    or validation_waiver_followup
-                    or task_review_route is not None
-                    else "not-provided"
-                    if qualified_route is not None
-                    else (
-                        "fail"
-                        if self.scenario == "standard"
-                        and node == "review"
-                        and not self.task_review_reworked
-                        else "pass"
-                    )
-                ),
-                "reproduction-state": "reproduced",
-                "semantic-owner": (
-                    GROUPED_TASK_OWNERS[self.scenario][1]
-                    if self.scenario in GROUPED_TASK_OWNERS
-                    else grouped_evidence[2]
-                    if grouped_evidence
-                    else None
-                ),
-            }.get(item_id)
-            value = preferred if preferred in choices else choices[0]
-            return {"type": "choice", "value": value}
-        if item_type == "confirm":
-            return {"type": "confirm", "value": True}
-        if item_type == "list":
-            if item_id == "audit-low-finding-identities":
-                return {"type": "list", "value": ["audit:A1:L1", "audit:A1:L2"]}
-            return {"type": "list", "value": [f"qualification {item_id}"]}
-        if item_type == "check_result":
-            if (
-                grouped_evidence
-                and node == f"evaluator-{grouped_evidence[1]}"
-                and item_id == "evaluator-checkpoint-result"
-            ):
-                outcome = "inconclusive"
-            elif (
-                self.scenario in GROUPED_TASK_OWNERS
-                and node == "evaluator-verification"
-                and item_id == "evaluator-checkpoint-result"
-            ) or (
-                local_scenario
-                and node == "record-low-disposition"
-                and item_id == "low-disposition-verification"
-                and retry
-            ):
-                outcome = "fail"
-            elif (
-                node == "evaluator-review"
-                and item_id == "evaluator-checkpoint-result"
-                and evaluator_gap
-            ):
-                outcome = "fail" if evaluator_gap == "unmet" else "inconclusive"
-            elif (
-                self.scenario in GOAL_RESUME_PROVIDER_MISMATCH_SCENARIOS
-                and item_id == "route-binding-result"
-                and self.goal_evidence_round > 0
-            ) or (
-                self.scenario in VALIDATION_RESUME_PROVIDER_MISMATCH_SCENARIOS
-                and item_id == "route-binding-result"
-                and self.validation_review_round > 0
-            ):
-                outcome = "fail"
-            elif (
-                self.scenario in TASK_RESUME_SCENARIOS
-                and item_id == "route-transition-admission"
-            ):
-                outcome = (
-                    "fail"
-                    if self.scenario
-                    in {
-                        "task-current-only-switch-rejected",
-                        "task-current-only-waive-rejected",
-                    }
-                    else "pass"
-                )
-            elif (
-                self.scenario in TASK_RESUME_SCENARIOS
-                and item_id == "route-direction-continuity"
-            ):
-                outcome = (
-                    "fail"
-                    if self.scenario in TASK_DIRECTION_MISMATCH_SCENARIOS
-                    else "pass"
-                )
-            elif (
-                self.scenario in VALIDATION_FINAL_REVIEW_SCENARIOS
-                and node == "final-review"
-                and item_id == "final-review-result"
-            ):
-                outcome = VALIDATION_FINAL_REVIEW_SCENARIOS[self.scenario][0]
-            elif (
-                self.scenario == "goal-operational-matrix"
-                and node == "record-evidence"
-                and item_id
-                in {"goal-verification-result", "goal-review-readiness-result"}
-            ):
-                variant = GOAL_OPERATIONAL_VARIANTS[self.goal_evidence_round]
-                outcome = (
-                    variant[1] if item_id == "goal-verification-result" else variant[2]
-                )
-            elif (node == "verify" and not self.task_verification_reworked) or (
-                self.scenario == "standard"
-                and node == "record-evidence"
-                and item_id == "goal-verification-result"
-                and self.goal_evidence_round == 0
-            ):
-                outcome = "fail"
-            elif (
-                self.scenario == "standard"
-                and node == "record-evidence"
-                and item_id == "goal-review-readiness-result"
-                and self.goal_evidence_round == 1
-            ):
-                outcome = "inconclusive"
-            elif (
-                self.scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                and node == "record-low-disposition"
-                and self.low_settlement_rounds.get(self.current_procedure_id, 0) == 0
-            ):
-                outcome = "fail"
-            else:
-                outcome = "pass"
-            return {
-                "type": "check_result",
-                "operation_id": constraints["operation_id"],
-                "operation_digest": constraints["operation_digest"],
-                "input_basis": {
-                    "descriptor": "synthetic disposable structural qualification",
-                    "digest": "sha256:" + hashlib.sha256(b"input").hexdigest(),
-                },
-                "executor": {"name": "synthetic-fixture", "version": "v1"},
-                "outcome": outcome,
-                "summary": f"caller-supplied {outcome} result",
-                "output_digest": "sha256:"
-                + hashlib.sha256(outcome.encode()).hexdigest(),
-            }
-        raise RuntimeQualificationError(f"unsupported required item type: {item_type}")
-
-    def local_correction_decision(
-        self, observation: dict[str, Any], node: str
-    ) -> str | None:
-        profile = LOCAL_CORRECTION_SCENARIOS.get(self.scenario)
-        if profile is None:
-            return None
-        if node.startswith("classify-local-"):
-            return "candidate"
-        if node in {"decide-review", "decide-evidence"}:
-            return "blocking"
-        if node == "confirm-completion-assessment":
-            return "unmet"
-        if node == "confirm-review-completion":
-            verdict = self.read_complete_evidence(
-                observation, "evaluator-review", "evaluator-verdict"
-            )
-            return {
-                "pass": "complete",
-                "rework": "rework",
-                "evidence-needed": "evidence-needed",
-            }[verdict]
-        if (
-            node == "decide-low-result"
-            and profile[1] == "retry"
-            and self.node_visits.get("record-low-disposition") == 1
-        ):
-            return "incomplete"
-        return None
-
-    def qualify_plan_artifact(self, observation: dict[str, Any], node: str) -> None:
-        if node not in {"record-plan", "prepare-implementation", "implement"}:
-            return
+    def start_pair(self, base, group, *, criteria=(), contained_absolute=False):
+        hands = {}
         assert self.sandbox is not None
-        path = self.sandbox / "approved-plan.md"
-        contents = b"# Approved fixture plan\n\nImplement the isolated task.\n"
-        expected = {
-            "location": "approved-plan.md",
-            "location_type": "path",
-            "media_type": "text/markdown",
-            "sha256_digest": "sha256:" + hashlib.sha256(contents).hexdigest(),
-            "size_bytes": len(contents),
-        }
-        if node == "record-plan":
-            artifact = next(
-                item
-                for item in observation["active_items"]
-                if item["item_id"] == "plan-handoff-artifact"
+        for source in (base, group):
+            (self.sandbox / source.name).write_bytes(source.read_bytes())
+        relative = self.preview_source(base.name)
+        argv_path = base.name
+        if contained_absolute:
+            argv_path = str(self.sandbox / base.name)
+            absolute = self.preview_source(argv_path)
+            assert absolute["digest"] == relative["digest"]
+            invalid = self.call(
+                "start",
+                "--dry-run",
+                "--procedure",
+                argv_path,
+                "--expect-procedure-digest",
+                "sha256:" + "0" * 64,
+                "--task",
+                "Scoped contract fixture",
+                error="PROCEDURE_DIGEST_MISMATCH",
             )
-            templates = [
-                template
-                for template in observation["mutation_templates"]
-                if template["command"] == "item.attach"
-                and "plan-handoff-artifact" in template["argv"]
-            ]
-            if artifact["required_now"] or len(templates) != 1:
-                raise RuntimeQualificationError(
-                    "optional plan artifact was not attachable while record-plan was current"
-                )
-            path.write_bytes(contents)
-            argv = templates[0]["argv"][1:]
-            argv = [
-                {
-                    "<path>": "approved-plan.md",
-                    "<idempotency-key>": self.next_key("attach-plan"),
-                }.get(arg, arg)
-                for arg in argv
-            ]
-            self.raw(["--json", *argv, "--media-type", "text/markdown"])
-            actual = next(
-                item["value"]
-                for item in self.observe()["active_items"]
-                if item["item_id"] == "plan-handoff-artifact"
+            assert (
+                invalid["details"]["schema"]
+                == "podway.procedure-digest-mismatch-details/v3"
             )
-        else:
-            actual = self.read_complete_evidence(
-                observation, "record-plan", "plan-handoff-artifact"
+            assert invalid["details"].get("recovery")
+            hands.update(
+                contained_absolute_path={"digest": absolute["digest"]},
+                digest_mismatch_recovery=invalid["details"],
             )
-        if (
-            actual != expected
-            or hashlib.sha256(path.read_bytes()).hexdigest()
-            != expected["sha256_digest"].removeprefix("sha256:")
-            or path.stat().st_size != expected["size_bytes"]
-        ):
-            raise RuntimeQualificationError(
-                "plan resume metadata did not bind exact file bytes and size"
+            self.call(
+                "start",
+                "--dry-run",
+                "--procedure",
+                argv_path,
+                "--expect-procedure-digest",
+                relative["digest"],
+                "--task",
+                "Scoped contract fixture",
             )
-        self.plan_artifact_verified_nodes.add(node)
-
-    def attach_fixture_report(
-        self, observation: dict[str, Any], item: dict[str, Any]
-    ) -> None:
-        assert self.sandbox is not None
-        path = self.sandbox / f"synthetic-{uuid.uuid4()}.json"
-        path.write_text(
-            json.dumps(
-                {
-                    "schema": "aquarium.synthetic-structural-report/v1",
-                    "scope": "Disposable native graph and receipt qualification only.",
-                    "expected_report_schema": {
-                        "worker-handoff": "aquarium.worker-handoff/"
-                        + ("v1" if self.placements else "v2"),
-                        "judge-assessment": "aquarium.judge-assessment/"
-                        + ("v1" if self.placements else "v2"),
-                        "executor-handoff": "aquarium.executor-handoff/v3",
-                        "evaluator-assessment": "aquarium.evaluator-assessment/v3",
-                    }.get(item["item_id"]),
-                    "synthetic": True,
-                    "node": observation["guidance"]["node"]["graph_node_id"],
-                    "item": item["item_id"],
-                }
-            )
-        )
-        template = next(
-            template
-            for template in observation["mutation_templates"]
-            if template["command"] == "item.attach"
-            and item["item_id"] in template["argv"]
-        )
-        replacements = {
-            "<path>": path.name,
-            "<idempotency-key>": self.next_key("report"),
-        }
-        argv = [replacements.get(arg, arg) for arg in template["argv"][1:]]
-        self.raw(["--json", *argv, "--media-type", "application/json"])
-
-    def fill_action(
-        self, observation: dict[str, Any], procedure_id: str
-    ) -> dict[str, Any]:
-        node = observation["guidance"]["node"]["graph_node_id"]
-        if (
-            self.scenario == "standard"
-            and procedure_id == "aquarium-task-v2"
-            and node == "record-low-disposition"
-        ):
-            self.low_review_ordinal = self.task_assessment_ordinal()
-        if self.scenario == "standard" and procedure_id == "aquarium-task-v2":
-            self.qualify_plan_artifact(observation, node)
-            observation = self.observe()
-        if self.scenario in LOW_BLOCKER_SCENARIOS and node in {
-            "await-user-direction",
-            "record-task-rework-basis",
-        }:
-            self.low_blocker_readback_verified = False
-            expected = low_blocker_fixture(self.scenario, self.fixture_target)
-            source_basis = self.read_complete_evidence(
-                observation, "record-low-disposition", "source-review-basis"
-            )
-            disposition = self.read_complete_evidence(
-                observation, "record-low-disposition", "low-disposition-summary"
-            )
-            blockers = self.read_complete_evidence(
-                observation, "record-low-disposition", "current-blocking-findings"
-            )
-            after_target = self.read_complete_evidence(
-                observation, "record-low-disposition", "after-target"
-            )
-            assert_low_blocker_readback(
-                expected, source_basis, disposition, blockers, after_target
-            )
-            self.low_blocker_readback_verified = True
-        required = [
-            item
-            for item in observation["active_items"]
-            if item.get("required_now") and not item.get("satisfied")
-        ]
-        for item in required:
-            if item["type"] == "artifact":
-                self.attach_fixture_report(observation, item)
-                observation = self.observe()
-        required = [
-            item
-            for item in observation["active_items"]
-            if item.get("required_now") and not item.get("satisfied")
-        ]
-        if (
-            procedure_id == "aquarium-task-v2"
-            and node == "verify"
-            and not self.task_verification_reworked
-        ):
-            check = next(item for item in required if item["type"] == "check_result")
-            self.record(observation, {check["item_id"]: self.value_for(check, node)})
-            missing = self.observe()
-            if node in self.placements:
-                missing = self.accept_fixture_delegation(
-                    missing, missing_item="verification-observations"
-                )
-            else:
-                failed = self.invoke_template(
-                    missing, "session.complete", expected_exit=None
-                )
-                observed_code = error_code(failed) if failed.returncode != 0 else None
-                if failed.returncode == 0 or observed_code != "REQUIRED_ITEMS_MISSING":
-                    raise RuntimeQualificationError(
-                        "conditional verification observations were not required"
-                    )
-            self.task_required_failure = True
-            observations = next(
-                item
-                for item in missing["active_items"]
-                if item["item_id"] == "verification-observations"
-            )
-            twenty = [f"observation-{index:02d}" for index in range(20)]
-            self.record(
-                missing,
-                {observations["item_id"]: {"type": "list", "value": twenty}},
-            )
-            full = self.observe()
-            code = self.try_record_failure(
-                full,
-                {
-                    observations["item_id"]: {
-                        "type": "list",
-                        "value": [*twenty, "observation-20"],
-                    }
-                },
-            )
-            if code != "ITEM_CONSTRAINT_FAILED":
-                raise RuntimeQualificationError(
-                    f"list max_items overrun was not rejected: code={code!r}"
-                )
-            self.task_list_limit = True
-            return self.observe()
-        current = observation
-        for _ in range(10):
-            required = [
-                item
-                for item in current["active_items"]
-                if item.get("required_now") and not item.get("satisfied")
-            ]
-            route_qualification = ROUTE_QUALIFICATION_SCENARIOS.get(self.scenario)
-            if procedure_id == "aquarium-goal-v2" and node == "complete-work":
-                required.extend(
-                    item
-                    for item in current["active_items"]
-                    if item["item_id"]
-                    in {
-                        "review-route",
-                        "review-target-scope",
-                        "review-selection-summary",
-                    }
-                    and not item.get("satisfied")
-                    and item not in required
-                )
-            if (
-                self.scenario in GOAL_RECOVERY_SCENARIOS
-                and procedure_id == "aquarium-goal-v2"
-                and node == "record-evidence"
-            ):
-                required.extend(
-                    item
-                    for item in current["active_items"]
-                    if item["item_id"]
-                    in {"route-change-authority-reference", "route-direction"}
-                    and not item.get("satisfied")
-                    and item not in required
-                )
-            if (
-                self.completed_assessments.get(procedure_id, 0) >= 4
-                and procedure_id == "aquarium-goal-v2"
-                and node == "record-evidence"
-            ):
-                required.extend(
-                    item
-                    for item in current["active_items"]
-                    if item["item_id"] == "extra-assessment-authority-reference"
-                    and not item.get("satisfied")
-                    and item not in required
-                )
-            if (
-                self.scenario in VALIDATION_RECOVERY_SCENARIOS
-                and procedure_id == "aquarium-validation-v2"
-                and node == "final-review"
-            ):
-                required.extend(
-                    item
-                    for item in current["active_items"]
-                    if item["item_id"] == "route-direction"
-                    and not item.get("satisfied")
-                    and item not in required
-                )
-            if route_qualification and route_qualification[1] == "waived":
-                required.extend(
-                    item
-                    for item in current["active_items"]
-                    if item["item_id"] == "waiver-summary"
-                    and not item.get("satisfied")
-                    and item not in required
-                )
-            if (
-                self.scenario == "validation-medium-wait"
-                and procedure_id == "aquarium-validation-v2"
-                and node == "final-review"
-                and self.completed_assessments.get(procedure_id, 0) >= 4
-                and not self.validation_extra_authority_rejected
-            ):
-                authority = next(
-                    (
-                        item
-                        for item in required
-                        if item["item_id"] == "extra-assessment-authority-reference"
-                    ),
-                    None,
-                )
-                if authority is not None:
-                    records_without_authority = {
-                        item["item_id"]: self.value_for(item, node)
-                        for item in required
-                        if item["type"] != "artifact" and item is not authority
-                    }
-                    if records_without_authority:
-                        self.record(current, records_without_authority)
-                    missing = self.observe()
-                    if node in self.placements:
-                        after = self.accept_fixture_delegation(
-                            missing, missing_item="extra-assessment-authority-reference"
-                        )
-                    else:
-                        before = self.domain_state(missing)
-                        failed = self.invoke_template(
-                            missing, "session.complete", expected_exit=None
-                        )
-                        observed_code = (
-                            error_code(failed) if failed.returncode != 0 else None
-                        )
-                        after = self.observe()
-                        if (
-                            failed.returncode == 0
-                            or observed_code != "REQUIRED_ITEMS_MISSING"
-                            or self.domain_state(after) != before
-                        ):
-                            raise RuntimeQualificationError(
-                                "Validation extra assessment authority was not required "
-                                "without changing domain state: "
-                                f"exit={failed.returncode}; code={observed_code!r}"
-                            )
-                    self.validation_extra_authority_rejected = True
-                    current = after
-                    continue
-            for item in required:
-                if item["type"] == "artifact":
-                    self.attach_fixture_report(current, item)
-                    current = self.observe()
-            required = [item for item in required if item["type"] != "artifact"]
-            records = {item["item_id"]: self.value_for(item, node) for item in required}
-            if (
-                self.scenario == "task-resume-active-mulgae"
-                and node == "review"
-                and not self.task_optional_waiver_absence_recorded
-                and any(
-                    item["item_id"] == "waiver-summary"
-                    for item in current["active_items"]
-                )
-            ):
-                records["waiver-summary"] = None
-            if node == "record-task-rework-basis":
-                if "rework-basis-summary" in records:
-                    source_node = (
-                        "record-low-disposition"
-                        if self.scenario in LOW_BLOCKER_ROUTE_CASES
-                        else "review"
-                    )
-                    source_item = (
-                        "low-disposition-summary"
-                        if self.scenario in LOW_BLOCKER_ROUTE_CASES
-                        else "review-summary"
-                    )
-                    selected = next(
-                        source
-                        for source in current["guidance"]["readback"]
-                        if source["source_graph_node_id"] == source_node
-                        and any(
-                            item["item_id"] == source_item for item in source["items"]
-                        )
-                    )
-                    item = next(
-                        item
-                        for item in selected["items"]
-                        if item["item_id"] == source_item
-                    )
-                    basis = {
-                        "source_attempt": selected["source_attempt_id"],
-                        "source_node": source_node,
-                        "source_item": source_item,
-                        "source_revision": item["revision"],
-                        "source_digest": item["value_digest"],
-                        "basis_attempt": current["status"]["current"]["attempt"][
-                            "attempt_id"
-                        ],
-                        "target": self.fixture_target,
-                        "trigger": "fixture-reviewed-gap",
-                    }
-                    if basis["source_attempt"] == basis["basis_attempt"]:
-                        raise RuntimeQualificationError(
-                            "rework fixture replaced its source attempt with its own record attempt"
-                        )
-                    if self.scenario in LOW_BLOCKER_ROUTE_CASES:
-                        basis["trigger"] = self.read_complete_evidence(
-                            current, "record-low-disposition", "low-disposition-summary"
-                        )
-                    records["rework-basis-summary"]["value"] = json.dumps(
-                        basis, separators=(",", ":")
-                    )
-                for item_id in (
-                    "implementation-rework-obligations",
-                    "verification-rework-obligations",
-                    "documentation-rework-obligations",
-                ):
-                    if item_id in records:
-                        reviewed = self.read_complete_evidence(
-                            current, "review", item_id
-                        )
-                        if self.scenario in LOW_BLOCKER_ROUTE_CASES:
-                            if reviewed != 0:
-                                raise RuntimeQualificationError(
-                                    "Low blocker fixture overwrote historical review obligations"
-                                )
-                            phase = LOW_BLOCKER_ROUTE_CASES[self.scenario][1]
-                            records[item_id]["value"] = int(
-                                item_id == f"{phase}-rework-obligations"
-                            )
-                        else:
-                            records[item_id]["value"] = reviewed
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "prepare-implementation"
-                and "implementation-entry-summary" in records
-                and self.entry_rework_reason is not None
-            ):
-                history = output_result(
-                    self.raw(["--json", "status", "--verbose"]),
-                    "session.status",
-                    "podway.status-result/v5",
-                )
-                attempt = current["status"]["current"]["attempt"]["attempt_id"]
-                matching = [
-                    entry
-                    for entry in history["rework_history"]["entries"]
-                    if entry["target_attempt_id"] == attempt
-                ]
-                if (
-                    len(matching) != 1
-                    or matching[0]["reason"] != self.entry_rework_reason
-                ):
-                    raise RuntimeQualificationError(
-                        "implementation preparation did not preserve this exact native rework cause"
-                    )
-                records["implementation-entry-summary"]["value"] = matching[0]["reason"]
-                self.preparation_reworks += 1
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "implement"
-                and self.entry_rework_reason is not None
-            ):
-                entry = self.read_complete_evidence(
-                    current, "prepare-implementation", "implementation-entry-summary"
-                )
-                if entry != self.entry_rework_reason:
-                    raise RuntimeQualificationError(
-                        "implementation reused a different correction's entry cause"
-                    )
-            if not records:
-                if (
-                    self.scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                    and procedure_id == "aquarium-validation-v2"
-                    and node == "final-review"
-                ):
-                    audit_count = self.read_complete_evidence(
-                        current,
-                        "record-audit-low-basis",
-                        "audit-low-finding-count",
-                    )
-                    audit_ids = self.read_complete_evidence(
-                        current,
-                        "record-audit-low-basis",
-                        "audit-low-finding-identities",
-                    )
-                    audit_target = self.read_complete_evidence(
-                        current, "record-audit-low-basis", "audit-basis-target"
-                    )
-                    if (
-                        audit_count != 2
-                        or audit_ids != ["audit:A1:L1", "audit:A1:L2"]
-                        or audit_target != self.fixture_target
-                    ):
-                        raise RuntimeQualificationError(
-                            "validation Low audit basis was not preserved exactly"
-                        )
-                    self.validation_source_basis_verified = True
-                return current
-            self.record(current, records)
-            if "waiver-summary" in records and records["waiver-summary"] is None:
-                self.task_optional_waiver_absence_recorded = True
-            current = self.observe()
-        raise RuntimeQualificationError(
-            "conditional action requirements did not converge"
-        )
-
-    def assess_goal(
-        self, observation: dict[str, Any], *, status: str = "satisfied"
-    ) -> dict[str, Any]:
-        goal = observation["guidance"].get("goal", {})
-        for criterion in goal.get("criteria", []):
-            if criterion.get("status") != "unassessed":
-                continue
-            rejected = self.invoke_template(
-                observation,
-                "goal.assess_criterion",
-                {"<status>": status, "<reason>": "Probe an inadmissible citation."},
-                semantic_arguments=["--evidence", "native-invalid-reference"],
-                expected_exit=None,
-            )
-            details = json_payload(rejected).get("details", {})
-            if (
-                rejected.returncode == 0
-                or error_code(rejected) != "CRITERION_CITATION_INVALID"
-                or details.get("schema")
-                != "podway.criterion-citation-invalid-details/v1"
-                or any(
-                    not isinstance(details.get(field), list)
-                    or any(not isinstance(value, str) for value in details[field])
-                    for field in ("citable_evidence_source_nodes", "citable_item_ids")
-                )
-                or self.observe() != observation
-            ):
-                raise RuntimeQualificationError(
-                    "invalid citation lost its generation-2 details or changed state"
-                )
-            completed = self.invoke_template(
-                observation,
-                "goal.assess_criterion",
-                {
-                    "<status>": status,
-                    "<reason>": f"official-artifact runtime criterion {status}",
-                },
-            )
-            payload = json_payload(completed)
-            result = payload.get("result")
-            if (
-                payload.get("schema") != OUTPUT_SCHEMA
-                or not isinstance(result, dict)
-                or result.get("schema") != "podway.criterion-assessment-result/v2"
-            ):
-                raise RuntimeQualificationError(
-                    "criterion assessment result is invalid"
-                )
-            observation = self.observe()
-        return observation
-
-    def exercise_pagination(self) -> None:
-        """Exercise bounded multi-page list readback outside canonical digests."""
-        assert self.sandbox is not None
-        source_path = self.procedures / "aquarium-task-v2.yaml"
-        source = source_path.read_bytes()
-        conditional_list = b"".join(
-            [
-                b"        required: false\n        required_when:\n",
-                b"          - item: verification-result\n",
-                b"            field: outcome\n",
-                b"            not_equals: pass\n        min_items: 1\n",
-                b"        max_items: 20\n        max_item_length: 1000\n",
-                b"        max_total_length: 20000\n",
-            ]
-        )
-        paged_list = b"".join(
-            [
-                b"        required: true\n        min_items: 1\n",
-                b"        max_items: 300\n        max_item_length: 1000\n",
-                b"        max_total_length: 300000\n",
-            ]
-        )
-        replacements = (
-            (b"id: aquarium-task-v2\n", b"id: aquarium-pagination-v2\n"),
-            (conditional_list, paged_list),
-        )
-        for old, new in replacements:
-            if source.count(old) != 1:
-                raise RuntimeQualificationError("pagination fixture source drifted")
-            source = source.replace(old, new, 1)
-        fixture = self.sandbox / ".podway/procedures/aquarium-pagination-v2.yaml"
-        fixture.write_bytes(source)
-        relative = ".podway/procedures/aquarium-pagination-v2.yaml"
-        preview = self.preview(relative)
-        digest = preview["procedure_digest"]
-        started = json_payload(
-            self.raw(
-                [
-                    "--json",
-                    "start",
-                    "--procedure",
-                    relative,
-                    "--expect-procedure-digest",
-                    digest,
-                    "--task",
-                    "qualify bounded evidence pagination",
-                    "--idempotency-key",
-                    self.next_key("pagination-start"),
-                ]
-            )
-        )
-        if started.get("result", {}).get("session_state") != "prepared":
-            raise RuntimeQualificationError("pagination fixture did not prepare")
-        self.begin_goal(self.observe(), "aquarium-pagination-v2")
-
-        expected_actions = iter(
-            ("record-plan", "prepare-implementation", "implement", "refine")
-        )
-        for _ in range(MAX_GRAPH_STEPS):
-            observation = self.observe()
-            node = observation["guidance"]["node"]["graph_node_id"]
-            if node == "verify":
-                if next(expected_actions, None) is not None:
-                    raise RuntimeQualificationError(
-                        "pagination skipped a required action"
-                    )
-                break
-            if observation["guidance"]["node"]["node_type"] == "action":
-                if not node.startswith("evaluator-") and node != next(
-                    expected_actions, None
-                ):
-                    raise RuntimeQualificationError("pagination fixture path drifted")
-                self.fill_action(observation, "aquarium-pagination-v2")
-                self.invoke_template(self.observe(), "session.complete")
-            else:
-                self.decide(observation, SUCCESS_OPTIONS[node])
-        else:
-            raise RuntimeQualificationError("pagination did not reach verification")
-
-        verification = self.observe()
-        if verification["guidance"]["node"]["graph_node_id"] != "verify":
-            raise RuntimeQualificationError(
-                "pagination fixture omitted verify: "
-                f"node={verification['guidance']['node']['graph_node_id']!r}"
-            )
-        entries = [f"entry-{index:03d}-" + "x" * 880 for index in range(300)]
-        required = {item["item_id"]: item for item in verification["active_items"]}
-        self.record(
-            verification,
-            {
-                "verification-result": self.value_for(
-                    required["verification-result"], "verify"
-                ),
-                "verification-observations": {"type": "list", "value": entries},
-            },
-        )
-        self.fill_action(self.observe(), "aquarium-pagination-v2")
-        self.invoke_template(self.observe(), "session.complete")
-        decision = self.observe()
-        if decision["guidance"]["node"]["graph_node_id"] == "evaluator-verification":
-            self.fill_action(decision, "aquarium-pagination-v2")
-            self.invoke_template(self.observe(), "session.complete")
-            decision = self.observe()
-        self.old_page_token = self.read_evidence_page(
-            decision, "verify", "verification-observations"
-        )
-        self.rework_to(decision, "verify")
-        verification = self.observe()
-        required = {item["item_id"]: item for item in verification["active_items"]}
-        entries[-1] = entries[-1] + "changed"
-        self.record(
-            verification,
-            {
-                "verification-result": self.value_for(
-                    required["verification-result"], "verify"
-                ),
-                "verification-observations": {"type": "list", "value": entries},
-            },
-        )
-        self.fill_action(self.observe(), "aquarium-pagination-v2")
-        self.invoke_template(self.observe(), "session.complete")
-        self.assert_stale_evidence_page(
-            self.observe(), "verify", "verification-observations"
-        )
-        terminal = self.observe()
-        status = terminal["status"]
-        self.raw(
-            [
-                "cancel",
-                "--reason",
-                "pagination seam qualified",
-                "--if-workspace-uuid",
-                self.workspace_uuid(terminal),
-                "--if-session-id",
-                status["session"]["id"],
-                "--if-session-revision",
-                str(status["session"]["revision"]),
-                "--if-attempt",
-                status["current"]["attempt"]["attempt_id"],
-                "--idempotency-key",
-                self.next_key("cancel-pagination"),
-                "--json",
-            ]
-        )
-
-    def read_evidence_page(
-        self, observation: dict[str, Any], source: str, item: str
-    ) -> str:
-        status = observation["status"]
-        result = output_result(
-            self.raw(
-                [
-                    "--json",
-                    "evidence",
-                    "read",
-                    "--source",
-                    source,
-                    "--item",
-                    item,
-                    "--if-workspace-uuid",
-                    self.workspace_uuid(observation),
-                    "--if-session-id",
-                    status["session"]["id"],
-                ]
-            ),
-            "evidence.read",
-            "podway.evidence-read-result/v1",
-        )
-        token = result.get("next_page_token")
-        if result.get("truncated") is not True or not isinstance(token, str):
-            raise RuntimeQualificationError("large list evidence did not paginate")
-        return token
-
-    def assert_stale_evidence_page(
-        self, observation: dict[str, Any], source: str, item: str
-    ) -> None:
-        assert self.old_page_token is not None
-        status = observation["status"]
-        failed = self.raw(
-            [
-                "--json",
-                "evidence",
-                "read",
-                "--source",
-                source,
-                "--item",
-                item,
-                "--page-token",
-                self.old_page_token,
-                "--if-workspace-uuid",
-                self.workspace_uuid(observation),
-                "--if-session-id",
-                status["session"]["id"],
-            ],
-            expected_exit=None,
-        )
-        if failed.returncode == 0 or error_code(failed) != "EVIDENCE_PAGE_TOKEN_STALE":
-            raise RuntimeQualificationError(
-                "old list evidence page token was not stale"
-            )
-        self.task_stale_token = True
-
-    def drive_procedure(
-        self, name: str, *, scenario: str = "standard"
-    ) -> dict[str, Any] | None:
-        assert self.sandbox is not None
-        relative = f".podway/procedures/{name}"
-        preview = self.preview(relative)
-        procedure_id = preview["procedure_id"]
-        self.current_procedure_id = procedure_id
-        self.scenario = scenario
-        route_qualification = ROUTE_QUALIFICATION_SCENARIOS.get(scenario)
-        qualified_route = route_qualification[1] if route_qualification else None
-        if route_qualification and route_qualification[0] != procedure_id:
-            raise RuntimeQualificationError(
-                f"route scenario {scenario!r} does not target {procedure_id!r}"
-            )
-        self.node_visits = {}
-        if (
-            scenario in LOW_BLOCKER_ROUTE_CASES
-            or scenario in LOCAL_CORRECTION_SCENARIOS
-            or scenario in GROUPED_TASK_OWNERS
-        ):
-            self.task_verification_reworked = True
-            self.task_review_reworked = True
-            self.task_medium_reworked = True
-            self.task_evidence_reworked = True
-        if scenario == "goal-hardening-defer":
-            self.completed_assessments[procedure_id] = 1
-        if scenario in {"low-blocker-wait", "validation-low-blocker-wait"}:
-            self.completed_assessments[procedure_id] = 3
-        if scenario == "medium-wait":
-            self.completed_assessments[procedure_id] = 2
-        if scenario in VALIDATION_CONFIRMATION_SCENARIOS:
-            self.completed_assessments[procedure_id] = (
-                3 if scenario == "validation-stop-preserves-completion" else 2
-            )
-        digest = preview["procedure_digest"]
-        suggestion = preview.get("start_suggestion", {}).get("argv")
-        expected = [
-            "podway",
+            self.call("observe", error="SESSION_NOT_FOUND")
+        started = self.call(
             "start",
             "--procedure",
-            relative,
+            argv_path,
             "--expect-procedure-digest",
-            digest,
+            relative["digest"],
             "--task",
-            "<title>",
-        ]
-        if suggestion != expected:
-            raise RuntimeQualificationError(
-                "preview omitted the exact digest-fenced start"
-            )
-        start = [
-            "--json",
-            "start",
-            *suggestion[2:],
+            "Scoped contract fixture",
             "--idempotency-key",
             self.next_key("start"),
-        ]
-        start[start.index("<title>")] = f"qualification {procedure_id}"
-        start_payload = json_payload(self.raw(start))
-        started = start_payload.get("result")
-        if (
-            start_payload.get("schema") != OUTPUT_SCHEMA
-            or start_payload.get("command")
-            not in {"session.start", "session.start_replace"}
-            or not isinstance(started, dict)
-            or started.get("schema") != "podway.session-start-result/v4"
-        ):
-            raise RuntimeQualificationError("digest-fenced start result is invalid")
-        if started.get("session_state") != "prepared":
-            raise RuntimeQualificationError("digest-fenced start was not prepared")
-        prepared = self.observe()
-        self.begin_goal(prepared, procedure_id)
-        installed = self.sandbox / relative
-        if procedure_id == "aquarium-task-v2":
-            installed.write_bytes(
-                installed.read_bytes() + b"unknown_runtime_field: true\n"
-            )
-
-        for _ in range(MAX_GRAPH_STEPS):
-            observation = self.observe()
-            status = observation["status"]
-            if status["procedure"]["digest"] != digest:
-                raise RuntimeQualificationError(
-                    "active Procedure snapshot digest changed"
-                )
-            if status["session"]["lifecycle"] == "completed":
-                if procedure_id == "aquarium-task-v2":
-                    self.task_snapshot_immutable = True
-                break
-            node = observation["guidance"]["node"]["graph_node_id"]
-            node_type = observation["guidance"]["node"]["node_type"]
-            self.node_visits[node] = self.node_visits.get(node, 0) + 1
-            if scenario in GROUPED_TASK_OWNERS:
-                owner_option, owner_node = GROUPED_TASK_OWNERS[scenario]
-                if node == "decide-verification":
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    decision = self.decide(observation, "rework")
-                    self.decision_destination(decision, "record-verification-followup")
-                    continue
-                if node == "confirm-verification-followup-authority":
-                    for wrong in {*GROUPED_TASK_OWNERS.values()} - {
-                        (owner_option, owner_node)
-                    }:
-                        observation = self.reject_guarded_decision(
-                            observation, wrong[0]
-                        )
-                    observation = self.reject_guarded_decision(observation, "blocked")
-                    decision = self.decide(observation, owner_option)
-                    self.decision_destination(decision, owner_node)
-                    return {
-                        "scenario": scenario,
-                        "procedure_id": procedure_id,
-                        "node": owner_node,
-                        "lifecycle": self.observe()["status"]["session"]["lifecycle"],
-                        "semantic_owner": owner_node,
-                        "guarded_owner_route": owner_option,
-                    }
-            grouped_evidence = GROUPED_EVIDENCE_OWNERS.get(scenario)
-            if grouped_evidence:
-                expected_procedure, phase, owner = grouped_evidence
-                if procedure_id != expected_procedure:
-                    raise RuntimeQualificationError(
-                        "grouped evidence scenario has the wrong Procedure"
-                    )
-                if node == f"decide-{phase}-assessment":
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    decision = self.decide(observation, "evidence-needed")
-                    self.decision_destination(
-                        decision, f"record-{phase}-evidence-needed"
-                    )
-                    continue
-                if node == f"confirm-{phase}-evidence-needed-authority":
-                    for (
-                        other_procedure,
-                        _other_phase,
-                        other_owner,
-                    ) in GROUPED_EVIDENCE_OWNERS.values():
-                        if other_procedure == procedure_id and other_owner != owner:
-                            observation = self.reject_guarded_decision(
-                                observation, other_owner
-                            )
-                    observation = self.reject_guarded_decision(observation, "blocked")
-                    decision = self.decide(observation, owner)
-                    self.decision_destination(decision, owner)
-                    return {
-                        "scenario": scenario,
-                        "procedure_id": procedure_id,
-                        "node": owner,
-                        "lifecycle": self.observe()["status"]["session"]["lifecycle"],
-                        "semantic_owner": owner,
-                        "guarded_owner_route": owner,
-                    }
-            if (
-                procedure_id == "aquarium-task-v2"
-                and scenario == "standard"
-                and node == "confirm-goal-assessment-core"
-                and self.low_review_ordinal is not None
-            ):
-                before = self.read_complete_evidence(
-                    observation, "record-low-disposition", "before-target"
-                )
-                after = self.read_complete_evidence(
-                    observation, "record-low-disposition", "after-target"
-                )
-                verification = self.read_complete_evidence(
-                    observation,
-                    "record-low-disposition",
-                    "low-disposition-verification",
-                )
-                if (
-                    before == after
-                    or verification["outcome"] != "pass"
-                    or self.task_assessment_ordinal() != self.low_review_ordinal
-                ):
-                    raise RuntimeQualificationError(
-                        "Task core gate lost the same-ordinal verified Low delta"
-                    )
-                self.low_delta_composed = True
-            task_resume = TASK_RESUME_SCENARIOS.get(scenario)
-            if (
-                task_resume
-                and not task_resume.get("completed_transition")
-                and node == "review"
-                and self.node_visits[node] == 2
-            ):
-                route = task_resume["route"]
-                expected_entry = TASK_REVIEW_ENTRY_NODES[route]
-                wrong_entries = {
-                    TASK_REVIEW_ENTRY_NODES[provider]
-                    for provider in {"mulgae", "herdr", "subagent-review"} - {route}
-                    if self.node_visits.get(TASK_REVIEW_ENTRY_NODES[provider], 0)
-                }
-                if self.node_visits.get(expected_entry) != 2 or wrong_entries:
-                    raise RuntimeQualificationError(
-                        "resume did not preserve the exact provider entry: "
-                        f"expected={expected_entry!r}; wrong={sorted(wrong_entries)!r}"
-                    )
-                return {
-                    "scenario": scenario,
-                    "procedure_id": procedure_id,
-                    "node": node,
-                    "lifecycle": status["session"]["lifecycle"],
-                    "same_provider_resume": route,
-                }
-            if (
-                scenario == "task-confirmation-only-wait"
-                and node == "choose-user-direction"
-                and not self.task_one_shot_decision_used
-            ):
-                if (
-                    node_type != "decision"
-                    or status["session"]["lifecycle"] != "running"
-                    or self.node_visits.get("decide-task-rework-authority") != 2
-                ):
-                    raise RuntimeQualificationError(
-                        "task one-shot authorization did not begin at a fresh active decision"
-                    )
-                decision = self.decide(observation, "fix-and-review")
-                self.decision_destination(decision, "decide-implementation-owner")
-                self.task_one_shot_decision_used = True
-                continue
-            if scenario in STOP_EVIDENCE_SCENARIOS and node == "choose-user-direction":
-                decision = self.decide(observation, "stop")
-                expected_destination = (
-                    "record-stopped"
-                    if procedure_id == "aquarium-validation-v2"
-                    else "confirm-stopped-goal-assessment-core"
-                    if procedure_id == "aquarium-task-v2"
-                    else "record-stopped-goal-boundary"
-                )
-                self.decision_destination(decision, expected_destination)
-                continue
-            if (
-                scenario == "medium-wait"
-                and node == "choose-user-direction"
-                and not self.goal_one_shot_decision_used
-            ):
-                if (
-                    node_type != "decision"
-                    or status["session"]["lifecycle"] != "running"
-                    or self.node_visits.get("decide-goal-rework-authority") != 2
-                ):
-                    raise RuntimeQualificationError(
-                        "goal one-shot authorization did not begin at a fresh active decision"
-                    )
-                decision = self.decide(observation, "fix-and-review")
-                self.decision_destination(decision, "record-goal-rework-basis")
-                self.goal_one_shot_decision_used = True
-                continue
-            if (
-                scenario == "validation-medium-wait"
-                and node == "choose-user-direction"
-                and not self.validation_one_shot_decision_used
-            ):
-                if (
-                    node_type != "decision"
-                    or status["session"]["lifecycle"] != "running"
-                    or self.node_visits.get("decide-validation-rework-authority") != 2
-                ):
-                    raise RuntimeQualificationError(
-                        "validation one-shot authorization did not begin at a fresh active decision"
-                    )
-                decision = self.decide(observation, "fix-and-review")
-                self.decision_destination(decision, "prepare-validation-pass")
-                self.validation_one_shot_decision_used = True
-                continue
-            if scenario in LOW_BLOCKER_ROUTE_CASES and node == "choose-user-direction":
-                kind, phase, direction = LOW_BLOCKER_ROUTE_CASES[scenario]
-                if not self.low_blocker_readback_verified:
-                    raise RuntimeQualificationError(
-                        "Task Low blocker direction lost current evidence"
-                    )
-                decision = self.decide(
-                    observation, "stop" if direction == "stop" else "fix-and-review"
-                )
-                self.decision_destination(
-                    decision,
-                    "confirm-stopped-goal-assessment-core"
-                    if direction == "stop"
-                    else "decide-implementation-owner",
-                )
-                if direction == "stop":
-                    self.mark_case_variant("C-08", scenario)
-                    return {
-                        "scenario": scenario,
-                        "procedure_id": procedure_id,
-                        "node": node,
-                        "stop_selected": True,
-                    }
-                continue
-            if scenario in LOW_BLOCKER_ROUTE_CASES:
-                kind, phase, direction = LOW_BLOCKER_ROUTE_CASES[scenario]
-                target = {
-                    "implementation": "prepare-implementation",
-                    "verification": "verify",
-                    "documentation": "document",
-                }.get(
-                    phase,
-                    "complete-work" if kind == "goal" else "prepare-validation-pass",
-                )
-                authority_node = f"decide-{kind}-rework-authority"
-                if node == target and self.node_visits.get(authority_node, 0):
-                    if kind == "task" and not self.low_blocker_readback_verified:
-                        raise RuntimeQualificationError(
-                            "Task Low blocker correction lost its basis"
-                        )
-                    history = output_result(
-                        self.raw(["--json", "status", "--verbose"]),
-                        "session.status",
-                        "podway.status-result/v5",
-                    )
-                    entries = history["rework_history"]["entries"]
-                    matching = [
-                        entry
-                        for entry in entries
-                        if entry["target_attempt_id"]
-                        == status["current"]["attempt"]["attempt_id"]
-                    ]
-                    if len(matching) != 1 or matching[0]["to_graph_node_id"] != target:
-                        raise RuntimeQualificationError(
-                            "correction did not enter its exact native rework target"
-                        )
-                    if matching[0]["reason"] != self.entry_rework_reason:
-                        raise RuntimeQualificationError(
-                            "current Low blocker cause did not survive native rework"
-                        )
-                    if target == "prepare-implementation":
-                        self.fill_action(observation, procedure_id)
-                        self.invoke_template(self.observe(), "session.complete")
-                        resumed = self.observe()
-                        if resumed["guidance"]["node"]["graph_node_id"] != "implement":
-                            raise RuntimeQualificationError(
-                                "prepared correction did not enter implementation"
-                            )
-                        cause = self.read_complete_evidence(
-                            resumed,
-                            "prepare-implementation",
-                            "implementation-entry-summary",
-                        )
-                        if cause != self.entry_rework_reason:
-                            raise RuntimeQualificationError(
-                                "implementation lost the newly prepared correction cause"
-                            )
-                    self.mark_case_variant("C-08", scenario)
-                    return {
-                        "scenario": scenario,
-                        "procedure_id": procedure_id,
-                        "node": node,
-                        "remaining_authority_used": True,
-                        "rework_target_verified": True,
-                    }
-            if scenario != "standard" and node == "choose-user-direction":
-                if (
-                    node_type != "decision"
-                    or status["session"]["lifecycle"] != "running"
-                ):
-                    raise RuntimeQualificationError(
-                        "user-direction scenario did not stop at an active choice: "
-                        f"node_type={node_type!r}; "
-                        f"lifecycle={status['session']['lifecycle']!r}"
-                    )
-                if scenario == "low-blocker-wait":
-                    if not self.low_blocker_readback_verified:
-                        raise RuntimeQualificationError(
-                            "goal Low blocker wait skipped evidence readback"
-                        )
-                    self.mark_case_variant("C-08", "goal-low-blocker-wait")
-                elif scenario == "validation-low-blocker-wait":
-                    if not self.low_blocker_readback_verified:
-                        raise RuntimeQualificationError(
-                            "validation Low blocker wait skipped evidence readback"
-                        )
-                    self.mark_case_variant("C-08", "validation-low-blocker-wait")
-                elif scenario == "medium-wait":
-                    if (
-                        not self.goal_one_shot_decision_used
-                        or self.node_visits.get("choose-user-direction") != 2
-                        or self.node_visits.get("decide-goal-rework-authority") != 3
-                        or self.node_visits.get("complete-work") != 3
-                        or self.completed_assessments.get(procedure_id) != 5
-                    ):
-                        raise RuntimeQualificationError(
-                            "goal hardening authority was not consumed exactly once"
-                        )
-                    self.mark_case_variant("C-10", "goal-medium-wait")
-                elif scenario == "validation-medium-wait":
-                    if (
-                        not self.validation_one_shot_decision_used
-                        or not self.validation_extra_authority_rejected
-                        or self.node_visits.get("choose-user-direction") != 2
-                        or self.node_visits.get("decide-validation-rework-authority")
-                        != 3
-                        or self.node_visits.get("remediate", 0) != 2
-                        or self.node_visits.get("re-audit", 0) != 2
-                        or self.node_visits.get("final-review") != 3
-                        or self.completed_assessments.get(procedure_id) != 5
-                    ):
-                        raise RuntimeQualificationError(
-                            "validation correction authority was not consumed exactly once: "
-                            f"one_shot={self.validation_one_shot_decision_used!r}; "
-                            "extra_authority_rejected="
-                            f"{self.validation_extra_authority_rejected!r}; "
-                            f"node_visits={self.node_visits!r}; "
-                            "completed_assessments="
-                            f"{self.completed_assessments.get(procedure_id)!r}"
-                        )
-                    self.mark_case_variant("C-10", "validation-medium-wait")
-                elif scenario == "task-confirmation-only-wait":
-                    if (
-                        not self.task_one_shot_decision_used
-                        or self.node_visits.get("choose-user-direction") != 2
-                        or self.node_visits.get("decide-task-rework-authority") != 3
-                        or self.node_visits.get("decide-implementation-owner") != 2
-                    ):
-                        raise RuntimeQualificationError(
-                            "task confirmation-only authority was not consumed exactly once"
-                        )
-                    self.mark_case_variant("C-10", "task-confirmation-only-wait")
-                elif scenario == "goal-closeout-unmet-wait":
-                    if self.node_visits.get("decide-goal-rework-authority") != 1:
-                        raise RuntimeQualificationError(
-                            "goal closeout completion gap skipped its authority gate"
-                        )
-                    self.mark_case_variant("C-10", "goal-closeout-unmet-wait")
-                else:
-                    raise RuntimeQualificationError(
-                        f"unexpected user-direction scenario: {scenario}"
-                    )
-                return {
-                    "scenario": scenario,
-                    "procedure_id": procedure_id,
-                    "node": node,
-                    "lifecycle": status["session"]["lifecycle"],
-                    "decision_unset": True,
-                    "one_shot_decision_used": (
-                        self.task_one_shot_decision_used
-                        or self.goal_one_shot_decision_used
-                        or self.validation_one_shot_decision_used
-                    ),
-                }
-            if node_type == "action":
-                if (
-                    scenario in LOCAL_CORRECTION_SCENARIOS
-                    and node == "record-low-disposition"
-                ):
-                    source, medium_item = LOCAL_CORRECTION_SOURCE_ITEMS[procedure_id]
-                    for item_id in (medium_item, "completion-unmet-criteria"):
-                        if (
-                            self.read_complete_evidence(observation, source, item_id)
-                            != 1
-                        ):
-                            raise RuntimeQualificationError(
-                                "local settlement lost its historical source obligations"
-                            )
-                    self.local_source_basis_checked = True
-                ready = self.fill_action(observation, procedure_id)
-                completed = self.invoke_template(ready, "session.complete")
-                payload = json_payload(completed)
-                result = payload.get("result")
-                if (
-                    payload.get("schema") != OUTPUT_SCHEMA
-                    or not isinstance(result, dict)
-                    or result.get("schema") != "podway.stage-transition-result/v3"
-                ):
-                    raise RuntimeQualificationError(
-                        "action transition result is invalid"
-                    )
-                if procedure_id == "aquarium-goal-v2" and node == "record-evidence":
-                    self.goal_evidence_round += 1
-                if procedure_id == "aquarium-validation-v2" and node == "final-review":
-                    self.validation_review_round += 1
-                if node == "record-low-disposition":
-                    self.low_settlement_rounds[procedure_id] = (
-                        self.low_settlement_rounds.get(procedure_id, 0) + 1
-                    )
-                continue
-            if node_type != "decision":
-                raise RuntimeQualificationError(
-                    f"unsupported graph node type: {node_type}"
-                )
-
-            if (
-                task_resume
-                and scenario in TASK_DIRECTION_MISMATCH_SCENARIOS
-                and node == task_resume["rejection_node"]
-            ):
-                self.reject_guarded_decision(
-                    observation, task_resume["rejection_option"]
-                )
-                if self.node_visits.get("review", 0) > (
-                    0
-                    if task_resume.get("planned_only")
-                    or task_resume.get("completed_transition")
-                    else 1
-                ):
-                    raise RuntimeQualificationError(
-                        "direction mismatch reached provider or waiver review"
-                    )
-                return {
-                    "scenario": scenario,
-                    "procedure_id": procedure_id,
-                    "node": node,
-                    "lifecycle": status["session"]["lifecycle"],
-                    "guard_rejected": task_resume["rejection_option"],
-                    "before_provider_or_waiver_review": True,
-                    "state_unchanged": True,
-                }
-
-            if task_resume and node == "choose-review-route-direction":
-                if scenario in {
-                    "task-current-only-switch-rejected",
-                    "task-current-only-waive-rejected",
-                }:
-                    self.reject_guarded_decision(observation, "continue")
-                    return {
-                        "scenario": scenario,
-                        "procedure_id": procedure_id,
-                        "node": node,
-                        "lifecycle": status["session"]["lifecycle"],
-                        "guard_rejected": task_resume["direction"],
-                        "state_unchanged": True,
-                    }
-                decision = self.decide(observation, "continue")
-                self.decision_destination(decision, "prepare-review")
-                continue
-
-            if task_resume and node == "authorize-current-review-route-resume":
-                route = task_resume["route"]
-                if scenario == "task-resume-active-mulgae":
-                    observation = self.reject_guarded_decision(observation, "herdr")
-                decision = self.decide(observation, route)
-                self.decision_destination(decision, TASK_REVIEW_ENTRY_NODES[route])
-                continue
-
-            if (
-                scenario in TASK_COMPLETED_CHANGE_SUCCESS_SCENARIOS
-                and node == "confirm-assessment-ordinal"
-            ):
-                transition = TASK_RESUME_SCENARIOS[scenario]
-                target_route = transition["effective_route"]
-                prior_ordinal = self.read_complete_evidence(
-                    observation, "prepare-review", "prior-assessment-ordinal"
-                )
-                current_ordinal = self.read_complete_evidence(
-                    observation, "review", "assessment-ordinal"
-                )
-                lineage = self.read_complete_evidence(
-                    observation, "prepare-review", "finding-lineage-summary"
-                )
-                authority = self.read_complete_evidence(
-                    observation,
-                    "prepare-review",
-                    "remaining-review-authority-summary",
-                )
-                corrected_target = self.read_complete_evidence(
-                    observation, "prepare-review", "corrected-target-summary"
-                )
-                if (
-                    self.node_visits.get("validate-review-route-entry") != 1
-                    or (
-                        not transition.get("continued_checkpoint")
-                        and self.node_visits.get("classify-review-route-change") != 1
-                    )
-                    or self.node_visits.get(
-                        "authorize-completed-current-review-route"
-                        if transition.get("continued_checkpoint")
-                        else "authorize-completed-review-route"
-                    )
-                    != 1
-                    or self.node_visits.get(TASK_REVIEW_ENTRY_NODES[target_route]) != 1
-                    or self.node_visits.get("review") != 1
-                    or prior_ordinal != 1
-                    or current_ordinal != 2
-                    or not isinstance(lineage, str)
-                    or not lineage
-                    or not isinstance(authority, str)
-                    or not authority
-                    or not isinstance(corrected_target, str)
-                    or not corrected_target
-                ):
-                    raise RuntimeQualificationError(
-                        "completed-checkpoint transition skipped entry, "
-                        "classification, authorization, or next-ordinal guards: "
-                        f"scenario={scenario!r}; prior={prior_ordinal!r}; "
-                        f"current={current_ordinal!r}; visits={self.node_visits!r}"
-                    )
-                decision = self.decide(observation, "work-unit")
-                self.decision_destination(decision, "confirm-first-review-evidence")
-                return {
-                    "scenario": scenario,
-                    "procedure_id": procedure_id,
-                    "node": node,
-                    "lifecycle": status["session"]["lifecycle"],
-                    "completed_checkpoint_transition": (
-                        f"continued-{target_route}"
-                        if transition.get("continued_checkpoint")
-                        else target_route
-                    ),
-                    "prior_ordinal": prior_ordinal,
-                    "current_ordinal": current_ordinal,
-                    "lineage_preserved": True,
-                }
-
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node in {"decide-verification", "confirm-verification-operation"}
-                and not self.task_verification_reworked
-            ):
-                operation = node == "confirm-verification-operation"
-                observation = self.reject_guarded_decision(
-                    observation, "check-passed" if operation else "passed"
-                )
-                self.task_guard_failure = True
-                self.decide(observation, "check-failed" if operation else "failed")
-                self.task_verification_reworked = True
-                continue
-
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "assess-goal"
-                and not self.task_evidence_reworked
-            ):
-                self.rework_to(observation, "prepare-implementation")
-                self.task_evidence_reworked = True
-                continue
-
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "decide-backend-check"
-                and not self.task_review_reworked
-                and scenario == "standard"
-            ):
-                observation = self.reject_guarded_decision(
-                    observation, "passed", expected_code="OPTION_NOT_ALLOWED"
-                )
-                self.task_review_guard_failure = True
-                self.decide(observation, "failed")
-                self.task_review_reworked = True
-                continue
-
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "decide-review"
-                and not self.task_medium_reworked
-                and scenario == "standard"
-            ):
-                self.decide(observation, "blocking")
-                continue
-
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "decide-implementation-owner"
-                and scenario == "standard"
-                and self.node_visits.get("review") == 1
-            ):
-                self.decide(observation, "required")
-                continue
-
-            if (
-                procedure_id == "aquarium-task-v2"
-                and node == "decide-implementation-owner"
-                and not self.task_medium_reworked
-                and "required" in observation["guidance"]["allowed_option_ids"]
-                and scenario in {"standard", "task-completion-mixed-owners"}
-            ):
-                self.decide(observation, "required")
-                self.task_medium_reworked = True
-                continue
-
-            if (
-                scenario in TASK_CONFIRMATION_SCENARIOS
-                and node == "decide-implementation-owner"
-            ):
-                self.decide(observation, "required")
-                continue
-
-            if (
-                scenario == "task-completion-unverified"
-                and node == "confirm-review-completion"
-                and self.node_visits.get("review") == 2
-            ):
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, "evidence-needed")
-                continue
-
-            if (
-                scenario == "task-completion-mixed-owners"
-                and node == "confirm-review-completion"
-                and self.node_visits.get("review") == 2
-            ):
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, "rework")
-                continue
-
-            if (
-                scenario
-                in {
-                    *TASK_OWNER_SCENARIOS,
-                    "task-completion-owner-inconsistent",
-                }
-                and node == "confirm-review-completion"
-                and self.node_visits.get("review") == 2
-            ):
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, "rework")
-                continue
-
-            if (
-                scenario in TASK_CONFIRMATION_SCENARIOS
-                and node == "confirm-review-completion"
-                and self.node_visits.get("review") in {1, 2, 3}
-            ):
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, "rework")
-                continue
-
-            if (
-                scenario in TASK_CONFIRMATION_SCENARIOS
-                and node == "decide-task-rework-authority"
-            ):
-                if self.node_visits.get("review") == 1:
-                    observation = self.reject_guarded_decision(
-                        observation, "user-direction"
-                    )
-                    self.decide(observation, "remediation")
-                else:
-                    observation = self.reject_guarded_decision(
-                        observation, "remediation"
-                    )
-                    self.decide(observation, "user-direction")
-                continue
-
-            if (
-                scenario == "task-finding-inconsistent"
-                and node == "decide-review"
-                and self.node_visits.get("review") == 2
-            ):
-                observation = self.reject_guarded_decision(observation, "clean")
-                observation = self.reject_guarded_decision(
-                    observation, "low-disposition"
-                )
-                self.decide(observation, "inconsistent")
-                continue
-
-            if (
-                scenario in COMPLETION_GAP_SCENARIOS
-                and node == "confirm-completion-assessment"
-                and self.node_visits.get(node) == 1
-            ):
-                _expected_procedure, gap = COMPLETION_GAP_SCENARIOS[scenario]
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, gap)
-                continue
-
-            if (
-                scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                and node == "confirm-completion-assessment"
-            ):
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, "unmet")
-                continue
-
-            if (
-                procedure_id == "aquarium-goal-v2"
-                and node == "decide-review-basis"
-                and scenario
-                in {"goal-kind-member-closeout", "goal-kind-prevalidation-closeout"}
-                and self.goal_evidence_round == 1
-            ):
-                observation = self.reject_guarded_decision(
-                    observation, "final-closeout"
-                )
-                invalid = self.decide(observation, "invalid-substitute")
-                self.decision_destination(invalid, "record-evidence")
-                continue
-
-            if (
-                scenario in GOAL_CLOSEOUT_GAP_SCENARIOS
-                and node == "decide-review-basis"
-            ):
-                self.decide(observation, "final-closeout")
-                continue
-
-            if (
-                scenario == "validation-stop-preserves-completion"
-                and node == "confirm-completion-assessment"
-            ):
-                observation = self.reject_guarded_decision(observation, "complete")
-                self.decide(observation, "unmet")
-                continue
-
-            if (
-                scenario == "goal-finding-inconsistent"
-                and node == "decide-evidence"
-                and self.goal_evidence_round == 1
-            ):
-                observation = self.reject_guarded_decision(observation, "clean")
-                observation = self.reject_guarded_decision(observation, "low-only")
-                self.decide(observation, "inconsistent")
-                continue
-
-            if (
-                scenario == "standard"
-                and procedure_id == "aquarium-goal-v2"
-                and node == "decide-operational-evidence"
-            ):
-                if self.goal_evidence_round == 1:
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    self.decide(observation, "verification-incomplete")
-                    continue
-                if self.goal_evidence_round == 2:
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    self.decide(observation, "review-incomplete")
-                    continue
-
-            if (
-                scenario == "goal-operational-matrix"
-                and procedure_id == "aquarium-goal-v2"
-                and node == "decide-operational-evidence"
-            ):
-                variant, _verification, _review, expected_option = (
-                    GOAL_OPERATIONAL_VARIANTS[self.goal_evidence_round - 1]
-                )
-                if expected_option != "passed":
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    failure = self.decide(observation, expected_option)
-                    expected_destination = (
-                        "complete-work"
-                        if expected_option == "verification-incomplete"
-                        else "record-evidence"
-                    )
-                    self.decision_destination(failure, expected_destination)
-                    case_id = (
-                        "C-04"
-                        if expected_option == "verification-incomplete"
-                        else "C-05"
-                    )
-                    self.mark_case_variant(case_id, variant)
-                    continue
-
-            if (
-                scenario in VALIDATION_FINAL_REVIEW_SCENARIOS
-                and procedure_id == "aquarium-validation-v2"
-            ):
-                expected_outcome, expected_gaps, expected_option = (
-                    VALIDATION_FINAL_REVIEW_SCENARIOS[scenario]
-                )
-                if node == "decide-final-review-readiness":
-                    actual_outcome = self.read_complete_evidence(
-                        observation, "final-review", "final-review-result"
-                    ).get("outcome")
-                    if actual_outcome != expected_outcome:
-                        raise RuntimeQualificationError(
-                            "validation final-review operation evidence changed"
-                        )
-                if (
-                    node == "decide-final-review-readiness"
-                    and expected_outcome != "pass"
-                ):
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    decision = self.decide(observation, "incomplete")
-                    self.decision_destination(
-                        decision, "record-review-operation-incomplete"
-                    )
-                    self.mark_case_variant("C-16", scenario)
-                    continue
-                if node == "decide-required-evidence" and expected_gaps is not None:
-                    actual_gaps = self.read_complete_evidence(
-                        observation, "final-review", "required-evidence-gaps"
-                    )
-                    if actual_gaps != expected_gaps:
-                        raise RuntimeQualificationError(
-                            "validation required-evidence fixture changed"
-                        )
-                if (
-                    node == "decide-required-evidence"
-                    and expected_gaps is not None
-                    and expected_gaps > 0
-                ):
-                    observation = self.reject_guarded_decision(observation, "complete")
-                    decision = self.decide(observation, "incomplete")
-                    self.decision_destination(decision, "record-incomplete")
-                    self.mark_case_variant("C-16", scenario)
-                    continue
-                if node == "decide-final-review" and expected_option == "validated":
-                    decision = self.decide(observation, "validated")
-                    self.decision_destination(decision, "confirm-goal-assessment-core")
-                    self.mark_case_variant("C-16", scenario)
-                    continue
-
-            if (
-                scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                and node == "decide-low-result"
-                and self.low_settlement_rounds.get(procedure_id) == 1
-            ):
-                observation = self.reject_guarded_decision(observation, "passed")
-                self.decide(observation, "incomplete")
-                self.mark_case_variant("C-06", procedure_id)
-                continue
-
-            if (
-                scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                and node == "decide-low-completion"
-                and self.low_settlement_rounds.get(procedure_id) == 2
-            ):
-                observation = self.reject_guarded_decision(observation, "completed")
-                self.decide(observation, "incomplete")
-                self.mark_case_variant("C-07", procedure_id)
-                continue
-
-            if node in {"assess-goal", "assess-stopped-goal"}:
-                if scenario == "war-room-no-work":
-                    required = {
-                        "draft-no-work",
-                        "quality",
-                        "decide-quality",
-                        "approve-diff",
-                        "document",
-                    }
-                    forbidden = {
-                        "draft-task",
-                        "draft-epic",
-                        "draft-incomplete",
-                        "classify-scope",
-                    }
-                    if any(self.node_visits.get(item) != 1 for item in required) or any(
-                        self.node_visits.get(item, 0) for item in forbidden
-                    ):
-                        raise RuntimeQualificationError(
-                            f"no-work branch bypassed quality or approval: {self.node_visits!r}"
-                        )
-                if (
-                    scenario in VALIDATION_WAIVER_FOLLOWUP_SCENARIOS
-                    and not self.validation_waiver_continuity_verified
-                ):
-                    raise RuntimeQualificationError(
-                        "Validation waiver follow-up reached assessment without "
-                        "preserving its prior checkpoint"
-                    )
-                if scenario in STOP_EVIDENCE_SCENARIOS:
-                    expected_procedure, completion_source = STOP_EVIDENCE_SCENARIOS[
-                        scenario
-                    ]
-                    if procedure_id != expected_procedure:
-                        raise RuntimeQualificationError(
-                            "stop-evidence scenario used the wrong Procedure"
-                        )
-                    summary = self.read_complete_evidence(
-                        observation,
-                        completion_source,
-                        "completion-assessment-summary",
-                    )
-                    unmet = self.read_complete_evidence(
-                        observation,
-                        completion_source,
-                        "completion-unmet-criteria",
-                    )
-                    unverified = self.read_complete_evidence(
-                        observation,
-                        completion_source,
-                        "completion-unverified-criteria",
-                    )
-                    direction = self.read_complete_evidence(
-                        observation,
-                        "await-user-direction",
-                        "direction-classification",
-                    )
-                    direction_summary = self.read_complete_evidence(
-                        observation,
-                        "await-user-direction",
-                        "direction-summary",
-                    )
-                    if (
-                        not summary
-                        or unmet != 1
-                        or unverified != 0
-                        or not direction
-                        or not direction_summary
-                    ):
-                        raise RuntimeQualificationError(
-                            "stop path lost completion evidence or user direction"
-                        )
-                    if procedure_id != "aquarium-validation-v2":
-                        consistency = self.read_complete_evidence(
-                            observation,
-                            completion_source,
-                            "finding-count-consistency",
-                        )
-                        if consistency != "consistent":
-                            raise RuntimeQualificationError(
-                                "stop path lost finding-count consistency"
-                            )
-                    rejected_option = (
-                        "invalid-not-stopped"
-                        if procedure_id in {"aquarium-task-v2", "aquarium-goal-v2"}
-                        else "achieved"
-                    )
-                    observation = self.reject_guarded_decision(
-                        observation,
-                        rejected_option,
-                        expected_code="REQUEST_INVALID",
-                    )
-                    self.mark_case_variant("C-10", scenario)
-                if (
-                    scenario == "task-completion-unverified"
-                    and self.node_visits.get("review", 0) < 3
-                ):
-                    raise RuntimeQualificationError(
-                        "unverified completion did not return to fresh review evidence"
-                    )
-                if scenario == "task-completion-mixed-owners" and (
-                    self.node_visits.get("decide-implementation-owner") != 1
-                    or self.node_visits.get("decide-verification-owner", 0) != 0
-                    or self.node_visits.get("decide-documentation-owner", 0) != 0
-                ):
-                    raise RuntimeQualificationError(
-                        "mixed task owners did not route to implementation first"
-                    )
-                if scenario in TASK_OWNER_SCENARIOS:
-                    expected_node = {
-                        "implementation-rework-obligations": "decide-implementation-owner",
-                        "verification-rework-obligations": "decide-verification-owner",
-                        "documentation-rework-obligations": "decide-documentation-owner",
-                    }[TASK_OWNER_SCENARIOS[scenario]]
-                    if self.node_visits.get(expected_node) != 1:
-                        raise RuntimeQualificationError(
-                            f"{scenario} did not visit its sole owner gate"
-                        )
-                if scenario == "task-completion-owner-inconsistent" and (
-                    self.node_visits.get("decide-implementation-owner") != 1
-                    or self.node_visits.get("decide-verification-owner") != 1
-                    or self.node_visits.get("decide-documentation-owner") != 1
-                    or self.node_visits.get("review", 0) < 3
-                ):
-                    raise RuntimeQualificationError(
-                        "ownerless task completion gap did not return to review"
-                    )
-                if (
-                    scenario == "task-finding-inconsistent"
-                    and self.node_visits.get("review", 0) < 3
-                ):
-                    raise RuntimeQualificationError(
-                        "inconsistent task finding evidence did not return to review"
-                    )
-                if (
-                    scenario == "goal-finding-inconsistent"
-                    and self.node_visits.get("record-evidence", 0) < 2
-                ):
-                    raise RuntimeQualificationError(
-                        "inconsistent goal finding evidence did not return to evidence"
-                    )
-                if scenario == "goal-hardening-defer" and (
-                    self.node_visits.get("record-hardening-deferral") != 1
-                    or self.node_visits.get("decide-low-handling") != 1
-                    or self.node_visits.get("confirm-hardening-review-eligibility") != 1
-                    or self.node_visits.get("confirm-hardening-record") != 1
-                    or self.node_visits.get("record-hardening-handoff") != 1
-                ):
-                    raise RuntimeQualificationError(
-                        "goal hardening deferral did not traverse its complete handoff"
-                    )
-                if (
-                    scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                    and procedure_id == "aquarium-validation-v2"
-                    and procedure_id in self.low_settlement_procedures
-                ):
-                    if not self.validation_source_basis_verified:
-                        raise RuntimeQualificationError(
-                            "validation settlement lost its source audit basis"
-                        )
-                    obligations = json.loads(
-                        self.read_complete_evidence(
-                            observation,
-                            "final-review",
-                            "applicable-obligation-summary",
-                        )
-                    )
-                    provider_count = self.read_complete_evidence(
-                        observation, "final-review", "low-findings"
-                    )
-                    settlement = json.loads(
-                        self.read_complete_evidence(
-                            observation,
-                            "record-low-disposition",
-                            "low-disposition-summary",
-                        )
-                    )
-                    pending = self.read_complete_evidence(
-                        observation,
-                        "record-low-disposition",
-                        "pending-low-dispositions",
-                    )
-                    blockers = self.read_complete_evidence(
-                        observation,
-                        "record-low-disposition",
-                        "current-blocking-findings",
-                    )
-                    before_target = self.read_complete_evidence(
-                        observation, "record-low-disposition", "before-target"
-                    )
-                    after_target = self.read_complete_evidence(
-                        observation, "record-low-disposition", "after-target"
-                    )
-                    expected_ids = ["audit:A1:L1", "audit:A1:L2"]
-                    if scenario == VALIDATION_PROVIDER_LOW_SCENARIO:
-                        expected_ids.append("provider:R1:L1")
-                    disposition_ids = [
-                        item["id"] for item in settlement["dispositions"]
-                    ]
-                    if (
-                        obligations.get("audit_count") != 2
-                        or obligations.get("provider_count") != provider_count
-                        or obligations.get("pending_low_ids") != expected_ids
-                        or disposition_ids != expected_ids
-                        or pending != 0
-                        or blockers != 0
-                        or before_target != self.fixture_target
-                        or after_target != self.fixture_target
-                        or self.node_visits.get("audit") != 1
-                        or self.node_visits.get("re-audit", 0) != 0
-                        or self.node_visits.get("final-review") != 1
-                    ):
-                        raise RuntimeQualificationError(
-                            "completed validation settlement changed its source obligations: "
-                            f"obligations={obligations!r}; dispositions={disposition_ids!r}; "
-                            f"pending={pending!r}; blockers={blockers!r}; "
-                            f"targets={(before_target, after_target)!r}; "
-                            f"fixture_target={self.fixture_target!r}; "
-                            f"node_visits={self.node_visits!r}"
-                        )
-                    case_id = (
-                        "C-02"
-                        if scenario == VALIDATION_PROVIDER_LOW_SCENARIO
-                        else "C-01"
-                    )
-                    variant = (
-                        "audit-2-provider-1"
-                        if scenario == VALIDATION_PROVIDER_LOW_SCENARIO
-                        else "audit-2-provider-0"
-                    )
-                    self.mark_case_variant(case_id, variant)
-                if scenario == "goal-operational-matrix":
-                    self.mark_case_variant("C-04", "verification-pass-review-pass")
-                    self.mark_case_variant("C-05", "verification-pass-review-pass")
-                if scenario in GOAL_KIND_SCENARIOS:
-                    self.mark_case_variant("C-09", scenario)
-                observation = self.assess_goal(
-                    observation,
-                    status=(
-                        "unsatisfied"
-                        if scenario in STOP_EVIDENCE_SCENARIOS
-                        or scenario in COMPLETION_GAP_SCENARIOS
-                        or (
-                            scenario in VALIDATION_FINAL_REVIEW_SCENARIOS
-                            and VALIDATION_FINAL_REVIEW_SCENARIOS[scenario][2]
-                            != "validated"
-                        )
-                        else "satisfied"
-                    ),
-                )
-            special_option = None
-            if (
-                scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                and procedure_id == "aquarium-validation-v2"
-                and node == "decide-final-review"
-            ):
-                final_result = self.read_complete_evidence(
-                    observation, "final-review", "final-review-result"
-                )
-                pending = self.read_complete_evidence(
-                    observation,
-                    "final-review",
-                    "pending-applicable-low-dispositions",
-                )
-                blockers = self.read_complete_evidence(
-                    observation, "final-review", "current-applicable-blockers"
-                )
-                gaps = self.read_complete_evidence(
-                    observation, "final-review", "required-evidence-gaps"
-                )
-                obligations = json.loads(
-                    self.read_complete_evidence(
-                        observation,
-                        "final-review",
-                        "applicable-obligation-summary",
-                    )
-                )
-                provider_low_expected = scenario == VALIDATION_PROVIDER_LOW_SCENARIO
-                expected_pending = 3 if provider_low_expected else 2
-                if (
-                    final_result.get("outcome") != "pass"
-                    or pending != expected_pending
-                    or blockers != 0
-                    or gaps != 0
-                    or obligations.get("audit_low_ids")
-                    != ["audit:A1:L1", "audit:A1:L2"]
-                    or obligations.get("provider_low_ids")
-                    != (["provider:R1:L1"] if provider_low_expected else [])
-                ):
-                    raise RuntimeQualificationError(
-                        "validation final-review fixture did not establish the intended basis"
-                    )
-                observation = self.reject_guarded_decision(observation, "validated")
-            if (
-                scenario
-                in {
-                    "low-blocker-wait",
-                    "validation-low-blocker-wait",
-                }
-                and node == "decide-low-completion"
-            ):
-                observation = self.reject_guarded_decision(observation, "completed")
-                special_option = "blocker-found"
-            elif node == "decide-validation-pass":
-                special_option = self.read_complete_evidence(
-                    observation, "prepare-validation-pass", "pass-kind"
-                )
-            elif node == "decide-remediation-audit-authority":
-                special_option = self.read_complete_evidence(
-                    observation, "settle-remediation-group", "remediation-authority"
-                )
-            elif node == "decide-remediation-audit-scope":
-                count = self.read_complete_evidence(
-                    observation,
-                    "settle-remediation-group",
-                    "completed-review-assessments",
-                )
-                special_option = "full" if count < 3 else "frozen"
-                observation = self.reject_guarded_decision(
-                    observation, "frozen" if count < 3 else "full"
-                )
-            elif scenario == "medium-wait" and node == "decide-evidence":
-                special_option = "blocking"
-            elif scenario in {
-                "low-blocker-wait",
-                "validation-low-blocker-wait",
-            } and node in {
-                "decide-goal-rework-authority",
-                "decide-validation-rework-authority",
-            }:
-                observation = self.reject_guarded_decision(observation, "remediation")
-                special_option = "user-direction"
-            elif node == "decide-goal-rework-authority" and scenario in {
-                "medium-wait",
-                "goal-closeout-unmet-wait",
-                "goal-stop-preserves-completion",
-            }:
-                if scenario == "medium-wait" and self.goal_evidence_round == 1:
-                    observation = self.reject_guarded_decision(
-                        observation, "user-direction"
-                    )
-                    special_option = "remediation"
-                else:
-                    observation = self.reject_guarded_decision(
-                        observation, "remediation"
-                    )
-                    special_option = "user-direction"
-            elif (
-                procedure_id == "aquarium-goal-v2"
-                and node == "decide-goal-rework-authority"
-            ):
-                observation = self.reject_guarded_decision(
-                    observation, "user-direction"
-                )
-            elif scenario == "goal-hardening-defer" and node == "decide-evidence":
-                special_option = "low-only"
-            elif scenario == "goal-hardening-defer" and node == "decide-low-handling":
-                special_option = "defer"
-            elif (
-                scenario == "validation-medium-wait"
-                and node == "decide-current-blockers"
-            ):
-                special_option = "blocking"
-            elif (
-                scenario == "validation-medium-wait"
-                and node == "decide-validation-rework-authority"
-            ):
-                special_option = (
-                    "remediation"
-                    if self.validation_review_round == 1
-                    else "user-direction"
-                )
-            elif (
-                scenario == "validation-stop-preserves-completion"
-                and node == "decide-validation-rework-authority"
-            ):
-                observation = self.reject_guarded_decision(observation, "remediation")
-                special_option = "user-direction"
-            elif (
-                scenario in TASK_OWNER_SCENARIOS
-                and node
-                == {
-                    "implementation-rework-obligations": "decide-implementation-owner",
-                    "verification-rework-obligations": "decide-verification-owner",
-                    "documentation-rework-obligations": "decide-documentation-owner",
-                }[TASK_OWNER_SCENARIOS[scenario]]
-            ):
-                special_option = "required"
-            elif scenario == "validation-medium-wait" and node == "decide-gaps":
-                special_option = (
-                    "blocking-gaps" if self.node_visits.get("audit") == 2 else "clean"
-                )
-            elif (
-                scenario == "goal-operational-matrix" or scenario in GOAL_KIND_SCENARIOS
-            ) and node == "decide-evidence":
-                special_option = "clean"
-            elif (
-                scenario == "goal-kind-epic-closeout" and node == "decide-review-basis"
-            ):
-                special_option = "final-closeout"
-            elif (
-                scenario in STOP_EVIDENCE_SCENARIOS
-                or scenario in COMPLETION_GAP_SCENARIOS
-            ) and node in {
-                "assess-goal",
-                "assess-stopped-goal",
-            }:
-                special_option = "not-achieved"
-            elif (
-                scenario == "standard"
-                and procedure_id == "aquarium-task-v2"
-                and node == "confirm-first-review-evidence"
-                and not self.task_review_reworked
-            ):
-                special_option = "mulgae"
-            elif (
-                procedure_id == "aquarium-task-v2"
-                and node == "confirm-assessment-ordinal"
-            ):
-                ordinal = self.read_complete_evidence(
-                    observation, "review", "assessment-ordinal"
-                )
-                if (
-                    isinstance(ordinal, bool)
-                    or not isinstance(ordinal, int)
-                    or ordinal < 1
-                ):
-                    raise RuntimeQualificationError(
-                        f"Task assessment ordinal readback was invalid: {ordinal!r}"
-                    )
-                special_option = task_review_kind(ordinal)
-            elif task_resume and node == "validate-review-route-entry":
-                special_option = (
-                    "continued"
-                    if task_resume.get("continued_checkpoint")
-                    else "changed"
-                    if (
-                        task_resume.get("completed_transition")
-                        or self.node_visits.get("prepare-review", 0) > 1
-                    )
-                    and task_resume.get("checkpoint_basis")
-                    in {"explicit-route-change", "explicit-waiver"}
-                    else "resumed"
-                    if self.node_visits.get("prepare-review", 0) > 1
-                    else "planned"
-                )
-            elif task_resume and node == "authorize-planned-review-route":
-                special_option = f"planned-{task_resume['route']}"
-            elif task_resume and node == "classify-review-route-change":
-                prior_route = self.read_complete_evidence(
-                    observation, "prepare-review", "prior-review-route"
-                )
-                if prior_route != task_resume.get("prior_route", task_resume["route"]):
-                    raise RuntimeQualificationError(
-                        "route-change classification lost the historical provider"
-                    )
-                special_option = (
-                    "completed"
-                    if task_resume.get("completed_transition")
-                    else "unsettled"
-                )
-            elif task_resume and node == "authorize-incomplete-review-route":
-                target_route = task_resume.get("effective_route", task_resume["route"])
-                special_option = (
-                    "changed-waiver"
-                    if target_route == "waived"
-                    else f"changed-{target_route}"
-                )
-            elif task_resume and node == "authorize-completed-review-route":
-                target_route = task_resume.get("effective_route", task_resume["route"])
-                special_option = (
-                    "completed-change-waiver"
-                    if target_route == "waived"
-                    else f"completed-change-{target_route}"
-                )
-            elif task_resume and node == "authorize-completed-current-review-route":
-                route = task_resume["route"]
-                special_option = f"continued-{'waiver' if route == 'waived' else route}"
-            elif task_resume and node == "confirm-review-route-binding":
-                special_option = (
-                    task_resume.get("effective_route", task_resume["route"])
-                    if task_resume.get("completed_transition")
-                    or self.node_visits.get("review", 0) > 1
-                    else task_resume["route"]
-                )
-            elif (
-                task_resume
-                and node.startswith("decide-")
-                and node.endswith("-review-operation")
-            ):
-                special_option = (
-                    "assessed"
-                    if task_resume.get("completed_transition")
-                    else "unsettled"
-                )
-            elif task_resume and node == "confirm-incomplete-review-evidence":
-                special_option = (
-                    "mulgae" if task_resume["route"] == "mulgae" else "static-delegated"
-                )
-            elif (
-                task_resume
-                and task_resume.get("completed_transition")
-                and node
-                in {"confirm-first-review-evidence", "confirm-extra-review-evidence"}
-            ):
-                target_route = (
-                    task_resume.get("effective_route", task_resume["route"])
-                    if task_resume.get("completed_transition")
-                    or self.node_visits.get("review", 0) > 1
-                    else task_resume["route"]
-                )
-                special_option = (
-                    "mulgae"
-                    if target_route == "mulgae"
-                    else "waived"
-                    if target_route == "waived"
-                    else "static-delegated"
-                )
-            elif (
-                procedure_id == "aquarium-goal-v2"
-                and node == "confirm-review-route-binding"
-            ):
-                special_option = "planned-mulgae"
-            if (
-                scenario in GOAL_RESUME_PROVIDER_MISMATCH_SCENARIOS
-                and node == "confirm-review-route-binding"
-                and self.goal_evidence_round == 2
-            ):
-                self.reject_guarded_decision(observation, "changed-subagent-review")
-                return {
-                    "scenario": scenario,
-                    "procedure_id": procedure_id,
-                    "node": node,
-                    "lifecycle": status["session"]["lifecycle"],
-                    "guard_rejected": "changed-subagent-review",
-                    "state_unchanged": True,
-                }
-            if (
-                scenario in VALIDATION_RESUME_PROVIDER_MISMATCH_SCENARIOS
-                and node == "confirm-final-review-route-binding"
-                and self.validation_review_round == 2
-            ):
-                self.reject_guarded_decision(observation, "bound")
-                decision = self.decide(observation, "invalid")
-                self.decision_destination(decision, "record-incomplete")
-                return {
-                    "scenario": scenario,
-                    "procedure_id": procedure_id,
-                    "node": node,
-                    "lifecycle": status["session"]["lifecycle"],
-                    "guard_rejected": "bound",
-                    "state_unchanged": True,
-                }
-            if scenario in GOAL_RECOVERY_SCENARIOS:
-                if node == "confirm-review-route-binding":
-                    planned_route = self.read_complete_evidence(
-                        observation, "complete-work", "review-route"
-                    )
-                    current_route = self.read_complete_evidence(
-                        observation, "record-evidence", "review-route"
-                    )
-                    if planned_route != "mulgae" or current_route != "herdr":
-                        raise RuntimeQualificationError(
-                            "Goal recovery changed its planned or current provider: "
-                            f"planned={planned_route!r}; current={current_route!r}"
-                        )
-                    if self.goal_evidence_round == 2 and (
-                        self.node_visits.get("decide-changed-herdr-review-operation")
-                        != 1
-                        or self.node_visits.get("confirm-incomplete-route-evidence")
-                        != 1
-                        or self.node_visits.get(
-                            "choose-terminal-review-route-direction"
-                        )
-                        != 1
-                    ):
-                        raise RuntimeQualificationError(
-                            "Goal resume did not preserve the immediately preceding Herdr operation"
-                        )
-                    special_option = "changed-herdr"
-                elif node == "decide-changed-herdr-review-operation":
-                    special_option = (
-                        "unsuccessful" if self.goal_evidence_round == 1 else "completed"
-                    )
-                elif node == "confirm-incomplete-route-evidence":
-                    special_option = "herdr"
-                elif node == "confirm-herdr-review-route-settlement":
-                    special_option = "terminal-safe"
-                elif node == "choose-terminal-review-route-direction":
-                    special_option = "resume-current"
-                elif node == "confirm-completed-assessment-ordinal":
-                    special_option = "first"
-                elif node == "confirm-first-route-evidence":
-                    special_option = "herdr"
-            if scenario in VALIDATION_RECOVERY_SCENARIOS:
-                if node == "confirm-final-review-route-binding":
-                    planned_route = self.read_complete_evidence(
-                        observation, "capture-baseline", "review-route"
-                    )
-                    current_route = self.read_complete_evidence(
-                        observation, "final-review", "review-route"
-                    )
-                    prior_route = self.read_complete_evidence(
-                        observation, "final-review", "prior-review-route"
-                    )
-                    prior_operation = self.read_complete_evidence(
-                        observation, "final-review", "prior-review-operation"
-                    )
-                    expected_prior = (
-                        ("mulgae", "not-applicable")
-                        if self.validation_review_round == 1
-                        else ("herdr", "incomplete")
-                    )
-                    if (
-                        planned_route != "mulgae"
-                        or current_route != "herdr"
-                        or (prior_route, prior_operation) != expected_prior
-                    ):
-                        raise RuntimeQualificationError(
-                            "Validation recovery lost provider continuity: "
-                            f"planned={planned_route!r}; current={current_route!r}; "
-                            f"prior={(prior_route, prior_operation)!r}"
-                        )
-                    if self.validation_review_round == 2 and (
-                        self.node_visits.get(
-                            "confirm-unassessed-final-review-provenance"
-                        )
-                        != 1
-                        or self.node_visits.get("choose-settled-route-direction") != 1
-                    ):
-                        raise RuntimeQualificationError(
-                            "Validation resume skipped the prior Herdr settlement"
-                        )
-                    special_option = "bound"
-                elif node == "decide-final-review-operation":
-                    special_option = (
-                        "unassessed"
-                        if self.validation_review_round == 1
-                        else "assessed"
-                    )
-                elif node == "confirm-final-route-settlement":
-                    special_option = "change-safe"
-                elif node == "choose-settled-route-direction":
-                    special_option = "recover"
-                elif node == "determine-final-backend-applicability":
-                    special_option = "not-required"
-            if scenario in VALIDATION_WAIVER_FOLLOWUP_SCENARIOS:
-                if (
-                    node == "confirm-final-review-route-binding"
-                    and self.validation_review_round == 2
-                ):
-                    prior_route = self.read_complete_evidence(
-                        observation, "final-review", "prior-review-route"
-                    )
-                    prior_operation = self.read_complete_evidence(
-                        observation, "final-review", "prior-review-operation"
-                    )
-                    prior_ordinal = self.read_complete_evidence(
-                        observation, "final-review", "prior-assessment-ordinal"
-                    )
-                    current_ordinal = self.read_complete_evidence(
-                        observation, "final-review", "assessment-ordinal"
-                    )
-                    lineage = self.read_complete_evidence(
-                        observation, "final-review", "finding-lineage-summary"
-                    )
-                    if (
-                        (prior_route, prior_operation) != ("waived", "waived")
-                        or prior_ordinal != 1
-                        or current_ordinal != 2
-                        or not isinstance(lineage, str)
-                        or not lineage
-                    ):
-                        raise RuntimeQualificationError(
-                            "Validation waiver follow-up lost prior assessment evidence: "
-                            f"prior={(prior_route, prior_operation)!r}; "
-                            f"ordinals={(prior_ordinal, current_ordinal)!r}"
-                        )
-                    self.validation_waiver_continuity_verified = True
-                    special_option = "bound"
-                elif node == "confirm-assessed-final-review-provenance":
-                    special_option = "valid"
-                elif node == "determine-final-backend-applicability":
-                    special_option = "not-required"
-                elif (
-                    node == "decide-current-blockers"
-                    and self.validation_review_round == 1
-                ):
-                    special_option = "blocking"
-                elif (
-                    node == "decide-validation-rework-authority"
-                    and self.validation_review_round == 1
-                ):
-                    special_option = "remediation"
-            elif procedure_id == "aquarium-goal-v2" and node in {
-                "confirm-completed-assessment-ordinal",
-                "confirm-waived-assessment-ordinal",
-            }:
-                ordinal = self.completed_assessments.get(procedure_id, 0) + 1
-                special_option = (
-                    "first"
-                    if ordinal == 1
-                    else "second"
-                    if ordinal == 2
-                    else "third"
-                    if ordinal == 3
-                    else "remediation-confirmation"
-                    if ordinal == 4
-                    else "authorized-extra"
-                )
-            elif (
-                procedure_id == "aquarium-validation-v2"
-                and node == "confirm-final-assessment-ordinal"
-            ):
-                ordinal = self.completed_assessments.get(procedure_id, 0) + 1
-                special_option = (
-                    "work-unit" if ordinal <= 3 else "remediation-confirmation"
-                )
-            elif node == "confirm-extra-assessment-ordinal":
-                special_option = "authorized-extra"
-            if route_qualification:
-                evidence_nodes = {
-                    "confirm-first-review-evidence": "review",
-                    "confirm-extra-review-evidence": "review",
-                    "confirm-first-route-evidence": "record-evidence",
-                    "confirm-second-route-evidence": "record-evidence",
-                    "confirm-third-route-evidence": "record-evidence",
-                    "confirm-extra-route-evidence": "record-evidence",
-                }
-                evidence_node = evidence_nodes.get(node)
-                if evidence_node is not None:
-                    evidence_reference = self.read_complete_evidence(
-                        observation, evidence_node, "review-evidence-reference"
-                    )
-                    provenance = self.read_complete_evidence(
-                        observation, evidence_node, "assessment-provenance"
-                    )
-                    if evidence_reference != route_qualification_evidence_reference(
-                        qualified_route, scenario
-                    ) or provenance != route_qualification_provenance(qualified_route):
-                        raise RuntimeQualificationError(
-                            "route qualification provenance was not preserved"
-                        )
-                route_decisions = {
-                    "validate-review-route-entry": "planned",
-                    "authorize-planned-review-route": (
-                        f"planned-{qualified_route}"
-                        if qualified_route != "waived"
-                        else "planned-waiver"
-                    ),
-                    "confirm-review-route-binding": (
-                        f"planned-{qualified_route}"
-                        if procedure_id == "aquarium-goal-v2"
-                        and qualified_route != "waived"
-                        else "planned-waiver"
-                        if procedure_id == "aquarium-goal-v2"
-                        else qualified_route
-                    ),
-                    "decide-final-review-operation": "assessed",
-                    "confirm-first-review-evidence": (
-                        "mulgae"
-                        if qualified_route == "mulgae"
-                        else "waived"
-                        if qualified_route == "waived"
-                        else "static-delegated"
-                    ),
-                    "confirm-extra-review-evidence": (
-                        "mulgae"
-                        if qualified_route == "mulgae"
-                        else "waived"
-                        if qualified_route == "waived"
-                        else "static-delegated"
-                    ),
-                    "confirm-first-route-evidence": (
-                        "mulgae-pass"
-                        if qualified_route == "mulgae"
-                        else qualified_route
-                    ),
-                    "confirm-second-route-evidence": (
-                        "mulgae-pass"
-                        if qualified_route == "mulgae"
-                        else qualified_route
-                    ),
-                    "confirm-third-route-evidence": (
-                        "mulgae-pass"
-                        if qualified_route == "mulgae"
-                        else qualified_route
-                    ),
-                    "confirm-extra-route-evidence": (
-                        "mulgae-pass"
-                        if qualified_route == "mulgae"
-                        else qualified_route
-                    ),
-                    "decide-backend-check": ("non-failing"),
-                    "determine-final-backend-applicability": (
-                        "required" if qualified_route == "mulgae" else "not-required"
-                    ),
-                    "decide-final-backend-check": "passed",
-                }
-                task_operation_nodes = {
-                    "mulgae": "decide-mulgae-review-operation",
-                    "herdr": "decide-herdr-review-operation",
-                    "subagent-review": "decide-subagent-review-operation",
-                }
-                if node == task_operation_nodes.get(qualified_route):
-                    special_option = "assessed"
-                task_provenance_nodes = {
-                    "mulgae": "confirm-mulgae-provenance",
-                    "herdr": "confirm-static-delegated-provenance",
-                    "subagent-review": "confirm-static-delegated-provenance",
-                    "waived": "confirm-waived-provenance",
-                }
-                if node == task_provenance_nodes.get(qualified_route):
-                    special_option = (
-                        "waived" if qualified_route == "waived" else "delegated"
-                    )
-                goal_operation_node = (
-                    "decide-planned-waiver-review-operation"
-                    if qualified_route == "waived"
-                    else f"decide-planned-{qualified_route}-review-operation"
-                )
-                if node == goal_operation_node:
-                    special_option = (
-                        "waived" if qualified_route == "waived" else "completed"
-                    )
-                special_option = route_decisions.get(node, special_option)
-            if scenario in LOW_BLOCKER_ROUTE_CASES:
-                kind, phase, direction = LOW_BLOCKER_ROUTE_CASES[scenario]
-                if node == "decide-low-completion":
-                    observation = self.reject_guarded_decision(observation, "completed")
-                    special_option = "blocker-found"
-                elif node == f"decide-{kind}-rework-authority":
-                    special_option = (
-                        "user-direction"
-                        if direction in {"stop", "one-shot"}
-                        else "remediation"
-                    )
-                    observation = self.reject_guarded_decision(
-                        observation,
-                        "remediation"
-                        if special_option == "user-direction"
-                        else "user-direction",
-                    )
-                elif node.startswith("decide-") and node.endswith("-owner"):
-                    special_option = (
-                        "required" if node == f"decide-{phase}-owner" else "clear"
-                    )
-                elif node == "confirm-assessment-ordinal":
-                    special_option = task_review_kind(self.task_assessment_ordinal())
-                elif node == "decide-gaps":
-                    special_option = "low-only"
-                elif node == "decide-validation-pass":
-                    special_option = "initial-audit"
-                elif node == "decide-review":
-                    special_option = "low-disposition"
-                elif node == "decide-evidence":
-                    special_option = "low-only"
-                elif node == "decide-final-review":
-                    special_option = "low-disposition"
-            if scenario == "war-room-no-work" and node == "decide-cause":
-                special_option = "no-work"
-            if procedure_id in {
-                "aquarium-goal-v2",
-                "aquarium-validation-v2",
-            } and node in {"approve-closeout", "approve-stopped-closeout"}:
-                source_node = (
-                    "record-outcome"
-                    if node == "approve-closeout"
-                    else "record-stopped-outcome"
-                )
-                actor = self.read_complete_evidence(
-                    observation, source_node, "acceptance-source"
-                )
-                for item_id in ("acceptance-authority", "accepted-target"):
-                    if not self.read_complete_evidence(
-                        observation, source_node, item_id
-                    ):
-                        raise RuntimeQualificationError("acceptance evidence is absent")
-                special_option = (
-                    "delegated" if actor == "epic-delegation" else "approved"
-                )
-                if node == "approve-closeout":
-                    observation = self.reject_guarded_decision(
-                        observation,
-                        "approved" if special_option == "delegated" else "delegated",
-                    )
-            option = (
-                special_option
-                or {
-                    "decide-evidence": "low-only"
-                    if procedure_id == "aquarium-goal-v2"
-                    and scenario in {"standard", "low-blocker-wait"}
-                    else None,
-                    "decide-final-review": "low-disposition"
-                    if procedure_id == "aquarium-validation-v2"
-                    and scenario
-                    in {
-                        *VALIDATION_LOW_SETTLEMENT_SCENARIOS,
-                        "validation-low-blocker-wait",
-                    }
-                    else None,
-                    "decide-gaps": "low-only"
-                    if procedure_id == "aquarium-validation-v2"
-                    and scenario
-                    in {
-                        *VALIDATION_LOW_SETTLEMENT_SCENARIOS,
-                        "validation-low-blocker-wait",
-                    }
-                    else None,
-                    "decide-review": "low-disposition"
-                    if procedure_id == "aquarium-task-v2" and scenario == "standard"
-                    else None,
-                }.get(node)
-                or SUCCESS_OPTIONS.get(node)
-            )
-            if scenario in LOCAL_CORRECTION_SCENARIOS:
-                option = self.local_correction_decision(observation, node) or option
-                if node.startswith("classify-local-"):
-                    observation = self.reject_guarded_decision(observation, "none")
-                elif node == "decide-low-result" and option == "incomplete":
-                    observation = self.reject_guarded_decision(observation, "passed")
-                    observation = self.reject_guarded_decision(
-                        observation, "blocker-found"
-                    )
-            if option is None:
-                raise RuntimeQualificationError(
-                    f"no successful qualification option for {procedure_id}:{node}"
-                )
-            decision = self.decide(observation, option)
-            if (
-                procedure_id in {"aquarium-goal-v2", "aquarium-validation-v2"}
-                and node == "approve-closeout"
-            ):
-                self.decision_destination(
-                    decision,
-                    "delegated-closeout" if option == "delegated" else "closeout",
-                )
-            if (
-                procedure_id == "aquarium-goal-v2"
-                and node in GOAL_COMPLETED_ASSESSMENT_NODES
-            ) or (
-                procedure_id == "aquarium-validation-v2"
-                and node
-                in {
-                    "confirm-assessed-final-review-provenance",
-                    "confirm-remediation-assessed-final-review-provenance",
-                }
-            ):
-                self.completed_assessments[procedure_id] = (
-                    self.completed_assessments.get(procedure_id, 0) + 1
-                )
-            if (
-                scenario in VALIDATION_LOW_SETTLEMENT_SCENARIOS
-                and procedure_id == "aquarium-validation-v2"
-                and node == "decide-final-review"
-            ):
-                self.decision_destination(decision, "record-low-disposition")
-            if node == "decide-low-completion" and option == "completed":
-                self.decision_destination(
-                    decision, completed_low_settlement_destination(procedure_id)
-                )
-                self.low_settlement_procedures.add(procedure_id)
-                self.mark_case_variant("C-03", procedure_id)
-            payload = json_payload(decision)
-            result = payload.get("result")
-            if (
-                payload.get("schema") != OUTPUT_SCHEMA
-                or not isinstance(result, dict)
-                or result.get("schema") != "podway.decision-result/v2"
-            ):
-                raise RuntimeQualificationError("decision result is invalid")
-        else:
-            raise RuntimeQualificationError(
-                f"{procedure_id} exceeded {MAX_GRAPH_STEPS} graph steps: "
-                f"node_visits={self.node_visits!r}"
-            )
-
-        terminal = self.observe()
-        if scenario in LOCAL_CORRECTION_SCENARIOS:
-            source, _medium_item = LOCAL_CORRECTION_SOURCE_ITEMS[procedure_id]
-            final_evaluator = {
-                "aquarium-task-v2": "evaluator-task",
-                "aquarium-goal-v2": "evaluator-goal",
-                "aquarium-validation-v2": "evaluator-validation",
-            }[procedure_id]
-            expected_visits = (
-                2 if LOCAL_CORRECTION_SCENARIOS[scenario][1] == "retry" else 1
-            )
-            if (
-                self.node_visits.get(source) != 1
-                or self.node_visits.get("record-low-disposition") != expected_visits
-                or not self.node_visits.get(final_evaluator)
-                or not self.local_source_basis_checked
-            ):
-                raise RuntimeQualificationError(
-                    f"local correction skipped settlement or repeated review: {self.node_visits!r}"
-                )
-            self.mark_case_variant("C-17", scenario)
-        terminal_status = terminal["status"]
-        disposition = self.raw(
-            [
-                "--json",
-                "disposition",
-                "handed-off",
-                "--summary",
-                f"qualified {procedure_id}",
-                "--reference",
-                f"official-v0.2.17-run-{self.run_index}",
-                "--idempotency-key",
-                self.next_key("terminal-disposition"),
-                "--if-workspace-uuid",
-                self.workspace_uuid(terminal),
-                "--if-session-id",
-                terminal_status["session"]["id"],
-                "--if-session-revision",
-                str(terminal_status["session"]["revision"]),
-            ]
+            "--with-observation",
         )
-        output_result(
-            disposition,
-            "session.terminal_disposition",
-            "podway.terminal-disposition-result/v2",
+        prepared = mutation_observation(
+            process_for_payload(0, started),
+            "session.start",
+            "podway.successor-session-start-result/v1",
         )
-
-
-def merge_case_variants(
-    destination: dict[str, set[str]], source: dict[str, set[str]]
-) -> None:
-    for case_id, variants in source.items():
-        destination.setdefault(case_id, set()).update(variants)
-
-
-def runtime_jobs() -> list[dict[str, Any]]:
-    reusable_specs = reusable_scenario_specs()
-    terminal_batches = tuple(
-        (f"terminal-{index + 1}", (spec,)) for index, spec in enumerate(reusable_specs)
-    )
-    jobs: list[dict[str, Any]] = []
-    jobs.extend(
-        {
-            "kind": "terminal",
-            "batch_id": batch_id,
-            "scenarios": specs,
-        }
-        for batch_id, specs in terminal_batches
-    )
-    jobs.append({"kind": "lifecycle", "batch_id": "canonical-lifecycle"})
-    jobs.append({"kind": "historical-formal", "batch_id": "historical-formal-task-v30"})
-    jobs.extend(
-        {
-            "kind": "isolated",
-            "batch_id": f"isolated-{scenario}",
-            "procedure_name": procedure_name,
-            "scenario": scenario,
-        }
-        for scenario, procedure_name in isolated_scenario_specs()
-    )
-    jobs.append({"kind": "workspace-removal", "batch_id": "workspace-removal"})
-    jobs.extend(
-        {
-            "kind": "wait",
-            "batch_id": f"wait-{scenario}",
-            "procedure_name": procedure_name,
-            "scenario": scenario,
-        }
-        for procedure_name, scenario in wait_scenario_specs()
-    )
-    for order, job in enumerate(jobs, start=1):
-        job["order"] = order
-    return jobs
-
-
-def execute_runtime_job(
-    binary: Path,
-    procedures: Path,
-    job: dict[str, Any],
-    cancel_event: Event,
-) -> dict[str, Any]:
-    started = time.monotonic()
-    batch_id = job["batch_id"]
-    batch = {
-        "batch_id": batch_id,
-        "kind": job["kind"],
-        "scenario_count": 0,
-        "cleanup": "pending-context-exit",
-    }
-    result: dict[str, Any] = {
-        "order": job["order"],
-        "batch": batch,
-        "case_variants": {},
-    }
-    if cancel_event.is_set():
-        raise RuntimeJobCancelled(f"runtime job cancelled before start: {batch_id}")
-    with ManagedRuntime(binary, procedures, job["order"]) as runtime:
-        if job["kind"] == "historical-formal":
-            assert runtime.sandbox is not None
-            fixture = procedures.parents[4] / "tests/fixtures/aquarium-task-v30.yaml"
-            (runtime.sandbox / ".podway/procedures/aquarium-task-v2.yaml").write_bytes(
-                fixture.read_bytes()
-            )
-            runtime.drive_procedure("aquarium-task-v2.yaml")
-            if not (
-                runtime.delegation_receipt_count
-                and runtime.missing_receipt_guards
-                and runtime.stale_receipt_guards
-            ):
-                raise RuntimeQualificationError(
-                    "historical formal receipt guards were not exercised"
+        assert prepared["lifecycle"] == "prepared"
+        begin = ["begin", "--with-observation"]
+        if criteria:
+            begin.extend(["--goal", "Verify the scoped caller fixture."])
+            for identifier in criteria:
+                begin.extend(
+                    [
+                        "--criterion",
+                        f"{identifier}=Verify {identifier} from current fixture evidence.",
+                    ]
                 )
-            batch["scenario_count"] = 1
-        elif job["kind"] == "workspace-removal":
-            result["workspace_removal"] = runtime.exercise_workspace_removal()
-        elif job["kind"] == "wait":
-            wait_result = runtime.drive_procedure(
-                job["procedure_name"], scenario=job["scenario"]
-            )
-            if wait_result is None:
-                raise RuntimeQualificationError(
-                    f"{job['scenario']} did not produce a bounded wait result"
-                )
-            wait_result["batch_id"] = batch_id
-            result["wait_scenario"] = wait_result
-            batch["scenario_count"] = 1
-        elif job["kind"] == "terminal":
-            scenario_runs = []
-            for scenario, procedure_name in job["scenarios"]:
-                if cancel_event.is_set():
-                    raise RuntimeJobCancelled(
-                        f"runtime job cancelled between scenarios: {batch_id}"
-                    )
-                runtime.prepare_scenario(procedure_name)
-                wait_result = runtime.drive_procedure(procedure_name, scenario=scenario)
-                if wait_result is not None:
-                    raise RuntimeQualificationError(
-                        f"{scenario} stopped before terminal completion"
-                    )
-                scenario_runs.append(
+        began = self.mutate(*begin)
+        running = mutation_observation(
+            process_for_payload(0, began),
+            "session.begin",
+            "podway.successor-cursor-mutation-result/v1",
+        )
+        assert running["lifecycle"] == "running"
+        return hands
+
+    def activate_group(self, group):
+        observation = self.observation()
+        plan = next(
+            json.loads(template["stdin_template"])["plan"]
+            for template in observation["result"]["mutation_templates"]
+            if template["command"] == "group.activate"
+        )
+        preview = self.preview_source(group.name)
+        request = {
+            "schema": "podway.group-activate-input/v1",
+            "context": self.context(observation),
+            "source": {
+                "kind": "document",
+                "format": "yaml",
+                "source": group.read_text(),
+            },
+            "expected_definition": preview["digest"],
+            "plan": plan,
+            "working_copy_basis": {
+                "descriptor": "Scoped synthetic work",
+                "digest": sha256(group.read_bytes()),
+            },
+            "prior_work": [],
+        }
+        result = self.call("group", "activate", "--stdin", payload=request)["result"]
+        assert result["schema"] == "podway.successor-group-boundary-result/v1"
+        return self.observation()
+
+    def finish_group(self):
+        result = self.mutate("group", "return")["result"]
+        assert result["schema"] == "podway.successor-group-boundary-result/v1"
+        return result
+
+    def assess_scoped(self, criteria, status, *, citations):
+        current = self.observation()
+        result = self.call(
+            "goal",
+            "assess-criteria",
+            "--stdin",
+            "--with-observation",
+            payload={
+                "schema": "podway.scoped-criterion-assessment-input/v1",
+                "context": self.context(current),
+                "actor": "fixture-evaluator",
+                "assessments": [
                     {
-                        "scenario": scenario,
-                        "procedure_id": procedure_name.removesuffix(".yaml"),
-                        "batch_id": batch_id,
+                        "criterion": identifier,
+                        "status": status,
+                        "reason": "Assess the synthetic fixture output.",
+                        "citations": citations,
                     }
-                )
-            result["scenario_runs"] = scenario_runs
-            batch["scenario_count"] = len(scenario_runs)
-        elif job["kind"] == "isolated":
-            bounded_result = runtime.drive_procedure(
-                job["procedure_name"], scenario=job["scenario"]
-            )
-            if bounded_result is None:
-                raise RuntimeQualificationError(
-                    f"{job['scenario']} did not produce a bounded result"
-                )
-            result["scenario_runs"] = [
-                {
-                    "scenario": job["scenario"],
-                    "procedure_id": job["procedure_name"].removesuffix(".yaml"),
-                    "batch_id": batch_id,
-                    "bounded_result": bounded_result,
-                }
-            ]
-            batch["scenario_count"] = 1
-        elif job["kind"] == "lifecycle":
-            names = sorted(path.name for path in procedures.glob("*.yaml"))
-            for name in names:
-                if cancel_event.is_set():
-                    raise RuntimeJobCancelled(
-                        f"runtime job cancelled between scenarios: {batch_id}"
-                    )
-                runtime.renew_deadline()
-                runtime.drive_procedure(name)
-            if cancel_event.is_set():
-                raise RuntimeJobCancelled(
-                    f"runtime job cancelled before pagination: {batch_id}"
-                )
-            runtime.renew_deadline()
-            runtime.exercise_pagination()
-            archive = output_result(
-                runtime.raw(["archive", "list", "--json"]),
-                "session.archive_list",
-                "podway.session-archive-list-result/v2",
-            )
-            sessions = archive.get("sessions")
-            oldest = archive.get("oldest")
-            archive_list_v2 = (
-                isinstance(archive.get("count"), int)
-                and not isinstance(archive["count"], bool)
-                and isinstance(sessions, list)
-                and archive["count"] == len(sessions)
-                and archive.get("truncated") is False
-                and bool(sessions)
-                and isinstance(oldest, dict)
-                and sessions[-1] == oldest
-            )
-            seam_results = {
-                "archive_list_v2": archive_list_v2,
-                "conditional_required_item": runtime.task_required_failure,
-                "list_scale_enforced": runtime.task_list_limit,
-                "guarded_decision": runtime.task_guard_failure,
-                "verification_rework": runtime.task_verification_reworked,
-                "review_rework": runtime.task_review_reworked,
-                "medium_confirmation": runtime.task_medium_reworked,
-                "review_guard_failure": runtime.task_review_guard_failure,
-                "manual_rework": runtime.task_evidence_reworked,
-                "stale_page_token": runtime.task_stale_token,
-                "immutable_snapshot": runtime.task_snapshot_immutable,
-                "prepared_rework_cause": runtime.preparation_reworks >= 2,
-                "same_ordinal_low_delta": runtime.low_delta_composed,
-                "plan_artifact_resume": runtime.plan_artifact_verified_nodes
-                == {"record-plan", "prepare-implementation", "implement"},
-                "task_low_settlement": "aquarium-task-v2"
-                in runtime.low_settlement_procedures,
-                "goal_low_settlement": "aquarium-goal-v2"
-                in runtime.low_settlement_procedures,
-                "validation_low_settlement": "aquarium-validation-v2"
-                in runtime.low_settlement_procedures,
-            }
-            if not all(seam_results.values()):
-                missing = sorted(
-                    name for name, passed in seam_results.items() if not passed
-                )
-                raise RuntimeQualificationError(
-                    f"runtime seams were not exercised: {missing}"
-                )
-            result["lifecycle_run"] = {
-                "pass": "canonical",
-                "procedure_count": len(names),
-                "procedures": [name.removesuffix(".yaml") for name in names],
-                "pagination": "passed",
-                "seams": sorted(seam_results),
-                "correction_matrix_cases": sorted(runtime.correction_case_variants),
-                "cleanup": "pending-context-exit",
-            }
-            batch["scenario_count"] = len(names)
-        else:
+                    for identifier in criteria
+                ],
+            },
+        )
+        return mutation_observation(
+            process_for_payload(0, result),
+            "goal.assess_criteria",
+            result["result"]["mutation_result"]["schema"],
+        )
+
+
+def text_value(value):
+    return {"type": "text", "value": value}
+
+
+def exercise_scoped_retry(runtime):
+    original_value = "The superseded fixture result stays in history."
+    runtime.record_items({"result": text_value(original_value)})
+    before = runtime.observation()["result"]["cursor"]
+    runtime.mutate("retry", "--reason", "Verify the result in a clean attempt.")
+    current = runtime.observation()["result"]
+    after = current["cursor"]
+    assert after["attempt"]["node"] == before["attempt"]["node"]
+    assert after["attempt"]["attempt"] != before["attempt"]["attempt"]
+    assert after["selected_group"] == before["selected_group"]
+    assert not next(row for row in current["items"] if row["item"] == "result")[
+        "recorded"
+    ]
+    original = runtime.call(
+        "history",
+        "item",
+        "--session",
+        before["session"],
+        "--attempt",
+        json.dumps(before["attempt"]),
+        "--item",
+        "result",
+    )["result"]
+    assert original["schema"] == "podway.successor-history-item-result/v1"
+    assert original["data"] == original_value
+    args = (
+        "history",
+        "attempts",
+        "--session",
+        after["session"],
+        "--definition-digest",
+        after["attempt"]["scope"]["definition_digest"],
+        "--group-execution",
+        after["selected_group"],
+        "--limit",
+        "1",
+    )
+    first = runtime.call(*args)["result"]
+    assert first["schema"] == "podway.successor-history-attempts-result/v1"
+    assert first["total"] == 2 and first["next_page_token"]
+    second = runtime.call(*args, "--page-token", first["next_page_token"])["result"]
+    assert second["total"] == 2 and second["next_page_token"] is None
+    [prior, retained] = first["rows"] + second["rows"]
+    assert {prior["attempt"]["attempt"], retained["attempt"]["attempt"]} == {
+        before["attempt"]["attempt"],
+        after["attempt"]["attempt"],
+    }
+    assert runtime.observation()["result"]["cursor"] == after
+    return {"new_attempt": True, "prior_item_retained": True, "history_pages": 2}
+
+
+def exercise_scoped_evidence(runtime, first, value, criteria):
+    evidence = ("evidence", "read", "--source", "@execution-result", "--item", "result")
+    token = first["next_page_token"]
+    if not token or first["offset"] != 0:
+        raise RuntimeQualificationError("wide scoped evidence did not paginate")
+    pages = [first]
+    while pages[-1]["next_page_token"] and len(pages) < 16:
+        previous = pages[-1]
+        page = runtime.call(*evidence, "--page-token", previous["next_page_token"])[
+            "result"
+        ]
+        if (
+            page["schema"] != first["schema"]
+            or page["detail"] != first["detail"]
+            or page["total"] != len(value)
+            or page["offset"] != previous["offset"] + previous["size"]
+            or page["size"] != len(page["data"])
+        ):
             raise RuntimeQualificationError(
-                f"unknown runtime qualification job: {job['kind']}"
+                "scoped evidence continuation changed identity or range"
             )
-        batch["synthetic_delegation_receipt_count"] = runtime.delegation_receipt_count
-        batch["missing_receipt_guard_count"] = len(runtime.missing_receipt_guards)
-        batch["stale_receipt_guard_count"] = len(runtime.stale_receipt_guards)
-        result["case_variants"] = runtime.correction_case_variants
-    elapsed = time.monotonic() - started
-    batch["cleanup"] = "passed"
-    batch["elapsed_seconds"] = round(elapsed, 3)
-    if "lifecycle_run" in result:
-        result["lifecycle_run"]["cleanup"] = "passed"
-        result["lifecycle_run"]["elapsed_seconds"] = round(elapsed, 3)
-    return result
+        pages.append(page)
+    if (
+        pages[-1]["next_page_token"] is not None
+        or pages[-1]["truncated"]
+        or "".join(page["data"] for page in pages) != value
+    ):
+        raise RuntimeQualificationError("scoped evidence did not reassemble")
 
-
-def execute_runtime_jobs(binary: Path, procedures: Path) -> dict[str, Any]:
-    jobs = runtime_jobs()
-    completed: dict[int, dict[str, Any]] = {}
-    cancel_event = Event()
-    for job in jobs:
-        if job["kind"] == "lifecycle":
-            result = execute_runtime_job(binary, procedures, job, cancel_event)
-            completed[result["order"]] = result
-    executor = ThreadPoolExecutor(max_workers=MAX_PARALLEL_RUNTIMES)
-    futures: dict[Future[dict[str, Any]], int] = {
-        executor.submit(
-            execute_runtime_job,
-            binary,
-            procedures,
-            job,
-            cancel_event,
-        ): job["order"]
-        for job in jobs
-        if job["kind"] != "lifecycle"
-    }
-    try:
-        for future in as_completed(futures):
-            result = future.result()
-            completed[result["order"]] = result
-    except BaseException:
-        cancel_event.set()
-        for future in futures:
-            future.cancel()
-        raise
-    finally:
-        executor.shutdown(wait=True, cancel_futures=True)
-
-    terminal_order = {
-        scenario: index
-        for index, (scenario, _procedure) in enumerate(terminal_scenario_specs())
-    }
-    wait_scenarios: list[dict[str, Any]] = []
-    scenario_runs: list[dict[str, Any]] = []
-    lifecycle_runs: list[dict[str, Any]] = []
-    runtime_batches: list[dict[str, Any]] = []
-    workspace_removal: dict[str, Any] | None = None
-    case_variants: dict[str, set[str]] = {}
-    for result in (completed[order] for order in sorted(completed)):
-        runtime_batches.append(result["batch"])
-        merge_case_variants(case_variants, result["case_variants"])
-        if "workspace_removal" in result:
-            workspace_removal = result["workspace_removal"]
-        if "wait_scenario" in result:
-            wait_scenarios.append(result["wait_scenario"])
-        if "scenario_runs" in result:
-            scenario_runs.extend(result["scenario_runs"])
-        if "lifecycle_run" in result:
-            lifecycle_runs.append(result["lifecycle_run"])
-
-    scenario_runs.sort(key=lambda item: terminal_order[item["scenario"]])
-    if workspace_removal is None or len(lifecycle_runs) != 1:
+    envelope = runtime.observation()
+    before = envelope["result"]
+    args = ("goal", "assess-criteria", "--stdin", "--with-observation")
+    valid = [
+        {
+            "criterion": name,
+            "status": "satisfied",
+            "reason": "The current execution result proves the synthetic criterion.",
+            "citations": [{"kind": "execution_result"}],
+        }
+        for name in criteria
+    ]
+    errors = []
+    context = runtime.context(envelope)
+    for change, code in (
+        (
+            {"citations": [{"kind": "item", "item": "undeclared"}]},
+            "CRITERION_CITATION_INVALID",
+        ),
+        ({"criterion": "undeclared"}, "REQUEST_INVALID"),
+    ):
+        request = {
+            "schema": "podway.scoped-criterion-assessment-input/v1",
+            "context": context,
+            "actor": "fixture-evaluator",
+            "assessments": [*valid[:-1], valid[-1] | change],
+        }
+        refusal = runtime.call(*args, payload=request, error=code)
+        if runtime.observation()["result"] != before:
+            raise RuntimeQualificationError(
+                "rejected criterion batch changed the domain state"
+            )
+        lookup = runtime.call(
+            "outcome",
+            "lookup",
+            "--idempotency-key",
+            request["context"]["idempotency_key"],
+        )["result"]
+        if lookup["found"]:
+            raise RuntimeQualificationError(
+                "rejected criterion batch retained an outcome"
+            )
+        errors.append(refusal["code"])
+    request["assessments"] = valid
+    applied = runtime.call(*args, payload=request)
+    after = runtime.observation()["result"]
+    if after["cursor"]["session_revision"] != before["cursor"]["session_revision"] + 1:
         raise RuntimeQualificationError(
-            "runtime qualification job inventory was incomplete"
+            "corrected assessment did not commit a single batch"
+        )
+    if runtime.call(*args, payload=request) != applied:
+        raise RuntimeQualificationError("same-key criterion replay changed the receipt")
+    lookup = runtime.call(
+        "outcome", "lookup", "--idempotency-key", request["context"]["idempotency_key"]
+    )["result"]
+    if (
+        lookup["outcome"]["response"] != applied
+        or runtime.observation()["result"] != after
+    ):
+        raise RuntimeQualificationError(
+            "same-key replay changed the current assessment"
+        )
+    refusal = runtime.call(
+        *evidence, "--page-token", token, error="HISTORY_PAGE_TOKEN_STALE"
+    )
+    if runtime.observation()["result"] != after:
+        raise RuntimeQualificationError(
+            "stale evidence page request changed the current cursor"
+        )
+    return (
+        {
+            "pages": len(pages),
+            "sha256": sha256(value.encode()),
+            "stale_page_refusal": refusal["code"],
+        },
+        {
+            "atomic_refusals": errors,
+            "same_key_reused_after_both_refusals": True,
+            "replay_verified": True,
+            "outcome_lookup_verified": True,
+        },
+    )
+
+
+def exercise_settings_and_cleanup(binary, sources):
+    class FailureProbe(Exception):
+        pass
+
+    runtime = ScopedRuntime(binary, sources, 316)
+    try:
+        with runtime:
+            config = runtime.sandbox / ".podway/config.yaml"
+            original = config.read_bytes()
+            user = Path(runtime.environment["HOME"]) / ".config/podway/config.yaml"
+            user.parent.mkdir(parents=True)
+
+            def expect(enabled, source):
+                result = runtime.call("integration", "show", "dolgorae")["result"]
+                if result != {
+                    "schema": "podway.integration-settings-result/v1",
+                    "integration": "dolgorae",
+                    "enabled": enabled,
+                    "source": source,
+                }:
+                    raise RuntimeQualificationError(
+                        "native integration precedence changed"
+                    )
+
+            expect(False, "default")
+            user.write_text(
+                "schema: podway.user-config/v1\nintegrations:\n  dolgorae:\n    enabled: true\n"
+            )
+            expect(True, "user")
+            project = yaml.safe_load(original)
+            project["schema"] = "podway.workspace/v3"
+            project["integrations"] = {"dolgorae": {"enabled": False}}
+            config.write_text(yaml.safe_dump(project))
+            expected = config.read_bytes()
+            expect(False, "project")
+            runtime.call("doctor")
+            user.write_text("invalid: true\n")
+            runtime.call("integration", "show", "dolgorae", error="USER_CONFIG_INVALID")
+            runtime.call("doctor")
+            if config.read_bytes() != expected:
+                raise RuntimeQualificationError(
+                    "read operations rewrote the fixture's configuration"
+                )
+            raise FailureProbe
+    except FailureProbe:
+        if runtime.root.exists():
+            raise RuntimeQualificationError("fixture survived the injected failure")
+    return {
+        "precedence": ["default", "user", "project"],
+        "invalid_user_refusal": "USER_CONFIG_INVALID",
+        "project_bytes_preserved": True,
+        "failure_path_cleanup": True,
+    }
+
+
+def exercise_agent_pair(binary, sources):
+    base = sources / "agent-interaction-v3.yaml"
+    group = sources / "agent-interaction-default-v3.yaml"
+    cases = []
+    hands = {}
+    for index, (count, status, option) in enumerate(
+        (
+            (1, "unsatisfied", "not-achieved"),
+            (3, "satisfied", "achieved"),
+            (16, "not_applicable", "superseded"),
+        )
+    ):
+        with ScopedRuntime(binary, sources, index) as runtime:
+            criteria = [f"c{index}" for index in range(count)]
+            start_facts = runtime.start_pair(
+                base, group, criteria=criteria, contained_absolute=index == 0
+            )
+            if index == 0:
+                hands.update(start_facts)
+                config = yaml.safe_load(
+                    (runtime.sandbox / ".podway/config.yaml").read_bytes()
+                )
+                if "default_preset" in config:
+                    raise RuntimeQualificationError("init persisted a default_preset")
+                human_next = runtime.call("next", human=True)
+                human_status = runtime.call("status", human=True)
+                if (
+                    "plan" not in human_next.lower()
+                    or "running" not in human_status.lower()
+                ):
+                    raise RuntimeQualificationError(
+                        "human status/next lost its live guidance"
+                    )
+                scaffold = runtime.call(
+                    "procedure", "scaffold", "--template", "minimal"
+                )["result"]
+                document = yaml.safe_load(scaffold["document"])
+                if (
+                    scaffold["schema"] != "podway.successor-authoring-result/v1"
+                    or document["id"] != "custom-procedure-v3"
+                    or document["schema"] != "podway.procedure/v3"
+                ):
+                    raise RuntimeQualificationError(
+                        "minimal scaffold differs from the v3 contract"
+                    )
+                (runtime.sandbox / "scaffold.yaml").write_text(scaffold["document"])
+                checked = runtime.call(
+                    "procedure", "check", "--warnings-as-errors", "scaffold.yaml"
+                )
+                if checked["result"]["valid"] is not True:
+                    raise RuntimeQualificationError(
+                        "minimal v3 scaffold failed native check"
+                    )
+                hands.update(
+                    default_preset_absent=True,
+                    human_status_next={"status": human_status, "next": human_next},
+                    minimal_scaffold={
+                        "id": document["id"],
+                        "schema": document["schema"],
+                    },
+                )
+            runtime.record_items({"scope": text_value("Synthetic caller fixture")})
+            runtime.activate_group(group)
+            before = runtime.call(
+                "evidence", "read", "--source", "@plan", "--item", "scope"
+            )
+            assert before["result"]["schema"] == "podway.scoped-evidence-read-result/v1"
+            retry = None
+            if index == 0:
+                runtime.mutate(
+                    "block", "--reason", "Confirm changed fixture readiness."
+                )
+                runtime.mutate("complete", error="BLOCKERS_PRESENT")
+                runtime.mutate("unblock", "--all")
+                retry = exercise_scoped_retry(runtime)
+            value = "🧪" * 65536 if index == 1 else "Synthetic outcome"
+            runtime.record_items({"result": text_value(value)}, with_observation=True)
+            runtime.finish_group()
+            current = runtime.call(
+                "evidence", "read", "--source", "@execution-result", "--item", "result"
+            )
+            assert (
+                current["result"]["schema"] == "podway.scoped-evidence-read-result/v1"
+            )
+            citations = [{"kind": "execution_result"}] if status == "satisfied" else []
+            evidence = None
+            assessment = None
+            if index == 1:
+                evidence, assessment = exercise_scoped_evidence(
+                    runtime, current["result"], value, criteria
+                )
+            else:
+                runtime.assess_scoped(criteria, status, citations=citations)
+            runtime.mutate(
+                "decide",
+                "--option",
+                option,
+                "--reason",
+                "The recorded criterion results support the selected outcome.",
+            )
+            runtime.mutate("complete")
+            assert runtime.observation()["result"]["lifecycle"] == "completed"
+            cases.append(
+                {
+                    "criteria": count,
+                    "criterion_status": status,
+                    "outcome": option,
+                    "citations": len(citations),
+                    **({"retry": retry} if retry else {}),
+                    **(
+                        {
+                            "evidence_pagination": evidence,
+                            "criterion_atomic_replay": assessment,
+                        }
+                        if evidence
+                        else {}
+                    ),
+                }
+            )
+    return cases, hands
+
+
+def exercise_delegated_pair(binary, sources, *, stale=False):
+    base = sources / "delegated-example-v3.yaml"
+    group = sources / "delegated-example-default-v3.yaml"
+    with ScopedRuntime(binary, sources, 0) as runtime:
+        runtime.start_pair(base, group)
+        runtime.record_items({"scope": text_value("Synthetic delegated input")})
+        runtime.activate_group(group)
+        packaged = runtime.call("delegation", "package")["result"]
+        assert packaged["schema"] == "podway.delegation-package-result/v2"
+        package = packaged["package"]
+        assert package["schema"] == "podway.delegation-work-package/v2"
+        declared = yaml.safe_load(group.read_bytes())["graph"]["nodes"][0]["delegation"]
+        role = b"Review only the scoped synthetic input. Return the exact review result. Perform no external actions.\n"
+        assert sha256(role) == declared["role_snapshot_digest"]
+        output = "Synthetic reviewer output"
+        runtime.record_items({"result": text_value(output)})
+        runtime.mutate("complete", error="DELEGATION_RECEIPT_REQUIRED")
+        current = runtime.observation()
+        assert package["target"] == current["result"]["cursor"]["attempt"]
+        execution = {
+            "adapter_id": "aquarium.synthetic-qualification",
+            "adapter_version": "v1",
+            "primary_host": "external",
+            "scope_kind": "fixture",
+            "scope_ref": "aquarium-delegated-example",
+            "supervisor_ref": "fixture-primary",
+            "worker_ref": "fixture-worker",
+            "task_ref": "fixture-review",
+            "agent_configuration_digest": sha256(role),
+            "accepted_task_digest": packaged["package_digest"],
+            **{
+                key: declared[key]
+                for key in ("binding_ref", "role_ref", "role_snapshot_digest")
+            },
+        }
+        accept = {
+            "schema": "podway.delegation-accept-input/v2",
+            "context": runtime.context(current),
+            "package_digest": packaged["package_digest"],
+            "execution": execution,
+            "rounds_used": 1,
+            "result_digest": sha256(output.encode()),
+            "summary": "Synthetic review was accepted by the fixture primary.",
+            "worker_disposition": "idle",
+            "accepted": True,
+        }
+        for changes in (
+            {"execution": {**execution, "role_ref": "other-role"}},
+            {"execution": {**execution, "role_snapshot_digest": sha256(b"other")}},
+            {"rounds_used": declared["max_rounds"] + 1},
+            {"worker_disposition": "released"},
+        ):
+            runtime.call(
+                "delegation",
+                "accept",
+                "--stdin",
+                payload={**accept, **changes, "context": runtime.context(current)},
+                error="DELEGATION_BINDING_MISMATCH",
+            )
+        response = runtime.call("delegation", "accept", "--stdin", payload=accept)
+        assert response["result"]["schema"] == "podway.delegation-accept-result/v3"
+        assert (
+            runtime.call("delegation", "accept", "--stdin", payload=accept) == response
+        )
+        after_accept = runtime.observation()["result"]["cursor"]
+        assert after_accept["attempt"] == current["result"]["cursor"]["attempt"]
+        target = package["target"]
+        keys = ("--session", target["session"], "--attempt", target["attempt"])
+
+        def receipt():
+            result = runtime.call("delegation", "receipt", *keys)["result"]
+            assert result["schema"] == "podway.delegation-receipt-result/v2"
+            assert result["receipt"]["schema"] == "podway.delegation-receipt/v2"
+            return result
+
+        accepted = receipt()
+        assert accepted["acceptance_state"] == "accepted"
+        assert accepted["receipt"]["receipt_id"] == response["result"]["receipt_id"]
+        runtime.record_items({"result": text_value(output)})
+        assert receipt()["acceptance_state"] == "accepted"
+        if stale:
+            runtime.record_items(
+                {"note": text_value("The accepted fixture scope changed.")}
+            )
+            assert receipt()["acceptance_state"] == "stale"
+            runtime.mutate("complete", error="DELEGATION_RECEIPT_STALE")
+            assert (
+                runtime.call("delegation", "accept", "--stdin", payload=accept)
+                == response
+            )
+            return {
+                "receipt_state": "stale",
+                "completion_refused": True,
+                "original_replay": True,
+            }
+        runtime.mutate("complete")
+        runtime.record_items({"result": text_value(output)})
+        runtime.finish_group()
+        runtime.mutate("complete")
+        assert runtime.observation()["result"]["lifecycle"] == "completed"
+        assert receipt()["applicability"] == "historical"
+        return {
+            "package_digest": packaged["package_digest"],
+            "role_digest": declared["role_snapshot_digest"],
+            "receipt_schema": accepted["receipt"]["schema"],
+            "receipt_id": accepted["receipt"]["receipt_id"],
+        }
+
+
+STORE_15_WRITERS = {
+    "v0.2.13": "sha256:dc47bcc5449f7c2e60c920c5b820eb793405b5f2d2f573346ee326f90264d2aa",
+    "v0.2.14": "sha256:c699977dd232891041f4063d66295b94004702875855baace876f8a7e0c6391d",
+    "v0.2.15": "sha256:293cfcf7bcaebb55b55b9e7cabb5842df228dbd9afacea5d1ae78474c25ae01b",
+    "v0.2.16": "sha256:57cb8463f0f24033f9bd0437ed1943e77b21b754a888e654bd847bec13f4b91d",
+    "v0.2.17": "sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100",
+}
+STORE_16_PREVIOUS_WRITER = (
+    "sha256:689a35e3bb5c4551d40d8c57dd723cca4a8b5657e15af08181b6f971551d2e4d"
+)
+
+
+def store_preimage(root: Path) -> dict:
+    image = {}
+    paths = [*root.joinpath(".podway").rglob("*"), root / "outside.txt"]
+    for path in sorted(paths):
+        if path.is_file():
+            state = path.stat()
+            image[path.relative_to(root).as_posix()] = (
+                state.st_dev,
+                state.st_ino,
+                state.st_mode,
+                sha256_file(path),
+            )
+    return image
+
+
+def exercise_store_refusals(binary, sources):
+    specifications = [
+        ("generation-13", 13, None),
+        *((version, 15, digest) for version, digest in STORE_15_WRITERS.items()),
+        ("v0.2.18", 16, STORE_16_PREVIOUS_WRITER),
+    ]
+    results = []
+    for index, (writer, generation, manifest) in enumerate(specifications):
+        with ScopedRuntime(binary, sources, index) as runtime:
+            root = runtime.sandbox
+            (root / "outside.txt").write_text("Preserve unrelated fixture work.\n")
+            database = root / ".podway/runtime/state.sqlite3"
+            if generation < 16:
+                for sidecar in database.parent.glob("state.sqlite3*"):
+                    sidecar.unlink()
+                dump = sources / f"generation-{generation}-populated.sql"
+            with closing(sqlite3.connect(database)) as connection:
+                if generation < 16:
+                    connection.executescript(dump.read_text())
+                    connection.execute(f"PRAGMA user_version={generation}")
+                if manifest and writer != "v0.2.17":
+                    connection.execute(
+                        "UPDATE writer_contract SET contract_manifest_digest=? WHERE singleton=1",
+                        [manifest],
+                    )
+                if manifest and connection.execute(
+                    "SELECT contract_manifest_digest FROM writer_contract"
+                ).fetchone() != (manifest,):
+                    raise RuntimeQualificationError(
+                        "Materialized writer contract differs from its release pin"
+                    )
+                if connection.execute("PRAGMA user_version").fetchone() != (
+                    generation,
+                ):
+                    raise RuntimeQualificationError(
+                        f"{writer}: materialized Store generation differs from {generation}"
+                    )
+                old_uuid = connection.execute(
+                    "SELECT workspace_uuid FROM workspace_state WHERE singleton=1"
+                ).fetchone()[0]
+                connection.commit()
+                checkpoint = connection.execute(
+                    "PRAGMA wal_checkpoint(TRUNCATE)"
+                ).fetchone()
+                if checkpoint[0] != 0:
+                    raise RuntimeQualificationError(
+                        f"{writer}: materialized Store WAL checkpoint is busy"
+                    )
+            shm = database.with_name(database.name + "-shm")
+            if shm.exists():
+                raise RuntimeQualificationError(
+                    f"precondition: unexpected SHM for {writer}"
+                )
+            before = store_preimage(root)
+            expected = (
+                "LEGACY_RUNTIME_STATE_UNSUPPORTED"
+                if generation < 16
+                else "WORKSPACE_CONTRACT_MISMATCH"
+            )
+            for arguments in (
+                ("status",),
+                ("observe",),
+                ("doctor",),
+                ("init", "--idempotency-key", runtime.next_key("refused-init")),
+            ):
+                if shm.exists():
+                    raise RuntimeQualificationError(
+                        f"{writer} {arguments[0]} did not start SHM-free"
+                    )
+                details = runtime.call(*arguments, error=expected)["details"]
+                if generation < 16:
+                    if (
+                        details["schema"]
+                        != "podway.legacy-runtime-state-unsupported-details/v2"
+                        or details["store_schema_version"] != generation
+                    ):
+                        raise RuntimeQualificationError(
+                            f"{writer} {arguments[0]}: legacy refusal misidentified its Store"
+                        )
+                else:
+                    if (
+                        details["schema"]
+                        != "podway.workspace-contract-mismatch-details/v2"
+                        or details["actual_contract_manifest_digest"] != manifest
+                        or details["expected_contract_manifest_digest"]
+                        != CONTRACT_MANIFEST_DIGEST
+                        or details["actual_product_version"] != writer
+                    ):
+                        raise RuntimeQualificationError(
+                            f"{writer} {arguments[0]}: contract refusal misidentified the released writer"
+                        )
+                if shm.exists() or store_preimage(root) != before:
+                    raise RuntimeQualificationError(
+                        f"{writer} {arguments[0]} refusal changed its SHM-free preimage"
+                    )
+            fenced = runtime.raw(
+                [
+                    "--json",
+                    "reset",
+                    "--all",
+                    "--yes",
+                    "--if-workspace-uuid",
+                    old_uuid,
+                    "--idempotency-key",
+                    runtime.next_key("refused-fenced-reset"),
+                ],
+                expected_exit=None,
+            )
+            if fenced.returncode == 0 or error_code(fenced) not in {
+                expected,
+                "WORKSPACE_ID_CONFLICT",
+            }:
+                raise RuntimeQualificationError(
+                    f"{writer}: fenced reset did not refuse the incompatible Store"
+                )
+            if shm.exists() or store_preimage(root) != before:
+                raise RuntimeQualificationError(
+                    f"{writer}: fenced reset refusal changed the SHM-free preimage"
+                )
+            retained = {
+                path: row
+                for path, row in before.items()
+                if not path.startswith(".podway/runtime/")
+            }
+            # This destructive authorization applies only to this independently
+            # materialized incompatible fixture. The fenced refusal is final.
+            reset = runtime.call(
+                "reset",
+                "--all",
+                "--yes",
+                "--idempotency-key",
+                runtime.next_key("approved-unfenced-reset"),
+            )
+            fresh_uuid = reset["workspace"]["uuid"]
+            if (
+                reset["command"] != "workspace.reset_all"
+                or reset["result"]
+                != {
+                    "reset": True,
+                    "revision": 0,
+                    "workspace_uuid": fresh_uuid,
+                }
+                or fresh_uuid == old_uuid
+            ):
+                raise RuntimeQualificationError(
+                    f"{writer}: authorized unfenced reset did not create a fresh workspace"
+                )
+            runtime.call("observe", error="SESSION_NOT_FOUND")
+            if runtime.call("archive", "list")["result"]["count"] != 0:
+                raise RuntimeQualificationError(
+                    f"{writer}: authorized unfenced reset retained archived sessions"
+                )
+            after = store_preimage(root)
+            if not all(after.get(path) == image for path, image in retained.items()):
+                raise RuntimeQualificationError(
+                    f"{writer}: authorized reset changed a file outside the Store"
+                )
+            results.append(
+                {
+                    "writer": writer,
+                    "generation": generation,
+                    "writer_manifest": manifest,
+                    "refusal": expected,
+                    "details_schema": details["schema"],
+                    "shm_free_before_and_after_refusal": True,
+                    "bytes_and_inodes_preserved": True,
+                    "fenced_reset_refused": True,
+                    "authorized_unfenced_reset": True,
+                }
+            )
+    return results
+
+
+def exercise_reset_lifecycle(binary, sources):
+    with ScopedRuntime(binary, sources, 0) as runtime:
+        start = runtime.call(
+            "start",
+            "--preset",
+            "small-change-v3",
+            "--task",
+            "Reset guard fixture",
+            "--idempotency-key",
+            runtime.next_key("reset-fixture-start"),
+        )
+        workspace = start["workspace"]["uuid"]
+        cursor = runtime.observation()["result"]["cursor"]
+        fences = (
+            "--if-workspace-uuid",
+            workspace,
+            "--if-session-id",
+            cursor["session"],
+            "--if-session-revision",
+            str(cursor["session_revision"]),
+        )
+        preview = runtime.call("reset", "--dry-run", *fences)["result"]
+        if (
+            preview["schema"] != "podway.successor-session-reset-result/v1"
+            or preview["eligible"] is not True
+            or preview["reset"] is not False
+        ):
+            raise RuntimeQualificationError(
+                "session reset preview did not show an eligible, unmodified session"
+            )
+        applied = runtime.call(
+            "reset", *fences, "--idempotency-key", runtime.next_key("session-reset")
+        )["result"]
+        if applied["schema"] != preview["schema"] or applied["reset"] is not True:
+            raise RuntimeQualificationError(
+                "authorized session reset did not apply with the previewed contract"
+            )
+        runtime.call("observe", error="SESSION_NOT_FOUND")
+        arguments = (
+            "reset",
+            "--all",
+            "--yes",
+            "--idempotency-key",
+            runtime.next_key("fenced-reset"),
+        )
+        runtime.call(
+            *arguments,
+            "--if-workspace-uuid",
+            str(uuid4()),
+            error="WORKSPACE_UUID_MISMATCH",
+        )
+        if runtime.call("workspace", "show")["workspace"]["uuid"] != workspace:
+            raise RuntimeQualificationError(
+                "wrong-UUID reset refusal changed workspace identity"
+            )
+        reset = runtime.call(*arguments, "--if-workspace-uuid", workspace)
+        if reset["workspace"]["uuid"] == workspace:
+            raise RuntimeQualificationError(
+                "authorized fenced reset kept the old workspace UUID"
+            )
+        if runtime.call(*arguments, "--if-workspace-uuid", workspace) != reset:
+            raise RuntimeQualificationError(
+                "same-key fenced reset replay changed its receipt"
+            )
+        lookup = runtime.call("outcome", "lookup", "--idempotency-key", arguments[-1])[
+            "result"
+        ]
+        if not lookup["found"] or lookup["outcome"]["response"] != reset:
+            raise RuntimeQualificationError(
+                "same-key outcome lookup did not recover the fenced reset receipt"
+            )
+        if runtime.call("archive", "list")["result"]["count"] != 0:
+            raise RuntimeQualificationError(
+                "authorized fenced reset retained archived sessions"
+            )
+        return {
+            "session_reset_schema": applied["schema"],
+            "fenced_workspace_reset": reset["command"],
+            "outcome_recovery": True,
+            "empty_archive": True,
+        }
+
+
+PAIR_ROUTES = {
+    "aquarium-goal": {
+        "decide-work": "acceptable",
+        "decide-review": "reviewed",
+        "goal-proof-decision": "verify-achieved",
+        "approve-closeout": "approved",
+    },
+    "aquarium-task": {
+        "decide-verification": "acceptable",
+        "decide-review": "reviewed",
+        "task-proof-decision": "verify-achieved",
+        "approve-closeout": "approved",
+    },
+    "aquarium-validation": {
+        "decide-audit": "acceptable",
+        "decide-final-review": "reviewed",
+        "validation-proof-decision": "verify-achieved",
+        "approve-closeout": "approved",
+    },
+    "aquarium-design": {
+        "decide-discovery": "adequate",
+        "decide-quality": "ready",
+        "approve-diff": "approved",
+        "approve-application": "approved",
+    },
+    "aquarium-war-room": {
+        "decide-investigation": "sufficient",
+        "decide-cause-and-scope": "diagnosis-only",
+        "decide-quality": "ready",
+        "approve-diff": "approved",
+        "approve-documentation": "approved",
+    },
+}
+EPIC_GOAL_ROUTE = {
+    "task-ui-route": "not-required",
+    "task-result-decision": "ready",
+    "task-first-view-decision": "review-ready",
+    "task-review-policy": "provider",
+    "task-route": "reviewed",
+    "task-goal-proof-decision": "verify-achieved",
+    "task-commit-decision": "approved",
+    "task-postcommit-decision": "verified",
+}
+EPIC_VALIDATION_ROUTE = {
+    "epic-evidence-decision": "readable",
+    "epic-ui-route": "not-required",
+    "epic-integration-decision": "ready",
+    "epic-first-view-decision": "review-ready",
+    "epic-review-policy": "provider",
+    "epic-route": "reviewed",
+    "epic-goal-proof-decision": "verify-achieved",
+    "epic-correction-commit-decision": "no-correction-effect-due",
+    "epic-master-decision": "approved",
+    "epic-record-decision": "approved",
+    "epic-postcommit-decision": "verified",
+    "epic-whole-epic-confirmation-decision": "confirmed",
+}
+
+
+def pair_guard_values(base, group, options):
+    """Use the selected scenario's declared constraints to construct typed input."""
+    boundary = base["execution_group"]
+    terminal = next(
+        node["id"] for node in group["graph"]["nodes"] if node.get("terminal")
+    )
+    required = {}
+    for layer, document in (("base", base), ("group", group)):
+        for node in document["graph"]["nodes"]:
+            option = options.get(node["id"])
+            if not option:
+                continue
+            definitions = document["node_definitions"][node["use"]]
+            selection = next(
+                row for row in definitions["options"] if row["id"] == option
+            )
+            for guard in selection.get("guards", ()):
+                ref = guard["evidence"]
+                location = {
+                    "local": (layer, ref.get("node")),
+                    "plan": ("base", boundary["anchor"]),
+                    "execution_result": ("group", terminal),
+                }[ref["scope"]]
+                required.setdefault((*location, ref["item"]), []).append(guard)
+    return required
+
+
+def fixture_value(spec, guards, fixture_digest):
+    kind, item = spec["type"], spec["id"]
+    scalar = {
+        "confirm": True,
+        "text": fixture_digest
+        if (item == "accepted-target" or item.endswith(("-digest", "-sha256")))
+        else "Current bounded fixture evidence.",
+        "choice": spec.get("choices", ["pass"])[0],
+        "integer": spec.get("minimum", 0),
+        "list": ["Retain original fixture evidence."],
+        "check_result": "pass"
+        if "pass" in spec.get("accepted_outcomes", [])
+        else spec.get("accepted_outcomes", ["pass"])[0],
+    }.get(kind)
+    for guard in guards:
+        if "equals" in guard:
+            scalar = guard["equals"]
+        elif "not_equals" in guard and scalar == guard["not_equals"]:
+            if kind == "integer":
+                scalar += 1
+            elif kind == "confirm":
+                scalar = not scalar
+            elif kind == "choice":
+                scalar = next(choice for choice in spec["choices"] if choice != scalar)
+            elif kind == "check_result":
+                scalar = next(
+                    choice
+                    for choice in ("pass", "fail", "inconclusive")
+                    if choice != scalar
+                )
+        elif "at_least" in guard:
+            scalar = max(scalar, guard["at_least"])
+        elif "at_most" in guard:
+            scalar = min(scalar, guard["at_most"])
+        elif guard.get("empty"):
+            scalar = [] if kind == "list" else ""
+    if kind == "artifact":
+        return {
+            "type": kind,
+            "path": "fixture-evidence.json",
+            "media_type": "application/json",
+        }
+    if kind == "check_result":
+        return {
+            "type": kind,
+            "operation_id": spec["operation_id"],
+            "operation_digest": spec["operation_digest"],
+            "input_basis": {
+                "descriptor": "Current synthetic case input",
+                "digest": fixture_digest,
+            },
+            "executor": {"name": "aquarium-fixture", "version": "1"},
+            "outcome": scalar,
+            "summary": "The fixture supplied the selected qualification outcome.",
+            "output_digest": fixture_digest,
+        }
+    return {"type": kind, "value": scalar}
+
+
+def report_history(runtime, group, anchor, anchor_item):
+    result = runtime.observation()["result"]
+    session = result["cursor"]["session"]
+    digest = result["base"]["digest"]
+    history = (
+        ("group", "list"),
+        ("group", "show", "--execution", group),
+        ("history", "dag", "--definition-digest", digest),
+        ("history", "attempts", "--definition-digest", digest),
+        ("history", "blockers", "--attempt", json.dumps(anchor)),
+        ("history", "item", "--attempt", json.dumps(anchor), "--item", anchor_item),
+        ("history", "goal-revisions"),
+    )
+    return {
+        " ".join(command[:2]): runtime.call(*command, "--session", session)["result"][
+            "schema"
+        ]
+        for command in history
+    }
+
+
+def settled_owner_packet(observation, candidate, grant, approval):
+    cursor = observation["cursor"]
+    workspace = observation["workspace"]
+    basis = {"descriptor": "Verified disposable Git candidate", "digest": candidate}
+    continuation = {
+        "operations": {},
+        "pending": [],
+        "active_writer": None,
+        "cursor": cursor,
+        "candidate": candidate,
+        "working_copy_basis": basis,
+    }
+    return {
+        "workspace": workspace,
+        "candidate": candidate,
+        "working_copy_basis": basis,
+        "consumed_grants": [],
+        "reservations": {},
+        "pending_operations": [],
+        "_retained_effect_grants": {grant["id"]: grant},
+        "_retained_settlement": {
+            "admission": {"surfaces": []},
+            "dispatch": {"operations": {}},
+            "channel": {"operations": {}, "pending": []},
+            "continuation": continuation,
+        },
+        "effect_approval": approval,
+        "settlement": {
+            "cursor": cursor,
+            "workspace": workspace,
+            "candidate": candidate,
+            "working_copy_basis": basis,
+            "pending_operations": [],
+            "active_writer": None,
+            "operations": {},
+            "inventory": {
+                surface: {
+                    "state": "unused",
+                    "reference": "Fixture dispatch ledger",
+                    "reservations": [],
+                }
+                for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+            },
+        },
+    }
+
+
+def apply_fixture_document(
+    runtime, source_attempt, proposal, approval, assignment, family, candidate
+):
+    repository = runtime.sandbox
+    observation = runtime.observation()["result"]
+    cursor = observation["cursor"]
+    paths = sorted(proposal["targets"])
+    before = scoped_git_images(repository, paths)
+    product = repository / "product.txt"
+
+    def product_image():
+        return (product.stat().st_ino, product.stat().st_mode, product.read_bytes())
+
+    fingerprint = product_image()
+    grant = {
+        "id": "fixture-documents",
+        "kind": "document",
+        "paths": paths,
+        "before": before,
+        "target": candidate,
+        "attempt": cursor["attempt"],
+        "operation": "fixture-apply-documents",
+        "after": {name: row["after"] for name, row in proposal["targets"].items()},
+    }
+    packet = settled_owner_packet(
+        observation,
+        candidate,
+        grant,
+        {
+            "decision_attempt": source_attempt,
+            "active_attempt": cursor["attempt"],
+            "option": "approved",
+            "candidate": candidate,
+            "trace": [source_attempt, cursor["attempt"]],
+        },
+    )
+    client = NativeClient(
+        repository, runtime.snapshot_binary, environment=runtime.environment
+    )
+    product_proposal = {
+        **proposal,
+        "targets": {
+            product.name: {
+                "before": sha256(fingerprint[2]),
+                "after": grant["after"][paths[0]],
+            }
+        },
+    }
+    for kind, changed, proposed_approval in (
+        ("changed-diff", proposal | {"diff": proposal["diff"] + "\n"}, approval),
+        ("product-path", product_proposal, approval | {"proposal": product_proposal}),
+    ):
+
+        def forbidden(_targets, failure=kind):
+            raise RuntimeQualificationError(f"{failure} invoked the document Writer")
+
+        try:
+            scoped_apply_documents(
+                client,
+                observation,
+                packet,
+                grant,
+                changed,
+                proposed_approval,
+                expected=cursor,
+                write_documents=forbidden,
+            )
+        except BundleError as error:
+            if error.code != "authority-required":
+                raise
+        else:
+            raise RuntimeQualificationError(f"{kind} admitted a document write")
+        if (
+            scoped_git_images(repository, paths) != before
+            or product_image() != fingerprint
+            or runtime.observation()["result"]["cursor"] != cursor
+        ):
+            raise RuntimeQualificationError(
+                "Refused document write changed the preimage"
+            )
+
+    def write(targets):
+        if targets != proposal["targets"]:
+            raise RuntimeQualificationError(
+                "checked-applier changed the approved path set"
+            )
+        bounded_process(
+            ["git", "apply", "-"],
+            cwd=repository,
+            environment=runtime.environment,
+            stdin=proposal["diff"].encode(),
+        )
+
+    scoped_diff_approval(
+        repository, assignment, family, sha256(proposal["diff"].encode())
+    )
+    admitted, receipt = scoped_apply_documents(
+        client,
+        observation,
+        packet,
+        grant,
+        proposal,
+        approval,
+        expected=cursor,
+        write_documents=write,
+    )
+    if receipt["postimages"] != grant["after"] or not admitted.get("consumed_by"):
+        raise RuntimeQualificationError(
+            "document writer did not reconcile its approved Git postimages"
         )
     return {
-        "workspace_removal": workspace_removal,
-        "wait_scenarios": wait_scenarios,
-        "scenario_runs": scenario_runs,
-        "lifecycle_runs": lifecycle_runs,
-        "runtime_batches": runtime_batches,
-        "case_variants": case_variants,
+        "refused_changed_diff": True,
+        "refused_product_path": True,
+        "refusals_preserved_preimages": True,
+        "owner_receipt": receipt,
     }
+
+
+def attempts(runtime, cursor):
+    scope = cursor["attempt"]["scope"]
+    group = scope.get("group_execution_id")
+    digest = scope["definition_digest"] if group else cursor["attempt"]["base_digest"]
+    return runtime.call(
+        "history",
+        "attempts",
+        "--session",
+        cursor["session"],
+        "--definition-digest",
+        digest,
+        *(("--group-execution", group) if group else ()),
+    )["result"]["rows"]
+
+
+def decision_history(runtime, cursor, result, option, prior, repeated):
+    after = result["cursor"]
+    rows = attempts(runtime, after)
+    [decision] = [row for row in rows if row["attempt"] == cursor["attempt"]]
+    if (
+        result["operation"] != "session.decide"
+        or decision["decision"]["option"] != option
+        or after["selected_group"] != cursor["selected_group"]
+    ):
+        raise RuntimeQualificationError(
+            "native Decision receipt did not bind the selected transition"
+        )
+    old = [
+        row["attempt"]["attempt"] for row in prior if row["attempt"]["node"] == repeated
+    ]
+    now = [row for row in rows if row["attempt"]["node"] == repeated]
+    if not old:
+        raise RuntimeQualificationError(f"no original {repeated} attempt")
+    fresh = [row for row in now if row["attempt"]["attempt"] not in old]
+    facts = {
+        "decision_attempt": cursor["attempt"]["attempt"],
+        "destination": after["attempt"]["node"],
+        "before_attempt": old[-1],
+        "additional_attempts": len(fresh),
+    }
+    if after["attempt"]["node"] == repeated:
+        if (
+            len(fresh) != 1
+            or fresh[0]["attempt"] != after["attempt"]
+            or not any(
+                row["attempt"]["attempt"] == old[-1] and row["validity"] == "stale"
+                for row in now
+            )
+        ):
+            raise RuntimeQualificationError(f"native history did not rework {repeated}")
+        facts.update(effect="rework", after_attempt=after["attempt"]["attempt"])
+    else:
+        if (
+            fresh
+            or {row["attempt"]["attempt"] for row in now} != set(old)
+            or decision["validity"] != "valid"
+        ):
+            raise RuntimeQualificationError(
+                f"native advance opened an unexpected {repeated} attempt"
+            )
+        facts.update(effect="advance", after_attempt=old[-1])
+    return facts
+
+
+def base_replan(runtime, observation, anchor, option, expected_digest):
+    before = observation["result"]["cursor"]
+    group = before["selected_group"]
+    query = ("group", "show", "--session", before["session"], "--execution", group)
+    original = runtime.call(*query)["result"]["group"]
+    result = runtime.call(
+        "group",
+        "replan",
+        "--stdin",
+        payload={
+            "schema": "podway.group-replan-input/v1",
+            "context": runtime.context(observation),
+            "option": option,
+            "reason": "The fixture authorizes a new in-scope draft.",
+            "working_copy_basis": {
+                "descriptor": "Original candidate",
+                "digest": expected_digest,
+            },
+            "feedback": "Retain the previous draft and re-evaluate before replacement.",
+        },
+    )["result"]
+    after = runtime.observation()["result"]["cursor"]
+    retained = runtime.call(*query)["result"]["group"]
+    if (
+        result["schema"] != "podway.successor-group-replan-result/v1"
+        or after["selected_group"] is not None
+        or after["attempt"]["node"] != anchor
+        or after["attempt"]["scope"] != {"kind": "base"}
+        or retained["summary"]["execution"] != group
+        or retained["summary"]["outcome"] != original["summary"]["outcome"]
+        or retained["closure"]["cause"] != "replan"
+        or retained["closure"]["source"] != before["attempt"]
+        or original["summary"]["outcome"] != "completed"
+    ):
+        raise RuntimeQualificationError(
+            "native Base replan did not retain the completed Group and return to its Anchor: "
+            f"{result['schema']}, {after}, {original['summary']}, {retained['summary']}, "
+            f"{retained['closure']}"
+        )
+    return {
+        "effect": "replan",
+        "destination": anchor,
+        "node": before["attempt"]["node"],
+        "option": option,
+        "prior_execution": group,
+        "selection_cleared": True,
+        "completed_group_retained": True,
+        "receipt_schema": result["schema"],
+    }
+
+
+def packaged_closeout_effect(runtime, base_id, candidate, master, *, kind):
+    repository = runtime.sandbox
+    observation = runtime.observation()["result"]
+    cursor = observation["cursor"]
+    validation = "validation" in base_id
+    workflow = "epic-squad" if "-squad-" in base_id else "epic-handler"
+    decision_node = (
+        ("epic-master-decision" if kind == "records" else "epic-record-decision")
+        if validation
+        else "task-commit-decision"
+    )
+    rows = attempts(runtime, cursor)
+    [decision] = [
+        row
+        for row in rows
+        if row["attempt"]["node"] == decision_node
+        and (row["decision"] or {}).get("option") == "approved"
+    ]
+    lineage = [
+        row["attempt"]
+        for row in rows
+        if row["trace_sequence"] >= decision["trace_sequence"]
+    ]
+    approval = {
+        "decision_attempt": decision["attempt"],
+        "active_attempt": cursor["attempt"],
+        "option": "approved",
+        "candidate": candidate,
+        "trace": lineage,
+    }
+    client = NativeClient(
+        repository, runtime.snapshot_binary, environment=runtime.environment
+    )
+    path = "approved-closeout.md"
+    raw = b"Approved fixture closeout.\n"
+    paths = [path]
+
+    def invoke(grant, owner, callback, *, perform):
+        packet = settled_owner_packet(observation, candidate, grant, approval)
+        if validation:
+            packet["master_acceptance"] = master
+        admitted, receipt = owner(
+            client, observation, packet, grant, expected=cursor, **{callback: perform}
+        )
+        if not admitted.get("consumed_by") or receipt["attempt"] != cursor["attempt"]:
+            raise RuntimeQualificationError(
+                "packaged effect did not consume its exact attempt grant"
+            )
+        try:
+            owner(
+                client,
+                observation,
+                packet,
+                grant,
+                expected=cursor,
+                **{callback: forbidden},
+            )
+        except BundleError as error:
+            if error.code not in {"authority-required", "source-drift"}:
+                raise
+        else:
+            raise RuntimeQualificationError(
+                "packaged effect owner repeated its one-time grant"
+            )
+        return receipt
+
+    def forbidden(*_args):
+        raise RuntimeQualificationError(
+            "A refused packaged effect reached its owner callback"
+        )
+
+    def git(*args):
+        return bounded_process(
+            ["git", *args], cwd=repository, environment=runtime.environment
+        ).stdout
+
+    def grant(name):
+        return {
+            "id": "fixture-" + name,
+            "kind": name,
+            "paths": paths,
+            "target": candidate,
+            "attempt": cursor["attempt"],
+            "before": scoped_git_images(repository, paths),
+            "operation": "fixture-" + name + "-owner",
+        }
+
+    if kind == "records":
+        intended = grant("records") | {"after": {path: sha256(raw)}}
+        packet = settled_owner_packet(observation, candidate, intended, approval)
+        if validation:
+            packet["master_acceptance"] = master | {"paths": ["unapproved.md"]}
+        before = scoped_git_images(repository, paths)
+        try:
+            scoped_write_records(
+                client,
+                observation,
+                packet,
+                intended if validation else intended | {"attempt": decision["attempt"]},
+                expected=cursor,
+                write_records=forbidden,
+            )
+        except BundleError as error:
+            if error.code != ("invalid-input" if validation else "authority-required"):
+                raise
+        else:
+            raise RuntimeQualificationError(
+                "scope-mismatched packaged record write was admitted"
+            )
+        if scoped_git_images(repository, paths) != before:
+            raise RuntimeQualificationError(
+                "refused packaged record write changed Git state"
+            )
+        receipt = invoke(
+            intended,
+            scoped_write_records,
+            "write_records",
+            perform=lambda: (repository / path).write_bytes(raw),
+        )
+        return {"kind": kind, "scope_mismatch_refused": True, "receipt": receipt}
+
+    staged = invoke(
+        grant("stage"),
+        scoped_stage,
+        "stage",
+        perform=lambda names: git("add", "--", *names),
+    )
+    head = git("rev-parse", "HEAD").decode().strip()
+    tree = fixture_commit_tree(path, raw)
+    trailers = {
+        "Aquarium-Workflow": f"aquarium:{workflow}",
+        "Aquarium-Epic": "EPIC-050",
+        "Aquarium-Task": "none" if validation else "TASK-239",
+    }
+    commit = grant("commit") | {"parent": head, "tree": tree, "trailers": trailers}
+    receipt = invoke(
+        commit,
+        scoped_task_commit,
+        "task_commit",
+        perform=lambda: git(
+            "commit",
+            "-qm",
+            "Approved fixture closeout",
+            "-m",
+            "\n".join(f"{key}: {value}" for key, value in trailers.items()),
+        ),
+    )
+    if git("rev-parse", "HEAD^{tree}", "HEAD^").decode().splitlines() != [tree, head]:
+        raise RuntimeQualificationError(
+            "packaged commit changed the admitted tree or original parent"
+        )
+    if git("show", f"HEAD:{path}") != raw:
+        raise RuntimeQualificationError(
+            "packaged commit did not retain the approved document"
+        )
+    return {"kind": kind, "stage_receipt": staged, "commit_receipt": receipt}
+
+
+def fixture_commit_tree(path, contents):
+    blob = sha1(f"blob {len(contents)}\0".encode() + contents).digest()
+    tree = b"100644 " + path.encode() + b"\0" + blob
+    return sha1(f"tree {len(tree)}\0".encode() + tree).hexdigest()
+
+
+def record_packaged_effect(runtime, cursor, item, evidence):
+    path = f"{item}.json"
+    raw = canonical_json(evidence)
+    (runtime.sandbox / path).write_bytes(raw)
+    runtime.record_items(
+        {item: {"type": "artifact", "path": path, "media_type": "application/json"}}
+    )
+    history = runtime.call(
+        "history",
+        "item",
+        "--session",
+        cursor["session"],
+        "--attempt",
+        json.dumps(cursor["attempt"]),
+        "--item",
+        item,
+    )["result"]
+    if (
+        history["schema"] != "podway.successor-history-item-result/v1"
+        or history["detail"]["source_attempt"]["attempt"] != cursor["attempt"]
+        or history["data"]["digest"] != sha256(raw)
+    ):
+        raise RuntimeQualificationError(
+            f"runtime did not retain the Git owner evidence for {item}"
+        )
+    return history["data"]["digest"]
+
+
+def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
+    """Assert actual native placements and returns for one explicitly selected route."""
+    base_doc, group_doc = (
+        yaml.safe_load(source.read_bytes()) for source in (base, group)
+    )
+    boundary = base_doc["execution_group"]
+    documents = {"base": base_doc, "group": group_doc}
+    placements = {
+        layer: {node["id"]: node for node in document["graph"]["nodes"]}
+        for layer, document in documents.items()
+    }
+    runtime.start_pair(base, group, criteria=("proof",))
+    initial = b'{"scenario":"Scoped native qualification"}\n'
+    evidence = runtime.sandbox / "fixture-evidence.json"
+    evidence.write_bytes(initial)
+    digest = sha256(initial)
+    trace = []
+    expected_node = base_doc["graph"]["entry"]
+    group_id = None
+    anchor = None
+    remediation_pending = remediation
+    approval_required = "approve-diff" in placements["base"]
+    packaged = base.stem.startswith("epic-")
+    master = None
+    commit_evidence = None
+    product = runtime.sandbox / "product.txt"
+    document = runtime.sandbox / "approved.md"
+    product_image = b"Original fixture product\n"
+    proposal = None
+    if approval_required:
+        assert not product.exists() and not document.exists()
+        product.write_bytes(product_image)
+        patch = (
+            "diff --git a/approved.md b/approved.md\n"
+            "new file mode 100644\n"
+            "--- /dev/null\n"
+            "+++ b/approved.md\n"
+            "@@ -0,0 +1 @@\n"
+            f"+{initial.decode()}"
+        )
+        (runtime.sandbox / "proposal.diff").write_text(patch)
+        proposal = {
+            "diff": patch,
+            "targets": {document.name: {"before": None, "after": digest}},
+        }
+        family = "design" if base.stem == "aquarium-design-v3" else "diagnosis"
+        approval = {"source": "user", "decision": "approved", "proposal": proposal}
+        document_assignment = {
+            "target": {family: {"proposal": proposal}},
+            "authority": {"document_approval": approval},
+        }
+    approved = False
+    for _ in range(MAX_GRAPH_STEPS):
+        observation = runtime.observation()
+        result = observation["result"]
+        cursor = result["cursor"]
+        attempt = cursor["attempt"]
+        if attempt["node"] != expected_node:
+            raise RuntimeQualificationError(
+                f"{base.stem}: expected {expected_node}, got {attempt['node']}"
+            )
+        node = attempt["node"]
+        layer = (
+            "group"
+            if cursor["selected_group"] and node in placements["group"]
+            else "base"
+        )
+        placement = placements[layer][node]
+        definition = documents[layer]["node_definitions"][placement["use"]]
+        active = options
+        if branch:
+            active = {**options, branch[0]: branch[1]}
+        if remediation_pending:
+            active = {
+                **options,
+                "decide-audit": "remediation-needed",
+                "decide-remediation-return": remediation_pending,
+            }
+        constraints = pair_guard_values(base_doc, group_doc, active)
+        fields = definition.get("items", [])
+        if placement.get("skip", {}).get("allowed") and node == "refine":
+            failed = runtime.raw(
+                [
+                    "--json",
+                    "skip",
+                    "--if-workspace-uuid",
+                    observation["workspace"]["uuid"],
+                    "--if-cursor",
+                    json.dumps(cursor),
+                    "--idempotency-key",
+                    runtime.next_key("no-reason"),
+                ],
+                expected_exit=None,
+            )
+            assert (
+                failed.returncode != 0
+                and runtime.observation()["result"]["cursor"] == cursor
+            )
+            runtime.mutate(
+                "skip",
+                "--reason",
+                "The current verified fixture has no refinement obligation.",
+            )
+            expected_node = placement["next"]
+            trace.append({"node": node, "operation": "skip", "reason_required": True})
+            continue
+        records = {}
+        for spec in fields:
+            identifier = spec["id"]
+            guards = constraints.get((layer, node, identifier), ())
+            required = spec.get("required", False) or bool(guards)
+            for term in spec.get("required_when", []):
+                controlled = records.get(term["item"], {}).get(
+                    term.get("field", "value")
+                )
+                required |= ("equals" in term and controlled == term["equals"]) or (
+                    "not_equals" in term and controlled != term["not_equals"]
+                )
+            if required:
+                record = fixture_value(spec, guards, digest)
+                if proposal and identifier == "proposed-diff":
+                    record.update(path="proposal.diff", media_type="text/plain")
+                elif proposal and identifier in {
+                    "proposed-diff-digest",
+                    "approved-diff-digest",
+                }:
+                    record["value"] = sha256(proposal["diff"].encode())
+                elif identifier == "no-unapproved-product-diff":
+                    assert product.read_bytes() == product_image
+                elif (
+                    packaged
+                    and identifier == "closeout-resolution-evidence"
+                    and node == "epic-master-acceptance"
+                ):
+                    path = "approved-closeout.md"
+                    master = {
+                        "source": "user",
+                        "decision": "accepted",
+                        "mode": "new-commit",
+                        "session": cursor["session"],
+                        "goal_revision": cursor["goal_revision"],
+                        "candidate": digest,
+                        "paths": [path],
+                        "tree": fixture_commit_tree(
+                            path, b"Approved fixture closeout.\n"
+                        ),
+                    }
+                    (runtime.sandbox / "master-acceptance.json").write_bytes(
+                        canonical_json(master)
+                    )
+                    record["path"] = "master-acceptance.json"
+                records[identifier] = record
+        if records:
+            runtime.record_items(records)
+        if node == boundary["anchor"] and layer == "base":
+            anchor = attempt
+            activated = runtime.activate_group(group)
+            group_id = activated["result"]["cursor"]["selected_group"]
+            expected_node = group_doc["graph"]["entry"]
+            trace.append(
+                {"node": node, "operation": "group.activate", "group": group_id}
+            )
+        elif definition["type"] == "decision":
+            if definition.get("assessment", {}).get("target") == "session_goal":
+                runtime.assess_scoped(["proof"], "satisfied", citations=[])
+                option = "achieved"
+            else:
+                option = active[node]
+            if node == "approve-diff":
+                assert proposal and not document.exists()
+                assert product.read_bytes() == product_image
+            current = runtime.observation()
+            before_decide = current["result"]["cursor"]
+            if branch == (node, option) and option == "replan-requested":
+                if node not in boundary["replan_decisions"]:
+                    raise RuntimeQualificationError(
+                        "case is missing a declared Base replan"
+                    )
+                trace.append(
+                    base_replan(runtime, current, boundary["anchor"], option, digest)
+                )
+                return trace, report_history(
+                    runtime, group_id, anchor, boundary["plan_inputs"][0]
+                )
+            if node == "approve-diff":
+                diff_approval_attempt = before_decide["attempt"]
+                scoped_diff_approval(
+                    runtime.sandbox,
+                    document_assignment,
+                    family,
+                    sha256(proposal["diff"].encode()),
+                )
+            repeated = (
+                "audit"
+                if node == "decide-remediation-return"
+                else "apply-documents"
+                if option == "retry-application"
+                else None
+            )
+            prior_attempts = attempts(runtime, before_decide) if repeated else None
+            result = runtime.mutate(
+                "decide",
+                "--option",
+                option,
+                "--reason",
+                "Current typed evidence admits the selected fixture route.",
+            )["result"]
+            route = placement["routes"][option]
+            expected_node = route["to"]
+            trace.append(
+                {
+                    "node": node,
+                    "option": option,
+                    "effect": route["effect"],
+                    "destination": expected_node,
+                }
+            )
+            if node == "approve-diff":
+                approved = option == "approved"
+            if repeated:
+                facts = decision_history(
+                    runtime, before_decide, result, option, prior_attempts, repeated
+                )
+                expected_effect = (
+                    "advance" if option == "direction-required" else "rework"
+                )
+                if (
+                    facts["effect"] != expected_effect
+                    or facts["destination"] != expected_node
+                ):
+                    raise RuntimeQualificationError(
+                        "native rework or direction evidence differs from the selected case"
+                    )
+                trace[-1].update(facts)
+                if option == "retry-application":
+                    return trace, report_history(
+                        runtime, group_id, anchor, boundary["plan_inputs"][0]
+                    )
+            if node == "decide-remediation-return":
+                after = runtime.observation()["result"]["cursor"]
+                if (
+                    after["selected_group"] != before_decide["selected_group"]
+                    or after["attempt"]["node"] != expected_node
+                ):
+                    raise RuntimeQualificationError(
+                        "Validation changed Group or reached the wrong route"
+                    )
+                if option == "direction-required":
+                    if expected_node != "await-user-direction":
+                        raise RuntimeQualificationError(
+                            "Validation did not wait for direction"
+                        )
+                    return trace, report_history(
+                        runtime, group_id, anchor, boundary["plan_inputs"][0]
+                    )
+                if expected_node != "audit":
+                    raise RuntimeQualificationError(
+                        "settled remediation did not restart audit"
+                    )
+                remediation_pending = None
+        elif placement.get("terminal") and layer == "group":
+            runtime.finish_group()
+            expected_node = boundary["success_return"]
+            trace.append({"node": node, "operation": "group.return", "group": group_id})
+        else:
+            if packaged and node in {
+                "epic-apply-records",
+                "task-apply-records",
+                "task-commit",
+                "epic-closeout-commit",
+            }:
+                kind = "records" if node.endswith("-apply-records") else "commit"
+                effect = packaged_closeout_effect(
+                    runtime, base.stem, digest, master, kind=kind
+                )
+                evidence_item = {
+                    "task-apply-records": "approved-record-evidence",
+                    "task-commit": "verified-commit-reference",
+                    "epic-apply-records": "applied-record-evidence",
+                    "epic-closeout-commit": "closeout-commit-receipt",
+                }[node]
+                evidence_digest = record_packaged_effect(
+                    runtime, cursor, evidence_item, effect
+                )
+                effect["native_history"] = {
+                    "item": evidence_item,
+                    "digest": evidence_digest,
+                }
+                trace.append({"node": node, "git_owner_effect": effect})
+                if kind == "commit":
+                    commit_evidence = effect["commit_receipt"]
+            if packaged and node in {"task-postcommit", "epic-postcommit"}:
+                head = (
+                    bounded_process(
+                        ["git", "rev-parse", "HEAD"],
+                        cwd=runtime.sandbox,
+                        environment=runtime.environment,
+                    )
+                    .stdout.decode()
+                    .strip()
+                )
+                if not commit_evidence or commit_evidence["commit"] != head:
+                    raise RuntimeQualificationError(
+                        "packaged postcommit did not preserve the exact verified Git owner result"
+                    )
+                readback_digest = record_packaged_effect(
+                    runtime, cursor, "postcommit-evidence", commit_evidence
+                )
+                trace.append(
+                    {
+                        "node": node,
+                        "git_commit_readback": head,
+                        "native_history": readback_digest,
+                    }
+                )
+            if (
+                approval_required
+                and layer == "base"
+                and node in {"document", "apply-documents"}
+            ):
+                if not approved or document.exists():
+                    raise RuntimeQualificationError(
+                        "document owner lacks its approved preimage"
+                    )
+                trace.append(
+                    {
+                        "node": node,
+                        "document_effect": apply_fixture_document(
+                            runtime,
+                            diff_approval_attempt,
+                            proposal,
+                            approval,
+                            document_assignment,
+                            family,
+                            digest,
+                        ),
+                    }
+                )
+            try:
+                runtime.mutate("complete")
+            except RuntimeQualificationError as error:
+                latest = runtime.observation()["result"]
+                raise RuntimeQualificationError(
+                    f"{base.name}:{node}: recorded={list(records)} ready={latest.get('readiness') or latest.get('guidance', {}).get('readiness')}: {error}"
+                ) from error
+            trace.append({"node": node, "operation": "complete"})
+            if placement.get("terminal"):
+                if runtime.observation()["result"]["lifecycle"] != "completed":
+                    raise RuntimeQualificationError(
+                        "native completion did not finish the session"
+                    )
+                if approval_required and (
+                    product.read_bytes() != product_image
+                    or document.read_bytes() != initial
+                ):
+                    raise RuntimeQualificationError(
+                        "document closeout changed the approved Git scope"
+                    )
+                return trace, report_history(
+                    runtime, group_id, anchor, boundary["plan_inputs"][0]
+                )
+            expected_node = placement["next"]
+    raise RuntimeQualificationError(f"pair exceeded the native step bound: {base.name}")
+
+
+def exercise_workflow_pairs(binary, repository):
+    managed = repository / "plugins/aquarium/assets/podway/procedures"
+    packaged = repository / "plugins/aquarium/assets/adaptive/reusable"
+    cases = []
+    for name, options in PAIR_ROUTES.items():
+        cases.append((managed, name, options, None, None))
+    for owner in ("handler", "squad"):
+        cases.extend(
+            (
+                (packaged, f"epic-{owner}-goal", EPIC_GOAL_ROUTE, None, None),
+                (
+                    packaged,
+                    f"epic-{owner}-validation",
+                    EPIC_VALIDATION_ROUTE,
+                    None,
+                    None,
+                ),
+            )
+        )
+    for branch in ("settled", "direction-required"):
+        cases.append(
+            (
+                managed,
+                "aquarium-validation",
+                PAIR_ROUTES["aquarium-validation"],
+                branch,
+                None,
+            )
+        )
+    for name, node, option in (
+        ("aquarium-design", "approve-diff", "replan-requested"),
+        ("aquarium-design", "approve-application", "replan-requested"),
+        ("aquarium-design", "approve-application", "retry-application"),
+        ("aquarium-war-room", "approve-diff", "replan-requested"),
+        ("aquarium-war-room", "approve-documentation", "replan-requested"),
+    ):
+        cases.append((managed, name, PAIR_ROUTES[name], None, (node, option)))
+
+    def run_case(index, case):
+        directory, name, options, remediation, branch = case
+        base = directory / f"{name}-v3.yaml"
+        group = directory / f"{name}-default-v3.yaml"
+        with ScopedRuntime(binary, directory, index) as runtime:
+            trace, history = drive_pair(
+                runtime, base, group, options, remediation=remediation, branch=branch
+            )
+        return {
+            "pair": name,
+            "remediation": remediation,
+            "branch": branch,
+            "trace": trace,
+            "history": history,
+        }
+
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_RUNTIMES) as executor:
+        jobs = [
+            executor.submit(run_case, index, case) for index, case in enumerate(cases)
+        ]
+        try:
+            return [job.result() for job in jobs]
+        except BaseException:
+            for job in jobs:
+                job.cancel()
+            raise
 
 
 def qualify_runtime(binary: Path, repository: Path) -> dict[str, Any]:
-    """Qualify the official artifact with bounded parallel runtime batches."""
-    procedures = repository / "plugins/aquarium/assets/podway/procedures"
-    probe_root: Path | None = None
-    try:
-        with ManagedRuntime(binary, procedures, 0) as cleanup_probe:
-            probe_root = cleanup_probe.root
-            generation2_lifecycle = cleanup_probe.exercise_generation2()
-            outcome_recovery = cleanup_probe.exercise_outcomes()
-            integration_settings = cleanup_probe.exercise_integration_settings()
-            upgrade_scenarios = cleanup_probe.exercise_upgrade(
-                repository / "tests/fixtures/podway/generation-13-populated.sql"
-            )
-            agent_interaction = cleanup_probe.exercise_agent_interaction(
-                repository / "tests/fixtures/podway/agent-interaction.yaml"
-            )
-            raise ExpectedCleanupProbe("deliberate failure cleanup probe")
-    except ExpectedCleanupProbe:
-        pass
-    if probe_root is None or probe_root.exists():
+    if sys.flags.optimize:
         raise RuntimeQualificationError(
-            "failure cleanup probe left its disposable runtime root"
+            "runtime qualification requires Python without optimization"
         )
-    runtime_results = execute_runtime_jobs(binary, procedures)
-    workspace_removal = runtime_results["workspace_removal"]
-    wait_scenarios = runtime_results["wait_scenarios"]
-    scenario_runs = runtime_results["scenario_runs"]
-    lifecycle_runs = runtime_results["lifecycle_runs"]
-    runtime_batches = runtime_results["runtime_batches"]
-    case_variants = runtime_results["case_variants"]
-    if case_variants != EXPECTED_NATIVE_CASE_VARIANTS:
+    check_repository(repository)
+    if (
+        binary != binary.resolve(strict=True)
+        or sha256_file(binary) != RELEASE_BINARY_SHA256
+    ):
         raise RuntimeQualificationError(
-            "correction matrix scenarios were incomplete: "
-            f"expected={EXPECTED_NATIVE_CASE_VARIANTS!r}; observed={case_variants!r}"
+            "runtime requires the exact physical v0.2.19 executable"
         )
-    correction_matrix_results = [
-        {
-            "case_id": case_id,
-            "scope": "native-procedure",
-            "variants": sorted(case_variants[case_id]),
-            "assertions": CASE_ASSERTIONS[case_id],
-            "status": "passed",
-        }
-        for case_id in sorted(case_variants)
-    ]
+    fixtures = Path("tests/fixtures/podway")
+    for name in (
+        "generation-13-populated.sql",
+        "generation-15-populated.sql",
+        "agent-interaction-v3.yaml",
+        "agent-interaction-default-v3.yaml",
+        "delegated-example-v3.yaml",
+        "delegated-example-default-v3.yaml",
+    ):
+        checkout_input(repository, fixtures / name)
+    temp = Path("/tmp").resolve()
+    with tempfile.TemporaryDirectory(
+        dir=temp, prefix="aquarium-podway-runtime-"
+    ) as directory:
+        working = Path(directory)
+        native = bounded_process(
+            [
+                sys.executable,
+                "-B",
+                str(Path(__file__).resolve()),
+                str(working),
+                str(binary),
+            ],
+            cwd=repository,
+            environment=fixture_environment(working),
+            timeout_seconds=GOAL_RUNTIME_TIMEOUT_SECONDS + RUN_TIMEOUT_SECONDS,
+            expected_exit=None,
+        )
+        if native.returncode:
+            raise RuntimeQualificationError(
+                f"Scoped runtime failed: {native.stderr.decode(errors='replace').strip()}"
+            )
+        result = json_payload(native)
+    if working.exists():
+        raise RuntimeQualificationError("runtime fixture survived cleanup")
+    return result
+
+
+def collect_runtime(binary, repository, fixture):
+    sources = repository / "tests/fixtures/podway"
+    goal = exercise_goal_runtime(fixture, binary)
+    with ScopedRuntime(binary, sources, 0) as runtime:
+        removal = runtime.exercise_workspace_removal()
+    callers, hands = exercise_agent_pair(binary, sources)
     return {
         "execution_model": "direct",
         "contract_manifest_digest": CONTRACT_MANIFEST_DIGEST,
         "podway_source_commit": RELEASE_SOURCE_COMMIT,
-        "canonical_lifecycle_pass_count": 1,
-        "runtime_procedure_count": 5,
-        "max_parallel_runtimes": MAX_PARALLEL_RUNTIMES,
-        "failure_cleanup": "passed",
-        "outcome_recovery": outcome_recovery,
-        "generation2_lifecycle": generation2_lifecycle,
-        "integration_settings": integration_settings,
-        "agent_interaction": agent_interaction,
-        "upgrade_scenarios": upgrade_scenarios,
-        "workspace_removal": workspace_removal,
-        "wait_scenarios": wait_scenarios,
-        "scenario_runs": scenario_runs,
-        "route_contract_scenarios": sorted(ROUTE_QUALIFICATION_SCENARIOS),
-        "recovery_contract_scenarios": sorted(
-            GOAL_RECOVERY_SCENARIOS | VALIDATION_RECOVERY_SCENARIOS
-        ),
-        "delegation_contract_scope": (
-            "Current ordinary sources use schema-selected synthetic v2 report artifacts "
-            "without delivery receipts. A separate frozen Task v30 exercises synthetic "
-            "formal v1 receipts and readiness guards. Provider execution, role acknowledgement, "
-            "semantic assessment and user approval remain unverified."
-        ),
-        "route_contract_scope": (
-            "Procedure recording, guard rejection, and graph transitions only; "
-            "provider dispatch, prerequisites, and side effects require observed-agent "
-            "acceptance"
-        ),
-        "correction_matrix_cases": sorted(case_variants),
-        "correction_matrix_results": correction_matrix_results,
-        "lifecycle_runs": lifecycle_runs,
-        "runtime_batches": runtime_batches,
+        "runtime_procedure_count": len(PAIR_ROUTES),
+        "store16_runtime": goal,
+        "workflow_pairs": exercise_workflow_pairs(binary, repository),
+        "agent_interaction": callers,
+        "hands_checks": hands,
+        "integration_settings": exercise_settings_and_cleanup(binary, sources),
+        "delegated_example": exercise_delegated_pair(binary, sources),
+        "delegated_stale_receipt": exercise_delegated_pair(binary, sources, stale=True),
+        "upgrade_scenarios": exercise_store_refusals(binary, sources),
+        "reset_lifecycle": exercise_reset_lifecycle(binary, sources),
+        "workspace_removal": removal,
     }
+
+
+if __name__ == "__main__":
+    if sys.flags.optimize:
+        raise SystemExit("runtime qualification requires Python without optimization")
+    check_repository(ROOT)
+    fixture, executable = map(Path, sys.argv[1:])
+    if (
+        fixture != fixture.resolve(strict=True)
+        or fixture.parent != Path("/tmp").resolve()
+        or not fixture.name.startswith("aquarium-podway-runtime-")
+    ):
+        raise SystemExit("Goal runtime requires an owned physical fixture directory")
+    if (
+        executable != executable.resolve(strict=True)
+        or sha256_file(executable) != RELEASE_BINARY_SHA256
+    ):
+        raise SystemExit("Goal runtime requires the exact v0.2.19 binary")
+    print(json.dumps(collect_runtime(executable, ROOT, fixture)))
