@@ -5,24 +5,15 @@ import json
 from pathlib import Path
 
 import yaml
-from adaptive_admission import (
-    installed_package,
-    known_source,
-    qualify_known,
-    qualify_squad_package,
-    selection_contract,
-    squad_package_binding,
-)
+from adaptive_admission import known_source
 from adaptive_bundles import (
     BundleError,
     contained,
     publish_bundle,
-    read_approved_plan,
     read_regular,
     roots_for,
     sha256,
 )
-from adaptive_channel import selected_plan_reference
 from adaptive_definitions import (
     BASE_V3,
     BINDING_V3,
@@ -36,7 +27,6 @@ from adaptive_definitions import (
     parse_definition,
 )
 from adaptive_preparation import (
-    fit,
     fit_pair,
     object_value,
     requirements,
@@ -252,7 +242,7 @@ def bootstrap_contracts(definitions=None):
 
 
 def current_basis(
-    repository, assignment, *, in_session=False, source_reader=None, generation=2
+    repository, assignment, *, in_session=False, source_reader=None, generation=3
 ):
     """Original sources and current ordinary plan remain the requirements authority."""
     if source_reader is not None and not in_session:
@@ -614,66 +604,6 @@ def operation_proofs(report, document, binding, *, group=None):
     return verified
 
 
-def require_squad_planning_approval(repository, assignment, current):
-    """Reconcile the P06 user record with the package selected for P07 retention."""
-    plan = selected_plan_reference(assignment["target"])
-    directions = assignment["authority"].get("user_directions", [])
-    approvals = (
-        [
-            row
-            for row in directions
-            if isinstance(row, dict)
-            and row.get("source") == "user"
-            and row.get("decision") == "approved"
-            and row.get("plan") == plan
-            and isinstance(row.get("planning_basis"), dict)
-        ]
-        if isinstance(directions, list) and plan
-        else []
-    )
-    approval = approvals[0] if len(approvals) == 1 else {}
-    approved = approval.get("planning_basis", {})
-    if not all(
-        isinstance(approved.get(family), dict) for family in ("goal", "validation")
-    ):
-        raise BundleError(
-            "authority-required",
-            "Squad retention requires the original approved P06 planning basis for Goal and Validation",
-        )
-    plan_raw = read_approved_plan(repository, plan)
-    digest, size = sha256(plan_raw), len(plan_raw)
-    if (
-        not size
-        or approval.get("plan_sha256") != digest
-        or type(approval.get("plan_bytes")) is not int
-        or approval["plan_bytes"] != size
-    ):
-        raise BundleError(
-            "source-drift", "The Squad plan bytes differ from the P06 approval"
-        )
-
-    fields = ("source_sha256", "binding_sha256", "bundle_id", "native", "review_route")
-    for family in ("goal", "validation"):
-        if family == current["family"]:
-            expected = current
-        else:
-            record = installed_package(f"adaptive/reusable/epic-squad-{family}.yaml")
-            binding = record["binding"]
-            expected = {
-                "source_sha256": record["source_sha256"],
-                "binding_sha256": record["package"]["binding_sha256"],
-                "bundle_id": definition_id(binding),
-                "native": binding["procedure"],
-                "review_route": current["review_route"],
-            }
-        if any(approved[family].get(field) != expected[field] for field in fields):
-            raise BundleError(
-                "source-drift",
-                "The approved P06 planning basis differs from the current Squad package",
-                {"family": family},
-            )
-
-
 def qualify_prepared(
     repository,
     assignment,
@@ -687,7 +617,7 @@ def qualify_prepared(
     binding_path=None,
     in_session=False,
     source_reader=None,
-    generation=2,
+    generation=3,
 ):
     from adaptive_entrypoint import generation_for
 
@@ -695,434 +625,19 @@ def qualify_prepared(
     target = object_value(assignment.get("target"), "Assignment target")
     plan = object_value(target.get("procedure_plan", {}), "Procedure plan")
     generation_for(generation, plan.get("generation"))
-    if generation == 3:
-        return qualify_prepared_pair(
-            repository,
-            assignment,
-            client=client,
-            assessment=assessment,
-            retain=retain,
-            combined_task_plan=combined_task_plan,
-            source_path=source_path,
-            group_path=group_path,
-            binding_path=binding_path,
-            in_session=in_session,
-            source_reader=source_reader,
-        )
-    if group_path is not None:
-        raise BundleError("incompatible", "Legacy suitability has one source")
-    repository = Path(repository).resolve()
-    if retain:
-        retention_scope(repository, assignment, client)
-    prepared = object_value(target["prepared_definition"], "prepared_definition")
-    source_path = Path(source_path or prepared["source_path"])
-    binding_path = Path(binding_path or prepared["binding_path"])
-    if (
-        combined_task_plan
-        and assignment["target"]["procedure_plan"]["family"] != "task"
-    ):
-        raise BundleError(
-            "incompatible",
-            "Only a compatible due Task plan assessment can share this scope",
-        )
-    source = read_regular(repository, source_path)
-    binding_bytes = read_regular(repository, binding_path)
-    binding = parse_definition(binding_bytes)
-    if (
-        definition_id(binding) != prepared["bundle_id"]
-        or binding["procedure"] != prepared["procedure"]
-        or sha256(source) != binding["procedure"]["source_sha256"]
-    ):
-        raise BundleError("source-drift", "Prepared exact target changed")
-    preview = client.preview(source_path)
-    if tuple(
-        preview[key]
-        for key in ("procedure_id", "procedure_version", "procedure_digest")
-    ) != native_key(binding):
-        raise BundleError(
-            "source-drift", "Native prepared tuple differs from exact target"
-        )
-    document = yaml.safe_load(source)
-    selection_contract(
-        source,
-        binding,
-        assignment["target"]["procedure_plan"]["entrypoint"],
-        assignment["authority"]["review"].get("route"),
-        {"assignment": assignment},
-        document=document,
-    )
-    try:
-        basis = current_basis(
-            repository, assignment, in_session=in_session, source_reader=source_reader
-        )
-    except BundleError as error:
-        if in_session and error.code == "reassessment-required":
-            raise BundleError(
-                error.code, str(error), reassessment_route(document, binding)
-            ) from error
-        raise
-    coverage = prepared["coverage_plan"]["coverage"]
-    fit(assignment, basis["criteria"], document, binding, coverage)
-
-    def recheck_target(raw, actual):
-        if (
-            raw != source
-            or actual != binding
-            or current_basis(
-                repository,
-                assignment,
-                in_session=in_session,
-                source_reader=source_reader,
-            )
-            != basis
-        ):
-            raise BundleError(
-                "reassessment-required",
-                "Exact suitability target changed before adoption",
-            )
-
-    design_review = (
-        binding["family"] in {"design", "diagnosis"}
-        and assignment["authority"]["review"].get("route") != "not-applicable"
-    )
-    try:
-        known_source(source)
-    except BundleError as error:
-        if error.code != "not-established":
-            raise
-        unchanged = False
-    else:
-        qualify_known(source, binding, preview)
-        unchanged = prepared["kind"] == "reuse"
-    prior = prepared.get("prior_suitability")
-    reuse = False
-    if not unchanged and prepared.get("kind") == "reuse" and prior is not None:
-        if in_session and prepared.get("reuse_basis") != basis:
-            raise BundleError(
-                "reassessment-required",
-                "Established reuse basis changed during the session",
-                reassessment_route(document, binding),
-            )
-        grant = assignment["authority"].get("preparation", {})
-        reused = established_reuse(
-            repository,
-            source,
-            binding,
-            client=client,
-            roots=grant.get(
-                "roots", assignment["target"]["procedure_plan"]["discovery_roots"]
-            ),
-            prior=prior,
-            criteria=basis["criteria"],
-            context={
-                **assignment["target"].get("qualification_context", {}),
-                "review": assignment["authority"]["review"],
-                "required_obligations": sorted({row["obligation"] for row in coverage}),
-            },
-            execution_info=bool(
-                assignment["target"]["procedure_plan"].get("plan_handoff")
-            ),
-        )
-        reuse = True
-    if unchanged or reuse:
-        structural = reused["structural"] if reuse else None
-        packaged_squad = unchanged and squad_package_binding(binding)
-        if packaged_squad:
-            structural = qualify_squad_package(
-                source,
-                binding_bytes,
-                binding,
-                preview,
-                assignment["authority"]["review"]["route"],
-                context={
-                    **{
-                        key: value
-                        for key, value in basis["qualification_context"].items()
-                        if key
-                        in {
-                            "goal_kind",
-                            "expected_outcome",
-                            "workflow_owner",
-                            "due_capabilities",
-                            "required_endpoints",
-                        }
-                    },
-                    "required_obligations": sorted(
-                        {row["obligation"] for row in coverage}
-                    ),
-                },
-            )
-            if structural["status"] != "compatible":
-                raise BundleError(
-                    structural["status"],
-                    "Squad package structure is unqualified",
-                    structural,
-                )
-            if retain:
-                require_squad_planning_approval(
-                    repository, assignment, structural["basis"]
-                )
-        if design_review:
-            reviewed = qualify(
-                document,
-                binding,
-                context={
-                    **assignment["target"].get("qualification_context", {}),
-                    "review": assignment["authority"]["review"],
-                    "review_required": True,
-                },
-                verified_operation_contracts=reused["verified_operation_contracts"]
-                if reuse
-                else None,
-            )
-            if reviewed["status"] != "compatible":
-                raise BundleError(
-                    reviewed["status"],
-                    "The selected technical review lacks established source continuity",
-                    reviewed,
-                )
-        retained = None
-        if retain:
-            grant = assignment["authority"]["preparation"]
-
-            def recheck_reuse(raw, actual):
-                recheck_target(raw, actual)
-                if packaged_squad:
-                    require_squad_planning_approval(
-                        repository, assignment, structural["basis"]
-                    )
-                if not reuse:
-                    return qualify_known(raw, actual, preview)
-                return established_reuse(
-                    repository,
-                    raw,
-                    actual,
-                    client=client,
-                    roots=grant["roots"],
-                    prior=prior,
-                    criteria=basis["criteria"],
-                    context={
-                        **assignment["target"].get("qualification_context", {}),
-                        "review": assignment["authority"]["review"],
-                        "required_obligations": sorted(
-                            {row["obligation"] for row in coverage}
-                        ),
-                    },
-                )
-
-            retained = publish_bundle(
-                repository,
-                grant["roots"],
-                grant["write_root"],
-                source,
-                binding,
-                qualify=recheck_reuse,
-                native_identity=client.identity,
-            )
-        return {
-            "status": "qualified-known",
-            "retention": retained,
-            "binding": binding,
-            "structural": structural,
-            "assessment": "existing-first-due-checkpoint-preserved",
-            "bootstrap": reuse_import(document, binding, assignment, basis, prior)
-            if reuse
-            else None,
-            "limits": [
-                "Known reuse preserves original first-due assessments, including Goal without a plan Evaluator."
-            ],
-        }
-    if not any(
-        cap["signature"] == BOOTSTRAP_SIGNATURE
-        for node in binding["nodes"].values()
-        for cap in node["capabilities"]
-    ):
-        raise BundleError(
-            "not-established",
-            "New definition needs initial suitability recording topology before assessment",
-        )
-    context = copy.deepcopy(assignment["target"].get("qualification_context", {}))
-    context["review"] = copy.deepcopy(assignment["authority"].get("review", {}))
-    if design_review:
-        context["review_required"] = True
-    context["required_obligations"] = sorted({row["obligation"] for row in coverage})
-    for invocation, retained in [
-        ("operation_contracts", "semantic_contracts"),
-        ("signatures", "capability_definitions"),
-    ]:
-        supplied = context.get(invocation, {})
-        if any(
-            binding.get(retained, {}).get(key) != value
-            for key, value in supplied.items()
-        ):
-            raise BundleError(
-                "not-established",
-                "Custom semantic definitions must be retained in the exact binding",
-            )
-    target = suitability_target(
-        binding,
-        basis,
+    return qualify_prepared_pair(
+        repository,
+        assignment,
+        client=client,
+        assessment=assessment,
+        retain=retain,
         combined_task_plan=combined_task_plan,
-        coverage_plan=prepared["coverage_plan"],
+        source_path=source_path,
+        group_path=group_path,
+        binding_path=binding_path,
+        in_session=in_session,
+        source_reader=source_reader,
     )
-    report = None
-    verified = {}
-    if assessment is not None:
-        try:
-            report = assess_current(assessment, target)
-        except BundleError as error:
-            if in_session and error.code == "reassessment-required":
-                raise BundleError(
-                    error.code, str(error), reassessment_route(document, binding)
-                ) from error
-            raise
-        verified = operation_proofs(report, document, binding)
-    # A bare caller number is not exact-basis capacity evidence. A bounded
-    # assessment can use its independent ordinary report's explicit proof.
-    context.pop("criterion_capacity", None)
-    capacity = None
-    if report is not None and isinstance(report.get("applicability"), dict):
-        capacity = report["applicability"].get("criterion_capacity")
-    if capacity is not None:
-        if (
-            not isinstance(capacity, dict)
-            or type(capacity.get("value")) is not int
-            or capacity["value"]
-            < sum(len(row["parts"]) for row in basis["criteria"].values())
-            or capacity.get("basis") != basis["criteria"]
-            or not capacity.get("evidence")
-        ):
-            raise BundleError(
-                "not-established",
-                "Bounded assessment lacks exact original criterion-capacity proof",
-            )
-        context["criterion_capacity"] = capacity["value"]
-    structural = qualify(
-        document,
-        binding,
-        context=context,
-        signatures=context.get("signatures"),
-        verified_operation_contracts=verified,
-        execution_info=bool(assignment["target"]["procedure_plan"].get("plan_handoff")),
-    )
-    semantic_pending = any(
-        row["property"] in {"operation-discriminators", "operation-output-scopes"}
-        and row["status"] == "not-established"
-        for row in structural["issues"]
-    )
-    conditional_capacity = False
-    if semantic_pending:
-        semantic_issues = [
-            row
-            for row in structural["issues"]
-            if row["property"]
-            in {"operation-discriminators", "operation-output-scopes"}
-            and row["status"] == "not-established"
-        ]
-        proposed = {
-            digest: contract
-            for digest, contract in binding.get("semantic_contracts", {}).items()
-            if contract.get("discriminators") or contract.get("output_scopes")
-        }
-        conditional = qualify(
-            document,
-            binding,
-            context=context,
-            signatures=context.get("signatures"),
-            verified_operation_contracts={**proposed, **verified},
-        )
-        unresolved_capacity = conditional["status"] == "not-established" and all(
-            row["property"] in {"capability", "guarantee-minimum"}
-            and row.get("unknown_properties") == ["criterion-capacity"]
-            for row in conditional["issues"]
-        )
-        structural = {
-            **conditional,
-            "status": "incompatible"
-            if conditional["status"] == "incompatible"
-            else "not-established",
-            "issues": semantic_issues + conditional["issues"],
-        }
-        if conditional["status"] == "compatible" or unresolved_capacity:
-            conditional_capacity = unresolved_capacity
-            structural["operation_proof_pending"] = True
-        else:
-            semantic_pending = False
-    capacity_pending = conditional_capacity or (
-        structural["status"] == "not-established"
-        and all(
-            row["property"] in {"capability", "guarantee-minimum"}
-            and row.get("unknown_properties") == ["criterion-capacity"]
-            for row in structural["issues"]
-        )
-    )
-    if structural["status"] != "compatible" and not (
-        assessment is None
-        and (
-            capacity_pending
-            or (semantic_pending and structural.get("operation_proof_pending"))
-        )
-    ):
-        raise BundleError(
-            structural["status"], "Execution obligations are not qualified", structural
-        )
-    if assessment is None:
-        if in_session:
-            raise BundleError(
-                "reassessment-required",
-                "Retrieve the actual existing assessment or use an affected in-session planning/Evaluator capability; a new call cannot be pre-start",
-                reassessment_route(document, binding),
-            )
-        return {
-            "status": "assessment-required",
-            "structural": structural,
-            "assignment": evaluator_assignment(
-                assignment, target, assessment_requirements(document, binding)
-            ),
-            "target": target,
-            "capacity_proof_due": capacity_pending,
-        }
-    bootstrap = bootstrap_import(document, binding, target, report)
-    # Reconcile sources and target again before any retention effect.
-    if (
-        current_basis(
-            repository, assignment, in_session=in_session, source_reader=source_reader
-        )
-        != basis
-        or read_regular(repository, source_path) != source
-        or read_regular(repository, binding_path) != binding_bytes
-    ):
-        raise BundleError(
-            "reassessment-required", "Suitability basis changed during qualification"
-        )
-    retained = None
-    if retain:
-        grant = assignment["authority"].get("preparation", {})
-
-        def recheck(raw, actual):
-            recheck_target(raw, actual)
-            assess_current(report, target)
-
-        retained = publish_bundle(
-            repository,
-            grant["roots"],
-            grant["write_root"],
-            source,
-            binding,
-            qualify=recheck,
-            native_identity=client.identity,
-        )
-    return {
-        "status": "qualified",
-        "structural": structural,
-        "binding": binding,
-        "target": target,
-        "bootstrap": bootstrap,
-        "retention": retained,
-        "activation": "activated-family-consumer-available"
-        if binding["family"] in {"task", "goal", "validation", "design", "diagnosis"}
-        else "family-activation-remains-required",
-    }
 
 
 def check_evaluator_attribution(expected, report):

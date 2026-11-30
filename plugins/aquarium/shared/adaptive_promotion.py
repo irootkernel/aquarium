@@ -13,7 +13,6 @@ import sys
 import uuid
 from pathlib import Path
 
-import yaml
 from adaptive_bundles import (
     BundleError,
     _rename_exclusive,
@@ -31,7 +30,6 @@ from adaptive_definitions import (
     GROUP_V1,
     canonical_json,
     native_document,
-    native_key,
     pair_key,
     parse_definition,
     validate_definition,
@@ -72,54 +70,22 @@ def native_checks(
 ):
     if Path(client.repository).resolve() != repository:
         raise BundleError("invalid-input", "Native client worktree differs")
-    if binding["schema"] == BINDING_V3:
-        if group_path is None or client.generation != 3:
-            raise BundleError("incompatible", "v3 promotion requires both native paths")
-        return native_pair_checks(
-            repository,
-            client,
-            path,
-            group_path,
-            binding,
-            transformed=transformed,
-            suitability_assessment=suitability_assessment,
-            suitability_assignment=suitability_assignment,
-        )
-    if group_path is not None:
-        raise BundleError("incompatible", "Legacy promotion has one native source")
-    raw = read_regular(repository, path)
-    if sha256(raw) != binding["procedure"]["source_sha256"]:
-        raise BundleError("source-drift", "Source differs from its exact binding")
-    observations = []
-    if transformed:
-        relative = str(path.relative_to(repository))
-        for command, options in (
-            ("format", ["--check"]),
-            ("validate", []),
-            ("vet", []),
-            ("lint", ["--warnings-as-errors"]),
-        ):
-            observations.append(
-                client.read(
-                    ["procedure", command, *options, "--", relative],
-                    "procedure." + command,
-                    {
-                        "podway.procedure-source-result/v1",
-                        "podway.procedure-diagnostics-result/v1",
-                    }
-                    if command == "format"
-                    else {"podway.procedure-diagnostics-result/v1"},
-                )
-            )
-    preview = client.preview(path)
-    actual = (
-        preview["procedure_id"],
-        preview["procedure_version"],
-        preview["procedure_digest"],
+    if (
+        binding.get("schema") != BINDING_V3
+        or group_path is None
+        or client.generation != 3
+    ):
+        raise BundleError("incompatible", "v3 promotion requires both native paths")
+    return native_pair_checks(
+        repository,
+        client,
+        path,
+        group_path,
+        binding,
+        transformed=transformed,
+        suitability_assessment=suitability_assessment,
+        suitability_assignment=suitability_assignment,
     )
-    if actual != native_key(binding) or read_regular(repository, path) != raw:
-        raise BundleError("source-drift", "Native tuple or source changed")
-    return observations + [preview]
 
 
 def source_defaults(document):
@@ -152,6 +118,13 @@ def native_pair_checks(
     )
 
     raw, group_raw = (read_regular(repository, member) for member in (path, group_path))
+    checked = client.preview_pair(path, group_path)
+    if (checked["base_key"], checked["group_key"]) != pair_key(binding) or any(
+        sha256(member) != binding[part]["source_sha256"]
+        or checked[part]["source_sha256"] != binding[part]["source_sha256"]
+        for part, member in (("base", raw), ("group", group_raw))
+    ):
+        raise BundleError("source-drift", "Promotion pair differs from binding")
     observations = []
     if transformed:
         for source, schema in ((path, BASE_V3), (group_path, GROUP_V1)):
@@ -164,13 +137,6 @@ def native_pair_checks(
                 observations.append(
                     client.author_v3(source, verb, *flags, schema=schema)
                 )
-    checked = client.preview_pair(path, group_path)
-    if (checked["base_key"], checked["group_key"]) != pair_key(binding) or any(
-        sha256(member) != binding[part]["source_sha256"]
-        or checked[part]["source_sha256"] != binding[part]["source_sha256"]
-        for part, member in (("base", raw), ("group", group_raw))
-    ):
-        raise BundleError("source-drift", "Promotion pair differs from binding")
     base, group = native_document(raw, BASE_V3), native_document(group_raw, GROUP_V1)
     verified_operation_contracts = {}
     if suitability_assessment is not None or suitability_assignment is not None:
@@ -298,68 +264,10 @@ def pair_payload(repository, candidate, client):
     }, checks
 
 
-def payload(repository, candidate, client, *, generation=2):
-    if generation == 3:
-        return pair_payload(repository, candidate, client)
-    kind = candidate.get("kind")
-    binding = parse_definition(source_bytes(repository, candidate["binding"]))
-    if binding["schema"] != "aquarium.procedure-binding/v2":
-        raise BundleError(
-            "invalid-input", "A complete representative binding is required"
-        )
-    source_ref = (
-        candidate["source"]
-        if kind == "whole"
-        else candidate["representative"]["source"]
-    )
-    source = source_bytes(repository, source_ref)
-    source_path = contained(repository, source_ref["path"])
-    transformed = candidate.get("transformed") is True or kind == "fragment"
-    checked = native_checks(
-        repository, client, source_path, binding, transformed=transformed
-    )
-    if kind == "whole":
-        return {
-            "procedure.yaml": source,
-            "binding.json": canonical_json(binding),
-        }, checked
-    if kind != "fragment":
-        raise BundleError(
-            "invalid-input", "Preservation kind must be whole or fragment"
-        )
-    fragment = parse_definition(source_bytes(repository, candidate["source"]))
-    if fragment["schema"] != "aquarium.procedure-fragment/v2":
-        raise BundleError("invalid-input", "An exact fragment definition is required")
-    representative = obj(candidate["representative"], "Fragment representative")
-    draft = obj(representative.get("draft"), "Representative composition")
-    composed = compose(repository, draft)
-    components = draft["composition"]["components"]
-    matches = [
-        row
-        for row in components
-        if row.get("kind") == "fragment" and row.get("source") == candidate["source"]
-    ]
-    instance = copy.deepcopy(composed["document"])
-    actual = yaml.safe_load(source)
-    if isinstance(actual, dict):
-        for key in ("id", "version"):
-            instance[key] = actual.get(key)
-    if len(matches) != 1 or source_defaults(actual) != source_defaults(instance):
-        raise BundleError(
-            "not-established", "Representative must flatten this exact fragment"
-        )
-    mapping = matches[0]["mapping"]
-    for key, value in composed["mapping"].items():
-        if key not in {"origins", "parameters"} and binding.get(key) != value:
-            raise BundleError(
-                "incompatible", "Representative binding differs from composition"
-            )
-    return {
-        "fragment.json": canonical_json(fragment),
-        "mapping.json": canonical_json(mapping),
-        "representative.yaml": source,
-        "representative.binding.json": canonical_json(binding),
-    }, checked
+def payload(repository, candidate, client, *, generation=3):
+    if type(generation) is not int or generation != 3:
+        raise BundleError("unsupported", "Preservation requires Aquarium generation 3")
+    return pair_payload(repository, candidate, client)
 
 
 def library_entries(repository, root):
@@ -387,7 +295,7 @@ def library_entries(repository, root):
     return found, diagnostics
 
 
-def offer(repository, request, client, *, generation=2):
+def offer(repository, request, client, *, generation=3):
     """Return exact grouped content for consent; no repository writes."""
     repository = Path(repository).expanduser().resolve()
     request = obj(request, "Preservation request")
@@ -423,13 +331,7 @@ def offer(repository, request, client, *, generation=2):
         reason(candidate.get("future_use"), "Distinct future usefulness")
         reason(candidate.get("limits"), "Observed use and parameter limits")
         contents, checks = payload(repository, candidate, client, generation=generation)
-        identity_files = (
-            ("procedure.yaml", "binding.json")
-            if candidate["kind"] == "whole"
-            else ("fragment.json", "mapping.json")
-        )
-        if generation == 3:
-            identity_files = tuple(contents)
+        identity_files = tuple(contents)
         entries = {path.rsplit("/", 1)[0] for path in existing if "/" in path}
         duplicates = sorted(
             entry
@@ -475,11 +377,11 @@ def offer(repository, request, client, *, generation=2):
                 else "prior use; fresh work retains current fit and due assessments",
                 "adoption": "not-performed",
                 "transformed": candidate.get("transformed") is True,
-                **({"candidate": copy.deepcopy(candidate)} if generation == 3 else {}),
+                "candidate": copy.deepcopy(candidate),
             }
         )
     result = {
-        **({"generation": 3} if generation == 3 else {}),
+        "generation": 3,
         "origin": origin,
         "library_root": str(root.relative_to(repository)),
         "candidates": items,
@@ -542,13 +444,13 @@ def apply(
     client,
     *,
     commit_grant=None,
-    generation=2,
+    generation=3,
 ):
     """Apply exact consented new library entries; leave Git and original lifecycle alone."""
     repository = Path(repository).expanduser().resolve()
     proposal, decision = obj(proposal, "Proposal"), obj(decision, "Content consent")
     generation_for(generation, proposal.get("generation"))
-    if generation == 3 and proposal.get("generation") != 3:
+    if proposal.get("generation") != 3:
         raise BundleError("incompatible", "Consent must identify a v3 proposal")
     check = copy.deepcopy(proposal)
     identifier = check.pop("id")
@@ -577,7 +479,7 @@ def apply(
             "local_recovery": "retained",
         }
     finalized(repository, finalization)
-    if generation == 3 and original(finalization.get("origin")) != proposal["origin"]:
+    if original(finalization.get("origin")) != proposal["origin"]:
         raise BundleError(
             "not-established", "Finalization belongs to another original assignment"
         )
@@ -595,16 +497,15 @@ def apply(
                 {"entries": available[name]["duplicates"]},
             )
         target = root / name
-        if generation == 3:
-            contents, _ = payload(
-                repository, available[name]["candidate"], client, generation=3
-            )
-            expected = {
-                str((target / filename).relative_to(repository)): raw.decode()
-                for filename, raw in contents.items()
-            }
-            if expected != available[name]["files"]:
-                raise BundleError("source-drift", "Proposed pair or fragment changed")
+        contents, _ = payload(
+            repository, available[name]["candidate"], client, generation=3
+        )
+        expected = {
+            str((target / filename).relative_to(repository)): raw.decode()
+            for filename, raw in contents.items()
+        }
+        if expected != available[name]["files"]:
+            raise BundleError("source-drift", "Proposed pair or fragment changed")
         with directory(repository, target, allow_missing=True) as descriptor:
             if descriptor is not None:
                 for path, content in available[name]["files"].items():
@@ -636,27 +537,17 @@ def apply(
                     binding,
                     transformed=available[name]["kind"] == "fragment"
                     or available[name]["transformed"],
-                    group_path=(
-                        target
-                        / (
-                            "group.yaml"
-                            if source_name == "procedure.yaml"
-                            else "representative.group.yaml"
-                        )
-                        if generation == 3
-                        else None
+                    group_path=target
+                    / (
+                        "group.yaml"
+                        if source_name == "procedure.yaml"
+                        else "representative.group.yaml"
                     ),
-                    **(
-                        {
-                            "suitability_assessment": available[name]["candidate"].get(
-                                "suitability_assessment"
-                            ),
-                            "suitability_assignment": available[name]["candidate"].get(
-                                "suitability_assignment"
-                            ),
-                        }
-                        if generation == 3
-                        else {}
+                    suitability_assessment=available[name]["candidate"].get(
+                        "suitability_assessment"
+                    ),
+                    suitability_assignment=available[name]["candidate"].get(
+                        "suitability_assignment"
                     ),
                 )
                 existing_names.add(name)
@@ -708,28 +599,18 @@ def apply(
                     binding,
                     transformed=available[name]["kind"] == "fragment"
                     or available[name]["transformed"],
-                    group_path=(
-                        root
-                        / temporary
-                        / (
-                            "group.yaml"
-                            if source_name == "procedure.yaml"
-                            else "representative.group.yaml"
-                        )
-                        if generation == 3
-                        else None
+                    group_path=root
+                    / temporary
+                    / (
+                        "group.yaml"
+                        if source_name == "procedure.yaml"
+                        else "representative.group.yaml"
                     ),
-                    **(
-                        {
-                            "suitability_assessment": available[name]["candidate"].get(
-                                "suitability_assessment"
-                            ),
-                            "suitability_assignment": available[name]["candidate"].get(
-                                "suitability_assignment"
-                            ),
-                        }
-                        if generation == 3
-                        else {}
+                    suitability_assessment=available[name]["candidate"].get(
+                        "suitability_assessment"
+                    ),
+                    suitability_assignment=available[name]["candidate"].get(
+                        "suitability_assignment"
                     ),
                 )
                 verify_directory(repository, root / temporary, stage)
@@ -755,14 +636,13 @@ def apply(
                         )
                     applied.append(path)
             except BundleError as error:
-                if generation == 3:
-                    error.details["applied"] = list(applied)
-                    error.details["pending"] = [
-                        path
-                        for candidate_name in selected
-                        for path in available[candidate_name]["files"]
-                        if path not in applied
-                    ]
+                error.details["applied"] = list(applied)
+                error.details["pending"] = [
+                    path
+                    for candidate_name in selected
+                    for path in available[candidate_name]["files"]
+                    if path not in applied
+                ]
                 raise
             finally:
                 original_error = sys.exc_info()[1]

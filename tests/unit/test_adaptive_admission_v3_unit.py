@@ -86,6 +86,23 @@ def test_anchor_accepts_explicit_native_skip_default():
     check_pair_interface(base, group)
 
 
+def test_current_client_does_not_launch_native_legacy_result_requests(
+    tmp_path, monkeypatch
+):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Legacy native request started a subprocess")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    client = NativeClient(tmp_path, "not-called")
+    for schema in (
+        "podway.observation-result/v5",
+        "podway.observation-result/v6",
+        "podway.session-start-result/v4",
+    ):
+        with pytest.raises(BundleError, match="Legacy native session contracts"):
+            client.read(["observe"], "session.observe", {schema})
+
+
 def test_known_pair_cannot_borrow_binding_from_one_member():
     a, b, _ = package()
     assert (
@@ -135,7 +152,9 @@ def author_response(verb, file, document):
     return fields
 
 
-def test_preview_pair_uses_six_single_file_native_calls(tmp_path, monkeypatch):
+def test_preview_pair_checks_identity_before_six_single_file_native_calls(
+    tmp_path, monkeypatch
+):
     base, group = interfaces()
     names = {"procedure.yaml": base, "group.yaml": group}
     for name, doc in names.items():
@@ -144,6 +163,27 @@ def test_preview_pair_uses_six_single_file_native_calls(tmp_path, monkeypatch):
 
     def run(args, **options):
         assert options["cwd"] == tmp_path
+        if args[-2:] == ["version", "--identity"]:
+            calls.append(("version", "identity"))
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                stdout=json.dumps(
+                    {
+                        "schema": "podway.output/v4",
+                        "command": "version",
+                        "result": {
+                            "schema": "podway.version-result/v2",
+                            "product": "podway",
+                            "version": "v0.2.19",
+                            "target": "aarch64-apple-darwin",
+                            "contract_manifest_schema": "podway.contract-manifest/v2",
+                            "build_identity": DIGEST,
+                            "contract_manifest_digest": DIGEST,
+                        },
+                    }
+                ),
+            )
         assert args[1:5] == ["--contract-generation", "2", "--json", "procedure"]
         assert "--group" not in args and len(set(args) & names.keys()) == 1
         verb, name = args[5], args[-1]
@@ -168,7 +208,7 @@ def test_preview_pair_uses_six_single_file_native_calls(tmp_path, monkeypatch):
     result = client.preview_pair("procedure.yaml", "group.yaml")
     assert result["base"]["preview"]["admissible"] is True
     assert result["group_key"][0] == group["id"]
-    assert calls == [
+    assert calls == [("version", "identity")] + [
         (verb, name) for name in names for verb in ("check", "preview", "show")
     ]
 
@@ -529,3 +569,29 @@ def test_observation_and_verbose_have_distinct_wire_projections(tmp_path, monkey
         client.evidence_read(
             "review", "notes", expected_consumer=attempt("decide"), limit=2, **fences
         )
+
+
+@pytest.mark.parametrize("version", ["v0.2.17", "v0.2.18", "v0.2.19-rc.1"])
+def test_active_runtime_refuses_below_floor_before_worktree_probes(
+    tmp_path, monkeypatch, version
+):
+    client = NativeClient(tmp_path, "podway")
+    seen = []
+
+    def read(args, command, schemas):
+        seen.append(command)
+        assert args == ["version", "--identity"]
+        return {
+            "schema": "podway.version-result/v2",
+            "product": "podway",
+            "version": version,
+            "target": "aarch64-apple-darwin",
+            "contract_manifest_schema": "podway.contract-manifest/v2",
+            "build_identity": DIGEST,
+            "contract_manifest_digest": DIGEST,
+        }
+
+    monkeypatch.setattr(client, "read", read)
+    with pytest.raises(BundleError, match="v0.2.19"):
+        client.health()
+    assert seen == ["version"]

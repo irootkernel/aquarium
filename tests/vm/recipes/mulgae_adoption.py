@@ -842,10 +842,10 @@ def observe_candidate(context):
         )
         if result.returncode == 0:
             report = payload.document(result.stdout.encode())
-            if (
-                report.get("schema_version")
-                == "aquarium-dev-setup-global-inspection.v9"
-            ):
+            if report.get("schema_version") in {
+                "aquarium-dev-setup-global-inspection.v9",
+                "aquarium-dev-setup-global-inspection.v10",
+            }:
                 global_tool = report.get("tools", {}).get("herdr-zcode", {})
         result = installed_helper(
             context, "version", "inspect_versions.py", "--offline"

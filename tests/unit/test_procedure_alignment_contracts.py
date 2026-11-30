@@ -3,14 +3,126 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import subprocess
+from functools import cache
 from itertools import pairwise
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures"
 PROCEDURES = ROOT / "plugins/aquarium/assets/podway/procedures"
+
+
+PODWAY_V2_BASELINE = "37c3eefc290878e7be42bed2e9ec2898e5b3a697"
+
+
+@cache
+def historical_package_file(relative: str) -> bytes:
+    return subprocess.check_output(
+        ["git", "show", f"{PODWAY_V2_BASELINE}:plugins/aquarium/assets/{relative}"],
+        cwd=ROOT,
+    )
+
+
+def materialize_historical_procedures(directory: Path) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    for family in ("task", "goal", "validation", "design", "war-room"):
+        name = f"aquarium-{family}-v2.yaml"
+        (directory / name).write_bytes(
+            historical_package_file(f"podway/procedures/{name}")
+        )
+    return directory
+
+
+def materialize_historical_assets(directory: Path) -> Path:
+    materialize_historical_procedures(directory / "podway/procedures")
+    reusable = directory / "adaptive/reusable"
+    reusable.mkdir(parents=True)
+    names = [
+        "common-epic-goal.fragment.yaml",
+        "common-epic-validation.fragment.yaml",
+        "conditional-ui.fragment.json",
+        "technical-review.fragment.json",
+    ]
+    names.extend(
+        f"{stem}.{extension}"
+        for stem in (
+            "epic-handler-goal",
+            "epic-handler-validation",
+            "epic-squad-goal",
+            "epic-squad-validation",
+            "squad-goal",
+            "squad-validation",
+            "task-goal-control",
+        )
+        for extension in ("yaml", "binding.json")
+    )
+    for name in names:
+        (reusable / name).write_bytes(
+            historical_package_file(f"adaptive/reusable/{name}")
+        )
+    for name in (
+        "operation-contracts-v2.json",
+        "capability-signatures-v2.json",
+        "known-sources-v2.json",
+    ):
+        path = directory / "adaptive" / name
+        path.write_bytes(historical_package_file(f"adaptive/{name}"))
+    return directory
+
+
+@pytest.fixture(scope="module", autouse=True)
+def historical_procedure_graphs(tmp_path_factory):
+    global PROCEDURES
+    candidate = PROCEDURES
+    PROCEDURES = materialize_historical_procedures(
+        tmp_path_factory.mktemp("procedure-v2")
+    )
+    try:
+        yield
+    finally:
+        PROCEDURES = candidate
+
+
+@pytest.mark.parametrize(
+    "family,anchor",
+    [
+        ("task", "record-plan"),
+        ("goal", "record-goal-plan"),
+        ("validation", "capture-baseline"),
+        ("design", "capture-context"),
+        ("war-room", "capture-baseline"),
+    ],
+)
+def test_current_v3_pair_keeps_anchor_and_closeout_in_the_base(family, anchor):
+    packaged = ROOT / "plugins/aquarium/assets/podway/procedures"
+    base = yaml.safe_load((packaged / f"aquarium-{family}-v3.yaml").read_bytes())
+    group = yaml.safe_load(
+        (packaged / f"aquarium-{family}-default-v3.yaml").read_bytes()
+    )
+    assert (base["schema"], group["schema"]) == (
+        "podway.procedure/v3",
+        "podway.execution-group/v1",
+    )
+    boundary = base["execution_group"]
+    assert boundary["anchor"] == anchor
+    base_nodes = {node["id"]: node for node in base["graph"]["nodes"]}
+    group_nodes = {node["id"]: node for node in group["graph"]["nodes"]}
+    assert base_nodes[anchor]["next"] == boundary["success_return"]
+    assert "closeout" in base_nodes and "closeout" not in group_nodes
+    if family in {"goal", "validation", "task"}:
+        assert (
+            "approve-closeout" in base_nodes and "approve-closeout" not in group_nodes
+        )
+    terminals = [node for node in group_nodes.values() if node.get("terminal")]
+    assert len(terminals) == 1
+    assert (
+        group["node_definitions"][terminals[0]["use"]]["items"]
+        == boundary["result_items"]
+    )
 
 
 def load_json(name: str) -> dict:

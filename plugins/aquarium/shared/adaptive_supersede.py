@@ -3,7 +3,7 @@
 import copy
 from pathlib import Path
 
-from adaptive_admission import resume_selected
+from adaptive_admission import NativeClient, resume_selected
 from adaptive_bundles import BundleError, resolve_bundle
 from adaptive_definitions import native_key
 from adaptive_suitability import qualify_prepared, resolver_scope
@@ -122,6 +122,8 @@ def prepare_transition(
     idempotency_key,
 ):
     """Retained successor preparation precedes the actual user's replacement decision."""
+    if isinstance(client, NativeClient):
+        raise BundleError("unsupported", "Use the scoped v3 transition plan")
     repository = Path(repository).expanduser().resolve()
     if client.repository != repository:
         raise BundleError("invalid-input", "Client and transition worktree differ")
@@ -349,6 +351,8 @@ def verify_result(repository, checkpoint, result, *, client, qualification):
 
 
 def execute_transition(repository, *, checkpoint, consent, qualification, client):
+    if isinstance(client, NativeClient):
+        raise BundleError("unsupported", "Use scoped v3 apply for a transition")
     consented(checkpoint, consent)
     if str(Path(repository).expanduser().resolve()) != checkpoint[
         "repository"
@@ -394,6 +398,8 @@ def recover_transition(
     repository, *, checkpoint, consent, qualification, client, replay=False
 ):
     """Look up the original operation before an optional exact same-key replay."""
+    if isinstance(client, NativeClient):
+        raise BundleError("unsupported", "Use scoped v3 transition recovery")
     consented(checkpoint, consent)
     if str(Path(repository).expanduser().resolve()) != checkpoint[
         "repository"

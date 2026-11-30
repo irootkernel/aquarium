@@ -20,6 +20,19 @@ from adaptive_predicates import ABSENT, UNKNOWN, Decisions, item_domain
 from adaptive_qualification import qualify
 
 
+@pytest.fixture(scope="module", autouse=True)
+def v2_source_graphs(tmp_path_factory):
+    from test_procedure_alignment_contracts import materialize_historical_assets
+
+    global ASSETS
+    current = ASSETS
+    ASSETS = materialize_historical_assets(tmp_path_factory.mktemp("qualification-v2"))
+    try:
+        yield
+    finally:
+        ASSETS = current
+
+
 def bound(document, mapping):
     return {
         **mapping,
@@ -33,9 +46,9 @@ def bound(document, mapping):
 
 
 def known(family):
-    raw = (
-        ASSETS / "podway/procedures" / ("aquarium-" + family + "-v2.yaml")
-    ).read_bytes()
+    from test_procedure_alignment_contracts import historical_package_file
+
+    raw = historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     document = yaml.safe_load(raw)
     return document, bound(document, reference_mapping(raw))
 
@@ -56,15 +69,17 @@ def with_review(document, mapping, context):
         registry["aquarium.goal.review-control/v2"]["fields"]["route-binding-result"]
     )
     fields["route-binding-result"] = route
+    from test_procedure_alignment_contracts import historical_package_file
+
     native = yaml.safe_load(
-        (ASSETS / "podway/procedures/aquarium-task-v2.yaml").read_bytes()
+        historical_package_file("podway/procedures/aquarium-task-v2.yaml")
     )
     native_items = {
         item["id"]: item
         for item in native["node_definitions"]["review-record"]["items"]
     }
     goal = yaml.safe_load(
-        (ASSETS / "podway/procedures/aquarium-goal-v2.yaml").read_bytes()
+        historical_package_file("podway/procedures/aquarium-goal-v2.yaml")
     )
     native_items.update(
         {
@@ -221,11 +236,13 @@ def with_review(document, mapping, context):
 
 
 def adaptive(*, performance=False):
+    from test_procedure_alignment_contracts import historical_package_file
+
     document = yaml.safe_load(
-        (ASSETS / "adaptive/reusable/task-goal-control.yaml").read_bytes()
+        historical_package_file("adaptive/reusable/task-goal-control.yaml")
     )
     mapping = json.loads(
-        (ASSETS / "adaptive/reusable/task-goal-control.binding.json").read_bytes()
+        historical_package_file("adaptive/reusable/task-goal-control.binding.json")
     )
     document["id"] = "aquarium-adapt-task-proof"
     document["version"] = "1"

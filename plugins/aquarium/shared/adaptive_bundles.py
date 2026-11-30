@@ -161,7 +161,7 @@ def bundle_members(generation):
     return ("procedure.yaml", "binding.json")
 
 
-def verified_bundle(repository, path, *, generation=2):
+def verified_bundle(repository, path, *, generation=3):
     binding_bytes = read_regular(repository, path / "binding.json")
     try:
         binding = parse_definition(binding_bytes)
@@ -220,7 +220,7 @@ def verified_bundle(repository, path, *, generation=2):
     }
 
 
-def local_status(repository, path, *, generation=2):
+def local_status(repository, path, *, generation=3):
     paths = [
         str((path / name).relative_to(repository))
         for name in bundle_members(generation)
@@ -275,7 +275,7 @@ def resolve_bundle(
     native_identity=None,
     bootstrap=None,
     bundle_id=None,
-    generation=2,
+    generation=3,
 ):
     """Resolve valid adopted content; unrelated invalid entries remain diagnostics."""
     repository = Path(repository).resolve()
@@ -426,7 +426,7 @@ def publication_lock(repository):
         os.close(descriptor)
 
 
-def _ignored_local(repository, root, bundle_id, local_name=".local", *, generation=2):
+def _ignored_local(repository, root, bundle_id, local_name=".local", *, generation=3):
     local = root / local_name
     relative = str(local.relative_to(repository))
     target = local / bundle_id
@@ -500,10 +500,12 @@ def publish_bundle(
     *,
     qualify,
     native_identity=None,
-    generation=2,
+    generation=3,
     group_source=None,
 ):
     """Publish only an exact qualified candidate, atomically and without replacement."""
+    if type(generation) is not int or generation != 3:
+        raise BundleError("unsupported", "Publication requires Aquarium generation 3")
     if not callable(native_identity):
         raise BundleError(
             "not-established", "Publication needs native identity verification"
@@ -515,31 +517,18 @@ def publish_bundle(
         raise BundleError(
             "unsupported", "Write root is outside the approved searched roots"
         )
-    if generation == 3:
-        key = pair_key(binding)
-        if (
-            group_source is None
-            or sha256(source) != binding["base"]["source_sha256"]
-            or sha256(group_source) != binding["group"]["source_sha256"]
-        ):
-            raise BundleError("corrupt", "Candidate pair bytes differ from binding")
-    else:
-        if (
-            group_source is not None
-            or sha256(source) != binding["procedure"]["source_sha256"]
-        ):
-            raise BundleError(
-                "corrupt", "Candidate source bytes differ from the binding"
-            )
-        key = native_key(binding)
+    key = pair_key(binding)
+    if (
+        group_source is None
+        or sha256(source) != binding["base"]["source_sha256"]
+        or sha256(group_source) != binding["group"]["source_sha256"]
+    ):
+        raise BundleError("corrupt", "Candidate pair bytes differ from binding")
     names = bundle_members(generation)
     bundle_id = definition_id(binding)
 
     def check(raw, actual_binding, group):
-        if generation == 3:
-            qualify(raw, actual_binding, group_source=group)
-        else:
-            qualify(raw, actual_binding)
+        qualify(raw, actual_binding, group_source=group)
 
     check(source, binding, group_source)
     preflight = resolve_bundle(

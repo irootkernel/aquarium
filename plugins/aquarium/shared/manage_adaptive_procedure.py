@@ -9,15 +9,185 @@ import sys
 from pathlib import Path
 
 
-def transition_json(path):
-    from adaptive_bundles import BundleError
+def local_inputs(arguments, qualification):
+    from adaptive_admission import NativeClient, check_selected_pair, installed_package
+    from adaptive_bundles import roots_for
+    from adaptive_definitions import definition_id
+    from adaptive_entrypoint import generation_for
+    from adaptive_execution import invocation_assignment, scoped_runtime_preflight
+    from adaptive_native_runtime import require, strict_json
 
-    try:
-        return json.loads(Path(path).read_text())
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise BundleError(
-            "invalid-input", "Transition input is not readable JSON"
-        ) from error
+    generation_for(arguments.generation)
+    action = arguments.action
+    required, optional = {
+        "inspect": ("source group binding", "graph qualification review_route"),
+        "retain": ("source group binding write_root qualification", "review_route"),
+        "resume": ("qualification", "session bootstrap review_route"),
+        "context": ("qualification", "session bootstrap review_route"),
+        "transition-plan": (
+            "qualification transition_input",
+            "session bootstrap review_route",
+        ),
+        "apply": ("qualification operation_input", "review_route consent"),
+        "transition-recover": (
+            "qualification transition_input",
+            "review_route consent",
+        ),
+    }.get(action, ("", ""))
+    require(
+        action != "transition", "V3 preserve-start must use apply", "authority-required"
+    )
+    if arguments.installed_package is not None and action == "inspect":
+        require(
+            arguments.entrypoint in {"epic-handler", "epic-squad"},
+            "Choose an Epic package owner",
+        )
+        required, optional = "installed_package graph", ""
+
+    required, optional = set(required.split()), set(optional.split())
+    supplied = {
+        name
+        for name in [
+            "source",
+            "group",
+            "binding",
+            "graph",
+            "installed_package",
+            "write_root",
+            "qualification",
+            "review_route",
+            "session",
+            "bootstrap",
+            "operation_input",
+            "transition_input",
+            "consent",
+            "replay",
+            "customization_basis",
+        ]
+        if getattr(arguments, name, None) is not None
+        and getattr(arguments, name) is not False
+    }
+    if qualification is not None:
+        supplied.add("qualification")
+    require(
+        required <= supplied <= required | optional,
+        "Missing or conflicting action arguments",
+        "invalid-arguments",
+    )
+    require(
+        all(getattr(arguments, name, None) != "" for name in supplied),
+        "Action arguments must be nonempty",
+        "invalid-arguments",
+    )
+    if arguments.installed_package is not None:
+        package = installed_package(arguments.installed_package, generation=3)
+        require(
+            arguments.entrypoint in package["binding"]["entrypoints"],
+            "Installed pair does not support the selected entrypoint",
+            "incompatible",
+        )
+    if qualification is None and arguments.qualification:
+        qualification = strict_json(Path(arguments.qualification).read_bytes())
+    repository = Path(arguments.repository).expanduser().resolve()
+    request_path = arguments.operation_input or arguments.transition_input
+    operation = strict_json(Path(request_path).read_bytes()) if request_path else None
+    consent = (
+        strict_json(Path(arguments.consent).read_bytes()) if arguments.consent else None
+    )
+    if arguments.source:
+        paths, _, binding = check_selected_pair(
+            repository,
+            arguments.source,
+            arguments.group,
+            arguments.binding,
+            arguments.entrypoint,
+        )
+        roots = roots_for(repository, arguments.root)
+        require(
+            all(any(path.is_relative_to(root) for root in roots) for path in paths),
+            "Selected pair is outside the approved roots",
+            "unsafe",
+        )
+        route = arguments.review_route
+        if binding["family"] in {"design", "diagnosis"}:
+            allowed = {"not-applicable"}
+        else:
+            allowed = {"mulgae", "herdr", "subagent-review", "waived"}
+            if arguments.entrypoint == "epic-squad":
+                allowed.add("not-required")
+        require(
+            route is None or route in allowed,
+            "Review route is unavailable for the selected entrypoint",
+            "route-unavailable",
+        )
+        if qualification is not None:
+            assignment = invocation_assignment(qualification)
+            plan = assignment["target"]["procedure_plan"]
+            generation_for(plan.get("generation", arguments.generation))
+            require(
+                plan.get("entrypoint") == arguments.entrypoint
+                and plan.get("family") == binding["family"]
+                and Path(assignment["work"]["repository"]).resolve() == repository,
+                "Selected invocation differs from the qualified pair or worktree",
+                "incompatible",
+            )
+            require(
+                assignment["authority"]["review"].get("route") in allowed
+                and (
+                    route is None
+                    or route == assignment["authority"]["review"].get("route")
+                ),
+                "Selected review route differs from its assignment",
+                "route-unavailable",
+            )
+            if action == "retain":
+                from adaptive_suitability import retention_scope
+
+                prepared = assignment["target"].get("prepared_definition")
+                require(
+                    prepared is None
+                    or (
+                        isinstance(prepared, dict)
+                        and prepared.get("generation") == 3
+                        and prepared.get("bundle_id") == definition_id(binding)
+                        and prepared.get("base") == binding["base"]
+                        and prepared.get("group") == binding["group"]
+                    ),
+                    "Prepared assignment differs from the selected v3 pair",
+                    "incompatible",
+                )
+                retention_scope(
+                    repository,
+                    assignment,
+                    NativeClient(
+                        repository,
+                        arguments.podway or "",
+                        generation=arguments.generation,
+                    ),
+                    roots=roots,
+                    write_root=arguments.write_root,
+                )
+    if action in {
+        "resume",
+        "context",
+        "apply",
+        "transition-plan",
+        "transition-recover",
+    }:
+        scoped_runtime_preflight(
+            repository,
+            arguments.root,
+            arguments.entrypoint,
+            qualification,
+            route=arguments.review_route,
+            session=arguments.session,
+            bootstrap=arguments.bootstrap,
+            operation=operation,
+            consent=consent,
+            readback_only=action == "transition-recover",
+            proposing=action == "transition-plan",
+        )
+    return qualification, operation, consent
 
 
 def main():
@@ -39,7 +209,7 @@ def main():
     parser.add_argument("--root", action="append", default=[])
     parser.add_argument("--source")
     parser.add_argument("--group", help="Exact v3 Execution Group source")
-    parser.add_argument("--generation", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--generation", type=int, choices=(3,), default=3)
     parser.add_argument("--operation-input", help="Closed v3 native operation JSON")
     parser.add_argument(
         "--installed-package",
@@ -84,62 +254,52 @@ def main():
     from adaptive_entrypoint import EntryPointError, branch
 
     try:
-        if arguments.generation == 2 and (
-            arguments.action == "apply" or arguments.group or arguments.operation_input
-        ):
-            raise EntryPointError("Group selection and apply require --generation 3")
-        if arguments.operation_input and arguments.action != "apply":
-            raise EntryPointError("--operation-input requires apply")
-        if arguments.graph and arguments.action != "inspect":
-            raise EntryPointError("--graph requires inspect")
-        if arguments.installed_package is not None and (
-            not arguments.graph
-            or arguments.entrypoint not in {"epic-handler", "epic-squad"}
-            or arguments.podway_opt_out
-            or any(
-                value is not None
-                for value in (
-                    arguments.source,
-                    arguments.binding,
-                    arguments.qualification,
-                )
-            )
-        ):
-            raise EntryPointError(
-                "--installed-package requires Epic Handler or Squad graph inspection without "
-                "--source, --binding, --qualification or --podway-opt-out"
-            )
         skipped = branch(
             arguments.repository, arguments.entrypoint, opt_out=arguments.podway_opt_out
         )
-    except EntryPointError as error:
-        print(
-            json.dumps(
-                {
-                    "status": error.code,
-                    "message": str(error),
-                    "interpreter": sys.executable,
-                    "details": {},
-                }
+        if skipped is not None:
+            if any(
+                (
+                    arguments.source,
+                    arguments.group,
+                    arguments.binding,
+                    arguments.operation_input,
+                    arguments.session,
+                    arguments.transition_input,
+                    arguments.consent,
+                    arguments.installed_package,
+                )
+            ):
+                raise EntryPointError("Podway opt-out conflicts with native inputs")
+            print(json.dumps(skipped, sort_keys=True))
+            return 0
+        if arguments.entrypoint is None or not arguments.root:
+            raise EntryPointError(
+                "Native admission requires --entrypoint and approved --root values"
             )
+        from adaptive_bundles import BundleError
+
+        local = local_inputs(arguments, None)
+        arguments.podway = arguments.podway or shutil.which("podway")
+        if not arguments.podway:
+            raise BundleError(
+                "missing-prerequisite", "Podway executable is unavailable"
+            )
+        inspector_path = (
+            Path(__file__).resolve().parents[1]
+            / "skills/dev-setup/scripts/inspect_tools.py"
         )
-        return 2
-    if skipped is not None:
-        print(json.dumps(skipped, sort_keys=True))
+        spec = importlib.util.spec_from_file_location(
+            "adaptive_setup_inspector", inspector_path
+        )
+        inspector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inspector)
+        arguments.repository = str(
+            inspector.resolve_repository(arguments.repository, 30)
+        )
+        result = run_v3(arguments, local[0], local=local)
+        print(json.dumps(result, sort_keys=True))
         return 0
-    if arguments.entrypoint is None:
-        parser.error("Native admission requires --entrypoint")
-    if not arguments.root:
-        parser.error("Native admission requires at least one approved --root")
-    try:
-        from adaptive_admission import (
-            NativeClient,
-            retain_selected,
-            selected_session,
-            selected_source,
-            session_context,
-        )
-        from adaptive_bundles import BundleError, sha256
     except ModuleNotFoundError as error:
         print(
             json.dumps(
@@ -155,235 +315,7 @@ def main():
             )
         )
         return 2
-    try:
-        arguments.podway = arguments.podway or shutil.which("podway")
-        if not arguments.podway:
-            raise BundleError(
-                "missing-prerequisite", "Podway executable is unavailable"
-            )
-        if (
-            arguments.action in {"inspect", "retain"}
-            and not arguments.source
-            and arguments.installed_package is None
-        ):
-            raise BundleError(
-                "invalid-arguments", "Source is required for inspect or retain"
-            )
-        qualification = (
-            (
-                transition_json(arguments.qualification)
-                if arguments.action.startswith("transition")
-                else json.loads(Path(arguments.qualification).read_text())
-            )
-            if arguments.qualification
-            else None
-        )
-        if qualification is not None:
-            from adaptive_execution import invocation_assignment
-
-            invocation_assignment(qualification)
-        inspector_path = (
-            Path(__file__).resolve().parents[1]
-            / "skills/dev-setup/scripts/inspect_tools.py"
-        )
-        spec = importlib.util.spec_from_file_location(
-            "adaptive_setup_inspector", inspector_path
-        )
-        inspector = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(inspector)
-        try:
-            arguments.repository = str(
-                inspector.resolve_repository(arguments.repository, 30)
-            )
-            if arguments.generation == 3:
-                result = run_v3(arguments, qualification)
-                print(json.dumps(result, sort_keys=True))
-                return 0
-            if arguments.action.startswith("transition"):
-                from adaptive_supersede import (
-                    execute_transition,
-                    prepare_transition,
-                    recover_transition,
-                )
-
-                if not arguments.transition_input or qualification is None:
-                    raise BundleError(
-                        "invalid-arguments",
-                        "Transition needs its ordinary qualification and exact input",
-                    )
-                value = transition_json(arguments.transition_input)
-                if not isinstance(value, dict):
-                    raise BundleError(
-                        "invalid-input", "Transition input must be an object"
-                    )
-                client = NativeClient(arguments.repository, arguments.podway)
-                if arguments.action == "transition-plan":
-                    fields = {
-                        "title",
-                        "reason",
-                        "missing_topology",
-                        "pending_operations",
-                        "remaining_authority",
-                        "effects_reconciled",
-                        "idempotency_key",
-                    }
-                    if not fields.issubset(value) or {
-                        "repository",
-                        "roots",
-                        "qualification",
-                        "client",
-                    }.intersection(value):
-                        raise BundleError(
-                            "invalid-input",
-                            "Transition plan has missing or conflicting inputs",
-                        )
-                    if not isinstance(value["effects_reconciled"], bool):
-                        raise BundleError(
-                            "invalid-input", "effects_reconciled must be a boolean"
-                        )
-                    result = prepare_transition(
-                        arguments.repository,
-                        roots=arguments.root,
-                        qualification=qualification,
-                        client=client,
-                        **{name: value[name] for name in fields},
-                    )
-                else:
-                    consent = (
-                        transition_json(arguments.consent)
-                        if arguments.consent
-                        else None
-                    )
-                    kwargs = {
-                        "checkpoint": value,
-                        "consent": consent,
-                        "qualification": qualification,
-                        "client": client,
-                    }
-                    result = (
-                        recover_transition(
-                            arguments.repository, replay=arguments.replay, **kwargs
-                        )
-                        if arguments.action == "transition-recover"
-                        else execute_transition(arguments.repository, **kwargs)
-                    )
-                print(json.dumps(result, sort_keys=True))
-                return 0
-            if arguments.action == "context":
-                from adaptive_execution import execution_context
-
-                result = execution_context(
-                    arguments.repository,
-                    roots=arguments.root,
-                    entrypoint=arguments.entrypoint,
-                    qualification=qualification,
-                    client=NativeClient(arguments.repository, arguments.podway),
-                    session=arguments.session,
-                    bootstrap=arguments.bootstrap,
-                    route=arguments.review_route,
-                )
-                print(json.dumps(result, sort_keys=True))
-                return 0
-            diagnostic = inspector.inspect_selected_podway(
-                Path(arguments.repository),
-                30,
-                source=arguments.source,
-                roots=arguments.root,
-                entrypoint=arguments.entrypoint,
-                route=arguments.review_route,
-                resume=arguments.action == "resume",
-                bootstrap=arguments.bootstrap,
-                customization_basis=arguments.customization_basis,
-                executable=arguments.podway,
-                binding_path=arguments.binding,
-                qualification=qualification,
-                **({"graph": True} if arguments.graph else {}),
-                **(
-                    {"package_locator": arguments.installed_package}
-                    if arguments.installed_package is not None
-                    else {}
-                ),
-            )
-        except inspector.InspectionError as error:
-            raise BundleError(
-                error.code, str(error), {"inspection_exit_code": error.exit_code}
-            ) from error
-        selected = diagnostic["selected_procedure"]
-        if arguments.graph:
-            if "graph" in selected:
-                print(json.dumps(selected, sort_keys=True))
-                return 0 if selected["status"] == "ready" else 2
-            if selected["status"] == "ready":
-                raise BundleError(
-                    "not-established", "Verified graph readback is unavailable"
-                )
-        if selected["status"] != "ready" and not (
-            arguments.action == "retain" and selected["status"] == "session-conflict"
-        ):
-            raise BundleError(
-                selected["status"],
-                selected.get("message", "Selected source needs reconciliation"),
-                selected.get("details", selected),
-            )
-        client = NativeClient(arguments.repository, arguments.podway)
-        observation = client.health()
-        kwargs = {
-            "roots": arguments.root,
-            "entrypoint": arguments.entrypoint,
-            "route": arguments.review_route,
-            "client": client,
-            "qualification": qualification,
-        }
-        if arguments.action == "resume":
-            if observation is None:
-                raise BundleError(
-                    "missing-session", "There is no native session to resume"
-                )
-            result = selected_session(
-                arguments.repository,
-                observation["status"]["procedure"],
-                bootstrap=arguments.bootstrap,
-                **kwargs,
-            )
-        else:
-            if not arguments.source:
-                raise BundleError(
-                    "invalid-arguments", "Source is required for inspect or retain"
-                )
-            kwargs.update(runtime_ready=True, binding_path=arguments.binding)
-            if arguments.action == "retain":
-                if not arguments.write_root:
-                    raise BundleError(
-                        "invalid-arguments", "Retention needs an approved write root"
-                    )
-                result = retain_selected(
-                    arguments.repository,
-                    Path(arguments.source),
-                    write_root=arguments.write_root,
-                    **kwargs,
-                )
-            else:
-                result = selected_source(
-                    arguments.repository, Path(arguments.source), **kwargs
-                )
-        result["session"] = session_context(observation, result["binding"])
-        if arguments.action == "retain":
-            result["status"] = "retained"
-        elif result["session"].get("definition_conflict"):
-            result["status"] = "session-conflict"
-
-        def public(value):
-            if isinstance(value, bytes):
-                return {"sha256": sha256(value), "byte_size": len(value)}
-            if isinstance(value, dict):
-                return {key: public(item) for key, item in value.items()}
-            if isinstance(value, list):
-                return [public(item) for item in value]
-            return value
-
-        print(json.dumps(public(result), sort_keys=True))
-        return 2 if result["status"] == "session-conflict" else 0
-    except (BundleError, ValueError, KeyError, TypeError, OSError) as error:
+    except (EntryPointError, ValueError, OSError, KeyError, TypeError) as error:
         print(
             json.dumps(
                 {
@@ -397,7 +329,7 @@ def main():
         return 2
 
 
-def run_v3(arguments, qualification):
+def run_v3(arguments, qualification, *, local=None):
     from adaptive_admission import NativeClient, selected_pair_graph
     from adaptive_execution import (
         execution_context,
@@ -405,12 +337,17 @@ def run_v3(arguments, qualification):
         scoped_apply,
         scoped_retain,
     )
-    from adaptive_native_runtime import checked_apply, require, strict_json
+    from adaptive_native_runtime import require
 
+    qualification, operation, consent = (
+        local if local is not None else local_inputs(arguments, qualification)
+    )
     repository = Path(arguments.repository)
     client = NativeClient(repository, arguments.podway, generation=3)
     action = arguments.action
     if action == "inspect":
+        if qualification is None and arguments.review_route is not None:
+            qualification = {"context": {"review": {"route": arguments.review_route}}}
         result = selected_pair_graph(
             repository,
             arguments.source,
@@ -459,13 +396,7 @@ def run_v3(arguments, qualification):
             route=arguments.review_route,
         )
         if action == "transition-plan":
-            require(
-                arguments.transition_input,
-                "Transition plan needs a proposed preserve request",
-            )
-            proposed = checked_apply(
-                strict_json(Path(arguments.transition_input).read_bytes())
-            )
+            proposed = operation
             expected = current["expected"]
             require(
                 proposed["command"] == "session.start_replace"
@@ -484,16 +415,6 @@ def run_v3(arguments, qualification):
                 "reason": proposed["input"]["reason"],
             }
         return current
-    if action == "transition":
-        require(False, "V3 preserve-start must use apply", "authority-required")
-    path = (
-        arguments.operation_input if action == "apply" else arguments.transition_input
-    )
-    require(path, "Missing exact v3 operation input")
-    operation = strict_json(Path(path).read_bytes())
-    consent = (
-        strict_json(Path(arguments.consent).read_bytes()) if arguments.consent else None
-    )
     return scoped_apply(
         repository,
         arguments.root,

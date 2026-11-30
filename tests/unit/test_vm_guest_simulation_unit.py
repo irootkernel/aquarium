@@ -1455,7 +1455,7 @@ class SequenceSimulationTest(unittest.TestCase):
 
     def _preservation_prerequisites(self, job: Path) -> None:
         run_root = job / "acceptance-run"
-        environment = self.base_env()
+        environment = {**self.base_env(), "FAKE_PODWAY_PROFILE": "legacy-v0.2.14"}
         check = subprocess.run(
             [
                 environment["AQUARIUM_GUEST_PODWAY"],
@@ -3418,6 +3418,319 @@ class FailClosedPathRootsTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("non-empty absolute", result.stderr + result.stdout)
+
+
+class Store16CandidateSimulationTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(
+            prefix="aquarium-t237-candidate-", dir="/tmp"
+        )
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name).resolve()
+        self.repository = root / "checkout"
+        self.repository.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.repository)], check=True)
+        self.home = root / "home"
+        self.home.mkdir()
+        self.state = root / "state.json"
+        self.state.write_text("{}")
+        self.executable = root / "podway"
+        shutil.copyfile(FIXTURES / "fake_podway.py", self.executable)
+        self.executable.chmod(0o700)
+        self.environment = {
+            **os.environ,
+            "HOME": str(self.home),
+            "CODEX_HOME": str(self.home / ".codex"),
+            "PATH": f"{root}:/usr/bin:/bin",
+            "FAKE_PODWAY_PROFILE": "candidate-v0.2.19",
+            "FAKE_PODWAY_STATE": str(self.state),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        self.local_root = self.repository / ".podway/procedures/.local"
+        self.local_root.mkdir(parents=True)
+        (self.repository / ".podway/config.yaml").write_text(
+            "schema: podway.workspace/v2\n"
+        )
+        (self.repository / ".gitignore").write_text("/.podway/procedures/.local/\n")
+        self.workspace = "00000000-0000-4000-8000-000000000001"
+
+    def execute(self, argv):
+        return subprocess.run(
+            argv,
+            cwd=self.repository,
+            env=self.environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_candidate_store16_selected_pair_and_context(self):
+        sys.path.insert(0, str(REPOSITORY / "plugins/aquarium/shared"))
+        self.addCleanup(sys.path.pop, 0)
+        from adaptive_bundles import sha256
+        from adaptive_definitions import (
+            BASE_V3,
+            GROUP_V1,
+            canonical_json,
+            definition_id,
+            native_document,
+            pair_key,
+        )
+        from test_adaptive_admission_v3_unit import package
+
+        base, group, binding = package("aquarium-goal-v3")
+        identifier = definition_id(binding)
+        retained = self.local_root / identifier
+        retained.mkdir()
+        for name, payload in (
+            ("procedure.yaml", base),
+            ("group.yaml", group),
+            ("binding.json", canonical_json(binding)),
+        ):
+            (retained / name).write_bytes(payload)
+        authoring = self.state.with_name("sources.json")
+        authoring.write_bytes(
+            canonical_json(
+                {
+                    sha256(base): native_document(base, BASE_V3),
+                    sha256(group): native_document(group, GROUP_V1),
+                }
+            )
+        )
+        self.environment["FAKE_PODWAY_AUTHORING"] = str(authoring)
+        prep_root = ".podway/procedures"
+        qualification = self.local_root / "qualification.json"
+        base_key, group_key = pair_key(binding)
+        started = self.execute(
+            [
+                str(self.executable),
+                "--contract-generation",
+                "2",
+                "start",
+                "--procedure",
+                str(retained / "procedure.yaml"),
+                "--expect-procedure-digest",
+                binding["base"]["digest"],
+                "--task",
+                "Store 16 simulator",
+                "--if-workspace-uuid",
+                self.workspace,
+                "--idempotency-key",
+                "candidate-fixture-start",
+                "--json",
+            ]
+        )
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+        start = json.loads(started.stdout)
+        self.assertEqual(start["schema"], "podway.output/v4")
+        self.assertEqual(
+            start["result"]["schema"], "podway.successor-session-start-result/v1"
+        )
+        session = start["result"]["session_id"]
+        qualification.write_bytes(
+            canonical_json(
+                {
+                    "assignment": {
+                        "schema": "aquarium.assignment/v3",
+                        "role": "executor",
+                        "purpose": "Store 16 simulator",
+                        "instructions": "Inspect the retained pair.",
+                        "checkpoint": "store16",
+                        "native": {"harness": "candidate"},
+                        "procedure": None,
+                        "evidence": [],
+                        "gaps": [],
+                        "deliverables": ["Selected pair"],
+                        "success_criteria": ["Exact scoped cursor"],
+                        "work": {
+                            "repository": str(self.repository),
+                            "workflow_owner": "aquarium:epic-handler",
+                        },
+                        "target": {
+                            "procedure_plan": {
+                                "generation": 3,
+                                "family": "goal",
+                                "entrypoint": "epic-handler",
+                            }
+                        },
+                        "authority": {
+                            "allowed": ["read"],
+                            "excluded": ["mutation"],
+                            "review": {"route": "mulgae"},
+                        },
+                    },
+                    "v3_runtime": {
+                        "workspace": self.workspace,
+                        "bundle_id": identifier,
+                        "pairs": {
+                            identifier: {"base_key": base_key, "group_key": group_key}
+                        },
+                    },
+                }
+            )
+        )
+        inspector = (
+            REPOSITORY / "plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py"
+        )
+        locator = [
+            sys.executable,
+            "-B",
+            str(inspector),
+            "--repository",
+            str(self.repository),
+            "--podway-root",
+            prep_root,
+            "--podway-entrypoint",
+            "epic-handler",
+        ]
+        selected = self.execute(
+            locator
+            + [
+                "--podway-review-route",
+                "mulgae",
+                "--selected-podway-source",
+                str(retained / "procedure.yaml"),
+                "--podway-group",
+                str(retained / "group.yaml"),
+                "--podway-binding",
+                str(retained / "binding.json"),
+            ]
+        )
+        self.assertEqual(selected.returncode, 0, selected.stdout + selected.stderr)
+        self.assertEqual(
+            json.loads(selected.stdout)["selected_procedure"]["base_key"],
+            list(base_key),
+        )
+        resumed = self.execute(
+            locator
+            + ["--resume-selected-podway", "--podway-qualification", str(qualification)]
+        )
+        self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+        self.assertEqual(
+            json.loads(resumed.stdout)["selected_procedure"]["session"]["cursor"][
+                "session"
+            ],
+            session,
+        )
+        manage = REPOSITORY / "plugins/aquarium/shared/manage_adaptive_procedure.py"
+        context = self.execute(
+            [
+                sys.executable,
+                "-B",
+                str(manage),
+                "context",
+                "--repository",
+                str(self.repository),
+                "--root",
+                prep_root,
+                "--entrypoint",
+                "epic-handler",
+                "--session",
+                session,
+                "--podway",
+                str(self.executable),
+                "--qualification",
+                str(qualification),
+            ]
+        )
+        self.assertEqual(context.returncode, 0, context.stdout + context.stderr)
+        self.assertEqual(
+            json.loads(context.stdout)["expected"]["cursor"]["session"], session
+        )
+
+    def test_candidate_store_refusals_preserve_state(self):
+        for generation, writer, expected in (
+            (15, "v0.2.17", "LEGACY_RUNTIME_STATE_UNSUPPORTED"),
+            (16, "v0.2.18", "WORKSPACE_CONTRACT_MISMATCH"),
+        ):
+            with self.subTest(expected=expected):
+                self.state.write_text(
+                    json.dumps(
+                        {
+                            str(self.repository): {
+                                "uuid": self.workspace,
+                                "generation": generation,
+                                "writer": writer,
+                            }
+                        }
+                    )
+                )
+                marker = self.repository / ".podway/store-marker"
+                marker.write_text(writer)
+
+                def snapshot():
+                    return {
+                        str(path.relative_to(self.repository)): path.read_bytes()
+                        for path in self.repository.joinpath(".podway").rglob("*")
+                        if path.is_file()
+                    }
+
+                before, state = snapshot(), self.state.read_bytes()
+                result = self.execute(
+                    [
+                        str(self.executable),
+                        "--contract-generation",
+                        "2",
+                        "--worktree",
+                        str(self.repository),
+                        "--json",
+                        "workspace",
+                        "show",
+                    ]
+                )
+                self.assertNotEqual(result.returncode, 0)
+                body = json.loads(result.stdout)
+                self.assertEqual(body["schema"], "podway.error/v2")
+                self.assertEqual(body["code"], expected)
+                details = body["details"]
+                recovery = details["recovery"]
+                self.assertTrue(recovery["reason"].strip())
+                self.assertLessEqual(len(recovery["reason"]), 256)
+                if generation == 15:
+                    self.assertEqual(
+                        details,
+                        {
+                            "schema": "podway.legacy-runtime-state-unsupported-details/v2",
+                            "store_schema_version": 15,
+                            "markers": [],
+                            "recovery": {
+                                "action": "reset_legacy_state",
+                                "command": "workspace.reset_all",
+                                "argv": [
+                                    "podway",
+                                    "--json",
+                                    "reset",
+                                    "--all",
+                                    "--yes",
+                                    "--idempotency-key",
+                                    "<new-idempotency-key>",
+                                ],
+                                "reason": recovery["reason"],
+                                "requires_explicit_authorization": True,
+                            },
+                        },
+                    )
+                else:
+                    from adaptive_native_runtime import MANIFEST
+
+                    self.assertEqual(
+                        details,
+                        {
+                            "schema": "podway.workspace-contract-mismatch-details/v2",
+                            "actual_product_version": writer,
+                            "actual_contract_manifest_digest": "sha256:" + "c" * 64,
+                            "expected_contract_manifest_digest": MANIFEST,
+                            "recovery": {
+                                "action": "diagnose_writer",
+                                "command": "version",
+                                "argv": ["podway", "--json", "version", "--identity"],
+                                "reason": recovery["reason"],
+                                "requires_explicit_authorization": False,
+                            },
+                        },
+                    )
+                self.assertEqual(snapshot(), before)
+                self.assertEqual(self.state.read_bytes(), state)
 
 
 if __name__ == "__main__":

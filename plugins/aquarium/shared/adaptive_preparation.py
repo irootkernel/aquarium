@@ -15,12 +15,8 @@ import yaml
 from adaptive_admission import (
     explicit_binding,
     installed_package,
-    known_source,
-    qualify_known,
     read_package,
     read_pair_package,
-    reference_binding,
-    reference_mapping,
     selection_contract,
     source_records,
     squad_package_binding,
@@ -50,8 +46,6 @@ from adaptive_definitions import (
     capability_signatures,
     definition_id,
     native_document,
-    parse_definition,
-    validate_definition,
 )
 
 
@@ -152,65 +146,13 @@ def markdown_section(text, selector):
     return "".join(lines[body:end])
 
 
-def source_authority(repository, assignment, *, generation=2):
+def source_authority(repository, assignment, *, generation=3):
     """Read the actual managed slot and explicit adopted authority, not templates."""
-    if generation == 3:
-        return pair_source_authority(repository, assignment)
-    plan = assignment["target"]["procedure_plan"]
-    family = plan["family"]
-    filename = (
-        "aquarium-" + ("war-room" if family == "diagnosis" else family) + "-v2.yaml"
-    )
-    path = Path(".podway/procedures") / filename
-    sources = []
-    try:
-        raw = read_regular(repository, path)
-    except BundleError as error:
-        if error.code != "missing":
-            raise
-    else:
-        inspector_path = (
-            Path(__file__).resolve().parents[1]
-            / "skills/dev-setup/scripts/inspect_tools.py"
-        )
-        spec = importlib.util.spec_from_file_location(
-            "adaptive_static_source_authority", inspector_path
-        )
-        inspector = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(inspector)
-        current = (ASSETS / "podway/procedures" / filename).read_bytes()
-        digest = sha256(raw)
-        if raw == current:
-            classification = "current_canonical"
-        elif (
-            digest.removeprefix("sha256:")
-            in inspector.PODWAY_PRIOR_CANONICAL_SHA256[filename]
-        ):
-            classification = "prior_canonical"
-        elif raw == inspector.podway_v025_workaround_bytes(filename, current):
-            classification = "podway_v0.2.5_workaround"
-        else:
-            classification = "local_customization"
-        sources.append(
-            {
-                "path": str(path),
-                "sha256": digest,
-                "classification": classification,
-                "original_text": raw.decode("utf-8"),
-            }
-        )
-    adopted = [row for row in sources if row["classification"] == "local_customization"]
-    if adopted and not usable_reason(plan.get("customization_disposition")):
+    if type(generation) is not int or generation != 3:
         raise BundleError(
-            "not-established",
-            "Actual adopted managed source needs its existing-envelope preservation basis before selection",
-            {"adopted_sources": adopted},
+            "unsupported", "Source authority requires Aquarium generation 3"
         )
-    return {
-        "managed_sources": sources,
-        "preservation_basis": plan.get("customization_disposition"),
-        "semantic_completeness": "requires-independent-original-source-assessment",
-    }
+    return pair_source_authority(repository, assignment)
 
 
 def read_basis(repository, reference):
@@ -585,7 +527,7 @@ def discover(repository, plan):
                 "version": value["version"],
             }
         )
-    for version, record in source_records():
+    for version, record in source_records(generation=2):
         if "binding" not in record and "package" not in record:
             continue
         if plan.get("family") is not None and record["family"] != plan["family"]:
@@ -794,7 +736,7 @@ def fit(assignment, criteria, document, mapping, coverage):
     return result
 
 
-def select(repository, assignment, *, client=None, generation=2):
+def select(repository, assignment, *, client=None, generation=3):
     """Use caller-approved locations only; plan-only never calls a native tool."""
     validator_path = (
         Path(__file__).resolve().parents[1]
@@ -814,251 +756,13 @@ def select(repository, assignment, *, client=None, generation=2):
             "incompatible", "Preparation requires its ordinary Executor assignment"
         )
     plan = object_value(assignment["target"]["procedure_plan"], "procedure_plan")
-    if generation == 3:
-        return select_pair(repository, assignment)
-    object_rows(plan.get("candidates", []), "candidates")
-    for draft in object_rows(plan.get("drafts", []), "drafts"):
-        if draft.get("revision_of") is not None:
-            object_value(draft["revision_of"], "draft.revision_of")
-        if draft.get("kind") != "compose":
-            mapping = object_value(draft.get("mapping"), "draft.mapping")
-            object_value(mapping.get("nodes"), "draft.mapping.nodes")
-    if (
-        plan["family"] not in FAMILY_ENTRYPOINTS
-        or plan["entrypoint"] not in FAMILY_ENTRYPOINTS[plan["family"]]
-    ):
-        raise BundleError("incompatible", "Unsupported family/entrypoint pair")
-    criteria = requirements(repository, assignment)
-    authority_basis = source_authority(repository, assignment)
-    discovered, considered = discover(repository, plan)
-    known_discovered = []
-    for source in discovered:
-        try:
-            raw, _ = document(repository, source)
-            record, _ = known_source(raw)
-        except BundleError as error:
-            if isinstance(source.get("installed"), str) and "/" in source["installed"]:
-                raise
-            considered.append(
-                {
-                    "source": source.get("path", source.get("installed")),
-                    "status": error.code,
-                    "reason": str(error),
-                }
-            )
-            continue
-        if (
-            record["family"] == plan["family"]
-            and plan["entrypoint"] in reference_mapping(raw)["entrypoints"]
-        ):
-            known_discovered.append(source)
-    declared = {
-        entry.get("path", entry.get("installed"))
-        for entry in plan.get("candidates", [])
-    }
-    dismissed = object_value(plan.get("source_dispositions", {}), "source_dispositions")
-    if any(not usable_reason(value) for value in dismissed.values()):
-        raise BundleError(
-            "not-established",
-            "Known-source limitations need concrete current fit reasons",
-        )
-    considered.extend(
-        {"source": key, "status": "not-selected", "reason": reason}
-        for key, reason in dismissed.items()
-    )
-    for entry in plan.get("candidates", []):
-        try:
-            if isinstance(entry.get("installed"), str) and "/" in entry["installed"]:
-                package = installed_package(entry["installed"])
-                if plan["entrypoint"] not in package["binding"]["entrypoints"]:
-                    raise BundleError(
-                        "authority-required",
-                        "Installed package belongs to a different entrypoint",
-                    )
-            raw, native = document(repository, entry)
-            mapping = (
-                parse_definition(read_basis(repository, entry["binding"]))
-                if entry.get("binding")
-                else reference_mapping(raw)
-            )
-            record = None
-            try:
-                record, _ = known_source(raw)
-            except BundleError as error:
-                if error.code != "not-established":
-                    raise
-            if record is not None and "package" in record:
-                expected = record["binding"]
-                if (entry.get("binding") and mapping != expected) or plan[
-                    "entrypoint"
-                ] not in expected["entrypoints"]:
-                    raise BundleError(
-                        "authority-required",
-                        "Explicit package requires its exact entrypoint and binding",
-                    )
-                mapping = expected
-            if mapping.get("procedure", {}).get("source_sha256", sha256(raw)) != sha256(
-                raw
-            ):
-                raise BundleError(
-                    "source-drift", "Candidate binding and source bytes differ"
-                )
-            evidence = fit(assignment, criteria, native, mapping, entry["coverage"])
-            evidence["source_authority"] = authority_basis
-            known_adaptive = False
-            try:
-                known_source(raw)
-            except BundleError as error:
-                if error.code != "not-established":
-                    raise
-                from adaptive_suitability import established_reuse
+    from adaptive_entrypoint import EntryPointError, generation_for
 
-                if (
-                    not isinstance(entry.get("prior_suitability"), dict)
-                    or "procedure" not in mapping
-                ):
-                    raise BundleError(
-                        "not-established",
-                        "Existing adaptive reuse needs its actual prior ordinary suitability evidence and exact supported binding",
-                    ) from None
-                grant = assignment["authority"].get("preparation", {})
-                native_client = client if plan["mode"] == "prepare" else None
-                if (
-                    native_client is not None
-                    and grant.get("native_authoring") is not True
-                ):
-                    raise BundleError(
-                        "authority-required",
-                        "Current preparation authority does not cover native reuse checks",
-                    )
-                established_reuse(
-                    repository,
-                    raw,
-                    mapping,
-                    client=native_client,
-                    roots=grant.get("roots", plan["discovery_roots"]),
-                    prior=entry["prior_suitability"],
-                    criteria=criteria,
-                    context={
-                        **assignment["target"].get("qualification_context", {}),
-                        "review": assignment["authority"]["review"],
-                    },
-                )
-                known_adaptive = True
-            if "procedure" in mapping and not known_adaptive:
-                qualify_known(
-                    raw,
-                    mapping,
-                    {
-                        "procedure_id": native["id"],
-                        "procedure_version": native["version"],
-                        "procedure_digest": mapping["procedure"]["digest"],
-                    },
-                )
-            if not usable_reason(entry.get("reason")):
-                raise BundleError(
-                    "not-established", "Reuse needs a current work-specific reason"
-                )
-            evidence["review_continuity"].update(
-                status="known-contract-preserved",
-                next_owner="original-workflow-checkpoints",
-                reason="Exact known definition preserves its established structural review contract; actual selected review execution remains due.",
-            )
-            return {
-                "kind": "reuse",
-                "source": raw,
-                "document": native,
-                "mapping": mapping,
-                "entry": entry,
-                "reason": entry["reason"],
-                "plan": evidence,
-                "considered": considered,
-                "assessment": "preserve-original-checkpoints",
-                "known_adaptive": known_adaptive,
-                "prior_suitability": entry.get("prior_suitability")
-                if known_adaptive
-                else None,
-            }
-        except BundleError as error:
-            if error.details.get("candidate_reuse_pending"):
-                raise
-            if error.code in {
-                "source-drift",
-                "authority-required",
-                "native-invalid",
-                "unsafe",
-            }:
-                raise
-            considered.append(
-                {
-                    "source": entry.get("path", entry.get("installed")),
-                    "status": error.code,
-                    "reason": str(error),
-                    "details": error.details,
-                }
-            )
-    declared_hashes = {
-        entry["sha256"]
-        for entry in discovered
-        if entry.get("path", entry.get("installed")) in declared
-        or dismissed.get(entry.get("path", entry.get("installed")))
-    }
-    missing = {
-        entry["sha256"]: entry
-        for entry in known_discovered
-        if entry["sha256"] not in declared_hashes
-    }
-    if missing:
-        raise BundleError(
-            "not-established",
-            "Known reuse needs current fit consideration before generation",
-            {"discovered": list(missing.values()), "considered": considered},
-        )
-    for draft in sorted(
-        plan.get("drafts", []),
-        key=lambda entry: {"adapt": 0, "compose": 1, "author": 2}.get(entry["kind"], 3),
-    ):
-        composition = None
-        if draft["kind"] == "compose":
-            from adaptive_composition import compose
-
-            composition = compose(repository, draft)
-        if draft["kind"] not in {"adapt", "compose", "author"}:
-            raise BundleError("incompatible", "Unknown preparation strategy")
-        if draft["kind"] == "adapt":
-            document(repository, draft["base"])
-        current_document = composition["document"] if composition else draft["document"]
-        current_mapping = composition["mapping"] if composition else draft["mapping"]
-        evidence = fit(
-            assignment, criteria, current_document, current_mapping, draft["coverage"]
-        )
-        if composition:
-            evidence["composition"] = {
-                "origins": composition["origins"],
-                "parameters": composition["parameters"],
-                "qualification": composition["qualification"],
-            }
-        evidence["source_authority"] = authority_basis
-        if not usable_reason(draft.get("reason")):
-            raise BundleError(
-                "not-established", "Authoring needs a current work-specific reason"
-            )
-        return {
-            "kind": draft["kind"],
-            "document": copy.deepcopy(current_document),
-            "mapping": copy.deepcopy(current_mapping),
-            "composition_bases": composition["bases"] if composition else [],
-            "entry": draft,
-            "reason": draft["reason"],
-            "plan": evidence,
-            "considered": considered,
-            "assessment": "TASK-141-exact-target-suitability-required",
-        }
-    raise BundleError(
-        "not-established",
-        "No adequate definition or bounded authoring draft",
-        {"considered": considered, "criteria": criteria},
-    )
+    try:
+        generation_for(generation, plan.get("generation"))
+    except EntryPointError as error:
+        raise BundleError(error.code, str(error)) from error
+    return select_pair(repository, assignment)
 
 
 def author_checks(client, path, *, format_source, stage_descriptor=None):
@@ -1188,7 +892,7 @@ def verify_directory(repository, path, descriptor):
             )
 
 
-def cleanup_owned(parent, name, stage, failure, *, generation=2):
+def cleanup_owned(parent, name, stage, failure, *, generation=3):
     try:
         entry = os.stat(name, dir_fd=parent, follow_symlinks=False)
     except FileNotFoundError:
@@ -1409,7 +1113,9 @@ def select_pair(repository, assignment):
     candidates = object_rows(plan.get("candidates", []), "candidates")
     dismissed = object_value(plan.get("source_dispositions", {}), "source dispositions")
     declared = {
-        row.get("installed") or row.get("bundle") or row.get("base", {}).get("path")
+        row.get("installed")
+        or row.get("bundle")
+        or object_value(row.get("base", {}), "Candidate Base reference").get("path")
         for row in candidates
     }
     missing = [
@@ -1844,7 +1550,7 @@ def prepare_pair(repository, assignment, client):
 
 
 def prepare(
-    repository, assignment, *, client=None, bootstrap=False, opt_out=False, generation=2
+    repository, assignment, *, client=None, bootstrap=False, opt_out=False, generation=3
 ):
     from adaptive_entrypoint import EntryPointError, branch, generation_for
 
@@ -1859,311 +1565,4 @@ def prepare(
         return skipped
     repository = Path(repository).expanduser().resolve()
     generation_for(generation, plan.get("generation"))
-    if generation == 3:
-        return prepare_pair(repository, assignment, client)
-    selected = select(repository, assignment, client=client)
-    plan = assignment["target"]["procedure_plan"]
-    if plan["mode"] == "plan-only":
-        return {
-            "status": "planned",
-            "selection": {
-                key: value
-                for key, value in selected.items()
-                if key not in {"source", "document", "mapping", "entry"}
-            },
-            "writes": [],
-            "native_checks": "not-run",
-        }
-    if plan["mode"] != "prepare":
-        raise BundleError("incompatible", "Preparation mode is unsupported")
-    grant = assignment["authority"].get("preparation")
-    if (
-        not isinstance(grant, dict)
-        or grant.get("native_authoring") is not True
-        or client is None
-    ):
-        raise BundleError(
-            "authority-required",
-            "Existing envelope must cover native source preparation",
-        )
-    if Path(client.repository).resolve() != repository:
-        raise BundleError(
-            "unsafe", "Native source checks must use the preparation worktree"
-        )
-    roots = roots_for(repository, grant["roots"])
-    write_root = contained(repository, Path(grant["write_root"]))
-    if write_root not in roots or any(
-        root not in roots for root in roots_for(repository, plan["discovery_roots"])
-    ):
-        raise BundleError(
-            "authority-required",
-            "Preparation locations differ from disclosed discovery/write scope",
-        )
-    check_basis(repository, assignment, selected)
-    with publication_lock(repository):
-        native = copy.deepcopy(selected["document"])
-        if selected["kind"] != "reuse":
-            qualification = assignment["target"].get("qualification_context", {})
-            for invocation, retained in [
-                ("operation_contracts", "semantic_contracts"),
-                ("signatures", "capability_definitions"),
-            ]:
-                if qualification.get(invocation):
-                    destination = selected["mapping"].setdefault(retained, {})
-                    for key, value in qualification[invocation].items():
-                        if key in destination and destination[key] != value:
-                            raise BundleError(
-                                "incompatible",
-                                "Conflicting retained semantic definition",
-                            )
-                        destination[key] = copy.deepcopy(value)
-        if bootstrap and selected["kind"] != "reuse":
-            from adaptive_suitability import add_bootstrap
-
-            native, selected["mapping"] = add_bootstrap(native, selected["mapping"])
-        if selected["kind"] != "reuse":
-            native["id"], native["version"] = allocate_identity(
-                repository, roots, plan["family"], selected["entry"]
-            )
-        temporary = ".prepare-" + uuid.uuid4().hex
-        # Ignore and tracked-target checks precede every definition-byte write.
-        local = _ignored_local(
-            repository, write_root, temporary, local_name=".candidates"
-        )
-        stage = local / temporary
-        with directory(repository, local) as parent:
-            os.mkdir(temporary, dir_fd=parent)
-            stage_descriptor = os.open(
-                temporary, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
-            )
-            try:
-                if selected.get("composition_bases"):
-                    from adaptive_composition import verify_whole_sources
-
-                    verify_whole_sources(
-                        repository,
-                        selected["composition_bases"],
-                        client,
-                        stage,
-                        stage_descriptor,
-                    )
-                source = (
-                    selected["source"]
-                    if selected["kind"] == "reuse"
-                    else yaml.dump(
-                        native,
-                        Dumper=ProcedureDumper,
-                        sort_keys=False,
-                        allow_unicode=True,
-                        width=float("inf"),
-                    ).encode("utf-8")
-                )
-                write_new(stage_descriptor, "procedure.yaml", source)
-                verify_directory(repository, local, parent)
-                verify_directory(repository, stage, stage_descriptor)
-                semantic_before = None
-                if selected["mapping"].get("semantic_contracts"):
-                    validation = client.read(
-                        [
-                            "procedure",
-                            "validate",
-                            "--",
-                            str((stage / "procedure.yaml").relative_to(repository)),
-                        ],
-                        "procedure.validate",
-                        {"podway.procedure-diagnostics-result/v1"},
-                    )
-                    if not isinstance(validation.get("digest"), str):
-                        raise BundleError(
-                            "unsupported-runtime",
-                            "Native validation lacks semantic source identity",
-                        )
-                    semantic_before = (
-                        native["id"],
-                        native["version"],
-                        validation["digest"],
-                    )
-                preview, observations = author_checks(
-                    client,
-                    stage / "procedure.yaml",
-                    format_source=selected["kind"] != "reuse",
-                    stage_descriptor=stage_descriptor,
-                )
-                source = read_regular(repository, stage / "procedure.yaml")
-                if semantic_before is not None:
-                    observations["semantic_contract_validation"] = {
-                        "native": validation,
-                        "pre_format_tuple": semantic_before,
-                        "post_format_tuple": [
-                            preview[key]
-                            for key in (
-                                "procedure_id",
-                                "procedure_version",
-                                "procedure_digest",
-                            )
-                        ],
-                    }
-                    if tuple(semantic_before) != tuple(
-                        preview[key]
-                        for key in (
-                            "procedure_id",
-                            "procedure_version",
-                            "procedure_digest",
-                        )
-                    ):
-                        raise BundleError(
-                            "source-drift",
-                            "Native formatting changed the semantic contract target",
-                        )
-                    actual_definitions = yaml.safe_load(source)["node_definitions"]
-                    contracts = selected["mapping"]["semantic_contracts"]
-                    for key, definition in native["node_definitions"].items():
-                        contract = contracts.get(sha256(canonical_json(definition)))
-                        if contract is not None:
-                            identity = sha256(canonical_json(actual_definitions[key]))
-                            if (
-                                identity in contracts
-                                and contracts[identity] != contract
-                            ):
-                                raise BundleError(
-                                    "incompatible",
-                                    "Formatted semantic contract identity conflicts",
-                                )
-                            contracts[identity] = copy.deepcopy(contract)
-                if selected["kind"] == "reuse":
-                    binding = (
-                        selected["mapping"]
-                        if "procedure" in selected["mapping"]
-                        else reference_binding(source, preview)
-                    )
-                    if selected.get("known_adaptive"):
-                        from adaptive_suitability import established_reuse
-
-                        established_reuse(
-                            repository,
-                            source,
-                            binding,
-                            client=client,
-                            roots=grant["roots"],
-                            prior=selected["prior_suitability"],
-                            criteria=requirements(repository, assignment),
-                            context={
-                                **assignment["target"].get("qualification_context", {}),
-                                "review": assignment["authority"]["review"],
-                            },
-                        )
-                    else:
-                        qualify_known(source, binding, preview)
-                else:
-                    binding = {
-                        **selected["mapping"],
-                        "procedure": {
-                            "id": native["id"],
-                            "version": native["version"],
-                            "digest": preview["procedure_digest"],
-                            "source_sha256": sha256(source),
-                        },
-                    }
-                    validate_definition(binding)
-                expected = (
-                    binding["procedure"]["id"],
-                    binding["procedure"]["version"],
-                    binding["procedure"]["digest"],
-                )
-                if (
-                    tuple(client.identity(stage / "procedure.yaml")) != expected
-                    or sha256(read_regular(repository, stage / "procedure.yaml"))
-                    != binding["procedure"]["source_sha256"]
-                ):
-                    raise BundleError(
-                        "source-drift",
-                        "Exact source changed during native verification",
-                    )
-                check_basis(repository, assignment, selected)
-                candidate = definition_id(binding)
-                _ignored_local(
-                    repository, write_root, candidate, local_name=".candidates"
-                )
-                write_new(stage_descriptor, "binding.json", canonical_json(binding))
-                verify_directory(repository, local, parent)
-                verify_directory(repository, stage, stage_descriptor)
-                output = local / candidate
-                with directory(repository, output, allow_missing=True) as existing:
-                    if existing is not None:
-                        retained = verified_bundle(repository, output)
-                        if (
-                            retained["source"] != source
-                            or retained["binding"] != binding
-                            or tuple(client.identity(output / "procedure.yaml"))
-                            != expected
-                        ):
-                            raise BundleError(
-                                "corrupt", "Existing prepared candidate differs"
-                            )
-                    else:
-                        try:
-                            _rename_exclusive(parent, temporary, candidate)
-                        except FileExistsError as error:
-                            raise BundleError(
-                                "publication-conflict",
-                                "A competing candidate target was preserved",
-                            ) from error
-                        os.fsync(parent)
-                local_status(repository, output)
-                verify_directory(repository, local, parent)
-                retained = verified_bundle(repository, output)
-                if (
-                    retained["binding"] != binding
-                    or retained["source"] != source
-                    or tuple(client.identity(output / "procedure.yaml")) != expected
-                ):
-                    raise BundleError(
-                        "corrupt", "Published candidate could not be verified"
-                    )
-            finally:
-                failure = sys.exc_info()[1]
-                try:
-                    cleanup_owned(parent, temporary, stage_descriptor, failure)
-                finally:
-                    os.close(stage_descriptor)
-    result = copy.deepcopy(assignment)
-    result["target"]["prepared_definition"] = {
-        "kind": selected["kind"],
-        "reason": selected["reason"],
-        "bundle_id": definition_id(binding),
-        "procedure": binding["procedure"],
-        "path": str(output),
-        "source_path": str(output / "procedure.yaml"),
-        "binding_path": str(output / "binding.json"),
-        "coverage_plan": selected["plan"],
-        "assessment": selected["assessment"],
-        "adoption": "not-performed",
-        **(
-            {"prior_suitability": selected["prior_suitability"]}
-            if selected.get("known_adaptive")
-            else {}
-        ),
-        "storage": {
-            "directory": str(local),
-            "permitted_local_effects": [
-                "Create disclosed candidate directories",
-                "Exclusively create local self-ignore policy when needed",
-                "Retain complete execution-definition source and binding",
-            ],
-        },
-        "native": observations,
-    }
-    if selected.get("known_adaptive"):
-        from adaptive_suitability import current_basis
-
-        result["target"]["prepared_definition"]["reuse_basis"] = current_basis(
-            repository, result
-        )
-    return {
-        "status": "prepared",
-        "assignment": result,
-        "binding": binding,
-        "considered": selected["considered"],
-        "qualification": selected["assessment"],
-        "activation": "unchanged-handlers",
-    }
+    return prepare_pair(repository, assignment, client)

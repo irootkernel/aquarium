@@ -125,21 +125,29 @@ control = reusable.join("task-goal-control-v3.yaml")
 group_path = ->(base) { base.sub_ext("").to_s.sub(/-v3\z/, "-default-v3") + ".yaml" }
 v3_bases = managed_pairs + packaged_pairs + [control]
 v3_sources = v3_bases.map(&:to_s) + (managed_pairs + packaged_pairs).map(&group_path)
-procedures = (Dir[managed.join("*.yaml")] + v3_sources).uniq.sort
-assert(!procedures.empty?, "plugin has no procedures")
+managed_sources = managed_pairs.map(&:to_s) + managed_pairs.map(&group_path)
+assert(Dir.children(managed).map { |name| managed.join(name).to_s }.sort == managed_sources.sort,
+       "unexpected managed Procedure inventory")
+reusable_sources = v3_sources - managed_sources
+reusable_bindings = (packaged_pairs + [control]).map { |path| path.sub_ext(".binding.json").to_s }
+fragments = %w[common-epic-goal-v3.fragment.yaml common-epic-validation-v3.fragment.yaml
+               conditional-ui-v3.fragment.json technical-review-v3.fragment.json documentation-v3.fragment.json]
+assert(Dir.children(reusable).map { |name| reusable.join(name).to_s }.sort ==
+       (reusable_sources + reusable_bindings + fragments.map { |name| reusable.join(name).to_s }).sort,
+       "unexpected reusable Procedure inventory")
+(reusable_bindings + fragments.map { |name| reusable.join(name).to_s }).each do |filename|
+  definition = YAML.safe_load(read_file(Pathname.new(filename)), aliases: false)
+  schema = reusable_bindings.include?(filename) ? "aquarium.procedure-binding/v3" : "aquarium.procedure-fragment/v3"
+  assert(definition.fetch("schema") == schema, "unsupported reusable definition: #{filename}")
+end
+procedures = v3_sources.sort
 parsed = {}
 procedures.each do |filename|
   path = Pathname.new(filename)
   procedure = YAML.safe_load(read_file(path), aliases: false)
   parsed[filename] = procedure
   stem = path.basename(".yaml").to_s
-  expected_schema = if v3_bases.include?(path)
-                      "podway.procedure/v3"
-                    elsif v3_sources.include?(filename)
-                      "podway.execution-group/v1"
-                    else
-                      "podway.procedure/v2"
-                    end
+  expected_schema = v3_bases.include?(path) ? "podway.procedure/v3" : "podway.execution-group/v1"
   assert(procedure.fetch("schema") == expected_schema, "unsupported procedure schema: #{path}")
   expected_id = path.dirname == reusable ? "aquarium-#{stem}" : stem
   assert(procedure.fetch("id") == expected_id, "procedure ID/path mismatch: #{path}")
@@ -147,8 +155,7 @@ procedures.each do |filename|
   ids = nodes.map { |node| node.fetch("id") }
   assert(!ids.empty? && ids.uniq == ids, "missing or duplicate procedure nodes: #{path}")
   targets = [procedure.fetch("graph").fetch("entry")]
-  manual_rework = expected_schema == "podway.procedure/v2" ? procedure.fetch("manual_rework") :
-    procedure.fetch("manual_rework", { "allowed_targets" => [] })
+  manual_rework = procedure.fetch("manual_rework", { "allowed_targets" => [] })
   targets.concat(manual_rework.fetch("allowed_targets"))
   nodes.each do |node|
     definition = procedure.fetch("node_definitions")[node.fetch("use")]
@@ -162,7 +169,7 @@ procedures.each do |filename|
     end
     targets << node["next"] if node.key?("next")
     node.fetch("routes", {}).each do |option, route|
-      if expected_schema != "podway.procedure/v2" && route["effect"] == "replan"
+      if route["effect"] == "replan"
         guards = definition.fetch("options").find { |entry| entry.fetch("id") == option }.fetch("guards")
         assert(route.keys == ["effect"] && !guards.empty?, "unguarded or targeted replan: #{path}")
         if expected_schema == "podway.procedure/v3"
@@ -174,19 +181,17 @@ procedures.each do |filename|
       end
     end
     node.fetch("evidence_from", []).each do |evidence|
-      if expected_schema == "podway.procedure/v2" || evidence.fetch("scope") == "local"
+      if evidence.fetch("scope") == "local"
         targets << evidence.fetch("node")
       end
     end
-    if expected_schema != "podway.procedure/v2"
-      definition.fetch("options", []).each do |option|
-        option.fetch("guards", []).each do |guard|
-          selector = guard.fetch("evidence")
-          assert(node.fetch("evidence_from", []).any? do |evidence|
-            evidence["scope"] == selector.fetch("scope") && evidence["node"] == selector["node"] &&
-              evidence.fetch("required", true) && evidence.fetch("items", []).include?(selector.fetch("item"))
-          end, "unbound v3 guard: #{path}:#{node.fetch('id')}")
-        end
+    definition.fetch("options", []).each do |option|
+      option.fetch("guards", []).each do |guard|
+        selector = guard.fetch("evidence")
+        assert(node.fetch("evidence_from", []).any? do |evidence|
+          evidence["scope"] == selector.fetch("scope") && evidence["node"] == selector["node"] &&
+            evidence.fetch("required", true) && evidence.fetch("items", []).include?(selector.fetch("item"))
+        end, "unbound v3 guard: #{path}:#{node.fetch('id')}")
       end
     end
   end

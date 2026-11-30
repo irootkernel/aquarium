@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
+from adaptive_admission import NativeClient
 from adaptive_bundles import BundleError, canonical_json, sha256
 from adaptive_execution import (
     scoped_apply,
@@ -19,13 +20,46 @@ from adaptive_execution import (
     scoped_store_lock,
 )
 from adaptive_native_runtime import MANIFEST, START_RESULT, WRAPPED
-from adaptive_supersede import verify_scoped_start
+from adaptive_supersede import (
+    execute_transition,
+    prepare_transition,
+    recover_transition,
+    verify_scoped_start,
+)
 
 WORKSPACE = "00000000-0000-4000-8000-000000000001"
 SESSION = "00000000-0000-4000-8000-000000000002"
 PREDECESSOR = "00000000-0000-4000-8000-000000000003"
 NEXT = "00000000-0000-4000-8000-000000000004"
 BUNDLE = "a" * 64
+
+
+def test_retired_direct_transition_interfaces_refuse_before_native(
+    tmp_path, monkeypatch
+):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Legacy transition started a subprocess")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    client = NativeClient(tmp_path, "not-called")
+    with pytest.raises(BundleError, match="scoped v3 transition plan"):
+        prepare_transition(
+            tmp_path,
+            roots=["."],
+            qualification={},
+            client=client,
+            title="old",
+            reason="old",
+            missing_topology="old",
+            pending_operations=[],
+            remaining_authority={},
+            effects_reconciled=True,
+            idempotency_key="old",
+        )
+    for action in (execute_transition, recover_transition):
+        with pytest.raises(BundleError, match="scoped v3"):
+            action(tmp_path, checkpoint={}, consent={}, qualification={}, client=client)
+    assert list(tmp_path.iterdir()) == []
 
 
 def start_value():
@@ -53,6 +87,7 @@ class NativeStore:
 
     def __init__(self, repository, *, race=False):
         self.repository = repository
+        self.executable = str(Path(__file__).resolve())
         self.race = race
         self.sequence = 9
         self.archives = {}
@@ -63,7 +98,7 @@ class NativeStore:
         return self.current
 
     def successor_identity(self):
-        return {"test": "native"}
+        return {"version": "v0.2.19", "contract_manifest_digest": MANIFEST}
 
     def observe(self, **_):
         if self.current is None:
@@ -175,6 +210,12 @@ def setup_apply(monkeypatch, repo, value, *, race=False):
     packet = {
         "workspace": WORKSPACE,
         "bundle_id": BUNDLE,
+        "pairs": {
+            BUNDLE: {
+                "base_key": ["fixture", "1", sha256(b"base")],
+                "group_key": ["fixture-group", "1", sha256(b"group")],
+            }
+        },
         "authorizations": [
             {
                 "command": "session.start",
@@ -186,6 +227,14 @@ def setup_apply(monkeypatch, repo, value, *, race=False):
             }
         ],
     }
+    retained = repo / ".podway" / "procedures" / ".local" / BUNDLE
+    retained.mkdir(parents=True)
+    monkeypatch.setattr(
+        "adaptive_bundles.verified_bundle",
+        lambda *_args, **_kwargs: {
+            key: tuple(member) for key, member in packet["pairs"][BUNDLE].items()
+        },
+    )
     assignment = {
         "work": {},
         "authority": {"preparation": {"write_root": ".podway/procedures"}},

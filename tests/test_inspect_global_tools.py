@@ -853,7 +853,7 @@ class TestInspectGlobalTools:
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v9"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v10"
         assert payload["inspection_scope"] == "user_global"
         assert "repository" not in payload
         for name in (
@@ -1044,7 +1044,12 @@ class TestInspectGlobalTools:
             "probes": {},
         }
         sorage = {**cli, "probes": {"doctor": {"attempted": False}}}
-        podway = {**cli, "identity": None, "probes": {"identity": {"attempted": False}}}
+        podway = {
+            **cli,
+            "identity": None,
+            "paired_skills": {},
+            "probes": {"identity": {"attempted": False}},
+        }
 
         with (
             mock.patch.object(
@@ -1330,7 +1335,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(PROJECT_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v25"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v26"
         assert "deslop" not in payload["tools"]
         assert "ouroboros" not in payload["tools"]
         assert payload["trusted_global_skills"]["deslop"] == {
@@ -1389,7 +1394,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(isolated_script)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v25"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v26"
         assert "error" not in payload
 
     def test_global_inventory_runs_outside_a_git_worktree_without_repository(
@@ -1591,7 +1596,7 @@ class TestInspectGlobalTools:
 
         assert completed.returncode == 2
         payload = json.loads(completed.stdout)
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v9"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v10"
         assert payload["error"]["code"] == "invalid_arguments"
 
 
@@ -2098,7 +2103,7 @@ def test_ouroboros_public_cli_accepts_extra_home_and_keeps_v3_shape(
     )
     assert completed.returncode == 0, completed.stdout
     payload = json.loads(completed.stdout)
-    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v9"
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v10"
     result = payload["tools"]["ouroboros"]
     assert {row["home"] for row in result["homes"]} == {
         str(current),
@@ -2725,7 +2730,7 @@ def test_global_podway_rejects_unusable_identity(
     identity = {
         "schema": "podway.version-result/v2",
         "product": "podway",
-        "version": "v0.2.17",
+        "version": "v0.2.19",
         "target": "aarch64-apple-darwin",
         "build_identity": "sha256:" + "a" * 64,
         "source_commit": None,
@@ -2752,7 +2757,7 @@ def test_global_podway_rejects_unusable_identity(
     tool = {
         "installed": True,
         "version_supported": True,
-        "version": "v0.2.17",
+        "version": "v0.2.19",
         "status": "installed",
         "executable": "/fixture/podway",
         "probes": {},
@@ -2774,6 +2779,34 @@ def test_global_podway_rejects_unusable_identity(
         assert result["probes"]["identity"]["ok"] is False
     else:
         assert result["identity"]["version"] == "v0.3.0"
+
+
+@pytest.mark.parametrize("name", [None, "other-product"])
+def test_global_podway_refuses_invalid_product_summary(tmp_path, monkeypatch, name):
+    inspector = inspect_global_tools.load_inspector()
+    monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(inspector.shutil, "which", lambda _: "/fixture/podway")
+    payload = {"version": "v0.2.19"}
+    if name is not None:
+        payload["name"] = name
+    probe = mock.Mock(
+        return_value={
+            "attempted": True,
+            "ok": True,
+            "exit_code": 0,
+            "timed_out": False,
+            "result": payload,
+        }
+    )
+    monkeypatch.setattr(inspector, "json_probe", probe)
+    monkeypatch.setattr(
+        inspect_global_tools, "inspect_podway_skill", lambda *_: {"status": "missing"}
+    )
+    tool = inspect_global_tools.inspect_global_podway(inspector, tmp_path, 3.5)
+    assert tool["status"] == "degraded"
+    assert tool["version"] is None and tool["identity"] is None
+    assert probe.call_count == 1
 
 
 HAEPARI_CAPABILITY_SET = [
@@ -3351,3 +3384,45 @@ def test_herdr_zcode_nonexecutable_first_path_candidate_is_skipped(
         str(executable),
         str(executable),
     ]
+
+
+@pytest.mark.parametrize("skill_name", ["use-podway", "create-podway-procedure"])
+@pytest.mark.parametrize(
+    "case", ["exact", "missing", "drifted", "extra", "symlink", "duplicate"]
+)
+def test_podway_paired_skill_verifies_the_complete_canonical_tree(
+    tmp_path, monkeypatch, skill_name, case
+):
+    inspector = inspect_global_tools.load_inspector()
+    home, codex = tmp_path / "home", tmp_path / "codex"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(codex))
+    canonical = home / ".agents/skills" / skill_name
+    expected = {}
+    for relative in inspect_global_tools.PODWAY_SKILL_PINS[skill_name]:
+        path = canonical / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        content = (
+            f"---\nname: {skill_name}\ndescription: Fixture.\n---\n"
+            if relative == "SKILL.md"
+            else f"Fixture {relative}\n"
+        ).encode()
+        path.write_bytes(content)
+        expected[relative] = hashlib.sha256(content).hexdigest()
+    pin = canonical / next(
+        relative for relative in expected if relative.startswith("references/")
+    )
+    if case == "missing":
+        pin.unlink()
+    elif case == "drifted":
+        pin.write_text("local edit")
+    elif case == "extra":
+        (canonical / "extra").write_text("untracked file")
+    elif case == "symlink":
+        pin.unlink()
+        pin.symlink_to(canonical / "SKILL.md")
+    elif case == "duplicate":
+        (codex / "skills" / skill_name).mkdir(parents=True)
+    result = inspect_global_tools.inspect_podway_skill(inspector, skill_name, expected)
+    assert result["status"] == ("configured" if case == "exact" else "degraded")
+    assert result["source_commit"] == "669c6f86866df4141af54970b24a59c0f1ea3f55"

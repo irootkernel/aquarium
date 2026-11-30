@@ -87,6 +87,43 @@ def test_only_native_version_commands(name, monkeypatch):
     assert selected == ["ooo" if name == "ouroboros" else name]
 
 
+@pytest.mark.parametrize("version", ["v0.2.17", "v0.2.19", "v0.2.20"])
+def test_podway_observes_the_native_summary_without_filtering_the_floor(
+    monkeypatch, version
+):
+    monkeypatch.setattr(versions.shutil, "which", lambda _: "/fixture/podway")
+
+    def run(args, **_):
+        assert args == [
+            "/fixture/podway",
+            "--contract-generation",
+            "2",
+            "version",
+            "--json",
+        ]
+        return subprocess.CompletedProcess(
+            args, 0, json.dumps({"name": "podway", "version": version}), ""
+        )
+
+    monkeypatch.setattr(versions.subprocess, "run", run)
+    assert versions.local_cli("podway")["version"] == version
+
+
+def test_podway_summary_requires_the_named_product(monkeypatch):
+    monkeypatch.setattr(versions.shutil, "which", lambda _: "/fixture/podway")
+    monkeypatch.setattr(
+        versions.subprocess,
+        "run",
+        lambda args, **_: subprocess.CompletedProcess(
+            args,
+            0,
+            '{"product":"podway","version":"v0.2.19"}',
+            "",
+        ),
+    )
+    assert versions.local_cli("podway")["status"] == "invalid_response"
+
+
 @pytest.mark.parametrize(
     "failure,status",
     [

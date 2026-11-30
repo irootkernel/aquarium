@@ -1,0 +1,4353 @@
+{
+  "description": "Selected official v0.2.19 Gen2 catalog and reachable response schemas, with a fixed synthetic v0.2.20 request-identity declaration.",
+  "source_commit": "669c6f86866df4141af54970b24a59c0f1ea3f55",
+  "assets": {
+    "spec/request-identity-v1.json": {
+      "schema": "podway.request-identity-rules/v1",
+      "canonicalization": "podway.canonical-json/v1",
+      "direct": {
+        "protocol_major": 1,
+        "fields": [
+          "command",
+          "payload",
+          "preconditions",
+          "protocol_major",
+          "workspace_id"
+        ],
+        "preconditions": {
+          "session.start": [
+            "expected_procedure_digest",
+            "procedure_digest"
+          ],
+          "session.start_fence": [
+            "session_id",
+            "session_revision"
+          ],
+          "session.start_replace": [
+            "expected_procedure_digest",
+            "procedure_digest",
+            "session_id",
+            "session_revision"
+          ],
+          "session.terminal_disposition": [
+            "session_id",
+            "session_revision"
+          ]
+        },
+        "payload": {
+          "session.start": [
+            "source.procedure",
+            "task_title"
+          ],
+          "session.start_replace": [
+            "deletion.actor",
+            "deletion.mode",
+            "deletion.reason",
+            "source.procedure",
+            "task_title"
+          ],
+          "session.terminal_disposition": [
+            "actor",
+            "disposition.kind",
+            "disposition.reason|reference+summary"
+          ]
+        },
+        "return_observation": "include-when-true",
+        "body": "normalized-operation-arguments"
+      },
+      "scoped": {
+        "fields": [
+          "body",
+          "command",
+          "fences",
+          "return_observation",
+          "session",
+          "workspace"
+        ],
+        "fences": [
+          "attempt",
+          "goal_revision",
+          "selected_group",
+          "session",
+          "session_revision"
+        ],
+        "return_observation": "always",
+        "body": "normalized-operation-arguments-or-decoded-stdin"
+      },
+      "commands": {
+        "session.start": {
+          "body_fields": [
+            "source.procedure",
+            "task_title"
+          ],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "workspace",
+          "outcome_scope": "session",
+          "return_observation": "unfenced-first-start",
+          "results": [
+            "podway.successor-session-start-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        "session.start_replace": {
+          "body_fields": [
+            "source.procedure",
+            "task_title",
+            "deletion.mode",
+            "deletion.reason",
+            "deletion.actor"
+          ],
+          "defaults": {
+            "deletion.mode": "supersede",
+            "deletion.actor": null
+          },
+          "conversions": {},
+          "admission_scope": "workspace",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-session-start-result/v1"
+          ]
+        },
+        "session.begin": {
+          "body_fields": [
+            "goal",
+            "actor?"
+          ],
+          "defaults": {
+            "goal": null
+          },
+          "conversions": {
+            "goal": "statement-and-ordered-id-statement-criteria"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": true,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        "session.complete": {
+          "body_fields": [],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": true,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        "session.decide": {
+          "body_fields": [
+            "option",
+            "reason",
+            "actor?"
+          ],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": true,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        "session.rework": {
+          "body_fields": [
+            "target",
+            "reason",
+            "actor?"
+          ],
+          "defaults": {},
+          "conversions": {
+            "to": "target"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "session.retry": {
+          "body_fields": [
+            "reason"
+          ],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "session.skip": {
+          "body_fields": [
+            "reason"
+          ],
+          "defaults": {
+            "reason": null
+          },
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "session.block": {
+          "body_fields": [
+            "reason"
+          ],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "session.unblock": {
+          "body_fields": [
+            "all|blocker"
+          ],
+          "defaults": {},
+          "conversions": {
+            "blocker_id": "blocker"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "session.cancel": {
+          "body_fields": [
+            "reason"
+          ],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "session.terminal_disposition": {
+          "body_fields": [
+            "actor",
+            "disposition.kind",
+            "disposition.reason|disposition.reference+disposition.summary"
+          ],
+          "defaults": {
+            "actor": null
+          },
+          "conversions": {
+            "disposition.kind": "hyphens-to-underscores"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.terminal-disposition-result/v2"
+          ]
+        },
+        "goal.define": {
+          "body_fields": [
+            "statement",
+            "criteria",
+            "actor?"
+          ],
+          "defaults": {},
+          "conversions": {
+            "goal": "statement",
+            "criteria": "ordered-id-statement-criteria"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "goal.revise": {
+          "body_fields": [
+            "goal",
+            "target",
+            "reactivate",
+            "working_copy_basis",
+            "feedback",
+            "reason",
+            "actor?"
+          ],
+          "defaults": {
+            "reactivate": false
+          },
+          "conversions": {
+            "rework-to": "target",
+            "goal": "statement-and-ordered-id-statement-criteria",
+            "basis-description,basis-digest": "working_copy_basis"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        "goal.assess_criteria": {
+          "body_fields": [
+            "actor",
+            "entries"
+          ],
+          "defaults": {
+            "actor": null
+          },
+          "conversions": {
+            "assessments": "entries"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": true,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        "item.record_many": {
+          "body_fields": [
+            "operations[]"
+          ],
+          "defaults": {},
+          "conversions": {
+            "operations": "body-array"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": true,
+          "results": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        "group.activate": {
+          "body_fields": [
+            "group",
+            "expected_definition",
+            "plan",
+            "predecessor",
+            "prior_work",
+            "working_copy_basis"
+          ],
+          "defaults": {
+            "predecessor": null,
+            "prior_work[].item": null
+          },
+          "conversions": {
+            "source": "decoded-canonical-group-document",
+            "prior_work[].group_execution_id": "prior_work[].group"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-group-boundary-result/v1"
+          ]
+        },
+        "group.return": {
+          "body_fields": [],
+          "defaults": {},
+          "conversions": {},
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-group-boundary-result/v1"
+          ]
+        },
+        "group.replan": {
+          "body_fields": [
+            "decision",
+            "option",
+            "reason",
+            "working_copy_basis",
+            "feedback"
+          ],
+          "defaults": {},
+          "conversions": {
+            "cursor.attempt": "decision"
+          },
+          "admission_scope": "session",
+          "outcome_scope": "session",
+          "return_observation": false,
+          "results": [
+            "podway.successor-group-replan-result/v1"
+          ]
+        }
+      },
+      "outcome_lookup": "podway.outcome-lookup-result/v1"
+    },
+    "spec/contract-generations.json": {
+      "schema": "podway.contract-generations/v1",
+      "default": 1,
+      "generations": [
+        {
+          "generation": 1,
+          "status": "deprecated",
+          "selections": {
+            "session.observe": "podway.observation-result/v7",
+            "CRITERION_CITATION_INVALID": "podway.scoped-criterion-citation-invalid-details/v1",
+            "WORKSPACE_CONTRACT_MISMATCH": "podway.workspace-contract-mismatch-details/v1"
+          }
+        },
+        {
+          "generation": 2,
+          "status": "supported",
+          "selections": {
+            "session.observe": "podway.observation-result/v8",
+            "CRITERION_CITATION_INVALID": "podway.scoped-criterion-citation-invalid-details/v2",
+            "WORKSPACE_CONTRACT_MISMATCH": "podway.workspace-contract-mismatch-details/v2"
+          }
+        }
+      ]
+    },
+    "spec/canonicalization-v1.json": {
+      "schema_version": "podway.canonicalization-rules/v1",
+      "canonical_json": {
+        "identity": "podway.canonical-json/v1",
+        "encoding": "utf-8",
+        "object_keys": "unicode-scalar-lexicographic",
+        "arrays": "preserve-order",
+        "strings": "preserve-code-points",
+        "numbers": "signed-and-unsigned-64-bit-integers",
+        "whitespace": "none",
+        "digest": "sha256-of-canonical-bytes"
+      },
+      "procedure": {
+        "parse": "yaml-or-json",
+        "reject_duplicate_keys": true,
+        "reject_noncanonical_numbers": true,
+        "expand_defaults_before_canonicalization": true,
+        "omit_disallowed_skip_policy": true
+      }
+    },
+    "schemas/outcome-lookup-result-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:outcome-lookup-result:v1",
+      "title": "Podway Outcome Lookup Result v1",
+      "$comment": "Current direct contract under ADR-0038; originally reserved by V2DFC-003.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "idempotency_key",
+        "found",
+        "outcome"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.outcome-lookup-result/v1"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "found": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "request_digest",
+                "recorded_at",
+                "scope",
+                "response"
+              ],
+              "properties": {
+                "request_digest": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "scope": {
+                  "enum": [
+                    "session",
+                    "workspace"
+                  ]
+                },
+                "response": {
+                  "$ref": "urn:podway:schema:output:v4#/$defs/mutationOutput"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            },
+            "required": [
+              "found"
+            ]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "outcome": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "spec/command-catalog.yaml": {
+      "schema": "podway.command-catalog/v2",
+      "commands": [
+        {
+          "name": "session.start",
+          "availability": "executable",
+          "cli": [
+            "start"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "procedure_digest_file_source_only",
+            "session_fence_optional_paired"
+          ],
+          "idempotency_scope": "session",
+          "maintenance_barrier": false,
+          "result_schemas": [
+            "podway.successor-session-start-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        {
+          "name": "session.start_replace",
+          "availability": "executable",
+          "cli": [
+            "start",
+            "--on-existing"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": true,
+          "maintenance_barrier": true,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "procedure_digest_file_source_only"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-session-start-result/v1"
+          ]
+        },
+        {
+          "name": "session.begin",
+          "availability": "executable",
+          "cli": [
+            "begin"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        {
+          "name": "session.complete",
+          "availability": "executable",
+          "cli": [
+            "complete"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        {
+          "name": "session.skip",
+          "availability": "executable",
+          "cli": [
+            "skip"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "session.retry",
+          "availability": "executable",
+          "cli": [
+            "retry"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "session.block",
+          "availability": "executable",
+          "cli": [
+            "block"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "session.unblock",
+          "availability": "executable",
+          "cli": [
+            "unblock"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "session.cancel",
+          "availability": "executable",
+          "cli": [
+            "cancel"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "session.terminal_disposition",
+          "availability": "executable",
+          "cli": [
+            "disposition"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.terminal-disposition-result/v2"
+          ]
+        },
+        {
+          "name": "item.record_many",
+          "availability": "executable",
+          "cli": [
+            "record",
+            "--stdin"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id",
+            "item_revisions"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        {
+          "name": "session.decide",
+          "availability": "executable",
+          "cli": [
+            "decide"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id",
+            "goal_revision_when_goal_defined"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        {
+          "name": "session.rework",
+          "availability": "executable",
+          "cli": [
+            "rework"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id_when_running"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "goal.define",
+          "availability": "executable",
+          "cli": [
+            "goal",
+            "define"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "goal.revise",
+          "availability": "executable",
+          "cli": [
+            "goal",
+            "revise"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id_when_running",
+            "goal_revision"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1"
+          ]
+        },
+        {
+          "name": "goal.assess_criteria",
+          "availability": "executable",
+          "cli": [
+            "goal",
+            "assess-criteria",
+            "--stdin"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "preconditions": [
+            "workspace_uuid",
+            "session_id",
+            "session_revision",
+            "attempt_id",
+            "goal_revision"
+          ],
+          "idempotency_scope": "session",
+          "result_schemas": [
+            "podway.successor-cursor-mutation-result/v1",
+            "podway.mutation-observation-result/v2"
+          ]
+        },
+        {
+          "name": "outcome.lookup",
+          "availability": "executable",
+          "cli": [
+            "outcome",
+            "lookup"
+          ],
+          "operation": "query",
+          "workspace_required": true,
+          "session_mutation": false,
+          "destructive_confirmation": false,
+          "result_schemas": [
+            "podway.outcome-lookup-result/v1"
+          ]
+        },
+        {
+          "name": "group.activate",
+          "availability": "executable",
+          "cli": [
+            "group",
+            "activate"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "result_schemas": [
+            "podway.successor-group-boundary-result/v1"
+          ]
+        },
+        {
+          "name": "group.return",
+          "availability": "executable",
+          "cli": [
+            "group",
+            "return"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "result_schemas": [
+            "podway.successor-group-boundary-result/v1"
+          ]
+        },
+        {
+          "name": "group.replan",
+          "availability": "executable",
+          "cli": [
+            "group",
+            "replan"
+          ],
+          "operation": "mutate",
+          "workspace_required": true,
+          "session_mutation": true,
+          "destructive_confirmation": false,
+          "result_schemas": [
+            "podway.successor-group-replan-result/v1"
+          ]
+        }
+      ]
+    },
+    "schemas/output-v4.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:output:v4",
+      "title": "Podway Success Output v4",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "request_id",
+        "command",
+        "generated_at",
+        "result",
+        "warnings"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.output/v4"
+        },
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generated_at": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/timestamp"
+        },
+        "workspace": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/workspace"
+        },
+        "session": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/sessionOutput"
+        },
+        "result": {
+          "type": "object"
+        },
+        "warnings": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/warnings"
+        }
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sessionStart"
+        },
+        {
+          "$ref": "#/$defs/terminalDisposition"
+        },
+        {
+          "$ref": "#/$defs/successorCursorMutation"
+        },
+        {
+          "$ref": "#/$defs/successorGroupBoundary"
+        },
+        {
+          "$ref": "#/$defs/successorGroupReplan"
+        },
+        {
+          "$ref": "#/$defs/successorMutationObservation"
+        }
+      ],
+      "$defs": {
+        "sessionStart": {
+          "properties": {
+            "command": {
+              "enum": [
+                "session.start",
+                "session.start_replace"
+              ]
+            },
+            "result": {
+              "oneOf": [
+                {
+                  "$ref": "urn:podway:schema:session-start-result:v4"
+                },
+                {
+                  "$ref": "urn:podway:schema:successor-session-start-result:v1"
+                }
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "result": {
+                    "properties": {
+                      "dry_run": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "dry_run"
+                    ]
+                  }
+                },
+                "required": [
+                  "result"
+                ]
+              },
+              "then": {
+                "required": [
+                  "workspace"
+                ]
+              }
+            }
+          ]
+        },
+        "terminalDisposition": {
+          "required": [
+            "workspace"
+          ],
+          "properties": {
+            "command": {
+              "const": "session.terminal_disposition"
+            },
+            "result": {
+              "$ref": "urn:podway:schema:terminal-disposition-result:v2"
+            }
+          }
+        },
+        "mutationOutput": {
+          "allOf": [
+            {
+              "$ref": "urn:podway:schema:output:v4"
+            },
+            {
+              "properties": {
+                "command": {
+                  "enum": [
+                    "workspace.init",
+                    "workspace.repair",
+                    "workspace.reset_all",
+                    "workspace.remove",
+                    "session.start",
+                    "session.start_replace",
+                    "session.begin",
+                    "session.terminal_disposition",
+                    "session.complete",
+                    "session.skip",
+                    "session.retry",
+                    "session.block",
+                    "session.unblock",
+                    "session.cancel",
+                    "session.reset",
+                    "session.archive",
+                    "session.archive_purge",
+                    "session.decide",
+                    "session.rework",
+                    "goal.define",
+                    "goal.revise",
+                    "goal.assess_criterion",
+                    "goal.assess_criteria",
+                    "item.check",
+                    "item.uncheck",
+                    "item.set",
+                    "item.add",
+                    "item.remove",
+                    "item.attach",
+                    "item.clear",
+                    "item.record_many",
+                    "group.activate",
+                    "group.return",
+                    "group.replan",
+                    "delegation.accept"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "successorCursorMutation": {
+          "required": [
+            "workspace",
+            "session"
+          ],
+          "properties": {
+            "command": {
+              "enum": [
+                "session.begin",
+                "session.complete",
+                "session.decide",
+                "session.rework",
+                "session.retry",
+                "session.skip",
+                "session.cancel",
+                "session.block",
+                "session.unblock",
+                "goal.define",
+                "goal.revise",
+                "goal.assess_criterion",
+                "goal.assess_criteria",
+                "item.check",
+                "item.uncheck",
+                "item.set",
+                "item.add",
+                "item.remove",
+                "item.attach",
+                "item.clear",
+                "item.record_many"
+              ]
+            },
+            "result": {
+              "$ref": "urn:podway:schema:successor-cursor-mutation-result:v1"
+            }
+          }
+        },
+        "successorGroupBoundary": {
+          "required": [
+            "workspace",
+            "session"
+          ],
+          "properties": {
+            "command": {
+              "enum": [
+                "group.activate",
+                "group.return"
+              ]
+            },
+            "result": {
+              "$ref": "urn:podway:schema:successor-group-boundary-result:v1"
+            }
+          }
+        },
+        "successorGroupReplan": {
+          "required": [
+            "workspace",
+            "session"
+          ],
+          "properties": {
+            "command": {
+              "const": "group.replan"
+            },
+            "result": {
+              "$ref": "urn:podway:schema:successor-group-replan-result:v1"
+            }
+          }
+        },
+        "successorMutationObservation": {
+          "required": [
+            "workspace",
+            "session"
+          ],
+          "properties": {
+            "command": {
+              "enum": [
+                "session.start",
+                "session.begin",
+                "item.record_many",
+                "session.complete",
+                "session.decide",
+                "goal.assess_criteria"
+              ]
+            },
+            "result": {
+              "$ref": "urn:podway:schema:mutation-observation-result:v2"
+            }
+          }
+        }
+      },
+      "$comment": "Current direct CLI envelope under ADR-0038."
+    },
+    "schemas/v2-result-components-v4.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:v2-result-components:v4",
+      "title": "Podway Daemon-Free Result Components v4",
+      "$comment": "Current components shared by direct and delegated results under ADR-0038.",
+      "$defs": {
+        "workspace": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uuid",
+            "root",
+            "latest_workspace_sequence"
+          ],
+          "properties": {
+            "uuid": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "root": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^/"
+            },
+            "latest_workspace_sequence": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            }
+          }
+        },
+        "sessionOutput": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "title",
+            "lifecycle",
+            "revision_before",
+            "revision_after"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "lifecycle": {
+              "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/sessionLifecycle"
+            },
+            "revision_before": {
+              "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/sessionRevision"
+            },
+            "revision_after": {
+              "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/sessionRevision"
+            }
+          }
+        },
+        "runningSessionRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "terminalDisposition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "session_revision",
+            "recorded_at"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "handed_off",
+                "not_required",
+                "superseded"
+              ]
+            },
+            "session_revision": {
+              "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/runningSessionRevision"
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "successor_session_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "actor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "recorded_at": {
+              "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/timestamp"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "handed_off"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "summary",
+                  "reference"
+                ],
+                "not": {
+                  "required": [
+                    "reason"
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "reference"
+                      ]
+                    }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "const": "superseded"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    "then": {
+                      "required": [
+                        "successor_session_id"
+                      ]
+                    },
+                    "else": {
+                      "not": {
+                        "required": [
+                          "successor_session_id"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 24,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+        },
+        "sessionLifecycle": {
+          "enum": [
+            "prepared",
+            "running",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "sessionRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/warning"
+          }
+        },
+        "warning": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "path",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "identifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+        }
+      }
+    },
+    "schemas/successor-session-start-result-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:successor-session-start-result:v1",
+      "title": "Podway Successor Session Start Result v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "operation",
+        "procedure_schema",
+        "procedure_digest",
+        "default_group_digest",
+        "dry_run",
+        "session_state",
+        "goal_tracking",
+        "goal_defined",
+        "active_attempt",
+        "goal_revision",
+        "entry_graph_node_id"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.successor-session-start-result/v1"
+        },
+        "operation": {
+          "enum": [
+            "session.start",
+            "session.start_replace"
+          ]
+        },
+        "procedure_schema": {
+          "const": "podway.procedure/v3"
+        },
+        "procedure_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "default_group_digest": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "session_state": {
+          "const": "prepared"
+        },
+        "goal_tracking": {
+          "type": "boolean"
+        },
+        "goal_defined": {
+          "const": false
+        },
+        "active_attempt": {
+          "type": "null"
+        },
+        "goal_revision": {
+          "type": "null"
+        },
+        "entry_graph_node_id": {
+          "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+        },
+        "existing_session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "session_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "session_revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lifecycle": {
+              "enum": [
+                "prepared",
+                "running",
+                "completed",
+                "cancelled"
+              ]
+            },
+            "action": {
+              "enum": [
+                "delete",
+                "archive",
+                "supersede_archive",
+                "dispose_archive"
+              ]
+            }
+          },
+          "required": [
+            "session_id",
+            "session_revision",
+            "lifecycle",
+            "action"
+          ]
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "revision": {
+          "const": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "dry_run": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "session_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "revision"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "session_id",
+              "revision"
+            ]
+          }
+        }
+      ]
+    },
+    "schemas/mutation-observation-result-v2.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:mutation-observation-result:v2",
+      "title": "Podway Commit-Bound Successor Observation Result v2",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_sequence",
+        "mutation_result",
+        "observation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.mutation-observation-result/v2"
+        },
+        "workspace_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mutation_result": {
+          "oneOf": [
+            {
+              "$ref": "urn:podway:schema:successor-cursor-mutation-result:v1"
+            },
+            {
+              "$ref": "urn:podway:schema:successor-group-boundary-result:v1"
+            },
+            {
+              "$ref": "urn:podway:schema:successor-group-replan-result:v1"
+            },
+            {
+              "$ref": "urn:podway:schema:successor-session-start-result:v1"
+            }
+          ]
+        },
+        "observation": {
+          "$ref": "urn:podway:schema:observation-result:v8"
+        }
+      }
+    },
+    "schemas/successor-cursor-mutation-result-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:successor-cursor-mutation-result:v1",
+      "title": "Podway Successor Cursor Mutation Result v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "operation",
+        "revision_before",
+        "cursor",
+        "lifecycle",
+        "changed"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.successor-cursor-mutation-result/v1"
+        },
+        "operation": {
+          "enum": [
+            "session.begin",
+            "session.complete",
+            "session.decide",
+            "session.rework",
+            "session.retry",
+            "session.skip",
+            "session.cancel",
+            "session.block",
+            "session.unblock",
+            "goal.define",
+            "goal.revise",
+            "goal.assess_criterion",
+            "goal.assess_criteria",
+            "item.check",
+            "item.uncheck",
+            "item.set",
+            "item.add",
+            "item.remove",
+            "item.attach",
+            "item.clear",
+            "item.record_many"
+          ]
+        },
+        "revision_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cursor": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/cursor"
+        },
+        "lifecycle": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/lifecycle"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item",
+              "revision",
+              "recorded",
+              "previous_revision",
+              "changed",
+              "value_digest"
+            ],
+            "properties": {
+              "item": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 18446744073709551615
+              },
+              "recorded": {
+                "type": "boolean"
+              },
+              "previous_revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 18446744073709551615
+              },
+              "changed": {
+                "type": "boolean"
+              },
+              "value_digest": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "urn:podway:schema:v2-result-components:v1#/$defs/digest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "goal": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/goal"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "item.check",
+                  "item.uncheck",
+                  "item.set",
+                  "item.add",
+                  "item.remove",
+                  "item.attach",
+                  "item.clear",
+                  "item.record_many"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "items"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "items"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "item.check",
+                  "item.uncheck",
+                  "item.set",
+                  "item.add",
+                  "item.remove",
+                  "item.attach",
+                  "item.clear"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "goal.define",
+                  "goal.revise",
+                  "goal.assess_criterion",
+                  "goal.assess_criteria"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "goal"
+            ]
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "operation": {
+                  "not": {
+                    "const": "session.begin"
+                  }
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "goal"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "schemas/successor-group-boundary-result-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:successor-group-boundary-result:v1",
+      "title": "Podway Successor Execution Group Boundary Result v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "operation",
+        "revision_before",
+        "revision",
+        "closed_attempt",
+        "active_attempt",
+        "execution_id",
+        "group_outcome",
+        "group_terminal_attempt",
+        "counters",
+        "guidance"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.successor-group-boundary-result/v1"
+        },
+        "operation": {
+          "enum": [
+            "group.activate",
+            "group.return"
+          ]
+        },
+        "revision_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "closed_attempt": {
+          "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+        },
+        "active_attempt": {
+          "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+        },
+        "execution_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "group_outcome": {
+          "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/outcome"
+        },
+        "group_terminal_attempt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counters": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/counters"
+        },
+        "guidance": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/guidance"
+        }
+      }
+    },
+    "schemas/successor-group-replan-result-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:successor-group-replan-result:v1",
+      "title": "Podway Successor Execution Group Replan Result v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "operation",
+        "revision_before",
+        "revision",
+        "closed_attempt",
+        "active_attempt",
+        "execution_id",
+        "group_outcome",
+        "group_terminal_attempt",
+        "counters",
+        "guidance",
+        "decision",
+        "closure"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.successor-group-replan-result/v1"
+        },
+        "operation": {
+          "enum": [
+            "group.replan"
+          ]
+        },
+        "revision_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "closed_attempt": {
+          "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+        },
+        "active_attempt": {
+          "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+        },
+        "execution_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "group_outcome": {
+          "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/outcome"
+        },
+        "group_terminal_attempt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counters": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/counters"
+        },
+        "guidance": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/guidance"
+        },
+        "decision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "option",
+            "reason",
+            "guard_values"
+          ],
+          "properties": {
+            "option": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "guard_values": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "item",
+                  "revision",
+                  "value_digest"
+                ],
+                "properties": {
+                  "source": {
+                    "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+                  },
+                  "item": {
+                    "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "value_digest": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  }
+                }
+              },
+              "maxItems": 4
+            }
+          }
+        },
+        "closure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cause",
+            "source",
+            "at_unix_ms",
+            "working_copy_basis",
+            "feedback"
+          ],
+          "properties": {
+            "cause": {
+              "const": "replan"
+            },
+            "source": {
+              "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+            },
+            "at_unix_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "working_copy_basis": {
+              "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/working_copy_basis"
+            },
+            "feedback": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          }
+        }
+      }
+    },
+    "schemas/terminal-disposition-result-v2.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:terminal-disposition-result:v2",
+      "title": "Podway Terminal Disposition Result v2",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "session_id",
+        "session_revision",
+        "disposition"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.terminal-disposition-result/v2"
+        },
+        "session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_revision": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/runningSessionRevision"
+        },
+        "disposition": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/terminalDisposition"
+        }
+      },
+      "$comment": "Current direct contract under ADR-0038; originally reserved by V2DFC-003."
+    },
+    "schemas/observation-result-v7.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:observation-result:v7",
+      "$defs": {
+        "cursor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "session",
+            "session_revision",
+            "attempt",
+            "goal_revision",
+            "selected_group"
+          ],
+          "properties": {
+            "session": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "session_revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "attempt": {
+              "anyOf": [
+                {
+                  "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "goal_revision": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "selected_group": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "lifecycle": {
+          "enum": [
+            "prepared",
+            "running",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "goal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "statement",
+            "revision",
+            "criteria",
+            "outcome",
+            "actor"
+          ],
+          "properties": {
+            "statement": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "criteria": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "statement",
+                  "status"
+                ],
+                "properties": {
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "satisfied",
+                          "unsatisfied",
+                          "not_applicable"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+                  }
+                }
+              },
+              "maxItems": 16,
+              "minItems": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "outcome": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved",
+                    "superseded"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "actor": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "pattern": "\\S"
+                }
+              ]
+            }
+          }
+        },
+        "counters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scope",
+              "node",
+              "attempt_count",
+              "decision_entry"
+            ],
+            "properties": {
+              "scope": {
+                "enum": [
+                  "base",
+                  "group"
+                ]
+              },
+              "node": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              },
+              "attempt_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536
+              },
+              "decision_entry": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "maxItems": 2048
+        },
+        "guidance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "placement",
+            "definition",
+            "ready",
+            "items",
+            "evidence",
+            "available_operations",
+            "manual_rework_targets"
+          ],
+          "properties": {
+            "placement": {
+              "$ref": "urn:podway:schema:procedure:v3#/$defs/graph_node"
+            },
+            "definition": {
+              "$ref": "urn:podway:schema:procedure:v3#/$defs/node_definition"
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "item",
+                  "required",
+                  "satisfied"
+                ],
+                "properties": {
+                  "item": {
+                    "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "satisfied": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "maxItems": 128
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "declaration",
+                  "attempt"
+                ],
+                "properties": {
+                  "declaration": {
+                    "$ref": "urn:podway:schema:procedure:v3#/$defs/evidence_reference"
+                  },
+                  "attempt": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "maxItems": 8
+            },
+            "available_operations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "maxItems": 64,
+              "uniqueItems": true
+            },
+            "manual_rework_targets": {
+              "type": "array",
+              "maxItems": 1024,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              }
+            },
+            "allowed_option_ids": {
+              "type": "array",
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              }
+            },
+            "replan_option_ids": {
+              "type": "array",
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              }
+            },
+            "option_guard_statuses": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "option_id",
+                  "state",
+                  "predicates"
+                ],
+                "properties": {
+                  "option_id": {
+                    "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+                  },
+                  "state": {
+                    "enum": [
+                      "met",
+                      "unmet",
+                      "unevaluable"
+                    ]
+                  },
+                  "predicates": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "source",
+                        "item",
+                        "state"
+                      ],
+                      "properties": {
+                        "source": {
+                          "anyOf": [
+                            {
+                              "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "item": {
+                          "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+                        },
+                        "state": {
+                          "enum": [
+                            "met",
+                            "unmet",
+                            "unevaluable"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "definition": {
+                    "properties": {
+                      "type": {
+                        "const": "decision"
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "allowed_option_ids",
+                  "replan_option_ids"
+                ]
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "option_guard_statuses"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "allowed_option_ids"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "replan_option_ids"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "definition": {
+                    "required": [
+                      "options"
+                    ],
+                    "properties": {
+                      "options": {
+                        "contains": {
+                          "required": [
+                            "guards"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "option_guard_statuses"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "option_guard_statuses"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "base": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "version",
+            "digest",
+            "goal_tracking"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "goal_tracking": {
+              "type": "boolean"
+            }
+          }
+        },
+        "lifecycleGuidance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "activity",
+            "current_terminal_disposition",
+            "operations"
+          ],
+          "properties": {
+            "activity": {
+              "enum": [
+                "current",
+                "archived"
+              ]
+            },
+            "current_terminal_disposition": {
+              "type": "boolean"
+            },
+            "operations": {
+              "type": "array",
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "command",
+                  "requires_explicit_authorization"
+                ],
+                "properties": {
+                  "command": {
+                    "enum": [
+                      "session.begin",
+                      "session.reset",
+                      "session.start_replace",
+                      "session.terminal_disposition",
+                      "session.archive",
+                      "session.start"
+                    ]
+                  },
+                  "requires_explicit_authorization": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "execution",
+            "definition_digest",
+            "outcome",
+            "terminal_attempt"
+          ],
+          "properties": {
+            "execution": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "definition_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "outcome": {
+              "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/outcome"
+            },
+            "terminal_attempt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item",
+              "revision",
+              "recorded"
+            ],
+            "properties": {
+              "item": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recorded": {
+                "type": "boolean"
+              }
+            }
+          },
+          "maxItems": 128
+        }
+      }
+    },
+    "schemas/execution-group-records-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:execution-group-records:v1",
+      "$defs": {
+        "scoped_attempt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "session",
+            "base_digest",
+            "scope",
+            "node",
+            "attempt"
+          ],
+          "properties": {
+            "session": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "base_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "scope": {
+              "$ref": "#/$defs/scope"
+            },
+            "node": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "attempt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        },
+        "scope": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "base"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "group_execution_id",
+                "definition_digest"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "group"
+                },
+                "group_execution_id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "definition_digest": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                }
+              }
+            }
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "running",
+            "completed",
+            "abandoned",
+            "terminated_by_cancel"
+          ]
+        },
+        "working_copy_basis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "descriptor",
+            "digest"
+          ],
+          "properties": {
+            "descriptor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "\\S"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "design_attempt",
+            "item_set_digest",
+            "items"
+          ],
+          "properties": {
+            "design_attempt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "item_set_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "items": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/plan_item"
+              }
+            }
+          }
+        },
+        "plan_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "item",
+            "revision",
+            "value_digest"
+          ],
+          "properties": {
+            "item": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18446744073709551615
+            },
+            "value_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "delegation_binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target",
+            "package_digest"
+          ],
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/scoped_attempt"
+            },
+            "package_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "schemas/procedure-v2.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:procedure:v2",
+      "$defs": {
+        "identifier": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "skip_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowed",
+            "reason_required"
+          ],
+          "properties": {
+            "allowed": {
+              "const": true
+            },
+            "reason_required": {
+              "type": "boolean"
+            }
+          }
+        },
+        "route": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "to",
+            "effect"
+          ],
+          "properties": {
+            "to": {
+              "$ref": "#/$defs/identifier"
+            },
+            "effect": {
+              "enum": [
+                "advance",
+                "rework"
+              ]
+            }
+          }
+        },
+        "action_definition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "intent"
+          ],
+          "properties": {
+            "type": {
+              "const": "action"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "intent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "instructions": {
+              "$ref": "#/$defs/instructions"
+            },
+            "items": {
+              "$ref": "#/$defs/items"
+            }
+          }
+        },
+        "instructions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "item": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/confirm_item"
+            },
+            {
+              "$ref": "#/$defs/text_item"
+            },
+            {
+              "$ref": "#/$defs/choice_item"
+            },
+            {
+              "$ref": "#/$defs/integer_item"
+            },
+            {
+              "$ref": "#/$defs/list_item"
+            },
+            {
+              "$ref": "#/$defs/artifact_item"
+            },
+            {
+              "$ref": "#/$defs/check_result_item"
+            }
+          ]
+        },
+        "confirm_item": {
+          "$ref": "#/$defs/item_base_confirm"
+        },
+        "item_base_confirm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "confirm"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            }
+          }
+        },
+        "item_prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "item_help": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "required_when": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/item_predicate"
+          }
+        },
+        "item_predicate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ],
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/identifier"
+            },
+            "field": {
+              "const": "outcome"
+            },
+            "equals": {
+              "$ref": "#/$defs/predicate_value"
+            },
+            "not_equals": {
+              "$ref": "#/$defs/predicate_value"
+            },
+            "empty": {
+              "const": true
+            },
+            "non_empty": {
+              "const": true
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "equals"
+              ]
+            },
+            {
+              "required": [
+                "not_equals"
+              ]
+            },
+            {
+              "required": [
+                "empty"
+              ]
+            },
+            {
+              "required": [
+                "non_empty"
+              ]
+            },
+            {
+              "required": [
+                "at_least"
+              ]
+            },
+            {
+              "required": [
+                "at_most"
+              ]
+            }
+          ]
+        },
+        "predicate_value": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          ]
+        },
+        "text_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "text"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            },
+            "min_length": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65536,
+              "default": 0
+            },
+            "max_length": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65536,
+              "default": 4000
+            },
+            "multiline": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "choice_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required",
+            "choices"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "choice"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
+        },
+        "integer_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "integer"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          }
+        },
+        "list_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "list"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            },
+            "min_items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 0
+            },
+            "max_items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 50
+            },
+            "max_item_length": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8192,
+              "default": 500
+            },
+            "max_total_length": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1000000
+            },
+            "unique": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "artifact_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "artifact"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            },
+            "allowed_media_types": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+              }
+            }
+          }
+        },
+        "check_result_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "type",
+            "prompt",
+            "required",
+            "operation_id",
+            "operation_digest",
+            "accepted_outcomes"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "check_result"
+            },
+            "prompt": {
+              "$ref": "#/$defs/item_prompt"
+            },
+            "help": {
+              "$ref": "#/$defs/item_help"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "required_when": {
+              "$ref": "#/$defs/required_when"
+            },
+            "operation_id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "operation_digest": {
+              "$ref": "#/$defs/sha256_digest"
+            },
+            "accepted_outcomes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "inconclusive"
+                ]
+              }
+            }
+          }
+        },
+        "sha256_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "reason_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "required"
+          ],
+          "properties": {
+            "required": {
+              "const": true
+            },
+            "prompt": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        },
+        "assessment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target",
+            "outcomes"
+          ],
+          "properties": {
+            "target": {
+              "const": "session_goal"
+            },
+            "outcomes": {
+              "type": "object",
+              "minProperties": 3,
+              "maxProperties": 8,
+              "propertyNames": {
+                "$ref": "#/$defs/identifier"
+              },
+              "additionalProperties": {
+                "enum": [
+                  "achieved",
+                  "not_achieved",
+                  "superseded"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas/v2-result-components-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:v2-result-components:v1",
+      "$defs": {
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "schemas/procedure-v3.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:procedure:v3",
+      "$defs": {
+        "graph_node": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/action_placement"
+            },
+            {
+              "$ref": "#/$defs/decision_placement"
+            }
+          ]
+        },
+        "action_placement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "use"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "use": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "evidence_from": {
+              "$ref": "#/$defs/evidence_from"
+            },
+            "delegation": {
+              "$ref": "urn:podway:schema:delegation-components:v1#/$defs/declaration"
+            },
+            "skip": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/skip_policy"
+            },
+            "next": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "terminal": {
+              "const": true
+            }
+          },
+          "dependentSchemas": {
+            "delegation": {
+              "not": {
+                "required": [
+                  "skip"
+                ]
+              }
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "next"
+              ],
+              "not": {
+                "required": [
+                  "terminal"
+                ]
+              }
+            },
+            {
+              "required": [
+                "terminal"
+              ],
+              "not": {
+                "required": [
+                  "next"
+                ]
+              }
+            }
+          ]
+        },
+        "evidence_from": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/evidence_reference"
+          }
+        },
+        "evidence_reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope"
+          ],
+          "properties": {
+            "scope": {
+              "enum": [
+                "local",
+                "plan",
+                "execution_result"
+              ]
+            },
+            "node": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "required": {
+              "type": "boolean",
+              "default": true
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              },
+              "uniqueItems": true
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "scope": {
+                  "const": "local"
+                }
+              },
+              "required": [
+                "node"
+              ]
+            },
+            {
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "plan",
+                    "execution_result"
+                  ]
+                }
+              },
+              "required": [
+                "items"
+              ],
+              "not": {
+                "required": [
+                  "node"
+                ]
+              }
+            }
+          ]
+        },
+        "decision_placement": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "use",
+            "routes"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "use": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "evidence_from": {
+              "$ref": "#/$defs/evidence_from"
+            },
+            "routes": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 8,
+              "propertyNames": {
+                "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/route"
+              }
+            }
+          }
+        },
+        "route": {
+          "oneOf": [
+            {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/route"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "effect"
+              ],
+              "properties": {
+                "effect": {
+                  "const": "replan"
+                }
+              }
+            }
+          ]
+        },
+        "node_definition": {
+          "oneOf": [
+            {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/action_definition"
+            },
+            {
+              "$ref": "#/$defs/decision_definition"
+            }
+          ]
+        },
+        "decision_definition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "objective",
+            "prompt",
+            "options",
+            "reason"
+          ],
+          "properties": {
+            "type": {
+              "const": "decision"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "objective": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "evidence_guidance": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "items": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/items"
+            },
+            "options": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/$defs/decision_option"
+              }
+            },
+            "reason": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/reason_policy"
+            },
+            "assessment": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/assessment"
+            }
+          }
+        },
+        "decision_option": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "criteria": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "guards": {
+              "$ref": "#/$defs/guards"
+            }
+          }
+        },
+        "guards": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/evidence_predicate"
+          }
+        },
+        "evidence_predicate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "evidence"
+          ],
+          "properties": {
+            "evidence": {
+              "$ref": "#/$defs/guard_source"
+            },
+            "field": {
+              "const": "outcome"
+            },
+            "equals": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/predicate_value"
+            },
+            "not_equals": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/predicate_value"
+            },
+            "empty": {
+              "const": true
+            },
+            "non_empty": {
+              "const": true
+            },
+            "at_least": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "at_most": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "equals"
+              ]
+            },
+            {
+              "required": [
+                "not_equals"
+              ]
+            },
+            {
+              "required": [
+                "empty"
+              ]
+            },
+            {
+              "required": [
+                "non_empty"
+              ]
+            },
+            {
+              "required": [
+                "at_least"
+              ]
+            },
+            {
+              "required": [
+                "at_most"
+              ]
+            }
+          ]
+        },
+        "guard_source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "item"
+          ],
+          "properties": {
+            "scope": {
+              "enum": [
+                "local",
+                "plan",
+                "execution_result"
+              ]
+            },
+            "node": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            },
+            "item": {
+              "$ref": "urn:podway:schema:procedure:v2#/$defs/identifier"
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "scope": {
+                  "const": "local"
+                }
+              },
+              "required": [
+                "node"
+              ]
+            },
+            {
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "plan",
+                    "execution_result"
+                  ]
+                }
+              },
+              "not": {
+                "required": [
+                  "node"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "schemas/delegation-components-v1.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:delegation-components:v1",
+      "$defs": {
+        "declaration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "binding_ref",
+            "role_ref",
+            "role_snapshot_digest",
+            "max_rounds",
+            "after_accept"
+          ],
+          "properties": {
+            "binding_ref": {
+              "$ref": "#/$defs/identifier"
+            },
+            "role_ref": {
+              "$ref": "#/$defs/opaqueRef"
+            },
+            "role_snapshot_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "max_rounds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32
+            },
+            "after_accept": {
+              "enum": [
+                "retain",
+                "release"
+              ]
+            }
+          }
+        },
+        "identifier": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "opaqueRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-podway-max-utf8-bytes": 256,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "schemas/observation-result-v8.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:observation-result:v8",
+      "title": "Podway Scoped Observation Result v8",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace",
+        "workspace_sequence",
+        "title",
+        "base",
+        "cursor",
+        "lifecycle",
+        "lifecycle_guidance",
+        "decision_entry",
+        "next_decision_entry",
+        "selection",
+        "counters",
+        "guidance",
+        "goal",
+        "plan",
+        "items",
+        "open_blockers",
+        "delegation",
+        "retained_group_count",
+        "remaining_activations",
+        "remaining_attempts",
+        "mutation_templates"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.observation-result/v8"
+        },
+        "workspace": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "workspace_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "base": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/base"
+        },
+        "cursor": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/cursor"
+        },
+        "lifecycle": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/lifecycle"
+        },
+        "lifecycle_guidance": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/lifecycleGuidance"
+        },
+        "decision_entry": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_decision_entry": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "urn:podway:schema:observation-result:v7#/$defs/selection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counters": {
+          "$ref": "urn:podway:schema:observation-result:v7#/$defs/counters"
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "$ref": "urn:podway:schema:observation-result:v7#/$defs/guidance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "$ref": "urn:podway:schema:observation-result:v7#/$defs/goal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plan": {
+          "anyOf": [
+            {
+              "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/plan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "urn:podway:schema:observation-result:v7#/$defs/items"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open_blockers": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "maxItems": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delegation": {
+          "anyOf": [
+            {
+              "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/delegation_binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retained_group_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "remaining_activations": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "remaining_attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "mutation_templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "argv",
+              "requires_explicit_authorization",
+              "preconditions",
+              "authority",
+              "idempotency_key_required",
+              "stdin_template"
+            ],
+            "properties": {
+              "command": {
+                "enum": [
+                  "session.begin",
+                  "session.reset",
+                  "session.start_replace",
+                  "session.terminal_disposition",
+                  "session.archive",
+                  "session.start",
+                  "session.complete",
+                  "session.decide",
+                  "group.return",
+                  "group.activate",
+                  "group.replan",
+                  "goal.assess_criteria",
+                  "session.block",
+                  "session.cancel",
+                  "session.retry",
+                  "session.skip",
+                  "session.unblock",
+                  "session.rework",
+                  "item.record_many",
+                  "goal.define",
+                  "goal.assess_criterion",
+                  "item.check",
+                  "item.uncheck",
+                  "item.clear",
+                  "item.set",
+                  "item.add",
+                  "item.remove",
+                  "item.attach"
+                ]
+              },
+              "argv": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16384
+                },
+                "maxItems": 64,
+                "minItems": 1
+              },
+              "requires_explicit_authorization": {
+                "type": "boolean"
+              },
+              "preconditions": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "session_revision",
+                  "attempt",
+                  "goal_revision",
+                  "selected_group"
+                ],
+                "properties": {
+                  "session_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "attempt": {
+                    "anyOf": [
+                      {
+                        "$ref": "urn:podway:schema:execution-group-records:v1#/$defs/scoped_attempt"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "goal_revision": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "selected_group": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "authority": {
+                "const": "optimistic_concurrency_only"
+              },
+              "idempotency_key_required": {
+                "const": true
+              },
+              "stdin_template": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 1048576
+              }
+            }
+          },
+          "maxItems": 256
+        }
+      }
+    },
+    "schemas/session-start-result-v4.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:podway:schema:session-start-result:v4",
+      "title": "Podway Prepared Session Start Result v4",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "procedure_schema",
+        "procedure_digest",
+        "dry_run",
+        "session_state",
+        "goal_tracking",
+        "goal_defined",
+        "active_attempt",
+        "goal_revision"
+      ],
+      "properties": {
+        "schema": {
+          "const": "podway.session-start-result/v4"
+        },
+        "procedure_schema": {
+          "const": "podway.procedure/v2"
+        },
+        "procedure_digest": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/digest"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "session_state": {
+          "const": "prepared"
+        },
+        "goal_tracking": {
+          "type": "boolean"
+        },
+        "goal_defined": {
+          "const": false
+        },
+        "active_attempt": {
+          "type": "null"
+        },
+        "goal_revision": {
+          "type": "null"
+        },
+        "entry_graph_node_id": {
+          "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/identifier"
+        },
+        "session_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "const": 0
+        },
+        "existing_session": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "session_id",
+            "session_revision",
+            "lifecycle",
+            "action"
+          ],
+          "properties": {
+            "session_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "session_revision": {
+              "$ref": "urn:podway:schema:v2-result-components:v4#/$defs/sessionRevision"
+            },
+            "lifecycle": {
+              "enum": [
+                "prepared",
+                "running",
+                "completed",
+                "cancelled"
+              ]
+            },
+            "action": {
+              "enum": [
+                "delete",
+                "archive",
+                "supersede_archive",
+                "dispose_archive"
+              ]
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "dry_run": {
+                "const": true
+              }
+            },
+            "required": [
+              "dry_run"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "session_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "revision"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "session_id",
+              "revision"
+            ]
+          }
+        }
+      ],
+      "$comment": "Current direct contract under ADR-0038; originally reserved by V2DFC-003."
+    }
+  }
+}

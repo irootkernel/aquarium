@@ -1078,6 +1078,8 @@ def project_pair_contract(contract, derivation):
 def load_pair_sources(repository, entry):
     """Load the exact two native members and their declared mapping."""
     if "installed" in entry:
+        if {"base", "group", "binding", "mapping"} & entry.keys():
+            fail("Installed pair cannot mix explicit sources or binding")
         from adaptive_admission import read_pair_package, source_records
 
         matches = [
@@ -1480,11 +1482,13 @@ def wire_pair_evidence(spec, group, native, group_ids, parts):
                 fail("Required fragment input is unresolved", "not-established")
 
 
-def compose(repository, draft, *, generation=2):
+def compose(repository, draft, *, generation=3):
     try:
-        if generation == 3:
-            return compose_pair(repository, draft)
-        return _compose(repository, draft)
+        if type(generation) is not int or generation != 3:
+            raise BundleError(
+                "unsupported", "Composition requires Aquarium generation 3"
+            )
+        return compose_pair(repository, draft)
     except (KeyError, IndexError) as error:
         raise BundleError(
             "incompatible", "Composition contains an unresolved declaration or port"

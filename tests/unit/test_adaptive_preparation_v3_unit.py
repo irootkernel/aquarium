@@ -53,7 +53,11 @@ class PairOracle:
             }
         return result | {"valid": True}
 
-    def preview_pair(self, base, group):
+    def preview_pair(self, base, group, *, installed=False):
+        if installed:
+            from adaptive_definitions import ASSETS
+
+            assert base.is_relative_to(ASSETS) and group.is_relative_to(ASSETS)
         records = {}
         for part, path, schema in (("base", base, BASE_V3), ("group", group, GROUP_V1)):
             raw = path.read_bytes()

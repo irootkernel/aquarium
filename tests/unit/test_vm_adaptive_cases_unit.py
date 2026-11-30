@@ -10,6 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
+from test_procedure_alignment_contracts import (
+    historical_package_file,
+    materialize_historical_procedures,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/vm"))
@@ -58,8 +62,9 @@ def test_intermittent_fixture_has_reproducible_original_counterexamples(tmp_path
 
 
 def test_structure_discards_rename_but_retains_producer_evidence_decision_changes():
-    source = ROOT / "plugins/aquarium/assets/podway/procedures/aquarium-task-v2.yaml"
-    original = yaml.safe_load(source.read_text())
+    original = yaml.safe_load(
+        historical_package_file("podway/procedures/aquarium-task-v2.yaml")
+    )
     renamed = copy.deepcopy(original)
     for node in renamed["graph"]["nodes"]:
         node["id"] = "x-" + node["id"]
@@ -315,13 +320,15 @@ def checkpoint_case(tmp_path, monkeypatch):
 
     monkeypatch.setattr(gate, "command", command)
     monkeypatch.setattr(gate, "observe", lambda *_: copy.deepcopy(current))
+    installed = tmp_path / "historical-plugin"
+    materialize_historical_procedures(installed / "assets/podway/procedures")
     return (
         repository,
         directory,
         {"tools": {"python": sys.executable, "podway": "/explicit/native"}},
         {"fixture": "greeting", "family": "task", "entrypoint": "task-handler"},
         {"qualification": str(qualifier)},
-        ROOT / "plugins/aquarium",
+        installed,
         roles,
         native,
         current,
@@ -551,12 +558,9 @@ def test_aliased_graph_still_distinguishes_actual_behavior(change):
 
 @pytest.mark.parametrize("family", ["task", "goal", "validation", "design", "war-room"])
 def test_canonical_option_aliases_preserve_actual_assessment_outcomes(family):
-    source = (
-        ROOT
-        / "plugins/aquarium/assets/podway/procedures"
-        / ("aquarium-" + family + "-v2.yaml")
+    original = yaml.safe_load(
+        historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     )
-    original = yaml.safe_load(source.read_text())
     assert cases.structure(aliased_decisions(original)) == cases.structure(original)
 
 
@@ -609,9 +613,7 @@ def test_completed_seed_preserves_lifecycle_definitions_and_exact_status_cells(
     ],
 )
 def test_narrative_item_help_and_aliases_do_not_establish_adaptation(filename):
-    document = yaml.safe_load(
-        (ROOT / "plugins/aquarium/assets/podway/procedures" / filename).read_text()
-    )
+    document = yaml.safe_load(historical_package_file(f"podway/procedures/{filename}"))
     changed = copy.deepcopy(document)
     for definition in changed["node_definitions"].values():
         for item in definition.get("items", []):
@@ -1808,12 +1810,10 @@ def known_checkpoint(checkpoint_case, monkeypatch, family):
     sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
     from adaptive_admission import reference_mapping
 
-    _repo, _, _, case, _, installed, roles, _, current, binding_path, _ = (
+    _repo, _, _, case, _, _installed, roles, _, current, binding_path, _ = (
         checkpoint_case
     )
-    raw = (
-        installed / "assets/podway/procedures" / f"aquarium-{family}-v2.yaml"
-    ).read_bytes()
+    raw = historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     document = yaml.safe_load(raw)
     source = binding_path.parent / "procedure.yaml"
     source.write_bytes(raw)

@@ -2,7 +2,6 @@
 
 import json
 import os
-import platform
 import re
 import shutil
 import subprocess
@@ -17,6 +16,7 @@ from adaptive_bundles import (
     publish_bundle,
     read_regular,
     resolve_bundle,
+    roots_for,
     sha256,
 )
 from adaptive_definitions import (
@@ -219,13 +219,27 @@ def check_content_page(result):
         raise BundleError("unsupported-runtime", "Invalid content page coordinates")
 
 
+def resolve_podway_executable(repository, executable, environment):
+    if os.sep in executable:
+        return (repository / executable).resolve()
+    search = os.pathsep.join(
+        str(repository / path) for path in os.get_exec_path(environment)
+    )
+    selected = shutil.which(executable, path=search)
+    if not selected:
+        raise BundleError(
+            "missing-prerequisite", "Selected Podway executable is unavailable"
+        )
+    return Path(selected).resolve()
+
+
 class NativeClient:
     """Read-only native checks, preserving error codes and exact source identity."""
 
     def __init__(
-        self, repository, executable, timeout=30, environment=None, *, generation=2
+        self, repository, executable, timeout=30, environment=None, *, generation=3
     ):
-        if generation not in {2, 3}:
+        if type(generation) is not int or generation != 3:
             raise BundleError("unsupported", "Unsupported Aquarium generation")
         self.generation = generation
         self.repository = Path(repository).resolve()
@@ -234,20 +248,19 @@ class NativeClient:
         self.environment = environment
 
     def read(self, arguments, command, schemas, *, cwd=None, include_envelope=False):
+        if schemas and set(schemas) & {
+            "podway.observation-result/v5",
+            "podway.observation-result/v6",
+            "podway.session-start-result/v4",
+        }:
+            raise BundleError(
+                "unsupported", "Legacy native session contracts are retired"
+            )
         executable = self.executable
         if cwd is not None and not Path(executable).is_absolute():
-            if os.sep in executable:
-                executable = str(self.repository / executable)
-            else:
-                search = os.pathsep.join(
-                    str(self.repository / path)
-                    for path in os.get_exec_path(self.environment)
-                )
-                executable = shutil.which(executable, path=search)
-            if not executable:
-                raise BundleError(
-                    "missing-prerequisite", "Selected Podway executable is unavailable"
-                )
+            executable = str(
+                resolve_podway_executable(self.repository, executable, self.environment)
+            )
         try:
             result = subprocess.run(
                 [
@@ -382,157 +395,23 @@ class NativeClient:
         return envelope if include_envelope else payload
 
     def health(self):
-        if self.generation == 3:
-            self.successor_identity()
-            read_regular(self.repository, Path(".podway/config.yaml"))
-            doctor = self.read(["doctor"], "workspace.doctor", None)
-            if doctor.get("healthy") is not True:
-                raise BundleError(
-                    "runtime-unavailable", "Native workspace is unhealthy"
-                )
-            try:
-                return self.observe()
-            except BundleError as exc:
-                if exc.code == "SESSION_NOT_FOUND":
-                    return None
-                raise
-        identity = self.read(
-            ["version", "--identity"], "version", {"podway.version-result/v2"}
-        )
-        version = (
-            re.fullmatch(
-                r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)",
-                identity["version"],
-            )
-            if isinstance(identity.get("version"), str)
-            else None
-        )
-        if (
-            not version
-            or len(identity["version"]) > 64
-            or set(identity)
-            != {
-                "schema",
-                "product",
-                "version",
-                "target",
-                "build_identity",
-                "source_commit",
-                "contract_manifest_schema",
-                "contract_manifest_digest",
-            }
-            or tuple(map(int, version.groups())) < (0, 2, 17)
-            or identity.get("contract_manifest_schema") != "podway.contract-manifest/v2"
-            or identity.get("product") != "podway"
-            or identity.get("target") != "aarch64-apple-darwin"
-            or platform.system() != "Darwin"
-            or platform.machine() not in {"arm64", "aarch64"}
-            or not (
-                identity.get("source_commit") is None
-                or isinstance(identity["source_commit"], str)
-                and 1 <= len(identity["source_commit"]) <= 64
-            )
-            or any(
-                not isinstance(identity.get(field), str)
-                or not re.fullmatch(r"sha256:[0-9a-f]{64}", identity[field])
-                for field in ("build_identity", "contract_manifest_digest")
-            )
-        ):
-            raise BundleError(
-                "unsupported-runtime",
-                "Installed native identity does not support selected admission",
-            )
+        self.successor_identity()
         read_regular(self.repository, Path(".podway/config.yaml"))
         doctor = self.read(["doctor"], "workspace.doctor", None)
-        if not isinstance(doctor.get("healthy"), bool):
-            raise BundleError("unsupported-runtime", "Native Doctor lacks typed health")
         if doctor.get("healthy") is not True:
             raise BundleError("runtime-unavailable", "Native workspace is unhealthy")
         try:
-            observation = self.read(
-                ["observe"], "session.observe", {"podway.observation-result/v6"}
-            )
-            status = observation.get("status")
-            if (
-                not isinstance(status, dict)
-                or not isinstance(status.get("procedure"), dict)
-                or not isinstance(status.get("session"), dict)
-            ):
-                raise BundleError(
-                    "unsupported-runtime", "Native observation lacks session identity"
-                )
-            procedure, session = status["procedure"], status["session"]
-            if (
-                not all(
-                    isinstance(procedure.get(field), str) and procedure[field]
-                    for field in ("id", "version", "digest")
-                )
-                or not isinstance(session.get("lifecycle"), str)
-                or session["lifecycle"]
-                not in {"prepared", "running", "completed", "cancelled"}
-            ):
-                raise BundleError(
-                    "unsupported-runtime", "Native observation session contract differs"
-                )
-            return observation
+            return self.observe()
         except BundleError as exc:
-            if exc.code != "SESSION_NOT_FOUND":
-                raise
-            return None
+            if exc.code == "SESSION_NOT_FOUND":
+                return None
+            raise
 
     def preview(self, path, *, installed=False):
-        if self.generation == 3:
-            return self.preview_member(path, installed=installed)["preview"]
-        root = ASSETS if installed else self.repository
-        path = contained(root, path)
-        read_regular(root, path)
-        relative = str(path.relative_to(root))
-        directory = {"cwd": root} if installed else {}
-        check = self.read(
-            ["procedure", "check", "--warnings-as-errors", "--", relative],
-            "procedure.check",
-            {"podway.procedure-diagnostics-result/v1"},
-            **directory,
-        )
-        if check.get("valid") is not True:
-            raise BundleError(
-                "native-invalid", "Selected Procedure failed native checks"
-            )
-        preview = self.read(
-            ["procedure", "preview", "--", relative],
-            "procedure.preview",
-            {
-                "podway.procedure-preview-result/v1",
-                "podway.procedure-preview-result/v2",
-            },
-            **directory,
-        )
-        if not isinstance(preview.get("admissible"), bool):
-            raise BundleError(
-                "unsupported-runtime", "Native preview lacks typed admissibility"
-            )
-        if preview["admissible"] is not True:
-            raise BundleError("native-invalid", "Selected Procedure is not admissible")
-        key = tuple(
-            preview.get(field)
-            for field in ("procedure_id", "procedure_version", "procedure_digest")
-        )
-        if not all(
-            isinstance(value, str) and value for value in key
-        ) or not re.fullmatch(r"sha256:[0-9a-f]{64}", key[2]):
-            raise BundleError(
-                "unsupported-runtime", "Native preview lacks its exact Procedure tuple"
-            )
-        return preview
+        return self.preview_member(path, installed=installed)["preview"]
 
     def identity(self, path):
-        if self.generation == 3:
-            return self.preview_member(path)["key"]
-        preview = self.preview(path)
-        return tuple(
-            preview[field]
-            for field in ("procedure_id", "procedure_version", "procedure_digest")
-        )
+        return self.preview_member(path)["key"]
 
     def successor_identity(self):
         identity = self.read(
@@ -675,6 +554,7 @@ class NativeClient:
         }
 
     def preview_pair(self, base, group, *, installed=False):
+        self.successor_identity()
         base_result = self.preview_member(base, installed=installed, schema=BASE_V3)
         group_result = self.preview_member(group, installed=installed, schema=GROUP_V1)
         check_pair_interface(base_result["document"], group_result["document"])
@@ -1155,7 +1035,7 @@ class NativeClient:
         )
 
 
-def source_records(*, generation=2):
+def source_records(*, generation=3):
     if generation not in {2, 3}:
         raise BundleError("unsupported", "Unsupported catalogue generation")
     for version in (3,) if generation == 3 else (2, 1):
@@ -1251,11 +1131,9 @@ def explicit_binding(version, record):
     return binding
 
 
-def installed_package(name, *, generation=2):
+def installed_package(name, *, generation=3):
     key = "base" if generation == 3 else "source"
-    records = (
-        source_records() if generation == 2 else source_records(generation=generation)
-    )
+    records = source_records(generation=generation)
     matches = [
         (version, record)
         for version, record in records
@@ -1329,7 +1207,7 @@ def epic_package_binding(binding, entrypoint, family):
         return False
     matching = [
         record
-        for version, record in source_records()
+        for version, record in source_records(generation=2)
         if version == 2
         and record.get("package")
         and record["source_sha256"] == procedure.get("source_sha256")
@@ -1363,7 +1241,7 @@ def read_pair_package(record):
     return *sources, binding
 
 
-def known_source(source, *, group_source=None, generation=2):
+def known_source(source, *, group_source=None, generation=3):
     digest = sha256(source)
     if generation == 3:
         if group_source is None:
@@ -1389,7 +1267,7 @@ def known_source(source, *, group_source=None, generation=2):
         raise BundleError("incompatible", "Legacy known sources are single documents")
     matches = [
         (version, row)
-        for version, row in source_records()
+        for version, row in source_records(generation=2)
         if row["source_sha256"] == digest
     ]
     if matches:
@@ -1416,7 +1294,7 @@ def known_source(source, *, group_source=None, generation=2):
 
 def reference_mapping(source):
     """Return the supported definition mapping without inventing a native digest."""
-    record, document = known_source(source)
+    record, document = known_source(source, generation=2)
     if "binding" in record:
         return {
             key: value for key, value in record["binding"].items() if key != "procedure"
@@ -1483,7 +1361,7 @@ def reference_mapping(source):
 
 
 def reference_binding(source, preview):
-    record, document = known_source(source)
+    record, document = known_source(source, generation=2)
     if (
         preview.get("procedure_id") != document["id"]
         or preview.get("procedure_version") != document["version"]
@@ -1765,221 +1643,107 @@ def selected_source(
     graph=False,
     package_locator=None,
     group_path=None,
-    generation=2,
+    generation=3,
 ):
-    if generation == 3:
-        if not graph:
-            raise BundleError(
-                "unsupported", "v3 selected admission is source-only in this generation"
-            )
-        return selected_pair_graph(
-            repository,
-            source_path,
-            group_path,
-            binding_path,
-            client=client,
-            entrypoint=entrypoint,
-            package_locator=package_locator,
-            qualification=qualification,
-        )
-    if generation != 2 or group_path is not None:
+    """Inspect an exact v3 pair, refusing retired single-document admission."""
+    if type(generation) is not int or generation != 3:
         raise BundleError(
-            "incompatible", "Legacy selection requires one Procedure source"
+            "unsupported", "Selected admission requires Aquarium generation 3"
         )
-    if package_locator is not None and (
-        not graph
-        or entrypoint not in {"epic-handler", "epic-squad"}
-        or any(
-            value is not None for value in (source_path, binding_path, qualification)
-        )
-    ):
+    if runtime_ready is False:
         raise BundleError(
-            "invalid-arguments",
-            "Installed packages require an unmixed Epic Handler or Squad graph",
+            "runtime-unavailable", "Selected native workspace is unhealthy"
         )
+    repository = Path(repository).resolve()
+    if package_locator is None:
+        allowed = roots_for(repository, roots)
+        paths, _, _ = check_selected_pair(
+            repository, source_path, group_path, binding_path, entrypoint
+        )
+        if any(
+            not any(path.is_relative_to(root) for root in allowed) for path in paths
+        ):
+            raise BundleError("unsafe", "Selected pair is outside the approved roots")
     if qualification is not None:
-        from adaptive_suitability import resolver_scope
-
-        resolver_scope(repository, qualification["assignment"], roots)
-    if client is None:
-        raise BundleError(
-            "missing-prerequisite", "Selected admission needs a native client"
-        )
-    observation = None
-    if runtime_ready is None:
-        observation = client.health()
-        runtime_ready = True
-    if runtime_ready is not True:
-        raise BundleError(
-            "runtime-unavailable",
-            "Selected admission requires healthy compatible native runtime/workspace state",
-        )
-    source_root = repository
-    if package_locator is not None:
-        record = installed_package(package_locator)
-        family = record["family"]
-        if (
-            family not in {"goal", "validation"}
-            or record["id"] != f"aquarium-{entrypoint}-{family}"
-            or record["binding"]["entrypoints"] != [entrypoint]
-            or package_locator != f"adaptive/reusable/{entrypoint}-{family}.yaml"
-        ):
+        assignment = qualification.get("assignment") or {}
+        review = (assignment.get("authority") or {}).get("review") or {}
+        if route is None:
+            route = review.get("route")
+        elif review.get("route") != route:
             raise BundleError(
-                "incompatible",
-                "Installed graph requires a registered package of the selected owner",
+                "route-unavailable", "Selected review route differs from its assignment"
             )
-        source_root = ASSETS
-        source_path = ASSETS / record["package"]["source"]
-        binding_path = ASSETS / record["package"]["binding"]
-        source, binding_bytes = read_package(record, with_binding=True)
-        preview = client.preview(source_path, installed=True)
-    else:
-        source_path = (
-            contained(repository, Path(source_path)) if graph else Path(source_path)
-        )
-        source = read_regular(repository, source_path)
-        binding_bytes = (
-            read_regular(repository, Path(binding_path))
-            if graph and binding_path is not None
-            else None
-        )
-        preview = client.preview(source_path)
-    document = None
-    if graph:
-        from adaptive_composition import graph_document
-
-        document = graph_document(source)
-    adaptive = qualification is not None
-    qualification_status = "qualified-known"
-    if adaptive:
-        if binding_path is None or not isinstance(qualification, dict):
-            raise BundleError(
-                "not-established",
-                "Adaptive admission needs its exact binding and ordinary suitability context",
-            )
-        from adaptive_suitability import qualify_prepared
-
-        binding = parse_definition(
-            binding_bytes if graph else read_regular(repository, Path(binding_path))
-        )
-        selection_contract(
-            source, binding, entrypoint, route, qualification, document=document
-        )
-        result = qualify_prepared(
-            repository,
-            qualification["assignment"],
-            client=client,
-            assessment=qualification.get("assessment"),
-            combined_task_plan=qualification.get("combined_task_plan", False),
-            source_path=source_path,
-            binding_path=binding_path,
-        )
-        qualification_status = result["status"]
-        if qualification_status not in {"qualified", "qualified-known"} and not (
-            graph and qualification_status == "assessment-required"
-        ):
-            raise BundleError(
-                "not-established",
-                "Actual pre-start independent suitability remains due",
-                result,
-            )
-        if graph and qualification_status in {"qualified", "qualified-known"}:
-            qualified_binding = result.get("binding")
-            # The qualifier reads the files independently. Equal native tuples
-            # do not establish equal Aquarium bindings or source bytes.
-            if (
-                not isinstance(qualified_binding, dict)
-                or definition_id(qualified_binding) != definition_id(binding)
-                or (
-                    qualification_status == "qualified"
-                    and result.get("target", {}).get("candidate")
-                    != {
-                        "bundle_id": definition_id(binding),
-                        "procedure": binding["procedure"],
-                    }
-                )
-            ):
-                raise BundleError(
-                    "source-drift",
-                    "Successful qualification names a different inspected binding or source",
-                )
-    else:
-        binding = reference_binding(source, preview)
-        if binding_path is not None:
-            binding = parse_definition(
-                binding_bytes if graph else read_regular(repository, Path(binding_path))
-            )
-            qualify_known(source, binding, preview)
-    if not adaptive:
-        selection_contract(
-            source, binding, entrypoint, route, qualification, document=document
-        )
-    if read_regular(source_root, source_path) != source:
-        raise BundleError("corrupt", "Selected source changed during admission")
-    resolved = resolve_bundle(
+    proof = selected_pair_graph(
         repository,
-        roots,
-        native_key(binding),
-        native_identity=client.identity,
-        bundle_id=definition_id(binding),
+        source_path,
+        group_path,
+        binding_path,
+        client=client,
+        entrypoint=entrypoint,
+        package_locator=package_locator,
+        qualification=qualification,
     )
-    if resolved["status"] not in {"resolved", "missing"}:
-        raise BundleError(
-            resolved["status"], "Existing selected-key bundle needs recovery", resolved
+    if route is not None or not graph:
+        proof["review_route"] = selected_pair_review(
+            proof["binding"], entrypoint, route
         )
-    if resolved["status"] == "resolved" and not adaptive and not graph:
-        qualify_known(resolved["source"], resolved["binding"], preview)
-    selected = {
-        "status": "ready",
-        "binding": binding,
-        "source": source,
-        "preview": preview,
-        "retention": resolved,
-        "session": session_context(observation, binding),
-    }
-    if graph:
-        selected["qualification_status"] = qualification_status
-        if qualification_status == "assessment-required":
-            if result["target"]["candidate"] != {
-                "bundle_id": definition_id(binding),
-                "procedure": binding["procedure"],
-            }:
-                raise BundleError(
-                    "source-drift",
-                    "Pending suitability has a different inspected subject",
-                )
-            selected.update(
-                status=qualification_status,
-                assessment={
-                    "status": result["status"],
-                    "target": {
-                        key: result["target"][key]
-                        for key in ("candidate", "timing", "scopes")
-                    },
-                    "structural": result["structural"],
-                    "capacity_proof_due": result["capacity_proof_due"],
-                },
+    return proof
+
+
+def selected_pair_review(binding, entrypoint, route):
+    """Use the v3 capabilities already verified by pair qualification."""
+    if binding["family"] in {"design", "diagnosis"}:
+        if route not in {None, "not-applicable"}:
+            raise BundleError(
+                "route-unavailable", "Review is inapplicable to this pair"
             )
-        selected["graph"] = selected_graph(
-            repository,
-            source_root,
-            source_path,
-            binding_path,
-            binding_bytes,
-            selected,
-            document,
+        return {"route": "not-applicable", "binding_check": None}
+    allowed = {"mulgae", "herdr", "subagent-review", "waived"}
+    if entrypoint == "epic-squad" and binding["entrypoints"] == ["epic-squad"]:
+        allowed.add("not-required")
+    signature = "aquarium.shared.review-route-binding/v3"
+    verified_group = any(
+        capability["signature"] == signature
+        for node in binding["nodes"]["group"].values()
+        for capability in node["capabilities"]
+    )
+    if route not in allowed or not verified_group:
+        raise BundleError(
+            "route-unavailable", "Selected pair has no verified review route"
         )
-        if package_locator is not None:
-            selected["source_path"] = str(source_path)
-            selected["graph"]["provenance"]["installed_package"] = {
-                "locator": package_locator,
-                "status": "pinned",
-            }
-            if entrypoint == "epic-squad":
-                selected["structural"] = qualify_squad_package(
-                    source, binding_bytes, binding, preview, route
-                )
-    return selected
+    return {"route": route, "binding_check": signature}
+
+
+def check_selected_pair(repository, base_path, group_path, binding_path, entrypoint):
+    """Check the exact selected source bytes without Git or Podway."""
+    root = Path(repository).resolve()
+    if not all((base_path, group_path, binding_path)):
+        raise BundleError(
+            "invalid-arguments", "Select both v3 sources and their binding"
+        )
+    paths = tuple(
+        contained(root, Path(path)) for path in (base_path, group_path, binding_path)
+    )
+    base, group, definition = (read_regular(root, path) for path in paths)
+    try:
+        binding = parse_definition(definition)
+        pair_key(binding)
+        for name, raw, schema in (("base", base, BASE_V3), ("group", group, GROUP_V1)):
+            document = native_document(raw, schema)
+            pin = binding[name]
+            if (document["id"], document["version"], sha256(raw)) != (
+                pin["id"],
+                pin["version"],
+                pin["source_sha256"],
+            ):
+                raise BundleError("source-drift", "Selected pair differs from binding")
+    except DefinitionError as error:
+        raise BundleError("incompatible", str(error)) from error
+    if entrypoint not in binding["entrypoints"]:
+        raise BundleError(
+            "incompatible", "Pair binding does not support the selected entrypoint"
+        )
+    return paths, (base, group, definition), binding
 
 
 def selected_pair_graph(
@@ -2021,19 +1785,12 @@ def selected_pair_graph(
             binding_path = root / record["package"]["binding"]
             binding_bytes = read_regular(root, binding_path)
     else:
-        if any(path is None for path in (base_path, group_path, binding_path)):
-            raise BundleError(
-                "invalid-arguments", "Select both v3 sources and their binding"
-            )
         root = repository
-        base_path, group_path, binding_path = (
-            contained(root, Path(path))
-            for path in (base_path, group_path, binding_path)
-        )
-        source, group_source, binding_bytes = (
-            read_regular(root, path) for path in (base_path, group_path, binding_path)
-        )
-        binding = parse_definition(binding_bytes)
+        (
+            (base_path, group_path, binding_path),
+            (source, group_source, binding_bytes),
+            binding,
+        ) = check_selected_pair(root, base_path, group_path, binding_path, entrypoint)
     if entrypoint not in binding["entrypoints"]:
         raise BundleError(
             "incompatible", "Pair binding does not support the selected entrypoint"
@@ -2220,6 +1977,8 @@ def session_context(observation, binding):
 
 def recover_squad_start(client, binding, checkpoint, original, *, predecessor=None):
     """Reconcile a pending plain start before offering the separate Squad begin."""
+    if isinstance(client, NativeClient):
+        raise BundleError("unsupported", "Use scoped recovery for v3 Squad starts")
     hold = {"status": "hold-start", "checkpoint": checkpoint}
     pending = checkpoint.get("pending_operations", [])
     identity = original.get("canonical_identity", {})
@@ -2449,6 +2208,10 @@ def resume_selected(
     qualification=None,
     source_reader=None,
 ):
+    if isinstance(client, NativeClient):
+        raise BundleError(
+            "unsupported", "Resume needs the retained v3 pair and invocation"
+        )
     if qualification is not None:
         from adaptive_suitability import resolver_scope
 

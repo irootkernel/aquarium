@@ -13,7 +13,7 @@ from test_adaptive_admission_v3_unit import ROOT
 
 
 @pytest.mark.parametrize(
-    ("selected", "declared", "expected"), [(2, None, 2), (3, None, 3), (3, 3, 3)]
+    ("selected", "declared", "expected"), [(3, None, 3), (3, 3, 3)]
 )
 def test_generation_requires_exact_authoring_choice(selected, declared, expected):
     assert ROOT.is_dir()

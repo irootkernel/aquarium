@@ -16,15 +16,28 @@ ROUTES = ("not-required", "mulgae", "herdr", "subagent-review", "waived")
 
 @pytest.fixture
 def package_inspection(tmp_path):
+    from adaptive_definitions import BASE_V3, GROUP_V1, native_document, pair_key
+
     def inspect(family, route, *, owner="epic-squad", caller="epic-squad"):
-        locator = f"adaptive/reusable/{owner}-{family}.yaml"
+        locator = f"adaptive/reusable/{owner}-{family}-v3.yaml"
         record = admission.installed_package(locator)
-        native = record["binding"]["procedure"]
-        client = Mock()
-        client.preview.return_value = {
-            f"procedure_{field}": native[field] for field in ("id", "version", "digest")
+        base, group, binding = admission.read_pair_package(record)
+        base_key, group_key = pair_key(binding)
+        client = Mock(repository=tmp_path, generation=3)
+        client.preview_pair.return_value = {
+            "base_key": base_key,
+            "group_key": group_key,
+            "base": {
+                "document": native_document(base, BASE_V3),
+                "source_sha256": binding["base"]["source_sha256"],
+                "preview": {},
+            },
+            "group": {
+                "document": native_document(group, GROUP_V1),
+                "source_sha256": binding["group"]["source_sha256"],
+                "preview": {},
+            },
         }
-        client.preview.return_value["admissible"] = True
         return admission.selected_source(
             tmp_path,
             None,
@@ -32,7 +45,7 @@ def package_inspection(tmp_path):
             entrypoint=caller,
             route=route,
             client=client,
-            runtime_ready=True,
+            qualification={"assignment": {"authority": {"review": {"route": route}}}},
             graph=True,
             package_locator=locator,
         )
@@ -44,12 +57,26 @@ def package_inspection(tmp_path):
 @pytest.mark.parametrize("route", ROUTES)
 def test_exact_squad_package_admits_selected_route(package_inspection, family, route):
     result = package_inspection(family, route)
-    assert result["status"] == "ready"
-    assert result["qualification_status"] == "qualified-known"
-    proof = result["structural"]
-    assert proof["status"] == "compatible", proof["issues"]
-    assert proof["basis"]["native"]["id"] == f"aquarium-epic-squad-{family}"
-    assert proof["basis"]["review_route"] == route
+    assert result["status"] == "qualified-graph"
+    assert result["structural"]["status"] == "compatible"
+    assert result["base_key"][0] == f"aquarium-epic-squad-{family}-v3"
+    assert result["group_key"][0] == f"aquarium-epic-squad-{family}-default-v3"
+
+    assert result["review_route"] == {
+        "route": route,
+        "binding_check": "aquarium.shared.review-route-binding/v3",
+    }
+
+
+@pytest.mark.parametrize("family", ["goal", "validation"])
+def test_exact_handler_package_refuses_squad_only_review_route(
+    package_inspection, family
+):
+    with pytest.raises(BundleError) as caught:
+        package_inspection(
+            family, "not-required", owner="epic-handler", caller="epic-handler"
+        )
+    assert caught.value.code == "route-unavailable"
 
 
 @pytest.mark.parametrize("family", ["goal", "validation"])
@@ -64,107 +91,103 @@ def test_exact_package_owner_does_not_cross_locator(
     assert caught.value.code == "incompatible"
 
 
-@pytest.mark.parametrize("family", ["goal", "validation"])
-def test_handler_package_cannot_omit_technical_review(package_inspection, family):
-    with pytest.raises(BundleError) as caught:
-        package_inspection(
-            family, "not-required", owner="epic-handler", caller="epic-handler"
-        )
-    assert caught.value.code == "route-unavailable"
-
-
 @pytest.fixture
-def planning_inspections(package_inspection):
-    return [
-        package_inspection(family, "not-required") for family in ("goal", "validation")
-    ]
+def planned_pair(tmp_path):
+    from adaptive_bundles import sha256
+    from adaptive_definitions import canonical_json, definition_id
 
-
-def test_both_exact_package_proofs_support_planning(planning_inspections):
-    goal, validation = planning_inspections
-    basis = admission.squad_planning_basis(goal, validation, "not-required")
-    assert basis == {
-        family: result["structural"]["basis"]
-        for family, result in zip(("goal", "validation"), planning_inspections)
+    plan = "Exact Squad TASK-237 planning fixture"
+    approval = {
+        "source": "user",
+        "decision": "approved",
+        "plan": plan,
+        "plan_sha256": sha256(plan.encode()),
+        "plan_bytes": len(plan.encode()),
+        "planning_basis": {},
     }
+    binding = None
+    for family in ("goal", "validation"):
+        record = admission.installed_package(
+            f"adaptive/reusable/epic-squad-{family}-v3.yaml"
+        )
+        base, group, binding = admission.read_pair_package(record)
+        approval["planning_basis"][family] = {
+            "family": family,
+            "source_sha256": sha256(base),
+            "group_source_sha256": sha256(group),
+            "binding_sha256": sha256(canonical_json(binding)),
+            "bundle_id": definition_id(binding),
+            "native": {key: binding[key] for key in ("base", "group")},
+            "review_route": "not-required",
+        }
+    assignment = {
+        "target": {"plan": plan},
+        "authority": {
+            "review": {"route": "not-required"},
+            "user_directions": [approval],
+        },
+    }
+    return tmp_path, assignment, binding, approval
+
+
+def test_both_exact_package_proofs_support_planning(planned_pair):
+    from adaptive_squad import scoped_squad_planning_approval
+
+    repository, assignment, binding, approval = planned_pair
+    assert scoped_squad_planning_approval(repository, assignment, binding) == approval
 
 
 @pytest.mark.parametrize(
-    "fault", ["missing", "failed", "route", "graph", "binding", "native"]
+    "fault", ["missing", "failed", "route", "group", "binding", "native"]
 )
-def test_planning_holds_on_unestablished_or_foreign_proof(planning_inspections, fault):
-    goal, validation = copy.deepcopy(planning_inspections)
+def test_planning_holds_on_unestablished_or_foreign_proof(planned_pair, fault):
+    from adaptive_squad import scoped_squad_planning_approval
+
+    repository, assignment, binding, approval = planned_pair
+    goal = approval["planning_basis"]["goal"]
     if fault == "missing":
-        del goal["structural"]
+        assignment["authority"]["user_directions"].clear()
     elif fault == "failed":
-        goal["structural"]["status"] = "incompatible"
-    elif fault == "route":
-        goal["structural"]["basis"]["review_route"] = "herdr"
-    elif fault == "graph":
-        goal["graph"]["entry"] = "different"
-    elif fault == "binding":
-        goal["graph"]["provenance"]["binding"]["sha256"] = "different"
+        approval["decision"] = "denied"
     else:
-        goal["structural"]["basis"]["native"] = validation["structural"]["basis"][
-            "native"
-        ]
+        goal[
+            {
+                "route": "review_route",
+                "group": "group_source_sha256",
+                "binding": "binding_sha256",
+                "native": "native",
+            }[fault]
+        ] = "other"
     with pytest.raises(BundleError) as caught:
-        admission.squad_planning_basis(goal, validation, "not-required")
+        scoped_squad_planning_approval(repository, assignment, binding)
     assert caught.value.code == (
-        "not-established" if fault in {"missing", "failed"} else "source-drift"
+        "authority-required" if fault in {"missing", "failed"} else "source-drift"
     )
-
-
-@pytest.mark.parametrize("route", ["blocked", "prior-applies"])
-@pytest.mark.parametrize("owner", ["epic-handler", "epic-squad"])
-def test_review_basis_states_are_not_selected_provider_routes(
-    package_inspection, route, owner
-):
-    with pytest.raises(BundleError) as caught:
-        package_inspection("validation", route, owner=owner, caller=owner)
-    assert caught.value.code == "route-unavailable"
 
 
 @pytest.mark.parametrize(
     "field",
     [
         "source_sha256",
+        "group_source_sha256",
         "binding_sha256",
         "bundle_id",
         "native",
-        "id",
-        "version",
-        "digest",
         "review_route",
     ],
 )
 @pytest.mark.parametrize("missing", [False, True])
-def test_squad_planning_basis_rejects_empty_identity_on_both_sides(
-    planning_inspections, field, missing
-):
-    goal, validation = copy.deepcopy(planning_inspections)
-    basis = goal["structural"]["basis"]
-    provenance = goal["graph"]["provenance"]
-    if field in {"id", "version", "digest"}:
-        provenance["native"] = dict(provenance["native"])
-        primary, other = basis["native"], provenance["native"]
-        other_key = field
-    elif field in {"source_sha256", "binding_sha256"}:
-        primary, other = basis, provenance[field.removesuffix("_sha256")]
-        other_key = "sha256"
-    elif field == "bundle_id":
-        primary, other, other_key = basis, provenance["binding"], field
-    elif field == "review_route":
-        primary, other, other_key = basis, basis["context"]["review"], "route"
-    else:
-        primary, other, other_key = basis, provenance, field
+def test_squad_planning_basis_rejects_empty_identity(planned_pair, field, missing):
+    from adaptive_squad import scoped_squad_planning_approval
+
+    repository, assignment, binding, approval = planned_pair
+    goal = approval["planning_basis"]["goal"]
     if missing:
-        del primary[field], other[other_key]
+        del goal[field]
     else:
-        primary[field] = other[other_key] = None
-    route = None if field == "review_route" else "not-required"
-    with pytest.raises(BundleError):
-        admission.squad_planning_basis(goal, validation, route)
+        goal[field] = None
+    with pytest.raises(BundleError, match="exact retained v3 pair"):
+        scoped_squad_planning_approval(repository, assignment, binding)
 
 
 @pytest.mark.parametrize("with_observation", [False, True])
@@ -186,9 +209,9 @@ def test_squad_p08_pbegin_task_preserves_mixed_start_continuation(
     from adaptive_definitions import canonical_json
     from test_adaptive_channel_unit import observe, opened, plan, response
 
-    binding = admission.installed_package("adaptive/reusable/epic-squad-goal.yaml")[
-        "binding"
-    ]
+    binding = admission.installed_package(
+        "adaptive/reusable/epic-squad-goal.yaml", generation=2
+    )["binding"]
     native = {key: binding["procedure"][key] for key in ("id", "version", "digest")}
     workspace, session, key = "worktree", "prepared-id", "original-start-key"
     foreign_digest = sha256(b"foreign procedure")

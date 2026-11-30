@@ -31,6 +31,13 @@ HERDR = {"cli": "codex", "model": "opaque/model"}
 OPERATION = {"reference": "original-operation", "settled": True}
 
 
+@pytest.fixture(scope="module")
+def archived_assets(tmp_path_factory):
+    from test_procedure_alignment_contracts import materialize_historical_assets
+
+    return materialize_historical_assets(tmp_path_factory.mktemp("roles-v2"))
+
+
 @pytest.fixture
 def without_external_calls(monkeypatch):
     def forbidden(*args, **kwargs):
@@ -899,6 +906,130 @@ def author_references(repository, value, **identities):
     }
 
 
+def role_evidence_case(repository):
+    """Exercise ordinary role evidence with synthetic Actions and no Procedure lookup."""
+    from adaptive_execution import squad_role_seats
+    from adaptive_roles import (
+        actor_keys,
+        actual_slot_instance,
+        current_role_evidence,
+        factual_support_handoff,
+        original_author_keys,
+        scoped_role_instance,
+        slot_assignment,
+        validate_duty_evidence,
+        validate_independent_seats,
+        validate_role_slots,
+    )
+    from test_adaptive_squad_unit import basis
+
+    _, invocation, _ = basis.__wrapped__(repository)
+    invocation["work"]["workflow_owner"] = "aquarium:epic-squad"
+    invocation["target"]["procedure_plan"]["generation"] = 3
+    active = {"attempt_id": "current", "attempt_number": 1}
+    status = {
+        "session": {"id": "workflow", "revision": 30, "lifecycle": "running"},
+        "goal_revision": 1,
+        "current": {"attempt": active, "node": {}},
+    }
+    declarations = {
+        "schema": "aquarium.procedure-binding/v2",
+        "nodes": {
+            name: {"kind": "action", "role": role, "effects": effects}
+            for name, role, effects in (
+                ("deliver-work", "executor", ["work"]),
+                ("local-correction", "executor", ["work"]),
+                ("prepare-plan", "executor", []),
+                ("assess-candidate", "evaluator", []),
+                ("assess-affected", "evaluator", []),
+            )
+        },
+    }
+
+    def consume(node="deliver-work"):
+        status["current"]["node"] = {"graph_node_id": node}
+        declaration = declarations["nodes"][node]
+        slots = validate_role_slots(declarations, invocation)[node]
+        seats, retained = squad_role_seats(invocation, status, node, declaration, slots)
+        if not seats:
+            return {"status": "coordinator-owned", "dispatches": []}
+        evidence = current_role_evidence(invocation, node)
+        selected = {(slot["role"], slot["scope"]): slot for slot in slots}
+        reports = evidence.get("support_reports", {})
+        dispatches, first_view, collaborators, pending = [], [], [], []
+        handoffs = {}
+        for role, scope, instance in seats:
+            slot = selected[role, scope]
+            duty, selector = slot["duty"], slot["selector"]
+            scoped = deepcopy(invocation)
+            scoped.update(
+                checkpoint=node,
+                role="evaluator" if role.endswith("Evaluator") else "executor",
+                procedure={
+                    "node": node,
+                    "native": deepcopy(status),
+                    "phase_skills": [],
+                },
+            )
+            scoped["target"]["active_operation"] = {"type": "action"}
+            slot_assignment(
+                scoped, slot, execution_profile(invocation, role, scope, instance)
+            )
+            claim = scoped_role_instance(evidence, slot, instance)
+            actor = actual_slot_instance(scoped, claim)
+            if actor is None:
+                if claim is not None or selector in reports:
+                    raise BundleError(
+                        "not-established",
+                        "Current role needs a ready correlated instance",
+                    )
+                scoped["authority"]["excluded"].append("Node work")
+                pending.append(
+                    {"selector": selector, "brief": brief_for(scoped, "workflow")}
+                )
+                continue
+            validate_duty_evidence(scoped, evidence, claim, actor)
+            (first_view if duty == "verification" else collaborators).append(actor)
+            writer_assignment(invocation, scoped, slot, declaration, evidence, actor)
+            if selector in reports:
+                handoffs[selector] = factual_support_handoff(
+                    scoped, actor, reports[selector]
+                )
+            dispatches.append(scoped)
+        if first_view:
+            if evidence.get("peer_views_withheld") is not True:
+                raise BundleError(
+                    "not-established", "Preserve independent first-view conditions"
+                )
+            authors = original_author_keys(
+                invocation["work"],
+                invocation["target"]["squad"]["authors"],
+                evidence.get("original_authors"),
+            )
+        else:
+            authors = set()
+        validate_independent_seats(authors, first_view, collaborators)
+        if any(actor_keys(actor) & retained for actor in first_view):
+            raise BundleError(
+                "not-established",
+                "Returning seat overlaps a retained original assessor",
+            )
+        if pending:
+            return {
+                "status": "initialization-required",
+                "dispatch": None,
+                "dispatches": [],
+                "role_initializations": pending,
+            }
+        return {
+            "status": "dispatch-ready",
+            "dispatches": dispatches,
+            "support_handoffs": handoffs,
+        }
+
+    return declarations, invocation, {"status": status}, consume
+
+
 @pytest.mark.parametrize(
     "case",
     [
@@ -926,10 +1057,10 @@ def author_references(repository, value, **identities):
 def test_role_slot_duties_preserve_independent_required_seats(
     tmp_path, monkeypatch, case
 ):
-    from test_adaptive_execution_unit import role_slot, slotted_execution
+    from test_adaptive_execution_unit import role_slot
     from test_adaptive_squad_unit import delta_report
 
-    binding, value, observation, consume = slotted_execution(tmp_path, monkeypatch)
+    binding, value, observation, consume = role_evidence_case(tmp_path)
     target = value["target"]
     target["squad"].update(risk="elevated", authors=["plan-author", "repair-designer"])
     evidence = target["role_evidence"] = {}
@@ -1144,10 +1275,10 @@ def test_role_slot_duties_preserve_independent_required_seats(
 )
 def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch, case):
     from adaptive_squad import original_reference
-    from test_adaptive_execution_unit import role_slot, slotted_execution
+    from test_adaptive_execution_unit import role_slot
     from test_adaptive_squad_unit import write_artifact
 
-    binding, value, observation, consume = slotted_execution(tmp_path, monkeypatch)
+    binding, value, observation, consume = role_evidence_case(tmp_path)
     node = "assess-affected"
     target = value["target"]
     squad = target["squad"]
@@ -3852,8 +3983,10 @@ def test_correction_a3_actual_role_boundaries(
         ("epic-check-support", "Support Operator", "factual-support"),
     ],
 )
-def test_handler_epic_role_scope_and_anchor(node, role, duty):
-    from adaptive_definitions import ASSETS, definition_id
+def test_handler_epic_role_scope_and_anchor(node, role, duty, archived_assets):
+    from adaptive_definitions import definition_id
+
+    ASSETS = archived_assets
     from adaptive_roles import _work_scope
 
     binding = json.loads(
@@ -4547,7 +4680,9 @@ def test_task211_task_null_validation_seat_rejects_foreign_owner_or_duty(owner):
     from adaptive_roles import _handler_epic_worker
 
     node = "epic-check-support"
-    binding = installed_package(f"adaptive/reusable/{owner}-validation.yaml")["binding"]
+    binding = installed_package(
+        f"adaptive/reusable/{owner}-validation.yaml", generation=2
+    )["binding"]
     slot = binding["nodes"][node]["role_slots"][0]
     subject = {
         "role": "executor",
@@ -4599,7 +4734,9 @@ def test_task211_squad_compact_investigation_stays_read_only(route):
     from adaptive_definitions import definition_id
     from adaptive_roles import native_role_report_instructions
 
-    binding = installed_package("adaptive/reusable/epic-squad-goal.yaml")["binding"]
+    binding = installed_package("adaptive/reusable/epic-squad-goal.yaml", generation=2)[
+        "binding"
+    ]
     worker = assignment(scope="task-investigation")
     worker["role"] = "executor"
     worker["work"]["workflow_owner"] = "aquarium:epic-squad"
@@ -4631,7 +4768,9 @@ def packaged_squad_channel_case(role="Task Operator"):
     issued = args["assignment"]
     evaluator = role == "Epic Evaluator"
     node = "task-epic-contribution" if evaluator else "task-investigate"
-    binding = installed_package("adaptive/reusable/epic-squad-goal.yaml")["binding"]
+    binding = installed_package("adaptive/reusable/epic-squad-goal.yaml", generation=2)[
+        "binding"
+    ]
     slot = binding["nodes"][node]["role_slots"][0]
     status = issued["procedure"]["native"]
     status["procedure"] = {

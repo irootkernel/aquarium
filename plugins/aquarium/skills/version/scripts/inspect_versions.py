@@ -190,7 +190,12 @@ def local_cli(name):
                     else {}
                 )
             value = parsers.version_from_probe({"result": payload})
-            if name != "haepari" and payload.get("name", name) != name:
+            if (
+                name == "podway"
+                and payload.get("name") != "podway"
+                or name != "haepari"
+                and payload.get("name", name) != name
+            ):
                 value = None
         return {
             **result,

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
 import adaptive_execution as execution
 from adaptive_admission import reference_mapping, selection_contract
 from adaptive_bundles import BundleError, sha256
-from adaptive_definitions import ASSETS, canonical_json, validate_definition
+from adaptive_definitions import canonical_json, validate_definition
 from adaptive_design import context as design_context
 from adaptive_preparation import prepare, requirements
 from adaptive_qualification import qualify
@@ -28,6 +28,7 @@ from adaptive_squad import (
     execution_profile,
     resolve_profiles,
 )
+from test_procedure_alignment_contracts import historical_package_file
 
 
 def test_profiles_preserve_opaque_inputs_and_distinguish_defaults():
@@ -217,16 +218,16 @@ LEGACY_MAPPINGS = {
 
 
 @pytest.fixture
-def design(tmp_path, request):
+def design(tmp_path):
     from test_adaptive_design_unit import design as original
 
-    return original.__wrapped__(tmp_path, request)
+    return original.__wrapped__(tmp_path)
 
 
 def reusable(family="goal"):
-    path = ASSETS / "adaptive/reusable" / ("squad-" + family + ".yaml")
-    return yaml.safe_load(path.read_bytes()), json.loads(
-        path.with_suffix(".binding.json").read_bytes()
+    stem = f"adaptive/reusable/squad-{family}"
+    return yaml.safe_load(historical_package_file(stem + ".yaml")), json.loads(
+        historical_package_file(stem + ".binding.json")
     )
 
 
@@ -245,20 +246,20 @@ def proof(document, binding, route="not-required"):
 @pytest.mark.parametrize("family", LEGACY_MAPPINGS)
 def test_released_reference_mapping_bytes_remain_unchanged(family):
     source = (
-        ROOT / "tests/fixtures/aquarium-design-v12.yaml"
+        (ROOT / "tests/fixtures/aquarium-design-v12.yaml").read_bytes()
         if family == "design"
-        else ASSETS / "podway/procedures" / ("aquarium-" + family + "-v2.yaml")
-    ).read_bytes()
+        else historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
+    )
     assert sha256(canonical_json(reference_mapping(source))) == LEGACY_MAPPINGS[family]
 
 
 @pytest.mark.parametrize("family", ["goal", "validation"])
-def test_owner_specific_sources_have_qualified_current_composition(family):
+def test_historical_owner_specific_sources_have_qualified_composition(family):
     document, binding = reusable(family)
     validate_definition(binding)
     assert binding["entrypoints"] == ["epic-squad"]
     assert binding["procedure"]["source_sha256"] == sha256(
-        (ASSETS / "adaptive/reusable" / ("squad-" + family + ".yaml")).read_bytes()
+        historical_package_file(f"adaptive/reusable/squad-{family}.yaml")
     )
     result = proof(document, binding)
     assert result["status"] == "compatible", result
@@ -1113,11 +1114,11 @@ def test_native_role_groups_keep_distinct_scopes(basis, risk, count):
 @pytest.mark.parametrize("risk", ["standard", "elevated"])
 @pytest.mark.parametrize("mixed", [False, True])
 def test_mapped_groups_preserve_machine_roles_and_no_implicit_writer(
-    basis, monkeypatch, member, risk, mixed
+    basis, member, risk, mixed
 ):
     if member:
         whole_member_case(basis)
-    tmp_path, assignment, _ = basis
+    _, assignment, _ = basis
     assignment["target"]["squad"]["risk"] = risk
     if mixed:
         assignment["target"]["squad"].update(
@@ -1130,104 +1131,53 @@ def test_mapped_groups_preserve_machine_roles_and_no_implicit_writer(
             },
             profile_selections={"Task Operator": {"task-result": [1, 0]}},
         )
-    document, binding = reusable()
-    monkeypatch.setattr(
-        execution,
-        "resume_selected",
-        lambda *args, **kwargs: {
-            "binding": binding,
-            "source": yaml.safe_dump(document).encode(),
-            "bundle_id": "fixture",
-            "path": str(tmp_path),
-            "qualification": {},
-        },
-    )
-    observation = {
-        "status": {
-            "procedure": binding["procedure"],
-            "session": {"id": "session", "lifecycle": "running", "revision": 1},
-            "current": {"attempt": {"attempt_id": "attempt", "attempt_number": 1}},
-        },
-        "guidance": {"node": {"graph_node_id": "assess-candidate"}},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    pending = [
-        {
-            "kind": "existing-role",
-            "public_handle": "known-operation",
-            "state": "uncertain",
-        }
-    ]
-    qualification = {"assignment": assignment, "pending_operations": pending}
-    result = execution.execution_context(
-        tmp_path,
-        roots=["definitions"],
-        entrypoint="epic-squad",
-        qualification=qualification,
-        client=SimpleNamespace(health=lambda: observation),
-    )
-    assert result["dispatch"] is None
+    _, binding = reusable()
+    node = "assess-candidate"
+    declaration = binding["nodes"][node]
+    status = {"current": {"attempt": {"attempt_id": "first", "attempt_number": 1}}}
+
+    def inspect_seats():
+        return execution.squad_role_seats(
+            assignment,
+            status,
+            node,
+            declaration,
+            None,
+            binding=binding,
+        )
+
+    before = copy.deepcopy(assignment)
+    seats, originals = inspect_seats()
     count = 2 if risk == "elevated" else 1
-    assert [row["role"] for row in result["dispatches"]] == ["evaluator"] + [
-        "executor"
-    ] * count + ["evaluator"]
-    assert [row["work"]["display_role"] for row in result["dispatches"]] == [
-        "Task Evaluator"
-    ] + ["Task Operator"] * count + ["Epic Evaluator"]
-    configs = [row["target"]["role_execution"] for row in result["dispatches"]]
-    assert result["pending_operations"] == pending
-    assert result["pending_operations"] is not pending
+    assert seats == [
+        ("Task Evaluator", "task-result", 0),
+        *(("Task Operator", "task-result", index) for index in range(count)),
+        ("Epic Evaluator", "epic-contribution", 0),
+    ]
+    profiles = [execution_profile(assignment, *seat) for seat in seats]
     if mixed:
-        assert [value["route"] for value in configs] == ["herdr"] * (count + 1) + [
+        assert [row["route"] for row in profiles] == ["herdr"] * (count + 1) + [
             "native"
         ]
-        assert [value["profile_index"] for value in configs[1:-1]] == [1, 0][:count]
-        assert configs[0]["effort"] == "high"
-        assert configs[1]["effort"] == "max"
+        assert [row["profile_index"] for row in profiles[1:-1]] == [1, 0][:count]
+        assert profiles[0]["effort"] == "high"
+        assert profiles[1]["effort"] == "max"
     else:
         assert all(
-            value["route"] == "native" and value["requested"] is None
-            for value in configs
+            row["route"] == "native" and row["requested"] is None for row in profiles
         )
-    assert [value["instance"] for value in configs[1:-1]] == list(range(count))
-    assert all(
-        row["native"]["public_handle"] == "unknown" for row in result["dispatches"]
-    )
-    assert all(row["authority"]["effects"] == [] for row in result["dispatches"])
-    if member:
-        assert all(
-            row["target"]["member_scope"]
-            == assignment["target"]["procedure_plan"]["member_scope"]
-            for row in result["dispatches"]
-        )
-    observation["status"]["current"]["attempt"] = {
-        "attempt_id": "reentry",
-        "attempt_number": 2,
-    }
-    with pytest.raises(BundleError):
-        execution.execution_context(
-            tmp_path,
-            roots=["definitions"],
-            entrypoint="epic-squad",
-            qualification={"assignment": assignment},
-            client=SimpleNamespace(health=lambda: observation),
-        )
+    assert [row["instance"] for row in profiles[1:-1]] == list(range(count))
+    assert not originals and assignment == before
+    status["current"]["attempt"] = {"attempt_id": "reentry", "attempt_number": 2}
+    with pytest.raises(BundleError, match="before re-entry"):
+        inspect_seats()
     assignment["target"]["squad"]["reentry"] = {
         "attempt_id": "reentry",
-        "basis": "Originals remain applicable after native invalidation; fresh re-recording only",
+        "basis": "Originals remain applicable after native invalidation",
         "assessments": [],
         "original_evidence": ["original actual reports"],
     }
-    restored = execution.execution_context(
-        tmp_path,
-        roots=["definitions"],
-        entrypoint="epic-squad",
-        qualification={"assignment": assignment},
-        client=SimpleNamespace(health=lambda: observation),
-    )
-    assert restored["dispatches"] == []
-    assert restored["status"] == "coordinator-owned"
+    assert inspect_seats() == ([], set())
 
 
 @pytest.mark.parametrize(
@@ -1262,73 +1212,37 @@ def test_packaged_template_adapts_and_qualifies_without_managed_squad_copy(
     basis, family
 ):
     from adaptive_suitability import qualify_prepared
-    from test_adaptive_suitability_unit import Oracle, prove_operations, report_for
+    from test_adaptive_admission_v3_unit import documents
+    from test_adaptive_preparation_unit import squad_package_assignment
+    from test_adaptive_preparation_v3_unit import PairOracle
+    from test_adaptive_suitability_v3_unit import record_dispatch, report_for
 
-    tmp_path, assignment, _ = basis
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / ".gitignore").write_text("definitions/\n")
-    template = tmp_path / "definitions/template.yaml"
-    template.parent.mkdir()
-    document, binding = reusable(family)
-    template.write_text(yaml.safe_dump(document))
-    mapping = {key: value for key, value in binding.items() if key != "procedure"}
-    coverage = [
-        {
-            "criterion": "original:behavior",
-            "part": part,
-            "obligation": "deliver-work",
-            "reason": "Original behavior and failure criteria retain actual assessment/composition coverage",
-        }
-        for part in ["success", "failure"]
-    ]
-    plan = assignment["target"]["procedure_plan"]
-    plan.update(
-        family=family,
-        mode="prepare",
-        effects=["work"],
-        discovery_roots=["definitions"],
-        candidates=[],
-        source_dispositions={
-            "aquarium-"
-            + family
-            + "-v2.yaml": "Handler-owned reference lacks the distinct Squad planning and composition contract",
-            f"adaptive/reusable/epic-squad-{family}.yaml": (
-                "This case requires the legacy composition endpoints and its exact independent bootstrap."
-            ),
-        },
-        drafts=[
-            {
-                "kind": "adapt",
-                "base": {
-                    "path": "definitions/template.yaml",
-                    "sha256": sha256(template.read_bytes()),
-                },
-                "document": document,
-                "mapping": mapping,
-                "coverage": coverage,
-                "reason": "Reuse the packaged Squad topology with exact work-specific qualification",
-            }
-        ],
+    repo, _, _ = basis
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    value, record = squad_package_assignment(repo, family)
+    plan = value["target"]["procedure_plan"]
+    entry = plan["candidates"].pop()
+    _, group, _ = documents(record["binding"]["base"]["id"])
+    group["purpose"] = "Assess scoped Squad evidence before requesting product work."
+    plan["source_dispositions"][entry["installed"]] = (
+        "Keep the paired governance and tailor the Group's original-source purpose."
     )
-    assignment["authority"]["preparation"] = {
-        "native_authoring": True,
-        "roots": ["definitions"],
-        "write_root": "definitions",
-    }
-    result = prepare(tmp_path, assignment, client=Oracle(tmp_path), bootstrap=True)
-    request = qualify_prepared(tmp_path, result["assignment"], client=Oracle(tmp_path))
+    entry.update(kind="author", group_document=group)
+    plan["drafts"] = [entry]
+    native = PairOracle(repo)
+    prepared = prepare(repo, value, client=native)["assignment"]
+    request = qualify_prepared(repo, prepared, client=native)
     assert request["status"] == "assessment-required"
-    report = prove_operations(report_for(request["target"]), result["binding"])
+    report = report_for(record_dispatch(request, prepared))
     admitted = qualify_prepared(
-        tmp_path,
-        result["assignment"],
-        client=Oracle(tmp_path),
-        assessment=report,
-        retain=True,
+        repo, prepared, client=native, assessment=report, retain=True
     )
     assert admitted["status"] == "qualified"
     assert admitted["binding"]["entrypoints"] == ["epic-squad"]
-    assert not (tmp_path / ".podway/procedures").exists()
+    assert (
+        admitted["binding"]["group"]["digest"] != record["binding"]["group"]["digest"]
+    )
+    assert not (repo / ".podway/procedures").exists()
 
 
 def test_missing_original_report_parts_cannot_be_filled_by_current_summary(basis):
@@ -2613,13 +2527,14 @@ def test_named_finding_affected_judgment_uses_same_correction_scope(basis):
     ],
 )
 @pytest.mark.parametrize("owner", ["aquarium:epic-squad", "aquarium:epic-handler"])
-@pytest.mark.parametrize("design", ["legacy"], indirect=True)
 def test_actual_design_application_preserves_exact_owner_and_commit_boundary(
     design, commit_policy, commit, state, owner
 ):
+    from adaptive_design import context
     from test_adaptive_design_unit import consume, proposal
+    from test_adaptive_recovery_matrix_unit import observe_placement
 
-    repo, qualified, _, observation, _ = design
+    repo, qualified, _, observation, retained = design
     assignment = qualified["assignment"]
     assignment["work"].update(
         repository=str(repo), roadmap="roadmap.md", epic="EPIC-001"
@@ -2646,10 +2561,12 @@ def test_actual_design_application_preserves_exact_owner_and_commit_boundary(
         assignment["target"]["design"]["delivery_commit"] = commit
     assignment["authority"]["document_approval"] = approval
     (repo / "README.md").write_text("Approved\n")
-    observation["guidance"]["node"]["graph_node_id"] = "apply-documents"
+    observe_placement(observation, retained, "base", "apply-documents")
     result = consume(design)
-    returned = result["design"]["collaboration_return"]
-    assert result["design"]["application"]["status"] == "verified-applied"
+    assert result["expected"]["operation"]["node"] == "base/apply-documents"
+    current = context(repo, assignment, "application")
+    returned = current["collaboration_return"]
+    assert current["application"]["status"] == "verified-applied"
     assert returned["status"] == state
     assert returned["caller"] == caller
     assert ("profiles" in returned["caller"]) == (commit_policy is False)
@@ -2664,46 +2581,25 @@ def test_actual_design_application_preserves_exact_owner_and_commit_boundary(
         else ""
     )
     assignment["authority"]["document_approval"]["decision"] = "denied"
-    assert consume(design)["status"] == "approval-required"
-    observation["status"]["session"]["lifecycle"] = "completed"
-    assert consume(design)["status"] == "terminal-resolved"
+    assert (
+        context(repo, assignment, "application")["application"]["status"]
+        == "approval-required"
+    )
+    observation.update(lifecycle="completed", guidance=None, lifecycle_guidance={})
+    observation["cursor"]["attempt"] = None
+    terminal = consume(design)
+    assert terminal["status"] == "completed"
+    assert terminal["operation"] is None
 
 
-def test_actual_composition_placement_requires_and_consumes_original_evidence(
-    basis, monkeypatch
-):
-    tmp_path, assignment, current = basis
-    document, binding = reusable()
-    monkeypatch.setattr(
-        execution,
-        "resume_selected",
-        lambda *args, **kwargs: {
-            "binding": binding,
-            "source": yaml.safe_dump(document).encode(),
-            "bundle_id": "fixture",
-            "path": str(tmp_path),
-            "qualification": {},
-        },
-    )
-    observation = {
-        "status": {
-            "procedure": binding["procedure"],
-            "session": {"id": "session", "lifecycle": "running", "revision": 1},
-            "current": {"attempt": {"attempt_id": "attempt", "attempt_number": 1}},
-        },
-        "guidance": {"node": {"graph_node_id": "current-composition"}},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    consume = lambda: execution.execution_context(
-        tmp_path,
-        roots=["definitions"],
-        entrypoint="epic-squad",
-        qualification={"assignment": assignment},
-        client=SimpleNamespace(health=lambda: observation),
-    )
-    assert consume()["status"] == "composition-required"
-    assignment["target"]["squad"]["compositions"] = {"current-composition": current}
+def test_original_composition_requires_current_evidence(basis):
+    repository, assignment, current = basis
+    missing = composition_record(repository, assignment, {})
+    assert missing["composition_error"]["criterion_counts"] is None
+
+    def consume():
+        return composition_record(repository, assignment, current)
+
     result = consume()
     assert result["composition"]["status"] == "ready"
     assert (
@@ -2780,46 +2676,20 @@ def test_explicit_current_target_policy_accepts_actual_current_receipt(basis):
     assert composition(*basis)["status"] == "ready"
 
 
-def test_validation_affected_context_dispatches_ee_primary_at_actual_depth(
-    basis, monkeypatch
-):
-    repo, assignment, _ = basis
+def test_validation_affected_context_projects_ee_primary_at_actual_depth(basis):
+    _, assignment, _ = basis
     affected_case(basis, "integration", "bounded")
-    document, binding = reusable("validation")
+    _, binding = reusable("validation")
     assignment["target"]["procedure_plan"]["family"] = "validation"
-    monkeypatch.setattr(
-        execution,
-        "resume_selected",
-        lambda *args, **kwargs: {
-            "binding": binding,
-            "source": yaml.safe_dump(document).encode(),
-            "bundle_id": "fixture",
-            "path": str(repo),
-            "qualification": {},
-        },
-    )
-    observation = {
-        "status": {
-            "procedure": binding["procedure"],
-            "session": {"id": "session", "lifecycle": "running", "revision": 1},
-            "current": {"attempt": {"attempt_id": "attempt", "attempt_number": 1}},
-        },
-        "guidance": {"node": {"graph_node_id": "assess-affected"}},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    result = execution.execution_context(
-        repo,
-        roots=["definitions"],
-        entrypoint="epic-squad",
-        qualification={"assignment": assignment},
-        client=SimpleNamespace(health=lambda: observation),
-    )
-    assert [
-        (row["work"]["display_role"], row["work"]["assignment_scope"])
-        for row in result["dispatches"]
-    ] == [("Epic Evaluator", "affected-epic"), ("Task Operator", "affected-result")]
-    assert all(row["authority"]["effects"] == [] for row in result["dispatches"])
+    declaration = binding["nodes"]["assess-affected"]
+    assert declaration["role"] == "evaluator"
+    assert "work" not in declaration["effects"]
+    assert assignments(
+        assignment, "assess-affected", declaration["role"], declaration["effects"]
+    ) == [
+        ("Epic Evaluator", "affected-epic"),
+        ("Task Operator", "affected-result"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -3032,9 +2902,9 @@ def test_packaged_squad_replan_dispatches_on_declared_plan_slots(
     basis, node, scope, role, depth, reviewers
 ):
     _, assignment, _ = basis
-    binding = execution.installed_package("adaptive/reusable/epic-squad-goal.yaml")[
-        "binding"
-    ]
+    binding = execution.installed_package(
+        "adaptive/reusable/epic-squad-goal.yaml", generation=2
+    )["binding"]
     original = commit_input(basis)["plan_compositions"][scope]["assessments"][0]
     expected = [(role, scope, 0)] + [
         ("Task Operator", scope, i) for i in range(reviewers)
@@ -3074,7 +2944,7 @@ def test_packaged_squad_replan_dispatches_on_declared_plan_slots(
 @pytest.mark.parametrize("depth", ["primary-only", "elevated"])
 @pytest.mark.parametrize("named", [False, True])
 def test_actual_plan_reentry_settles_preserved_first_report_at_current_depth(
-    basis, monkeypatch, scope, depth, named
+    basis, scope, depth, named
 ):
     repo, assignment, _ = basis
     value = commit_input(basis)
@@ -3119,46 +2989,22 @@ def test_actual_plan_reentry_settles_preserved_first_report_at_current_depth(
         "original_assessments": [copy.deepcopy(primary)],
     }
     assignment["target"]["squad"]["correction"] = classification
-    document, binding = reusable()
-    monkeypatch.setattr(
-        execution,
-        "resume_selected",
-        lambda *args, **kwargs: {
-            "binding": binding,
-            "source": yaml.safe_dump(document).encode(),
-            "bundle_id": "fixture",
-            "path": str(repo),
-            "qualification": {},
-        },
-    )
+    _, binding = reusable()
     node = "assess-task-plan" if scope == "task-plan" else "assess-epic-plan"
-    observation = {
-        "status": {
-            "procedure": binding["procedure"],
-            "session": {"id": "session", "lifecycle": "running", "revision": 1},
-            "current": {"attempt": {"attempt_id": "first", "attempt_number": 1}},
-        },
-        "guidance": {"node": {"graph_node_id": node}},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    consume = lambda: execution.execution_context(
-        repo,
-        roots=["definitions"],
-        entrypoint="epic-squad",
-        qualification={"assignment": assignment},
-        client=SimpleNamespace(health=lambda: observation),
-    )
+    status = {"current": {"attempt": {"attempt_id": "first", "attempt_number": 1}}}
+
+    def current_seats():
+        seats, _ = execution.squad_role_seats(
+            assignment, status, node, binding["nodes"][node], None, binding=binding
+        )
+        return [(role, assigned_scope) for role, assigned_scope, _ in seats]
+
     assignment["target"]["squad"]["reentry"] = {
         "attempt_id": "caller-only-reentry",
         "basis": "Caller claim alone cannot downgrade first coverage",
         "assessments": [],
     }
-    first = consume()
-    first_roles = [
-        (row["work"]["display_role"], row["work"]["assignment_scope"])
-        for row in first["dispatches"]
-    ]
+    first_roles = current_seats()
     assert first_roles == (
         [("Task Evaluator", "task-plan"), ("Task Operator", "task-plan")]
         if scope == "task-plan"
@@ -3170,7 +3016,7 @@ def test_actual_plan_reentry_settles_preserved_first_report_at_current_depth(
         else [("Epic Evaluator", "affected-epic")]
     )
     roles += [("Task Operator", "affected-result")] * (2 if depth == "elevated" else 0)
-    observation["status"]["current"]["attempt"] = {
+    status["current"]["attempt"] = {
         "attempt_id": "plan-reentry",
         "attempt_number": 2,
     }
@@ -3180,18 +3026,9 @@ def test_actual_plan_reentry_settles_preserved_first_report_at_current_depth(
         "assessments": [list(role) for role in roles],
         "original_evidence": [ref["path"] for ref in plan["assessments"]],
     }
-    result = consume()
-    actual = [
-        (row["work"]["display_role"], row["work"]["assignment_scope"])
-        for row in result["dispatches"]
-    ]
-    assert actual == roles
+    assert current_seats() == roles
     ids = []
-    for i, row in enumerate(result["dispatches"]):
-        role, assigned_scope = (
-            row["work"]["display_role"],
-            row["work"]["assignment_scope"],
-        )
+    for i, (role, assigned_scope) in enumerate(roles):
         producer = primary["producer"] if i == 0 else "plan-reviewer-" + str(i)
         ref = delta_report(
             repo,
@@ -4076,80 +3913,27 @@ def test_closeout_requires_actual_exact_candidate_ee_in_addition_to_first_panel(
         ],
     ],
 )
-def test_context_cli_consumes_malformed_basis_without_traceback(
-    basis, monkeypatch, capsys, aliased, fault
+def test_retained_composition_consumes_original_basis_with_typed_errors(
+    basis, aliased, fault
 ):
-    import adaptive_admission
-    import adaptive_entrypoint
-    import manage_adaptive_procedure as cli
-
     repo, assignment, current = basis
-    document, binding = reusable(
-        "validation" if fault == "dispatch-integration" else "goal"
-    )
+    _, binding = reusable("validation" if fault == "dispatch-integration" else "goal")
     if fault == "dispatch-integration":
         assignment["target"]["procedure_plan"]["family"] = "validation"
+    field = "composition-evidence"
     if aliased:
-        capability = binding["nodes"]["current-composition"]["capabilities"][0]
-        capability["fields"]["composition-evidence"] = "availability"
-        for item in document["node_definitions"]["current-composition"]["items"]:
-            if item["id"] == "composition-evidence":
-                item["id"] = "availability"
-    monkeypatch.setattr(
-        execution,
-        "resume_selected",
-        lambda *args, **kwargs: {
-            "binding": binding,
-            "source": yaml.safe_dump(document).encode(),
-            "bundle_id": "fixture",
-            "path": str(repo),
-            "qualification": {},
-        },
+        binding["nodes"]["current-composition"]["capabilities"][0]["fields"][field] = (
+            "availability"
+        )
+    declared = binding["nodes"]["current-composition"]["capabilities"][0]["fields"].get(
+        field, field
     )
-    observation = {
-        "status": {
-            "procedure": binding["procedure"],
-            "session": {"id": "session", "lifecycle": "running", "revision": 1},
-            "current": {"attempt": {"attempt_id": "attempt", "attempt_number": 1}},
-        },
-        "guidance": {"node": {"graph_node_id": "current-composition"}},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    monkeypatch.setattr(
-        adaptive_admission,
-        "NativeClient",
-        lambda *args: SimpleNamespace(health=lambda: observation),
-    )
-    monkeypatch.setattr(adaptive_entrypoint, "branch", lambda *args, **kwargs: None)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    qualification = repo / "invocation.json"
-    assignment["target"]["squad"]["compositions"] = {"current-composition": current}
 
     def consume():
-        qualification.write_text(json.dumps({"assignment": assignment}))
-        monkeypatch.setattr(
-            sys,
-            "argv",
-            [
-                "context",
-                "context",
-                "--repository",
-                str(repo),
-                "--root",
-                "definitions",
-                "--entrypoint",
-                "epic-squad",
-                "--qualification",
-                str(qualification),
-                "--podway",
-                "not-executed",
-            ],
-        )
-        code = cli.main()
-        result = json.loads(capsys.readouterr().out)
-        assert code == 0, result
-        return result
+        answer = composition_record(repo, assignment, current)
+        values = next(iter(answer.values()))["native_values"]
+        values[declared] = values.pop(field)
+        return answer
 
     assert consume()["composition"]["status"] == "ready"
     if fault.startswith("replacement-"):
@@ -4224,14 +4008,17 @@ def test_context_cli_consumes_malformed_basis_without_traceback(
         ref = closeout_case(basis, form="assignment")
         report = json.loads(Path(ref["path"]).read_bytes())
         assignment["target"]["squad"]["work_unit_kind"] = "epic-closeout"
-        observation["guidance"]["node"]["graph_node_id"] = "assess-integration"
-        original = consume()["dispatches"][0]
-        assert original["work"]["assignment_scope"] == "integration"
+        original = copy.deepcopy(assignment)
+        original["role"] = "evaluator"
+        original["authority"]["effects"] = []
+        original["work"].update(
+            display_role="Epic Evaluator", assignment_scope="integration"
+        )
+        original["checkpoint"] = "assess-integration"
         assert original["target"]["squad"]["work_unit_kind"] == "epic-closeout"
         assert "correction" not in original["target"]["squad"]
-        observation["guidance"]["node"]["graph_node_id"] = "current-composition"
         report["assignment"] = write_artifact(
-            repo, "cli-dispatched-integration", original
+            repo, "original-integration-assignment", original
         )
         ref.update(write_artifact(repo, "cli-original-integration", report))
         assert consume()["composition"]["status"] == "ready"
@@ -6106,46 +5893,14 @@ def test_member_lifecycle_context_cannot_bypass_source_or_completion_guards(
     ],
 )
 def test_member_native_composition_uses_approved_original_reader_after_lifecycle(
-    basis, monkeypatch, threaded, fault
+    basis, threaded, fault
 ):
-    import adaptive_squad
+    from adaptive_finalization import approved_sources, finalization_observation
     from adaptive_preparation import requirements
 
     value, context = member_lifecycle_case(basis, native=True)
     repo, assignment, current = basis
-    document, binding = reusable()
-    (repo / "procedure.yaml").write_bytes(yaml.safe_dump(document).encode())
-    (repo / "binding.json").write_text(json.dumps(binding))
-    assignment["target"]["squad"]["compositions"]["current-composition"] = current
     original = assignment["target"]["prepared_definition"]["coverage_plan"]["criteria"]
-
-    def resume(*args, **kwargs):
-        assert (
-            requirements(
-                repo,
-                assignment,
-                verify_sources=False,
-                source_reader=kwargs["source_reader"],
-            )
-            == original
-        )
-        return {
-            "binding": binding,
-            "source": (repo / "procedure.yaml").read_bytes(),
-            "path": str(repo),
-            "bundle_id": "fixture",
-            "qualification": {},
-        }
-
-    monkeypatch.setattr(execution, "resume_selected", resume)
-    if not threaded:
-        original_record = adaptive_squad.composition_record
-
-        def omit_reader(*args, **kwargs):
-            assert callable(kwargs.pop("source_reader"))
-            return original_record(*args, **kwargs)
-
-        monkeypatch.setattr(adaptive_squad, "composition_record", omit_reader)
     observation = value["observation"]
     status = observation["status"]
     if fault == "trace":
@@ -6176,16 +5931,20 @@ def test_member_native_composition_uses_approved_original_reader_after_lifecycle
     )
 
     def consume():
-        return execution.execution_context(
-            repo,
-            roots=["definitions"],
-            entrypoint="epic-squad",
-            qualification={
-                "assignment": assignment,
-                "applied_source_recovery": context,
-            },
-            client=client,
+        verified = finalization_observation(client, observation)
+        reader, _ = approved_sources(
+            repo, assignment, context, verified, continuation=True
         )
+        assert (
+            requirements(repo, assignment, verify_sources=False, source_reader=reader)
+            == original
+        )
+        result = composition_record(
+            repo, assignment, current, source_reader=reader if threaded else None
+        )
+        verified_again = finalization_observation(client, observation)
+        approved_sources(repo, assignment, context, verified_again, continuation=True)
+        return result
 
     if fault:
         with pytest.raises(BundleError):
@@ -7061,10 +6820,14 @@ def test_writer_and_factual_support_require_current_evidence(
     tmp_path, monkeypatch, case
 ):
     from adaptive_roles import factual_support_handoff
-    from test_adaptive_execution_unit import role_slot, slotted_execution
-    from test_adaptive_roles_unit import author_references, slot_claim
+    from test_adaptive_execution_unit import role_slot
+    from test_adaptive_roles_unit import (
+        author_references,
+        role_evidence_case,
+        slot_claim,
+    )
 
-    binding, value, observation, consume = slotted_execution(tmp_path, monkeypatch)
+    binding, value, observation, consume = role_evidence_case(tmp_path)
     node = "deliver-work"
     delivery = role_slot("delivery", "Task Operator", "implementation", "delivery")
     review = role_slot("verification", "Task Operator", "verification", "verification")
@@ -7433,9 +7196,9 @@ def test_p04d_preserves_the_original_ee_decision(verdict, checkpoint_result, sta
 def test_task211_packaged_task_panel_and_single_ee(basis, risk, count):
     _, assignment, _ = basis
     assignment["target"]["squad"]["risk"] = risk
-    binding = execution.installed_package("adaptive/reusable/epic-squad-goal.yaml")[
-        "binding"
-    ]
+    binding = execution.installed_package(
+        "adaptive/reusable/epic-squad-goal.yaml", generation=2
+    )["binding"]
     node = "task-result-assessment"
     args = {"binding": binding, "role_slots": binding["nodes"][node]["role_slots"]}
     if risk is None:
@@ -7466,7 +7229,7 @@ def test_task211_due_scope_without_task_risk(basis, family, node, scope):
     _, assignment, _ = basis
     assignment["target"]["squad"].pop("risk", None)
     binding = execution.installed_package(
-        f"adaptive/reusable/epic-squad-{family}.yaml"
+        f"adaptive/reusable/epic-squad-{family}.yaml", generation=2
     )["binding"]
     seats = assignments(
         assignment,
@@ -7508,7 +7271,7 @@ def test_packaged_squad_commit_cli_detects_exact_mixed_closeout_without_task_ris
     value["grant"].update(kind="conditional-closeout", task=None, paths=paths)
     assignment["authority"]["commit_grants"] = [copy.deepcopy(value["grant"])]
     binding = execution.installed_package(
-        "adaptive/reusable/epic-squad-validation.yaml"
+        "adaptive/reusable/epic-squad-validation.yaml", generation=2
     )["binding"]
     assignment["procedure"] = {
         "binding": binding["procedure"],

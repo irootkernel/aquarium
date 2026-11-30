@@ -44,17 +44,17 @@ from adaptive_execution import (
 from adaptive_native_runtime import checked_apply
 
 
-def test_health_precedes_admission_and_all_native_mutations(tmp_path):
+def test_locally_invalid_requests_never_invoke_native_health(tmp_path):
     class Incompatible:
         generation = 3
 
         def health(self):
-            raise BundleError("unsupported-runtime", "v0.2.19 runtime is required")
+            raise AssertionError("Invalid requests must fail before native health")
 
         def __getattr__(self, name):
             raise AssertionError(f"Unexpected access before health: {name}")
 
-    with pytest.raises(BundleError, match="v0.2.19"):
+    with pytest.raises(BundleError, match="ordinary invocation context"):
         scoped_execution_context(
             tmp_path,
             roots=[],
@@ -62,7 +62,7 @@ def test_health_precedes_admission_and_all_native_mutations(tmp_path):
             qualification=None,
             client=Incompatible(),
         )
-    with pytest.raises(BundleError, match="v0.2.19"):
+    with pytest.raises(BundleError, match="Missing or unknown fields"):
         scoped_apply(tmp_path, [], "task-handler", None, Incompatible(), {})
 
 
@@ -669,37 +669,11 @@ def test_unresolved_and_refused_native_keys_have_distinct_journal_states(tmp_pat
 @pytest.mark.parametrize(
     "operation", ["writer.transfer", "closeout.commit", "closeout.stage"]
 )
-def test_public_cli_refuses_external_effect_before_any_native_mutation(
-    tmp_path, operation
+def test_public_cli_refuses_external_effect_before_any_subprocess(
+    tmp_path, operation, monkeypatch, capsys
 ):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / ".podway").mkdir()
-    (tmp_path / ".podway/config.yaml").write_text("fixture: true\n")
-    log = tmp_path / "native-log"
-    fake = tmp_path / "podway"
-    fake.write_text(f"""#!{sys.executable}
-import json, sys
-from pathlib import Path
-args = sys.argv[1:]
-verb = args[args.index('--json') + 1]
-with Path({str(log)!r}).open('a') as log:
-    print(verb, file=log)
-if verb == 'observe':
-    print(json.dumps({{'schema':'podway.error/v2', 'code':'SESSION_NOT_FOUND'}}))
-    raise SystemExit(2)
-if verb == 'doctor':
-    result = {{'healthy':True}}
-    command = 'workspace.doctor'
-elif verb == 'version':
-    result = {{'schema':'podway.version-result/v2','version':'v0.2.19','product':'podway',
-              'target':'aarch64-apple-darwin','contract_manifest_schema':'podway.contract-manifest/v2',
-              'build_identity':'sha256:'+64*'0','contract_manifest_digest':'sha256:'+64*'1'}}
-    command = 'version'
-else:
-    raise SystemExit(5)
-print(json.dumps({{'schema':'podway.output/v4','command':command,'result':result}}))
-""")
-    fake.chmod(0o700)
+    import manage_adaptive_procedure as cli
+
     request = tmp_path / "request.json"
     request.write_text(
         json.dumps(
@@ -712,34 +686,116 @@ print(json.dumps({{'schema':'podway.output/v4','command':command,'result':result
             }
         )
     )
-    cli = (
-        Path(__file__).resolve().parents[2]
-        / "plugins/aquarium/shared/manage_adaptive_procedure.py"
-    )
-    result = subprocess.run(
+    qualification = tmp_path / "qualification.json"
+    qualification.write_text("{}")
+
+    def refuse_process(*args, **kwargs):
+        pytest.fail(f"Local refusal launched a subprocess: {args}")
+
+    monkeypatch.setattr(subprocess, "Popen", refuse_process)
+    monkeypatch.setattr(
+        sys,
+        "argv",
         [
-            sys.executable,
-            str(cli),
+            "manage_adaptive_procedure.py",
             "apply",
             "--repository",
             str(tmp_path),
-            "--generation",
-            "3",
             "--entrypoint",
             "epic-handler",
             "--root",
             ".podway/procedures",
-            "--podway",
-            str(fake),
+            "--qualification",
+            str(qualification),
             "--operation-input",
             str(request),
         ],
-        capture_output=True,
-        check=False,
     )
-    assert result.returncode == 2, result.stdout
-    assert "Unknown native operation" in json.loads(result.stdout)["message"]
-    assert log.read_text().splitlines() == ["version", "doctor", "observe"]
+    assert cli.main() == 2
+    assert json.loads(capsys.readouterr().out)["message"] == "Unknown native operation"
+    assert not (tmp_path / ".podway/runtime").exists()
+
+
+@pytest.mark.parametrize("flag", ["--binding", "--session"])
+@pytest.mark.parametrize("value", ["invalid", ""])
+def test_cli_apply_refuses_unused_fences_before_git(
+    tmp_path, flag, value, monkeypatch, capsys
+):
+    import manage_adaptive_procedure as cli
+
+    def refuse_process(*args, **kwargs):
+        pytest.fail(f"Local refusal launched a subprocess: {args}")
+
+    monkeypatch.setattr(subprocess, "Popen", refuse_process)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "manage_adaptive_procedure.py",
+            "apply",
+            "--repository",
+            str(tmp_path),
+            "--entrypoint",
+            "epic-handler",
+            "--root",
+            ".podway/procedures",
+            "--qualification",
+            "unused.json",
+            "--operation-input",
+            "unused.json",
+            flag,
+            value,
+        ],
+    )
+    assert cli.main() == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "invalid-arguments"
+
+
+@pytest.mark.parametrize("action", ["inspect", "retain"])
+def test_cli_source_actions_refuse_conflicting_review_route_before_git(
+    tmp_path, action, monkeypatch, capsys
+):
+    import manage_adaptive_procedure as cli
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    _, invocation, _, retained = retained_pair_case(
+        tmp_path, "goal", "goal", "epic-handler"
+    )
+    packet = tmp_path / "qualification.json"
+    packet.write_text(json.dumps(invocation))
+    pair = Path(retained["path"])
+
+    def refuse_process(*args, **kwargs):
+        pytest.fail(f"Conflicting selection launched a subprocess: {args}")
+
+    monkeypatch.setattr(subprocess, "Popen", refuse_process)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "manage_adaptive_procedure.py",
+            action,
+            "--repository",
+            str(tmp_path),
+            "--root",
+            "definitions",
+            "--entrypoint",
+            "epic-handler",
+            "--source",
+            str(pair / "procedure.yaml"),
+            "--group",
+            str(pair / "group.yaml"),
+            "--binding",
+            str(pair / "binding.json"),
+            "--qualification",
+            str(packet),
+            "--review-route",
+            "mulgae",
+            *(["--write-root", "definitions"] if action == "retain" else []),
+        ],
+    )
+    assert cli.main() == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "route-unavailable"
     assert not (tmp_path / ".podway/runtime").exists()
 
 
@@ -1397,3 +1453,259 @@ def test_master_closeout_and_postcommit_reopen_exact_native_acceptance(
     trace[1]["decision"]["option"] = "accepted-no-new-commit"
     with pytest.raises(BundleError, match="Original native decision"):
         scoped_postcommit_master(client, observation, packet)
+
+
+@pytest.mark.parametrize("drift", [None, "base", "group"])
+def test_squad_validation_apply_requires_the_approved_v3_member_roster(
+    tmp_path, monkeypatch, drift
+):
+    from contextlib import nullcontext
+
+    import adaptive_execution as execution
+    import adaptive_squad
+    from adaptive_admission import installed_package, read_pair_package
+    from adaptive_definitions import canonical_json, pair_key
+    from adaptive_native_runtime import NativeRuntimeClient, disposition_request
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, qualification, observed, retained = retained_pair_case(
+        tmp_path, "validation", "epic-squad-validation", "epic-squad"
+    )
+    assignment, packet = qualification["assignment"], qualification["v3_runtime"]
+    work = assignment["work"]
+    work.update(epic="EPIC-050", task=None)
+    plan = "Approved Epic member plan"
+    assignment["target"]["plan"] = plan
+    record = installed_package("adaptive/reusable/epic-squad-goal-v3.yaml")
+    _, _, binding = read_pair_package(record)
+    base_key, group_key = pair_key(binding)
+    observed.update(
+        base=dict(zip(("id", "version", "digest"), base_key, strict=True)),
+        lifecycle="completed",
+        goal={"outcome": "achieved"},
+        lifecycle_guidance={"current_terminal_disposition": True},
+    )
+    cursor = observed["cursor"]
+    cursor["session_revision"] = 9
+    observed["mutation_templates"] = [
+        {
+            "command": "session.start",
+            "authority": "optimistic_concurrency_only",
+            "preconditions": {
+                key: value for key, value in cursor.items() if key != "session"
+            },
+        }
+    ]
+    workspace = observed["workspace"]
+    group_execution = "00000000-0000-4000-8000-000000000009"
+    member_task = "TASK-236"
+    members = [{"task": member_task, "scope": "substantive"}]
+    scoped_work = execution.work_identity(assignment)
+    approval = {
+        "source": "user",
+        "decision": "approved",
+        "plan": plan,
+        "work": scoped_work,
+        "members": members,
+    }
+    assignment["authority"]["user_directions"] = [approval]
+
+    def pin(name, body):
+        raw = canonical_json(body)
+        (tmp_path / name).write_bytes(raw)
+        return {
+            "path": name,
+            "bytes": len(raw),
+            "sha256": sha256(raw),
+            "media_type": "application/json",
+        }
+
+    receipt = {
+        "task": member_task,
+        "epic": work["epic"],
+        "workflow": work["workflow_owner"],
+        "reconciled_diff": True,
+        "reconciled_identity": True,
+        "commit": "a" * 40,
+        "parent": "b" * 40,
+        "tree": "c" * 40,
+    }
+    commit = pin("commit.json", receipt)
+    terminal = deepcopy(observed)
+    if drift == "base":
+        terminal["base"]["digest"] = sha256(b"foreign Base")
+    native_workspace = {"uuid": workspace}
+    disposition = {
+        "kind": "handed_off",
+        "reference": commit["path"],
+        "summary": "Verified member",
+    }
+    handoff = {
+        "schema": "podway.output/v4",
+        "command": "session.terminal_disposition",
+        "workspace": native_workspace,
+        "result": {
+            "schema": "podway.terminal-disposition-result/v2",
+            "session_id": cursor["session"],
+            "session_revision": cursor["session_revision"],
+            "disposition": disposition,
+        },
+    }
+    packet["handler_member_roster"] = pin(
+        "roster.json",
+        {
+            "plan": plan,
+            "work": scoped_work,
+            "members": [
+                {
+                    **members[0],
+                    "group_execution": group_execution,
+                    "terminal": pin(
+                        "terminal.json",
+                        {
+                            "schema": "podway.output/v4",
+                            "command": "session.observe",
+                            "workspace": native_workspace,
+                            "result": terminal,
+                        },
+                    ),
+                    "disposition": pin("disposition.json", handoff),
+                    "commit": commit,
+                }
+            ],
+        },
+    )
+    packet["validation_predecessor"] = {
+        "cursor": cursor,
+        "approval": "approved-start",
+        "task": member_task,
+        "disposition_request": disposition_request(
+            "session.terminal_disposition", workspace, "handed-off", cursor, disposition
+        ).pending(),
+    }
+    expected = {
+        "workspace_uuid": workspace,
+        "cursor": cursor,
+        "bundle_id": retained["bundle_id"],
+        "operation": None,
+    }
+    data = {"title": "Epic Validation", "existing": "archive-disposed"}
+    operation = {
+        "schema": "aquarium.adaptive-apply-input/v1",
+        "command": "session.start",
+        "input": data,
+        "idempotency_key": "start-validation",
+        "expected": expected,
+    }
+    consent = {
+        "source": "user",
+        "reference": "approved-start",
+        "expected": expected,
+        "input_digest": sha256(canonical_json(data)),
+    }
+    packet["authorizations"] = [
+        {
+            **consent,
+            "command": "session.start",
+            "consumed": False,
+            "members": [member_task],
+        }
+    ]
+
+    client.observe = lambda **_: deepcopy(observed)
+
+    def group_show(session, group, **fence):
+        assert (session, group, fence) == (
+            cursor["session"],
+            group_execution,
+            {"if_workspace_uuid": workspace},
+        )
+        return {
+            "workspace": workspace,
+            "session": session,
+            "session_revision": cursor["session_revision"],
+            "truncated": False,
+            "next_page_token": None,
+            "group": {
+                "base_digest": base_key[2],
+                "closure": {"cause": "returned"},
+                "summary": {
+                    "execution": group,
+                    "outcome": "completed",
+                    "definition_digest": sha256(b"foreign Group")
+                    if drift == "group"
+                    else group_key[2],
+                },
+            },
+        }
+
+    client.group_show = group_show
+    monkeypatch.setattr(
+        adaptive_squad, "scoped_squad_planning_approval", lambda *_: approval
+    )
+    monkeypatch.setattr(
+        execution, "handler_early_ee", lambda *args, **kwargs: {"approval": approval}
+    )
+    monkeypatch.setattr(execution, "scoped_settlement", lambda *args: "settled")
+    monkeypatch.setattr(
+        execution,
+        "scoped_journal_location",
+        lambda *args: (tmp_path / "pending", "request.json"),
+    )
+    monkeypatch.setattr(
+        execution, "scoped_store_lock", lambda *args: nullcontext(lambda: None)
+    )
+    monkeypatch.setattr(
+        execution,
+        "handler_git",
+        lambda repo, command, *args: (receipt["commit"] + "\n").encode(),
+    )
+    checked_receipts = []
+    monkeypatch.setattr(
+        execution,
+        "handler_member_git_identity",
+        lambda repo, proof, member_work, task: checked_receipts.append(
+            (proof, member_work, task)
+        ),
+    )
+    monkeypatch.setattr(NativeRuntimeClient, "outcome", lambda self, native: handoff)
+    sent = []
+
+    class ReachedNativeMutation(Exception):
+        pass
+
+    def submit(self, native):
+        sent.append(native)
+        raise ReachedNativeMutation
+
+    monkeypatch.setattr(NativeRuntimeClient, "execute", submit)
+    if drift is None:
+        with pytest.raises(ReachedNativeMutation):
+            scoped_apply(
+                tmp_path,
+                ["definitions"],
+                "epic-squad",
+                qualification,
+                client,
+                operation,
+                consent=consent,
+            )
+        assert checked_receipts == [(receipt, scoped_work, member_task)]
+        assert len(sent) == 1 and sent[0].command == "session.start"
+        assert (tmp_path / "pending/request.json").is_file()
+    else:
+        with pytest.raises(
+            BundleError, match=f"Member roster {drift.title()} differs"
+        ) as refusal:
+            scoped_apply(
+                tmp_path,
+                ["definitions"],
+                "epic-squad",
+                qualification,
+                client,
+                operation,
+                consent=consent,
+            )
+        assert refusal.value.code == "source-drift"
+        assert not sent and not checked_receipts
+        assert not (tmp_path / "pending").exists()

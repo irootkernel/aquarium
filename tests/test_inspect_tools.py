@@ -304,7 +304,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         mcp_list_mode: str = "valid",
         slow_gaori: bool = False,
         failing_mulgae_providers: bool = False,
-        podway_version: str = "v0.2.17",
+        podway_version: str = "v0.2.19",
         podway_identity_ok: bool = True,
         podway_writer_mismatch: bool = False,
         podway_doctor_ok: bool = True,
@@ -312,7 +312,8 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         podway_prepared_session: bool = False,
         podway_procedure_ok: bool = True,
         podway_output_schema: str = "podway.output/v4",
-        podway_status_result_schema: str = "podway.status-result/v5",
+        podway_status_result_schema: str = "podway.observation-result/v7",
+        podway_status_workspace: bool = True,
         podway_legacy_state: bool = False,
         ouroboros_version: str | None = None,
         ouroboros_version_ok: bool = True,
@@ -845,49 +846,65 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                     checks = [{{"id": name, "severity": "ok", "message": "PRIVATE"}} for name in {inspect_tools.SORAGE_PREFLIGHT_CHECKS!r}]
                     print(json.dumps({{"ok": True, "data": {{"contractVersion": 1, "status": "compatible", "checks": checks}}}}))
                     raise SystemExit(0)
-                if arguments == ["doctor", "--json"]:
-                    if {podway_legacy_state!r} or {podway_writer_mismatch!r}:
-                        print(json.dumps(dict(schema="podway.error/v2", command="workspace.doctor", code="WORKSPACE_CONTRACT_MISMATCH" if {podway_writer_mismatch!r} else "LEGACY_RUNTIME_STATE_UNSUPPORTED")))
-                        raise SystemExit(5)
+                if arguments in (["doctor", "--json"], ["--json", "doctor"], ["--json", "status"]) and ({podway_legacy_state!r} or {podway_writer_mismatch!r}):
+                    if {podway_writer_mismatch!r}:
+                        code = "WORKSPACE_CONTRACT_MISMATCH"
+                        details = dict(schema="podway.workspace-contract-mismatch-details/v2", actual_product_version="v0.2.18", actual_contract_manifest_digest="sha256:" + "d" * 64, expected_contract_manifest_digest="sha256:" + "c" * 64, recovery=dict(action="diagnose_workspace", command="workspace.doctor", argv=["doctor"], reason="Fixture Store writer mismatch", requires_explicit_authorization=False))
+                    else:
+                        code = "LEGACY_RUNTIME_STATE_UNSUPPORTED"
+                        details = dict(schema="podway.legacy-runtime-state-unsupported-details/v2", store_schema_version=15, markers=[], recovery=dict(action="reset_legacy_state", command="workspace.reset_all", argv=["reset", "--all"], reason="Fixture legacy state", requires_explicit_authorization=True))
+                    print(json.dumps(dict(schema="podway.error/v2", code=code, details=details)))
+                    raise SystemExit(5)
+                if arguments in (["doctor", "--json"], ["--json", "doctor"]):
                     print(json.dumps(dict(schema={podway_output_schema!r}, command="workspace.doctor", result=dict(healthy={podway_doctor_ok!r}))))
                     raise SystemExit(0 if {podway_doctor_ok!r} else 1)
                 if arguments == ["--json", "status"]:
-                    if {podway_legacy_state!r} or {podway_writer_mismatch!r}:
-                        print(json.dumps(dict(schema="podway.error/v2", command="session.status", code="WORKSPACE_CONTRACT_MISMATCH" if {podway_writer_mismatch!r} else "LEGACY_RUNTIME_STATE_UNSUPPORTED")))
-                        raise SystemExit(5)
+                    assert sys.argv[1:] == ["--contract-generation", "2", "--worktree", str(pathlib.Path.cwd()), "--json", "status"]
                     if {podway_active_session!r}:
                         status = dict(
                             schema={podway_status_result_schema!r},
-                            procedure=dict(schema="podway.procedure/v2", id="aquarium-task-v2", version="1", digest="sha256:procedure"),
-                            session=dict(id="00000000-0000-4000-8000-000000000001", lifecycle="prepared" if {podway_prepared_session!r} else "running", revision=0 if {podway_prepared_session!r} else 7),
-                            current=None if {podway_prepared_session!r} else dict(node=dict(graph_node_id="verify")),
-                            item_values=[] if {podway_prepared_session!r} else [dict(value="sensitive evidence")],
+                            workspace="00000000-0000-4000-8000-000000000003",
+                            workspace_sequence=1,
+                            base=dict(id="aquarium-task-v3", version="1", digest="sha256:" + "d" * 64),
+                            lifecycle="prepared" if {podway_prepared_session!r} else "running",
+                            cursor=dict(session="00000000-0000-4000-8000-000000000001", session_revision=0 if {podway_prepared_session!r} else 7, goal_revision=None if {podway_prepared_session!r} else 2, selected_group=None, attempt=None if {podway_prepared_session!r} else dict(node="verify", attempt="00000000-0000-4000-8000-000000000002", session="00000000-0000-4000-8000-000000000001", base_digest="sha256:" + "d" * 64, scope={{"kind": "base"}})),
+                            items=[dict(value="sensitive evidence")],
+                            retained_group_count=0,
+                            trace_length=0,
                         )
-                        if {podway_status_result_schema!r} in ("podway.status-result/v5", "podway.compact-status-result/v5"):
-                            status["delegation"] = {{"state": "awaiting_acceptance", "reason": "receipt_required", "safe_next_action": "accept"}}
-                        if not {podway_prepared_session!r}:
-                            status.update(goal_revision=2, goal=dict(statement="sensitive goal text"))
-                        print(json.dumps(dict(schema={podway_output_schema!r}, command="session.status", result=status)))
+                        if not {podway_status_workspace!r}:
+                            status.pop("workspace")
+                        if status["schema"] in ("podway.observation-result/v7", "podway.scoped-verbose-status-result/v1"):
+                            observation = dict(status, schema="podway.observation-result/v7", goal=dict(statement="sensitive goal text"))
+                            observation.pop("trace_length")
+                            if status["schema"] == "podway.scoped-verbose-status-result/v1":
+                                status = dict(schema=status["schema"], observation=observation, attempts=[], trace_length=0, history_before=None)
+                            else:
+                                status = observation
+                        print(json.dumps(dict(schema={podway_output_schema!r}, command="session.status", workspace={{"uuid": "00000000-0000-4000-8000-000000000003"}}, result=status)))
                         raise SystemExit(0)
                     print(json.dumps({{"schema": "podway.error/v2", "command": "session.status", "code": "SESSION_NOT_FOUND", "retryable": False, "exit_code": 1, "details": {{}}}}))
                     raise SystemExit(1)
-                if arguments[:4] == ["--json", "procedure", "check", "--warnings-as-errors"]:
-                    print(json.dumps({{"schema": {podway_output_schema!r}, "command": "procedure.check", "result": {{"schema": "podway.procedure-diagnostics-result/v1", "valid": {podway_procedure_ok!r}, "digest": "sha256:procedure"}}}}))
-                    raise SystemExit(0 if {podway_procedure_ok!r} else 1)
-                if len(arguments) == 4 and arguments[:3] == ["--json", "procedure", "preview"]:
+                if arguments[:2] == ["--json", "procedure"] and arguments[2] in ("check", "preview", "show"):
+                    import hashlib
                     import yaml
-                    document = yaml.safe_load(pathlib.Path(arguments[3]).read_bytes())
-                    procedure_id = next(
-                        (line.split(":", 1)[1].strip() for line in pathlib.Path(arguments[3]).read_text(encoding="utf-8").splitlines() if line.startswith("id:")),
-                        "",
-                    )
-                    nodes = document.get("graph", {{}}).get("nodes", [])
-                    valid = {podway_procedure_ok!r} and bool(nodes)
-                    placements = [node["id"] for node in nodes if "delegation" in node]
-                    result = {{"schema": "podway.procedure-preview-result/v2" if placements else "podway.procedure-preview-result/v1", "admissible": valid, "procedure_id": procedure_id}}
-                    if placements:
-                        result.update(delegated_placements=placements, delegated_placement_count=len(placements))
-                    print(json.dumps({{"schema": {podway_output_schema!r}, "command": "procedure.preview", "result": result}}))
+                    verb = arguments[2]
+                    path = arguments[-1]
+                    document = yaml.safe_load(pathlib.Path(path).read_bytes())
+                    canonical = json.dumps(document, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+                    digest = "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
+                    valid = {podway_procedure_ok!r}
+                    valid = valid and all(isinstance(node, dict) for node in document["graph"]["nodes"])
+                    result = {{
+                        "schema": "podway.successor-authoring-result/v1", "admissible": valid, "valid": valid,
+                        "file": path, "document_id": document["id"], "document_version": document["version"],
+                        "document_schema": document["schema"], "digest": digest,
+                        "checks": {{"validate": valid, "vet": valid, "lint": valid}},
+                        "canonical_json": canonical,
+                    }}
+                    if document["schema"] == "podway.procedure/v3":
+                        result["start_argv"] = ["podway", "start", "--procedure", path, "--expect-procedure-digest", digest, "--task", "<task>"]
+                    print(json.dumps({{"schema": {podway_output_schema!r}, "command": "procedure." + verb, "result": result}}))
                     raise SystemExit(0 if valid else 1)
                 raise SystemExit(2)
             raise SystemExit(2)
@@ -1261,6 +1278,8 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         )
         for procedure in source.glob("*.yaml"):
             shutil.copyfile(procedure, target / procedure.name)
+        for name in ("use-podway", "create-podway-procedure"):
+            (self.home / ".agents/skills" / name).mkdir(parents=True, exist_ok=True)
         if tracked:
             self.git(
                 "add",
@@ -1268,34 +1287,6 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 ".podway/.gitignore",
                 ".podway/procedures",
             )
-
-    def install_podway_v025_workarounds(self) -> None:
-        self.install_managed_podway_procedures(tracked=False)
-        procedures = self.repository / ".podway/procedures"
-        goal = procedures / "aquarium-goal-v2.yaml"
-        goal.write_text(
-            goal.read_text(encoding="utf-8").replace(
-                "        max_total_length: 1000000\n", "", 1
-            ),
-            encoding="utf-8",
-        )
-        for name in ("aquarium-task-v2.yaml", "aquarium-validation-v2.yaml"):
-            procedure = procedures / name
-            procedure.write_text(
-                procedure.read_text(encoding="utf-8").replace(
-                    "        max_item_length: 1200\n"
-                    "        max_total_length: 1000000\n",
-                    "        max_item_length: 1000\n",
-                    1,
-                ),
-                encoding="utf-8",
-            )
-        self.git(
-            "add",
-            ".podway/config.yaml",
-            ".podway/.gitignore",
-            ".podway/procedures",
-        )
 
     def test_toolchain_discovery_is_explicit_and_preserves_declarations(self) -> None:
         source = '[tools]\npython="3.12.8"\n'
@@ -1363,7 +1354,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertEqual(completed.stderr, "")
         self.assertEqual(before, after)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v25")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v26")
         self.assertEqual(
             payload["repository"]["worktree"],
             {"conflicted": 0, "staged": 0, "unstaged": 0, "untracked": 0},
@@ -1379,6 +1370,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "use-gaori-status",
                 "use-sorage",
                 "use-podway",
+                "create-podway-procedure",
                 "use-haepari",
                 "lore-commits",
                 "lore-query",
@@ -3820,7 +3812,7 @@ else:
         )
         self.assertEqual(
             podway["migration_kinds"],
-            {"product_rename": False, "runtime_contract": False},
+            {"product_rename": False, "procedure_v3": False, "runtime_contract": False},
         )
         self.assertEqual(
             podway["readiness_status"],
@@ -3857,7 +3849,7 @@ else:
         self.assertEqual(inspection.returncode, 0, inspection.stderr)
         self.assertEqual(
             json.loads(inspection.stdout)["schema_version"],
-            "aquarium-dev-setup-inspection.v25",
+            "aquarium-dev-setup-inspection.v26",
         )
 
     def test_missing_pyyaml_degrades_only_podway_handler_checks(self) -> None:
@@ -3885,2399 +3877,232 @@ else:
         for entry in podway["managed_procedures"]:
             self.assertNotIn("ready", entry["review_route_readiness"].values())
 
-    def test_review_routes_require_complete_qualified_declarations(self) -> None:
-        canonical = (
-            inspect_tools.PODWAY_SOURCE_DIRECTORY / "aquarium-task-v2.yaml"
-        ).read_bytes()
-        document = yaml.safe_load(canonical)
-        declarations = [
+    def inspect_fixture_podway(self):
+        with (
+            mock.patch.dict(os.environ, self.environment),
+            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
+            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
+        ):
+            return inspect_tools.inspect_podway(
+                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
+            )
+
+    def test_pair_readiness_and_legacy_diagnosis_are_independent(self):
+        self.install_fake_tools()
+        self.install_managed_podway_procedures()
+        legacy = {}
+        for name in inspect_tools.LEGACY_V2_PODWAY_PROCEDURES:
+            path = self.repository / ".podway/procedures" / name
+            legacy[path] = subprocess.check_output(
+                [
+                    "git",
+                    "show",
+                    f"37c3eefc290878e7be42bed2e9ec2898e5b3a697:plugins/aquarium/assets/podway/procedures/{name}",
+                ],
+                cwd=ROOT,
+            )
+            path.write_bytes(legacy[path])
+        observed = self.inspect_fixture_podway()
+        self.assertTrue(observed["migration_kinds"]["procedure_v3"])
+        self.assertEqual(observed["readiness_status"], "ready")
+        self.assertEqual(observed["status"], "configured")
+        self.assertEqual(len(observed["managed_procedures"]), 10)
+        self.assertEqual(
+            [row["status"] for row in observed["managed_pairs"]], ["ready"] * 5
+        )
+        self.assertEqual({path: path.read_bytes() for path in legacy}, legacy)
+
+    def test_v3_review_routes_require_qualified_operation_contract(self):
+        self.install_fake_tools()
+        self.install_managed_podway_procedures()
+        tool = self.inspect_fixture_podway()
+        for member in tool["managed_procedures"][:6]:
+            self.assertEqual(set(member["review_route_readiness"].values()), {"ready"})
+        for member in tool["managed_procedures"][6:]:
+            self.assertNotIn("ready", member["review_route_readiness"].values())
+
+        base = yaml.safe_load(
+            (self.repository / ".podway/procedures/aquarium-task-v3.yaml").read_bytes()
+        )
+        group = yaml.safe_load(
+            (
+                self.repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+            ).read_bytes()
+        )
+        check = next(
             item
-            for definition in document["node_definitions"].values()
-            for item in definition.get("items", [])
-            if item["id"] == "review-route"
-        ]
-        declarations[0]["choices"].remove("subagent-review")
-        content = yaml.safe_dump(document).encode()
-        self.assertEqual(
-            inspect_tools.inspect_podway_review_routes(content, qualified=True)[
-                "subagent-review"
-            ],
-            "unavailable",
+            for item in group["node_definitions"]["review"]["items"]
+            if item["id"] == "review-route-binding-check"
         )
-        status, _ = inspect_tools.inspect_podway_handler_contract(
-            "aquarium-task-v2.yaml", content, canonical
-        )
-        self.assertEqual(status, "incompatible")
-        for malformed in (None, b"[", b"null", b"node_definitions: {}"):
-            with self.subTest(content=malformed):
-                self.assertEqual(
-                    set(
-                        inspect_tools.inspect_podway_review_routes(
-                            malformed, qualified=True
-                        ).values()
-                    ),
-                    {"unverified"},
-                )
-
-        self.assertEqual(
-            set(inspect_tools.inspect_podway_review_routes(canonical).values()),
-            {"unverified"},
-        )
-        declarations[0]["choices"] = ["mulgae", {}]
-        self.assertEqual(
-            set(
-                inspect_tools.inspect_podway_review_routes(
-                    yaml.safe_dump(document).encode(), qualified=True
-                ).values()
-            ),
-            {"unverified"},
+        check["operation_id"] = "foreign-operation"
+        self.assertNotIn(
+            "ready",
+            inspect_tools.inspect_podway_review_routes(
+                base, group, qualified=True
+            ).values(),
         )
 
-    def test_retired_review_cli_choice_is_not_an_alias(self) -> None:
-        for route, expected in (("subagent-review", 0), ("independent-review", 2)):
-            with self.subTest(route=route):
-                result = subprocess.run(
-                    [
-                        sys.executable,
-                        "-S",
-                        str(SCRIPT),
-                        "--podway-review-route",
-                        route,
-                        "--help",
-                    ],
-                    env=self.environment,
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertEqual(result.returncode, expected)
-
-    def test_prior_review_sources_keep_identity_without_current_route_readiness(
-        self,
-    ) -> None:
-        for family, version in (("task", 32), ("goal", 35), ("validation", 34)):
-            with self.subTest(family=family):
-                source = (
-                    ROOT / f"tests/fixtures/aquarium-{family}-v{version}.yaml"
-                ).read_bytes()
-                name = f"aquarium-{family}-v2.yaml"
-                self.assertIn(
-                    hashlib.sha256(source).hexdigest(),
-                    inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256[name],
-                )
-                readiness = inspect_tools.inspect_podway_review_routes(
-                    source, qualified=True
-                )
-                self.assertEqual(readiness["subagent-review"], "unavailable")
-                self.assertEqual(readiness["herdr"], "ready")
-                self.assertNotIn("independent-review", readiness)
-
-    def test_retired_orca_snapshots_do_not_admit_herdr(self) -> None:
-        for kind, version in (("task", 22), ("goal", 25), ("validation", 24)):
-            with self.subTest(kind=kind):
-                content = (
-                    ROOT / "tests/fixtures" / f"aquarium-{kind}-v{version}.yaml"
-                ).read_bytes()
-                historical = yaml.safe_load(content)
-                declarations = [
-                    item
-                    for definition in historical["node_definitions"].values()
-                    for item in definition.get("items", [])
-                    if item["id"] == "review-route"
-                ]
-                self.assertTrue(declarations)
-                self.assertTrue(all("orca" in item["choices"] for item in declarations))
-                self.assertTrue(
-                    all("herdr" not in item["choices"] for item in declarations)
-                )
-                self.assertEqual(
-                    inspect_tools.inspect_podway_review_routes(content, qualified=True),
-                    {
-                        "mulgae": "ready",
-                        "herdr": "unavailable",
-                        "subagent-review": "unavailable",
-                        "waived": "ready",
-                    },
-                )
-
-    def test_rejected_native_procedure_never_admits_review_routes(self) -> None:
         self.install_fake_tools(podway_procedure_ok=False)
-        self.install_managed_podway_procedures()
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        self.assertEqual(podway["readiness_status"], "degraded")
-        for entry in podway["managed_procedures"]:
-            self.assertNotIn("ready", entry["review_route_readiness"].values())
+        rejected = self.inspect_fixture_podway()
+        self.assertTrue(
+            all(
+                row["source_state"] == "invalid"
+                for row in rejected["managed_procedures"]
+            )
+        )
+        self.assertTrue(
+            all(
+                "ready" not in row["review_route_readiness"].values()
+                for row in rejected["managed_procedures"]
+            )
+        )
 
-    def test_session_not_found_is_ready_in_an_initialized_workspace(self) -> None:
+    def test_scalar_group_node_degrades_only_that_pair(self):
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-        ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
+        group = self.repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+        document = yaml.safe_load(group.read_bytes())
+        document["graph"]["nodes"].append("bad node")
+        group.write_text(yaml.safe_dump(document))
+        tool = self.inspect_fixture_podway()
         self.assertEqual(
-            podway["probes"]["session_status"],
-            {
-                "attempted": True,
-                "ok": False,
-                "exit_code": 1,
-                "timed_out": False,
-                "error_code": "SESSION_NOT_FOUND",
-                "output_schema": "podway.error/v2",
-            },
+            [pair["status"] for pair in tool["managed_pairs"]],
+            ["degraded", "ready", "ready", "ready", "ready"],
         )
-        self.assertEqual(podway["readiness_status"], "ready")
-        self.assertEqual(podway["status"], "configured")
+        self.assertEqual(tool["managed_procedures"][1]["source_state"], "invalid")
 
-    def test_managed_procedure_checks_report_validity_without_payload(self) -> None:
+    def test_valid_same_id_customization_is_ready_and_not_overwritten(self):
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-        ):
-            managed = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )["managed_procedures"]
+        group = self.repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+        customized = group.read_bytes() + b"\n# Adopted locally\n"
+        group.write_bytes(customized)
+        tool = self.inspect_fixture_podway()
+        self.assertEqual(tool["managed_pairs"][0]["status"], "ready")
         self.assertEqual(
-            [entry["path"] for entry in managed],
-            [
-                ".podway/procedures/aquarium-task-v2.yaml",
-                ".podway/procedures/aquarium-goal-v2.yaml",
-                ".podway/procedures/aquarium-validation-v2.yaml",
-                ".podway/procedures/aquarium-design-v2.yaml",
-                ".podway/procedures/aquarium-war-room-v2.yaml",
-            ],
+            tool["managed_procedures"][1]["source_state"], "valid_customization"
         )
-        for entry in managed:
-            with self.subTest(path=entry["path"]):
-                if Path(entry["path"]).stem in {
-                    "aquarium-task-v2",
-                    "aquarium-goal-v2",
-                    "aquarium-validation-v2",
-                }:
-                    self.assertEqual(
-                        entry["review_route_readiness"],
-                        dict.fromkeys(
-                            ("mulgae", "herdr", "subagent-review", "waived"),
-                            "ready",
-                        ),
-                    )
-                else:
-                    self.assertEqual(entry["review_route_readiness"], {})
-                self.assertEqual(
-                    entry["check"],
-                    {
-                        "attempted": True,
-                        "ok": True,
-                        "exit_code": 0,
-                        "timed_out": False,
-                        "output_schema": "podway.output/v4",
-                        "result_schema": "podway.procedure-diagnostics-result/v1",
-                        "valid": True,
-                    },
-                )
-                self.assertEqual(
-                    entry["preview"],
-                    {
-                        "attempted": True,
-                        "ok": True,
-                        "exit_code": 0,
-                        "timed_out": False,
-                        "output_schema": "podway.output/v4",
-                        "result_schema": "podway.procedure-preview-result/v1",
-                        "admissible": True,
-                        "procedure_id": Path(entry["path"]).stem,
-                    },
-                )
+        self.assertEqual(group.read_bytes(), customized)
 
-    def test_symlinked_managed_procedure_is_never_hashed_or_checked(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures(tracked=False)
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        external = self.base / "external-procedure.yaml"
-        external.write_bytes(
-            (
-                ROOT / "plugins/aquarium/assets/podway/procedures/aquarium-task-v2.yaml"
-            ).read_bytes()
-        )
-        target.unlink()
-        target.symlink_to(external)
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertTrue(entry["symlinked"])
-        self.assertFalse(entry["present"])
-        self.assertEqual(entry["source_state"], "unsafe")
-        self.assertIsNone(entry["installed_sha256"])
-        self.assertNotIn("check", entry)
-        self.assertEqual(set(entry["review_route_readiness"].values()), {"unverified"})
-
-    def test_partial_or_invalid_managed_procedures_are_degraded(self) -> None:
+    def test_initialized_workspace_without_default_preset_or_session_is_ready(self):
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        managed = self.repository / ".podway/procedures"
-        managed.joinpath("aquarium-task-v2.yaml").write_text(
-            "schema: drifted\n", encoding="utf-8"
-        )
-        managed.joinpath("aquarium-goal-v2.yaml").unlink()
-        completed = self.inspect(include_podway=True)
-        podway = json.loads(completed.stdout)["tools"]["podway"]
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(podway["status"], "degraded")
-        states = {entry["path"]: entry for entry in podway["managed_procedures"]}
+        config = self.repository / ".podway/config.yaml"
+        raw = config.read_bytes()
+        self.assertNotIn("default_preset", yaml.safe_load(raw) or {})
+        tool = self.inspect_fixture_podway()
+        self.assertEqual(tool["runtime_readiness"]["state"], "ready")
+        self.assertIsNone(tool["runtime_readiness"]["session_procedure"])
         self.assertEqual(
-            states[".podway/procedures/aquarium-task-v2.yaml"]["source_state"],
-            "invalid",
+            tool["probes"]["session_status"]["error_code"], "SESSION_NOT_FOUND"
         )
-        self.assertIn("check", states[".podway/procedures/aquarium-task-v2.yaml"])
-        self.assertEqual(
-            states[".podway/procedures/aquarium-goal-v2.yaml"]["source_state"],
-            "missing",
-        )
-        self.assertFalse(podway["migration_required"])
+        self.assertEqual(config.read_bytes(), raw)
 
-    def test_valid_same_id_customization_is_ready_and_not_overwritten(self) -> None:
-        self.install_fake_tools()
+    def test_status_requires_workspace_and_unwraps_verbose_observation(self):
         self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        customized = target.read_text(encoding="utf-8").replace(
-            "Record the approved plan and its authority boundary.",
-            "Record the locally customized plan and its authority boundary.",
-            1,
-        )
-        target.write_text(customized, encoding="utf-8")
-        before = target.read_bytes()
-
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
+        for shape, workspace, readiness in (
+            ("podway.observation-result/v7", False, "degraded"),
+            ("podway.scoped-compact-status-result/v1", False, "degraded"),
+            ("podway.scoped-verbose-status-result/v1", True, "ready"),
+            ("podway.scoped-verbose-status-result/v1", False, "degraded"),
         ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
-
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "compatible")
-        self.assertEqual(entry["handler_contract_reasons"], [])
-        self.assertEqual(entry["update_explanation"], "local_customization")
-        self.assertFalse(entry["matches_source"])
-        self.assertEqual(entry["preview"]["procedure_id"], "aquarium-task-v2")
-        self.assertEqual(podway["readiness_status"], "ready")
-        self.assertEqual(podway["status"], "configured")
-        self.assertEqual(target.read_bytes(), before)
-        self.assertFalse(
-            (self.repository / ".podway/procedure-ownership.json").exists()
-        )
-
-    def test_valid_same_id_customization_missing_handler_contract_is_degraded(
-        self,
-    ) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        target.write_text(
-            target.read_text(encoding="utf-8").replace(
-                "id: pending-low-dispositions",
-                "id: custom-pending-low-dispositions",
-                1,
-            ),
-            encoding="utf-8",
-        )
-        before = target.read_bytes()
-
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-        ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
-
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "incompatible")
-        self.assertIn(
-            "missing_required_items:low-disposition-record:pending-low-dispositions",
-            entry["handler_contract_reasons"],
-        )
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(podway["status"], "degraded")
-        self.assertEqual(target.read_bytes(), before)
-
-    def test_review_completion_and_owner_items_are_handler_contracts(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        cases = (
-            (
-                "aquarium-task-v2.yaml",
-                "review-record",
-                "completion-assessment-summary",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "review-record",
-                "implementation-rework-obligations",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "review-checkpoint-record",
-                "prior-review-route",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "evidence-record",
-                "completion-unmet-criteria",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "final-review-record",
-                "completion-unverified-criteria",
-            ),
-        )
-        for name, definition_id, item_id in cases:
-            with self.subTest(procedure=name, item=item_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                definition = document["node_definitions"][definition_id]
-                definition["items"] = [
-                    item for item in definition["items"] if item["id"] != item_id
-                ]
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(
-                    f"missing_required_items:{definition_id}:{item_id}", reasons
-                )
-
-    def test_review_modes_are_handler_choice_contracts(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        cases = (
-            (
-                "aquarium-task-v2.yaml",
-                "review-record",
-                "confirmation-only",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "evidence-record",
-                "confirmation-only",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "final-review-record",
-                "confirmation-only",
-            ),
-        )
-        for name, definition_id, removed_choice in cases:
-            with self.subTest(procedure=name, choice=removed_choice):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                definition = document["node_definitions"][definition_id]
-                review_mode = next(
-                    item for item in definition["items"] if item["id"] == "review-mode"
-                )
-                review_mode["choices"].remove(removed_choice)
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(
-                    f"missing_required_choices:{definition_id}:review-mode",
-                    reasons,
-                )
-
-    def test_assessment_kinds_are_handler_choice_contracts(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        cases = (
-            ("aquarium-task-v2.yaml", "review-record"),
-            ("aquarium-goal-v2.yaml", "evidence-record"),
-            ("aquarium-validation-v2.yaml", "final-review-record"),
-        )
-        for name, definition_id in cases:
-            with self.subTest(procedure=name):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                definition = document["node_definitions"][definition_id]
-                assessment_kind = next(
-                    item
-                    for item in definition["items"]
-                    if item["id"] == "assessment-kind"
-                )
-                assessment_kind["choices"].remove("remediation-confirmation")
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(
-                    f"missing_required_choices:{definition_id}:assessment-kind",
-                    reasons,
-                )
-
-    def test_goal_and_validation_waits_require_low_blocker_evidence(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        for name in ("aquarium-goal-v2.yaml", "aquarium-validation-v2.yaml"):
-            with self.subTest(procedure=name):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                wait = next(
-                    node
-                    for node in document["graph"]["nodes"]
-                    if node["id"] == "await-user-direction"
-                )
-                wait["evidence_from"] = [
-                    source
-                    for source in wait["evidence_from"]
-                    if source["node"] != "record-low-disposition"
-                ]
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(
-                    "missing_required_evidence:await-user-direction:"
-                    "record-low-disposition:after-target,"
-                    "record-low-disposition:current-blocking-findings,"
-                    "record-low-disposition:low-disposition-summary,"
-                    "record-low-disposition:pending-local-corrections,"
-                    "record-low-disposition:source-review-basis",
-                    reasons,
-                )
-
-    def test_completion_and_direction_evidence_are_handler_contracts(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        cases = (
-            (
-                "aquarium-task-v2.yaml",
-                "await-user-direction",
-                "review",
-                "completion-assessment-summary",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "await-user-direction",
-                "review",
-                "completion-unmet-criteria",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "await-user-direction",
-                "review",
-                "completion-unverified-criteria",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "assess-goal",
-                "review",
-                "completion-assessment-summary",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-goal-assessment-core",
-                "record-evidence",
-                "finding-count-consistency",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "await-user-direction",
-                "final-review",
-                "completion-unverified-criteria",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "assess-goal",
-                "await-user-direction",
-                "direction-summary",
-            ),
-        )
-        for name, node_id, source_id, item_id in cases:
-            with self.subTest(procedure=name, node=node_id, item=item_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                node = next(
-                    entry
-                    for entry in document["graph"]["nodes"]
-                    if entry["id"] == node_id
-                )
-                for source in node["evidence_from"]:
-                    if source["node"] == source_id and item_id in source.get(
-                        "items", []
-                    ):
-                        source["items"].remove(item_id)
-                        break
-                else:
-                    self.fail(f"missing test fixture evidence {source_id}:{item_id}")
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(
-                    f"missing_required_evidence:{node_id}:{source_id}:{item_id}",
-                    reasons,
-                )
-
-    def test_compatibility_serial_gate_evidence_is_a_handler_contract(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        cases = (
-            ("aquarium-task-v2.yaml", "review", "record-plan"),
-            (
-                "aquarium-task-v2.yaml",
-                "confirm-review-route-binding",
-                "review",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "decide-mulgae-review-operation",
-                "review",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-review-route-binding",
-                "complete-work",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-first-route-evidence",
-                "record-evidence",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-waived-finding-validity",
-                "record-evidence",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "confirm-final-review-route-binding",
-                "capture-baseline",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "confirm-assessed-final-review-provenance",
-                "final-review",
-            ),
-        )
-        for name, node_id, source_id in cases:
-            with self.subTest(procedure=name, node=node_id, source=source_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                node = next(
-                    entry
-                    for entry in document["graph"]["nodes"]
-                    if entry["id"] == node_id
-                )
-                source = next(
-                    entry
-                    for entry in node["evidence_from"]
-                    if entry["node"] == source_id
-                )
-                source["node"] = "removed-contract-source"
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertTrue(
-                    any(
-                        reason.startswith(
-                            f"missing_required_evidence:{node_id}:{source_id}:"
-                        )
-                        for reason in reasons
-                    ),
-                    reasons,
-                )
-
-    def test_serial_review_gate_nodes_and_routes_are_handler_contracts(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        node_cases = (
-            ("aquarium-task-v2.yaml", "validate-review-route-entry"),
-            ("aquarium-task-v2.yaml", "enter-mulgae-review-route"),
-            ("aquarium-task-v2.yaml", "decide-mulgae-review-operation"),
-            ("aquarium-task-v2.yaml", "confirm-first-review-evidence"),
-            ("aquarium-task-v2.yaml", "confirm-incomplete-mulgae-provenance"),
-            ("aquarium-task-v2.yaml", "choose-review-route-direction"),
-            ("aquarium-task-v2.yaml", "authorize-current-review-route-resume"),
-            ("aquarium-goal-v2.yaml", "decide-planned-mulgae-review-operation"),
-            ("aquarium-goal-v2.yaml", "decide-changed-waiver-review-operation"),
-            ("aquarium-goal-v2.yaml", "confirm-first-route-evidence"),
-            ("aquarium-goal-v2.yaml", "confirm-waived-finding-validity"),
-            ("aquarium-goal-v2.yaml", "choose-terminal-review-route-direction"),
-            ("aquarium-validation-v2.yaml", "confirm-final-review-route-binding"),
-            ("aquarium-validation-v2.yaml", "confirm-assessed-final-review-provenance"),
-            ("aquarium-validation-v2.yaml", "determine-final-backend-applicability"),
-            ("aquarium-validation-v2.yaml", "choose-settled-route-direction"),
-        )
-        for name, node_id in node_cases:
-            with self.subTest(procedure=name, node=node_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                document["graph"]["nodes"] = [
-                    node for node in document["graph"]["nodes"] if node["id"] != node_id
-                ]
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(f"missing_required_nodes:{node_id}", reasons)
-
-        route_cases = (
-            (
-                "aquarium-task-v2.yaml",
-                "classify-review-route-change",
-                "unsettled",
-                "authorize-incomplete-review-route",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "authorize-planned-review-route",
-                "planned-mulgae",
-                "enter-mulgae-review-route",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "confirm-review-route-binding",
-                "mulgae",
-                "decide-mulgae-review-operation",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "decide-mulgae-review-operation",
-                "unsettled",
-                "confirm-incomplete-review-evidence",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "confirm-first-review-evidence",
-                "waived",
-                "confirm-waived-provenance",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "decide-backend-check",
-                "non-failing",
-                "evaluator-review",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "choose-review-route-direction",
-                "continue",
-                "prepare-review",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "validate-review-route-entry",
-                "resumed",
-                "authorize-current-review-route-resume",
-            ),
-            (
-                "aquarium-task-v2.yaml",
-                "authorize-current-review-route-resume",
-                "mulgae",
-                "enter-mulgae-review-route",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-review-route-binding",
-                "changed-waiver",
-                "decide-changed-waiver-review-operation",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "decide-changed-waiver-review-operation",
-                "unsuccessful",
-                "confirm-incomplete-route-evidence",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-extra-assessment-ordinal",
-                "invalid-extra",
-                "record-evidence",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-first-route-evidence",
-                "waived",
-                "confirm-waived-finding-validity",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "choose-terminal-review-route-direction",
-                "change-route",
-                "complete-work",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "decide-final-review-operation",
-                "unassessed",
-                "confirm-unassessed-final-review-provenance",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "confirm-final-assessment-ordinal",
-                "invalid",
-                "record-incomplete",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "determine-final-backend-applicability",
-                "not-required",
-                "confirm-final-review-findings",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "choose-settled-route-direction",
-                "recover",
-                "final-review",
-            ),
-        )
-        for name, node_id, option_id, destination in route_cases:
-            with self.subTest(procedure=name, node=node_id, option=option_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                node = next(
-                    item for item in document["graph"]["nodes"] if item["id"] == node_id
-                )
-                self.assertEqual(node["routes"][option_id]["to"], destination)
-                node["routes"][option_id]["to"] = "closeout"
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(
-                    f"incompatible_route:{node_id}:{option_id}",
-                    reasons,
-                )
-
-    def test_task_resume_authorization_rejects_structural_bypasses(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        canonical = procedures.joinpath("aquarium-task-v2.yaml").read_bytes()
-
-        mutations = (
-            ("missing-authorization", None, None),
-            (
-                "cross-provider-rewire",
-                "authorize-current-review-route-resume",
-                ("mulgae", "enter-herdr-review-route"),
-            ),
-            (
-                "direct-review-bypass",
-                "validate-review-route-entry",
-                ("resumed", "review"),
-            ),
-        )
-        for name, node_id, route_mutation in mutations:
-            with self.subTest(mutation=name):
-                document = yaml.safe_load(canonical)
-                if node_id is None:
-                    document["graph"]["nodes"] = [
-                        node
-                        for node in document["graph"]["nodes"]
-                        if node["id"] != "authorize-current-review-route-resume"
-                    ]
-                else:
-                    option, destination = route_mutation
-                    node = next(
-                        item
-                        for item in document["graph"]["nodes"]
-                        if item["id"] == node_id
-                    )
-                    node["routes"][option]["to"] = destination
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    "aquarium-task-v2.yaml",
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                expected = (
-                    "missing_required_nodes:authorize-current-review-route-resume"
-                    if node_id is None
-                    else f"incompatible_route:{node_id}:{route_mutation[0]}"
-                )
-                self.assertIn(expected, reasons)
-
-    def test_task_direction_matrix_items_and_check_are_handler_contracts(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        canonical = procedures.joinpath("aquarium-task-v2.yaml").read_bytes()
-        cases = (
-            ("review-route-direction-record", "route-transition-admission"),
-            ("review-checkpoint-record", "route-direction-continuity"),
-        )
-        for definition_id, item_id in cases:
-            for field in (
-                "operation_id",
-                "operation_digest",
-                "required",
-                "required_when",
-            ):
-                with self.subTest(definition=definition_id, item=item_id, field=field):
-                    document = yaml.safe_load(canonical)
-                    item = next(
-                        candidate
-                        for candidate in document["node_definitions"][definition_id][
-                            "items"
-                        ]
-                        if candidate["id"] == item_id
-                    )
-                    if field == "required_when" and field not in item:
-                        continue
-                    item[field] = (
-                        "sha256:" + "0" * 64
-                        if field == "operation_digest"
-                        else "changed-operation"
-                        if field == "operation_id"
-                        else not item[field]
-                        if field == "required"
-                        else [{"item": "route-authorization-basis", "equals": "waived"}]
-                    )
-
-                    status, reasons = inspect_tools.inspect_podway_handler_contract(
-                        "aquarium-task-v2.yaml",
-                        yaml.safe_dump(document, sort_keys=False).encode(),
-                        canonical,
-                    )
-
-                    self.assertEqual(status, "incompatible")
-                    self.assertIn(
-                        f"incompatible_check_result:{definition_id}:{item_id}",
-                        reasons,
-                    )
-
-        for item_id in (
-            "checkpoint-requested-direction",
-            "route-direction-continuity",
-        ):
-            with self.subTest(removed_item=item_id):
-                document = yaml.safe_load(canonical)
-                items = document["node_definitions"]["review-checkpoint-record"][
-                    "items"
-                ]
-                document["node_definitions"]["review-checkpoint-record"]["items"] = [
-                    item for item in items if item["id"] != item_id
-                ]
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    "aquarium-task-v2.yaml",
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertTrue(
-                    any(
-                        reason.startswith(
-                            "missing_required_items:review-checkpoint-record:"
-                        )
-                        and item_id in reason
-                        for reason in reasons
-                    ),
-                    reasons,
-                )
-
-    def test_task_direction_matrix_rewire_is_not_compatible(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        canonical = procedures.joinpath("aquarium-task-v2.yaml").read_bytes()
-        document = yaml.safe_load(canonical)
-        definition = document["node_definitions"][
-            "incomplete-review-route-authorization-decision"
-        ]
-        option = next(
-            option
-            for option in definition["options"]
-            if option["id"] == "changed-waiver"
-        )
-        direction_guard = next(
-            guard
-            for guard in option["guards"]
-            if guard["evidence"].get("item") == "checkpoint-requested-direction"
-        )
-        direction_guard["equals"] = "switch-route"
-
-        status, reasons = inspect_tools.inspect_podway_handler_contract(
-            "aquarium-task-v2.yaml",
-            yaml.safe_dump(document, sort_keys=False).encode(),
-            canonical,
-        )
-
-        self.assertEqual(status, "unqualified")
-        self.assertEqual(reasons, ["unrecognized_semantic_customization"])
-
-    def test_goal_and_validation_closeout_graph_is_a_handler_contract(self) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        removed_nodes = (
-            ("aquarium-goal-v2.yaml", "assess-goal"),
-            ("aquarium-goal-v2.yaml", "record-outcome"),
-            ("aquarium-goal-v2.yaml", "approve-stopped-closeout"),
-            ("aquarium-goal-v2.yaml", "stopped-closeout"),
-            ("aquarium-validation-v2.yaml", "assess-stopped-goal"),
-            ("aquarium-validation-v2.yaml", "record-stopped-outcome"),
-            ("aquarium-validation-v2.yaml", "approve-closeout"),
-            ("aquarium-validation-v2.yaml", "closeout"),
-        )
-        for name, node_id in removed_nodes:
-            with self.subTest(procedure=name, removed_node=node_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                document["graph"]["nodes"] = [
-                    node for node in document["graph"]["nodes"] if node["id"] != node_id
-                ]
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(f"missing_required_nodes:{node_id}", reasons)
-
-        rewired_routes = (
-            (
-                "aquarium-goal-v2.yaml",
-                "confirm-goal-assessment-core",
-                "ready",
-                "stopped-closeout",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "assess-stopped-goal",
-                "stopped",
-                "closeout",
-            ),
-            (
-                "aquarium-goal-v2.yaml",
-                "approve-closeout",
-                "approved",
-                "stopped-closeout",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "assess-goal",
-                "achieved",
-                "stopped-closeout",
-            ),
-            (
-                "aquarium-validation-v2.yaml",
-                "approve-stopped-closeout",
-                "approved",
-                "closeout",
-            ),
-        )
-        for name, node_id, option_id, destination in rewired_routes:
-            with self.subTest(procedure=name, rewired_node=node_id, option=option_id):
-                canonical = procedures.joinpath(name).read_bytes()
-                document = yaml.safe_load(canonical)
-                node = next(
-                    item for item in document["graph"]["nodes"] if item["id"] == node_id
-                )
-                node["routes"][option_id]["to"] = destination
-
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-
-                self.assertEqual(status, "incompatible")
-                self.assertIn(f"incompatible_route:{node_id}:{option_id}", reasons)
-
-        canonical = procedures.joinpath("aquarium-validation-v2.yaml").read_bytes()
-        document = yaml.safe_load(canonical)
-        node = next(
-            item
-            for item in document["graph"]["nodes"]
-            if item["id"] == "confirm-stopped-goal-assessment-core"
-        )
-        self.assertEqual(
-            node["routes"]["ready"]["to"], "prepare-stopped-validation-assessment"
-        )
-        node["routes"]["ready"]["to"] = "closeout"
-        status, reasons = inspect_tools.inspect_podway_handler_contract(
-            "aquarium-validation-v2.yaml",
-            yaml.safe_dump(document, sort_keys=False).encode(),
-            canonical,
-        )
-        self.assertEqual(status, "incompatible")
-        self.assertIn(
-            "incompatible_route:confirm-stopped-goal-assessment-core:ready", reasons
-        )
-
-    def test_every_managed_procedure_requires_instructions_on_used_actions(
-        self,
-    ) -> None:
-        procedures = ROOT / "plugins/aquarium/assets/podway/procedures"
-        for canonical_path in sorted(procedures.glob("aquarium-*-v2.yaml")):
-            with self.subTest(procedure=canonical_path.name):
-                canonical = canonical_path.read_bytes()
-                document = yaml.safe_load(canonical)
-                used = {node["use"] for node in document["graph"]["nodes"]}
-                action_id = next(
-                    definition_id
-                    for definition_id in used
-                    if document["node_definitions"][definition_id].get("type")
-                    == "action"
-                )
-                malformed_values = {
-                    "missing": None,
-                    "null": None,
-                    "empty-list": [],
-                    "blank-member": [""],
-                    "scalar": "perform the action",
-                }
-                for case, malformed in malformed_values.items():
-                    with self.subTest(procedure=canonical_path.name, case=case):
-                        candidate = copy.deepcopy(document)
-                        if case == "missing":
-                            candidate["node_definitions"][action_id].pop("instructions")
-                        else:
-                            candidate["node_definitions"][action_id]["instructions"] = (
-                                malformed
-                            )
-                        customized = yaml.safe_dump(candidate, sort_keys=False).encode()
-
-                        status, reasons = inspect_tools.inspect_podway_handler_contract(
-                            canonical_path.name, customized, canonical
-                        )
-
-                        self.assertEqual(status, "incompatible")
-                        self.assertIn(
-                            f"missing_action_instructions:{action_id}",
-                            reasons,
-                        )
-
-    def test_malformed_nested_procedure_shapes_return_bounded_reasons(self) -> None:
-        canonical_path = (
-            ROOT / "plugins/aquarium/assets/podway/procedures/aquarium-task-v2.yaml"
-        )
-        canonical = canonical_path.read_bytes()
-        base = yaml.safe_load(canonical)
-        cases = []
-
-        document = copy.deepcopy(base)
-        document["node_definitions"]["low-disposition-record"]["items"] = 1
-        cases.append(("malformed_items:low-disposition-record", document))
-
-        document = copy.deepcopy(base)
-        malformed_index = len(
-            document["node_definitions"]["low-disposition-record"]["items"]
-        )
-        document["node_definitions"]["low-disposition-record"]["items"].append(1)
-        cases.append(
-            (f"malformed_item:low-disposition-record:{malformed_index}", document)
-        )
-
-        document = copy.deepcopy(base)
-        coverage_item = next(
-            item
-            for item in document["node_definitions"]["low-disposition-record"]["items"]
-            if item["id"] == "coverage-relationship"
-        )
-        coverage_item["choices"] = "same-as-review"
-        cases.append(
-            ("malformed_choices:low-disposition-record:coverage-relationship", document)
-        )
-
-        evidence_node = next(
-            node for node in base["graph"]["nodes"] if node.get("evidence_from")
-        )
-        evidence_node_id = evidence_node["id"]
-
-        document = copy.deepcopy(base)
-        node = next(
-            item
-            for item in document["graph"]["nodes"]
-            if item["id"] == evidence_node_id
-        )
-        node["evidence_from"] = "record-plan"
-        cases.append((f"malformed_evidence_from:{evidence_node_id}", document))
-
-        document = copy.deepcopy(base)
-        node = next(
-            item
-            for item in document["graph"]["nodes"]
-            if item["id"] == evidence_node_id
-        )
-        node["evidence_from"].append("record-plan")
-        cases.append(
-            (
-                (
-                    f"malformed_evidence_source:{evidence_node_id}:"
-                    f"{len(node['evidence_from']) - 1}"
-                ),
-                document,
-            )
-        )
-
-        document = copy.deepcopy(base)
-        node = next(
-            item
-            for item in document["graph"]["nodes"]
-            if item["id"] == evidence_node_id
-        )
-        node["evidence_from"][0]["items"] = "plan-summary"
-        cases.append((f"malformed_evidence_items:{evidence_node_id}:0", document))
-
-        for expected_reason, document in cases:
-            with self.subTest(reason=expected_reason):
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    canonical_path.name,
-                    yaml.safe_dump(document, sort_keys=False).encode(),
-                    canonical,
-                )
-                self.assertEqual(status, "incompatible")
-                self.assertIn(expected_reason, reasons)
-
-    def test_malformed_nested_customization_does_not_collapse_inspection(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        document = yaml.safe_load(target.read_text(encoding="utf-8"))
-        document["node_definitions"]["low-disposition-record"]["items"] = 1
-        target.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
-        before = target.read_bytes()
-
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-        ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
-
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-        self.assertEqual(entry["handler_contract_status"], "incompatible")
-        self.assertIn(
-            "malformed_items:low-disposition-record",
-            entry["handler_contract_reasons"],
-        )
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(target.read_bytes(), before)
-
-    def test_valid_unrecognized_semantic_customization_is_unqualified(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        target.write_text(
-            target.read_text(encoding="utf-8").replace(
-                "    items:\n      - id: plan-summary",
-                "    items:\n"
-                "      - id: local-note\n"
-                "        label: Local note\n"
-                "        type: text\n"
-                "        required: false\n"
-                "        max_length: 100\n"
-                "      - id: plan-summary",
-                1,
-            ),
-            encoding="utf-8",
-        )
-        before = target.read_bytes()
-
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-        ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
-
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "unqualified")
-        self.assertEqual(
-            entry["handler_contract_reasons"],
-            ["unrecognized_semantic_customization"],
-        )
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(target.read_bytes(), before)
-
-    def test_valid_wrong_id_content_is_invalid(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        target.write_text(
-            target.read_text(encoding="utf-8").replace(
-                "id: aquarium-task-v2", "id: custom-task-v2", 1
-            ),
-            encoding="utf-8",
-        )
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-        self.assertEqual(entry["source_state"], "invalid")
-        self.assertEqual(entry["preview"]["procedure_id"], "custom-task-v2")
-        self.assertEqual(podway["readiness_status"], "degraded")
-
-    def test_prior_canonical_digest_preserves_readiness_and_local_bytes(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        prior_digests = {
-            "aquarium-task-v2.yaml": "fac0b829ad7ec179ad02d8d098e633cfed44659ee1d93ae36cdb806a9110236a",
-            "aquarium-goal-v2.yaml": "967bf58ee75d3647c8fba3317cade43050cd3a8f39372a51b26cf56692075c21",
-            "aquarium-validation-v2.yaml": "cc21bb59f494db3b2d0f2096809e6163aa0c98ead61c4cbdd6ad31a0dc403163",
-        }
-        managed = self.repository.resolve() / ".podway/procedures"
-        before = {name: (managed / name).read_bytes() for name in prior_digests}
-        file_sha256 = inspect_tools.file_sha256
-
-        def installed_digest(path: Path) -> str | None:
-            if path.parent == managed and path.name in prior_digests:
-                return prior_digests[path.name]
-            return file_sha256(path)
-
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-            mock.patch("inspect_tools.file_sha256", side_effect=installed_digest),
-        ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
-
-        for entry in podway["managed_procedures"]:
-            name = Path(entry["path"]).name
-            if name not in prior_digests:
-                continue
-            with self.subTest(procedure=name):
-                self.assertEqual(entry["update_explanation"], "prior_canonical")
-                self.assertEqual(entry["source_state"], "valid_customization")
-                self.assertFalse(entry["matches_source"])
-                self.assertEqual((managed / name).read_bytes(), before[name])
-        self.assertEqual(podway["readiness_status"], "ready")
-        self.assertEqual(podway["status"], "configured")
-        self.assertFalse(podway["migration_required"])
-
-    def test_shape_v3_prior_canonical_preserves_bytes_and_reports_current_support(
-        self,
-    ) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        prior = {}
-        for name in ("design", "war-room"):
-            target = self.repository / f".podway/procedures/aquarium-{name}-v2.yaml"
-            prior[name] = (
-                ROOT / f"tests/fixtures/aquarium-{name}-v3.yaml"
-            ).read_bytes()
-            target.write_bytes(prior[name])
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        for name in ("design", "war-room"):
-            entry = next(
-                item
-                for item in podway["managed_procedures"]
-                if item["path"].endswith(f"aquarium-{name}-v2.yaml")
-            )
-            self.assertEqual(entry["update_explanation"], "prior_canonical")
-            self.assertEqual(entry["handler_contract_status"], "incompatible")
-            self.assertEqual(
-                (
-                    self.repository / f".podway/procedures/aquarium-{name}-v2.yaml"
-                ).read_bytes(),
-                prior[name],
-            )
-        self.assertEqual(podway["readiness_status"], "degraded")
-
-    def test_direct_and_delegated_status_contracts_keep_the_same_outer_envelope(
-        self,
-    ) -> None:
-        for schema in (
-            "podway.status-result/v5",
-            "podway.compact-status-result/v5",
-        ):
-            with self.subTest(schema=schema):
+            with self.subTest(shape=shape, workspace=workspace):
                 self.install_fake_tools(
-                    podway_active_session=True, podway_status_result_schema=schema
+                    podway_active_session=True,
+                    podway_status_result_schema=shape,
+                    podway_status_workspace=workspace,
                 )
-                self.install_managed_podway_procedures()
-                podway = json.loads(self.inspect(include_podway=True).stdout)["tools"][
-                    "podway"
-                ]
-                status = podway["probes"]["session_status"]
-                self.assertTrue(status["ok"])
-                self.assertEqual(status["output_schema"], "podway.output/v4")
-                self.assertEqual(status["result_schema"], schema)
-                self.assertEqual(podway["readiness_status"], "ready")
-
-    def test_status_rejects_malformed_native_delegation_state(self) -> None:
-        self.install_fake_tools(
-            podway_active_session=True,
-            podway_status_result_schema="podway.status-result/v5",
-        )
-        self.install_managed_podway_procedures()
-        original_probe = inspect_tools.json_probe
-        for state in ({}, {"state": ""}, {"state": 1}):
-            with self.subTest(state=state):
-
-                def session_probe(command, repository, timeout, state=state):
-                    probe = original_probe(command, repository, timeout)
-                    if probe.get("result", {}).get("command") == "session.status":
-                        probe["result"]["result"]["delegation"] = state
-                    return probe
-
-                with (
-                    mock.patch.dict(os.environ, self.environment),
-                    mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-                    mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-                    mock.patch("inspect_tools.json_probe", side_effect=session_probe),
-                ):
-                    podway = inspect_tools.inspect_podway(
-                        self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-                    )
-                self.assertEqual(podway["readiness_status"], "degraded")
-
-    def test_historical_delegated_preview_requires_its_exact_declared_placements(
-        self,
-    ) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        for family, version in (
-            ("task", 30),
-            ("goal", 33),
-            ("validation", 32),
-            ("design", 10),
-            ("war-room", 10),
-        ):
-            target = (
-                self.repository / ".podway/procedures" / f"aquarium-{family}-v2.yaml"
-            )
-            target.write_bytes(
-                (
-                    ROOT / "tests/fixtures" / f"aquarium-{family}-v{version}.yaml"
-                ).read_bytes()
-            )
-        original_probe = inspect_tools.json_probe
-        for case in ("direct-schema", "missing", "count", "placement"):
-            with self.subTest(case=case):
-
-                def preview_probe(command, repository, timeout, case=case):
-                    probe = original_probe(command, repository, timeout)
-                    if probe.get("result", {}).get("command") == "procedure.preview":
-                        payload = probe["result"]["result"]
-                        if case == "direct-schema":
-                            payload["schema"] = "podway.procedure-preview-result/v1"
-                        elif case == "missing":
-                            payload.pop("delegated_placements")
-                        elif case == "count":
-                            payload["delegated_placement_count"] += 1
-                        else:
-                            payload["delegated_placements"][-1] = "unknown-placement"
-                    return probe
-
-                with (
-                    mock.patch.dict(os.environ, self.environment),
-                    mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-                    mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-                    mock.patch("inspect_tools.json_probe", side_effect=preview_probe),
-                ):
-                    podway = inspect_tools.inspect_podway(
-                        self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-                    )
-                self.assertEqual(podway["readiness_status"], "degraded")
-                self.assertTrue(
-                    all(
-                        entry["source_state"] == "unverifiable"
-                        for entry in podway["managed_procedures"]
-                    )
-                )
-
-    def test_all_prior_required_snapshots_keep_bytes_without_current_readiness(
-        self,
-    ) -> None:
-        predecessors = {
-            "task": 25,
-            "goal": 28,
-            "validation": 27,
-            "design": 5,
-            "war-room": 5,
-        }
-        for family, version in predecessors.items():
-            with self.subTest(family=family):
-                name = f"aquarium-{family}-v2.yaml"
-                old_path = ROOT / f"tests/fixtures/aquarium-{family}-v{version}.yaml"
-                before = old_path.read_bytes()
-                status, reasons = inspect_tools.inspect_podway_handler_contract(
-                    name,
-                    before,
-                    (inspect_tools.PODWAY_SOURCE_DIRECTORY / name).read_bytes(),
-                )
-                self.assertEqual(status, "incompatible")
-                self.assertTrue(
-                    any(
-                        reason.startswith("incompatible_delegation:")
-                        for reason in reasons
-                    )
-                )
-                self.assertIn(
-                    hashlib.sha256(before).hexdigest(),
-                    inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256[name],
-                )
-                self.assertEqual(old_path.read_bytes(), before)
-
-    def test_actual_task_v14_is_preserved_without_current_handler_readiness(
-        self,
-    ) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        legacy_bytes = TASK_V14_PROCEDURE_FIXTURE.read_bytes()
-        self.assertEqual(
-            hashlib.sha256(legacy_bytes).hexdigest(),
-            "27758a88c1c2c0e696bb5e14d68f37c6588215a5ea6f1ee85fef7dcd3de991aa",
-        )
-        target.write_bytes(legacy_bytes)
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-
-        self.assertEqual(entry["update_explanation"], "prior_canonical")
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "incompatible")
-        self.assertTrue(entry["handler_contract_reasons"])
-        self.assertFalse(entry["matches_source"])
-        self.assertEqual(target.read_bytes(), legacy_bytes)
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(podway["status"], "degraded")
-        self.assertEqual(
-            entry["review_route_readiness"],
-            {
-                "mulgae": "unverified",
-                "herdr": "unverified",
-                "subagent-review": "unverified",
-                "waived": "unverified",
-            },
-        )
-
-    def test_tampered_task_v14_is_not_admitted_as_prior_canonical(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        legacy = TASK_V14_PROCEDURE_FIXTURE.read_text(encoding="utf-8")
-        target.write_text(
-            legacy.replace(
-                "Deliver one approved roadmap task through the complete Aquarium evidence workflow.",
-                "Deliver one tampered roadmap task through the complete Aquarium evidence workflow.",
-                1,
-            ),
-            encoding="utf-8",
-        )
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-
-        self.assertEqual(entry["update_explanation"], "local_customization")
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "incompatible")
-        self.assertTrue(entry["handler_contract_reasons"])
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(podway["status"], "degraded")
-
-    def test_actual_task_v15_prior_canonical_preserves_bytes_without_current_readiness(
-        self,
-    ) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        legacy_bytes = TASK_V15_PROCEDURE_FIXTURE.read_bytes()
-        self.assertEqual(
-            hashlib.sha256(legacy_bytes).hexdigest(),
-            "0f32062f6a28202f3a8ad16dde36039a9b0db5d91f80268330e3019feb418824",
-        )
-        target.write_bytes(legacy_bytes)
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-
-        self.assertEqual(entry["update_explanation"], "prior_canonical")
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "incompatible")
-        self.assertTrue(entry["handler_contract_reasons"])
-        self.assertFalse(entry["matches_source"])
-        self.assertEqual(target.read_bytes(), legacy_bytes)
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(podway["status"], "degraded")
-
-    def test_tampered_task_v15_is_not_admitted_as_prior_canonical(self) -> None:
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        target = self.repository / ".podway/procedures/aquarium-task-v2.yaml"
-        legacy = TASK_V15_PROCEDURE_FIXTURE.read_text(encoding="utf-8")
-        target.write_text(
-            legacy.replace(
-                "Deliver one approved roadmap task through the complete Aquarium evidence workflow.",
-                "Deliver one tampered roadmap task through the complete Aquarium evidence workflow.",
-                1,
-            ),
-            encoding="utf-8",
-        )
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-        entry = next(
-            item
-            for item in podway["managed_procedures"]
-            if item["path"].endswith("aquarium-task-v2.yaml")
-        )
-
-        self.assertEqual(entry["update_explanation"], "local_customization")
-        self.assertEqual(entry["source_state"], "valid_customization")
-        self.assertEqual(entry["handler_contract_status"], "incompatible")
-        self.assertTrue(entry["handler_contract_reasons"])
-        self.assertEqual(podway["readiness_status"], "degraded")
-        self.assertEqual(podway["status"], "degraded")
-
-    def test_prior_goal_and_validation_preserve_bytes_but_require_current_contract(
-        self,
-    ) -> None:
-        fixtures = {
-            "aquarium-goal-v2.yaml": (
-                GOAL_V18_PROCEDURE_FIXTURE,
-                "967bf58ee75d3647c8fba3317cade43050cd3a8f39372a51b26cf56692075c21",
-            ),
-            "aquarium-validation-v2.yaml": (
-                VALIDATION_V17_PROCEDURE_FIXTURE,
-                "cc21bb59f494db3b2d0f2096809e6163aa0c98ead61c4cbdd6ad31a0dc403163",
-            ),
-        }
-        self.install_fake_tools()
-        self.install_managed_podway_procedures()
-        managed = self.repository / ".podway/procedures"
-        source = ROOT / "plugins/aquarium/assets/podway/procedures"
-
-        for name, (fixture, expected_digest) in fixtures.items():
-            with self.subTest(procedure=name):
-                legacy_bytes = fixture.read_bytes()
+                tool = self.inspect_fixture_podway()
+                self.assertEqual(tool["runtime_readiness"]["state"], readiness)
                 self.assertEqual(
-                    hashlib.sha256(legacy_bytes).hexdigest(), expected_digest
+                    tool["runtime_readiness"]["session_contract_supported"], workspace
                 )
-                target = managed / name
-                target.write_bytes(legacy_bytes)
-
-                podway = json.loads(self.inspect(include_podway=True).stdout)["tools"][
-                    "podway"
-                ]
-                entry = next(
-                    item
-                    for item in podway["managed_procedures"]
-                    if item["path"].endswith(name)
+                self.assertEqual(
+                    tool["probes"]["session_status"]["result"]["session_revision"], 7
                 )
+                self.assertNotIn("sensitive", json.dumps(tool))
 
-                self.assertEqual(entry["update_explanation"], "prior_canonical")
-                self.assertEqual(entry["source_state"], "valid_customization")
-                self.assertEqual(entry["handler_contract_status"], "incompatible")
-                self.assertTrue(entry["handler_contract_reasons"])
-                self.assertFalse(entry["matches_source"])
-                self.assertEqual(target.read_bytes(), legacy_bytes)
-                self.assertEqual(podway["readiness_status"], "degraded")
-                target.write_bytes(source.joinpath(name).read_bytes())
-
-    def test_latest_prior_canonical_snapshots_are_exact_and_tamper_bounded(
-        self,
-    ) -> None:
-        fixtures = {
-            "aquarium-task-v2.yaml": (
-                TASK_V21_PROCEDURE_FIXTURE,
-                "d56c421dd964f3aa83279da879245042f8135e9792af7171b9e49ecfd0cc6339",
-            ),
-            "aquarium-goal-v2.yaml": (
-                GOAL_V24_PROCEDURE_FIXTURE,
-                "0bdb966f8ee054a0312c536edbf42e6d81f0a6da35d8cd6bac4d3e13f1e0c2d7",
-            ),
-            "aquarium-validation-v2.yaml": (
-                VALIDATION_V23_PROCEDURE_FIXTURE,
-                "0c040e6f0bd70c169b22a58a3930ec9287879a84d44a907c8ce6e5297c9966b1",
-            ),
-        }
-        cases = [(name, *case) for name, case in fixtures.items()]
-        cases.extend(
-            (
-                f"aquarium-{kind}-v2.yaml",
-                ROOT / "tests/fixtures" / f"aquarium-{kind}-v{version}.yaml",
-                digest,
-            )
-            for kind, version, digest in (
-                (
-                    "task",
-                    22,
-                    "087555f42fd748066fce3820f32436cbd048ce78b79f440c570a8f0ac3bd1838",
-                ),
-                (
-                    "goal",
-                    25,
-                    "c17020907a437817b8a3c139a510e1cecf73b7f23e82240a58adb9a8c32aff39",
-                ),
-                (
-                    "validation",
-                    24,
-                    "e8048c5146a1d4ec17ca4811f6b76fa82d316bbe682b4198155b42d83586774f",
-                ),
-                (
-                    "task",
-                    23,
-                    "bc5ab9bcb7b7aa665280e41819ad84465be41777c04d4e8c6bf8daf5a4a6c895",
-                ),
-                (
-                    "goal",
-                    26,
-                    "46ada0b0482a86ad71c09d5a5cf35c8e47f025584b87af0d4d1444b84953c0de",
-                ),
-                (
-                    "validation",
-                    25,
-                    "16ccd090b0cf02ecb0420b6b58c5e8af14c56cc77e6407114d69a40e36ed7c50",
-                ),
-                (
-                    "design",
-                    4,
-                    "0f24c740ab09d4668036b26ca0958b705b35d3eb8e73fdab77553245f1a6a624",
-                ),
-                (
-                    "war-room",
-                    4,
-                    "d151627d3f4dc4d58b9ac35ad9dc67f627bbf39b6f475a3817458fc926adb8ad",
-                ),
-                (
-                    "task",
-                    28,
-                    "6f5ff6992aeca1a9cb6fcf28ca39d3dc2b778f087ec6016b5720b652d865ebbe",
-                ),
-                (
-                    "goal",
-                    31,
-                    "f286964245e92c7fbedd9aa6d187a8afba3253f63c81c434d9fcd003683a292f",
-                ),
-                (
-                    "validation",
-                    30,
-                    "acf7498f908955a8f61632c70d57667e792d4989521f70686086e08f29879a52",
-                ),
-                (
-                    "design",
-                    8,
-                    "2c01c3665e555b947d4098d19a79abbc4129daa1ce1d53427325c3e76a553bb3",
-                ),
-                (
-                    "war-room",
-                    8,
-                    "5bd3bd87eb508961d654eb66e5c210b647681d1a61e33c37fd3ae2a8d97ea65e",
-                ),
-            )
-        )
+    def test_missing_authoring_skill_degrades_only_skill_and_aggregate(self):
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        managed = self.repository / ".podway/procedures"
-        source = ROOT / "plugins/aquarium/assets/podway/procedures"
+        (self.home / ".agents/skills/create-podway-procedure").rmdir()
+        podway = self.inspect_fixture_podway()
+        self.assertEqual(podway["readiness_status"], "ready")
+        self.assertEqual(podway["global_skill_readiness"], "degraded")
+        self.assertEqual(podway["status"], "degraded")
+        self.assertTrue(podway["agent_skill"]["present"])
+        self.assertFalse(podway["agent_skills"]["create-podway-procedure"]["present"])
 
-        for name, fixture, expected_digest in cases:
-            with self.subTest(procedure=name, snapshot=fixture.name, case="exact"):
-                legacy_bytes = fixture.read_bytes()
-                self.assertEqual(
-                    hashlib.sha256(legacy_bytes).hexdigest(), expected_digest
-                )
-                target = managed / name
-                target.write_bytes(legacy_bytes)
-                podway = json.loads(self.inspect(include_podway=True).stdout)["tools"][
-                    "podway"
-                ]
-                entry = next(
-                    item
-                    for item in podway["managed_procedures"]
-                    if item["path"].endswith(name)
-                )
-                self.assertEqual(entry["update_explanation"], "prior_canonical")
-                self.assertEqual(entry["handler_contract_status"], "incompatible")
-                self.assertEqual(podway["readiness_status"], "degraded")
-                self.assertEqual(
-                    entry["review_route_readiness"],
-                    {}
-                    if name in {"aquarium-design-v2.yaml", "aquarium-war-room-v2.yaml"}
-                    else dict.fromkeys(
-                        ("mulgae", "herdr", "subagent-review", "waived"),
-                        "unverified",
-                    ),
-                )
-                self.assertEqual(target.read_bytes(), legacy_bytes)
-
-            with self.subTest(procedure=name, snapshot=fixture.name, case="tampered"):
-                target.write_text(
-                    fixture.read_text(encoding="utf-8").replace(
-                        "purpose: ", "purpose: Tampered ", 1
-                    ),
-                    encoding="utf-8",
-                )
-                tampered_bytes = target.read_bytes()
-                podway = json.loads(self.inspect(include_podway=True).stdout)["tools"][
-                    "podway"
-                ]
-                entry = next(
-                    item
-                    for item in podway["managed_procedures"]
-                    if item["path"].endswith(name)
-                )
-                self.assertEqual(entry["update_explanation"], "local_customization")
-                self.assertEqual(entry["handler_contract_status"], "incompatible")
-                self.assertEqual(podway["readiness_status"], "degraded")
-                self.assertEqual(
-                    entry["review_route_readiness"],
-                    {}
-                    if name in {"aquarium-design-v2.yaml", "aquarium-war-room-v2.yaml"}
-                    else dict.fromkeys(
-                        ("mulgae", "herdr", "subagent-review", "waived"),
-                        "unverified",
-                    ),
-                )
-                self.assertEqual(target.read_bytes(), tampered_bytes)
-                target.write_bytes(source.joinpath(name).read_bytes())
-
-    def test_tampered_goal_v18_and_validation_v17_are_not_prior_canonical(
-        self,
-    ) -> None:
-        fixtures = {
-            "aquarium-goal-v2.yaml": GOAL_V18_PROCEDURE_FIXTURE,
-            "aquarium-validation-v2.yaml": VALIDATION_V17_PROCEDURE_FIXTURE,
-        }
+    def test_incomplete_or_changed_group_never_qualifies_the_managed_pair(self):
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        managed = self.repository / ".podway/procedures"
-        source = ROOT / "plugins/aquarium/assets/podway/procedures"
+        group = self.repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+        original = group.read_bytes()
+        group.unlink()
+        first = self.inspect_fixture_podway()
+        self.assertEqual(first["managed_pairs"][0]["status"], "degraded")
+        group.write_bytes(original.replace(b"required: true", b"required: false", 1))
+        second = self.inspect_fixture_podway()
+        self.assertEqual(second["managed_pairs"][0]["status"], "degraded")
+        self.assertNotEqual(group.read_bytes(), original)
 
-        for name, fixture in fixtures.items():
-            with self.subTest(procedure=name):
-                legacy = fixture.read_text(encoding="utf-8")
-                target = managed / name
-                target.write_text(
-                    legacy.replace("purpose: ", "purpose: Tampered ", 1),
-                    encoding="utf-8",
-                )
-
-                podway = json.loads(self.inspect(include_podway=True).stdout)["tools"][
-                    "podway"
-                ]
-                entry = next(
-                    item
-                    for item in podway["managed_procedures"]
-                    if item["path"].endswith(name)
-                )
-
-                self.assertEqual(entry["update_explanation"], "local_customization")
-                self.assertEqual(entry["handler_contract_status"], "incompatible")
-                self.assertNotEqual(entry["handler_contract_reasons"], [])
-                self.assertEqual(podway["readiness_status"], "degraded")
-                target.write_bytes(source.joinpath(name).read_bytes())
-
-    def test_unknown_current_goal_and_validation_digests_are_not_prior_canonical(
-        self,
-    ) -> None:
+    def test_v3_governance_is_base_owned_and_customization_cannot_move_it(self):
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        managed = self.repository / ".podway/procedures"
-
-        for name in ("aquarium-goal-v2.yaml", "aquarium-validation-v2.yaml"):
-            with self.subTest(procedure=name):
-                target = managed / name
-                canonical = target.read_text(encoding="utf-8")
-                target.write_text(
-                    canonical.replace("description: ", "description: Customized ", 1),
-                    encoding="utf-8",
-                )
-
-                podway = json.loads(self.inspect(include_podway=True).stdout)["tools"][
-                    "podway"
-                ]
-                entry = next(
-                    item
-                    for item in podway["managed_procedures"]
-                    if item["path"].endswith(name)
-                )
-
-                self.assertEqual(entry["update_explanation"], "local_customization")
-                self.assertNotEqual(entry["update_explanation"], "prior_canonical")
-                self.assertEqual(entry["handler_contract_status"], "compatible")
-                target.write_text(canonical, encoding="utf-8")
-
-    def test_historical_task_required_delegation_bindings_are_handler_contracts(
-        self,
-    ) -> None:
-        name = "aquarium-task-v2.yaml"
-        canonical = (ROOT / "tests/fixtures/aquarium-task-v30.yaml").read_bytes()
-        for node_id in (
-            "record-plan",
-            "implement",
-            "judge-plan",
-            "judge-review",
-            "judge-task",
-        ):
-            for field in (
-                None,
-                "binding_ref",
-                "role_ref",
-                "role_snapshot_digest",
-                "max_rounds",
-                "after_accept",
-            ):
-                with self.subTest(node=node_id, field=field):
-                    document = yaml.safe_load(canonical)
-                    placement = next(
-                        node
-                        for node in document["graph"]["nodes"]
-                        if node["id"] == node_id
-                    )
-                    if field is None:
-                        del placement["delegation"]
-                    elif field == "max_rounds":
-                        placement["delegation"][field] = 1
-                    else:
-                        placement["delegation"][field] = "changed"
-                    status, reasons = inspect_tools.inspect_podway_handler_contract(
-                        name,
-                        yaml.safe_dump(document, sort_keys=False).encode(),
-                        canonical,
-                    )
-                    self.assertEqual(status, "incompatible")
-                    self.assertTrue(reasons)
-        prior = (ROOT / "tests/fixtures/aquarium-task-v24.yaml").read_bytes()
-        status, reasons = inspect_tools.inspect_podway_handler_contract(
-            name, prior, canonical
-        )
-        self.assertEqual(status, "incompatible")
-        self.assertTrue(reasons)
-
-    def test_historical_goal_required_delegation_bindings_and_prior_direct_snapshot(
-        self,
-    ) -> None:
-        name = "aquarium-goal-v2.yaml"
-        canonical = (ROOT / "tests/fixtures/aquarium-goal-v33.yaml").read_bytes()
-        document = yaml.safe_load(canonical)
-        placements = [
-            node["id"] for node in document["graph"]["nodes"] if "delegation" in node
-        ]
-        self.assertEqual(len(placements), 8)
-        for node_id in placements:
-            for field in (
-                None,
-                "binding_ref",
-                "role_ref",
-                "role_snapshot_digest",
-                "max_rounds",
-                "after_accept",
-            ):
-                with self.subTest(node=node_id, field=field):
-                    changed = yaml.safe_load(canonical)
-                    placement = next(
-                        node
-                        for node in changed["graph"]["nodes"]
-                        if node["id"] == node_id
-                    )
-                    if field is None:
-                        del placement["delegation"]
-                    elif field == "max_rounds":
-                        placement["delegation"][field] = 1
-                    else:
-                        placement["delegation"][field] = "changed"
-                    status, reasons = inspect_tools.inspect_podway_handler_contract(
-                        name,
-                        yaml.safe_dump(changed, sort_keys=False).encode(),
-                        canonical,
-                    )
-                    self.assertEqual(status, "incompatible")
-                    self.assertIn("incompatible_delegation:" + node_id, reasons)
-        prior = (ROOT / "tests/fixtures/aquarium-goal-v27.yaml").read_bytes()
-        self.assertEqual(
-            hashlib.sha256(prior).hexdigest(),
-            "99048bb6dba1e44446f986cb7afe0704aa05fb71177ad3cc3950aa781979506a",
-        )
-        status, reasons = inspect_tools.inspect_podway_handler_contract(
-            name, prior, canonical
-        )
-        self.assertEqual(status, "incompatible")
-        self.assertIn("incompatible_delegation:complete-work", reasons)
-        self.assertIn(
-            hashlib.sha256(prior).hexdigest(),
-            inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256[name],
-        )
-
-    def test_historical_validation_required_delegation_bindings_and_prior_direct_snapshot(
-        self,
-    ) -> None:
-        name = "aquarium-validation-v2.yaml"
-        canonical = (ROOT / "tests/fixtures/aquarium-validation-v32.yaml").read_bytes()
-        document = yaml.safe_load(canonical)
-        placements = [
-            node["id"] for node in document["graph"]["nodes"] if "delegation" in node
-        ]
-        self.assertEqual(len(placements), 12)
-        for node_id in placements:
-            for field in (
-                None,
-                "binding_ref",
-                "role_ref",
-                "role_snapshot_digest",
-                "max_rounds",
-                "after_accept",
-            ):
-                with self.subTest(node=node_id, field=field):
-                    changed = yaml.safe_load(canonical)
-                    placement = next(
-                        node
-                        for node in changed["graph"]["nodes"]
-                        if node["id"] == node_id
-                    )
-                    if field is None:
-                        del placement["delegation"]
-                    elif field == "max_rounds":
-                        placement["delegation"][field] = 1
-                    else:
-                        placement["delegation"][field] = "changed"
-                    status, reasons = inspect_tools.inspect_podway_handler_contract(
-                        name,
-                        yaml.safe_dump(changed, sort_keys=False).encode(),
-                        canonical,
-                    )
-                    self.assertEqual(status, "incompatible")
-                    self.assertIn("incompatible_delegation:" + node_id, reasons)
-        prior = (ROOT / "tests/fixtures/aquarium-validation-v26.yaml").read_bytes()
-        self.assertEqual(
-            hashlib.sha256(prior).hexdigest(),
-            "c036abf9ef161b2e8a52e8dbd5e88f8565d1010dd9becfcfa33fd54d4b72d29e",
-        )
-        status, reasons = inspect_tools.inspect_podway_handler_contract(
-            name, prior, canonical
-        )
-        self.assertEqual(status, "incompatible")
-        self.assertIn("incompatible_delegation:audit", reasons)
-        self.assertIn(
-            hashlib.sha256(prior).hexdigest(),
-            inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256[name],
-        )
-
-    def test_historical_design_diagnosis_required_bindings_preserve_prior_direct_snapshots(
-        self,
-    ) -> None:
-        for kind, count, digest in (
-            (
-                "design",
-                14,
-                "0f24c740ab09d4668036b26ca0958b705b35d3eb8e73fdab77553245f1a6a624",
-            ),
-            (
-                "war-room",
-                15,
-                "d151627d3f4dc4d58b9ac35ad9dc67f627bbf39b6f475a3817458fc926adb8ad",
-            ),
-        ):
-            name = f"aquarium-{kind}-v2.yaml"
-            canonical = (
-                ROOT / "tests/fixtures" / f"aquarium-{kind}-v10.yaml"
-            ).read_bytes()
-            document = yaml.safe_load(canonical)
-            placements = [
-                node["id"]
-                for node in document["graph"]["nodes"]
-                if "delegation" in node
-            ]
-            self.assertEqual(len(placements), count)
-            for node_id in placements:
-                for field in (
-                    None,
-                    "binding_ref",
-                    "role_ref",
-                    "role_snapshot_digest",
-                    "max_rounds",
-                    "after_accept",
-                ):
-                    with self.subTest(procedure=kind, node=node_id, field=field):
-                        changed = yaml.safe_load(canonical)
-                        node = next(
-                            value
-                            for value in changed["graph"]["nodes"]
-                            if value["id"] == node_id
-                        )
-                        if field is None:
-                            del node["delegation"]
-                        else:
-                            node["delegation"][field] = (
-                                1 if field == "max_rounds" else "changed"
-                            )
-                        status, reasons = inspect_tools.inspect_podway_handler_contract(
-                            name,
-                            yaml.safe_dump(changed, sort_keys=False).encode(),
-                            canonical,
-                        )
-                        self.assertEqual(status, "incompatible")
-                        self.assertIn("incompatible_delegation:" + node_id, reasons)
-            prior = (ROOT / f"tests/fixtures/aquarium-{kind}-v4.yaml").read_bytes()
-            self.assertEqual(hashlib.sha256(prior).hexdigest(), digest)
-            self.assertIn(digest, inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256[name])
-            status, reasons = inspect_tools.inspect_podway_handler_contract(
-                name, prior, canonical
+        for family in ("goal", "validation"):
+            base = self.repository / f".podway/procedures/aquarium-{family}-v3.yaml"
+            group = (
+                self.repository
+                / f".podway/procedures/aquarium-{family}-default-v3.yaml"
             )
-            self.assertEqual(status, "incompatible")
-            entry = "capture-context" if kind == "design" else "capture-baseline"
-            self.assertIn("incompatible_delegation:" + entry, reasons)
-
-    def test_ordinary_canonical_rejects_formal_relabel_and_preserves_history(
-        self,
-    ) -> None:
-        for family, version in (
-            ("task", 30),
-            ("goal", 33),
-            ("validation", 32),
-            ("design", 10),
-            ("war-room", 10),
-        ):
-            name = f"aquarium-{family}-v2.yaml"
-            canonical = (
-                ROOT / "plugins/aquarium/assets/podway/procedures" / name
-            ).read_bytes()
-            status, reasons = inspect_tools.inspect_podway_handler_contract(
-                name, canonical, canonical
+            base_graph = yaml.safe_load(base.read_bytes())["graph"]["nodes"]
+            group_graph = yaml.safe_load(group.read_bytes())["graph"]["nodes"]
+            self.assertIn("closeout", {node["id"] for node in base_graph})
+            self.assertNotIn("closeout", {node["id"] for node in group_graph})
+            self.assertNotIn(
+                "delegated-closeout", {node["id"] for node in base_graph + group_graph}
             )
-            self.assertEqual((status, reasons), ("compatible", []))
-            self.assertEqual(inspect_tools.podway_delegated_placements(canonical), [])
-            prior = (
-                ROOT / "tests/fixtures" / f"aquarium-{family}-v{version}.yaml"
-            ).read_bytes()
-            self.assertIn(
-                hashlib.sha256(prior).hexdigest(),
-                inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256[name],
-            )
-            status, reasons = inspect_tools.inspect_podway_handler_contract(
-                name, prior, canonical
-            )
-            self.assertEqual(status, "incompatible")
-            self.assertTrue(reasons)
-            original = yaml.safe_load(prior)
-            declaration = next(
-                n["delegation"] for n in original["graph"]["nodes"] if "delegation" in n
-            )
-            changed = yaml.safe_load(canonical)
-            node = next(
-                n
-                for n in changed["graph"]["nodes"]
-                if changed["node_definitions"][n["use"]]["type"] == "action"
-            )
-            node["delegation"] = declaration
-            status, reasons = inspect_tools.inspect_podway_handler_contract(
-                name, yaml.safe_dump(changed, sort_keys=False).encode(), canonical
-            )
-            self.assertEqual(status, "incompatible")
-            self.assertIn("incompatible_delegation:" + node["id"], reasons)
-
-    def test_prior_canonical_identities_are_bounded_update_explanations(self) -> None:
-        self.assertEqual(
-            inspect_tools.PODWAY_PRIOR_CANONICAL_SHA256,
-            {
-                "aquarium-task-v2.yaml": {
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v33.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v32.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v31.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v30.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v29.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v28.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-task-v27.yaml").read_bytes()
-                    ).hexdigest(),
-                    "529c046037db1d3d0ec72a6e5829cca5e777be7e8d4058cac0dd498c18715042",
-                    "9034dc4a36ce991cc75ee5b4f8f1a15f21649e435651621acc5463ad8a9b0efc",
-                    "44992bc7e1efc048b2041e448bcdbc3dcedb3d1f70815b1ac379404a6c830e39",
-                    "bc5ab9bcb7b7aa665280e41819ad84465be41777c04d4e8c6bf8daf5a4a6c895",
-                    "087555f42fd748066fce3820f32436cbd048ce78b79f440c570a8f0ac3bd1838",
-                    "6a76bbc00cc8fca87a26acbfe00688c0302addef06a8494f875b2e6bd6e032d9",
-                    "27758a88c1c2c0e696bb5e14d68f37c6588215a5ea6f1ee85fef7dcd3de991aa",
-                    "aa916a0e0dfa49384da1bb1affede4af58dd4dbc43e17f248d69537db6aeda52",
-                    "76fbe6842b178524d8c19ce17a58d1eb1fffa13dac07e9a9ae57fe98474194a6",
-                    "ff32214898ddb5a737e7a4c55447a16976d42da34b70cacc11c3b286d695cc77",
-                    "6bb336f321a83bba429c4173942eb977000014c627245839b3434da7d1055602",
-                    "c666f17cf41e8a9403f610f89b0b7397352d8ac6e2e5e05e1c268fc0e6ece3d9",
-                    "0ae730df9ca5854ff61b02679e3ac58aa4508ee35c5a09ba76c35e7d0ef3d45d",
-                    "b703da6c798801a396d144be1c9c71e0fdb05c95e9e293386bf83c0d238ef927",
-                    "35adb91998294f3c271e4ca7cba5ee1c8b94ce1265a828ff92cd206bc68d6e9c",
-                    "fb3d9a05dca7b09e34164b7a3022f0ab3fc2c742d1a3771064ac9174d0de43e7",
-                    "fac0b829ad7ec179ad02d8d098e633cfed44659ee1d93ae36cdb806a9110236a",
-                    "a1661abed9aac01e10cd0475707d8e8f6e060eeaf6cc495ceb9f4b1ea91ef516",
-                    "0f32062f6a28202f3a8ad16dde36039a9b0db5d91f80268330e3019feb418824",
-                    "a003e94b26e4d4702d6bb6a7f8f0cfb98a5df61a62c358cae3660cba917f18f3",
-                    "ecbd6b3388746eac2fb03e2971a518d210e15567975f930ce9bd7db89b165203",
-                    "fd08ef0db9bf78d3557dd4c89c3f600c864b57930a01491e3ea2dc39a0985655",
-                    "865c6c6a6c4e7784e296d16bf261fd125524d773329f3344cc63cfc7b7e12d63",
-                    "d56c421dd964f3aa83279da879245042f8135e9792af7171b9e49ecfd0cc6339",
-                },
-                "aquarium-goal-v2.yaml": {
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v36.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v35.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v34.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v33.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v32.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v31.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-goal-v30.yaml").read_bytes()
-                    ).hexdigest(),
-                    "430c5423c1ddea224561970e7e5ba5c6d1b7c62c03887e9eee888e6c648a4635",
-                    "f4ad2b0e66be4f141c73ff8c325c494c212dba269be499dfddca26b47540e0e2",
-                    "99048bb6dba1e44446f986cb7afe0704aa05fb71177ad3cc3950aa781979506a",
-                    "46ada0b0482a86ad71c09d5a5cf35c8e47f025584b87af0d4d1444b84953c0de",
-                    "c17020907a437817b8a3c139a510e1cecf73b7f23e82240a58adb9a8c32aff39",
-                    "0bdb966f8ee054a0312c536edbf42e6d81f0a6da35d8cd6bac4d3e13f1e0c2d7",
-                    "a022cef14eb4f9112336c6dc20d35ebeb0abf7f08d586fc148353cb75a0d5986",
-                    "b215c60ad2555d9d7f4f970fb80541278b340e93536ff32ce3ea656fadf21c4d",
-                    "99dfe92a75accee69717154a13ea18b6e25a493e2674d78543f3780b8993a375",
-                    "2921280e4a57e02896efb126abbd56829b6a2c99867d357ecc98413aadd15b7b",
-                    "5150a2ad3b33823a8935bd445155054bb0de037436c2d4121ae0892bd94e08c4",
-                    "f6d456438ba69a06fb322e4c2220bb824233c2ab239df1f68157c139ebb3a8c5",
-                    "7bf4460688335c1d1985fc1171313ac42ba7f82a64d8bc8733826a4fdd116e38",
-                    "90411e16758cb79a01294e008d9a091a52b341fc1e9bb968ce9521fed2910ec3",
-                    "8ca12a8ba36e9dd035bc70c903b8a5a0a9e4fd6db00cf75e2448f66082ab6ac6",
-                    "42eee85a406f46c3c7c40a467bfa1764d1e0b3042247b0604564ea20547f8d96",
-                    "97e73a08bb10167dc93da803ba899f19388affec000b4b3014a4e032ca57569b",
-                    "9ee8fb5c63ca3129e1a104c54c2e0dde0beb7939b70ab7da66431cde4ba490c7",
-                    "0a9753d144c46db9e6ea81c9355545c76455a66c66f22352448d7e3d650391e7",
-                    "967bf58ee75d3647c8fba3317cade43050cd3a8f39372a51b26cf56692075c21",
-                    "fd247c06de794254d5785c84520e1feaa570ce273559208946a28bc84b057163",
-                    "bf0eaa45855755136f9fc439ec654c6351cbec5cb1d7b50999c104bf0dda56b2",
-                    "67b2faa3736b4e1a9c8264c20d39968c6f47e6e194d73ae8f49044f7561d154f",
-                    "a7b1d024de777e5535e71fa86d1bb23ce31ff69ffec1e0be20829a88ae3b2b94",
-                },
-                "aquarium-validation-v2.yaml": {
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v35.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v34.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v33.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v32.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v31.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v30.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-validation-v29.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    "cb5cad2c4d29f72f365b7a4f95274f9cfe9d1cf112154daf529b0c4efdae5867",
-                    "75d083e2812ea3cdee6774970bf5a2335607903468cb7c7554834c05d2a30e6c",
-                    "c036abf9ef161b2e8a52e8dbd5e88f8565d1010dd9becfcfa33fd54d4b72d29e",
-                    "16ccd090b0cf02ecb0420b6b58c5e8af14c56cc77e6407114d69a40e36ed7c50",
-                    "e8048c5146a1d4ec17ca4811f6b76fa82d316bbe682b4198155b42d83586774f",
-                    "0c040e6f0bd70c169b22a58a3930ec9287879a84d44a907c8ce6e5297c9966b1",
-                    "78e14eff9899b2507b4a5a6f91c5353e84da792f284eb127bfe30cb8c37235e9",
-                    "a9d59ad628e77a0f3131b4dcb9bb40fc3d83bb4c35ec077666caf4379c49a7a0",
-                    "d3108415bc54a96c200a1189149c514428f53367eae3778c4440d23f8b55a800",
-                    "2d1e9995216ac4fcdf3b08baba80a31662485fc4daa3f0bfd42e4f1ff2f4c788",
-                    "423655c9d8b14c97820f36738c1ef32905bc26452113c69d886058f2bb54f8b3",
-                    "bc454955ef56d9607a9128a085177eb8557f8b24774cba59ddca3c0db88428e8",
-                    "45192a644087b811eb34952576798ae4f3e85ebdf87c77fc8dc097d3c8bb2f50",
-                    "9f3c0a0628f6ea820dbffee2355b949a2d2459e595ea3044d9aa53d81482eb5c",
-                    "53a20b71169bb206237474342f9c33f205e347f82686a7729b1c6447312523df",
-                    "aa89b01cd7007563861789304f11853e969fa0312676b8a256013dee808b7904",
-                    "46a30dc2747ccd1985d50fce95c232b38e5e566326ad9f518a388647bdadb63f",
-                    "cc21bb59f494db3b2d0f2096809e6163aa0c98ead61c4cbdd6ad31a0dc403163",
-                    "4c355c2ec35caed6e454d32364fb8d849f1a02f3772879e314e15fc20c42469b",
-                    "0a70a6e7d8dc39c88a37b425256ec9b1be88d9326cd3d9a170a4aeac7e4eddef",
-                    "170f0eb407c03c590f7f56314287c684ba2bd083c3e1f47831a14bf5eabe4647",
-                    "17e76602d597a761720f44341de8ab33508be6dfe4bbe8ba3eaa395ea6ef9f97",
-                },
-                "aquarium-design-v2.yaml": {
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-design-v11.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-design-v10.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-design-v9.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-design-v8.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-design-v7.yaml").read_bytes()
-                    ).hexdigest(),
-                    "3003bd1afb18d43c4f3d636572b78db5b911171e0eeb6add4b1bc2c7014511ae",
-                    "15afa90fbf532baf8cfc5c3bd25d0aa8dc6e64a0b2b262e03dac1c4f25af580c",
-                    "0f24c740ab09d4668036b26ca0958b705b35d3eb8e73fdab77553245f1a6a624",
-                    "3ec77c9593427753d51b21a12c2c067554aff751f4dbc2632dada0762853dc58",
-                    "4ec653b2b4d740d77bcd4826f40288d9fadd7d696a3939c197b9789dbba824b6",
-                    "7582829afbb5c188c349e8f57c486a8de5eae2327e331680d7ccc09e1c6ecda8",
-                },
-                "aquarium-war-room-v2.yaml": {
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-war-room-v11.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (
-                            ROOT / "tests/fixtures/aquarium-war-room-v10.yaml"
-                        ).read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-war-room-v9.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-war-room-v8.yaml").read_bytes()
-                    ).hexdigest(),
-                    hashlib.sha256(
-                        (ROOT / "tests/fixtures/aquarium-war-room-v7.yaml").read_bytes()
-                    ).hexdigest(),
-                    "2a665a79048c7a4bb239ba348d77fc8d578e0edf82d50d301bae7843f48a18a8",
-                    "96b5972a45e8288539e63972cd34f1a1868f334f5b60f494d3105fb0ea8d2436",
-                    "d151627d3f4dc4d58b9ac35ad9dc67f627bbf39b6f475a3817458fc926adb8ad",
-                    "422f063e6aa126cdb49590e1565f0927f07a70b4d7f02c574d5bebb9839bcd2b",
-                    "ca9f2363107b315e829ba9f0357d35cbc242d07fbbf5a4702868bbb781dee1cb",
-                    "c8ce6585a735eb3a159a6f14f40d3dd413cc33812b254e10703c76b3d49dddd9",
-                },
-            },
-        )
-
-    def test_exact_podway_v025_workarounds_are_migration_eligible(self) -> None:
-        self.install_fake_tools(podway_version="v0.2.5")
-        self.install_podway_v025_workarounds()
-
-        podway = json.loads(self.inspect(include_podway=True).stdout)["tools"]["podway"]
-
-        states = {
-            Path(entry["path"]).name: entry for entry in podway["managed_procedures"]
-        }
-        for name in (
-            "aquarium-task-v2.yaml",
-            "aquarium-goal-v2.yaml",
-            "aquarium-validation-v2.yaml",
-        ):
-            self.assertEqual(states[name]["source_state"], "valid_customization")
+            nodes = {node["id"]: node for node in base_graph}
             self.assertEqual(
-                states[name]["update_explanation"], "podway_v0.2.5_workaround"
+                nodes["approve-closeout"]["routes"]["stopped"]["to"], "closeout"
             )
-            self.assertFalse(states[name]["matches_source"])
-            self.assertIn("check", states[name])
-        for name in ("aquarium-design-v2.yaml", "aquarium-war-room-v2.yaml"):
-            self.assertEqual(states[name]["source_state"], "canonical")
-        self.assertEqual(
-            podway["migration_kinds"],
-            {"product_rename": False, "runtime_contract": False},
+            self.assertEqual(
+                {
+                    node["id"]
+                    for node in base_graph
+                    if node.get("next") == "closeout"
+                    or any(
+                        route.get("to") == "closeout"
+                        for route in node.get("routes", {}).values()
+                    )
+                },
+                {"approve-closeout"},
+            )
+        original = base.read_bytes()
+        base.write_bytes(original.replace(b"id: closeout", b"id: moved-closeout", 1))
+        observed = self.inspect_fixture_podway()
+        self.assertTrue(
+            any(
+                row["handler_contract_status"] == "incompatible"
+                for row in observed["managed_procedures"]
+            )
         )
-        self.assertFalse(podway["migration_required"])
-        self.assertEqual(podway["readiness_status"], "degraded")
+
+    def test_symlinked_managed_procedure_is_never_hashed_or_checked(self):
+        self.install_fake_tools()
+        self.install_managed_podway_procedures()
+        group = self.repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+        group.unlink()
+        group.symlink_to(self.repository / ".podway/procedures/aquarium-task-v3.yaml")
+        observed = self.inspect_fixture_podway()
+        row = next(
+            item
+            for item in observed["managed_procedures"]
+            if item["path"].endswith(group.name)
+        )
+        self.assertEqual(row["source_state"], "unsafe")
+        self.assertIsNone(row["installed_sha256"])
+        self.assertNotIn("check", row)
 
     def test_renamed_managed_procedures_require_explicit_migration(self) -> None:
         self.install_fake_tools()
@@ -6290,7 +4115,7 @@ else:
         self.assertTrue(podway["migration_required"])
         self.assertEqual(
             podway["migration_kinds"],
-            {"product_rename": True, "runtime_contract": False},
+            {"product_rename": True, "procedure_v3": False, "runtime_contract": False},
         )
         self.assertEqual(podway["readiness_status"], "degraded")
         self.assertEqual(podway["status"], "degraded")
@@ -6341,6 +4166,52 @@ else:
         self.assertTrue(podway["migration_required"])
         self.assertTrue(podway["migration_kinds"]["runtime_contract"])
         self.assertFalse(podway["legacy_state_detected"])
+        self.assertEqual(
+            podway["probes"]["doctor"]["native_details"]["actual_product_version"],
+            "v0.2.18",
+        )
+
+    def test_podway_rejects_malformed_store_error_details(self) -> None:
+        cases = (
+            (
+                "WORKSPACE_CONTRACT_MISMATCH",
+                {
+                    "schema": "podway.workspace-contract-mismatch-details/v2",
+                    "actual_product_version": "v0.2.18",
+                    "expected_contract_manifest_digest": "sha256:" + "a" * 64,
+                    "actual_contract_manifest_digest": "invalid",
+                    "recovery": {},
+                },
+            ),
+            (
+                "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+                {
+                    "schema": "podway.legacy-runtime-state-unsupported-details/v2",
+                    "store_schema_version": 16,
+                    "markers": [],
+                    "recovery": {},
+                },
+            ),
+        )
+        for code, details in cases:
+            with self.subTest(code=code):
+                probe = {
+                    "attempted": True,
+                    "ok": False,
+                    "exit_code": 5,
+                    "timed_out": False,
+                    "result": {
+                        "schema": "podway.error/v2",
+                        "code": code,
+                        "details": details,
+                    },
+                }
+                normalized, result = inspect_tools.normalize_podway_envelope(
+                    probe, "workspace.doctor"
+                )
+                self.assertIsNone(result)
+                self.assertEqual(normalized["error_code"], code)
+                self.assertNotIn("native_details", normalized)
 
     def test_podway_migration_shape_without_config_or_cli(self) -> None:
         self.install_fake_tools()
@@ -6353,14 +4224,35 @@ else:
                 ]
                 self.assertEqual(
                     podway["migration_kinds"],
-                    {"product_rename": False, "runtime_contract": False},
+                    {
+                        "product_rename": False,
+                        "procedure_v3": False,
+                        "runtime_contract": False,
+                    },
+                )
+
+    def test_preserved_legacy_procedure_diagnosis_does_not_need_new_cli(self):
+        self.install_fake_tools(podway_version="v0.2.17")
+        directory = self.repository / ".podway/procedures"
+        directory.mkdir(parents=True)
+        for name in inspect_tools.LEGACY_V2_PODWAY_PROCEDURES:
+            (directory / name).write_text("schema: podway.procedure/v2\n")
+        for installed in (True, False):
+            with self.subTest(installed=installed):
+                if not installed:
+                    (self.bin_directory / "podway").unlink()
+                tool = self.inspect_fixture_podway()
+                self.assertFalse(tool["version_supported"])
+                self.assertTrue(tool["migration_kinds"]["procedure_v3"])
+                self.assertEqual(
+                    sum(row["present"] for row in tool["legacy_managed_procedures"]), 5
                 )
 
     def test_podway_identity_rejects_missing_extra_or_failed_result(self) -> None:
         identity = {
             "schema": "podway.version-result/v2",
             "product": "podway",
-            "version": "v0.2.17",
+            "version": "v0.2.19",
             "target": "aarch64-apple-darwin",
             "build_identity": "sha256:" + "a" * 64,
             "source_commit": None,
@@ -6400,6 +4292,8 @@ else:
                 self.assertIsNone(result)
 
     def test_podway_minimum_has_no_upper_bound(self) -> None:
+        for name in ("use-podway", "create-podway-procedure"):
+            (self.home / ".agents/skills" / name).mkdir(parents=True)
         for version, supported in (
             ("v0.2.0", False),
             ("v0.2.2", False),
@@ -6423,9 +4317,10 @@ else:
             ("v0.2.13", False),
             ("v0.2.15", False),
             ("v0.2.16", False),
-            ("v0.2.17", True),
+            ("v0.2.17", False),
             ("v0.2.14", False),
-            ("0.2.17", True),
+            ("v0.2.18", False),
+            ("0.2.19", True),
             ("v0.2.17-rc.1", False),
             ("v1.0.0", True),
             ("v0.2.12-rc.1", False),
@@ -6493,24 +4388,23 @@ else:
             "LEGACY_RUNTIME_STATE_UNSUPPORTED",
         )
         self.assertEqual(podway["readiness_status"], "degraded")
+        self.assertEqual(
+            podway["probes"]["doctor"]["native_details"]["store_schema_version"], 15
+        )
 
     def test_podway_skill_is_independent_from_cli_and_readiness(self) -> None:
         self.install_fake_tools()
         self.install_managed_podway_procedures()
-        self.install_podway_skill(root=self.home / ".agents/skills")
-        with (
-            mock.patch.dict(os.environ, self.environment),
-            mock.patch("inspect_tools.platform.system", return_value="Darwin"),
-            mock.patch("inspect_tools.platform.machine", return_value="arm64"),
-        ):
-            podway = inspect_tools.inspect_podway(
-                self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
-            )
+        podway = self.inspect_fixture_podway()
         self.assertEqual(podway["status"], "configured")
-        self.assertEqual(podway["agent_skill"]["status"], "configured")
-        installation = podway["agent_skill"]["installations"][0]
-        self.assertTrue(installation["frontmatter_valid"])
-        self.assertTrue(all(item["present"] for item in installation["files"]))
+        self.assertEqual(podway["global_skill_readiness"], "ready")
+        self.assertEqual(podway["agent_skill"], podway["agent_skills"]["use-podway"])
+        self.assertTrue(
+            all(
+                row["verification_scope"] == "presence_only"
+                for row in podway["agent_skills"].values()
+            )
+        )
 
     def test_partial_invalid_or_duplicate_podway_skills_are_degraded(self) -> None:
         for case in ("partial", "missing-delegation", "invalid", "duplicate"):
@@ -6573,6 +4467,10 @@ else:
             podway = inspect_tools.inspect_podway(
                 self.repository.resolve(), NORMAL_PROBE_TIMEOUT_SECONDS
             )
+        self.assertEqual(
+            podway["probes"]["session_status"]["result_schema"],
+            "podway.observation-result/v7",
+        )
         session = podway["probes"]["session_status"]["result"]
         self.assertTrue(session["procedure_present"])
         self.assertTrue(session["procedure_schema_valid"])
@@ -8787,7 +6685,7 @@ else:
         self.assertEqual(completed.returncode, 2)
         self.assertEqual(completed.stderr, "")
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v25")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v26")
         self.assertEqual(payload["error"]["code"], "invalid_arguments")
         self.assertTrue(payload["error"]["message"].strip())
 

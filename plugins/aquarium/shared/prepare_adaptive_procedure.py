@@ -10,7 +10,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--generation", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--generation", type=int, choices=(3,), default=3)
     parser.add_argument(
         "--assignment",
         required=True,
@@ -80,7 +80,7 @@ def main():
         return 2
     try:
         args.repository = str(Path(args.repository).expanduser().resolve())
-        generation = {"generation": 3} if args.generation == 3 else {}
+        generation = {"generation": args.generation}
         mode = assignment["target"]["procedure_plan"]["mode"]
         if mode == "prepare" and not args.podway:
             raise BundleError(

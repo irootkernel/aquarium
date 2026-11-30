@@ -10,6 +10,10 @@ from typing import Self
 
 import pytest
 import yaml
+from test_procedure_alignment_contracts import (
+    historical_package_file,
+    materialize_historical_procedures,
+)
 
 SCRIPT = Path(__file__).parents[1] / "verify_podway_compatibility.py"
 SPEC = importlib.util.spec_from_file_location("verify_podway_compatibility", SCRIPT)
@@ -438,11 +442,9 @@ def test_task_review_kind_rejects_invalid_ordinals(ordinal: object) -> None:
 
 def test_goal_completed_assessment_counter_matches_ordinal_route_destinations() -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
-    goal_path = (
-        Path(__file__).parents[2]
-        / "plugins/aquarium/assets/podway/procedures/aquarium-goal-v2.yaml"
+    goal = yaml.safe_load(
+        historical_package_file("podway/procedures/aquarium-goal-v2.yaml")
     )
-    goal = yaml.safe_load(goal_path.read_text(encoding="utf-8"))
     graph = {node["id"]: node for node in goal["graph"]["nodes"]}
     ordinal_nodes = {
         "confirm-completed-assessment-ordinal",
@@ -2118,10 +2120,7 @@ def test_local_qualification_profiles_retain_source_and_retry_current_checks(
         "validation": "final-review",
     }[family]
     procedure = yaml.safe_load(
-        (
-            Path(__file__).parents[2]
-            / f"plugins/aquarium/assets/podway/procedures/aquarium-{family}-v2.yaml"
-        ).read_bytes()
+        historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     )
     graph = {node["id"]: node for node in procedure["graph"]["nodes"]}
     source_items = {
@@ -2272,8 +2271,14 @@ def test_historical_formal_job_requires_its_preserved_source_and_receipt_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, guards_exercised: bool
 ) -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
-    procedures = Path(__file__).parents[2] / "plugins/aquarium/assets/podway/procedures"
+    history = tmp_path / "historical"
+    procedures = materialize_historical_procedures(
+        history / "plugins/aquarium/assets/podway/procedures"
+    )
     fixture = Path(__file__).parents[1] / "fixtures/aquarium-task-v30.yaml"
+    retained = history / "tests/fixtures" / fixture.name
+    retained.parent.mkdir(parents=True)
+    retained.write_bytes(fixture.read_bytes())
     target = tmp_path / ".podway/procedures/aquarium-task-v2.yaml"
     target.parent.mkdir(parents=True)
     cleaned = []

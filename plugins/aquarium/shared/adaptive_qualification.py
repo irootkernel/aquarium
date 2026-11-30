@@ -3020,8 +3020,11 @@ class PairQualification:
 
     def spec(self, key):
         if key[0] == "local":
-            return self.items[key[1:3]][key[3]]
-        return self.port_specs[key[0]][key[1]]
+            item = self.items.get(key[1:3], {}).get(key[3])
+        else:
+            item = self.port_specs.get(key[0], {}).get(key[1])
+        self.require(item is not None, "missing-evidence-endpoint", key)
+        return item
 
     def selected(self, consumer, endpoint, *, required):
         scope = endpoint[0]

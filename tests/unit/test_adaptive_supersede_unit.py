@@ -1,443 +1,455 @@
-"""Atomic transition orchestration with synthetic consent/native results, not actual approval."""
+"""Scoped retain, consent and atomic replacement against a synthetic Store 16."""
 
 import copy
+import json
+import shutil
 import sys
-import uuid
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
-import test_adaptive_diagnosis_unit as diagnostic_tests
-from adaptive_bundles import BundleError
-from adaptive_supersede import (
-    execute_transition,
-    prepare_transition,
-    recover_transition,
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
-diagnosis = diagnostic_tests.diagnosis
+import manage_adaptive_procedure as cli
+from adaptive_bundles import BundleError, sha256
+from adaptive_definitions import canonical_json, definition_id
+from adaptive_execution import scoped_apply
+from adaptive_native_runtime import START_RESULT, start_request
+from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+
+class Transition:
+    entrypoint = "war-room"
+
+    def __init__(self, repository):
+        self.repository = repository
+        self.client, self.qualification, self.original, self.retained = (
+            retained_pair_case(repository, "diagnosis", "war-room", self.entrypoint)
+        )
+        self.root = "definitions"
+        self.roots = [self.root]
+        self.calls = []
+        self.envelope = None
+        self.archive = None
+        self.damage = None
+        self.lose_response = self.lookup_miss = False
+        self.current = self.original
+        self.original["lifecycle"] = "running"
+        self.original["cursor"]["session_revision"] = 3
+        self.workspace = self.original["workspace"]
+        self.successor = str(uuid4())
+        self.key = "original-replacement"
+        self.input = {
+            "title": "Admitted diagnostic successor",
+            "reason": "The predecessor cannot represent an isolated counterexample.",
+            "successor_bundle_id": self.retained["bundle_id"],
+        }
+        self.request = {
+            "schema": "aquarium.adaptive-apply-input/v1",
+            "command": "session.start_replace",
+            "idempotency_key": self.key,
+            "expected": {
+                "workspace_uuid": self.workspace,
+                "cursor": copy.deepcopy(self.current["cursor"]),
+                "bundle_id": self.retained["bundle_id"],
+                "operation": None,
+            },
+            "input": self.input,
+        }
+        self.consent = {
+            "expected": copy.deepcopy(self.request["expected"]),
+            "input_digest": sha256(canonical_json(self.input)),
+            "source": "user",
+            "reference": "fixture-user-consent",
+        }
+        packet = self.qualification["v3_runtime"]
+        packet["authorizations"] = [
+            self.consent | {"command": "session.start_replace", "consumed": False}
+        ]
+        packet.update(pending_operations=[], reservations={})
+        packet["settlement"] = {
+            "workspace": self.workspace,
+            "cursor": copy.deepcopy(self.current["cursor"]),
+            "inventory": {
+                surface: {
+                    "state": "unused",
+                    "reference": f"empty-{surface}",
+                    "reservations": [],
+                }
+                for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+            },
+            "active_writer": None,
+            "pending_operations": [],
+            "operations": {},
+        }
+        assignment = self.qualification["assignment"]
+        assignment["authority"]["preparation"] = {
+            "roots": self.roots,
+            "write_root": self.root,
+        }
+        ledgers = {
+            "admission": {"surfaces": []},
+            "dispatch": {"operations": {}},
+            "channel": {"operations": {}, "pending": []},
+            "continuation": {
+                "operations": {},
+                "pending": [],
+                "cursor": copy.deepcopy(self.current["cursor"]),
+                "active_writer": None,
+            },
+        }
+        assignment["native"]["settlement_ledgers"] = {}
+        for name, ledger in ledgers.items():
+            raw = canonical_json(
+                ledger | {"workspace": self.workspace, "work": assignment["work"]}
+            )
+            path = repository / (name + ".json")
+            path.write_bytes(raw)
+            assignment["native"]["settlement_ledgers"][name] = {
+                "path": path.name,
+                "bytes": len(raw),
+                "sha256": sha256(raw),
+                "media_type": "application/json",
+            }
+        (repository / ".gitignore").write_text("/.podway/procedures/.local/\n")
+        self.original_read = self.client.read
+        self.client.read = self.read
+        self.client.observe = self.observe
+        self.client.health = lambda: copy.deepcopy(self.current)
+
+    def native(self, source=None):
+        if source is None:
+            source = (
+                (Path(self.retained["path"]) / "procedure.yaml")
+                .relative_to(self.repository)
+                .as_posix()
+            )
+        return start_request(
+            self.request["command"],
+            self.workspace,
+            self.key,
+            self.request["expected"]["cursor"],
+            source,
+            self.original["base"]["digest"],
+            self.input,
+        )
+
+    def observe(self, *, if_workspace_uuid, if_session_id=None):
+        assert if_workspace_uuid == self.workspace
+        if if_session_id is not None:
+            assert if_session_id == self.current["cursor"]["session"]
+        return copy.deepcopy(self.current)
+
+    def read(self, argv, command, schemas, **kwargs):
+        if command == "workspace.show":
+            return self.original_read(argv, command, schemas, **kwargs)
+        self.calls.append((list(argv), command))
+        if command == "session.start_replace":
+            assert self.envelope is None
+            source = argv[argv.index("--procedure") + 1]
+            native = self.native(source)
+            assert tuple(argv) == native.argv
+            assert (self.repository / source).read_bytes() == self.retained["source"]
+            self.digest = native.digest
+            prior = self.current["cursor"]
+            self.current = copy.deepcopy(self.original)
+            self.current["lifecycle"] = "prepared"
+            self.current["cursor"].update(session=self.successor, session_revision=0)
+            self.archive = {
+                "archive": {"session_id": prior["session"]},
+                "observation": copy.deepcopy(self.original),
+                "disposition": {
+                    "kind": "superseded",
+                    "successor_session_id": self.successor,
+                    "reason": self.input["reason"],
+                },
+            }
+            archive = self.archive["observation"]
+            archive.update(
+                lifecycle="cancelled", lifecycle_guidance={"activity": "archived"}
+            )
+            archive["cursor"]["session_revision"] += 1
+            result = {
+                "schema": START_RESULT,
+                "operation": command,
+                "procedure_schema": "podway.procedure/v3",
+                "procedure_digest": self.current["base"]["digest"],
+                "default_group_digest": None,
+                "session_state": "prepared",
+                "revision": 0,
+                "session_id": self.successor,
+                "dry_run": False,
+                "goal_defined": False,
+                "existing_session": {
+                    "session_id": prior["session"],
+                    "session_revision": prior["session_revision"],
+                    "lifecycle": "running",
+                    "action": "supersede_archive",
+                },
+            }
+            self.envelope = {
+                "schema": "podway.output/v4",
+                "command": command,
+                "request_id": "replacement",
+                "workspace": {"uuid": self.workspace},
+                "result": result,
+            }
+            if self.damage == "lineage":
+                self.archive["disposition"]["successor_session_id"] = str(uuid4())
+            elif self.damage == "disposition":
+                self.archive["disposition"]["kind"] = "not_required"
+            elif self.damage == "procedure":
+                archive["base"]["digest"] = "sha256:" + "f" * 64
+            elif self.damage == "current":
+                self.current["cursor"]["session_revision"] = 1
+            if self.lose_response:
+                raise BundleError(
+                    "outcome-unknown", "Fixture lost the mutation response"
+                )
+            return copy.deepcopy(self.envelope)
+        if command == "outcome.lookup":
+            assert argv == [
+                "outcome",
+                "lookup",
+                "--idempotency-key",
+                self.key,
+                "--if-workspace-uuid",
+                self.workspace,
+            ]
+            found = self.envelope is not None and not self.lookup_miss
+            return {
+                "idempotency_key": self.key,
+                "found": found,
+                "outcome": {
+                    "scope": "session",
+                    "request_digest": self.digest,
+                    "response": copy.deepcopy(self.envelope),
+                }
+                if found
+                else None,
+            }
+        assert command == "session.archive_show" and self.archive is not None
+        return copy.deepcopy(self.archive)
+
+    def apply(self, **options):
+        arguments = {"consent": self.consent} | options
+        return scoped_apply(
+            self.repository,
+            self.roots,
+            self.entrypoint,
+            self.qualification,
+            self.client,
+            self.request,
+            **arguments,
+        )
+
+    def disclose(self, monkeypatch, capsys, **options):
+        return self.command("transition-plan", monkeypatch, capsys, **options)
+
+    def command(self, action, monkeypatch, capsys, *, payload=None, extra=()):
+        qualification = self.repository / "qualification.json"
+        request = self.repository / "request.json"
+        qualification.write_bytes(canonical_json(self.qualification))
+        request.write_text(payload if payload is not None else json.dumps(self.request))
+        monkeypatch.setattr(
+            "adaptive_admission.NativeClient", lambda *args, **kwargs: self.client
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "manage_adaptive_procedure.py",
+                action,
+                "--repository",
+                str(self.repository),
+                "--entrypoint",
+                self.entrypoint,
+                "--podway",
+                "synthetic",
+                "--qualification",
+                str(qualification),
+                "--transition-input",
+                str(request),
+                *(arg for root in self.roots for arg in ("--root", root)),
+                *extra,
+            ],
+        )
+        status = cli.main()
+        return status, json.loads(capsys.readouterr().out)
+
+    def alias(self, root, *, conflict=False):
+        original = Path(self.retained["path"])
+        binding = copy.deepcopy(self.retained["binding"])
+        if conflict:
+            binding["parameters"]["alternative"] = {
+                "type": "text",
+                "required": False,
+                "description": "Conflicting mapping",
+            }
+        parent = self.repository / root / ".local"
+        parent.mkdir(parents=True)
+        (parent / ".gitignore").write_text("*\n")
+        target = parent / definition_id(binding)
+        shutil.copytree(original, target)
+        (target / "binding.json").write_bytes(canonical_json(binding))
+        return target
 
 
 @pytest.fixture
-def transition(diagnosis):
-    repo, qualification, client, obs, _retained = diagnosis
-    workspace = str(uuid.uuid4())
-    obs["mutation_templates"] = [{"preconditions": {"workspace_uuid": workspace}}]
-    request = {
-        "roots": ["definitions"],
-        "qualification": qualification,
-        "client": client,
-        "title": "Synthetic retained diagnostic successor",
-        "reason": "Synthetic explicit replacement consent: required topology is absent.",
-        "missing_topology": "Required alternate investigation route is absent from the current snapshot.",
-        "pending_operations": [
-            {"operation": "prior-QA", "state": "delivered", "findings": ["Q1"]}
-        ],
-        "remaining_authority": copy.deepcopy(qualification["assignment"]["authority"]),
-        "effects_reconciled": True,
-        "idempotency_key": "synthetic-supersede-one",
+def transition(tmp_path):
+    return Transition(tmp_path)
+
+
+def test_plan_is_read_only_and_preserves_authority_disclosure(
+    transition, monkeypatch, capsys
+):
+    before = copy.deepcopy(transition.qualification)
+    status, disclosure = transition.disclose(monkeypatch, capsys)
+    assert status == 0
+    assert disclosure == {
+        "status": "consent-required",
+        "expected": transition.request["expected"],
+        "successor_bundle_id": transition.retained["bundle_id"],
+        "reason": transition.input["reason"],
+        "input_digest": transition.consent["input_digest"],
     }
-    checkpoint = prepare_transition(repo, **request)["checkpoint"]
-    consent = {
-        "source": "user",
-        "decision": "approved",
-        "disclosure": copy.deepcopy(checkpoint["disclosure"]),
-    }
-    return diagnosis, request, checkpoint, consent
-
-
-def native_success(transition, *, unknown=False):
-    fixture, _, checkpoint, _ = transition
-    _, _, client, obs, _ = fixture
-    old = copy.deepcopy(obs["status"])
-    successor = str(uuid.uuid4())
-    result = {
-        "schema": "podway.session-start-result/v4",
-        "session_state": "prepared",
-        "revision": 0,
-        "active_attempt": None,
-        "goal_defined": False,
-        "procedure_digest": old["procedure"]["digest"],
-        "session_id": successor,
-        "existing_session": {
-            "action": "supersede_archive",
-            "lifecycle": "running",
-            "session_id": old["session"]["id"],
-            "session_revision": old["session"]["revision"],
-        },
-    }
-    archive = {
-        "schema": "podway.session-archive-show-result/v3",
-        "activity": "inactive",
-        "state": {
-            "procedure": old["procedure"],
-            "session": {
-                "id": old["session"]["id"],
-                "lifecycle": "cancelled",
-                "revision": old["session"]["revision"] + 1,
-            },
-        },
-        "terminal_disposition": {
-            "kind": "superseded",
-            "successor_session_id": successor,
-            "reason": checkpoint["disclosure"]["reason"],
-        },
-    }
-    calls = []
-
-    def read(argv, command, schemas):
-        calls.append((list(argv), command))
-        if command == "session.start_replace":
-            obs["status"].update(
-                session={"id": successor, "lifecycle": "prepared", "revision": 0},
-                current=None,
-                goal_defined=False,
-            )
-            obs["guidance"] = None
-            if unknown:
-                raise BundleError("MUTATION_OUTCOME_UNKNOWN", "Synthetic lost response")
-            return copy.deepcopy(result)
-        if command == "session.archive_show":
-            return copy.deepcopy(archive)
-        if command == "outcome.lookup":
-            return {
-                "schema": "podway.outcome-lookup-result/v1",
-                "idempotency_key": checkpoint["idempotency_key"],
-                "found": True,
-                "outcome": {
-                    "response": {
-                        "schema": "podway.output/v4",
-                        "command": "session.start_replace",
-                        "workspace": {
-                            "uuid": checkpoint["disclosure"]["predecessor"][
-                                "workspace_uuid"
-                            ]
-                        },
-                        "result": copy.deepcopy(result),
-                    }
-                },
-            }
-        raise AssertionError(command)
-
-    client.read = read
-    return calls, result, archive
-
-
-def test_plan_is_read_only_and_preserves_authority_disclosure(transition):
-    fixture, request, checkpoint, _ = transition
-    assert (
-        checkpoint["disclosure"]["remaining_authority"]
-        == request["remaining_authority"]
-    )
-    assert (
-        checkpoint["disclosure"]["pending_operations"] == request["pending_operations"]
-    )
-    assert (
-        checkpoint["disclosure"]["predecessor"]["session"]
-        == fixture[3]["status"]["session"]
-    )
-    argv = checkpoint["request"]
-    assert (
-        argv[0] == "start"
-        and argv[1].startswith("--procedure=")
-        and argv[argv.index("--on-existing") + 1] == "preserve"
-    )
-    assert not any(x in argv for x in ["cancel", "reset", "--delete", "begin"])
-    source = argv[1].split("=", 1)[1]
-    assert not Path(source).is_absolute()
-    assert not source.startswith("./")
-    assert (fixture[0] / source).is_file()
-    assert all(call.args[1] == "version" for call in fixture[2].read.call_args_list)
+    assert transition.qualification == before
+    assert not transition.calls
+    assert not (transition.repository / ".podway").exists()
 
 
 @pytest.mark.parametrize("change", ["absent", "wrong-source", "changed-disclosure"])
 def test_exact_user_consent_before_mutation(transition, change):
-    fixture, _, checkpoint, consent = transition
-    calls, _, _ = native_success(transition)
+    consent = copy.deepcopy(transition.consent)
     if change == "absent":
         consent = None
     elif change == "wrong-source":
         consent["source"] = "evaluator"
     else:
-        consent["disclosure"]["missing_topology"] = "different"
+        consent["input_digest"] = "sha256:" + "f" * 64
     with pytest.raises(BundleError) as error:
-        execute_transition(
-            fixture[0],
-            checkpoint=checkpoint,
-            consent=consent,
-            qualification=fixture[1],
-            client=fixture[2],
-        )
-    assert error.value.code == "replacement-consent-required"
-    assert calls == []
+        transition.apply(consent=consent)
+    assert error.value.code == "authority-required"
+    assert transition.client.health_calls == 0 and not transition.calls
 
 
 def test_stale_observation_stops_without_replacing(transition):
-    fixture, _, checkpoint, consent = transition
-    calls, _, _ = native_success(transition)
-    fixture[3]["status"]["session"]["revision"] += 1
+    transition.current["cursor"]["session_revision"] += 1
     with pytest.raises(BundleError) as error:
-        execute_transition(
-            fixture[0],
-            checkpoint=checkpoint,
-            consent=consent,
-            qualification=fixture[1],
-            client=fixture[2],
-        )
-    assert error.value.code == "stale-consent" and calls == []
+        transition.apply()
+    assert error.value.code == "stale-observation" and not transition.calls
 
 
 def test_atomic_positive_preserves_records_and_stops_before_begin(transition):
-    fixture, request, checkpoint, consent = transition
-    calls, _, _ = native_success(transition)
-    result = execute_transition(
-        fixture[0],
-        checkpoint=checkpoint,
-        consent=consent,
-        qualification=fixture[1],
-        client=fixture[2],
+    before = copy.deepcopy(transition.qualification)
+    answer = transition.apply()
+    assert answer["status"] == "applied" and answer["lifecycle"] == "prepared"
+    assert (answer["admission_scope"], answer["outcome_scope"]) == (
+        "workspace",
+        "session",
     )
-    assert result["status"] == "superseded-prepared-resolved"
-    assert result["session"]["lifecycle"] == "prepared"
-    assert result["remaining_authority"] == request["remaining_authority"]
-    assert result["pending_operations"] == request["pending_operations"]
-    assert [command for _, command in calls] == [
+    assert transition.qualification == before
+    assert transition.calls[0] == (
+        list(transition.native().argv),
+        "session.start_replace",
+    )
+    assert [name for _, name in transition.calls] == [
         "session.start_replace",
         "session.archive_show",
     ]
-    assert calls[0][0] == checkpoint["request"] and result["dispatch"] is None
 
 
 def test_unknown_effect_looks_up_same_operation_and_never_starts_again(transition):
-    fixture, _, checkpoint, consent = transition
-    calls, _, _ = native_success(transition, unknown=True)
-    with pytest.raises(BundleError) as error:
-        execute_transition(
-            fixture[0],
-            checkpoint=checkpoint,
-            consent=consent,
-            qualification=fixture[1],
-            client=fixture[2],
-        )
-    assert error.value.code == "outcome-unknown"
-    result = recover_transition(
-        fixture[0],
-        checkpoint=checkpoint,
-        consent=consent,
-        qualification=fixture[1],
-        client=fixture[2],
-    )
-    assert result["status"] == "superseded-prepared-resolved"
-    assert [command for _, command in calls].count("session.start_replace") == 1
-    assert calls[1][0] == [
-        "outcome",
-        "lookup",
-        "--idempotency-key",
-        checkpoint["idempotency_key"],
-    ]
+    transition.lose_response = transition.lookup_miss = True
+    with pytest.raises(BundleError, match="original outcome"):
+        transition.apply()
+    transition.lookup_miss = False
+    answer = transition.apply(readback_only=True, consent=None)
+    assert answer["status"] == "recovered"
+    assert answer["request_digest"] == transition.digest
+    assert [name for _, name in transition.calls].count("session.start_replace") == 1
 
 
 @pytest.mark.parametrize("damage", ["lineage", "disposition", "procedure", "current"])
 def test_lineage_or_current_state_mismatch_never_claims_ready(transition, damage):
-    fixture, _, checkpoint, consent = transition
-    _calls, result, archive = native_success(transition)
-    if damage == "lineage":
-        archive["terminal_disposition"]["successor_session_id"] = str(uuid.uuid4())
-    elif damage == "disposition":
-        archive["terminal_disposition"]["kind"] = "accepted"
-    elif damage == "procedure":
-        archive["state"]["procedure"] = {
-            **archive["state"]["procedure"],
-            "digest": "sha256:" + "f" * 64,
-        }
-    else:
-        result["revision"] = 1
+    transition.damage = damage
     with pytest.raises(BundleError) as error:
-        execute_transition(
-            fixture[0],
-            checkpoint=checkpoint,
-            consent=consent,
-            qualification=fixture[1],
-            client=fixture[2],
-        )
-    assert error.value.code == "not-established"
+        transition.apply()
+    assert error.value.code == "outcome-unknown"
 
 
 @pytest.mark.parametrize("changed", [False, True])
 def test_lookup_miss_requires_same_request_and_unchanged_predecessor(
     transition, changed
 ):
-    fixture, _, checkpoint, consent = transition
-    calls = []
-    fixture[2].read = lambda argv, command, schemas: (
-        calls.append(command)
-        or {"found": False, "idempotency_key": checkpoint["idempotency_key"]}
-    )
+    transition.lose_response = transition.lookup_miss = True
+    with pytest.raises(BundleError):
+        transition.apply()
     if changed:
-        fixture[3]["status"]["session"]["id"] = str(uuid.uuid4())
-    if changed:
-        with pytest.raises(BundleError) as error:
-            recover_transition(
-                fixture[0],
-                checkpoint=checkpoint,
-                consent=consent,
-                qualification=fixture[1],
-                client=fixture[2],
-            )
-        assert error.value.code == "outcome-unknown"
-    else:
-        assert (
-            recover_transition(
-                fixture[0],
-                checkpoint=checkpoint,
-                consent=consent,
-                qualification=fixture[1],
-                client=fixture[2],
-            )["status"]
-            == "same-request-replay-available"
-        )
-    assert calls == ["outcome.lookup"]
+        transition.current["cursor"]["session"] = str(uuid4())
+    with pytest.raises(BundleError, match="No retained outcome"):
+        transition.apply(readback_only=True, consent=None)
+    assert [name for _, name in transition.calls].count("session.start_replace") == 1
 
 
 def test_unresolved_effects_preserve_running_session(transition):
-    fixture, request, _, _ = transition
-    request["effects_reconciled"] = False
-    with pytest.raises(BundleError) as error:
-        prepare_transition(fixture[0], **request)
-    assert error.value.code == "not-established"
-    assert fixture[3]["status"]["session"]["lifecycle"] == "running"
+    transition.qualification["v3_runtime"]["pending_operations"] = [
+        {"reference": "pending"}
+    ]
+    with pytest.raises(BundleError, match="settlement is incomplete"):
+        transition.apply()
+    assert transition.current["lifecycle"] == "running" and not transition.calls
 
 
 @pytest.mark.parametrize("action", ["transition-plan", "transition"])
 def test_public_cli_forwards_exact_plan_or_stops_without_consent(
     transition, monkeypatch, capsys, action
 ):
-    import json
-
-    import adaptive_admission
-    import manage_adaptive_procedure
-
-    fixture, request, checkpoint, _ = transition
-    repo, qualification, client, _, _ = fixture
-    qualification_path = repo / "qualification.json"
-    qualification_path.write_text(json.dumps(qualification))
-    input_path = repo / "transition.json"
-    input_path.write_text(
-        json.dumps(
-            {
-                key: value
-                for key, value in request.items()
-                if key not in {"roots", "qualification", "client"}
-            }
-            if action == "transition-plan"
-            else checkpoint
-        )
+    status, output = transition.command(action, monkeypatch, capsys)
+    assert (status, output["status"]) == (
+        (0, "consent-required")
+        if action == "transition-plan"
+        else (2, "authority-required")
     )
-    monkeypatch.setattr(
-        adaptive_admission, "NativeClient", lambda *args, **kwargs: client
-    )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "manage_adaptive_procedure.py",
-            action,
-            "--repository",
-            str(repo),
-            "--root",
-            "definitions",
-            "--entrypoint",
-            "war-room",
-            "--qualification",
-            str(qualification_path),
-            "--transition-input",
-            str(input_path),
-            "--podway",
-            "synthetic-explicit-path",
-        ],
-    )
-    status = manage_adaptive_procedure.main()
-    output = json.loads(capsys.readouterr().out)
-    assert status == (0 if action == "transition-plan" else 2)
-    assert output["status"] == "replacement-consent-required"
-    if action == "transition-plan":
-        assert output["checkpoint"]["request"] == checkpoint["request"]
-    assert all(call.args[1] == "version" for call in client.read.call_args_list)
+    assert not transition.calls
 
 
 def test_intact_original_alias_is_retained_when_another_alias_sorts_first(transition):
-    import shutil
+    alias = transition.alias("a-definitions")
+    transition.roots.append("a-definitions")
+    assert transition.apply()["status"] == "applied"
+    args = transition.calls[0][0]
+    source = transition.repository / args[args.index("--procedure") + 1]
+    assert source.parent in {Path(transition.retained["path"]), alias}
+    assert source.read_bytes() == transition.retained["source"]
 
-    fixture, _, checkpoint, consent = transition
-    shutil.copytree(fixture[0] / "definitions", fixture[0] / "a-definitions")
-    checkpoint["roots"].append("a-definitions")
-    native_success(transition)
-    result = execute_transition(
-        fixture[0],
-        checkpoint=checkpoint,
-        consent=consent,
-        qualification=fixture[1],
-        client=fixture[2],
+
+def test_joined_native_source_operand_preserves_dash_and_unicode_roots(transition):
+    source = "-native root 한글/procedure.yaml"
+    argv = transition.native(source).argv
+    assert argv[argv.index("--procedure") + 1] == source
+    assert argv[argv.index("--on-existing") + 1] == "preserve"
+    assert argv[argv.index("--if-session-revision") + 1] == "3"
+
+
+def test_explicit_replay_after_lookup_miss_is_refused_without_resubmission(
+    transition, monkeypatch, capsys
+):
+    transition.lose_response = transition.lookup_miss = True
+    with pytest.raises(BundleError):
+        transition.apply()
+    status, output = transition.command(
+        "transition-recover", monkeypatch, capsys, extra=["--replay"]
     )
-    assert result["status"] == "superseded-prepared-resolved"
-    assert result["bundle_id"] == checkpoint["disclosure"]["successor"]["bundle_id"]
-
-
-def test_joined_native_source_operand_preserves_dash_and_unicode_roots(tmp_path):
-    from adaptive_supersede import request_for
-
-    checkpoint = {
-        "repository": str(tmp_path),
-        "source_path": str(tmp_path / "-native root 한글" / "procedure.yaml"),
-        "idempotency_key": "synthetic-key",
-        "disclosure": {
-            "title": "Synthetic title",
-            "reason": "Synthetic consented reason",
-            "successor": {"procedure": {"digest": "sha256:" + "a" * 64}},
-            "predecessor": {
-                "workspace_uuid": "synthetic-workspace",
-                "session": {"id": "synthetic-session", "revision": 3},
-            },
-        },
-    }
-    argv = request_for(checkpoint)
-    assert argv[1] == "--procedure=-native root 한글/procedure.yaml"
-    assert (
-        "--on-existing" in argv and argv[argv.index("--on-existing") + 1] == "preserve"
-    )
-
-
-def test_explicit_replay_after_lookup_miss_uses_identical_retained_request(transition):
-    fixture, _, checkpoint, consent = transition
-    calls, _, _ = native_success(transition)
-    original = fixture[2].read
-
-    def read(argv, command, schemas):
-        if command == "outcome.lookup":
-            calls.append((list(argv), command))
-            return {"found": False, "idempotency_key": checkpoint["idempotency_key"]}
-        return original(argv, command, schemas)
-
-    fixture[2].read = read
-    result = recover_transition(
-        fixture[0],
-        checkpoint=checkpoint,
-        consent=consent,
-        qualification=fixture[1],
-        client=fixture[2],
-        replay=True,
-    )
-    assert result["status"] == "superseded-prepared-resolved"
-    assert calls[0][1] == "outcome.lookup"
-    assert calls[1] == (checkpoint["request"], "session.start_replace")
+    assert (status, output["status"]) == (2, "invalid-arguments")
+    assert [name for _, name in transition.calls].count("session.start_replace") == 1
 
 
 @pytest.mark.parametrize(
     "extra",
     [
-        {"pending_operations": [{"operation": "original-QA", "state": "delivered"}]},
+        {"pending_operations": [{"operation": "legacy-note", "state": "delivered"}]},
         {
             "retain": True,
             "in_session": True,
@@ -447,37 +459,16 @@ def test_explicit_replay_after_lookup_miss_uses_identical_retained_request(trans
     ],
 )
 def test_ordinary_context_metadata_does_not_override_successor_qualification(
-    transition, monkeypatch, extra
+    transition, monkeypatch, capsys, extra
 ):
-    import adaptive_supersede
-
-    fixture, request, _, _ = transition
-    qualification = fixture[1]
-    qualification.update(copy.deepcopy(extra))
-    original = copy.deepcopy(qualification)
-    before = {
-        str(path.relative_to(fixture[0])): path.read_bytes()
-        for path in fixture[0].rglob("*")
-        if path.is_file() and ".git" not in path.relative_to(fixture[0]).parts
-    }
-    actual = adaptive_supersede.qualify_prepared
-    calls = []
-
-    def qualify(repository, assignment, **kwargs):
-        calls.append((assignment, kwargs))
-        return actual(repository, assignment, **kwargs)
-
-    monkeypatch.setattr(adaptive_supersede, "qualify_prepared", qualify)
-    result = prepare_transition(fixture[0], **request)
-    assert result["status"] == "replacement-consent-required"
-    assert qualification == original
-    assert calls[0][0] == qualification["assignment"]
-    assert set(calls[0][1]) == {"client", "assessment", "combined_task_plan"}
-    assert before == {
-        str(path.relative_to(fixture[0])): path.read_bytes()
-        for path in fixture[0].rglob("*")
-        if path.is_file() and ".git" not in path.relative_to(fixture[0]).parts
-    }
+    transition.qualification.update(copy.deepcopy(extra))
+    before = copy.deepcopy(transition.qualification)
+    status, disclosure = transition.disclose(monkeypatch, capsys)
+    assert (
+        status == 0
+        and disclosure["successor_bundle_id"] == transition.retained["bundle_id"]
+    )
+    assert transition.qualification == before and not transition.calls
 
 
 @pytest.mark.parametrize(
@@ -493,137 +484,54 @@ def test_ordinary_context_metadata_does_not_override_successor_qualification(
 def test_public_transition_input_classification_before_effects(
     transition, monkeypatch, capsys, case
 ):
-    import json
-
-    import adaptive_admission
-    import manage_adaptive_procedure
-
-    fixture, request, checkpoint, consent = transition
-    repository, qualification, client, _, _ = fixture
-    qualification_path = repository / "qualification.json"
-    qualification_path.write_text(json.dumps(qualification))
-    input_path = repository / "transition-input.json"
-    consent_path = repository / "consent.json"
-    consent_path.write_text(json.dumps(consent))
-    plan = {
-        key: value
-        for key, value in request.items()
-        if key not in {"roots", "qualification", "client"}
-    }
-    action = "transition-plan"
-    if case == "malformed-json":
-        input_path.write_text("{invalid")
-    else:
-        if case == "missing-plan-key":
-            plan.pop("idempotency_key")
-        elif case == "conflicting-root":
-            plan["roots"] = ["other"]
-        elif case == "bookkeeping":
-            plan["operator_note"] = {"settled": True}
-        else:
-            action = "transition"
-            plan = copy.deepcopy(checkpoint)
-            plan["disclosure"]["predecessor"].pop("workspace_uuid")
-        input_path.write_text(json.dumps(plan))
-    monkeypatch.setattr(
-        adaptive_admission, "NativeClient", lambda *args, **kwargs: client
-    )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "manage_adaptive_procedure.py",
-            action,
-            "--repository",
-            str(repository),
-            "--root",
-            "definitions",
-            "--entrypoint",
-            "war-room",
-            "--qualification",
-            str(qualification_path),
-            "--transition-input",
-            str(input_path),
-            "--consent",
-            str(consent_path),
-            "--podway",
-            "synthetic-explicit-path",
-        ],
-    )
-    exit_code = manage_adaptive_procedure.main()
-    output = json.loads(capsys.readouterr().out)
-    assert exit_code == (0 if case == "bookkeeping" else 2)
-    assert output["status"] == (
-        "replacement-consent-required" if case == "bookkeeping" else "invalid-input"
-    )
-    assert all(call.args[1] == "version" for call in client.read.call_args_list)
+    value = copy.deepcopy(transition.request)
+    if case == "missing-plan-key":
+        value.pop("idempotency_key")
+    elif case == "conflicting-root":
+        value["roots"] = ["other"]
+    elif case == "missing-checkpoint-key":
+        value["expected"].pop("workspace_uuid")
+    elif case == "bookkeeping":
+        value["operator_note"] = {"settled": True}
+    raw = "{invalid" if case == "malformed-json" else json.dumps(value)
+    status, output = transition.disclose(monkeypatch, capsys, payload=raw)
+    expected = "runtime-failure" if case == "malformed-json" else "invalid-input"
+    assert status == 2 and output["status"] == expected
+    assert transition.client.health_calls == 0 and not transition.calls
 
 
 @pytest.mark.parametrize("phase", ["prepare", "execute"])
 @pytest.mark.parametrize("full_domain", [False, True])
 def test_supersede_resolves_full_disclosed_domain_before_native_effect(
-    transition, phase, full_domain
+    transition, monkeypatch, capsys, phase, full_domain
 ):
-    from adaptive_definitions import canonical_json, definition_id
-
-    fixture, request, checkpoint, consent = transition
-    repository, qualification, client, _, retained = fixture
-    other_root = "-other flows 한글"
-    qualification["assignment"]["authority"]["preparation"]["roots"].append(other_root)
-    changed = copy.deepcopy(retained["binding"])
-    changed["parameters"]["alternative"] = {
-        "type": "text",
-        "required": False,
-        "description": "Conflicting native-key mapping",
-    }
-    other = repository / other_root / ".local" / definition_id(changed)
-    other.mkdir(parents=True)
-    (other.parent / ".gitignore").write_text("*\n")
-    (other / "procedure.yaml").write_bytes(retained["retention"]["source"])
-    (other / "binding.json").write_bytes(canonical_json(changed))
-    roots = ["definitions", other_root] if full_domain else ["definitions"]
-    request["roots"] = roots
-    checkpoint["roots"] = roots
-    calls, _, _ = native_success(transition)
-    before = {
-        path: path.read_bytes() for path in repository.rglob("*") if path.is_file()
-    }
-    with pytest.raises(BundleError) as error:
-        if phase == "prepare":
-            prepare_transition(repository, **request)
-        else:
-            execute_transition(
-                repository,
-                checkpoint=checkpoint,
-                consent=consent,
-                qualification=qualification,
-                client=client,
-            )
-    assert error.value.code == ("ambiguous" if full_domain else "not-established")
-    assert calls == []
-    assert {
-        path: path.read_bytes() for path in repository.rglob("*") if path.is_file()
-    } == before
+    custom = "-other flows 한글"
+    transition.alias(custom, conflict=True)
+    approved = transition.qualification["assignment"]["authority"]["preparation"][
+        "roots"
+    ]
+    approved.append(custom)
+    if not full_domain:
+        transition.roots = ["definitions"]
+    expected = "ambiguous" if full_domain else "not-established"
+    if phase == "prepare":
+        status, output = transition.disclose(monkeypatch, capsys)
+        assert (status, output["status"]) == (2, expected)
+    else:
+        with pytest.raises(BundleError) as error:
+            transition.apply()
+        assert error.value.code == expected
+    assert not transition.calls
 
 
 def test_supersede_accepts_identical_aliases_in_full_disclosed_custom_domain(
-    transition,
+    transition, monkeypatch, capsys
 ):
-    fixture, request, _, _ = transition
-    repository, qualification, _, _, retained = fixture
     custom = "-other flows 한글"
-    roots = ["definitions", custom]
-    qualification["assignment"]["authority"]["preparation"]["roots"] = roots
-    source = Path(retained["retention"]["path"])
-    alias = repository / custom / ".local" / source.name
-    alias.mkdir(parents=True)
-    (alias.parent / ".gitignore").write_text("*\n")
-    for name in ("procedure.yaml", "binding.json"):
-        (alias / name).write_bytes((source / name).read_bytes())
-    request["roots"] = roots
-    result = prepare_transition(repository, **request)
-    assert result["checkpoint"]["roots"] == roots
+    transition.alias(custom)
+    transition.roots.append(custom)
+    status, disclosure = transition.disclose(monkeypatch, capsys)
     assert (
-        result["checkpoint"]["disclosure"]["successor"]["bundle_id"]
-        == retained["retention"]["bundle_id"]
+        status == 0
+        and disclosure["successor_bundle_id"] == transition.retained["bundle_id"]
     )

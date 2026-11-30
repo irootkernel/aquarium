@@ -17,7 +17,7 @@ from typing import Any
 
 from inspect_ouroboros import InvalidCodexHome, inspect_ouroboros
 
-SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v9"
+SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v10"
 GLOBAL_COMPONENTS = (
     "mise",
     "sanho",
@@ -174,6 +174,7 @@ def inspect_versioned_cli(
     *,
     platform_required: bool = False,
     normalizer: Any | None = None,
+    version_parser: Any | None = None,
 ) -> dict[str, Any]:
     neutral_cwd = Path(root.anchor)
     tool = inspector.base_tool(name)
@@ -194,7 +195,7 @@ def inspect_versioned_cli(
     tool["probes"]["version"] = (
         normalizer(probe) if normalizer else inspector.normalized_probe(probe)
     )
-    tool["version"] = inspector.version_from_probe(probe)
+    tool["version"] = (version_parser or inspector.version_from_probe)(probe)
     tool["version_supported"] = supported(tool["version"])
     platform_ok = not platform_required or tool["platform"]["supported"]
     tool["status"] = (
@@ -215,6 +216,79 @@ def inspect_global_mcp(
     return inspector.inspect_global_mcp_scope(name, executable, root, timeout_seconds)
 
 
+PODWAY_SKILL_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
+PODWAY_SKILL_PINS = {
+    "use-podway": {
+        "SKILL.md": "a285a12d4ad5e854d1510ec434c2d029a06d7ad719d4ed7e6ffeea9996a5915c",
+        "references/delegation.md": "4a306bdcc0c5639ed604d9d894281cf7552112f11f6355e5c713d65ad8e3870d",
+        "references/goal.md": "fc8bcad7a5dee087ce886168df6f1efbb74391651058147a0631898b6c94ad9d",
+        "references/lifecycle.md": "b80f8614bfc3349494cc965e53cf4de2c78b05f986e62d710e9081f06349a980",
+        "references/recovery.md": "fa7e3c83683c8a4596ecc00cd739e76e527e0546a54562f050f00c5ca6be0997",
+    },
+    "create-podway-procedure": {
+        "SKILL.md": "c659abab74849b8fec4947de20b4c089432ed3ac69f6712bf61c42ea2941e6f4",
+        "agents/openai.yaml": "7d7bd2181f662e5911b3f55af74dd31c039a8a0b1b0fa0569ad6e92bafb96167",
+        "references/authoring.md": "4226db83b75a652e9029e30dd627f25f717d38649e7e3298d3d294d4ea901deb",
+        "references/capabilities.md": "3fd3d4c8803c0f80e64664c971e1e97ed3b01fb7e390ffa59db9235f051fa605",
+        "references/delegation.md": "db3c25d4f57927fff4a8990214f0c1bf42ecb88e3589a26dbc8f9c0c599391cb",
+        "references/distribution.md": "7391323f895447ddab1178f3391b5271e8fdccf2c95c887edc062b2babd37d18",
+    },
+}
+
+
+def inspect_podway_skill(inspector, name, expected):
+    skill = inspect_canonical_agent_skill(inspector, name, tuple(expected))
+    skill["source_commit"] = PODWAY_SKILL_COMMIT
+    if skill["status"] != "configured":
+        skill["provenance_status"] = (
+            "missing" if skill["status"] == "missing" else "unverifiable"
+        )
+        return skill
+    canonical = Path(skill["canonical_path"])
+    installation = next(
+        (row for row in skill["installations"] if row["path"] == str(canonical)), None
+    )
+    if installation is None:
+        skill.update(status="degraded", provenance_status="unverifiable")
+        return skill
+    allowed_directories = {
+        str(Path(path).parent) for path in expected if Path(path).parent != Path(".")
+    }
+    inventory = set()
+    try:
+        if inspector.skill_root_symlinked(canonical.parent) or canonical.is_symlink():
+            raise OSError("unsafe Podway skill root")
+
+        def refuse_scan_error(error):
+            raise error
+
+        for root, dirs, files, fd in os.fwalk(
+            canonical, onerror=refuse_scan_error, follow_symlinks=False
+        ):
+            parent = Path(root).relative_to(canonical)
+            for entry_name in dirs + files:
+                relative = str(parent / entry_name)
+                mode = os.stat(entry_name, dir_fd=fd, follow_symlinks=False).st_mode
+                if entry_name in dirs and not (
+                    relative in allowed_directories and stat.S_ISDIR(mode)
+                ):
+                    raise OSError("unexpected Podway skill directory")
+                if entry_name in files and not stat.S_ISREG(mode):
+                    raise OSError("unsafe Podway skill file")
+                if entry_name in files:
+                    inventory.add(relative)
+    except OSError:
+        skill.update(status="degraded", provenance_status="unverifiable")
+        return skill
+    observed = {entry["path"]: entry["sha256"] for entry in installation["files"]}
+    verified = inventory == set(expected) and observed == expected
+    skill.update(
+        status="configured" if verified else "degraded",
+        provenance_status="verified" if verified else "drifted",
+    )
+    return skill
+
+
 def inspect_global_podway(
     inspector: Any, root: Path, timeout_seconds: float
 ) -> dict[str, Any]:
@@ -227,10 +301,13 @@ def inspect_global_podway(
         ["--contract-generation", "2", "version", "--json"],
         inspector.supported_podway_version,
         platform_required=True,
+        version_parser=inspector.podway_version_from_probe,
     )
-    tool["agent_skill"] = inspect_canonical_agent_skill(
-        inspector, "use-podway", inspector.PODWAY_SKILL_FILES
-    )
+    tool["paired_skills"] = {
+        name: inspect_podway_skill(inspector, name, files)
+        for name, files in PODWAY_SKILL_PINS.items()
+    }
+    tool["agent_skill"] = tool["paired_skills"]["use-podway"]
     tool["identity"] = None
     if not tool["installed"]:
         tool["probes"]["identity"] = inspector.skipped_probe("executable_missing")
@@ -876,6 +953,18 @@ def inspect_global(
         if name == "podway":
             entry["identity"] = raw["identity"]
             entry["identity_probe"] = raw["probes"]["identity"]
+            entry["paired_skills"] = raw["paired_skills"]
+            entry["status"] = (
+                "configured"
+                if raw["status"] == "installed"
+                and all(
+                    skill["status"] == "configured"
+                    for skill in raw["paired_skills"].values()
+                )
+                else "degraded"
+                if raw["installed"]
+                else raw["status"]
+            )
         if name == "haepari":
             for key in (
                 "status",

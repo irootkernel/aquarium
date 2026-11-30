@@ -9,9 +9,9 @@ class EntryPointError(ValueError):
     code = "invalid-arguments"
 
 
-def generation_for(selected=2, declaration=None):
+def generation_for(selected=3, declaration=None):
     """Choose an explicit Aquarium contract independently of the Podway wire generation."""
-    if type(selected) is not int or selected not in {2, 3}:
+    if type(selected) is not int or selected != 3:
         raise EntryPointError("Unsupported Aquarium generation")
     if declaration is not None and (
         type(declaration) is not int or declaration != selected

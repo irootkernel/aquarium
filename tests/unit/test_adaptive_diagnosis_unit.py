@@ -1,67 +1,29 @@
 """Diagnostic activation and honest evidence; all oracle roles/results are synthetic."""
 
 import copy
-import subprocess
 import sys
-import uuid
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
-from adaptive_admission import reference_mapping
 from adaptive_bundles import BundleError, sha256
-from adaptive_definitions import ASSETS
 from adaptive_diagnosis import conclusion, context, diagnostic_quality
 from adaptive_execution import execution_context
 from adaptive_preparation import prepare
 from adaptive_suitability import qualify_prepared
-from test_adaptive_preparation_unit import Oracle, assignment
+from test_adaptive_preparation_unit import assignment
 
 
 @pytest.fixture
 def diagnosis(tmp_path):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    value = assignment(tmp_path, mode="prepare")
-    raw = (ASSETS / "podway/procedures/aquarium-war-room-v2.yaml").read_bytes()
-    source = tmp_path / "definitions/diagnosis.yml"
-    source.parent.mkdir()
-    source.write_bytes(raw)
-    mapping = reference_mapping(raw)
-    plan = value["target"]["procedure_plan"]
-    effects = sorted(
-        {effect for row in mapping["nodes"].values() for effect in row["effects"]}
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, invocation, observation, retained = retained_pair_case(
+        tmp_path, "diagnosis", "war-room", "war-room"
     )
-    plan.update(family="diagnosis", entrypoint="war-room", effects=effects)
-    value["authority"]["effects"] = effects[:]
-    coverage = [
-        {**row, "obligation": next(iter(mapping["obligations"]))}
-        for row in plan["drafts"][0]["coverage"]
-    ]
-    plan["candidates"] = [
-        {
-            "path": "definitions/diagnosis.yml",
-            "sha256": sha256(raw),
-            "coverage": coverage,
-            "reason": "The known diagnostic contract fits the original symptom investigation.",
-        }
-    ]
-    client = Oracle(tmp_path)
-    value = prepare(tmp_path, value, client=client)["assignment"]
-    retained = qualify_prepared(tmp_path, value, client=client, retain=True)
-    observation = {
-        "status": {
-            "procedure": retained["binding"]["procedure"],
-            "session": {"id": str(uuid.uuid4()), "lifecycle": "running", "revision": 1},
-            "current": None,
-        },
-        "guidance": {"node": {"graph_node_id": "capture-baseline"}, "readback": []},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    client.health = lambda: copy.deepcopy(observation)
-    return tmp_path, {"assignment": value}, client, observation, retained
+    return tmp_path, invocation, client, observation, retained
 
 
 def consume(fixture):
@@ -75,52 +37,55 @@ def consume(fixture):
 
 
 @pytest.mark.parametrize(
-    "node,role,phase",
+    "part,node,role",
     [
-        ("capture-baseline", "executor", "baseline"),
-        ("investigate", "executor", "investigation"),
-        ("draft-incomplete", "executor", "proposal"),
-        ("quality", "executor", "quality"),
-        ("evaluator-investigation", "evaluator", None),
-        ("evaluator-diagnosis", "evaluator", None),
-        ("decide-cause", "coordinator", None),
+        ("base", "capture-baseline", "coordinator"),
+        ("group", "investigate", "executor"),
+        ("group", "draft-proposal", "executor"),
+        ("group", "quality", "executor"),
+        ("group", "assess-investigation", "evaluator"),
+        ("base", "evaluator-diagnosis", "evaluator"),
+        ("group", "decide-cause-and-scope", "coordinator"),
     ],
 )
-def test_exact_known_diagnosis_current_operation(diagnosis, node, role, phase):
-    diagnosis[3]["guidance"]["node"]["graph_node_id"] = node
-    result = consume(diagnosis)
-    assert result["role"] == role
-    assert result["qualification"]["status"] == "qualified-known"
-    assert result["diagnosis"]["phase"] == phase
-    if role == "coordinator":
-        assert result["dispatch"] is None
-    else:
-        assert result["dispatch"]["role"] == role
-        assert (
-            result["dispatch"]["authority"]["review"]
-            == diagnosis[1]["assignment"]["authority"]["review"]
-        )
-        assert (
-            result["dispatch"]["target"]["diagnosis_context"]["product_implementation"]
-            is False
-        )
-        if role == "evaluator":
-            assert result["dispatch"]["authority"]["effects"] == []
+def test_exact_known_diagnosis_current_operation(tmp_path, part, node, role):
+    from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
+
+    client, qualification, state, retained = retained_pair_case(
+        tmp_path, "diagnosis", "war-room", "war-room"
+    )
+    observe_placement(state, retained, part, node)
+    result = execution_context(
+        tmp_path,
+        roots=["definitions"],
+        entrypoint="war-room",
+        qualification=qualification,
+        client=client,
+    )
+    assert result["expected"]["operation"]["node"] == f"{part}/{node}"
+    assert result["operation"]["role"] == role
+    assert "work" not in retained["binding"]["nodes"][part][node]["effects"]
+    assert all("effect" not in row for row in result["affordances"])
 
 
-@pytest.mark.parametrize(
-    "state,status",
-    [
-        ("prepared", "prepared-resolved"),
-        ("completed", "terminal-resolved"),
-        ("cancelled", "terminal-resolved"),
-    ],
-)
-def test_prepared_and_terminal_recovery(diagnosis, state, status):
-    diagnosis[3]["status"]["session"]["lifecycle"] = state
-    diagnosis[3]["guidance"] = None
-    result = consume(diagnosis)
-    assert result["status"] == status and result["dispatch"] is None
+@pytest.mark.parametrize("lifecycle", ["prepared", "completed", "cancelled"])
+def test_prepared_and_terminal_recovery(tmp_path, lifecycle):
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, qualification, state, retained = retained_pair_case(
+        tmp_path, "diagnosis", "war-room", "war-room"
+    )
+    state.update(lifecycle=lifecycle, lifecycle_guidance={})
+    result = execution_context(
+        tmp_path,
+        roots=["definitions"],
+        entrypoint="war-room",
+        qualification=qualification,
+        client=client,
+    )
+    assert result["status"] == lifecycle
+    assert result["expected"]["bundle_id"] == retained["bundle_id"]
+    assert result["operation"] is None and result["affordances"] == []
 
 
 @pytest.mark.parametrize("raw", ["FAIL", "REVISE", "PASS"])
@@ -203,21 +168,28 @@ def test_no_change_still_requires_exact_actual_approval_and_final_evaluator(diag
         "reason": "Expected behavior is established and no durable document is owed.",
     }
     value["target"]["diagnosis"] = {"proposal": proposal}
-    diagnosis[3]["guidance"]["node"]["graph_node_id"] = "document"
-    assert consume(diagnosis)["status"] == "approval-required"
+
+    def documentation():
+        return context(diagnosis[0], value, "documentation")["application"]
+
+    assert documentation()["status"] == "approval-required"
     value["authority"]["document_approval"] = {
         "source": "user",
         "decision": "approved",
         "proposal": copy.deepcopy(proposal),
     }
-    result = consume(diagnosis)
-    assert result["status"] == "dispatch-ready"
+    assert documentation()["status"] == "approved-current"
     value["target"]["diagnosis"]["applied"] = True
-    assert consume(diagnosis)["dispatch"]["authority"]["effects"] == []
+    assert documentation() == {"status": "verified-applied", "no_change": True}
     proposal["reason"] += " Changed."
-    assert consume(diagnosis)["status"] == "reapproval-required"
-    diagnosis[3]["guidance"]["node"]["graph_node_id"] = "evaluator-diagnosis"
-    assert consume(diagnosis)["dispatch"]["role"] == "evaluator"
+    assert documentation()["status"] == "reapproval-required"
+
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
+    observe_placement(diagnosis[3], diagnosis[4], "base", "evaluator-diagnosis")
+    result = consume(diagnosis)
+    assert result["operation"]["role"] == "evaluator"
+    assert all("effect" not in row for row in result["affordances"])
 
 
 def test_changed_document_target_returns_to_investigation(tmp_path):
@@ -328,74 +300,88 @@ def test_grouped_diagnosis_qualifies_with_real_changed_producer_and_evidence():
 
 
 def test_grouped_diagnosis_prepare_qualify_retain_current_phase_and_recovery(tmp_path):
-    from test_adaptive_suitability_unit import Oracle as SuitabilityOracle
-    from test_adaptive_suitability_unit import report_for
+    from adaptive_definitions import pair_key
+    from test_adaptive_admission_v3_unit import documents
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+    from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
+    from test_adaptive_suitability_v3_unit import record_dispatch, report_for
 
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    value = assignment(tmp_path, mode="prepare")
-    document, mapping = adaptive_diagnosis()
-    plan = value["target"]["procedure_plan"]
-    effects = sorted(
-        {effect for row in mapping["nodes"].values() for effect in row["effects"]}
+    client, invocation, observation, original = retained_pair_case(
+        tmp_path, "diagnosis", "war-room", "war-room"
     )
+    value = pair_assignment(tmp_path)
+    value["work"].update(repository=str(tmp_path), workflow_owner="aquarium:war-room")
+    _, group, binding = documents("aquarium-war-room-v3")
+    group["purpose"] = "Use a bounded isolated hypothesis check for this incident."
+    effects = sorted(
+        {
+            effect
+            for scope in binding["nodes"].values()
+            for row in scope.values()
+            for effect in row["effects"]
+        }
+    )
+    plan = value["target"]["procedure_plan"]
+    review = {"route": "not-applicable"}
+    plan.update(
+        family="diagnosis", entrypoint="war-room", effects=effects, review=review
+    )
+    value["authority"].update(effects=effects, review=review)
+    locator = "podway/procedures/aquarium-war-room-v3.yaml"
+    plan["source_dispositions"] = {
+        locator: "Tailor the investigation purpose to the observed symptom.",
+        Path(original["path"])
+        .relative_to(tmp_path)
+        .as_posix(): "Tailor the retained Group to the observed symptom.",
+    }
+    draft = plan["drafts"][0]
+    draft.pop("composition")
+    draft.update(kind="author", installed=locator, group_document=group)
+    for row in draft["coverage"]:
+        row["obligation"] = next(iter(binding["obligations"]))
+    native = PairOracle(tmp_path)
+    value = prepare(tmp_path, value, client=native)["assignment"]
+    due = qualify_prepared(tmp_path, value, client=native)
+    assert due["status"] == "assessment-required"
+    report = report_for(record_dispatch(due, value))
+    result = qualify_prepared(
+        tmp_path, value, client=native, assessment=report, retain=True
+    )
+    assert result["status"] == "qualified"
+    pair = result["retention"]
+    base_key, group_key = pair_key(pair["binding"])
+    identifier = pair["bundle_id"]
+    invocation.update(assignment=value, assessment=report)
+    invocation["v3_runtime"].update(
+        bundle_id=identifier,
+        pairs={identifier: {"base_key": base_key, "group_key": group_key}},
+    )
+    client.preview_pair = native.preview_pair
+    client.pair_identity = native.pair_identity
+    observation["base"] = dict(zip(("id", "version", "digest"), base_key, strict=True))
+    observe_placement(observation, pair, "group", "investigate")
+    resumed = consume((tmp_path, invocation, client, observation, pair))
+    assert resumed["status"] == "active"
+    assert resumed["operation"]["role"] == "executor"
+    assert resumed["expected"]["operation"]["node"] == "group/investigate"
+
+
+def test_approved_optional_interview_leaf_is_preserved(tmp_path):
+    from adaptive_execution import phase_skills
+    from test_adaptive_qualification_unit import known
+
+    document, binding = known("war-room")
+    value = assignment(tmp_path)
+    plan = value["target"]["procedure_plan"]
     plan.update(
         family="diagnosis",
         entrypoint="war-room",
-        effects=effects,
-        diagnosis_phases={"investigate": "investigation"},
+        phase_skills={"capture-baseline": ["interview"], "quality": ["qa"]},
     )
-    value["authority"]["effects"] = effects[:]
-    draft = plan["drafts"][0]
-    draft.update(
-        document=document,
-        mapping=mapping,
-        reason="The actual isolated incident fits a coherent baseline and hypothesis producer.",
-    )
-    draft["coverage"] = [
-        {**row, "obligation": "evaluator-investigation"} for row in draft["coverage"]
-    ]
-    plan["source_dispositions"] = {"aquarium-war-room-v2.yaml": draft["reason"]}
-    client = SuitabilityOracle(tmp_path)
-    value = prepare(tmp_path, value, client=client, bootstrap=True)["assignment"]
-    due = qualify_prepared(tmp_path, value, client=client)
-    assert due["status"] == "assessment-required"
-    report = report_for(due["target"])
-    retained = qualify_prepared(
-        tmp_path, value, client=client, assessment=report, retain=True
-    )
-    observation = {
-        "status": {
-            "procedure": retained["binding"]["procedure"],
-            "session": {"id": str(uuid.uuid4()), "lifecycle": "running", "revision": 1},
-            "current": None,
-        },
-        "guidance": {"node": {"graph_node_id": "investigate"}, "readback": []},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    client.health = lambda: copy.deepcopy(observation)
-    result = execution_context(
-        tmp_path,
-        roots=["definitions"],
-        entrypoint="war-room",
-        qualification={"assignment": value, "assessment": report},
-        client=client,
-    )
-    assert result["status"] == "dispatch-ready"
-    assert result["diagnosis"]["phase"] == "investigation"
-    assert result["dispatch"]["procedure"]["node"] == "investigate"
-
-
-def test_approved_optional_interview_leaf_is_preserved(diagnosis):
-    value = diagnosis[1]["assignment"]
-    value["target"]["procedure_plan"]["phase_skills"] = {
-        "capture-baseline": ["interview"],
-        "quality": ["qa"],
-    }
-    assert consume(diagnosis)["phase_skills"] == ["interview"]
-    value["target"]["procedure_plan"]["phase_skills"]["capture-baseline"] = ["auto"]
+    assert phase_skills(document, binding, value, "capture-baseline") == ["interview"]
+    plan["phase_skills"]["capture-baseline"] = ["auto"]
     with pytest.raises(BundleError) as error:
-        consume(diagnosis)
+        phase_skills(document, binding, value, "capture-baseline")
     assert error.value.code == "invalid-input"
 
 
@@ -609,7 +595,6 @@ def test_no_change_rejects_non_user_or_non_approved_authority_without_dispatch(
         "decision": decision,
         "proposal": copy.deepcopy(proposal),
     }
-    diagnosis[3]["guidance"]["node"]["graph_node_id"] = "document"
-    result = consume(diagnosis)
-    assert result["status"] == "approval-required"
-    assert result["dispatch"] is None and result["next_owner"] == "Coordinator"
+    result = context(diagnosis[0], value, "documentation")
+    assert result["application"]["status"] == "approval-required"
+    assert result["next_owner"] == "Coordinator"

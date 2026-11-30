@@ -893,8 +893,8 @@ original contract. Task, Goal, Validation, Design and Diagnosis use the mapped e
 
 ### Packaged Epic Handler Task Goal
 
-The packaged [Epic Handler Task Goal](../assets/adaptive/reusable/epic-handler-goal.yaml)
-uses the [exact sibling binding](../assets/adaptive/reusable/epic-handler-goal.binding.json).
+The packaged [Epic Handler Task Goal v3 Base](../assets/adaptive/reusable/epic-handler-goal-v3.yaml)
+uses the [exact v3 sibling binding](../assets/adaptive/reusable/epic-handler-goal-v3.binding.json).
 The installed package reader resolves both files under
 `plugins/aquarium/assets/adaptive/reusable/`. The explicit v2 registry entry pins
 the raw source and binding bytes, the full binding, and the native ID, version
@@ -904,7 +904,7 @@ and entrypoint before requiring a source disposition. The legacy registry rows
 keep their reference mappings. Retained sessions still resolve their
 self-contained source and binding by the native tuple.
 
-[Common Epic Goal](../assets/adaptive/reusable/common-epic-goal.fragment.yaml)
+[Common Epic Goal v3 fragment](../assets/adaptive/reusable/common-epic-goal-v3.fragment.yaml)
 uses the canonical YAML filename and contains strict JSON for the v2 fragment
 parser. Compose it once under `task`, connect its postcommit and stopped exits
 to the owner root, and expose `task-plan` as the sole manual rework target.
@@ -931,8 +931,8 @@ and [Validation closeout contract](validation-orchestration.md#packaged-handler-
 
 ### Packaged Epic Squad Goal and Validation
 
-The registered [Squad Goal](../assets/adaptive/reusable/epic-squad-goal.yaml)
-and [Squad Validation](../assets/adaptive/reusable/epic-squad-validation.yaml)
+The registered [Squad Goal v3 Base](../assets/adaptive/reusable/epic-squad-goal-v3.yaml)
+and [Squad Validation v3 Base](../assets/adaptive/reusable/epic-squad-validation-v3.yaml)
 use their exact sibling bindings and the common Epic fragments under `task`
 and `epic`. The registry binds native preview identity, source bytes, and
 binding bytes to `epic-squad`. Static qualification uses the approved contributor

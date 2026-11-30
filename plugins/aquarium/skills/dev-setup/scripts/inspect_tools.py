@@ -26,7 +26,7 @@ except ModuleNotFoundError as error:
         raise
     yaml = None  # type: ignore[assignment]
 
-SCHEMA_VERSION = "aquarium-dev-setup-inspection.v25"
+SCHEMA_VERSION = "aquarium-dev-setup-inspection.v26"
 DOLGORAE_INVOCATION_ID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 )
@@ -55,7 +55,7 @@ MULGAE_PREREQUISITE_CODES = {
 }
 MULGAE_MCP_TOOL_TIMEOUT_SEC = 7501
 MAX_COMMAND_TIMEOUT_SECONDS = 86_400.0
-PODWAY_MINIMUM_VERSION = (0, 2, 17)
+PODWAY_MINIMUM_VERSION = (0, 2, 19)
 CONFLICT_STATUSES = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
 CANONICAL_NUMERIC_COMPONENT = r"(?:0|[1-9][0-9]*)"
 CANONICAL_SEMVER = re.compile(
@@ -279,142 +279,16 @@ HUMANIZE_KOREAN_SKILL_FILES = (
     "references/web-service-spec.md",
 )
 IM_NOT_AI_MINIMUM_VERSION = "2.3.2"
-PODWAY_PROCEDURES = (
-    "aquarium-task-v2.yaml",
-    "aquarium-goal-v2.yaml",
-    "aquarium-validation-v2.yaml",
-    "aquarium-design-v2.yaml",
-    "aquarium-war-room-v2.yaml",
+PODWAY_FAMILIES = ("task", "goal", "validation", "design", "war-room")
+PODWAY_PAIRS = tuple(
+    (f"aquarium-{family}-v3.yaml", f"aquarium-{family}-default-v3.yaml")
+    for family in PODWAY_FAMILIES
 )
-PODWAY_PRIOR_CANONICAL_SHA256 = {
-    "aquarium-task-v2.yaml": {
-        "42c10cab6c412c5a63c8ebfde3f91e46b838ba999825989bb0c5bd7e64f4ee3f",
-        "79a1430528934d2941551432703a68be28047bc3e8095bc52acf24c7a057466f",
-        "90c8e7df6a20f8b27134be4a3507db49af4de23b5506cd7a2bfe9ae2a2836731",
-        "c1a4271f89beb98f90d0280ccd42c68350fc778262a1eb24385ea171205c5541",
-        "9a4aae4994333dea3b719bb8439bd453c2665146b16cae495e26b858136658f3",
-        "6f5ff6992aeca1a9cb6fcf28ca39d3dc2b778f087ec6016b5720b652d865ebbe",
-        "aea7cb5b93fbaaf0bcd94de2d981621afd1f547fcecd370649a8d2e6fb2f4ea6",
-        "529c046037db1d3d0ec72a6e5829cca5e777be7e8d4058cac0dd498c18715042",
-        "9034dc4a36ce991cc75ee5b4f8f1a15f21649e435651621acc5463ad8a9b0efc",
-        "44992bc7e1efc048b2041e448bcdbc3dcedb3d1f70815b1ac379404a6c830e39",
-        "bc5ab9bcb7b7aa665280e41819ad84465be41777c04d4e8c6bf8daf5a4a6c895",
-        "087555f42fd748066fce3820f32436cbd048ce78b79f440c570a8f0ac3bd1838",
-        "d56c421dd964f3aa83279da879245042f8135e9792af7171b9e49ecfd0cc6339",
-        "6a76bbc00cc8fca87a26acbfe00688c0302addef06a8494f875b2e6bd6e032d9",
-        "27758a88c1c2c0e696bb5e14d68f37c6588215a5ea6f1ee85fef7dcd3de991aa",
-        "aa916a0e0dfa49384da1bb1affede4af58dd4dbc43e17f248d69537db6aeda52",
-        "76fbe6842b178524d8c19ce17a58d1eb1fffa13dac07e9a9ae57fe98474194a6",
-        "ff32214898ddb5a737e7a4c55447a16976d42da34b70cacc11c3b286d695cc77",
-        "6bb336f321a83bba429c4173942eb977000014c627245839b3434da7d1055602",
-        "c666f17cf41e8a9403f610f89b0b7397352d8ac6e2e5e05e1c268fc0e6ece3d9",
-        "0ae730df9ca5854ff61b02679e3ac58aa4508ee35c5a09ba76c35e7d0ef3d45d",
-        "b703da6c798801a396d144be1c9c71e0fdb05c95e9e293386bf83c0d238ef927",
-        "35adb91998294f3c271e4ca7cba5ee1c8b94ce1265a828ff92cd206bc68d6e9c",
-        "fb3d9a05dca7b09e34164b7a3022f0ab3fc2c742d1a3771064ac9174d0de43e7",
-        "fac0b829ad7ec179ad02d8d098e633cfed44659ee1d93ae36cdb806a9110236a",
-        "a1661abed9aac01e10cd0475707d8e8f6e060eeaf6cc495ceb9f4b1ea91ef516",
-        "0f32062f6a28202f3a8ad16dde36039a9b0db5d91f80268330e3019feb418824",
-        "a003e94b26e4d4702d6bb6a7f8f0cfb98a5df61a62c358cae3660cba917f18f3",
-        "ecbd6b3388746eac2fb03e2971a518d210e15567975f930ce9bd7db89b165203",
-        "fd08ef0db9bf78d3557dd4c89c3f600c864b57930a01491e3ea2dc39a0985655",
-        "865c6c6a6c4e7784e296d16bf261fd125524d773329f3344cc63cfc7b7e12d63",
-    },
-    "aquarium-goal-v2.yaml": {
-        "28a5db7b520372b5b97685c1c9f9a8503e0680f530a016a3a4857645c1d56d3f",
-        "99ae1a42372ec91c8de98cfc61e99c1defc4c99615610bd598c57418c01ea9b5",
-        "8ae119c01a94dae12b02ff17ddee6aab90f377aadd0bc3bb08e701861e87f0cc",
-        "e22e244ad35dc856ddc93837fa46094aa7a6812af2996a7204da0db2360ba58a",
-        "21a988ceb6c741f97711624323732143a1a1f13bb43010ec0289dc0341898e95",
-        "f286964245e92c7fbedd9aa6d187a8afba3253f63c81c434d9fcd003683a292f",
-        "5f8d17becb9b673365cb01614a5ab9563b3c459ded93da60d18990eaa70e73b9",
-        "430c5423c1ddea224561970e7e5ba5c6d1b7c62c03887e9eee888e6c648a4635",
-        "f4ad2b0e66be4f141c73ff8c325c494c212dba269be499dfddca26b47540e0e2",
-        "99048bb6dba1e44446f986cb7afe0704aa05fb71177ad3cc3950aa781979506a",
-        "46ada0b0482a86ad71c09d5a5cf35c8e47f025584b87af0d4d1444b84953c0de",
-        "c17020907a437817b8a3c139a510e1cecf73b7f23e82240a58adb9a8c32aff39",
-        "0bdb966f8ee054a0312c536edbf42e6d81f0a6da35d8cd6bac4d3e13f1e0c2d7",
-        "a7b1d024de777e5535e71fa86d1bb23ce31ff69ffec1e0be20829a88ae3b2b94",
-        "a022cef14eb4f9112336c6dc20d35ebeb0abf7f08d586fc148353cb75a0d5986",
-        "b215c60ad2555d9d7f4f970fb80541278b340e93536ff32ce3ea656fadf21c4d",
-        "99dfe92a75accee69717154a13ea18b6e25a493e2674d78543f3780b8993a375",
-        "2921280e4a57e02896efb126abbd56829b6a2c99867d357ecc98413aadd15b7b",
-        "5150a2ad3b33823a8935bd445155054bb0de037436c2d4121ae0892bd94e08c4",
-        "f6d456438ba69a06fb322e4c2220bb824233c2ab239df1f68157c139ebb3a8c5",
-        "7bf4460688335c1d1985fc1171313ac42ba7f82a64d8bc8733826a4fdd116e38",
-        "90411e16758cb79a01294e008d9a091a52b341fc1e9bb968ce9521fed2910ec3",
-        "8ca12a8ba36e9dd035bc70c903b8a5a0a9e4fd6db00cf75e2448f66082ab6ac6",
-        "42eee85a406f46c3c7c40a467bfa1764d1e0b3042247b0604564ea20547f8d96",
-        "97e73a08bb10167dc93da803ba899f19388affec000b4b3014a4e032ca57569b",
-        "9ee8fb5c63ca3129e1a104c54c2e0dde0beb7939b70ab7da66431cde4ba490c7",
-        "0a9753d144c46db9e6ea81c9355545c76455a66c66f22352448d7e3d650391e7",
-        "967bf58ee75d3647c8fba3317cade43050cd3a8f39372a51b26cf56692075c21",
-        "fd247c06de794254d5785c84520e1feaa570ce273559208946a28bc84b057163",
-        "bf0eaa45855755136f9fc439ec654c6351cbec5cb1d7b50999c104bf0dda56b2",
-        "67b2faa3736b4e1a9c8264c20d39968c6f47e6e194d73ae8f49044f7561d154f",
-    },
-    "aquarium-validation-v2.yaml": {
-        "e2eeb06b55b33abf48d2acae96eee675ffb57daf580280a8db1c1e5d66e26c93",
-        "23ce1dff7afe24fc3e2aa0438db6e9c3b7a162f1e131061181018d5ec80a769a",
-        "aa9bc9da3445c795af71bcc9f558977ec9e53fa48391335dbc3a493159eabba6",
-        "71734334901b2f83788b5b87df6f1bc0506ee315ffaa423174c08e25f1d02d0c",
-        "0a5713f79a0dae3a5c39a44956ba112bda21ffe02ee0e55af55286d67b87a106",
-        "acf7498f908955a8f61632c70d57667e792d4989521f70686086e08f29879a52",
-        "a9b225b36bddbdd2e44cd0d37b9ed5967f59b222fa182bed91ab7698a46896e1",
-        "cb5cad2c4d29f72f365b7a4f95274f9cfe9d1cf112154daf529b0c4efdae5867",
-        "75d083e2812ea3cdee6774970bf5a2335607903468cb7c7554834c05d2a30e6c",
-        "c036abf9ef161b2e8a52e8dbd5e88f8565d1010dd9becfcfa33fd54d4b72d29e",
-        "16ccd090b0cf02ecb0420b6b58c5e8af14c56cc77e6407114d69a40e36ed7c50",
-        "e8048c5146a1d4ec17ca4811f6b76fa82d316bbe682b4198155b42d83586774f",
-        "0c040e6f0bd70c169b22a58a3930ec9287879a84d44a907c8ce6e5297c9966b1",
-        "17e76602d597a761720f44341de8ab33508be6dfe4bbe8ba3eaa395ea6ef9f97",
-        "78e14eff9899b2507b4a5a6f91c5353e84da792f284eb127bfe30cb8c37235e9",
-        "a9d59ad628e77a0f3131b4dcb9bb40fc3d83bb4c35ec077666caf4379c49a7a0",
-        "d3108415bc54a96c200a1189149c514428f53367eae3778c4440d23f8b55a800",
-        "2d1e9995216ac4fcdf3b08baba80a31662485fc4daa3f0bfd42e4f1ff2f4c788",
-        "423655c9d8b14c97820f36738c1ef32905bc26452113c69d886058f2bb54f8b3",
-        "46a30dc2747ccd1985d50fce95c232b38e5e566326ad9f518a388647bdadb63f",
-        "bc454955ef56d9607a9128a085177eb8557f8b24774cba59ddca3c0db88428e8",
-        "45192a644087b811eb34952576798ae4f3e85ebdf87c77fc8dc097d3c8bb2f50",
-        "9f3c0a0628f6ea820dbffee2355b949a2d2459e595ea3044d9aa53d81482eb5c",
-        "53a20b71169bb206237474342f9c33f205e347f82686a7729b1c6447312523df",
-        "aa89b01cd7007563861789304f11853e969fa0312676b8a256013dee808b7904",
-        "cc21bb59f494db3b2d0f2096809e6163aa0c98ead61c4cbdd6ad31a0dc403163",
-        "4c355c2ec35caed6e454d32364fb8d849f1a02f3772879e314e15fc20c42469b",
-        "0a70a6e7d8dc39c88a37b425256ec9b1be88d9326cd3d9a170a4aeac7e4eddef",
-        "170f0eb407c03c590f7f56314287c684ba2bd083c3e1f47831a14bf5eabe4647",
-    },
-    "aquarium-design-v2.yaml": {
-        "3ca2e4d6bd7506033a575eada996a15853334ec5e9570b86894e7ded28e94a08",
-        "932f0f1e9625a029c3d5a553ce82bd37856a57e119e612c9bd1e966cb488ccd0",
-        "d7c6dd3a2cff72bd80f85a5bc0a0e015ad0e027bffe64b01c073560913b8475a",
-        "2c01c3665e555b947d4098d19a79abbc4129daa1ce1d53427325c3e76a553bb3",
-        "0765991ad1fd1e3398c8ab07e8c852be0593c69efc65a89f9107caead5f04f43",
-        "3003bd1afb18d43c4f3d636572b78db5b911171e0eeb6add4b1bc2c7014511ae",
-        "15afa90fbf532baf8cfc5c3bd25d0aa8dc6e64a0b2b262e03dac1c4f25af580c",
-        "0f24c740ab09d4668036b26ca0958b705b35d3eb8e73fdab77553245f1a6a624",
-        "3ec77c9593427753d51b21a12c2c067554aff751f4dbc2632dada0762853dc58",
-        "4ec653b2b4d740d77bcd4826f40288d9fadd7d696a3939c197b9789dbba824b6",
-        "7582829afbb5c188c349e8f57c486a8de5eae2327e331680d7ccc09e1c6ecda8",
-    },
-    "aquarium-war-room-v2.yaml": {
-        "07e0f59d3681b37584199ba94bb37a3c0d0ead7f527b1af934cac0202f13dcc9",
-        "e370766f3ef8e057b818eca42e2757844950b4536a3d7ac8c41624154ec41cd2",
-        "0a52672bec69ead2b733b44a860bbf60c3b0028e0c8f1faf6d5827cbc0035ead",
-        "5bd3bd87eb508961d654eb66e5c210b647681d1a61e33c37fd3ae2a8d97ea65e",
-        "3866de3ecc6b101f7ac10933221f711964dd3a9a77030f3c90baf3dd739fb4f6",
-        "2a665a79048c7a4bb239ba348d77fc8d578e0edf82d50d301bae7843f48a18a8",
-        "96b5972a45e8288539e63972cd34f1a1868f334f5b60f494d3105fb0ea8d2436",
-        "d151627d3f4dc4d58b9ac35ad9dc67f627bbf39b6f475a3817458fc926adb8ad",
-        "422f063e6aa126cdb49590e1565f0927f07a70b4d7f02c574d5bebb9839bcd2b",
-        "ca9f2363107b315e829ba9f0357d35cbc242d07fbbf5a4702868bbb781dee1cb",
-        "c8ce6585a735eb3a159a6f14f40d3dd413cc33812b254e10703c76b3d49dddd9",
-    },
-}
+PODWAY_PROCEDURES = tuple(name for pair in PODWAY_PAIRS for name in pair)
+LEGACY_V2_PODWAY_PROCEDURES = tuple(
+    f"aquarium-{family}-v2.yaml" for family in PODWAY_FAMILIES
+)
 
-# Current handler compatibility is derived from the canonical Procedure structure.
-# Prior canonical digests identify preserved source snapshots; current handler
-# readiness separately checks the required branches and acceptance evidence.
 LEGACY_PODWAY_PROCEDURES = (
     "root-kernel-task-v2.yaml",
     "root-kernel-goal-v2.yaml",
@@ -795,22 +669,6 @@ def supported_podway_version(version: str | None) -> bool:
     return supported_stable_version(version, PODWAY_MINIMUM_VERSION)
 
 
-def podway_v025_workaround_bytes(name: str, source: bytes) -> bytes | None:
-    if name == "aquarium-goal-v2.yaml":
-        declaration = b"        max_total_length: 1000000\n"
-        if source.count(declaration) != 1:
-            return None
-        return source.replace(declaration, b"", 1)
-    if name in {"aquarium-task-v2.yaml", "aquarium-validation-v2.yaml"}:
-        declaration = (
-            b"        max_item_length: 1200\n        max_total_length: 1000000\n"
-        )
-        if source.count(declaration) != 1:
-            return None
-        return source.replace(declaration, b"        max_item_length: 1000\n", 1)
-    return None
-
-
 def podway_handler_structure(value: Any) -> Any:
     prose_keys = {
         "criteria",
@@ -837,373 +695,84 @@ def podway_handler_structure(value: Any) -> Any:
     return value
 
 
-def podway_handler_shape_reasons(
-    definitions: dict[Any, Any], raw_nodes: list[Any]
-) -> list[str]:
-    """Return bounded diagnostics for nested containers consumed below."""
-    reasons: list[str] = []
-    for definition_id, definition in definitions.items():
-        if not isinstance(definition_id, str) or not isinstance(definition, dict):
-            reasons.append(f"malformed_definition:{definition_id}")
-            continue
-        if "items" in definition:
-            items = definition["items"]
-            if not isinstance(items, list):
-                reasons.append(f"malformed_items:{definition_id}")
-                continue
-            for index, item in enumerate(items):
-                if not isinstance(item, dict):
-                    reasons.append(f"malformed_item:{definition_id}:{index}")
-                    continue
-                if "choices" in item:
-                    choices = item["choices"]
-                    if not (
-                        isinstance(choices, list)
-                        and choices
-                        and all(
-                            isinstance(choice, str) and choice.strip()
-                            for choice in choices
-                        )
-                    ):
-                        item_id = item.get("id")
-                        reasons.append(
-                            f"malformed_choices:{definition_id}:{item_id or index}"
-                        )
-
-    for index, node in enumerate(raw_nodes):
-        if not isinstance(node, dict):
-            reasons.append(f"malformed_graph_node:{index}")
-            continue
-        node_id = node.get("id")
-        node_label = node_id if isinstance(node_id, str) else str(index)
-        if "evidence_from" not in node:
-            continue
-        evidence_from = node["evidence_from"]
-        if not isinstance(evidence_from, list):
-            reasons.append(f"malformed_evidence_from:{node_label}")
-            continue
-        for evidence_index, entry in enumerate(evidence_from):
-            if not isinstance(entry, dict) or not isinstance(entry.get("node"), str):
-                reasons.append(
-                    f"malformed_evidence_source:{node_label}:{evidence_index}"
-                )
-                continue
-            if "items" not in entry:
-                continue
-            selected_items = entry["items"]
-            if not (
-                isinstance(selected_items, list)
-                and selected_items
-                and all(
-                    isinstance(item_id, str) and item_id.strip()
-                    for item_id in selected_items
-                )
-            ):
-                reasons.append(
-                    f"malformed_evidence_items:{node_label}:{evidence_index}"
-                )
-    return reasons
-
-
-def inspect_podway_review_routes(
-    content: bytes | None, *, qualified: bool = False
-) -> dict[str, str]:
-    """Qualify current routes from every review-route declaration in the snapshot."""
-    routes = ("mulgae", "herdr", "subagent-review", "waived")
-    unverified = dict.fromkeys(routes, "unverified")
-    if content is None or yaml is None or not qualified:
-        return unverified
-    try:
-        document = yaml.safe_load(content)
-    except (UnicodeDecodeError, yaml.YAMLError):
-        return unverified
-    if not isinstance(document, dict):
-        return unverified
-    definitions = document.get("node_definitions")
-    if not isinstance(definitions, dict):
-        return unverified
-    declarations = []
-    for definition in definitions.values():
-        if not isinstance(definition, dict):
-            return unverified
-        items = definition.get("items", [])
-        if not isinstance(items, list):
-            return unverified
-        for item in items:
-            if not isinstance(item, dict):
-                return unverified
-            if item.get("id") != "review-route":
-                continue
-            choices = item.get("choices")
-            if (
-                item.get("type") != "choice"
-                or not isinstance(choices, list)
-                or not choices
-                or not all(isinstance(choice, str) for choice in choices)
-            ):
-                return unverified
-            declarations.append(set(choices))
-    if not declarations:
-        return unverified
-    supported = set.intersection(*declarations)
-    return {route: "ready" if route in supported else "unavailable" for route in routes}
-
-
-def inspect_podway_handler_contract(
-    name: str, content: bytes | None, canonical_content: bytes | None
-) -> tuple[str, list[str]]:
-    """Check only the structural Procedure surface consumed by Aquarium handlers."""
-    if content is None:
-        return "not_checked", ["procedure_bytes_unavailable"]
-    if yaml is None:
-        return "not_checked", ["pyyaml_unavailable"]
-    try:
-        document = yaml.safe_load(content)
-    except (UnicodeDecodeError, yaml.YAMLError):
-        return "not_checked", ["procedure_yaml_unreadable"]
-    if not isinstance(document, dict):
-        return "incompatible", ["procedure_document_invalid"]
-
-    if canonical_content is None:
-        return "not_checked", ["canonical_procedure_unavailable"]
-    try:
-        canonical = yaml.safe_load(canonical_content)
-    except (UnicodeDecodeError, yaml.YAMLError):
-        return "not_checked", ["canonical_procedure_unreadable"]
-    if not isinstance(canonical, dict):
-        return "not_checked", ["canonical_procedure_invalid"]
-
-    definitions = document.get("node_definitions")
-    graph = document.get("graph")
-    raw_nodes = graph.get("nodes") if isinstance(graph, dict) else None
-    if not isinstance(definitions, dict) or not isinstance(raw_nodes, list):
-        return "incompatible", ["procedure_structure_missing"]
-
-    shape_reasons = podway_handler_shape_reasons(definitions, raw_nodes)
-    if shape_reasons:
-        return "incompatible", sorted(set(shape_reasons))
-
-    nodes = {
-        node.get("id"): node
-        for node in raw_nodes
-        if isinstance(node, dict) and isinstance(node.get("id"), str)
-    }
-    canonical_definitions = canonical.get("node_definitions")
-    canonical_graph = canonical.get("graph")
-    canonical_nodes = (
-        canonical_graph.get("nodes") if isinstance(canonical_graph, dict) else None
+def inspect_podway_review_routes(base, group, *, qualified):
+    """Verify the scoped check against the shipped v3 operation signature."""
+    routes = dict.fromkeys(
+        ("mulgae", "herdr", "subagent-review", "waived"), "unverified"
     )
-    if not isinstance(canonical_definitions, dict) or not isinstance(
-        canonical_nodes, list
+    if not qualified:
+        return routes
+    path = (
+        Path(__file__).resolve().parents[3]
+        / "assets/adaptive/capability-signatures-v3.json"
+    )
+    signature = json.loads(path.read_bytes())["aquarium.shared.review-route-binding/v3"]
+    field = "review-route-binding-check"
+    expected = {
+        key: value
+        for key, value in signature["fields"][field].items()
+        if key not in {"relation", "scopes"}
+    }
+    definitions = group["node_definitions"]
+    for items in (
+        base["execution_group"]["result_items"],
+        [
+            item
+            for node in group["graph"]["nodes"]
+            for item in definitions[node["use"]].get("items", [])
+        ],
     ):
-        return "not_checked", ["canonical_procedure_structure_missing"]
-
-    contract: dict[str, Any] = {
-        "nodes": {
-            node["id"]
-            for node in canonical_nodes
-            if isinstance(node, dict) and isinstance(node.get("id"), str)
-        },
-        "definition_items": {},
-        "definition_choices": {},
-        "check_results": {},
-        "routes": {},
-        "evidence": {},
-        "delegation": {},
-    }
-    for definition_id, definition in canonical_definitions.items():
-        if not isinstance(definition_id, str) or not isinstance(definition, dict):
-            continue
-        items = definition.get("items")
-        if not isinstance(items, list):
-            continue
-        required_items = {
-            item["id"]
-            for item in items
-            if isinstance(item, dict) and isinstance(item.get("id"), str)
-        }
-        if required_items:
-            contract["definition_items"][definition_id] = required_items
-        for item in items:
-            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
-                continue
-            choices = item.get("choices")
-            if isinstance(choices, list) and choices:
-                contract["definition_choices"][(definition_id, item["id"])] = set(
-                    choices
-                )
-            if item.get("type") == "check_result":
-                contract["check_results"][(definition_id, item["id"])] = {
-                    "operation_id": item.get("operation_id"),
-                    "operation_digest": item.get("operation_digest"),
-                    "required": item.get("required"),
-                    "required_when": item.get("required_when"),
-                }
-    for node in canonical_nodes:
-        if not isinstance(node, dict) or not isinstance(node.get("id"), str):
-            continue
-        node_id = node["id"]
-        if "delegation" in node:
-            contract["delegation"][node_id] = node["delegation"]
-        routes = node.get("routes")
-        if isinstance(routes, dict) and routes:
-            contract["routes"][node_id] = {
-                option: route.get("to")
-                for option, route in routes.items()
-                if isinstance(option, str) and isinstance(route, dict)
-            }
-        evidence_from = node.get("evidence_from")
-        if isinstance(evidence_from, list) and evidence_from:
-            contract["evidence"][node_id] = {
-                (entry["node"], item)
-                for entry in evidence_from
-                if isinstance(entry, dict) and isinstance(entry.get("node"), str)
-                for item in (entry.get("items") or [None])
-            }
-    reasons: list[str] = []
-    for node_id in sorted(contract["nodes"]):
-        node = nodes.get(node_id)
-        if isinstance(node, dict) and node.get("delegation") != contract[
-            "delegation"
-        ].get(node_id):
-            reasons.append(f"incompatible_delegation:{node_id}")
-    missing_nodes = sorted(contract.get("nodes", set()) - nodes.keys())
-    if missing_nodes:
-        reasons.append("missing_required_nodes:" + ",".join(missing_nodes))
-
-    for definition_id, required_items in contract.get("definition_items", {}).items():
-        definition = definitions.get(definition_id)
-        items = definition.get("items") if isinstance(definition, dict) else None
-        present_items = {
-            item.get("id")
-            for item in items or []
-            if isinstance(item, dict) and isinstance(item.get("id"), str)
-        }
-        missing_items = sorted(required_items - present_items)
-        if missing_items:
-            reasons.append(
-                f"missing_required_items:{definition_id}:" + ",".join(missing_items)
-            )
-
-    for (definition_id, item_id), required_choices in contract.get(
-        "definition_choices", {}
-    ).items():
-        definition = definitions.get(definition_id)
-        items = definition.get("items") if isinstance(definition, dict) else None
-        item = next(
-            (
-                candidate
-                for candidate in items or []
-                if isinstance(candidate, dict) and candidate.get("id") == item_id
-            ),
-            None,
-        )
-        observed_choices = (
-            set(item.get("choices", [])) if isinstance(item, dict) else set()
-        )
-        if not required_choices.issubset(observed_choices):
-            reasons.append(f"missing_required_choices:{definition_id}:{item_id}")
-
-    for (definition_id, item_id), expected in contract.get("check_results", {}).items():
-        definition = definitions.get(definition_id)
-        items = definition.get("items") if isinstance(definition, dict) else None
-        item = next(
-            (
-                candidate
-                for candidate in items or []
-                if isinstance(candidate, dict) and candidate.get("id") == item_id
-            ),
-            None,
-        )
-        observed = (
-            {
-                "operation_id": item.get("operation_id"),
-                "operation_digest": item.get("operation_digest"),
-                "required": item.get("required"),
-                "required_when": item.get("required_when"),
-            }
-            if isinstance(item, dict)
-            else None
-        )
-        if observed != expected:
-            reasons.append(f"incompatible_check_result:{definition_id}:{item_id}")
-
-    for node_id, required_routes in contract.get("routes", {}).items():
-        node = nodes.get(node_id)
-        routes = node.get("routes") if isinstance(node, dict) else None
-        for option, destination in required_routes.items():
-            route = routes.get(option) if isinstance(routes, dict) else None
-            if not isinstance(route, dict) or route.get("to") != destination:
-                reasons.append(f"incompatible_route:{node_id}:{option}")
-
-    for node_id, required_evidence in contract.get("evidence", {}).items():
-        node = nodes.get(node_id)
-        evidence_from = node.get("evidence_from") if isinstance(node, dict) else None
-        observed_evidence = {
-            (entry.get("node"), item)
-            for entry in evidence_from or []
-            if isinstance(entry, dict) and isinstance(entry.get("node"), str)
-            for item in (entry.get("items") or [None])
-        }
-        missing_evidence = sorted(
-            required_evidence - observed_evidence,
-            key=lambda item: (item[0], item[1] or ""),
-        )
-        if missing_evidence:
-            reasons.append(
-                f"missing_required_evidence:{node_id}:"
-                + ",".join(
-                    f"{source}:{item or '*'}" for source, item in missing_evidence
-                )
-            )
-
-    used_definitions = {
-        node.get("use")
-        for node in raw_nodes
-        if isinstance(node, dict) and isinstance(node.get("use"), str)
-    }
-    missing_instructions = sorted(
-        definition_id
-        for definition_id in used_definitions
-        if isinstance(definitions.get(definition_id), dict)
-        and definitions[definition_id].get("type") == "action"
-        and not (
-            isinstance(definitions[definition_id].get("instructions"), list)
-            and definitions[definition_id]["instructions"]
-            and all(
-                isinstance(instruction, str) and instruction.strip()
-                for instruction in definitions[definition_id]["instructions"]
-            )
-        )
-    )
-    if missing_instructions:
-        reasons.append("missing_action_instructions:" + ",".join(missing_instructions))
-
-    if reasons:
-        return "incompatible", reasons
-    if podway_handler_structure(document) != podway_handler_structure(canonical):
-        return "unqualified", ["unrecognized_semantic_customization"]
-    return "compatible", []
+        checks = [item for item in items if item.get("id") == field]
+        if not checks or any(
+            any(item.get(key) != value for key, value in expected.items())
+            for item in checks
+        ):
+            return routes
+    return dict.fromkeys(routes, "ready")
 
 
-def podway_delegated_placements(content: bytes | None) -> list[str] | None:
-    if content is None or yaml is None:
+def podway_document(content, schema, name):
+    if yaml is None or content is None:
         return None
     try:
         document = yaml.safe_load(content)
-    except (UnicodeDecodeError, yaml.YAMLError):
+    except (UnicodeError, yaml.YAMLError):
         return None
-    graph = document.get("graph") if isinstance(document, dict) else None
-    nodes = graph.get("nodes") if isinstance(graph, dict) else None
-    if not isinstance(nodes, list):
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != schema
+        or document.get("id") != Path(name).stem
+        or not isinstance(document.get("version"), str)
+    ):
         return None
-    return [
-        node["id"]
-        for node in nodes
-        if isinstance(node, dict)
-        and isinstance(node.get("id"), str)
-        and "delegation" in node
-    ]
+    return document
+
+
+def podway_pair_interface(base, group):
+    try:
+        base_nodes, group_nodes = base["graph"]["nodes"], group["graph"]["nodes"]
+        if not all(
+            isinstance(nodes, list) and all(isinstance(node, dict) for node in nodes)
+            for nodes in (base_nodes, group_nodes)
+        ):
+            return False
+        contract = base["execution_group"]
+        anchor = next(node for node in base_nodes if node["id"] == contract["anchor"])
+        (terminal,) = (node for node in group_nodes if node.get("terminal") is True)
+        anchor_definition = base["node_definitions"][anchor["use"]]
+        terminal_definition = group["node_definitions"][terminal["use"]]
+        items = {item["id"]: item for item in anchor_definition["items"]}
+        return (
+            anchor_definition["type"] == terminal_definition["type"] == "action"
+            and "skip" not in anchor
+            and anchor["next"] == contract["success_return"]
+            and [items[name] for name in contract["plan_inputs"]]
+            == group["plan_inputs"]
+            and contract["result_items"] == terminal_definition["items"]
+            and "next" not in terminal
+        )
+    except (KeyError, TypeError, ValueError, StopIteration):
+        return False
 
 
 def supported_sanho_version(version: str | None) -> bool:
@@ -2059,6 +1628,53 @@ def agent_skill_ready(agent_skill: dict[str, Any]) -> bool:
     return agent_skill.get("status") == "configured"
 
 
+def podway_runtime_error_details(code, details):
+    if not isinstance(details, dict):
+        return None
+    if code == "LEGACY_RUNTIME_STATE_UNSUPPORTED":
+        version = details.get("store_schema_version")
+        markers = details.get("markers")
+        valid = (
+            details.get("schema")
+            == "podway.legacy-runtime-state-unsupported-details/v2"
+            and "store_schema_version" in details
+            and (version is None or type(version) is int and 1 <= version <= 15)
+            and isinstance(markers, list)
+            and all(isinstance(marker, str) for marker in markers)
+            and len(set(markers)) == len(markers)
+            and set(markers)
+            <= {
+                "reset.marker",
+                "workspace-removal.marker",
+                "mode-switch.json",
+                "development-v2.marker",
+            }
+            and isinstance(details.get("recovery"), dict)
+        )
+        return details if valid else None
+    if code == "WORKSPACE_CONTRACT_MISMATCH":
+        version = details.get("actual_product_version")
+        valid = (
+            details.get("schema") == "podway.workspace-contract-mismatch-details/v2"
+            and "actual_product_version" in details
+            and (
+                version is None
+                or isinstance(version, str)
+                and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version)
+            )
+            and all(
+                isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+                for digest in (
+                    details.get("expected_contract_manifest_digest"),
+                    details.get("actual_contract_manifest_digest"),
+                )
+            )
+            and isinstance(details.get("recovery"), dict)
+        )
+        return details if valid else None
+    return details
+
+
 def normalize_podway_envelope(
     probe: dict[str, Any],
     command: str,
@@ -2092,9 +1708,13 @@ def normalize_podway_envelope(
         else:
             normalized["error_code"] = "unrecognized_podway_error"
         normalized["output_schema"] = schema
-        if code in {"WORKSPACE_CONTRACT_MISMATCH", "CRITERION_CITATION_INVALID"}:
-            details = envelope.get("details")
-            if isinstance(details, dict):
+        if code in {
+            "WORKSPACE_CONTRACT_MISMATCH",
+            "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+            "CRITERION_CITATION_INVALID",
+        }:
+            details = podway_runtime_error_details(code, envelope.get("details"))
+            if details is not None:
                 normalized["native_details"] = details
         return normalized, None
     if schema != "podway.output/v4":
@@ -5185,495 +4805,420 @@ def inspect_ouroboros(
     return tool
 
 
+def trusted_skill_presence(name: str) -> dict[str, Any]:
+    path = Path.home() / ".agents" / "skills" / name
+    return {
+        "canonical_path": str(path),
+        "present": path.exists(),
+        "verification_scope": "presence_only",
+    }
+
+
+def podway_version_from_probe(probe):
+    payload = probe.get("result")
+    return (
+        version_from_probe(probe)
+        if isinstance(payload, dict) and payload.get("name") == "podway"
+        else None
+    )
+
+
+def podway_status_cursor(workspace, cursor, base_digest):
+    uuid_pattern = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+
+    def valid_uuid(value):
+        return isinstance(value, str) and re.fullmatch(uuid_pattern, value) is not None
+
+    goal, selected, attempt = (
+        cursor.get(key) for key in ("goal_revision", "selected_group", "attempt")
+    )
+    return (
+        valid_uuid(workspace)
+        and valid_uuid(cursor.get("session"))
+        and type(cursor.get("session_revision")) is int
+        and cursor["session_revision"] >= 0
+        and {"goal_revision", "attempt", "selected_group"} <= cursor.keys()
+        and (goal is None or type(goal) is int and goal >= 1)
+        and (selected is None or valid_uuid(selected))
+        and (
+            attempt is None
+            or isinstance(attempt, dict)
+            and valid_uuid(attempt.get("attempt"))
+            and attempt.get("session") == cursor["session"]
+            and attempt.get("base_digest") == base_digest
+        )
+    )
+
+
 def inspect_podway(
     repository: Path,
     timeout_seconds: float,
     agent_skill: dict[str, Any] | None = None,
     executable: str | None = None,
+    *,
+    authoring_skill: dict[str, Any] | None = None,
+    check_managed: bool = True,
 ) -> dict[str, Any]:
     tool = base_tool("podway")
     if executable is not None:
-        tool["executable"] = executable
-        tool["installed"] = True
-    tool["agent_skill"] = (
-        agent_skill
+        tool.update(executable=executable, installed=True)
+    skills = {
+        "use-podway": agent_skill
         if agent_skill is not None
-        else inspect_agent_skill("use-podway", PODWAY_SKILL_FILES)
-    )
-    tool["platform"] = {
-        "system": platform.system(),
-        "machine": platform.machine(),
-        "supported": platform.system() == "Darwin"
-        and platform.machine() in {"arm64", "aarch64"},
+        else trusted_skill_presence("use-podway"),
+        "create-podway-procedure": authoring_skill
+        if authoring_skill is not None
+        else trusted_skill_presence("create-podway-procedure"),
     }
-    managed: list[dict[str, Any]] = []
-    review_route_bytes: dict[str, bytes | None] = {}
-    legacy_managed: list[dict[str, Any]] = []
-    present_count = 0
-    legacy_present_count = 0
-    tracked_count = 0
-    for name in PODWAY_PROCEDURES:
-        source = PODWAY_SOURCE_DIRECTORY / name
-        target = repository / ".podway" / "procedures" / name
-        relative_path = str(target.relative_to(repository))
-        source_present, source_symlinked = safe_managed_file_state(
-            source, PODWAY_SOURCE_DIRECTORY
-        )
-        present, symlinked = safe_managed_file_state(target, repository)
-        source_digest = file_sha256(source) if source_present else None
-        target_digest = file_sha256(target) if present else None
-        source_bytes = file_bytes(source) if source_present else None
-        target_bytes = file_bytes(target) if present else None
-        if name in {
-            "aquarium-task-v2.yaml",
-            "aquarium-goal-v2.yaml",
-            "aquarium-validation-v2.yaml",
-        }:
-            review_route_bytes[relative_path] = target_bytes
-        matching = (
-            present
-            and not symlinked
-            and source_present
-            and not source_symlinked
-            and source_digest is not None
-            and target_digest == source_digest
-        )
-        workaround = (
-            podway_v025_workaround_bytes(name, source_bytes)
-            if source_bytes is not None
-            else None
-        )
-        if symlinked or source_symlinked:
-            source_state = "unsafe"
-            update_explanation = "unsafe"
-        elif not present:
-            source_state = "missing"
-            update_explanation = "missing"
-        elif not source_present:
-            source_state = "unsafe"
-            update_explanation = "unsafe"
-        elif matching:
-            source_state = "canonical"
-            update_explanation = "current_canonical"
-        elif target_digest in PODWAY_PRIOR_CANONICAL_SHA256[name]:
-            source_state = "pending_validation"
-            update_explanation = "prior_canonical"
-        elif workaround is not None and target_bytes == workaround:
-            source_state = "pending_validation"
-            update_explanation = "podway_v0.2.5_workaround"
-        else:
-            source_state = "pending_validation"
-            update_explanation = "local_customization"
-        tracked = present and tracked_by_git(repository, relative_path, timeout_seconds)
-        handler_contract_status, handler_contract_reasons = (
-            inspect_podway_handler_contract(name, target_bytes, source_bytes)
-        )
-        present_count += int(present or symlinked)
-        tracked_count += int(tracked)
-        managed.append(
-            {
-                "path": relative_path,
-                "present": present,
-                "symlinked": symlinked,
-                "tracked": tracked,
-                "source_sha256": source_digest,
-                "installed_sha256": target_digest,
-                "matches_source": matching,
-                "source_state": source_state,
-                "update_explanation": update_explanation,
-                "expected_procedure_id": Path(name).stem,
-                "handler_contract_status": handler_contract_status,
-                "handler_contract_reasons": handler_contract_reasons,
-                "delegated_placements": podway_delegated_placements(target_bytes),
-                "review_route_readiness": (
-                    inspect_podway_review_routes(None)
-                    if relative_path in review_route_bytes
-                    else {}
-                ),
-            }
-        )
-    for name in LEGACY_PODWAY_PROCEDURES:
-        target = repository / ".podway" / "procedures" / name
-        relative_path = str(target.relative_to(repository))
-        present, symlinked = safe_managed_file_state(target, repository)
-        legacy_present_count += int(present or symlinked)
-        legacy_managed.append(
-            {
-                "path": relative_path,
-                "present": present,
-                "symlinked": symlinked,
-                "tracked": present
-                and tracked_by_git(repository, relative_path, timeout_seconds),
-            }
-        )
-    tool["configuration"] = [
-        configuration_entry(repository, ".podway/config.yaml", timeout_seconds),
-        configuration_entry(repository, ".podway/.gitignore", timeout_seconds),
-        configuration_entry(repository, ".podway/runtime/", timeout_seconds),
-    ]
-    tool["managed_procedures"] = managed
-    tool["legacy_managed_procedures"] = legacy_managed
-    tool["migration_kinds"] = {
-        "product_rename": legacy_present_count > 0,
+    skill_ready = all(agent_skill_ready(entry) for entry in skills.values())
+    tool.update(
+        agent_skill=skills["use-podway"],
+        agent_skills=skills,
+        global_skill_readiness="ready" if skill_ready else "degraded",
+        platform={
+            "system": platform.system(),
+            "machine": platform.machine(),
+            "supported": platform.system() == "Darwin"
+            and platform.machine() in {"arm64", "aarch64"},
+        },
+    )
+
+    def inventory(name):
+        path = repository / ".podway/procedures" / name
+        relative = str(path.relative_to(repository))
+        present, symlinked = safe_managed_file_state(path, repository)
+        return {
+            "path": relative,
+            "present": present,
+            "symlinked": symlinked,
+            "tracked": present
+            and tracked_by_git(repository, relative, timeout_seconds),
+        }
+
+    product_legacy = [inventory(name) for name in LEGACY_PODWAY_PROCEDURES]
+    procedure_legacy = [inventory(name) for name in LEGACY_V2_PODWAY_PROCEDURES]
+    migration = {
+        "product_rename": any(
+            row["present"] or row["symlinked"] for row in product_legacy
+        ),
+        "procedure_v3": any(
+            row["present"] or row["symlinked"] for row in procedure_legacy
+        ),
         "runtime_contract": False,
     }
-    tool["migration_required"] = any(tool["migration_kinds"].values())
-    tool["readiness_status"] = (
-        "not_configured"
-        if present_count == 0 and legacy_present_count == 0
-        else "degraded"
+    configuration = [
+        configuration_entry(repository, name, timeout_seconds)
+        for name in (".podway/config.yaml", ".podway/.gitignore", ".podway/runtime/")
+    ]
+    tool.update(
+        configuration=configuration,
+        managed_procedures=[],
+        managed_pairs=[],
+        legacy_managed_procedures=product_legacy + procedure_legacy,
+        migration_kinds=migration,
+        legacy_state_detected=False,
+        version_supported=False,
+        identity=None,
+        readiness_status="not_configured",
     )
-    tool["legacy_state_detected"] = False
-    tool["version_supported"] = False
-    tool["identity"] = None
-    tool["runtime_readiness"] = {
-        "state": "unavailable",
-        "session_procedure": None,
-        "session_lifecycle": None,
-        "session_contract_supported": None,
-    }
-    if not tool["installed"]:
-        for entry in managed:
-            if entry["source_state"] in {"canonical", "pending_validation"}:
-                entry["source_state"] = "unverifiable"
-        tool["probes"]["version"] = skipped_probe("executable_missing")
-        tool["probes"]["identity"] = skipped_probe("executable_missing")
-        tool["probes"]["doctor"] = skipped_probe("executable_missing")
-        tool["probes"]["session_status"] = skipped_probe("executable_missing")
-        if present_count or legacy_present_count:
-            tool["status"] = "degraded"
-            tool["readiness_status"] = "degraded"
-        return tool
-    version_probe = json_probe(
-        [tool["executable"], "--contract-generation", "2", "version", "--json"],
-        repository,
-        timeout_seconds,
+    command = [tool["executable"], "--contract-generation", "2"]
+
+    def probe(arguments):
+        return json_probe(command + arguments, repository, timeout_seconds)
+
+    version_probe = (
+        probe(["version", "--json"])
+        if tool["installed"]
+        else skipped_probe("executable_missing")
     )
     tool["probes"]["version"] = normalized_probe(version_probe)
-    tool["version"] = version_from_probe(version_probe)
+    tool["version"] = podway_version_from_probe(version_probe)
     tool["version_supported"] = supported_podway_version(tool["version"])
-
-    identity_probe = (
-        json_probe(
-            [
-                tool["executable"],
-                "--contract-generation",
-                "2",
-                "--json",
-                "version",
-                "--identity",
-            ],
-            repository,
-            timeout_seconds,
-        )
-        if tool["version_supported"]
-        else skipped_probe("unsupported_version")
+    supported = tool["version_supported"] and tool["platform"]["supported"]
+    reason = "executable_missing" if not tool["installed"] else "unsupported_version"
+    identity_probe, identity = normalize_podway_identity(
+        probe(["--json", "version", "--identity"])
+        if supported
+        else skipped_probe(reason)
     )
-    normalized_identity, identity = normalize_podway_identity(identity_probe)
-    tool["probes"]["identity"] = normalized_identity
+    tool["probes"]["identity"] = identity_probe
     tool["identity"] = identity
     identity_ok = bool(
-        normalized_identity["ok"]
+        version_probe["ok"]
+        and identity_probe["ok"]
         and identity is not None
         and normalized_version(identity["version"])
         == normalized_version(tool["version"])
     )
 
-    initialized = tool["configuration"][0]["present"]
-    session_contract_ok = True
-    native_session_contract_ok = True
-    native_session_procedure = None
-    native_session_lifecycle = None
-    if initialized:
-        doctor_probe = json_probe(
-            [
-                tool["executable"],
-                "--contract-generation",
-                "2",
-                "--worktree",
-                str(repository),
-                "doctor",
-                "--json",
-            ],
-            repository,
-            timeout_seconds,
+    initialized = configuration[0]["present"]
+    doctor = session = skipped_probe(
+        "workspace_not_initialized" if identity_ok else reason
+    )
+    doctor_ok = not initialized
+    native_session_ok = not initialized
+    session_procedure = lifecycle = None
+    if initialized and identity_ok:
+        scope = ["--worktree", str(repository), "--json"]
+        doctor, doctor_data = normalize_podway_envelope(
+            probe(scope + ["doctor"]), "workspace.doctor"
         )
-        session_probe = json_probe(
-            [
-                tool["executable"],
-                "--contract-generation",
-                "2",
-                "--worktree",
-                str(repository),
-                "--json",
-                "status",
-            ],
-            repository,
-            timeout_seconds,
+        doctor_ok = bool(
+            doctor["ok"] and doctor_data and doctor_data.get("healthy") is True
         )
-        normalized_doctor, doctor_payload = normalize_podway_envelope(
-            doctor_probe, "workspace.doctor"
-        )
-        normalized_session, session_result = normalize_podway_envelope(
-            session_probe,
+        if doctor_data is not None:
+            doctor["result"] = {"healthy": doctor_ok}
+        session, status = normalize_podway_envelope(
+            probe(scope + ["status"]),
             "session.status",
             (
-                "podway.status-result/v5",
-                "podway.compact-status-result/v5",
+                "podway.observation-result/v7",
+                "podway.scoped-compact-status-result/v1",
+                "podway.scoped-verbose-status-result/v1",
             ),
         )
-        if isinstance(doctor_payload, dict) and isinstance(
-            doctor_payload.get("healthy"), bool
+        native_session_ok = session.get("error_code") == "SESSION_NOT_FOUND"
+        if (
+            status is not None
+            and status["schema"] == "podway.scoped-verbose-status-result/v1"
         ):
-            normalized_doctor["result"] = {"healthy": doctor_payload["healthy"]}
-        session_payload_valid = False
-        native_session_payload_valid = False
-        if isinstance(session_result, dict):
-            procedure = session_result.get("procedure")
-            session = session_result.get("session")
-            current = session_result.get("current")
-            node = current.get("node") if isinstance(current, dict) else None
-            delegation = session_result.get("delegation")
-            delegation_valid = delegation is None or (
-                isinstance(delegation, dict)
-                and isinstance(delegation.get("state"), str)
-                and bool(delegation["state"])
-            )
-            normalized_session["result"] = {
-                "procedure_present": isinstance(procedure, dict),
-                "procedure_schema_valid": isinstance(procedure, dict)
-                and procedure.get("schema") == "podway.procedure/v2",
-                "goal_revision": session_result.get("goal_revision")
-                if isinstance(session_result.get("goal_revision"), int)
-                and not isinstance(session_result.get("goal_revision"), bool)
-                else None,
-                "session_present": isinstance(session, dict),
-                "session_lifecycle": session.get("lifecycle")
-                if isinstance(session, dict)
-                and isinstance(session.get("lifecycle"), str)
-                and session.get("lifecycle")
-                in {"prepared", "running", "completed", "cancelled"}
-                else None,
-                "session_revision": session.get("revision")
-                if isinstance(session, dict)
-                and isinstance(session.get("revision"), int)
-                and not isinstance(session.get("revision"), bool)
-                else None,
-                "current_graph_node_present": isinstance(node, dict)
-                and isinstance(node.get("graph_node_id"), str),
-            }
-            allowed_procedure_ids = {Path(name).stem for name in PODWAY_PROCEDURES}
-            native_session_payload_valid = bool(
-                delegation_valid
-                and isinstance(procedure, dict)
-                and procedure.get("schema") == "podway.procedure/v2"
-                and isinstance(procedure.get("id"), str)
-                and re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", procedure["id"])
-                and len(procedure["id"]) <= 64
-                and isinstance(procedure.get("version"), str)
-                and 1 <= len(procedure["version"]) <= 64
-                and isinstance(procedure.get("digest"), str)
-                and re.fullmatch(r"sha256:[0-9A-Za-z._-]{1,128}", procedure["digest"])
-                and isinstance(session, dict)
-                and isinstance(session.get("id"), str)
-                and re.fullmatch(
-                    r"[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
-                    session["id"],
-                    re.IGNORECASE,
+            status = status.get("observation")
+            if (
+                not isinstance(status, dict)
+                or status.get("schema") != "podway.observation-result/v7"
+            ):
+                status = None
+                session.update(ok=False, error_code="invalid_result")
+        if status is not None:
+            base, cursor = status.get("base"), status.get("cursor")
+            if isinstance(base, dict) and isinstance(cursor, dict):
+                fields = ("id", "version", "digest")
+                item = {field: base.get(field) for field in fields}
+                lifecycle = status.get("lifecycle")
+                native_session_ok = bool(
+                    session["ok"]
+                    and all(isinstance(item[key], str) and item[key] for key in fields)
+                    and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", item["id"])
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", item["digest"])
+                    and podway_status_cursor(
+                        status.get("workspace"), cursor, item["digest"]
+                    )
+                    and lifecycle in {"prepared", "running", "completed", "cancelled"}
                 )
-                and isinstance(session.get("lifecycle"), str)
-                and session.get("lifecycle")
-                in {"prepared", "running", "completed", "cancelled"}
-                and isinstance(session.get("revision"), int)
-                and not isinstance(session.get("revision"), bool)
-            )
-            session_payload_valid = native_session_payload_valid and (
-                procedure["id"] in allowed_procedure_ids
-                and re.fullmatch(r"\d+", procedure["version"]) is not None
-            )
-            if native_session_payload_valid:
-                native_session_procedure = {
-                    field: procedure[field] for field in ("id", "version", "digest")
+                if native_session_ok:
+                    session_procedure = item
+                session["result"] = {
+                    "procedure_present": True,
+                    "procedure_schema_valid": native_session_ok,
+                    "session_present": True,
+                    "session_lifecycle": lifecycle,
+                    "session_revision": cursor.get("session_revision"),
+                    "goal_revision": cursor.get("goal_revision"),
+                    "current_graph_node_present": isinstance(
+                        cursor.get("attempt"), dict
+                    ),
                 }
-                native_session_lifecycle = session["lifecycle"]
-        tool["probes"]["doctor"] = normalized_doctor
-        tool["probes"]["session_status"] = normalized_session
-        session_contract_ok = (
-            normalized_session["ok"] and session_payload_valid
-        ) or normalized_session.get("error_code") == "SESSION_NOT_FOUND"
-        native_session_contract_ok = (
-            normalized_session["ok"] and native_session_payload_valid
-        ) or normalized_session.get("error_code") == "SESSION_NOT_FOUND"
-        tool["migration_kinds"]["runtime_contract"] = any(
-            probe.get("error_code")
-            in {"LEGACY_RUNTIME_STATE_UNSUPPORTED", "WORKSPACE_CONTRACT_MISMATCH"}
-            for probe in (normalized_doctor, normalized_session)
+        if status is not None and not native_session_ok:
+            session.update(ok=False, error_code="invalid_result")
+        codes = {row.get("error_code") for row in (doctor, session)}
+        migration["runtime_contract"] = bool(
+            codes & {"LEGACY_RUNTIME_STATE_UNSUPPORTED", "WORKSPACE_CONTRACT_MISMATCH"}
         )
-        tool["migration_required"] = any(tool["migration_kinds"].values())
-        tool["legacy_state_detected"] = any(
-            probe.get("error_code") == "LEGACY_RUNTIME_STATE_UNSUPPORTED"
-            for probe in (normalized_doctor, normalized_session)
-        )
-    else:
-        tool["probes"]["doctor"] = skipped_probe("workspace_not_initialized")
-        tool["probes"]["session_status"] = skipped_probe("workspace_not_initialized")
-
-    valid_managed_count = 0
-    for entry in managed:
-        if entry["source_state"] not in {"canonical", "pending_validation"}:
-            continue
-        check = json_probe(
-            [
-                tool["executable"],
-                "--contract-generation",
-                "2",
-                "--json",
-                "procedure",
-                "check",
-                "--warnings-as-errors",
-                entry["path"],
-            ],
-            repository,
-            timeout_seconds,
-        )
-        normalized_check, payload = normalize_podway_envelope(
-            check,
-            "procedure.check",
-            ("podway.procedure-diagnostics-result/v1",),
-        )
-        entry["check"] = normalized_check
-        if isinstance(payload, dict):
-            entry["check"]["valid"] = payload.get("valid") is True
-        check_valid = (
-            normalized_check["ok"]
-            and isinstance(payload, dict)
-            and payload.get("valid") is True
-        )
-        preview_payload = None
-        preview_valid = False
-        if check_valid:
-            preview = json_probe(
-                [
-                    tool["executable"],
-                    "--contract-generation",
-                    "2",
-                    "--json",
-                    "procedure",
-                    "preview",
-                    entry["path"],
-                ],
-                repository,
-                timeout_seconds,
-            )
-            normalized_preview, preview_payload = normalize_podway_envelope(
-                preview,
-                "procedure.preview",
-                (
-                    "podway.procedure-preview-result/v2"
-                    if entry["delegated_placements"]
-                    else "podway.procedure-preview-result/v1",
-                ),
-            )
-            entry["preview"] = normalized_preview
-            if isinstance(preview_payload, dict):
-                entry["preview"]["admissible"] = (
-                    preview_payload.get("admissible") is True
-                )
-                procedure_id = preview_payload.get("procedure_id")
-                entry["preview"]["procedure_id"] = (
-                    procedure_id if isinstance(procedure_id, str) else None
-                )
-                if entry["delegated_placements"] and (
-                    preview_payload.get("delegated_placements")
-                    != entry["delegated_placements"]
-                    or preview_payload.get("delegated_placement_count")
-                    != len(entry["delegated_placements"])
-                ):
-                    normalized_preview["ok"] = False
-                    normalized_preview["error_code"] = "incompatible_delegated_preview"
-            preview_valid = (
-                normalized_preview["ok"]
-                and isinstance(preview_payload, dict)
-                and preview_payload.get("admissible") is True
-                and preview_payload.get("procedure_id")
-                == entry["expected_procedure_id"]
-                and entry["delegated_placements"] is not None
-            )
-        check_rejected = isinstance(payload, dict) and payload.get("valid") is False
-        preview_rejected = isinstance(preview_payload, dict) and (
-            preview_payload.get("admissible") is False
-            or isinstance(preview_payload.get("procedure_id"), str)
-            and preview_payload["procedure_id"] != entry["expected_procedure_id"]
-        )
-        procedure_valid = check_valid and preview_valid
-        if procedure_valid:
-            entry["source_state"] = (
-                "canonical" if entry["matches_source"] else "valid_customization"
-            )
-            if entry["handler_contract_status"] == "compatible":
-                valid_managed_count += 1
-        elif check_rejected or preview_rejected:
-            entry["source_state"] = "invalid"
-        else:
-            entry["source_state"] = "unverifiable"
-
-    doctor_ok = not initialized
-    doctor_payload = tool["probes"]["doctor"].get("result") if initialized else None
-    if initialized:
-        doctor_ok = bool(
-            tool["probes"]["doctor"]["ok"]
-            and isinstance(doctor_payload, dict)
-            and doctor_payload.get("healthy") is True
-        )
-    healthy = (
-        version_probe["ok"]
-        and tool["version_supported"]
-        and tool["platform"]["supported"]
-        and identity_ok
-        and doctor_ok
-        and session_contract_ok
-    )
+        tool["legacy_state_detected"] = "LEGACY_RUNTIME_STATE_UNSUPPORTED" in codes
+    tool["probes"].update(doctor=doctor, session_status=session)
+    healthy = identity_ok and doctor_ok and native_session_ok
     tool["runtime_readiness"] = {
         "state": "ready"
-        if initialized
-        and version_probe["ok"]
-        and tool["version_supported"]
-        and tool["platform"]["supported"]
-        and identity_ok
-        and doctor_ok
-        and native_session_contract_ok
-        else "degraded",
-        "session_procedure": native_session_procedure,
-        "session_lifecycle": native_session_lifecycle,
-        "session_contract_supported": native_session_contract_ok
-        if initialized
+        if initialized and healthy
+        else ("degraded" if tool["installed"] else "unavailable"),
+        "session_procedure": session_procedure,
+        "session_lifecycle": lifecycle,
+        "session_contract_supported": native_session_ok
+        if initialized and identity_ok
         else None,
     }
-    if present_count == 0:
-        tool["status"] = "installed" if healthy else "degraded"
-    elif (
-        valid_managed_count == len(PODWAY_PROCEDURES)
-        and tracked_count == len(PODWAY_PROCEDURES)
-        and all(
-            entry["present"]
-            and tracked_by_git(repository, entry["path"], timeout_seconds)
-            for entry in tool["configuration"][:2]
+    tool["migration_required"] = any(migration.values())
+
+    def member(name, schema):
+        row = inventory(name)
+        source = PODWAY_SOURCE_DIRECTORY / name
+        source_present, source_unsafe = safe_managed_file_state(
+            source, PODWAY_SOURCE_DIRECTORY
         )
-        and healthy
-        and legacy_present_count == 0
-    ):
-        tool["readiness_status"] = "ready"
-        tool["status"] = "configured"
-    else:
-        tool["readiness_status"] = "degraded"
-        tool["status"] = "degraded"
-    for entry in managed:
-        if entry["path"] in review_route_bytes:
-            entry["review_route_readiness"] = inspect_podway_review_routes(
-                review_route_bytes[entry["path"]],
-                qualified=tool["readiness_status"] == "ready",
+        source_bytes = file_bytes(source) if source_present else None
+        target_bytes = file_bytes(repository / row["path"]) if row["present"] else None
+        source_hash = file_sha256(source) if source_present else None
+        target_hash = file_sha256(repository / row["path"]) if row["present"] else None
+        matches = source_hash is not None and source_hash == target_hash
+        document = podway_document(target_bytes, schema, name)
+        canonical = podway_document(source_bytes, schema, name)
+        structure_ok = bool(
+            document is not None
+            and canonical is not None
+            and podway_handler_structure(document)
+            == podway_handler_structure(canonical)
+        )
+        if row["symlinked"] or source_unsafe or not source_present:
+            state, explanation = "unsafe", "unsafe"
+        elif not row["present"]:
+            state, explanation = "missing", "missing"
+        else:
+            state = "unverifiable"
+            explanation = "current_canonical" if matches else "local_customization"
+        row.update(
+            source_sha256=source_hash,
+            installed_sha256=target_hash,
+            matches_source=matches,
+            source_state=state,
+            update_explanation=explanation,
+            expected_procedure_id=Path(name).stem,
+            handler_contract_status="not_checked"
+            if yaml is None
+            else ("compatible" if structure_ok else "incompatible"),
+            handler_contract_reasons=["pyyaml_unavailable"]
+            if yaml is None
+            else ([] if structure_ok else ["unexpected_scoped_structure"]),
+            delegated_placements=[],
+        )
+        if identity_ok and state == "unverifiable":
+
+            def author(verb, *flags):
+                return normalize_podway_envelope(
+                    probe(["--json", "procedure", verb, *flags, "--", row["path"]]),
+                    f"procedure.{verb}",
+                    ("podway.successor-authoring-result/v1",),
+                )
+
+            check, checked = author("check", "--warnings-as-errors")
+            row["check"] = check
+            if check["ok"] and checked is not None:
+                preview, projected = author("preview")
+                row["preview"] = preview
+                if (
+                    preview["ok"]
+                    and projected
+                    and document
+                    and checked.get("document_schema")
+                    == projected.get("document_schema")
+                    == schema
+                    and checked.get("valid") is True
+                    and projected.get("document_id") == row["expected_procedure_id"]
+                    and projected.get("document_version") == document["version"]
+                    and checked.get("file") == projected.get("file") == row["path"]
+                    and projected.get("admissible") is True
+                    and projected.get("checks")
+                    == {"validate": True, "vet": True, "lint": True}
+                    and isinstance(projected.get("digest"), str)
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", projected["digest"])
+                    and checked.get("digest") == projected["digest"]
+                    and (
+                        projected.get("start_argv")
+                        == [
+                            "podway",
+                            "start",
+                            "--procedure",
+                            projected.get("file"),
+                            "--expect-procedure-digest",
+                            projected["digest"],
+                            "--task",
+                            "<task>",
+                        ]
+                        if schema == "podway.procedure/v3"
+                        else "start_argv" not in projected
+                    )
+                    and target_bytes == file_bytes(repository / row["path"])
+                ):
+                    row["source_state"] = (
+                        "canonical" if matches else "valid_customization"
+                    )
+                    row["native_digest"] = projected["digest"]
+                elif projected is not None:
+                    row["source_state"] = "invalid"
+            elif checked is not None:
+                row["source_state"] = "invalid"
+        return row, document
+
+    if check_managed:
+        tracked_configuration = all(
+            row["present"] and tracked_by_git(repository, row["path"], timeout_seconds)
+            for row in configuration[:2]
+        )
+        for base_name, group_name in PODWAY_PAIRS:
+            base, base_doc = member(base_name, "podway.procedure/v3")
+            group, group_doc = member(group_name, "podway.execution-group/v1")
+            compatible = podway_pair_interface(base_doc, group_doc)
+            pair_ready = compatible and all(
+                value["tracked"]
+                and value["handler_contract_status"] == "compatible"
+                and value["source_state"] in {"canonical", "valid_customization"}
+                for value in (base, group)
+            )
+            route_readiness = inspect_podway_review_routes(
+                base_doc,
+                group_doc,
+                qualified=pair_ready
+                and healthy
+                and tracked_configuration
+                and not migration["product_rename"],
+            )
+            for row in (base, group):
+                row["review_route_readiness"] = route_readiness.copy()
+            tool["managed_procedures"].extend((base, group))
+            tool["managed_pairs"].append(
+                {
+                    "base": base["path"],
+                    "group": group["path"],
+                    "interface_compatible": compatible,
+                    "status": "ready" if pair_ready else "degraded",
+                }
+            )
+        ready = (
+            healthy
+            and all(pair["status"] == "ready" for pair in tool["managed_pairs"])
+            and tracked_configuration
+            and not migration["product_rename"]
+        )
+        has_files = any(
+            row["present"] or row["symlinked"] for row in tool["managed_procedures"]
+        )
+        if ready:
+            tool["readiness_status"] = "ready"
+        elif has_files or tool["migration_required"]:
+            tool["readiness_status"] = "degraded"
+        if tool["installed"] or has_files or tool["migration_required"]:
+            tool["status"] = (
+                "configured"
+                if ready and skill_ready
+                else "installed"
+                if healthy
+                and not has_files
+                and not tool["migration_required"]
+                and skill_ready
+                else "degraded"
             )
     return tool
+
+
+def selected_podway_customizations(repository, family):
+    """Read the selected family's managed bytes without probing other pairs."""
+    family = "war-room" if family == "diagnosis" else family
+    if family not in PODWAY_FAMILIES:
+        return []
+    paths = PODWAY_PAIRS[PODWAY_FAMILIES.index(family)]
+    adopted = []
+    for name in paths:
+        relative = Path(".podway/procedures") / name
+        target = repository / relative
+        packaged = PODWAY_SOURCE_DIRECTORY / name
+        if (
+            safe_managed_file_state(target, repository)[0]
+            and safe_managed_file_state(packaged, PODWAY_SOURCE_DIRECTORY)[0]
+            and file_bytes(target) != file_bytes(packaged)
+        ):
+            adopted.append(
+                {"path": str(relative), "update_explanation": "local_customization"}
+            )
+    return adopted
 
 
 def inspect_selected_podway(
@@ -5681,6 +5226,7 @@ def inspect_selected_podway(
     timeout_seconds,
     *,
     source=None,
+    group=None,
     roots=(),
     entrypoint=None,
     route=None,
@@ -5693,207 +5239,330 @@ def inspect_selected_podway(
     graph=False,
     package_locator=None,
 ):
-    """Inspect only selected Podway capabilities; keep broad library diagnostics."""
+    """Inspect only the selected pair and its native session."""
+    result = {
+        "schema_version": SCHEMA_VERSION,
+        "inspection_scope": "selected-podway",
+        "tools": {},
+    }
     shared = Path(__file__).resolve().parents[3] / "shared"
     sys.path.insert(0, str(shared))
     try:
         from adaptive_admission import (
             NativeClient,
-            selected_session,
-            selected_source,
-            session_context,
+            check_selected_pair,
+            installed_package,
+            known_source,
+            read_pair_package,
+            selected_pair_graph,
+            selected_pair_review,
         )
-        from adaptive_bundles import BundleError
+        from adaptive_bundles import (
+            BundleError,
+            resolve_bundle,
+            roots_for,
+        )
+        from adaptive_definitions import (
+            BASE_V3,
+            GROUP_V1,
+            definition_id,
+            member_key,
+            native_document,
+            pair_key,
+        )
+        from adaptive_entrypoint import generation_for
+        from adaptive_execution import (
+            invocation_assignment,
+            joined_pair_graph,
+            scoped_live_pair,
+            scoped_original_sources,
+            scoped_pair,
+            scoped_runtime_preflight,
+        )
+        from adaptive_native_runtime import NativeRuntimeClient
+        from adaptive_suitability import qualify_prepared
 
-        if qualification is not None:
-            __import__("adaptive_suitability")
-            from adaptive_execution import invocation_assignment
-
-            try:
-                invocation_assignment(qualification)
-            except BundleError as error:
-                return {
-                    "schema_version": SCHEMA_VERSION,
-                    "selected_procedure": {"status": error.code, "message": str(error)},
-                    "tools": {},
-                }
-    except ModuleNotFoundError as error:
-        return {
-            "schema_version": SCHEMA_VERSION,
-            "selected_procedure": {
-                "status": "missing-prerequisite",
-                "dependency": error.name,
-                "continuation": {
-                    "skill": "aquarium:dev-setup-global",
-                    "component": "aquarium-python",
-                },
-                "interpreter": sys.executable,
-            },
-            "tools": {},
-        }
-    finally:
-        sys.path.remove(str(shared))
-    tool = (
-        inspect_podway(repository, timeout_seconds, executable=executable)
-        if executable is not None
-        else inspect_podway(repository, timeout_seconds)
-    )
-    result = {
-        "schema_version": SCHEMA_VERSION,
-        "repository": repository_inventory(repository, timeout_seconds),
-        "inspection_scope": "selected-podway",
-        "tools": {"podway": tool},
-    }
-    runtime = tool["runtime_readiness"]
-    client = NativeClient(repository, tool.get("executable"), timeout_seconds)
-    # Selected admission can import additional shared helpers during qualification.
-    sys.path.insert(0, str(shared))
-    try:
-        if runtime["state"] != "ready":
+        repository = Path(repository).resolve()
+        if qualification is not None and not resume:
+            assignment = invocation_assignment(qualification)
+            plan = assignment["target"]["procedure_plan"]
+            generation_for(plan.get("generation", 3))
+            if (
+                plan.get("entrypoint") != entrypoint
+                or Path(assignment["work"]["repository"]).resolve() != repository
+            ):
+                raise BundleError("incompatible", "Selected invocation differs")
+            if (
+                route is not None
+                and assignment["authority"]["review"].get("route") != route
+            ):
+                raise BundleError(
+                    "route-unavailable",
+                    "Selected review route differs from its assignment",
+                )
+        searched = roots_for(repository, roots)
+        review_routes = {"mulgae", "herdr", "subagent-review", "waived"}
+        if entrypoint == "epic-squad":
+            review_routes.add("not-required")
+        review_routes.add("not-applicable")
+        if route is not None and route not in review_routes:
+            raise BundleError(
+                "route-unavailable",
+                "Review route is unavailable for the selected entrypoint",
+            )
+        if resume:
+            if any((source, group, binding_path, graph, package_locator)):
+                raise BundleError(
+                    "invalid-arguments", "Resume uses only the retained pair"
+                )
+            assignment, packet, _ = scoped_runtime_preflight(
+                repository,
+                searched,
+                entrypoint,
+                qualification,
+                route=route,
+                bootstrap=bootstrap,
+            )
+        elif package_locator is None:
+            paths, (base_raw, group_raw, _), binding = check_selected_pair(
+                repository, source, group, binding_path, entrypoint
+            )
+            if any(
+                not any(path.is_relative_to(root) for root in searched)
+                for path in paths
+            ):
+                raise BundleError(
+                    "unsafe", "Selected pair is outside the approved roots"
+                )
+            if qualification is None:
+                selected_pair_review(binding, entrypoint, route)
+        else:
+            base_raw, group_raw, binding = read_pair_package(
+                installed_package(package_locator)
+            )
+        if qualification is not None and route is None:
+            route = assignment["authority"]["review"].get("route")
+        tool = inspect_podway(
+            repository,
+            timeout_seconds,
+            executable=executable,
+            check_managed=False,
+        )
+        result["tools"]["podway"] = tool
+        result["repository"] = repository_inventory(repository, timeout_seconds)
+        if tool["runtime_readiness"]["state"] != "ready":
             raise BundleError(
                 "runtime-unavailable",
                 "Native CLI/workspace/session health is not established",
                 {
-                    "runtime_readiness": runtime,
-                    "probes": {
-                        name: tool.get("probes", {}).get(name)
-                        for name in ("version", "identity", "doctor", "session_status")
-                    },
-                    "migration_kinds": tool.get("migration_kinds", {}),
-                    "identity": tool.get("identity"),
-                    "version_supported": tool.get("version_supported"),
-                    "platform": tool.get("platform"),
+                    "runtime_readiness": tool["runtime_readiness"],
+                    "probes": tool["probes"],
+                    "migration_kinds": tool["migration_kinds"],
                 },
             )
-        if graph and resume:
-            raise BundleError(
-                "invalid-arguments", "Graph projection requires source inspection"
-            )
-        observed = client.health() if graph else None
+        client = NativeClient(repository, tool["executable"], timeout_seconds)
+        observation = client.health()
         if resume:
-            if runtime.get("session_procedure") is None:
+            if observation is None:
                 raise BundleError(
                     "missing-session", "There is no selected native session to resume"
                 )
-            admission = selected_session(
+            runtime = NativeRuntimeClient(client)
+            workspace = runtime.workspace(packet["workspace"])
+            if observation["workspace"] != workspace:
+                raise BundleError(
+                    "session-conflict", "Observed session belongs to another Store"
+                )
+            reader = scoped_original_sources(client, assignment, packet, observation)
+            pair = scoped_pair(
                 repository,
-                runtime["session_procedure"],
-                roots=roots,
-                entrypoint=entrypoint,
-                route=route,
-                client=client,
+                searched,
+                client,
+                qualification,
+                assignment,
+                packet,
+                packet["bundle_id"],
                 bootstrap=bootstrap,
-                qualification=qualification,
+                source_reader=reader,
             )
-            source = str(Path(admission["retention"]["path"]) / "procedure.yaml")
-        else:
-            admission = selected_source(
+            if tuple(pair["base_key"]) != member_key(observation["base"]):
+                raise BundleError(
+                    "session-conflict",
+                    "Observed Base differs from the retained definition",
+                )
+            pair = scoped_live_pair(
                 repository,
-                Path(source) if source is not None else None,
-                roots=roots,
-                entrypoint=entrypoint,
-                route=route,
-                runtime_ready=True,
-                client=client,
-                binding_path=binding_path,
-                qualification=qualification,
-                **({"graph": True} if graph else {}),
-                **(
-                    {"package_locator": package_locator}
-                    if package_locator is not None
-                    else {}
-                ),
+                searched,
+                runtime,
+                qualification,
+                assignment,
+                packet,
+                pair,
+                observation,
+                reader,
             )
-            source = admission.get("source_path", source)
-        family = admission["binding"]["family"]
-        adopted = [
-            entry
-            for entry in tool["managed_procedures"]
-            if entry["update_explanation"] == "local_customization"
-            and (
-                Path(entry["path"]).stem
-                == "aquarium-"
-                + ("war-room" if family == "diagnosis" else family)
-                + "-v2"
+            selection = {
+                "binding": pair["binding"],
+                "base_key": pair["base_key"],
+                "group_key": pair["group_key"],
+                "retention": {
+                    key: pair.get(key) for key in ("bundle_id", "path", "aliases")
+                },
+                "retention_status": "resolved",
+                "session_mode": "selected-resume",
+            }
+            review = selected_pair_review(pair["binding"], entrypoint, route)
+        else:
+            keys = pair_key(binding)
+            selected_id = definition_id(binding)
+            retained = resolve_bundle(
+                repository,
+                searched,
+                keys,
+                native_identity=client.pair_identity,
+                generation=3,
+                bundle_id=selected_id,
             )
-        ]
-        if adopted and not customization_basis and not resume:
+            if retained["status"] not in {"missing", "resolved"}:
+                raise BundleError(
+                    retained["status"],
+                    "Selected pair retention could not be verified",
+                    retained,
+                )
+            review = selected_pair_review(binding, entrypoint, route)
+            known = package_locator is not None
+            if not known:
+                try:
+                    record, _ = known_source(base_raw, group_source=group_raw)
+                    _, _, registered = read_pair_package(record)
+                    known = registered == binding
+                except BundleError as error:
+                    if error.code != "not-established":
+                        raise
+            if known:
+                pair = selected_pair_graph(
+                    repository,
+                    source,
+                    group,
+                    binding_path,
+                    client=client,
+                    entrypoint=entrypoint,
+                    package_locator=package_locator,
+                    qualification=qualification,
+                )
+            else:
+                prepared = (
+                    assignment["target"].get("prepared_definition")
+                    if qualification is not None
+                    else None
+                )
+                if (
+                    not isinstance(prepared, dict)
+                    or prepared.get("bundle_id") != selected_id
+                ):
+                    raise BundleError(
+                        "assessment-required",
+                        "Selected pair needs independent suitability approval",
+                    )
+                suitability = qualify_prepared(
+                    repository,
+                    assignment,
+                    client=client,
+                    assessment=qualification.get("assessment"),
+                    source_path=source,
+                    group_path=group,
+                    binding_path=binding_path,
+                    combined_task_plan=qualification.get("combined_task_plan", False),
+                )
+                if suitability["status"] not in {"qualified", "qualified-known"}:
+                    raise BundleError(
+                        "assessment-required",
+                        "Selected pair needs independent suitability approval",
+                        suitability,
+                    )
+                pair = {
+                    "bundle_id": selected_id,
+                    "base_key": keys[0],
+                    "group_key": keys[1],
+                    "binding": suitability["binding"],
+                    "structural": suitability["structural"],
+                    "documents": {
+                        "base": native_document(base_raw, BASE_V3),
+                        "group": native_document(group_raw, GROUP_V1),
+                    },
+                }
+            if pair["binding"] != binding:
+                raise BundleError(
+                    "source-drift", "Selected pair changed during inspection"
+                )
+            selection = {
+                "binding": pair["binding"],
+                "base_key": pair["base_key"],
+                "group_key": pair["group_key"],
+                "bundle_id": pair["bundle_id"],
+                "session_mode": "source-inspection",
+                "source": str(source) if source else None,
+                "group": str(group) if group else None,
+                "customization_basis": customization_basis,
+                "retention_status": retained["status"],
+                "retention": {
+                    key: retained.get(key)
+                    for key in ("bundle_id", "path", "aliases", "diagnostics")
+                },
+            }
+            if graph:
+                selection["graph"] = joined_pair_graph(pair)
+        adopted = selected_podway_customizations(repository, pair["binding"]["family"])
+        if (
+            adopted
+            and not resume
+            and not (
+                isinstance(customization_basis, str) and customization_basis.strip()
+            )
+        ):
             raise BundleError(
                 "not-established",
-                "Selected alternative needs the existing envelope's adopted-customization obligation disposition",
+                "Selected alternative requires the adopted-customization disposition",
+                {"adopted_customizations": adopted},
             )
-        procedure = runtime.get("session_procedure")
-        key = admission["binding"]["procedure"]
-        conflict = procedure is not None and any(
-            procedure[field] != key[field] for field in ("id", "version", "digest")
+        conflict = observation is not None and (
+            member_key(observation["base"]) != tuple(selection["base_key"])
+            or not resume
+            and observation.get("selection") is not None
+            and observation["selection"]["definition_digest"]
+            != selection["group_key"][2]
         )
         result["selected_procedure"] = {
+            **selection,
             "status": "session-conflict" if conflict else "ready",
-            "source": str(source),
-            "binding": admission["binding"],
-            "retention_status": admission["retention"]["status"],
-            "retention": {
-                field: admission["retention"][field]
-                for field in ("status", "diagnostics", "aliases")
-            },
-            "session": {
-                "state": runtime.get("session_lifecycle")
-                if procedure is not None
-                else "none",
-                "procedure": procedure,
-                "definition_conflict": conflict,
-                "work_identity_reconciliation_required": procedure is not None,
-            },
-            "session_mode": "selected-resume" if resume else "source-inspection",
             "adopted_customizations": adopted,
-            "customization_basis": customization_basis,
             "provider_readiness": "owned-by-selected-review-route",
-            "work_identity_reconciliation_required": procedure is not None,
+            "review_route": review,
+            "work_identity_reconciliation_required": observation is not None,
+            "session": {
+                "state": observation["lifecycle"] if observation else "none",
+                "cursor": observation["cursor"] if observation else None,
+                "definition_conflict": conflict,
+                "work_identity_reconciliation_required": observation is not None,
+            },
             "interpreter": sys.executable,
         }
-        if graph:
-            session = session_context(observed, admission["binding"])
-            if observed is not None:
-                session.update(observed["status"]["session"])
-            result["selected_procedure"].update(
-                status="session-conflict"
-                if session.get("definition_conflict")
-                else admission["status"],
-                session=session,
-                work_identity_reconciliation_required=observed is not None,
-                qualification_status=admission["qualification_status"],
-                graph=admission["graph"],
-                preview={
-                    key: val
-                    for key, val in admission["preview"].items()
-                    if key
-                    in {
-                        "schema",
-                        "file",
-                        "admissible",
-                        "checks",
-                        "procedure_id",
-                        "procedure_version",
-                        "procedure_digest",
-                    }
-                },
-                **(
-                    {"assessment": admission["assessment"]}
-                    if "assessment" in admission
-                    else {}
-                ),
-                **(
-                    {"structural": admission["structural"]}
-                    if "structural" in admission
-                    else {}
-                ),
-            )
-    except (BundleError, ValueError) as error:
+    except ModuleNotFoundError as error:
+        result["selected_procedure"] = {
+            "status": "missing-prerequisite",
+            "dependency": error.name,
+            "continuation": {
+                "skill": "aquarium:dev-setup-global",
+                "component": "aquarium-python",
+            },
+            "interpreter": sys.executable,
+        }
+    except (ValueError, KeyError, TypeError, OSError) as error:
         result["selected_procedure"] = {
             "status": getattr(error, "code", "corrupt"),
             "message": str(error),
-            "interpreter": sys.executable,
             "details": getattr(error, "details", {}),
+            "interpreter": sys.executable,
         }
     finally:
         sys.path.remove(str(shared))
@@ -5952,6 +5621,8 @@ def inspect(
             "use-gaori-status": Path.home() / ".agents/skills/use-gaori-status",
             "use-sorage": Path.home() / ".agents/skills/use-sorage",
             "use-podway": Path.home() / ".agents/skills/use-podway",
+            "create-podway-procedure": Path.home()
+            / ".agents/skills/create-podway-procedure",
             "use-haepari": Path.home() / ".agents/skills/use-haepari",
             "lore-commits": Path.home() / ".agents/skills/lore-commits",
             "lore-query": Path.home() / ".agents/skills/lore-query",
@@ -5991,6 +5662,7 @@ def inspect(
             repository,
             timeout_seconds,
             agent_skill=trusted_global_skills["use-podway"],
+            authoring_skill=trusted_global_skills["create-podway-procedure"],
         )
     if include_haepari:
         tools["haepari"] = inspect_haepari(
@@ -6105,7 +5777,14 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "--podway-review-route",
-        choices=("mulgae", "herdr", "subagent-review", "waived", "not-required"),
+        choices=(
+            "mulgae",
+            "herdr",
+            "subagent-review",
+            "waived",
+            "not-required",
+            "not-applicable",
+        ),
     )
     parser.add_argument(
         "--podway-bootstrap",
@@ -6115,6 +5794,7 @@ def parse_arguments() -> argparse.Namespace:
         "--podway-customization-basis",
         help="Existing approved envelope's adopted-customization obligation disposition",
     )
+    parser.add_argument("--podway-group", help="Exact selected Execution Group source")
     parser.add_argument(
         "--podway-binding", help="Exact selected adaptive binding JSON path"
     )
@@ -6134,8 +5814,21 @@ def parse_arguments() -> argparse.Namespace:
                 "invalid_arguments",
                 "Selected admission needs all approved --podway-root values and --podway-entrypoint",
             )
+        if arguments.selected_podway_source and not (
+            arguments.podway_group and arguments.podway_binding
+        ):
+            raise InspectionError(
+                "invalid_arguments", "Selection requires Base, Group and binding"
+            )
+        if arguments.resume_selected_podway and (
+            arguments.podway_group or arguments.podway_binding
+        ):
+            raise InspectionError(
+                "invalid_arguments", "Resume uses the retained Group and binding"
+            )
     elif (
-        arguments.podway_root
+        arguments.podway_group
+        or arguments.podway_root
         or arguments.podway_entrypoint
         or arguments.podway_review_route
         or arguments.podway_bootstrap
@@ -6182,6 +5875,7 @@ def main() -> int:
                 resolve_repository(arguments.repository, arguments.timeout_seconds),
                 arguments.timeout_seconds,
                 source=arguments.selected_podway_source,
+                group=arguments.podway_group,
                 roots=arguments.podway_root,
                 entrypoint=arguments.podway_entrypoint,
                 route=arguments.podway_review_route,

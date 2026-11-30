@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 from jsonschema import Draft202012Validator
+from test_procedure_alignment_contracts import historical_package_file
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/aquarium"
@@ -25,7 +26,7 @@ def example(name="documentation.binding.json"):
 
 def source(family):
     return yaml.safe_load(
-        (PLUGIN / f"assets/podway/procedures/aquarium-{family}-v2.yaml").read_text()
+        historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     )
 
 
@@ -240,7 +241,9 @@ def test_binding_rejects_unknown_boundary_without_inventing_goal_success():
         adaptive.validate_definition(value)
 
 
-def test_reference_registry_matches_current_native_operation_declarations(monkeypatch):
+def test_retained_reference_registry_matches_historical_operation_declarations(
+    monkeypatch,
+):
     monkeypatch.syspath_prepend(str(PLUGIN / "shared"))
     families = {"diagnosis": "war-room"}
     for name in adaptive.capability_signatures():
@@ -249,14 +252,12 @@ def test_reference_registry_matches_current_native_operation_declarations(monkey
             from adaptive_suitability import add_bootstrap
 
             native = yaml.safe_load(
-                (
-                    PLUGIN / "assets/adaptive/reusable/task-goal-control.yaml"
-                ).read_bytes()
+                historical_package_file("adaptive/reusable/task-goal-control.yaml")
             )
             mapping = json.loads(
-                (
-                    PLUGIN / "assets/adaptive/reusable/task-goal-control.binding.json"
-                ).read_bytes()
+                historical_package_file(
+                    "adaptive/reusable/task-goal-control.binding.json"
+                )
             )
             definitions = add_bootstrap(native, mapping)[0]["node_definitions"]
         else:

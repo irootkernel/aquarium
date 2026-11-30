@@ -7,8 +7,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from adaptive_admission import NativeClient, uint, uuid_argument, valid_digest
-from adaptive_bundles import BundleError, sha256
+import yaml
+from adaptive_admission import (
+    NativeClient,
+    resolve_podway_executable,
+    uint,
+    uuid_argument,
+    valid_digest,
+)
+from adaptive_bundles import BundleError, read_regular, sha256
 from adaptive_definitions import canonical_json
 
 OBSERVATION = "podway.observation-result/v8"
@@ -799,16 +806,543 @@ class FirstStartIncident(BundleError):
     """A native first start committed outside its authorized absence window."""
 
 
+def mutation_response_shape(load):
+    """Fingerprint the complete output envelope and its reachable schema nodes."""
+    prefix = "urn:podway:schema:"
+    output = prefix + "output:v4"
+    lookup_response = output + "#/$defs/mutationOutput"
+    schemas, shapes = {}, {}
+
+    def visit(reference):
+        # The outcome reference loops back through the independently checked
+        # mutationOutput wrapper to the output envelope.
+        if reference in shapes or reference == lookup_response:
+            return
+        owner, _, pointer = reference.partition("#")
+        name = owner.removeprefix(prefix)
+        require(
+            owner != name
+            and re.fullmatch(r"[a-z0-9-]+:v[0-9]+", name)
+            and (not pointer or pointer.startswith("/")),
+            "Unresolved retained response schema reference",
+        )
+        if owner not in schemas:
+            document = strict_json(
+                load(f"schemas/{name.replace(':', '-')}.schema.json")
+            )
+            require(
+                document["$id"] == owner
+                and document["$schema"]
+                == "https://json-schema.org/draft/2020-12/schema",
+                "Retained response schema identity differs",
+            )
+            schemas[owner] = document
+        node = schemas[owner]
+        for token in pointer.split("/")[1:]:
+            part = token.replace("~1", "/").replace("~0", "~")
+            if isinstance(node, list):
+                require(
+                    re.fullmatch(r"0|[1-9][0-9]*", part) and int(part) < len(node),
+                    "Unresolved response schema array reference",
+                )
+                part = int(part)
+            node = node[part]
+        shapes[reference] = None
+        shapes[reference] = shape(node, owner)
+
+    def shape(node, owner):
+        if not isinstance(node, dict):
+            return node
+        reference = node.get("$ref")
+        if reference is not None:
+            require(
+                isinstance(reference, str), "Invalid retained response schema reference"
+            )
+            visit(owner + reference if reference.startswith("#") else reference)
+        result = {
+            key: value
+            for key, value in node.items()
+            if key not in {"$defs", "$comment", "description", "title"}
+        }
+        # Keep every constraint in the fingerprint, including unfamiliar keywords.
+        # Recurse through schema positions without treating literal values as schemas.
+        for key in {
+            "properties",
+            "patternProperties",
+            "dependentSchemas",
+        } & result.keys():
+            fields = result[key]
+            require(isinstance(fields, dict), "Invalid retained response schema fields")
+            result[key] = {name: shape(value, owner) for name, value in fields.items()}
+        for key in {
+            "items",
+            "contains",
+            "additionalProperties",
+            "propertyNames",
+            "if",
+            "then",
+            "else",
+            "not",
+        } & result.keys():
+            result[key] = shape(result[key], owner)
+        for key in {"allOf", "anyOf", "oneOf", "prefixItems"} & result.keys():
+            result[key] = [shape(value, owner) for value in result[key]]
+        return result
+
+    visit(prefix + "outcome-lookup-result:v1")
+    visit(output)
+    return sha256(canonical_json(shapes))
+
+
+def verify_mutation_output(load, commands):
+    """Resolve the retained outcome response and its consumed Gen2 result branches."""
+    output = closed(
+        strict_json(load("schemas/output-v4.schema.json")),
+        "$schema $id type additionalProperties required properties oneOf $defs",
+        "$comment title description",
+    )
+    output_id = "urn:podway:schema:output:v4"
+    components_id = "urn:podway:schema:v2-result-components:v4"
+    fields = output["properties"]
+    definitions = output["$defs"]
+    parent, filter_ = closed(definitions["mutationOutput"], "allOf")["allOf"]
+    command_filter = closed(filter_, "properties")["properties"]
+    enum = closed(closed(command_filter, "command")["command"], "enum")["enum"]
+    require(
+        output["$id"] == output_id
+        and output["type"] == "object"
+        and output["additionalProperties"] is False
+        and set(output["required"])
+        == {"schema", "request_id", "command", "generated_at", "result", "warnings"}
+        and set(output["required"]) <= fields.keys()
+        and fields["schema"] == {"const": "podway.output/v4"}
+        and fields["command"]["type"] == "string"
+        and fields["result"] == {"type": "object"}
+        and fields["workspace"] == {"$ref": components_id + "#/$defs/workspace"}
+        and fields["session"] == {"$ref": components_id + "#/$defs/sessionOutput"}
+        and parent == {"$ref": output_id}
+        and isinstance(enum, list)
+        and commands.keys() <= set(enum),
+        "Native retained mutation envelope differs",
+    )
+    components = strict_json(load("schemas/v2-result-components-v4.schema.json"))
+    require(
+        components["$id"] == components_id
+        and set(components["$defs"]["workspace"]["required"])
+        == {"uuid", "root", "latest_workspace_sequence"}
+        and set(components["$defs"]["sessionOutput"]["required"])
+        == {"id", "title", "lifecycle", "revision_before", "revision_after"},
+        "Native retained mutation fences differ",
+    )
+    boundary_fields = "schema operation revision_before revision closed_attempt active_attempt execution_id group_outcome group_terminal_attempt counters guidance"
+    branches = (
+        (
+            "sessionStart",
+            START_RESULT,
+            "",
+            "schema operation procedure_schema procedure_digest default_group_digest dry_run session_state goal_tracking goal_defined active_attempt goal_revision entry_graph_node_id",
+        ),
+        (
+            "terminalDisposition",
+            DISPOSITION_RESULT,
+            "workspace",
+            "schema session_id session_revision disposition",
+        ),
+        (
+            "successorCursorMutation",
+            CURSOR_RESULT,
+            "workspace session",
+            "schema operation revision_before cursor lifecycle changed",
+        ),
+        (
+            "successorGroupBoundary",
+            BOUNDARY_RESULT,
+            "workspace session",
+            boundary_fields,
+        ),
+        (
+            "successorGroupReplan",
+            REPLAN_RESULT,
+            "workspace session",
+            boundary_fields + " decision closure",
+        ),
+        (
+            "successorMutationObservation",
+            WRAPPED,
+            "workspace session",
+            "schema workspace_sequence mutation_result observation",
+        ),
+    )
+    for name, schema, required, result_fields in branches:
+        branch = definitions[name]
+        properties = branch["properties"]
+        command = properties["command"]
+        due = {verb for verb, rule in commands.items() if schema in rule["results"]}
+        accepted = set(command["enum"]) if "enum" in command else {command["const"]}
+        native = schema.removeprefix("podway.")
+        identity = "urn:podway:schema:" + native.replace("/", ":")
+        payload = strict_json(
+            load("schemas/" + native.replace("/", "-") + ".schema.json")
+        )
+        result = properties["result"]
+        if name == "sessionStart":
+            [dry_run] = branch["allOf"]
+            require(
+                dry_run
+                == {
+                    "if": {
+                        "properties": {
+                            "result": {
+                                "properties": {"dry_run": {"const": False}},
+                                "required": ["dry_run"],
+                            }
+                        },
+                        "required": ["result"],
+                    },
+                    "then": {"required": ["workspace"]},
+                }
+                and payload["allOf"]
+                == [
+                    {
+                        "if": {"properties": {"dry_run": {"const": True}}},
+                        "then": {
+                            "not": {
+                                "anyOf": [
+                                    {"required": ["session_id"]},
+                                    {"required": ["revision"]},
+                                ]
+                            }
+                        },
+                        "else": {"required": ["session_id", "revision"]},
+                    }
+                ],
+                "Native retained start fences differ",
+            )
+            result = next(
+                (arm for arm in result["oneOf"] if arm == {"$ref": identity}), {}
+            )
+        if schema == WRAPPED:
+            wrapped = payload["properties"]
+            require(
+                wrapped["observation"]
+                == {"$ref": "urn:podway:schema:observation-result:v8"}
+                and {"$ref": "urn:podway:schema:successor-cursor-mutation-result:v1"}
+                in wrapped["mutation_result"]["oneOf"]
+                and {"$ref": "urn:podway:schema:successor-session-start-result:v1"}
+                in wrapped["mutation_result"]["oneOf"],
+                "Native wrapped mutation receipt differs",
+            )
+        require(
+            {"$ref": "#/$defs/" + name} in output["oneOf"]
+            and due <= accepted
+            and set(branch.get("required", [])) == set(required.split())
+            and result == {"$ref": identity}
+            and payload["$id"] == identity
+            and payload["properties"]["schema"] == {"const": schema}
+            and set(payload["required"]) == set(result_fields.split())
+            and set(result_fields.split()) <= payload["properties"].keys(),
+            f"Native retained mutation response differs: {schema}",
+        )
+    require(
+        mutation_response_shape(load)
+        in {
+            # The complete official envelope and its retained-mutation projection.
+            "sha256:c9ef9a267d3f49e8580f45e3cd682292133de5b52ba5488f1955ffd9aa56d94e",
+            "sha256:0f08ed06e9e25af9aafc1d790dd535f5ec3f98ad3c7d4ed533382633a008212b",
+        },
+        "Native retained mutation response field contract differs",
+    )
+
+
+def release_contract(executable, identity):
+    """Verify a producer-declared request contract for a new manifest identity."""
+    root = executable.parent.parent / "share" / "podway"
+    manifest_path = Path("contracts/contract-manifest-v2.json")
+    manifest = closed(
+        strict_json(read_regular(root, manifest_path)),
+        "schema_version product product_version assets digest",
+    )
+    digest = sha256(
+        canonical_json(
+            {key: value for key, value in manifest.items() if key != "digest"}
+        )
+    )
+    require(
+        manifest["schema_version"] == "podway.contract-manifest/v2"
+        and manifest["product"] == "podway"
+        and manifest["product_version"] == identity["version"].removeprefix("v")
+        and manifest["digest"] == digest == identity["contract_manifest_digest"]
+        and isinstance(manifest["assets"], list),
+        "Release contract manifest differs from the executable",
+    )
+    assets = {}
+    for value in manifest["assets"]:
+        asset = closed(value, "kind path sha256")
+        path = asset["path"]
+        require(
+            isinstance(path, str)
+            and path
+            and not Path(path).is_absolute()
+            and ".." not in Path(path).parts
+            and path not in assets
+            and valid_digest(asset["sha256"]),
+            "Invalid contract asset inventory",
+        )
+        assets[path] = asset["sha256"]
+
+    def load(path):
+        require(path in assets, f"Unproved release contract asset: {path}")
+        raw = read_regular(root, Path(path))
+        require(sha256(raw) == assets[path], f"Release contract asset changed: {path}")
+        return raw
+
+    generation = strict_json(load("spec/contract-generations.json"))
+    selected = next(
+        (value for value in generation["generations"] if value["generation"] == 2), {}
+    )
+    require(
+        selected.get("status") == "supported"
+        and selected.get("selections", {}).get("session.observe") == OBSERVATION,
+        "Gen2 observation contract differs",
+    )
+    canonicalization = strict_json(load("spec/canonicalization-v1.json"))
+    require(
+        canonicalization.get("canonical_json")
+        == {
+            "identity": "podway.canonical-json/v1",
+            "encoding": "utf-8",
+            "object_keys": "unicode-scalar-lexicographic",
+            "arrays": "preserve-order",
+            "strings": "preserve-code-points",
+            "numbers": "signed-and-unsigned-64-bit-integers",
+            "whitespace": "none",
+            "digest": "sha256-of-canonical-bytes",
+        },
+        "Native canonical JSON rules differ",
+    )
+    lookup = strict_json(load("schemas/outcome-lookup-result-v1.schema.json"))
+    lookup_fields = lookup["properties"]
+    missing, found = lookup_fields["outcome"]["oneOf"]
+    saved = found["properties"]
+    require(
+        lookup_fields["schema"]["const"] == LOOKUP_RESULT
+        and {"idempotency_key", "found", "outcome"} <= set(lookup["required"])
+        and lookup_fields["idempotency_key"]["type"] == "string"
+        and lookup_fields["found"]["type"] == "boolean"
+        and missing["type"] == "null"
+        and {"request_digest", "scope", "response"} <= set(found["required"])
+        and saved["request_digest"]["pattern"] == "^sha256:[0-9a-f]{64}$"
+        and set(saved["scope"]["enum"]) == {"session", "workspace"}
+        and saved["response"]["$ref"]
+        == "urn:podway:schema:output:v4#/$defs/mutationOutput",
+        "Native outcome lookup contract differs",
+    )
+    # A generic JSON digest recipe does not prove which request fields are hashed.
+    # Require the release to declare those fields and the persisted scopes.
+    rules = strict_json(load("spec/request-identity-v1.json"))
+    require(
+        rules == supported_request_contract(),
+        "Native request identity or stored outcome scope differs",
+    )
+    verify_mutation_output(load, rules["commands"])
+    catalog = yaml.safe_load(load("spec/command-catalog.yaml"))
+    routes = {entry["name"]: entry for entry in catalog["commands"]}
+    require(
+        len(routes) == len(catalog["commands"])
+        and all(
+            routes[name].get(
+                "idempotency_scope",
+                command["outcome_scope"] if name.startswith("group.") else None,
+            )
+            == command["outcome_scope"]
+            and routes[name]["availability"] == "executable"
+            and routes[name]["operation"] == "mutate"
+            and routes[name]["session_mutation"] is True
+            and set(command["results"]) <= set(routes[name]["result_schemas"])
+            for name, command in rules["commands"].items()
+        )
+        and routes["outcome.lookup"]["operation"] == "query"
+        and LOOKUP_RESULT in routes["outcome.lookup"]["result_schemas"],
+        "Podway command catalog differs from the declared outcome scopes",
+    )
+
+
+def supported_request_contract():
+    # Fields below describe the canonical body after argv/stdin decoding.
+    # An absent option is distinct from a required null or a decoded rename.
+    bodies = {
+        "session.start": ("source.procedure task_title", {}, {}),
+        "session.start_replace": (
+            "source.procedure task_title deletion.mode deletion.reason deletion.actor",
+            {"deletion.mode": "supersede", "deletion.actor": None},
+            {},
+        ),
+        "session.terminal_disposition": (
+            "actor disposition.kind disposition.reason|disposition.reference+disposition.summary",
+            {"actor": None},
+            {"disposition.kind": "hyphens-to-underscores"},
+        ),
+        "session.begin": (
+            "goal actor?",
+            {"goal": None},
+            {"goal": "statement-and-ordered-id-statement-criteria"},
+        ),
+        "session.complete": ("", {}, {}),
+        "session.decide": ("option reason actor?", {}, {}),
+        "session.rework": ("target reason actor?", {}, {"to": "target"}),
+        "session.retry": ("reason", {}, {}),
+        "session.skip": ("reason", {"reason": None}, {}),
+        "session.block": ("reason", {}, {}),
+        "session.unblock": ("all|blocker", {}, {"blocker_id": "blocker"}),
+        "session.cancel": ("reason", {}, {}),
+        "goal.define": (
+            "statement criteria actor?",
+            {},
+            {"goal": "statement", "criteria": "ordered-id-statement-criteria"},
+        ),
+        "goal.revise": (
+            "goal target reactivate working_copy_basis feedback reason actor?",
+            {"reactivate": False},
+            {
+                "rework-to": "target",
+                "goal": "statement-and-ordered-id-statement-criteria",
+                "basis-description,basis-digest": "working_copy_basis",
+            },
+        ),
+        "goal.assess_criteria": (
+            "actor entries",
+            {"actor": None},
+            {"assessments": "entries"},
+        ),
+        "item.record_many": ("operations[]", {}, {"operations": "body-array"}),
+        "group.activate": (
+            "group expected_definition plan predecessor prior_work working_copy_basis",
+            {"predecessor": None, "prior_work[].item": None},
+            {
+                "source": "decoded-canonical-group-document",
+                "prior_work[].group_execution_id": "prior_work[].group",
+            },
+        ),
+        "group.return": ("", {}, {}),
+        "group.replan": (
+            "decision option reason working_copy_basis feedback",
+            {},
+            {"cursor.attempt": "decision"},
+        ),
+    }
+    result_schemas = {
+        "session.start": [START_RESULT, WRAPPED],
+        "session.start_replace": [START_RESULT],
+        "session.terminal_disposition": [DISPOSITION_RESULT],
+        "group.activate": [BOUNDARY_RESULT],
+        "group.return": [BOUNDARY_RESULT],
+        "group.replan": [REPLAN_RESULT],
+    }
+    return {
+        "schema": "podway.request-identity-rules/v1",
+        "canonicalization": "podway.canonical-json/v1",
+        "direct": {
+            "protocol_major": 1,
+            "fields": sorted(direct_identity("", "", {}, {})),
+            "preconditions": {
+                "session.start": ["expected_procedure_digest", "procedure_digest"],
+                "session.start_fence": ["session_id", "session_revision"],
+                "session.start_replace": [
+                    "expected_procedure_digest",
+                    "procedure_digest",
+                    "session_id",
+                    "session_revision",
+                ],
+                "session.terminal_disposition": ["session_id", "session_revision"],
+            },
+            "payload": {
+                "session.start": ["source.procedure", "task_title"],
+                "session.start_replace": [
+                    "deletion.actor",
+                    "deletion.mode",
+                    "deletion.reason",
+                    "source.procedure",
+                    "task_title",
+                ],
+                "session.terminal_disposition": [
+                    "actor",
+                    "disposition.kind",
+                    "disposition.reason|reference+summary",
+                ],
+            },
+            "return_observation": "include-when-true",
+            "body": "normalized-operation-arguments",
+        },
+        "scoped": {
+            "fields": [
+                "body",
+                "command",
+                "fences",
+                "return_observation",
+                "session",
+                "workspace",
+            ],
+            "fences": sorted(CURSOR_FIELDS.split()),
+            "return_observation": "always",
+            "body": "normalized-operation-arguments-or-decoded-stdin",
+        },
+        "commands": {
+            name: {
+                "body_fields": fields.split(),
+                "defaults": defaults,
+                "conversions": conversions,
+                "admission_scope": "workspace"
+                if name in {"session.start", "session.start_replace"}
+                else "session",
+                "outcome_scope": "session",
+                "return_observation": "unfenced-first-start"
+                if name == "session.start"
+                else name in WRAPPED_COMMANDS
+                or name in {"item.record_many", "goal.assess_criteria"},
+                "results": result_schemas.get(name)
+                or (
+                    [CURSOR_RESULT, WRAPPED]
+                    if name in WRAPPED_COMMANDS or name in STDIN_COMMANDS
+                    else [CURSOR_RESULT]
+                ),
+            }
+            for name, (fields, defaults, conversions) in bodies.items()
+        },
+        "outcome_lookup": LOOKUP_RESULT,
+    }
+
+
 class NativeRuntimeClient:
     """Only this client submits typed v3 runtime commands."""
 
     def __init__(self, client):
         require(client.generation == 3, "Runtime client requires explicit generation 3")
         self.client = client
+        self._executable = None
+        self._workspace_proof = None
 
     def workspace(self, expected=None):
+        previous = self._workspace_proof
+        self._workspace_proof = None
         if expected is not None:
             uuid_argument(expected)
+        try:
+            executable = self.executable_identity()
+        except (OSError, BundleError) as error:
+            raise BundleError(
+                "unsupported-runtime", "Unverified Podway executable"
+            ) from error
+        identity = self.client.successor_identity()
+        value = identity.get("version")
+        version = re.fullmatch(
+            r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)",
+            value if isinstance(value, str) else "",
+        )
+        require(
+            version and tuple(map(int, version.groups())) >= (0, 2, 19),
+            "Podway v0.2.19+ identity required",
+            "unsupported-runtime",
+        )
         view = self.client.read(
             ["workspace", "show"], "workspace.show", None, include_envelope=True
         )
@@ -824,12 +1358,53 @@ class NativeRuntimeClient:
             "Unbound Store 16 runtime",
             "runtime-unavailable",
         )
+        digest = identity.get("contract_manifest_digest")
         require(
-            result.get("contract_manifest_digest") == MANIFEST,
-            "Unverified native request identity contract",
+            valid_digest(digest) and digest == result.get("contract_manifest_digest"),
+            "Native executable and Store contract identities differ",
             "unsupported-runtime",
         )
+        try:
+            proof = (actual, digest, executable)
+            if previous != proof and (
+                identity["version"].removeprefix("v") != "0.2.19" or digest != MANIFEST
+            ):
+                release_contract(executable[0], identity)
+        except (
+            OSError,
+            BundleError,
+            KeyError,
+            TypeError,
+            StopIteration,
+            ValueError,
+            yaml.YAMLError,
+        ) as error:
+            self._workspace_proof = None
+            raise BundleError(
+                "unsupported-runtime", "Unverified native request identity contract"
+            ) from error
+        self._workspace_proof = proof
         return actual
+
+    def executable_identity(self):
+        if self._executable is None:
+            self._executable = resolve_podway_executable(
+                self.client.repository,
+                self.client.executable,
+                getattr(self.client, "environment", None),
+            )
+            self.client.executable = str(self._executable)
+        executable = self._executable
+        require(
+            self.client.executable == str(executable),
+            "Podway executable changed after resolution",
+            "unsupported-runtime",
+        )
+        stat = executable.stat()
+        require(
+            executable.is_file(), "Invalid Podway executable", "unsupported-runtime"
+        )
+        return executable, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
     def first_start_snapshot(self, workspace, *, prepared_session=None):
         """Read the current session, archive count and returned IDs under the Store lock."""
@@ -955,6 +1530,16 @@ class NativeRuntimeClient:
             )
 
     def execute(self, request):
+        if (
+            self._workspace_proof is None
+            or self._workspace_proof[2] != self.executable_identity()
+        ):
+            self.workspace(request.workspace)
+        require(
+            self._workspace_proof[0] == request.workspace,
+            "Native request is outside the validated Store",
+            "unsupported-runtime",
+        )
         if request.stdin is None:
             result = self.client.read(
                 request.argv, request.command, {request.schema}, include_envelope=True

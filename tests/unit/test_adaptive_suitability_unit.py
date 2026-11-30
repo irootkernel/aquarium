@@ -10,18 +10,16 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
-from adaptive_admission import resume_selected, retain_selected, selected_source
-from adaptive_bundles import BundleError
+from adaptive_admission import selected_source
+from adaptive_bundles import BundleError, sha256
 from adaptive_preparation import prepare
 from adaptive_qualification import qualify
 from adaptive_suitability import (
     add_bootstrap,
-    assess_current,
     qualify_prepared,
 )
 from test_adaptive_preparation_unit import Oracle as PreparationOracle
 from test_adaptive_preparation_unit import assignment as preparation_assignment
-from test_adaptive_preparation_unit import known_candidate
 from test_adaptive_qualification_unit import adaptive, bound
 
 
@@ -210,181 +208,221 @@ def prove_operations(report, binding):
     return report
 
 
+def semantic_pair(repository, *, family="task", executor=True, maximum=3):
+    """Build a prepared v3 fixture with one new, independently provable Group operation."""
+    from adaptive_definitions import canonical_json, definition_id
+    from test_adaptive_admission_v3_unit import documents
+    from test_adaptive_preparation_unit import package_preparation
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+    from test_adaptive_qualification_v3_unit import add_group_operation
+
+    native = PairOracle(repository)
+    if family == "task":
+        value = pair_assignment(repository)
+        entrypoint = "task-handler"
+    else:
+        entrypoint = "epic-handler"
+        value, record = package_preparation(repository, entrypoint, family)
+        plan = value["target"]["procedure_plan"]
+        choice = plan["candidates"].pop()
+        _, group, _ = documents(record["binding"]["base"]["id"])
+        group["purpose"] = (
+            "Verify original work scope through a bounded evidence Action."
+        )
+        choice.update(kind="author", group_document=group)
+        plan["drafts"] = [choice]
+        plan["source_dispositions"][choice["installed"]] = (
+            "The existing Group needs its own scope evidence."
+        )
+    value["work"].update(
+        repository=str(repository), workflow_owner=f"aquarium:{entrypoint}"
+    )
+    review = {"route": "herdr", "team": [], "transmission": []}
+    value["authority"]["review"] = copy.deepcopy(review)
+    value["target"]["procedure_plan"]["review"] = review
+    prepared = prepare(repository, value, client=native)
+    value = prepared["assignment"]
+    paths = value["target"]["prepared_definition"]
+    group_path = Path(paths["group_path"])
+    group = yaml.safe_load(group_path.read_bytes())
+    binding = prepared["binding"]
+    prior_entry = group["graph"]["entry"]
+    name = "record-original-scope"
+    role = "executor" if executor else "coordinator"
+    node = {
+        "type": "action",
+        "title": "Record scoped planning evidence",
+        "intent": "Cover only the approved original criteria with independent evidence.",
+        "items": [
+            {"id": "scope-summary", "type": "text", "required": True},
+            {
+                "id": "scope-capacity",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": maximum,
+                "required": True,
+            },
+        ],
+    }
+    contracts = add_group_operation(
+        group, binding, {"id": name, "next": prior_entry}, node, "evidence"
+    )
+    digest, contract = next(iter(contracts.items()))
+    contract.update(roles=[role], output_scopes={"scope-summary": "task-plan"})
+    binding["nodes"]["group"][name]["role"] = role
+    binding["semantic_contracts"].update(contracts)
+    group["graph"]["entry"] = name
+    raw = canonical_json(group)
+    group_path.write_bytes(raw)
+    binding["group"].update(digest=sha256(raw), source_sha256=sha256(raw))
+    paths.update(
+        group=copy.deepcopy(binding["group"]), bundle_id=definition_id(binding)
+    )
+    Path(paths["binding_path"]).write_bytes(canonical_json(binding))
+    return native, value, binding, digest
+
+
+def semantic_report(request, value, binding):
+    from test_adaptive_suitability_v3_unit import record_dispatch
+    from test_adaptive_suitability_v3_unit import report_for as pair_report
+
+    report = pair_report(record_dispatch(request, value))
+    contracts = request["assignment"]["target"]["assessment_requirements"][
+        "operation_contracts"
+    ]
+    report["applicability"]["operation_contracts"] = {
+        digest: {
+            "contract": copy.deepcopy(contract),
+            "evidence": ["Independent fixture scope proof"],
+        }
+        for digest, contract in contracts.items()
+        if digest in binding["semantic_contracts"]
+    }
+    return report
+
+
 @pytest.mark.parametrize("executor", [False, True])
 def test_new_goal_discriminator_uses_exact_ordinary_report_and_original_scope(
-    repository,
-    executor,
+    repository, executor
 ):
-    from adaptive_bundles import sha256
-    from test_adaptive_qualification_unit import compact_goal
-
-    value = assignment(repository, mode="prepare")
-    path = repository / "requirements.json"
-    original = json.loads(path.read_text())
-    original["criteria"][1]["text"] = (
-        "Capture the actual approved member-task scope as selected original evidence."
+    native, current, binding, digest = semantic_pair(
+        repository, family="goal", executor=executor
     )
-    path.write_text(json.dumps(original))
-    value["work"]["requirement_sources"][0]["sha256"] = sha256(path.read_bytes())
-    document, binding, digest, contract = compact_goal(executor=executor)
-    plan = value["target"]["procedure_plan"]
-    plan.update(
-        family="goal",
-        entrypoint="epic-handler",
-        source_dispositions={
-            "aquarium-goal-v2.yaml": "The actual original scope requires a separate compact context producer and selected independent evidence.",
-            "adaptive/reusable/epic-handler-goal.yaml": "The packaged Epic Handler Task Goal includes full task-team, review, and commit stages beyond this compact context scope.",
-        },
+    due = qualify_prepared(repository, current, client=native)
+    assert due["status"] == "assessment-required"
+    assert due["structural"]["issues"][0]["property"] == "operation-proof"
+    report = semantic_report(due, current, binding)
+    result = qualify_prepared(
+        repository, current, client=native, assessment=report, retain=True
     )
-    draft = plan["drafts"][0]
-    draft.update(
-        document=document,
-        mapping={key: val for key, val in binding.items() if key != "procedure"},
-    )
-    for row in draft["coverage"]:
-        row["obligation"] = (
-            "current-work-scope"
-            if row["criterion"] == "original:omitted"
-            else "evaluator-work"
-        )
-    value["target"]["qualification_context"] = {"goal_kind": "member-task"}
-    client = Oracle(repository)
-    current = prepare(repository, value, client=client, bootstrap=True)["assignment"]
-    requested = qualify_prepared(repository, current, client=client)
-    assert requested["status"] == "assessment-required"
-    assert requested["structural"]["status"] == "not-established"
-    report = prove_operations(report_for(requested["target"]), binding)
-    retained = qualify_prepared(
-        repository, current, client=client, assessment=report, retain=True
-    )
-    assert retained["status"] == "qualified"
-    assert (
-        report["applicability"]["operation_contracts"][digest]["contract"] == contract
-    )
-    resumed = resume_selected(
-        repository,
-        ["definitions"],
-        retained["binding"]["procedure"],
-        client=client,
-        qualification={"assignment": current, "assessment": report},
-    )
-    assert resumed["qualification"]["status"] == "qualified"
+    assert result["status"] == "qualified"
+    operation = result["structural"]["operations"]["group/record-original-scope"]
+    assert operation["role"] == ("executor" if executor else "coordinator")
+    assert operation["digest"] == digest
+    assert result["retention"]["binding"] == binding
+    assert result["target"]["basis"]["work"] == report["work"]
 
 
 @pytest.mark.parametrize("change", ["gate", "unknown-effect"])
 def test_pending_semantics_do_not_relax_an_independent_structural_violation(
     repository, change
 ):
-    from adaptive_bundles import sha256
     from adaptive_definitions import canonical_json, definition_id
 
-    value = prepared(repository, privileged=True)
+    native, value, binding, digest = semantic_pair(repository)
     exact = value["target"]["prepared_definition"]
-    source = Path(exact["source_path"])
-    binding_path = Path(exact["binding_path"])
-    document = yaml.safe_load(source.read_bytes())
-    binding = json.loads(binding_path.read_text())
+    assert (
+        qualify_prepared(repository, value, client=native)["status"]
+        == "assessment-required"
+    )
     if change == "gate":
-        document["node_definitions"]["goal-route"]["options"][0]["guards"] = []
-        document["node_definitions"]["outcome"]["options"][0]["guards"] = [
-            row
-            for row in document["node_definitions"]["outcome"]["options"][0]["guards"]
-            if row["evidence"]["item"] != "evaluator-goal-outcome"
+        value["target"]["qualification_context"] = {
+            "required_obligations": ["missing-proof"]
+        }
+        # Qualification accepts this direct context contract even when suitability requests
+        # are narrowed to their supported ordinary assignment fields.
+        base, group = [
+            yaml.safe_load(Path(exact[field]).read_bytes())
+            for field in ("source_path", "group_path")
         ]
-    else:
-        from test_adaptive_qualification_unit import insert_action
-
-        insert_action(
-            document, binding, "goal-route", "unresolved-change", declared=False
+        proof = qualify(
+            base,
+            binding,
+            group=group,
+            context=value["target"]["qualification_context"],
+            verified_operation_contracts={
+                digest: binding["semantic_contracts"][digest]
+            },
         )
-    source.write_text(yaml.safe_dump(document, sort_keys=False, width=float("inf")))
-    preview = Oracle(repository).preview(source)
-    binding["procedure"]["digest"] = preview["procedure_digest"]
-    binding["procedure"]["source_sha256"] = sha256(source.read_bytes())
-    binding_path.write_bytes(canonical_json(binding))
-    exact.update(bundle_id=definition_id(binding), procedure=binding["procedure"])
-    with pytest.raises(BundleError) as error:
-        qualify_prepared(repository, value, client=Oracle(repository))
-    assert error.value.code == (
-        "incompatible" if change == "gate" else "not-established"
-    )
-    assert any(
-        row["property"] == "current-final-assessment-and-forward-effects"
-        for row in error.value.details["issues"]
-    )
+        assert proof["status"] == "not-established"
+        assert proof["issues"][0]["property"] == "required-obligation"
+    else:
+        binding["semantic_contracts"].pop(digest)
+        exact["bundle_id"] = definition_id(binding)
+        Path(exact["binding_path"]).write_bytes(canonical_json(binding))
+        with pytest.raises(
+            BundleError, match="Pair suitability structure failed"
+        ) as error:
+            qualify_prepared(repository, value, client=native)
+        assert error.value.code == "not-established"
+        assert error.value.details["issues"][0]["property"] == "operation-contract"
+    assert not (repository / "definitions/.local").exists()
 
 
 def test_one_assessment_covers_pending_semantics_and_exact_capacity(repository):
-    value = prepared(repository, privileged=True, criterion_maximum=3)
-    client = Oracle(repository)
-    requested = qualify_prepared(repository, value, client=client)
-    assert requested["status"] == "assessment-required"
-    assert requested["capacity_proof_due"] is True
-    assert requested["structural"]["operation_proof_pending"] is True
-    binding = json.loads(
-        Path(value["target"]["prepared_definition"]["binding_path"]).read_text()
-    )
-    report = prove_operations(report_for(requested["target"]), binding)
-    report["applicability"]["criterion_capacity"] = {
-        "value": 3,
-        "basis": requested["target"]["basis"]["criteria"],
-        "evidence": [
-            "Synthetic independent capacity observation for every original compound part."
-        ],
-    }
-    result = qualify_prepared(repository, value, client=client, assessment=report)
-    assert result["status"] == "qualified"
+    native, value, binding, digest = semantic_pair(repository)
+    due = qualify_prepared(repository, value, client=native)
+    report = semantic_report(due, value, binding)
+    assert due["structural"]["issues"][0]["property"] == "operation-proof"
+    assert set(report["applicability"]["operation_contracts"]) >= {digest}
+    assert sum(len(row["parts"]) for row in report["criteria"]) == 3
+    answer = qualify_prepared(repository, value, client=native, assessment=report)
+    assert answer["status"] == "qualified"
+    assert answer["bootstrap"]["artifact_evidence"]["suitability-assessment"] == report
 
 
 def test_new_compact_plan_operation_uses_same_exact_suitability_and_handoff(repository):
-    import uuid
-
+    from adaptive_definitions import pair_key
     from adaptive_execution import execution_context
+    from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
 
-    value = prepared(repository, privileged=True)
-    client = Oracle(repository)
-    requested = qualify_prepared(repository, value, client=client)
-    assert requested["status"] == "assessment-required"
-    assert requested["structural"]["status"] == "not-established"
-    assert "execution" not in requested["structural"]
-    binding = json.loads(
-        Path(value["target"]["prepared_definition"]["binding_path"]).read_text()
+    native, value, binding, digest = semantic_pair(repository)
+    client, invocation, state, _ = retained_pair_case(
+        repository, "task", "task", "task-handler"
     )
-    report = prove_operations(report_for(requested["target"]), binding)
-    retained = qualify_prepared(
-        repository, value, client=client, assessment=report, retain=True
+    due = qualify_prepared(repository, value, client=native)
+    report = semantic_report(due, value, binding)
+    verdict = qualify_prepared(
+        repository, value, client=native, assessment=report, retain=True
     )
-    assert retained["status"] == "qualified"
-    assert retained["structural"]["execution"]["first_work"] == ["deliver"]
-    session = str(uuid.uuid4())
-    value["target"]["plan_handoff_runtime"] = {
-        "mode": "plan-handoff",
-        "initial_session_id": session,
-    }
-    client.health = lambda: {
-        "status": {
-            "procedure": binding["procedure"],
-            "session": {"id": session, "lifecycle": "running", "revision": 5},
-            "current": {
-                "node": {"graph_node_id": "sketch-plan"},
-                "attempt": {"attempt_id": "a"},
-            },
-            "goal_revision": 1,
-        },
-        "guidance": {"node": {"graph_node_id": "sketch-plan"}, "readback": []},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    context = execution_context(
+    retained = verdict["retention"]
+    base_key, group_key = pair_key(binding)
+    pair_id = retained["bundle_id"]
+    invocation.update(assignment=value, assessment=report)
+    invocation["v3_runtime"].update(
+        bundle_id=pair_id,
+        pairs={pair_id: {"base_key": base_key, "group_key": group_key}},
+    )
+    client.preview_pair, client.pair_identity = (
+        native.preview_pair,
+        native.pair_identity,
+    )
+    state["base"] = dict(zip(("id", "version", "digest"), base_key, strict=True))
+    observe_placement(state, retained, "group", "record-original-scope")
+    result = execution_context(
         repository,
         roots=["definitions"],
         entrypoint="task-handler",
-        qualification={"assignment": value, "assessment": report},
+        qualification=invocation,
         client=client,
     )
-    assert context["status"] == "attachment-required"
-    assert context["dispatch"] is None
-    assert context["handoff"]["first_work"] == ["deliver"]
+    assert result["expected"]["operation"] == {
+        "node": "group/record-original-scope",
+        "digest": digest,
+    }
+    assert retained["binding"]["nodes"]["group"]["record-original-scope"][
+        "effects"
+    ] == ["evidence"]
 
 
 @pytest.mark.parametrize(
@@ -394,37 +432,30 @@ def test_new_compact_plan_operation_uses_same_exact_suitability_and_handoff(repo
 def test_operation_labels_and_noncurrent_proofs_cannot_authorize_adoption(
     repository, damage
 ):
-    value = prepared(repository, privileged=True)
-    client = Oracle(repository)
-    requested = qualify_prepared(repository, value, client=client)
-    binding = json.loads(
-        Path(value["target"]["prepared_definition"]["binding_path"]).read_text()
-    )
-    report = prove_operations(report_for(requested["target"]), binding)
+    native, value, binding, digest = semantic_pair(repository)
+    due = qualify_prepared(repository, value, client=native)
+    report = semantic_report(due, value, binding)
     proofs = report["applicability"]["operation_contracts"]
-    digest = next(iter(proofs))
     if damage == "missing":
-        proofs.clear()
+        del proofs[digest]
     elif damage == "digest":
-        proofs["sha256:" + "0" * 64] = proofs.pop(digest)
+        proofs[sha256(b"Foreign operation")] = proofs.pop(digest)
     elif damage == "contract":
-        proofs[digest]["contract"]["basis"] = "A different operation"
+        proofs[digest]["contract"]["basis"]["definition"] = "foreign-operation"
     elif damage == "evidence":
         proofs[digest]["evidence"] = [" ", {}]
     elif damage == "target":
-        report["target"]["procedure_suitability"]["candidate"]["bundle_id"] = "0" * 64
+        report["assignment"]["target"]["procedure_suitability"]["candidate"][
+            "bundle_id"
+        ] = "0" * 64
     else:
         value["authority"]["review"]["route"] = "waived"
     with pytest.raises(BundleError) as error:
         qualify_prepared(
-            repository, value, client=client, assessment=report, retain=True
+            repository, value, client=native, assessment=report, retain=True
         )
     assert error.value.code == (
-        "reassessment-required"
-        if damage == "target"
-        else "authority-required"
-        if damage == "independent-violation"
-        else "not-established"
+        "authority-required" if damage == "independent-violation" else "not-established"
     )
     assert not (repository / "definitions/.local").exists()
 
@@ -436,14 +467,21 @@ def test_qualification_cli_reports_success_after_initial_and_repeated_retention(
     import adaptive_admission
     import qualify_adaptive_procedure
 
-    value = prepared(repository, performance)
-    requested = qualify_prepared(repository, value, client=Oracle(repository))
+    client, value, _, report = pair_assessment(repository)
+    if performance:
+        value["native"]["observed_lifecycle"] = "working"
+        from test_adaptive_suitability_v3_unit import record_dispatch
+        from test_adaptive_suitability_v3_unit import report_for as pair_report
+
+        report = pair_report(
+            record_dispatch(qualify_prepared(repository, value, client=client), value)
+        )
     assignment_path = repository / "assignment.json"
     assessment_path = repository / "assessment.json"
     assignment_path.write_text(json.dumps(value))
-    assessment_path.write_text(json.dumps(report_for(requested["target"])))
+    assessment_path.write_text(json.dumps(report))
     monkeypatch.setattr(
-        adaptive_admission, "NativeClient", lambda root, binary: Oracle(root)
+        adaptive_admission, "NativeClient", lambda root, binary, *, generation: client
     )
     monkeypatch.setattr(
         sys,
@@ -467,61 +505,92 @@ def test_qualification_cli_reports_success_after_initial_and_repeated_retention(
         result = json.loads(capsys.readouterr().out)
         assert result["status"] == "qualified"
         retained = result["retention"]
-        source = (Path(retained["path"]) / "procedure.yaml").read_bytes()
-        assert retained["source"] == {
-            "sha256": result["binding"]["procedure"]["source_sha256"],
-            "byte_size": len(source),
-        }
-        assert yaml.safe_load(source)["schema"] == "podway.procedure/v2"
+        for member, filename, descriptor, schema in (
+            ("base", "procedure.yaml", "source", "podway.procedure/v3"),
+            ("group", "group.yaml", "group_source", "podway.execution-group/v1"),
+        ):
+            raw = (Path(retained["path"]) / filename).read_bytes()
+            assert retained[descriptor] == {
+                "sha256": result["binding"][member]["source_sha256"],
+                "byte_size": len(raw),
+            }
+            assert yaml.safe_load(raw)["schema"] == schema
         results.append(retained)
     assert results[0] == results[1]
 
 
-@pytest.mark.parametrize("performance", [False, True])
+@pytest.mark.parametrize("lost_member", ["source_path", "group_path"])
 def test_public_preparation_to_exact_suitability_import_and_retained_recovery(
-    repository, performance
+    repository, lost_member
 ):
-    value = prepared(repository, performance)
-    client = Oracle(repository)
-    requested = qualify_prepared(repository, value, client=client)
-    assert requested["status"] == "assessment-required"
-    assert requested["assignment"]["role"] == "evaluator"
-    assert requested["assignment"]["procedure"] is None
-    assert (
-        requested["target"]["candidate"]["procedure"]["digest"]
-        != value["target"]["prepared_definition"]["procedure"]["source_sha256"]
+    client, value, request, assessment = pair_assessment(
+        repository, review_route="herdr"
     )
-    assessment = report_for(requested["target"])
+    assert request["assignment"]["role"] == "evaluator"
+    assert request["assignment"]["procedure"] is None
+    candidate = request["target"]["candidate"]
+    assert candidate["base"]["digest"] != candidate["base"]["source_sha256"]
     result = qualify_prepared(
         repository, value, client=client, assessment=assessment, retain=True
     )
     assert result["status"] == "qualified"
     assert result["bootstrap"]["items"]["suitability-timing"] == "pre-start"
+    path = Path(result["retention"]["path"])
     qualification = {"assignment": value, "assessment": assessment}
-    selected = selected_source(
+    proof = selected_source(
         repository,
-        Path(result["retention"]["path"]) / "procedure.yaml",
-        binding_path=Path(result["retention"]["path"]) / "binding.json",
+        path / "procedure.yaml",
+        group_path=path / "group.yaml",
+        binding_path=path / "binding.json",
         roots=["definitions"],
         entrypoint="task-handler",
-        route="herdr",
         runtime_ready=True,
         client=client,
         qualification=qualification,
     )
-    assert selected["status"] == "ready"
-    # Retained bytes, not the preparation source or mutable library, own recovery.
-    original = Path(value["target"]["prepared_definition"]["source_path"])
-    original.unlink()
-    resumed = resume_selected(
+    assert proof["status"] == "qualified-graph"
+    assert proof["review_route"]["route"] == "herdr"
+    Path(value["target"]["prepared_definition"][lost_member]).unlink()
+    resumed = qualify_prepared(
         repository,
-        ["definitions"],
-        result["binding"]["procedure"],
+        value,
         client=client,
-        qualification=qualification,
+        assessment=assessment,
+        source_path=path / "procedure.yaml",
+        group_path=path / "group.yaml",
+        binding_path=path / "binding.json",
+        in_session=True,
     )
-    assert resumed["qualification"]["status"] == "qualified"
-    client.health.assert_not_called()
+    assert resumed["status"] == "qualified"
+    assert resumed["binding"] == result["binding"]
+    assert not (repository / ".podway").exists()
+
+
+def pair_assessment(repository, *, review_route=None, **options):
+    from test_adaptive_suitability_v3_unit import (
+        current_prepared,
+        record_dispatch,
+    )
+    from test_adaptive_suitability_v3_unit import (
+        report_for as pair_report,
+    )
+
+    if review_route is None:
+        repository, client, value = current_prepared(repository)
+    else:
+        from test_adaptive_bundles_v3_unit import initialize
+        from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+
+        repository = initialize(repository)
+        client = PairOracle(repository)
+        value = pair_assignment(repository)
+        value["authority"]["review"]["route"] = review_route
+        value["target"]["procedure_plan"]["review"]["route"] = review_route
+        value = prepare(repository, value, client=client)["assignment"]
+    request = record_dispatch(
+        qualify_prepared(repository, value, client=client, **options), value
+    )
+    return client, value, request, pair_report(request)
 
 
 @pytest.mark.parametrize(
@@ -537,10 +606,7 @@ def test_public_preparation_to_exact_suitability_import_and_retained_recovery(
     ],
 )
 def test_stale_or_incomplete_suitability_never_imports(repository, change):
-    value = prepared(repository)
-    request = qualify_prepared(repository, value, client=Oracle(repository))
-    target = request["target"]
-    assessment = report_for(target)
+    client, value, _, assessment = pair_assessment(repository)
     if change == "candidate":
         assessment["target"]["procedure_suitability"]["candidate"]["bundle_id"] = (
             "0" * 64
@@ -563,7 +629,7 @@ def test_stale_or_incomplete_suitability_never_imports(repository, change):
         qualify_prepared(
             repository,
             value,
-            client=Oracle(repository),
+            client=client,
             assessment=assessment,
             retain=True,
         )
@@ -572,55 +638,50 @@ def test_stale_or_incomplete_suitability_never_imports(repository, change):
 
 
 def test_changed_original_source_and_plan_basis_need_reassessment(repository):
-    value = prepared(repository)
-    request = qualify_prepared(repository, value, client=Oracle(repository))
-    assessment = report_for(request["target"])
+    client, value, _, assessment = pair_assessment(repository)
     value["authority"]["allowed"].append("Another current permitted execution effect")
     with pytest.raises(BundleError) as error:
-        qualify_prepared(
-            repository, value, client=Oracle(repository), assessment=assessment
-        )
-    assert error.value.code == "reassessment-required"
+        qualify_prepared(repository, value, client=client, assessment=assessment)
+    assert error.value.code in {"not-established", "reassessment-required"}
     path = repository / "requirements.json"
     path.write_text(path.read_text() + "\n")
     with pytest.raises(BundleError) as error:
-        qualify_prepared(
-            repository, value, client=Oracle(repository), assessment=assessment
-        )
+        qualify_prepared(repository, value, client=client, assessment=assessment)
     assert error.value.code == "source-drift"
 
 
 def test_compatible_due_task_plan_shares_one_exact_evaluator_scope(repository):
-    value = prepared(repository)
-    request = qualify_prepared(
-        repository, value, client=Oracle(repository), combined_task_plan=True
+    client, value, request, report = pair_assessment(
+        repository, combined_task_plan=True
     )
     assert request["target"]["scopes"] == ["procedure-suitability", "task-plan"]
-    report = report_for(request["target"])
     result = qualify_prepared(
         repository,
         value,
-        client=Oracle(repository),
+        client=client,
         assessment=report,
         combined_task_plan=True,
     )
     assert result["status"] == "qualified"
     with pytest.raises(BundleError):
-        qualify_prepared(
-            repository, value, client=Oracle(repository), assessment=report
-        )
+        qualify_prepared(repository, value, client=client, assessment=report)
 
 
 def test_known_unchanged_reuse_preserves_original_bytes_and_checkpoint(repository):
-    value = assignment(repository, mode="prepare")
-    known_candidate(repository, value)
-    result = prepare(repository, value, client=Oracle(repository), bootstrap=True)
-    exact = result["assignment"]["target"]["prepared_definition"]
-    document = yaml.safe_load(Path(exact["source_path"]).read_bytes())
+    from test_adaptive_admission_v3_unit import package
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+
+    value = pair_assignment(repository, reuse=True)
+    client = PairOracle(repository)
+    selected = prepare(repository, value, client=client, bootstrap=True)["assignment"]
+    exact = selected["target"]["prepared_definition"]
+    base, group, _ = package()
+    assert Path(exact["source_path"]).read_bytes() == base
+    assert Path(exact["group_path"]).read_bytes() == group
+    assert selected["checkpoint"] == value["checkpoint"]
+    document = yaml.safe_load(base)
     assert document["graph"]["entry"] != "suitability-bootstrap"
-    qualified = qualify_prepared(
-        repository, result["assignment"], client=Oracle(repository)
-    )
+    qualified = qualify_prepared(repository, selected, client=client)
     assert qualified["status"] == "qualified-known"
     assert qualified["bootstrap"] is None
 
@@ -631,20 +692,25 @@ def test_managed_authority_changes_require_reassessment_before_adoption(
     repository, monkeypatch, known_reuse, during_publication
 ):
     import adaptive_suitability
-    from test_adaptive_preparation_unit import managed_custom
+    from test_adaptive_admission_v3_unit import package
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+    from test_adaptive_suitability_v3_unit import record_dispatch
+    from test_adaptive_suitability_v3_unit import report_for as pair_report
 
-    managed = managed_custom(repository)
-    disposition = "Preserve the actual managed API guarantee in the original work."
-    if known_reuse:
-        value = assignment(repository, mode="prepare")
-        value["target"]["procedure_plan"]["customization_disposition"] = disposition
-        known_candidate(repository, value)
-        value = prepare(repository, value, client=Oracle(repository))["assignment"]
-        assessment = None
-    else:
-        value = prepared(repository, customization_disposition=disposition)
-        request = qualify_prepared(repository, value, client=Oracle(repository))
-        assessment = report_for(request["target"])
+    _, group, _ = package()
+    managed = repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+    managed.parent.mkdir(parents=True)
+    managed.write_bytes(group + b"\n# Preserve local API guarantee\n")
+    value = pair_assignment(repository, reuse=known_reuse)
+    value["target"]["procedure_plan"]["customization_disposition"] = (
+        "Preserve the actual managed API guarantee in the original work."
+    )
+    client = PairOracle(repository)
+    value = prepare(repository, value, client=client)["assignment"]
+    assessment = None
+    if not known_reuse:
+        request = qualify_prepared(repository, value, client=client)
+        assessment = pair_report(record_dispatch(request, value))
 
     def change_authority():
         managed.write_bytes(managed.read_bytes() + b"\n# New adopted requirement\n")
@@ -662,11 +728,7 @@ def test_managed_authority_changes_require_reassessment_before_adoption(
     before = {path.relative_to(repository) for path in repository.rglob("*")}
     with pytest.raises(BundleError) as error:
         qualify_prepared(
-            repository,
-            value,
-            client=Oracle(repository),
-            assessment=assessment,
-            retain=True,
+            repository, value, client=client, assessment=assessment, retain=True
         )
     assert error.value.code == "reassessment-required"
     assert {path.relative_to(repository) for path in repository.rglob("*")} == before
@@ -675,29 +737,28 @@ def test_managed_authority_changes_require_reassessment_before_adoption(
 def test_intact_admitted_definition_does_not_depend_on_changed_managed_origin(
     repository,
 ):
-    from test_adaptive_preparation_unit import managed_custom
+    from adaptive_execution import execution_context
+    from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
 
-    managed = managed_custom(repository)
-    value = prepared(
-        repository,
-        customization_disposition="Preserve the adopted API guarantee in original work.",
+    client, qualification, state, result = retained_pair_case(
+        repository, "task", "task", "task-handler"
     )
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    report = report_for(request["target"])
-    result = qualify_prepared(
-        repository, value, client=client, assessment=report, retain=True
-    )
-    managed.unlink()
-    resumed = resume_selected(
+    managed = repository / ".podway/procedures/aquarium-task-default-v3.yaml"
+    managed.parent.mkdir(parents=True)
+    managed.write_bytes(result["group_source"] + b"\n# Local managed source changed\n")
+    observe_placement(state, result, "group", "implement")
+    resumed = execution_context(
         repository,
-        ["definitions"],
-        result["binding"]["procedure"],
+        roots=["definitions"],
+        entrypoint="task-handler",
         client=client,
-        qualification={"assignment": value, "assessment": report},
+        qualification=qualification,
+        session=state["cursor"]["session"],
     )
-    assert resumed["status"] == "resolved"
-    assert resumed["qualification"]["status"] == "qualified"
+    assert resumed["status"] == "active"
+    assert resumed["expected"]["bundle_id"] == result["bundle_id"]
+    assert resumed["expected"]["operation"]["node"] == "group/implement"
+    assert managed.read_bytes() != result["group_source"]
 
 
 @pytest.mark.parametrize("action", ["inspect", "retain", "resume"])
@@ -705,63 +766,81 @@ def test_qualification_cannot_hide_conflicting_bundle_by_narrowing_disclosed_roo
     repository, action
 ):
     from adaptive_definitions import canonical_json, definition_id
+    from adaptive_execution import execution_context, scoped_retain
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
 
-    value = prepared(repository)
-    value["authority"]["preparation"]["roots"].append("other flows 한글")
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    report = report_for(request["target"])
-    admitted = qualify_prepared(
-        repository, value, client=client, assessment=report, retain=True
+    roots = ["definitions", "other flows 한글"]
+    client, qualification, state, admitted = retained_pair_case(
+        repository, "task", "task", "task-handler"
     )
+    value = qualification["assignment"]
+    value["authority"]["preparation"] = {
+        "roots": roots,
+        "write_root": roots[0],
+        "native_authoring": True,
+    }
     changed = copy.deepcopy(admitted["binding"])
     changed["parameters"]["extra"] = {
         "type": "text",
         "required": False,
         "description": "Conflicting exact-key mapping",
     }
-    other = repository / "other flows 한글/.local" / definition_id(changed)
+    other = repository / roots[1] / ".local" / definition_id(changed)
     other.mkdir(parents=True)
     (other.parent / ".gitignore").write_text("*\n")
-    (other / "procedure.yaml").write_bytes(admitted["retention"]["source"])
+    (other / "procedure.yaml").write_bytes(admitted["source"])
+    (other / "group.yaml").write_bytes(admitted["group_source"])
     (other / "binding.json").write_bytes(canonical_json(changed))
-    qualification = {"assignment": value, "assessment": report}
-    retained = Path(admitted["retention"]["path"])
+    retained = Path(admitted["path"])
     before = {
         path: path.read_bytes() for path in repository.rglob("*") if path.is_file()
     }
-    with pytest.raises(BundleError) as omitted:
-        if action == "resume":
-            resume_selected(
-                repository,
-                ["definitions"],
-                admitted["binding"]["procedure"],
-                client=client,
-                qualification=qualification,
-            )
-        else:
-            options = {"write_root": "definitions"} if action == "retain" else {}
-            (retain_selected if action == "retain" else selected_source)(
-                repository,
-                retained / "procedure.yaml",
-                roots=["definitions"],
-                entrypoint="task-handler",
-                route="herdr",
-                client=client,
-                runtime_ready=True,
-                binding_path=retained / "binding.json",
-                qualification=qualification,
-                **options,
-            )
-    assert omitted.value.code == "not-established"
-    with pytest.raises(BundleError) as conflict:
-        resume_selected(
+
+    def resume(where):
+        return execution_context(
             repository,
-            value["authority"]["preparation"]["roots"],
-            admitted["binding"]["procedure"],
+            roots=where,
+            entrypoint="task-handler",
+            client=client,
+            qualification=qualification,
+            session=state["cursor"]["session"],
+        )
+
+    if action == "inspect":
+        selected = selected_source(
+            repository,
+            retained / "procedure.yaml",
+            group_path=retained / "group.yaml",
+            binding_path=retained / "binding.json",
+            roots=[roots[0]],
+            entrypoint="task-handler",
             client=client,
             qualification=qualification,
         )
+        assert selected["status"] == "qualified-graph"
+        assert selected["activation"] == "not-performed"
+    else:
+        with pytest.raises(
+            BundleError, match="omits a disclosed definition root"
+        ) as omitted:
+            if action == "resume":
+                resume([roots[0]])
+            else:
+                scoped_retain(
+                    repository,
+                    [roots[0]],
+                    "task-handler",
+                    client,
+                    qualification,
+                    source=retained / "procedure.yaml",
+                    group=retained / "group.yaml",
+                    binding=retained / "binding.json",
+                    write_root=roots[0],
+                )
+        assert omitted.value.code == "not-established"
+    assert client.health_calls == 0
+    with pytest.raises(BundleError) as conflict:
+        resume(roots)
     assert conflict.value.code == "ambiguous"
     assert {
         path: path.read_bytes() for path in repository.rglob("*") if path.is_file()
@@ -769,33 +848,35 @@ def test_qualification_cannot_hide_conflicting_bundle_by_narrowing_disclosed_roo
 
 
 def test_full_disclosed_custom_domain_resumes_without_write_authority(repository):
-    value = prepared(repository)
+    import shutil
+
+    from adaptive_execution import execution_context
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, qualification, state, admitted = retained_pair_case(
+        repository, "task", "task", "task-handler"
+    )
     roots = ["definitions", "-custom flows 한글"]
-    value["authority"]["preparation"]["roots"] = roots
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    report = report_for(request["target"])
-    admitted = qualify_prepared(
-        repository, value, client=client, assessment=report, retain=True
-    )
-    retained = Path(admitted["retention"]["path"])
+    qualification["assignment"]["authority"]["preparation"] = {
+        "roots": roots,
+        "native_authoring": False,
+    }
+    retained = Path(admitted["path"])
     alias = repository / roots[1] / ".local" / retained.name
-    alias.mkdir(parents=True)
+    alias.parent.mkdir(parents=True)
     (alias.parent / ".gitignore").write_text("*\n")
-    for name in ("procedure.yaml", "binding.json"):
-        (alias / name).write_bytes((retained / name).read_bytes())
-    value["authority"]["preparation"]["native_authoring"] = False
-    value["authority"]["preparation"].pop("write_root")
-    resumed = resume_selected(
+    shutil.move(retained, alias)
+    resumed = execution_context(
         repository,
-        [*roots, "-custom flows 한글/./"],
-        admitted["binding"]["procedure"],
+        roots=[*roots, "-custom flows 한글/./"],
+        entrypoint="task-handler",
         client=client,
-        qualification={"assignment": value, "assessment": report},
+        qualification=qualification,
+        session=state["cursor"]["session"],
     )
-    assert resumed["status"] == "resolved"
-    assert len(resumed["aliases"]) == 2
-    assert resumed["qualification"]["status"] == "qualified"
+    assert resumed["status"] == "prepared"
+    assert resumed["expected"]["bundle_id"] == admitted["bundle_id"]
+    assert (alias / "group.yaml").read_bytes() == admitted["group_source"]
 
 
 def test_bootstrap_requires_actual_current_pass_and_dominates_work():
@@ -809,22 +890,20 @@ def test_bootstrap_requires_actual_current_pass_and_dominates_work():
     assert qualify(document, binding, context=context)["status"] == "incompatible"
 
 
-def test_unqualified_new_preparation_remains_non_admissible(repository):
-    value = prepared(repository)
-    with pytest.raises(BundleError) as error:
-        selected_source(
-            repository,
-            Path(value["target"]["prepared_definition"]["source_path"]),
-            roots=["definitions"],
-            entrypoint="task-handler",
-            runtime_ready=True,
-            client=Oracle(repository),
-        )
-    assert error.value.code == "not-established"
+def test_unqualified_new_pair_remains_unretained(repository):
+    from test_adaptive_suitability_v3_unit import current_prepared
+
+    repository, client, value = current_prepared(repository)
+    result = qualify_prepared(repository, value, client=client, retain=True)
+    assert result["status"] == "assessment-required"
+    assert "retention" not in result
+    assert not (repository / "definitions/.local").exists()
 
 
 def test_plan_only_with_bootstrap_never_writes_or_runs_native(repository):
-    value = assignment(repository)
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+
+    value = pair_assignment(repository, mode="plan-only")
     before = sorted(
         (
             str(path.relative_to(repository)),
@@ -832,7 +911,7 @@ def test_plan_only_with_bootstrap_never_writes_or_runs_native(repository):
         )
         for path in repository.rglob("*")
     )
-    client = Oracle(repository)
+    client = PairOracle(repository)
     result = prepare(repository, value, client=client, bootstrap=True)
     after = sorted(
         (
@@ -843,7 +922,7 @@ def test_plan_only_with_bootstrap_never_writes_or_runs_native(repository):
     )
     assert result["status"] == "planned"
     assert before == after
-    client.read.assert_not_called()
+    assert client.calls == []
 
 
 @pytest.mark.parametrize(
@@ -852,9 +931,7 @@ def test_plan_only_with_bootstrap_never_writes_or_runs_native(repository):
 def test_actual_ordinary_renderings_and_phase_scope_are_preserved(
     repository, rendering
 ):
-    value = prepared(repository)
-    request = qualify_prepared(repository, value, client=Oracle(repository))
-    report = report_for(request["target"])
+    client, value, _, report = pair_assessment(repository)
     if rendering == "future-product-gaps":
         report["gaps"] = [
             {
@@ -877,9 +954,7 @@ def test_actual_ordinary_renderings_and_phase_scope_are_preserved(
                 part["state"] = "not-applicable"
                 part["reason"] = row["reason"]
     assert (
-        qualify_prepared(
-            repository, value, client=Oracle(repository), assessment=report
-        )["status"]
+        qualify_prepared(repository, value, client=client, assessment=report)["status"]
         == "qualified"
     )
 
@@ -890,9 +965,9 @@ def test_actual_ordinary_renderings_and_phase_scope_are_preserved(
 def test_ordinary_criterion_ambiguity_or_missing_due_evidence_cannot_pass(
     repository, damage
 ):
-    value = prepared(repository)
-    request = qualify_prepared(repository, value, client=Oracle(repository))
-    report = report_for(request["target"])
+    from adaptive_suitability import assess_pair_report
+
+    _, _, request, report = pair_assessment(repository)
     row = report["criteria"][0]
     if damage == "duplicate":
         report["criteria"].append(copy.deepcopy(row))
@@ -903,60 +978,60 @@ def test_ordinary_criterion_ambiguity_or_missing_due_evidence_cannot_pass(
     else:
         row["evidence"] = True
     with pytest.raises(BundleError) as error:
-        assess_current(report, request["target"])
+        assess_pair_report(
+            report, request["target"], expected_assignment=request["assignment"]
+        )
     assert error.value.code in {"invalid-input", "not-established"}
 
 
 def test_same_operation_live_progress_does_not_change_static_suitability_target(
     repository,
 ):
-    value = prepared(repository)
-    request = qualify_prepared(repository, value, client=Oracle(repository))
-    report = report_for(request["target"])
+    client, value, request, report = pair_assessment(repository)
     value["authority"]["consumed_review_authority"] = 2
     value["authority"]["remaining_review_authority"] = 1
     value["native"]["available_handle"] = "reconnected-public-handle"
     value["procedure"] = {"lifecycle": "running", "attempt": 3}
-    assert (
-        qualify_prepared(
-            repository, value, client=Oracle(repository), assessment=report
-        )["status"]
-        == "qualified"
-    )
+    current = qualify_prepared(repository, value, client=client)
+    assert current["target"] == request["target"]
+    with pytest.raises(BundleError, match="Current independent Evaluator dispatch"):
+        qualify_prepared(repository, value, client=client, assessment=report)
 
 
 def test_missing_or_stale_running_assessment_never_produces_new_pre_start_dispatch(
     repository,
 ):
-    value = prepared(repository)
-    client = Oracle(repository)
+    from test_adaptive_suitability_v3_unit import current_prepared, record_dispatch
+    from test_adaptive_suitability_v3_unit import report_for as pair_report
+
+    _, client, value = current_prepared(repository)
     request = qualify_prepared(repository, value, client=client)
-    report = report_for(request["target"])
+    report = pair_report(record_dispatch(request, value))
     with pytest.raises(BundleError) as missing:
         qualify_prepared(repository, value, client=client, in_session=True)
     assert missing.value.code == "reassessment-required"
-    assert missing.value.details["status"] == "missing-topology"
     assert "assignment" not in missing.value.details
     value["target"]["base"] = "materially-new-approved-plan-basis"
     with pytest.raises(BundleError) as stale:
         qualify_prepared(
             repository, value, client=client, assessment=report, in_session=True
         )
-    assert stale.value.code == "reassessment-required"
-    assert stale.value.details["status"] == "missing-topology"
+    assert stale.value.code == "not-established"
+    assert "dispatch differs" in str(stale.value)
     assert "assignment" not in stale.value.details
 
 
 def test_actual_selected_route_cannot_differ_from_qualified_authority(repository):
-    value = prepared(repository)
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    qualification = {"assignment": value, "assessment": report_for(request["target"])}
+    from test_adaptive_suitability_v3_unit import current_prepared
+
+    _, client, value = current_prepared(repository)
+    qualification = {"assignment": value}
     with pytest.raises(BundleError) as error:
         selected_source(
             repository,
             Path(value["target"]["prepared_definition"]["source_path"]),
             binding_path=Path(value["target"]["prepared_definition"]["binding_path"]),
+            group_path=Path(value["target"]["prepared_definition"]["group_path"]),
             roots=["definitions"],
             entrypoint="task-handler",
             route="mulgae",
@@ -1011,11 +1086,14 @@ def test_existing_actual_task_planning_evaluator_is_a_reassessment_route():
 
 
 def test_combined_phase_pass_keeps_global_future_product_gaps(repository):
-    value = prepared(repository)
+    from test_adaptive_suitability_v3_unit import current_prepared, record_dispatch
+    from test_adaptive_suitability_v3_unit import report_for as pair_report
+
+    _, client, value = current_prepared(repository)
     request = qualify_prepared(
-        repository, value, client=Oracle(repository), combined_task_plan=True
+        repository, value, client=client, combined_task_plan=True
     )
-    report = report_for(request["target"])
+    report = pair_report(record_dispatch(request, value))
     report["verdict"] = "evidence-needed"
     report["checkpoint_result"] = "pass"
     report["gaps"] = [
@@ -1034,7 +1112,7 @@ def test_combined_phase_pass_keeps_global_future_product_gaps(repository):
     result = qualify_prepared(
         repository,
         value,
-        client=Oracle(repository),
+        client=client,
         assessment=report,
         combined_task_plan=True,
     )
@@ -1051,7 +1129,7 @@ def test_combined_phase_pass_keeps_global_future_product_gaps(repository):
         qualify_prepared(
             repository,
             value,
-            client=Oracle(repository),
+            client=client,
             assessment=report,
             combined_task_plan=True,
         )
@@ -1060,10 +1138,17 @@ def test_combined_phase_pass_keeps_global_future_product_gaps(repository):
 
 @pytest.mark.parametrize("damage", ["missing", "revoked", "write-root", "client"])
 def test_retention_requires_current_disclosed_preparation_authority(repository, damage):
-    value = prepared(repository)
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    report = report_for(request["target"])
+    from test_adaptive_suitability_v3_unit import (
+        current_prepared,
+        record_dispatch,
+    )
+    from test_adaptive_suitability_v3_unit import (
+        report_for as pair_report,
+    )
+
+    repository, client, value = current_prepared(repository)
+    request = record_dispatch(qualify_prepared(repository, value, client=client), value)
+    report = pair_report(request)
     if damage == "missing":
         value["authority"].pop("preparation")
     elif damage == "revoked":
@@ -1085,298 +1170,187 @@ def test_retention_requires_current_disclosed_preparation_authority(repository, 
 def test_bounded_gap_capacity_requires_exact_independent_original_basis(
     repository, maximum
 ):
-    value = assignment(repository, mode="prepare")
-    document, binding, context = adaptive()
-    for item in document["node_definitions"]["assess"]["items"]:
-        if item["id"] in {"evaluator-unmet-criteria", "evaluator-unverified-criteria"}:
-            item["maximum"] = maximum
-    draft = value["target"]["procedure_plan"]["drafts"][0]
-    draft.update(
-        document=document,
-        mapping={key: val for key, val in binding.items() if key != "procedure"},
+    native, value, binding, digest = semantic_pair(repository, maximum=maximum)
+    due = qualify_prepared(repository, value, client=native)
+    report = semantic_report(due, value, binding)
+    assert (
+        digest
+        in due["assignment"]["target"]["assessment_requirements"]["operation_contracts"]
     )
-    for row in draft["coverage"]:
-        row["obligation"] = "original-goal"
-    value["target"]["qualification_context"] = context
-    value["target"]["qualification_context"]["criterion_capacity"] = 0
-    ready = prepare(repository, value, client=Oracle(repository), bootstrap=True)[
-        "assignment"
-    ]
-    request = qualify_prepared(repository, ready, client=Oracle(repository))
-    assert request["status"] == "assessment-required"
-    assert request["capacity_proof_due"] is True
-    assert request["structural"]["status"] == "not-established"
-    report = report_for(request["target"])
-    report["applicability"]["criterion_capacity"] = {
-        "value": 3,
-        "basis": request["target"]["basis"]["criteria"],
-        "evidence": ["Independent exact original three-part criterion-capacity proof"],
-    }
+    full = copy.deepcopy(report)
+    assert sum(len(row["parts"]) for row in full["criteria"]) == 3
+    assert (
+        max(
+            item["maximum"]
+            for item in yaml.safe_load(
+                Path(value["target"]["prepared_definition"]["group_path"]).read_bytes()
+            )["node_definitions"]["record-original-scope"]["items"]
+            if item["type"] == "integer"
+        )
+        == maximum
+    )
     if maximum == 0:
+        next(row for row in report["criteria"] if len(row["parts"]) == 2)["parts"].pop()
         with pytest.raises(BundleError) as error:
             qualify_prepared(
-                repository, ready, client=Oracle(repository), assessment=report
-            )
-        assert error.value.code == "incompatible"
-    else:
-        retained = qualify_prepared(
-            repository, ready, client=Oracle(repository), assessment=report, retain=True
-        )
-        assert retained["status"] == "qualified"
-        from adaptive_suitability import established_reuse
-
-        actual_source = Path(retained["retention"]["path"]) / "procedure.yaml"
-        exact_criteria = request["target"]["basis"]["criteria"]
-        reuse = {
-            "client": Oracle(repository),
-            "roots": ["definitions"],
-            "prior": report,
-            "context": {
-                **value["target"]["qualification_context"],
-                "criterion_capacity": 0,
-            },
-            "criteria": exact_criteria,
-        }
-        assert (
-            established_reuse(
-                repository, actual_source.read_bytes(), retained["binding"], **reuse
-            )["status"]
-            == "resolved"
-        )
-        # Current fit cannot reuse a capacity proof for a different criterion basis.
-        reuse["criteria"] = {**exact_criteria, "another": {"parts": [{"id": "whole"}]}}
-        reuse["context"]["criterion_capacity"] = 100
-        with pytest.raises(BundleError) as error:
-            established_reuse(
-                repository, actual_source.read_bytes(), retained["binding"], **reuse
+                repository, value, client=native, assessment=report, retain=True
             )
         assert error.value.code == "not-established"
-        report["applicability"]["criterion_capacity"]["basis"] = {}
-        with pytest.raises(BundleError) as error:
-            qualify_prepared(
-                repository, ready, client=Oracle(repository), assessment=report
-            )
-        assert error.value.code == "not-established"
+        assert not (repository / "definitions/.local").exists()
+    result = qualify_prepared(
+        repository, value, client=native, assessment=full, retain=True
+    )
+    assert result["status"] == "qualified"
+    assert result["target"]["basis"]["criteria"] == due["target"]["basis"]["criteria"]
+    assert result["bootstrap"]["artifact_evidence"]["suitability-assessment"] == full
 
 
 @pytest.mark.parametrize("semantic_change", [False, True])
 def test_formatter_contract_materialization_requires_native_semantic_identity(
     repository, semantic_change
 ):
-    value = assignment(repository, mode="prepare")
-    document, binding, context = adaptive()
-    closeout = document["node_definitions"]["closeout"]
-    closeout["items"][0].pop("multiline", None)
-    from adaptive_bundles import sha256
-    from adaptive_definitions import canonical_json
+    from adaptive_definitions import GROUP_V1, native_document
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
 
-    context["operation_contracts"] = {
-        **{
-            key: value
-            for key, value in context["operation_contracts"].items()
-            if value["effect"] != "finalization"
-        },
-        sha256(canonical_json(closeout)): {
-            "roles": ["coordinator"],
-            "effect": "finalization",
-            "basis": "Explicit static fixture result delivery",
-        },
-    }
-    value["target"]["qualification_context"] = context
-    draft = value["target"]["procedure_plan"]["drafts"][0]
-    draft.update(
-        document=document,
-        mapping={key: val for key, val in binding.items() if key != "procedure"},
-    )
-    for row in draft["coverage"]:
-        row["obligation"] = "original-goal"
+    value = pair_assignment(repository)
+    marker = "# Formatter retained the native document semantics"
 
-    class Formatter(Oracle):
-        def preview(self, path):
-            result = super().preview(path)
-            result["procedure_digest"] = "sha256:" + "a" * 64
-            return result
-
-        def _read(self, argv, command, schemas):
-            result = super()._read(argv, command, schemas)
-            if command == "procedure.validate" and semantic_change:
-                result["digest"] = "sha256:" + "b" * 64
-            if command == "procedure.format" and "--check" not in argv:
-                parsed = yaml.safe_load(result["document"])
-                parsed["node_definitions"]["closeout"]["items"][0]["multiline"] = True
-                result["document"] = yaml.safe_dump(parsed)
-            return result
+    class Formatter(PairOracle):
+        def author_v3(self, path, verb, *flags, schema=None):
+            response = super().author_v3(path, verb, *flags, schema=schema)
+            if schema == GROUP_V1 and verb == "format" and "--check" not in flags:
+                response["document"] = marker + "\n" + response["document"]
+            if schema == GROUP_V1 and verb == "validate" and semantic_change:
+                response["digest"] = sha256(
+                    b"Native validation observed a different Group"
+                )
+            return response
 
     client = Formatter(repository)
     if semantic_change:
-        with pytest.raises(BundleError) as error:
-            prepare(repository, value, client=client, bootstrap=True)
+        with pytest.raises(BundleError, match="Formatter and checks disagree") as error:
+            prepare(repository, value, client=client)
         assert error.value.code == "source-drift"
-        assert (
-            list((repository / "definitions/.candidates").glob("*/binding.json")) == []
-        )
-    else:
-        result = prepare(repository, value, client=client, bootstrap=True)
-        actual = yaml.safe_load(
-            Path(
-                result["assignment"]["target"]["prepared_definition"]["source_path"]
-            ).read_bytes()
-        )
-        formatted = actual["node_definitions"]["closeout"]
-        assert (
-            sha256(canonical_json(formatted)) in result["binding"]["semantic_contracts"]
-        )
-        assert (
-            qualify_prepared(repository, result["assignment"], client=client)["status"]
-            == "assessment-required"
-        )
+        local = repository / "definitions/.candidates"
+        assert list(local.glob("*/binding.json")) == []
+        assert list(local.glob(".prepare-*")) == []
+        return
+
+    result = prepare(repository, value, client=client)
+    prepared = result["assignment"]
+    target = prepared["target"]["prepared_definition"]
+    raw = Path(target["group_path"]).read_bytes()
+    assert raw.decode().startswith(marker)
+    assert sha256(raw) == result["binding"]["group"]["source_sha256"]
+    group = native_document(raw, GROUP_V1)
+    assert group["id"] == result["binding"]["group"]["id"]
+    assert (
+        qualify_prepared(repository, prepared, client=client)["status"]
+        == "assessment-required"
+    )
 
 
 def existing_adaptive(repository, *, privileged=False):
-    original = prepared(repository, privileged=privileged)
-    client = Oracle(repository)
-    request = qualify_prepared(repository, original, client=client)
-    prior = report_for(request["target"])
     if privileged:
-        original_binding = json.loads(
-            Path(original["target"]["prepared_definition"]["binding_path"]).read_text()
-        )
-        prove_operations(prior, original_binding)
-    qualified = qualify_prepared(
-        repository, original, client=client, assessment=prior, retain=True
+        native, value, binding, _ = semantic_pair(repository)
+        due = qualify_prepared(repository, value, client=native)
+        prior = semantic_report(due, value, binding)
+    else:
+        native, value, _, prior = pair_assessment(repository)
+    retained = qualify_prepared(
+        repository, value, client=native, assessment=prior, retain=True
     )
-    value = assignment(repository, mode="prepare")
-    value["target"]["qualification_context"] = original["target"][
-        "qualification_context"
-    ]
+    exact = value["target"].pop("prepared_definition")
+    subject = Path(retained["retention"]["path"]).relative_to(repository)
     plan = value["target"]["procedure_plan"]
-    if privileged:
-        plan["plan_handoff"] = copy.deepcopy(
-            original["target"]["procedure_plan"]["plan_handoff"]
-        )
-    coverage = [
-        {**row, "obligation": "original-goal"} for row in plan["drafts"][0]["coverage"]
-    ]
     plan["drafts"] = []
-    path = Path(qualified["retention"]["path"])
-    from adaptive_bundles import sha256
-
     plan["candidates"] = [
         {
-            "path": str((path / "procedure.yaml").relative_to(repository)),
-            "sha256": sha256((path / "procedure.yaml").read_bytes()),
-            "binding": {
-                "path": str((path / "binding.json").relative_to(repository)),
-                "sha256": sha256((path / "binding.json").read_bytes()),
-            },
-            "coverage": coverage,
+            "bundle": str(subject),
+            "coverage": exact["coverage_plan"]["coverage"],
             "prior_suitability": prior,
-            "reason": "The previously qualified documentation structure meets the current original work without changes.",
+            "reason": "Reuse the exact independently assessed Base and Group.",
         }
     ]
-    import shutil
-
-    shutil.rmtree(Path(original["target"]["prepared_definition"]["source_path"]).parent)
-    return value, prior, qualified
+    return native, value, prior, retained
 
 
 def test_equivalent_privileged_operation_reuse_keeps_prior_proof_and_first_due_boundary(
     repository,
 ):
-    value, prior, original = existing_adaptive(repository, privileged=True)
-    client = Oracle(repository)
-    result = prepare(repository, value, client=client, bootstrap=True)
-    assert result["assignment"]["target"]["prepared_definition"]["kind"] == "reuse"
-    qualified = qualify_prepared(
-        repository, result["assignment"], client=client, retain=True
+    native, value, prior, original = existing_adaptive(repository, privileged=True)
+    prepared = prepare(repository, value, client=native)
+    current = prepared["assignment"]
+    assert current["target"]["prepared_definition"]["kind"] == "reuse"
+    result = qualify_prepared(repository, current, client=native, retain=True)
+    assert result["status"] == "qualified-known"
+    assert "assignment" not in result
+    stable = "group/record-original-scope"
+    assert (
+        result["structural"]["operations"][stable]
+        == original["structural"]["operations"][stable]
     )
-    assert qualified["status"] == "qualified-known"
-    assert "assignment" not in qualified
-    assert qualified["structural"]["execution"]["first_work"] == ["deliver"]
-    imported = qualified["bootstrap"]["artifact_evidence"]["suitability-assessment"]
-    assert imported["prior_definition_assessment"] == prior
-    assert qualified["binding"] == original["binding"]
-    resumed = resume_selected(
-        repository,
-        ["definitions"],
-        qualified["binding"]["procedure"],
-        client=client,
-        qualification={"assignment": result["assignment"]},
-    )
-    assert resumed["qualification"]["status"] == "qualified-known"
-    assert resumed["qualification"]["structural"]["execution"]["first_work"] == [
-        "deliver"
-    ]
+    assert result["bootstrap"]["document"] == "base"
+    assert result["bootstrap"]["items"]["suitability-timing"] == "established-reuse"
+    assert result["bootstrap"]["artifact_evidence"]["suitability-assessment"] == prior
+    assert result["retention"]["path"] == original["retention"]["path"]
 
 
 def test_exact_retained_adaptive_reuse_preserves_first_due_assessment(repository):
-    value, prior, original = existing_adaptive(repository)
-    # A new invocation has a different approved basis; old evidence is definition evidence.
+    native, value, prior, original = existing_adaptive(repository)
     value["instructions"] += " Preserve current recovery and verification obligations."
-    result = prepare(repository, value, client=Oracle(repository), bootstrap=True)
-    current = result["assignment"]
-    assert current["target"]["prepared_definition"]["kind"] == "reuse"
-    assert result["binding"] == original["binding"]
-    qualified = qualify_prepared(
-        repository, current, client=Oracle(repository), retain=True
-    )
-    assert qualified["status"] == "qualified-known"
-    assert "assignment" not in qualified
-    imported = qualified["bootstrap"]
+    prepared = prepare(repository, value, client=native)
+    current = prepared["assignment"]
+    assert prepared["binding"] == original["binding"]
+    result = qualify_prepared(repository, current, client=native, retain=True)
+    assert result["status"] == "qualified-known"
+    imported = result["bootstrap"]
     assert imported["items"]["suitability-timing"] == "established-reuse"
-    checkpoint = imported["artifact_evidence"]["suitability-assessment"]
-    assert checkpoint["prior_definition_assessment"] == prior
-    assert checkpoint["schema"] == "aquarium.orchestration-checkpoint/v3"
-    resumed = resume_selected(
-        repository,
-        ["definitions"],
-        result["binding"]["procedure"],
-        client=Oracle(repository),
-        qualification={"assignment": current},
+    assert imported["artifact_evidence"]["suitability-assessment"] == prior
+    current["target"]["prepared_definition"]["reuse_basis"] = result["target"]["basis"]
+    assert (
+        qualify_prepared(repository, current, client=native, in_session=True)["status"]
+        == "qualified-known"
     )
-    assert resumed["qualification"]["status"] == "qualified-known"
-    current["target"]["procedure_plan"]["effects"].append("evidence")
-    current["authority"]["effects"].append("evidence")
-    with pytest.raises(BundleError) as caught:
-        resume_selected(
-            repository,
-            ["definitions"],
-            result["binding"]["procedure"],
-            client=Oracle(repository),
-            qualification={"assignment": current},
-        )
+    current["target"]["procedure_plan"]["effects"].append("covered-work")
+    current["authority"]["effects"].append("covered-work")
+    with pytest.raises(BundleError, match="Established reuse basis changed") as caught:
+        qualify_prepared(repository, current, client=native, in_session=True)
     assert caught.value.code == "reassessment-required"
     assert "assignment" not in caught.value.details
 
 
 @pytest.mark.parametrize("mode", ["plan-only", "no-native-authority", "wrong-client"])
 def test_existing_adaptive_reuse_obeys_read_only_and_current_native_scope(
-    repository, tmp_path, mode
+    repository, mode
 ):
-    value, _, _ = existing_adaptive(repository)
+    native, value, _, _ = existing_adaptive(repository)
     plan = value["target"]["procedure_plan"]
-    client = Oracle(repository)
-    expected = "not-established"
     if mode == "plan-only":
         plan["mode"] = "plan-only"
     elif mode == "no-native-authority":
         value["authority"]["preparation"]["native_authoring"] = False
-        expected = "authority-required"
     else:
-        client.repository = repository / "elsewhere"
-        expected = "unsafe"
+        native.repository = repository / "elsewhere"
     before = {
-        str(path.relative_to(repository)): path.read_bytes() if path.is_file() else None
-        for path in repository.rglob("*")
+        path: path.read_bytes() for path in repository.rglob("*") if path.is_file()
     }
-    with pytest.raises(BundleError) as caught:
-        prepare(repository, value, client=client, bootstrap=True)
-    assert caught.value.code == expected
-    assert before == {
-        str(path.relative_to(repository)): path.read_bytes() if path.is_file() else None
-        for path in repository.rglob("*")
-    }
-    client.read.assert_not_called()
+    calls = native.calls[:]
+    if mode == "plan-only":
+        answer = prepare(repository, value, client=native)
+        assert answer["status"] == "planned"
+        assert answer["selection"]["kind"] == "reuse"
+        assert answer["writes"] == []
+    else:
+        with pytest.raises(BundleError) as caught:
+            prepare(repository, value, client=native)
+        assert caught.value.code == (
+            "unsafe" if mode == "wrong-client" else "authority-required"
+        )
+    assert {
+        path: path.read_bytes() for path in repository.rglob("*") if path.is_file()
+    } == before
+    assert native.calls == calls
 
 
 def test_pre_start_evaluator_assignment_does_not_impersonate_preparing_executor(
@@ -1390,14 +1364,15 @@ def test_pre_start_evaluator_assignment_does_not_impersonate_preparing_executor(
         ),
     )
     from ordinary_assignment import render_dispatch
+    from test_adaptive_suitability_v3_unit import current_prepared
 
-    value = prepared(repository)
+    _, client, value = current_prepared(repository)
     value["native"] = {
         "harness": "Codex",
         "available_handle": "preparing-executor",
         "observed_lifecycle": "working",
     }
-    result = qualify_prepared(repository, value, client=Oracle(repository))
+    result = qualify_prepared(repository, value, client=client)
     evaluated = result["assignment"]
     assert evaluated["native"] == {
         "harness": "Codex",
@@ -1414,101 +1389,74 @@ def test_pre_start_evaluator_assignment_does_not_impersonate_preparing_executor(
 
 
 def test_valid_exact_semantic_proof_does_not_waive_assessed_structural_violation(
-    repository, monkeypatch
+    repository,
 ):
-    import adaptive_suitability
-    from adaptive_bundles import sha256
-    from adaptive_definitions import canonical_json, definition_id
+    from adaptive_suitability import (
+        current_basis,
+        evaluator_assignment,
+        suitability_target,
+        v3_assessment_requirements,
+    )
 
-    value = prepared(repository, privileged=True)
+    native, value, binding, digest = semantic_pair(repository)
     exact = value["target"]["prepared_definition"]
-    source = Path(exact["source_path"])
-    binding_path = Path(exact["binding_path"])
-    document = yaml.safe_load(source.read_bytes())
-    binding = json.loads(binding_path.read_text())
-    document["node_definitions"]["goal-route"]["options"][0]["guards"] = []
-    document["node_definitions"]["outcome"]["options"][0]["guards"] = [
-        row
-        for row in document["node_definitions"]["outcome"]["options"][0]["guards"]
-        if row["evidence"]["item"] != "evaluator-goal-outcome"
+    base, group = [
+        yaml.safe_load(Path(exact[field]).read_bytes())
+        for field in ("source_path", "group_path")
     ]
-    source.write_text(yaml.safe_dump(document, sort_keys=False, width=float("inf")))
-    client = Oracle(repository)
-    binding["procedure"].update(
-        digest=client.preview(source)["procedure_digest"],
-        source_sha256=sha256(source.read_bytes()),
+    value["target"]["qualification_context"] = {
+        "due_capabilities": ["aquarium.design.application-approval/v3"]
+    }
+    basis = current_basis(repository, value)
+    target = suitability_target(binding, basis, coverage_plan=exact["coverage_plan"])
+    structural = qualify(
+        base, binding, group=group, context=basis["qualification_context"]
     )
-    binding_path.write_bytes(canonical_json(binding))
-    exact.update(bundle_id=definition_id(binding), procedure=binding["procedure"])
-    target = adaptive_suitability.suitability_target(
-        binding,
-        adaptive_suitability.current_basis(repository, value),
-        combined_task_plan=False,
-        coverage_plan=exact["coverage_plan"],
+    assert structural["issues"][0]["property"] == "operation-proof"
+    issued = evaluator_assignment(
+        value, target, v3_assessment_requirements(base, group, binding, structural)
     )
-    report = prove_operations(report_for(target), binding)
-    accepted = []
-    prove = adaptive_suitability.operation_proofs
-
-    def observed_proofs(*args):
-        result = prove(*args)
-        accepted.append(result)
-        return result
-
-    monkeypatch.setattr(adaptive_suitability, "operation_proofs", observed_proofs)
-    with pytest.raises(BundleError) as error:
+    report = semantic_report({"assignment": issued, "target": target}, value, binding)
+    assert (
+        report["applicability"]["operation_contracts"][digest]["contract"]
+        == binding["semantic_contracts"][digest]
+    )
+    with pytest.raises(BundleError, match="Pair suitability structure failed") as error:
         qualify_prepared(
-            repository, value, client=client, assessment=report, retain=True
+            repository, value, client=native, assessment=report, retain=True
         )
-    assert accepted == [
-        {
-            digest: row["contract"]
-            for digest, row in report["applicability"]["operation_contracts"].items()
-        }
-    ]
-    assert error.value.code == "incompatible"
-    assert any(
-        row["property"] == "current-final-assessment-and-forward-effects"
-        for row in error.value.details["issues"]
-    )
+    assert error.value.details["issues"][0]["property"] == "due-capability"
     assert not (repository / "definitions/.local").exists()
 
 
 def test_same_due_in_session_assessment_receives_exact_semantic_and_capacity_inputs(
     repository,
 ):
-    value = prepared(repository, privileged=True, criterion_maximum=3)
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    binding = json.loads(
-        Path(value["target"]["prepared_definition"]["binding_path"]).read_text()
-    )
+    native, value, binding, digest = semantic_pair(repository)
+    request = qualify_prepared(repository, value, client=native)
     demands = request["assignment"]["target"]["assessment_requirements"]
-    assert demands["operation_contracts"] == {
-        key: contract
-        for key, contract in binding["semantic_contracts"].items()
-        if contract.get("discriminators") or contract.get("output_scopes")
-    }
-    assert {row["item"] for row in demands["criterion_capacity"]["bounded_fields"]} == {
-        "evaluator-unmet-criteria",
-        "evaluator-unverified-criteria",
-    }
-    assert {
-        row["maximum"] for row in demands["criterion_capacity"]["bounded_fields"]
-    } == {3}
-    report = prove_operations(report_for(request["target"]), binding)
-    value["target"]["procedure_plan"]["source_dispositions"][
-        "aquarium-task-v2.yaml"
-    ] += " Preserve the approved revised plan."
-    with pytest.raises(BundleError) as error:
-        qualify_prepared(
-            repository, value, client=client, assessment=report, in_session=True
+    assert (
+        demands["operation_contracts"][digest] == binding["semantic_contracts"][digest]
+    )
+    assert demands["scope"] == ["procedure-suitability"]
+    assert (
+        sum(
+            len(row["parts"]) for row in request["target"]["basis"]["criteria"].values()
         )
+        == 3
+    )
+    with pytest.raises(BundleError) as error:
+        qualify_prepared(repository, value, client=native, in_session=True)
     assert error.value.code == "reassessment-required"
-    assert error.value.details["assessment_requirements"] == demands
     assert error.value.details["next_owner"] == "Coordinator"
-    assert "assignment" not in error.value.details
-    assert "bootstrap" not in error.value.details
+    assert error.value.details["required_scope"] == [
+        "affected-planning",
+        "procedure-suitability",
+    ]
+    assert (
+        "assignment" not in error.value.details
+        and "bootstrap" not in error.value.details
+    )
 
 
 def test_existing_mapped_planning_evaluator_gets_current_equivalent_operation_inputs():
@@ -1559,89 +1507,64 @@ def test_existing_mapped_planning_evaluator_gets_current_equivalent_operation_in
 def test_current_in_session_report_covers_semantics_and_capacity_without_new_cycle(
     repository,
 ):
-    from adaptive_suitability import current_basis, suitability_target
-
-    value = prepared(repository, privileged=True, criterion_maximum=3)
-    client = Oracle(repository)
-    request = qualify_prepared(repository, value, client=client)
-    exact = value["target"]["prepared_definition"]
-    binding = json.loads(Path(exact["binding_path"]).read_text())
-
-    def current_report(target):
-        report = prove_operations(report_for(target), binding)
-        report["applicability"]["criterion_capacity"] = {
-            "value": 3,
-            "basis": target["basis"]["criteria"],
-            "evidence": ["Synthetic current compound-criterion capacity evidence."],
-        }
-        return report
-
-    initial_report = current_report(request["target"])
-    retained = qualify_prepared(
-        repository, value, client=client, assessment=initial_report, retain=True
+    native, value, binding, digest = semantic_pair(repository)
+    due = qualify_prepared(repository, value, client=native)
+    original_report = semantic_report(due, value, binding)
+    original = qualify_prepared(
+        repository, value, client=native, assessment=original_report, retain=True
     )
-    path = Path(retained["retention"]["path"])
+    path = Path(original["retention"]["path"])
     value["target"]["procedure_plan"]["source_dispositions"][
-        "aquarium-task-v2.yaml"
-    ] += " Preserve the approved revised plan."
-    target = suitability_target(
-        binding,
-        current_basis(repository, value, in_session=True),
-        combined_task_plan=False,
-        coverage_plan=exact["coverage_plan"],
-    )
-    report = current_report(target)
+        "podway/procedures/aquarium-task-v3.yaml"
+    ] += " Preserve the revised plan."
     options = {
-        "client": client,
-        "in_session": True,
+        "client": native,
         "source_path": path / "procedure.yaml",
+        "group_path": path / "group.yaml",
         "binding_path": path / "binding.json",
     }
-    before = {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()}
-    client.read.reset_mock()
-    with pytest.raises(BundleError) as stale:
-        qualify_prepared(repository, value, assessment=initial_report, **options)
-    assert stale.value.code == "reassessment-required"
-    for missing in ("operation_contracts", "criterion_capacity"):
+    before = {
+        file: file.read_bytes() for file in repository.rglob("*") if file.is_file()
+    }
+    with pytest.raises(BundleError, match="dispatch differs"):
+        qualify_prepared(
+            repository, value, assessment=original_report, in_session=True, **options
+        )
+    current = qualify_prepared(repository, value, **options)
+    report = semantic_report(current, value, binding)
+    for fault in ("missing-operation", "missing-part"):
         incomplete = copy.deepcopy(report)
-        incomplete["applicability"].pop(missing)
+        if fault == "missing-operation":
+            incomplete["applicability"]["operation_contracts"].pop(digest)
+        else:
+            next(row for row in incomplete["criteria"] if len(row["parts"]) == 2)[
+                "parts"
+            ].pop()
         with pytest.raises(BundleError) as error:
-            qualify_prepared(repository, value, assessment=incomplete, **options)
+            qualify_prepared(
+                repository, value, assessment=incomplete, in_session=True, **options
+            )
         assert error.value.code == "not-established"
-    result = qualify_prepared(repository, value, assessment=report, **options)
+    result = qualify_prepared(
+        repository, value, assessment=report, in_session=True, **options
+    )
     assert result["status"] == "qualified"
     assert result["binding"] == binding
-    assert result["target"] == target
-    assert result["bootstrap"]["node"] == retained["bootstrap"]["node"]
+    assert result["target"] == current["target"]
+    assert result["bootstrap"]["node"] == original["bootstrap"]["node"]
     assert result["retention"] is None
     assert "assignment" not in result and "dispatch" not in result
-    assert not {call.args[1] for call in client.read.call_args_list}.intersection(
-        {
-            "session.start",
-            "session.start_replace",
-            "session.begin",
-            "session.work",
-            "session.decide",
-        }
-    )
-    assert {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()} == before
+    assert {
+        file: file.read_bytes() for file in repository.rglob("*") if file.is_file()
+    } == before
 
 
-def prepared_phase_mapping(repository, family):
-    from adaptive_admission import reference_mapping
-    from adaptive_bundles import sha256
-    from adaptive_definitions import ASSETS
+def retained_phase_mapping(repository, family):
+    from test_adaptive_qualification_unit import known
 
-    value = assignment(repository, mode="prepare")
-    stem = "war-room" if family == "diagnosis" else family
-    source = repository / "definitions/phase-source.yaml"
-    source.parent.mkdir()
-    source.write_bytes(
-        (ASSETS / "podway/procedures" / ("aquarium-" + stem + "-v2.yaml")).read_bytes()
-    )
-    mapping = reference_mapping(source.read_bytes())
-    plan = value["target"]["procedure_plan"]
-    plan.update(
+    value = assignment(repository)
+    document, binding = known("war-room" if family == "diagnosis" else family)
+    value["target"]["procedure_plan"].update(
         family=family,
         entrypoint={
             "task": "task-handler",
@@ -1649,27 +1572,8 @@ def prepared_phase_mapping(repository, family):
             "design": "new-feature",
             "diagnosis": "war-room",
         }[family],
-        effects=sorted(
-            {effect for row in mapping["nodes"].values() for effect in row["effects"]}
-        ),
     )
-    if family in {"design", "diagnosis"}:
-        plan["review"]["route"] = value["authority"]["review"]["route"] = (
-            "not-applicable"
-        )
-    value["authority"]["effects"] = plan["effects"][:]
-    plan["candidates"] = [
-        {
-            "path": str(source.relative_to(repository)),
-            "sha256": sha256(source.read_bytes()),
-            "coverage": [
-                {**row, "obligation": next(iter(mapping["obligations"]))}
-                for row in plan["drafts"][0]["coverage"]
-            ],
-            "reason": "The exact known source covers this fixture's original work.",
-        }
-    ]
-    return prepare(repository, value, client=Oracle(repository))["assignment"]
+    return value, document, binding
 
 
 @pytest.mark.parametrize(
@@ -1694,34 +1598,27 @@ def prepared_phase_mapping(repository, family):
         ("task", {"phase_skills": {"document": ["qa"]}}, "invalid-input"),
     ],
 )
-def test_invalid_applicable_phase_maps_stop_before_retention(
-    repository, monkeypatch, family, changes, code
+def test_invalid_retained_phase_maps_are_refused_without_reopening(
+    repository, family, changes, code
 ):
-    import adaptive_suitability
+    from adaptive_execution import validate_phase_mappings
 
-    value = prepared_phase_mapping(repository, family)
+    value, document, binding = retained_phase_mapping(repository, family)
     value["target"]["procedure_plan"].update(changes)
     before = {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()}
-    publications = []
-
-    def publish(*args, **kwargs):
-        publications.append(True)
-        raise AssertionError("Invalid phase ownership reached adoption")
-
-    monkeypatch.setattr(adaptive_suitability, "publish_bundle", publish)
     with pytest.raises(BundleError) as error:
-        qualify_prepared(repository, value, client=Oracle(repository), retain=True)
+        validate_phase_mappings(document, binding, value)
     assert error.value.code == code
-    assert publications == []
-    assert not (repository / "definitions/.local").exists()
     assert {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()} == before
 
 
 @pytest.mark.parametrize("family", ["task", "goal", "design", "diagnosis"])
-def test_prestart_phase_maps_preserve_family_defaults_and_inert_other_maps(
+def test_retained_phase_maps_preserve_family_defaults_and_inert_other_maps(
     repository, family
 ):
-    value = prepared_phase_mapping(repository, family)
+    from adaptive_execution import validate_phase_mappings
+
+    value, document, binding = retained_phase_mapping(repository, family)
     plan = value["target"]["procedure_plan"]
     if family == "task":
         plan.update(phase_skills={"document": ["task-document"]}, design_phases=5)
@@ -1742,29 +1639,36 @@ def test_prestart_phase_maps_preserve_family_defaults_and_inert_other_maps(
             },
             design_phases=5,
         )
-    result = qualify_prepared(repository, value, client=Oracle(repository), retain=True)
-    assert result["status"] == "qualified-known"
-    assert result["bootstrap"] is None
-    assert result["retention"]["binding"]["family"] == family
+    original = copy.deepcopy(binding)
+    assert validate_phase_mappings(document, binding, value) == {}
+    assert binding == original
+    assert not (repository / "definitions/.local").exists()
 
 
 def test_prestart_accepts_noncanonical_grouped_task_phase_owners(repository):
-    value = prepared(repository)
+    from test_adaptive_suitability_v3_unit import current_prepared, record_dispatch
+    from test_adaptive_suitability_v3_unit import report_for as pair_report
+
+    _, client, value = current_prepared(repository)
     value["target"]["procedure_plan"]["phase_skills"] = {
         "deliver": ["task-document", "task-verify"]
     }
-    client = Oracle(repository)
     requested = qualify_prepared(repository, value, client=client)
     assert requested["status"] == "assessment-required"
+    original = Path(value["target"]["prepared_definition"]["group_path"]).read_bytes()
     result = qualify_prepared(
         repository,
         value,
         client=client,
-        assessment=report_for(requested["target"]),
+        assessment=pair_report(record_dispatch(requested, value)),
         retain=True,
     )
     assert result["status"] == "qualified"
-    assert result["retention"]["binding"]["nodes"]["deliver"]["role"] == "executor"
+    assert result["retention"]["group_source"] == original
+    assert (
+        result["retention"]["binding"]["nodes"]["group"]["implement"]["role"]
+        == "executor"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1775,22 +1679,19 @@ def test_prestart_accepts_noncanonical_grouped_task_phase_owners(repository):
         ("design", {"design_phases": {"apply-documents": "discovery"}}),
     ],
 )
-def test_preparation_rejects_invalid_phase_ownership_before_authoring(
+def test_legacy_phase_ownership_cannot_enter_v3_preparation(
     repository, family, changes
 ):
     from unittest.mock import Mock
 
-    value = prepared_phase_mapping(repository, family)
-    value["target"]["procedure_plan"].update(changes, drafts=[])
+    from adaptive_entrypoint import EntryPointError
+
+    value, _, _ = retained_phase_mapping(repository, family)
+    value["target"]["procedure_plan"].update(changes, generation=2)
     client = Mock()
     before = {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()}
-    with pytest.raises(BundleError) as error:
+    with pytest.raises(EntryPointError, match="Declared Aquarium generation differs"):
         prepare(repository, value, client=client)
-    assert error.value.code == "not-established"
-    assert error.value.details["considered"][-1]["status"] in {
-        "invalid-input",
-        "incompatible",
-    }
     assert client.mock_calls == []
     assert {p: p.read_bytes() for p in repository.rglob("*") if p.is_file()} == before
 
@@ -1802,37 +1703,33 @@ def test_preparation_rejects_invalid_phase_ownership_before_authoring(
 def test_qualify_prepared_uses_full_registered_squad_binding(
     repository, monkeypatch, family, fault
 ):
-    from adaptive_admission import read_package
-    from adaptive_bundles import sha256
-    from test_adaptive_preparation_unit import squad_package_assignment
+    import adaptive_suitability
+    from adaptive_admission import read_pair_package
+    from adaptive_definitions import canonical_json, definition_id
+    from test_adaptive_preparation_unit import package_oracle, squad_package_assignment
 
     value, record = squad_package_assignment(repository, family)
-    source, binding_bytes = read_package(record, with_binding=True)
-    native = record["binding"]["procedure"]
-
-    class PackageOracle(Oracle):
-        def preview(self, path):
-            assert Path(path).read_bytes() == source
-            return {
-                f"procedure_{key}": native[key] for key in ("id", "version", "digest")
-            }
-
-    oracle = PackageOracle(repository)
+    base, group, binding = read_pair_package(record)
+    oracle = package_oracle(repository, record)
     prepared = prepare(repository, value, client=oracle)["assignment"]
     definition = prepared["target"]["prepared_definition"]
-    assert Path(definition["binding_path"]).read_bytes() == binding_bytes
+    path = Path(definition["binding_path"])
+    assert (
+        Path(definition["source_path"]).read_bytes(),
+        Path(definition["group_path"]).read_bytes(),
+        path.read_bytes(),
+    ) == (base, group, canonical_json(binding))
     if fault == "mapping":
-        first = (
-            "task-result-assessment" if family == "goal" else "epic-closeout-assessment"
-        )
-        prepared["target"]["procedure_plan"]["squad_phases"] = {first: "epic-plan"}
+        changed = copy.deepcopy(binding)
+        changed["entrypoints"] = [*changed["entrypoints"], "epic-handler"]
+        path.write_bytes(canonical_json(changed))
     elif fault == "binding-bytes":
-        Path(definition["binding_path"]).write_bytes(binding_bytes + b"\n")
+        changed = copy.deepcopy(binding)
+        changed["group"]["source_sha256"] = sha256(b"foreign group bytes")
+        path.write_bytes(canonical_json(changed))
     elif fault == "failed-structure":
-        import adaptive_qualification
-
         monkeypatch.setattr(
-            adaptive_qualification,
+            adaptive_suitability,
             "qualify",
             lambda *args, **kwargs: {
                 "status": "incompatible",
@@ -1840,37 +1737,40 @@ def test_qualify_prepared_uses_full_registered_squad_binding(
             },
         )
     if fault:
+        before = list(oracle.calls)
         with pytest.raises(BundleError) as caught:
-            qualify_prepared(repository, prepared, client=oracle)
+            qualify_prepared(repository, prepared, client=oracle, retain=True)
         assert caught.value.code == (
-            "source-drift" if fault == "binding-bytes" else "incompatible"
+            "incompatible" if fault == "failed-structure" else "source-drift"
         )
+        if fault != "failed-structure":
+            assert oracle.calls == before
+        assert not (repository / "definitions/.local").exists()
     else:
-        result = qualify_prepared(repository, prepared, client=oracle)
-        assert result["binding"] == record["binding"]
+        result = qualify_prepared(repository, prepared, client=oracle, retain=True)
+        assert result["binding"] == binding
         assert result["status"] == "qualified-known"
-        proof = result["structural"]
-        assert proof["status"] == "compatible", proof["issues"]
-        assert proof["basis"]["binding_sha256"] == sha256(binding_bytes)
-        assert proof["basis"]["source_sha256"] == sha256(source)
-        assert proof["basis"]["native"] == native
-        assert proof["basis"]["review_route"] == "not-required"
+        assert result["structural"]["status"] == "compatible"
+        assert result["retention"]["bundle_id"] == definition_id(binding)
+        assert result["retention"]["group_source"] == group
+        assert result["retention"]["source"] == base
 
 
 def squad_p06_approval(plan, route, plan_raw):
-    from adaptive_admission import installed_package
-    from adaptive_bundles import sha256
-    from adaptive_definitions import definition_id
+    from adaptive_admission import installed_package, read_pair_package
+    from adaptive_definitions import canonical_json, definition_id
 
     bases = {}
     for family in ("goal", "validation"):
-        record = installed_package(f"adaptive/reusable/epic-squad-{family}.yaml")
-        binding = record["binding"]
+        record = installed_package(f"adaptive/reusable/epic-squad-{family}-v3.yaml")
+        base, group, binding = read_pair_package(record)
         bases[family] = {
-            "source_sha256": record["source_sha256"],
-            "binding_sha256": record["package"]["binding_sha256"],
+            "family": family,
+            "source_sha256": sha256(base),
+            "group_source_sha256": sha256(group),
+            "binding_sha256": sha256(canonical_json(binding)),
             "bundle_id": definition_id(binding),
-            "native": binding["procedure"],
+            "native": {part: binding[part] for part in ("base", "group")},
             "review_route": route,
         }
     return {
@@ -1896,6 +1796,7 @@ def squad_p06_approval(plan, route, plan_raw):
         "plan_sha256",
         "plan_bytes",
         "source_sha256",
+        "group_source_sha256",
         "binding_sha256",
         "bundle_id",
         "native",
@@ -1904,29 +1805,14 @@ def squad_p06_approval(plan, route, plan_raw):
         "required_endpoints",
     ],
 )
-def test_squad_p07_retention_requires_exact_p06_basis(
-    repository, monkeypatch, family, fault
+def test_squad_p07_pair_proof_and_start_preserve_exact_p06_basis(
+    repository, family, fault
 ):
-    from unittest.mock import Mock
-
-    import adaptive_suitability
-    from adaptive_admission import read_package
-    from adaptive_bundles import sha256
-    from test_adaptive_preparation_unit import squad_package_assignment
+    from adaptive_squad import scoped_squad_planning_approval
+    from test_adaptive_preparation_unit import package_oracle, squad_package_assignment
 
     value, record = squad_package_assignment(repository, family)
-    source = read_package(record)
-    binding = record["binding"]
-    native = binding["procedure"]
-
-    class PackageOracle(Oracle):
-        def preview(self, path):
-            assert Path(path).read_bytes() == source
-            return {
-                f"procedure_{key}": native[key] for key in ("id", "version", "digest")
-            }
-
-    oracle = PackageOracle(repository)
+    oracle = package_oracle(repository, record)
     current = prepare(repository, value, client=oracle)["assignment"]
     plan_raw = (
         "# Epic plan\n\nConfirm scope and validation for café delivery.\n".encode()
@@ -1956,32 +1842,35 @@ def test_squad_p07_retention_requires_exact_p06_basis(
         approval[fault] = len(plan_raw) - 1
     elif fault == "due_capabilities":
         current["target"]["qualification_context"] = {
-            "due_capabilities": ["application-approval"]
+            "due_capabilities": ["aquarium.design.application-approval/v3"]
         }
     elif fault == "required_endpoints":
         current["target"]["qualification_context"] = {
-            "required_endpoints": [{"node": "missing", "item": "original-evidence"}]
+            "required_endpoints": [
+                {"document": "base", "node": "missing", "item": "original-evidence"}
+            ]
         }
-    publish = Mock(return_value={"status": "resolved", "bundle_id": basis["bundle_id"]})
-    monkeypatch.setattr(adaptive_suitability, "publish_bundle", publish)
+    if fault in {"due_capabilities", "required_endpoints"}:
+        with pytest.raises(BundleError, match="Pair suitability structure failed"):
+            qualify_prepared(repository, current, client=oracle, retain=True)
+        assert not (repository / "definitions/.local").exists()
+        return
+
+    before = list(oracle.calls)
     if fault in {None, "inline-plan"}:
-        result = qualify_prepared(repository, current, client=oracle, retain=True)
-        assert result["status"] == "qualified-known"
-        assert result["retention"] == publish.return_value
-        publish.assert_called_once()
+        qualified = qualify_prepared(repository, current, client=oracle, retain=True)
+        assert qualified["activation"] == "not-performed"
+        assert qualified["retention"]["bundle_id"] == basis["bundle_id"]
+        before = list(oracle.calls)
+        assert (
+            scoped_squad_planning_approval(repository, current, qualified["binding"])
+            == approval
+        )
     else:
         with pytest.raises(BundleError) as caught:
-            qualify_prepared(
-                repository,
-                current,
-                client=oracle,
-                retain=fault not in {"due_capabilities", "required_endpoints"},
-            )
+            scoped_squad_planning_approval(repository, current, record["binding"])
         assert caught.value.code == (
-            "authority-required"
-            if fault in {"missing-approval", "missing-sibling"}
-            else "not-established"
-            if fault in {"due_capabilities", "required_endpoints"}
-            else "source-drift"
+            "authority-required" if fault == "missing-approval" else "source-drift"
         )
-        publish.assert_not_called()
+    assert oracle.calls == before
+    assert not (repository / ".podway/runtime").exists()

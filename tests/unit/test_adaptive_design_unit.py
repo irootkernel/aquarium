@@ -13,67 +13,78 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
 
-from adaptive_admission import reference_mapping
 from adaptive_bundles import BundleError, sha256
-from adaptive_definitions import ASSETS, canonical_json
+from adaptive_definitions import canonical_json
 from adaptive_design import application, quality
 from adaptive_execution import execution_context, phase_skills
 from adaptive_preparation import prepare
 from adaptive_suitability import qualify_prepared
-from test_adaptive_preparation_unit import Oracle, assignment
+from test_adaptive_preparation_unit import assignment
 
 
 @pytest.fixture
-def design(tmp_path, request):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    value = assignment(tmp_path, mode="prepare")
-    plan = value["target"]["procedure_plan"]
-    plan.update(family="design", entrypoint="new-feature")
-    raw = (
-        (ROOT / "tests/fixtures/aquarium-design-v12.yaml")
-        if getattr(request, "param", None) == "legacy"
-        else (ASSETS / "podway/procedures/aquarium-design-v2.yaml")
-    ).read_bytes()
-    source = tmp_path / "definitions/design with spaces.yaml"
-    source.parent.mkdir()
-    source.write_bytes(raw)
-    mapping = reference_mapping(raw)
-    effects = sorted(
-        {effect for row in mapping["nodes"].values() for effect in row["effects"]}
+def design(tmp_path):
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, value, state, retained = retained_pair_case(
+        tmp_path, "design", "design", "new-feature"
     )
-    plan["effects"] = effects
-    value["authority"]["effects"] = effects[:]
-    coverage = [
-        {**row, "obligation": next(iter(mapping["obligations"]))}
-        for row in plan["drafts"][0]["coverage"]
-    ]
-    plan["candidates"] = [
+    return tmp_path, value, client, state, retained
+
+
+@pytest.fixture
+def design_preparation(tmp_path):
+    from adaptive_definitions import pair_key
+    from test_adaptive_admission_v3_unit import package
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    value = pair_assignment(tmp_path, reuse=True)
+    base, group, binding = package("aquarium-design-v3")
+    keys = pair_key(binding)
+    effects = sorted(
         {
-            "path": "definitions/design with spaces.yaml",
-            "sha256": sha256(raw),
-            "coverage": coverage,
-            "reason": "The unchanged Design contract covers the requested documents.",
+            effect
+            for part in binding["nodes"].values()
+            for row in part.values()
+            for effect in row["effects"]
         }
-    ]
-    client = Oracle(tmp_path)
-    value = prepare(tmp_path, value, client=client)["assignment"]
-    retained = qualify_prepared(tmp_path, value, client=client, retain=True)
-    observation = {
-        "status": {
-            "procedure": retained["binding"]["procedure"],
-            "session": {"id": str(uuid.uuid4()), "lifecycle": "running", "revision": 1},
-            "current": {"node": {"graph_node_id": "discover"}},
-        },
-        "guidance": {"node": {"graph_node_id": "discover"}, "readback": []},
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    client.health = lambda: copy.deepcopy(observation)
-    return tmp_path, {"assignment": value}, client, observation, retained
+    )
+    value["authority"]["effects"] = effects
+    plan = value["target"]["procedure_plan"]
+    draft = plan["candidates"][0]
+    plan.update(
+        family="design",
+        entrypoint="new-feature",
+        effects=effects,
+        source_dispositions={},
+    )
+    draft.pop("installed")
+    for row in draft["coverage"]:
+        row["obligation"] = next(iter(binding["obligations"]))
+    for part, name, raw in (
+        ("base", "design source with spaces.yaml", base),
+        ("group", "design group with spaces.yaml", group),
+        ("binding", "design binding.json", canonical_json(binding)),
+    ):
+        (tmp_path / name).write_bytes(raw)
+        draft[part] = {"path": name, "sha256": sha256(raw)}
+    plan["source_dispositions"]["podway/procedures/aquarium-design-v3.yaml"] = (
+        "Verify the same exact pair from explicitly approved worktree sources."
+    )
+
+    class DesignAuthor(PairOracle):
+        def preview_pair(self, base_path, group_path, *, installed=False):
+            result = super().preview_pair(base_path, group_path, installed=installed)
+            for index, (part, raw) in enumerate((("base", base), ("group", group))):
+                if result[part]["source_sha256"] == sha256(raw):
+                    result[part + "_key"] = result[part]["key"] = keys[index]
+            return result
+
+    return tmp_path, value, DesignAuthor(tmp_path)
 
 
 def consume(design, entrypoint="new-feature", **kwargs):
-    design[1]["assignment"]["target"]["procedure_plan"]["entrypoint"] = entrypoint
     return execution_context(
         design[0],
         roots=["definitions"],
@@ -84,89 +95,120 @@ def consume(design, entrypoint="new-feature", **kwargs):
     )
 
 
+def historical_design_document():
+    from test_adaptive_qualification_unit import known
+
+    return known("design")[0]
+
+
+def design_runtime(repository, entrypoint="new-feature"):
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, qualification, state, retained = retained_pair_case(
+        repository, "design", "design", entrypoint
+    )
+
+    def inspect(*, session=None):
+        return execution_context(
+            repository,
+            roots=["definitions"],
+            entrypoint=entrypoint,
+            qualification=qualification,
+            client=client,
+            session=session,
+        )
+
+    return inspect, qualification, state, retained
+
+
 @pytest.mark.parametrize("entrypoint", ["new-feature", "new-project", "refactor"])
-def test_adequate_known_design_reuses_first_due_checkpoint_without_suitability_report(
-    design, entrypoint
+def test_known_design_recovers_discovery_without_a_new_suitability_report(
+    tmp_path, entrypoint
 ):
-    result = consume(design, entrypoint)
-    assert result["status"] == "dispatch-ready"
-    assert result["qualification"]["status"] == "qualified-known"
-    assert result["dispatch"]["role"] == "executor"
-    assert result["phase_skills"] == ["interview"]
-    assert result["dispatch"]["work"] == design[1]["assignment"]["work"]
-    assert (
-        result["dispatch"]["target"]["design_context"]["product_implementation"]
-        is False
-    )
-    assert set(design[1]["assignment"]["authority"]["excluded"]).issubset(
-        result["dispatch"]["authority"]["excluded"]
-    )
-    assert (
-        result["dispatch"]["authority"]["review"]
-        == design[1]["assignment"]["authority"]["review"]
-    )
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
+    inspect, qualification, state, retained = design_runtime(tmp_path, entrypoint)
+    observe_placement(state, retained, "group", "discover")
+    before = copy.deepcopy(qualification)
+    result = inspect()
+    assert result["status"] == "active"
+    assert result["expected"]["operation"]["node"] == "group/discover"
+    assert result["operation"]["role"] == "executor"
+    assert result["selection"] == state["selection"]
+    assert "work" not in retained["binding"]["nodes"]["group"]["discover"]["effects"]
+    assert qualification == before
 
 
 @pytest.mark.parametrize(
-    "node,role",
+    "part,node,role",
     [
-        ("evaluator-discovery", "evaluator"),
-        ("quality", "executor"),
-        ("decide-quality", "coordinator"),
-        ("approve-diff", "coordinator"),
-        ("closeout", "coordinator"),
+        ("group", "assess-discovery", "evaluator"),
+        ("group", "quality", "executor"),
+        ("group", "decide-quality", "coordinator"),
+        ("base", "approve-diff", "coordinator"),
+        ("base", "closeout", "coordinator"),
     ],
 )
 def test_nonselecting_recovery_preserves_actual_role_and_primary_decisions(
-    design, node, role
+    tmp_path, part, node, role
 ):
-    design[3]["guidance"]["node"]["graph_node_id"] = node
-    result = consume(design)
-    assert result["role"] == role
-    assert result["status"] == (
-        "document-review-required"
-        if node == "closeout"
-        else "coordinator-owned"
-        if role == "coordinator"
-        else "dispatch-ready"
-    )
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
+    inspect, _, state, retained = design_runtime(tmp_path)
+    observe_placement(state, retained, part, node)
+    result = inspect()
+    assert result["operation"]["role"] == role
+    assert result["expected"]["operation"]["node"] == f"{part}/{node}"
     if role == "evaluator":
-        assert result["dispatch"]["authority"]["effects"] == []
-    if node == "quality":
-        assert result["phase_skills"] == ["qa"]
+        assert retained["binding"]["nodes"][part][node]["effects"] == ["assessment"]
+    if node == "closeout":
+        assert all("effect" not in row for row in result["affordances"])
 
 
-@pytest.mark.parametrize(
-    "state,expected",
-    [
-        ("prepared", "prepared-resolved"),
-        ("completed", "terminal-resolved"),
-        ("cancelled", "terminal-resolved"),
-    ],
-)
+@pytest.mark.parametrize("lifecycle", ["prepared", "completed", "cancelled"])
 def test_design_prepared_and_terminal_tuple_recovery_does_not_claim_success(
-    design, state, expected
+    tmp_path, lifecycle
 ):
-    design[3]["status"]["session"]["lifecycle"] = state
-    design[3]["guidance"] = None
-    result = consume(design)
-    assert result["status"] == expected
-    assert result["dispatch"] is None
-    assert "achieved" not in result
+    inspect, _, state, retained = design_runtime(tmp_path)
+    state.update(lifecycle=lifecycle, lifecycle_guidance={})
+    result = inspect()
+    assert result["status"] == lifecycle
+    assert result["expected"]["bundle_id"] == retained["bundle_id"]
+    assert result["operation"] is None and result["affordances"] == []
 
 
 def test_same_definition_successor_uses_actual_new_session_and_retained_pending_commit(
-    design,
+    tmp_path,
 ):
-    old = design[3]["status"]["session"]["id"]
-    design[3]["status"]["session"]["id"] = str(uuid.uuid4())
-    design[1]["pending_operations"] = [{"kind": "verified-commit", "commit": "a" * 40}]
-    result = consume(design)
-    assert result["procedure"]["session"]["id"] != old
-    assert result["pending_operations"] == design[1]["pending_operations"]
+    from adaptive_native_runtime import stdin_context
+
+    inspect, qualification, state, _ = design_runtime(tmp_path)
+    old = state["cursor"]["session"]
+    state["cursor"]["session"] = str(uuid.uuid4())
+    state["mutation_templates"] = [
+        {
+            "command": "session.begin",
+            "authority": "optimistic_concurrency_only",
+            "preconditions": stdin_context(state["workspace"], state["cursor"], "")[
+                "cursor"
+            ],
+        }
+    ]
+    data = qualification["v3_runtime"]
+    assert {
+        "command": "session.begin",
+        "options": [],
+        "requires_authority": True,
+    } in inspect()["affordances"]
+    pending = [{"kind": "verified-commit", "commit": "a" * 40}]
+    data["pending_operations"] = copy.deepcopy(pending)
+    result = inspect()
+    assert result["expected"]["cursor"]["session"] == state["cursor"]["session"] != old
+    assert data["pending_operations"] == pending
+    assert result["affordances"] == []
     with pytest.raises(BundleError) as error:
-        consume(design, session=old)
-    assert error.value.code == "session-conflict"
+        inspect(session=old)
+    assert error.value.code == "stale-observation"
 
 
 @pytest.mark.parametrize("entrypoint", ["new-feature", "new-project", "refactor"])
@@ -327,53 +369,55 @@ def test_changed_proposal_or_target_requires_actual_reapproval(tmp_path, change)
     }
 
 
-@pytest.mark.parametrize("design", ["legacy"], indirect=True)
 def test_application_executor_waits_for_actual_exact_diff_authority(design):
-    design[3]["guidance"]["node"]["graph_node_id"] = "apply-documents"
-    assert consume(design)["status"] == "approval-required"
-    value, approval = proposal(design[0])
-    design[1]["assignment"]["target"]["design"] = {"proposal": value}
-    design[1]["assignment"]["authority"]["document_approval"] = approval
-    # Approval is current ordinary evidence, not part of the pre-start immutable basis.
-    result = consume(design)
-    assert result["status"] == "dispatch-ready"
+    from adaptive_design import context, scoped_diff_approval
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
+    root, data, _, state, retained = design
+    assignment = data["assignment"]
+    observe_placement(state, retained, "base", "apply-documents")
+    observed = consume(design)
+    assert observed["expected"]["operation"]["node"] == "base/apply-documents"
+    assert observed["operation"]["role"] == "coordinator"
     assert (
-        result["dispatch"]["target"]["design_context"]["application"]["status"]
-        == "approved-current"
+        context(root, assignment, "application")["application"]["status"]
+        == "approval-required"
     )
+    value, approval = proposal(root)
+    assignment["target"]["design"] = {"proposal": value}
+    assignment["authority"]["document_approval"] = approval
+    digest = sha256(value["diff"].encode())
+    scoped_diff_approval(root, assignment, "design", digest)
     assert (
-        result["dispatch"]["target"]["design_context"]["delivery_commit"]
+        context(root, assignment, "application")["delivery_commit"]
         == "separate-authority"
     )
-    (design[0] / "README.md").write_text("Changed after approval\n")
-    result = consume(design)
-    assert result["status"] == "reapproval-required"
-    assert result["dispatch"] is None
-    (design[0] / "README.md").write_text("Approved\n")
-    design[1]["assignment"]["target"]["design"]["applied"] = True
-    recovered = consume(design)
-    assert recovered["design"]["application"]["status"] == "verified-applied"
-    assert recovered["dispatch"]["authority"]["effects"] == []
-    assert (
-        recovered["dispatch"]["target"]["design_context"]["application"]["status"]
-        == "verified-applied"
-    )
+    (root / "README.md").write_text("Changed after approval\n")
+    with pytest.raises(BundleError) as error:
+        scoped_diff_approval(root, assignment, "design", digest)
+    assert error.value.code == "source-drift"
+    (root / "README.md").write_text("Approved\n")
+    assignment["target"]["design"]["applied"] = True
+    recovered = context(root, assignment, "application")
+    assert recovered["application"]["status"] == "verified-applied"
 
 
 def test_approved_upstream_leaf_mapping_preserves_entrypoint_specific_pm_or_seed(
     design,
 ):
+    from test_adaptive_qualification_unit import known
+
+    document, mapping = known("design")
     value = design[1]["assignment"]
     value["target"]["procedure_plan"]["phase_skills"] = {
         "discover": ["interview", "pm"],
         "draft": ["seed"],
     }
-    assert consume(design)["phase_skills"] == ["interview", "pm"]
-    design[3]["guidance"]["node"]["graph_node_id"] = "draft"
-    assert consume(design)["phase_skills"] == ["seed"]
+    assert phase_skills(document, mapping, value, "discover") == ["interview", "pm"]
+    assert phase_skills(document, mapping, value, "draft") == ["seed"]
     value["target"]["procedure_plan"]["phase_skills"]["draft"] = ["auto"]
     with pytest.raises(BundleError) as error:
-        consume(design)
+        phase_skills(document, mapping, value, "draft")
     assert error.value.code == "invalid-input"
 
 
@@ -597,105 +641,110 @@ def test_conditional_research_requires_actual_selected_producer_evidence():
 
 
 @pytest.mark.parametrize(
-    "conditional,review", [(False, False), (True, False), (False, True)]
+    "focus",
+    [
+        "Record the original Design scope and combined discovery in one Group.",
+        "Retain the approved branch for optional additional source research.",
+        "Preserve the independent review of current Design quality evidence.",
+    ],
 )
-def test_adaptive_design_prepare_qualify_retain_and_running_consumer(
-    tmp_path, conditional, review
-):
-    from test_adaptive_suitability_unit import Oracle as SuitabilityOracle
-    from test_adaptive_suitability_unit import report_for
+def test_adaptive_design_prepare_qualify_retain_and_running_consumer(tmp_path, focus):
+    from adaptive_definitions import pair_key
+    from test_adaptive_admission_v3_unit import documents
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+    from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
+    from test_adaptive_suitability_v3_unit import record_dispatch, report_for
 
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    value = assignment(tmp_path, mode="prepare")
-    document, mapping = adaptive_design(conditional=conditional)
-    if review:
-        document, mapping, context = review_design()
-        value["target"]["qualification_context"] = context
-    plan = value["target"]["procedure_plan"]
-    plan.update(family="design", entrypoint="refactor")
-    if review:
-        plan["review"]["route"] = "herdr"
-        value["authority"]["review"]["route"] = "herdr"
+    client, invocation, state, original = retained_pair_case(
+        tmp_path, "design", "design", "refactor"
+    )
+    value = pair_assignment(tmp_path)
+    value["work"].update(repository=str(tmp_path), workflow_owner="aquarium:refactor")
+    _, group, known_binding = documents("aquarium-design-v3")
+    group["purpose"] = focus
     effects = sorted(
-        {effect for row in mapping["nodes"].values() for effect in row["effects"]}
+        {
+            effect
+            for members in known_binding["nodes"].values()
+            for node in members.values()
+            for effect in node["effects"]
+        }
     )
-    plan["effects"] = effects
-    value["authority"]["effects"] = effects[:]
-    draft = plan["drafts"][0]
-    draft.update(document=document, mapping=mapping)
-    draft["reason"] = (
-        "Combine original authority and discovery with bounded conditional research instead of separate context work."
-    )
-    draft["coverage"] = [
-        {**row, "obligation": "evaluator-discovery"} for row in draft["coverage"]
-    ]
-    plan["source_dispositions"] = {"aquarium-design-v2.yaml": draft["reason"]}
-    plan["design_phases"] = {
-        "discover": "discovery",
-        **({"research-work": "discovery"} if conditional else {}),
-    }
-    client = SuitabilityOracle(tmp_path)
-    value = prepare(tmp_path, value, client=client, bootstrap=True)["assignment"]
-    pending = qualify_prepared(tmp_path, value, client=client)
-    assert pending["status"] == "assessment-required"
-    report = report_for(pending["target"])
-    retained = qualify_prepared(
-        tmp_path, value, client=client, assessment=report, retain=True
-    )
-    assert retained["activation"] == "activated-family-consumer-available"
-    observation = {
-        "status": {
-            "procedure": retained["binding"]["procedure"],
-            "session": {"id": str(uuid.uuid4()), "lifecycle": "running", "revision": 1},
-            "current": {"node": {"graph_node_id": "discover"}},
-        },
-        "guidance": {
-            "node": {"graph_node_id": "research-work" if conditional else "discover"},
-            "readback": [],
-        },
-        "active_items": [],
-        "mutation_templates": [],
-    }
-    client.health = lambda: copy.deepcopy(observation)
-    result = execution_context(
-        tmp_path,
-        roots=["definitions"],
+    review = {"route": "not-applicable"}
+    plan = value["target"]["procedure_plan"]
+    locator = "podway/procedures/aquarium-design-v3.yaml"
+    plan.update(
+        family="design",
         entrypoint="refactor",
-        qualification={"assignment": value, "assessment": report},
-        client=client,
+        effects=effects,
+        review=review,
+        source_dispositions={
+            locator: focus,
+            Path(original["path"]).relative_to(tmp_path).as_posix(): focus,
+        },
     )
-    assert result["status"] == "dispatch-ready"
-    assert result["phase_skills"] == ["interview"]
-    assert result["dispatch"]["procedure"]["node"] == (
-        "research-work" if conditional else "discover"
+    value["authority"].update(effects=effects, review=review)
+    draft = plan["drafts"][0]
+    draft.pop("composition")
+    draft.update(kind="author", installed=locator, group_document=group, reason=focus)
+    for row in draft["coverage"]:
+        row["obligation"] = next(iter(known_binding["obligations"]))
+    native = PairOracle(tmp_path)
+    value = prepare(tmp_path, value, client=native)["assignment"]
+    due = qualify_prepared(tmp_path, value, client=native)
+    assert due["status"] == "assessment-required"
+    assert not (tmp_path / ".podway").exists()
+    report = report_for(record_dispatch(due, value))
+    qualified = qualify_prepared(
+        tmp_path, value, client=native, assessment=report, retain=True
     )
+    assert qualified["status"] == "qualified"
+    assert qualified["activation"] == "not-performed"
+    retained = qualified["retention"]
+    identifier = retained["bundle_id"]
+    base_key, group_key = pair_key(retained["binding"])
+    assert identifier != original["bundle_id"]
+    invocation.update(assignment=value, assessment=report)
+    invocation["v3_runtime"].update(
+        bundle_id=identifier,
+        pairs={identifier: {"base_key": base_key, "group_key": group_key}},
+    )
+    client.preview_pair = native.preview_pair
+    client.pair_identity = native.pair_identity
+    state["base"] = dict(zip(("id", "version", "digest"), base_key, strict=True))
+    observe_placement(state, retained, "group", "discover")
+    result = consume(
+        (tmp_path, invocation, client, state, retained), entrypoint="refactor"
+    )
+    assert result["status"] == "active"
+    assert result["expected"]["bundle_id"] == identifier
+    assert result["expected"]["operation"]["node"] == "group/discover"
+    assert result["operation"]["role"] == "executor"
+    assert state["selection"]["definition_digest"] == group_key[2]
 
 
 def test_semantic_application_capability_cannot_be_hidden_by_phase_map(design):
+    from adaptive_execution import design_phase
+    from test_adaptive_qualification_unit import known
+
+    document, mapping = known("design")
     value = design[1]["assignment"]
     value["target"]["procedure_plan"]["design_phases"] = {
         "apply-documents": "discovery"
     }
-    design[3]["guidance"]["node"]["graph_node_id"] = "apply-documents"
     with pytest.raises(BundleError) as error:
-        consume(design)
+        design_phase(document, mapping, value, "apply-documents")
     assert error.value.code == "incompatible"
 
 
 def test_explicit_selected_technical_route_is_preserved_and_mismatch_stops(design):
-    value = design[1]["assignment"]
-    value["authority"]["review"]["route"] = "herdr"
-    value["target"]["procedure_plan"]["review"]["route"] = "herdr"
-    with pytest.raises(BundleError) as missing:
-        consume(design, route="herdr")
-    assert missing.value.code == "incompatible"
-    assert any(
-        row["property"] == "selected-review-control"
-        for row in missing.value.details["issues"]
-    )
-    with pytest.raises(BundleError) as error:
-        consume(design, route="waived")
-    assert error.value.code == "route-unavailable"
+    client = design[2]
+    for route in ("herdr", "waived"):
+        with pytest.raises(BundleError) as error:
+            consume(design, route=route)
+        assert error.value.code == "incompatible"
+    assert client.health_calls == 0
+    assert consume(design, route="not-applicable")["status"] == "prepared"
 
 
 def review_design():
@@ -862,6 +911,7 @@ def test_repository_applicability_normalizes_actual_scope_before_any_native_or_s
     nongit.mkdir()
     value = assignment(git_root)
     value["target"]["procedure_plan"].update(family="design", entrypoint="new-project")
+    value["work"]["repository"] = str(git_root)
     git_backed = case in {"relative-git", "linked-git", "home-git"}
     cwd = child if case == "relative-git" else git_root
     if case == "relative-git":
@@ -913,6 +963,8 @@ def test_repository_applicability_normalizes_actual_scope_before_any_native_or_s
         raise BoundaryReached
 
     class Native:
+        generation = 3
+
         def health(self):
             raise BoundaryReached
 
@@ -921,7 +973,7 @@ def test_repository_applicability_normalizes_actual_scope_before_any_native_or_s
     if git_backed:
         with pytest.raises(BoundaryReached):
             prepare(scope, value)
-        with pytest.raises(BoundaryReached):
+        with pytest.raises(BundleError, match="Scoped invocation differs|requirement"):
             execution_context(
                 scope,
                 roots=[],
@@ -1036,10 +1088,10 @@ def test_absent_approved_targets_validate_existing_parent_chain_without_creating
 
 
 def test_tilde_plan_only_reads_actual_requirement_and_source_bytes_in_api_and_cli(
-    design,
+    design_preparation,
 ):
-    repository, qualification, _, _, _ = design
-    value = copy.deepcopy(qualification["assignment"])
+    repository, original, _ = design_preparation
+    value = copy.deepcopy(original)
     value["target"]["procedure_plan"]["mode"] = "plan-only"
     scope = "~/" + os.path.relpath(repository, Path.home())
     snapshot = {
@@ -1066,7 +1118,7 @@ def test_tilde_plan_only_reads_actual_requirement_and_source_bytes_in_api_and_cl
     for observed in [direct, actual]:
         assert observed["status"] == "planned"
         assert observed["selection"]["kind"] == "reuse"
-        assert set(observed["selection"]["plan"]["criteria"]) == {
+        assert set(observed["selection"]["coverage_plan"]["criteria"]) == {
             "original:delivery",
             "original:omitted",
         }
@@ -1077,68 +1129,83 @@ def test_tilde_plan_only_reads_actual_requirement_and_source_bytes_in_api_and_cl
     }
 
 
-def test_tilde_prepared_api_uses_the_actual_source_scope_and_matching_client(design):
-    repository, qualification, client, _, _ = design
+def test_tilde_prepared_api_uses_the_actual_source_scope_and_matching_client(
+    design_preparation,
+):
+    repository, value, client = design_preparation
     scope = "~/" + os.path.relpath(repository, Path.home())
-    result = prepare(scope, copy.deepcopy(qualification["assignment"]), client=client)
+    result = prepare(scope, copy.deepcopy(value), client=client)
     assert result["status"] == "prepared"
     target = result["assignment"]["target"]["prepared_definition"]
-    assert Path(target["source_path"]).is_relative_to(repository)
-    assert (
-        Path(target["source_path"]).read_bytes()
-        == (repository / "definitions/design with spaces.yaml").read_bytes()
-    )
-    assert target["procedure"]["id"] == "aquarium-design-v2"
+    for field, name in (
+        ("source_path", "design source with spaces.yaml"),
+        ("group_path", "design group with spaces.yaml"),
+    ):
+        path = Path(target[field])
+        assert path.is_relative_to(repository)
+        assert path.read_bytes() == (repository / name).read_bytes()
+    assert result["binding"]["base"]["id"] == "aquarium-design-v3"
 
 
 @pytest.mark.parametrize("lifecycle", ["prepared", "running"])
 def test_tilde_execution_resolves_the_actual_retained_bundle_beyond_health(
-    design, lifecycle
+    design, lifecycle, monkeypatch, capsys
 ):
+    import adaptive_admission
+    import manage_adaptive_procedure
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
     repository, qualification, client, observation, retained = design
     scope = "~/" + os.path.relpath(repository, Path.home())
-    observation["status"]["session"]["lifecycle"] = lifecycle
-    result = execution_context(
-        scope,
-        roots=["definitions"],
-        entrypoint="new-feature",
-        qualification=qualification,
-        client=client,
+    if lifecycle == "running":
+        observe_placement(observation, retained, "group", "discover")
+    path = repository / "invocation.json"
+    path.write_text(json.dumps(qualification))
+    monkeypatch.setattr(
+        adaptive_admission, "NativeClient", lambda *_args, **_kwargs: client
     )
-    assert result["status"] == (
-        "prepared-resolved" if lifecycle == "prepared" else "dispatch-ready"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "manage_adaptive_procedure",
+            "context",
+            "--repository",
+            scope,
+            "--root",
+            "definitions",
+            "--entrypoint",
+            "new-feature",
+            "--qualification",
+            str(path),
+        ],
     )
-    assert (
-        Path(result["source_path"])
-        == Path(retained["retention"]["path"]) / "procedure.yaml"
-    )
-    assert result["bundle_id"] == retained["retention"]["bundle_id"]
-    assert (
-        result["procedure"]["session"]["id"] == observation["status"]["session"]["id"]
-    )
+    assert manage_adaptive_procedure.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == ("prepared" if lifecycle == "prepared" else "active")
+    assert result["expected"]["bundle_id"] == retained["bundle_id"]
+    assert result["expected"]["cursor"] == observation["cursor"]
 
 
 def test_preparation_cli_constructs_client_with_expanded_target_before_actual_preparation(
-    design, monkeypatch, capsys
+    design_preparation, monkeypatch, capsys
 ):
     import io
 
     import adaptive_admission
     import prepare_adaptive_procedure
 
-    repository, qualification, client, _, _ = design
+    repository, value, client = design_preparation
     scope = "~/" + os.path.relpath(repository, Path.home())
     constructed = []
 
-    def factory(actual_repository, executable):
-        constructed.append((actual_repository, executable))
+    def factory(actual_repository, executable, *, generation):
+        constructed.append((actual_repository, executable, generation))
         assert Path(actual_repository) == repository
         return client
 
     monkeypatch.setattr(adaptive_admission, "NativeClient", factory)
-    monkeypatch.setattr(
-        sys, "stdin", io.StringIO(json.dumps(qualification["assignment"]))
-    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(value)))
     monkeypatch.setattr(
         sys,
         "argv",
@@ -1154,7 +1221,7 @@ def test_preparation_cli_constructs_client_with_expanded_target_before_actual_pr
     )
     assert prepare_adaptive_procedure.main() == 0
     actual = json.loads(capsys.readouterr().out)
-    assert constructed == [(str(repository), "synthetic-source-only-client")]
+    assert constructed == [(str(repository), "synthetic-source-only-client", 3)]
     assert actual["status"] == "prepared"
     assert Path(
         actual["assignment"]["target"]["prepared_definition"]["source_path"]
@@ -1234,53 +1301,57 @@ def test_scoped_writes_need_feature_entrypoint_and_new_capability(design, entryp
         context(root, assignment, "application", scoped=True)
 
 
-def test_scoped_runtime_requires_applied_content_acceptance_before_goal(design):
-    root, data, _, observation, _ = design
+def test_scoped_document_acceptance_tracks_applied_content_before_goal(design):
+    from adaptive_design import context
+
+    root, data, _, _, _ = design
     assignment = data["assignment"]
     value, _ = proposal(root)
-    assignment["authority"]["document_write"] = {
-        "source": "user",
-        "decision": "approved",
-        "reference": "feature request",
-        "work": {
-            key: assignment["work"].get(key)
-            for key in ("repository", "roadmap", "epic")
-        },
-        "paths": {"README.md": ["update"]},
-    }
+    assignment["authority"]["document_write"] = feature_grant(
+        assignment, {"README.md": ["update"]}
+    )
     assignment["target"]["design"] = {"targets": value["targets"]}
-    observation["guidance"]["node"]["graph_node_id"] = "apply-documents"
-    assert consume(design)["status"] == "dispatch-ready"
+
+    def current():
+        return context(root, assignment, "application", scoped=True)
+
+    assert current()["application"]["status"] == "approved-current"
+    assert current()["accepted"] is False
     (root / "README.md").write_text("Approved\n")
     assignment["target"]["design"]["applied"] = True
-    observation["guidance"]["node"]["graph_node_id"] = "assess-goal"
-    assert consume(design)["status"] == "document-review-required"
+    assert current()["application"]["status"] == "verified-applied"
+    assert current()["accepted"] is False
     assignment["authority"]["document_acceptance"] = {
         "source": "user",
         "decision": "accepted",
         "reference": "actual content review",
         "files": {"README.md": value["targets"]["README.md"]["after"]},
     }
-    assert consume(design)["status"] == "coordinator-owned"
+    assert current()["accepted"] is True
     assignment["target"]["design"].pop("applied")
-    assert consume(design)["status"] == "document-review-required"
+    assert current()["application"]["status"] == "reconciliation-required"
     assignment["target"]["design"]["applied"] = True
     assignment["authority"]["document_acceptance"]["files"]["README.md"] = sha256(
         b"stale"
     )
-    assert consume(design)["status"] == "document-review-required"
+    assert current()["accepted"] is False
 
 
 def test_fresh_scoped_binding_does_not_fall_back_to_prior_diff_approval(design):
-    root, data, _, observation, _ = design
+    from adaptive_design import context
+
+    root, data, _, _, _ = design
     proposed, approved = proposal(root)
     assignment = data["assignment"]
     assignment["authority"]["document_approval"] = approved
-    assignment["target"]["design"] = {"proposal": proposed}
-    observation["guidance"]["node"]["graph_node_id"] = "apply-documents"
-    assert consume(design)["status"] == "approval-required"
-    observation["guidance"]["node"]["graph_node_id"] = "assess-goal"
-    assert consume(design)["status"] == "document-review-required"
+    assignment["target"]["design"] = {
+        "proposal": proposed,
+        "targets": proposed["targets"],
+    }
+    observed = context(root, assignment, "application", scoped=True)
+    assert observed["application"]["status"] == "approval-required"
+    assert observed.get("accepted", False) is False
+    assert (root / "README.md").read_text() == "Original\n"
 
 
 def feature_grant(assignment, paths):
@@ -1393,36 +1464,43 @@ def test_create_revision_does_not_expand_scope(tmp_path, fault):
         scoped_targets(value["work"], targets, grant, changes=history)
 
 
-@pytest.mark.parametrize("node", ["assess-unaccepted-goal", "closeout-unaccepted"])
+@pytest.mark.parametrize("node", ["assess-goal", "closeout"])
 @pytest.mark.parametrize("applied", [False, True])
-def test_negative_only_design_path_does_not_require_content_acceptance(
-    design, node, applied
-):
-    root, data, _, observation, _ = design
+def test_negative_design_path_does_not_claim_content_acceptance(design, node, applied):
+    from adaptive_design import context
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
+    root, data, _, state, retained = design
     value = data["assignment"]
+    proposed, _ = proposal(root)
     value["authority"]["document_write"] = feature_grant(
         value, {"README.md": ["update"]}
     )
-    proposed, _ = proposal(root)
     value["target"]["design"] = {"targets": proposed["targets"], "applied": applied}
     if applied:
         (root / "README.md").write_text("Approved\n")
-    observation["guidance"]["node"]["graph_node_id"] = node
+    evidence = context(root, value, "application", scoped=True)
+    assert evidence["accepted"] is False
+    assert evidence["application"]["status"] == (
+        "verified-applied" if applied else "approved-current"
+    )
+    observe_placement(state, retained, "base", node)
+    state["goal"] = {"outcome": "not-achieved"}
     result = consume(design)
-    assert result["status"] == "coordinator-owned"
-    assert result["design"].get("accepted", False) is False
-    assert result["dispatch"] is None
+    assert result["expected"]["operation"]["node"] == f"base/{node}"
+    assert result["operation"]["role"] == "coordinator"
+    assert result["goal"]["outcome"] == "not-achieved"
+    assert not any(row.get("effect") == "commit" for row in result["affordances"])
 
 
 def test_applied_acceptance_waits_for_a_current_positive_final_assessment():
     from test_procedure_alignment_contracts import (
         guards_match,
-        load_procedure,
         nodes,
         options,
     )
 
-    document = load_procedure("aquarium-design-v2.yaml")
+    document = historical_design_document()
     graph = nodes(document)
     review = options(document, graph["review-applied"]["use"])
     final = {
@@ -1462,12 +1540,11 @@ def test_applied_acceptance_waits_for_a_current_positive_final_assessment():
 def test_negative_path_has_no_success_option_and_preserves_native_negative_guards():
     from test_procedure_alignment_contracts import (
         guards_match,
-        load_procedure,
         nodes,
         options,
     )
 
-    document = load_procedure("aquarium-design-v2.yaml")
+    document = historical_design_document()
     graph = nodes(document)
     assert (
         graph["review-applied"]["routes"]["not-accepted"]["to"]
@@ -1511,31 +1588,36 @@ def test_negative_path_has_no_success_option_and_preserves_native_negative_guard
 
 @pytest.mark.parametrize("node", ["assess-goal", "closeout"])
 def test_success_capable_paths_still_require_actual_acceptance(design, node):
-    _, _, _, observation, _ = design
-    observation["guidance"]["node"]["graph_node_id"] = node
-    assert consume(design)["status"] == "document-review-required"
+    from adaptive_design import requires_content_acceptance
+    from test_adaptive_qualification_unit import known
+
+    document, mapping = known("design")
+    assert requires_content_acceptance(document, mapping, node) is True
+    assert design[2].health_calls == 0
 
 
-@pytest.mark.parametrize("design", ["legacy"], indirect=True)
-def test_retained_binding_rejects_scoped_authority_at_execution(design):
+@pytest.mark.parametrize("generation", [1, 2])
+def test_retained_binding_rejects_scoped_authority_at_execution(design, generation):
     value = design[1]["assignment"]
     value["authority"]["document_write"] = feature_grant(
         value, {"README.md": ["update"]}
     )
-    with pytest.raises(BundleError) as error:
+    value["target"]["prepared_definition"] = {
+        "generation": generation,
+        "procedure": {"id": "aquarium-design-v2"},
+    }
+    with pytest.raises(BundleError, match="Legacy prepared definitions") as error:
         consume(design)
-    assert error.value.code == "retained-contract"
+    assert error.value.code == "incompatible"
+    assert design[2].health_calls == 0
 
 
-def test_current_application_phase_fallback_matches_the_shipped_definition(design):
-    import yaml
+def test_historical_application_phase_fallback_preserves_archived_evidence(design):
     from adaptive_design import OPERATIONS
     from adaptive_execution import design_phase
+    from test_adaptive_qualification_unit import known
 
-    document = yaml.safe_load(
-        (ASSETS / "podway/procedures/aquarium-design-v2.yaml").read_bytes()
-    )
-    binding = copy.deepcopy(design[4]["binding"])
+    document, binding = known("design")
     binding["nodes"]["apply-documents"]["capabilities"] = []
     assert (
         design_phase(document, binding, design[1]["assignment"], "apply-documents")
@@ -1613,9 +1695,8 @@ def test_only_negative_boundaries_can_bypass_acceptance():
 )
 def test_native_three_outcome_goal_requires_proven_negative_entry(mutation):
     from adaptive_design import requires_content_acceptance
-    from test_procedure_alignment_contracts import load_procedure
 
-    document = load_procedure("aquarium-design-v2.yaml")
+    document = historical_design_document()
     placements = {row["id"]: row for row in document["graph"]["nodes"]}
     definitions = document["node_definitions"]
     binding = {
@@ -1710,7 +1791,9 @@ def test_final_acceptance_covers_every_applied_round_and_preserves_other_edits(d
 
 @pytest.mark.parametrize("existing", [False, True])
 def test_observed_user_edit_is_preserved_while_the_session_continues(design, existing):
-    root, data, _, observation, _ = design
+    from adaptive_design import context
+
+    root, data, _, _, _ = design
     value = data["assignment"]
     path = root / "dossier.md"
     if existing:
@@ -1720,15 +1803,18 @@ def test_observed_user_edit_is_preserved_while_the_session_continues(design, exi
     value["authority"]["document_write"] = grant
     first = {"dossier.md": {"before": initial, "after": sha256(b"Draft A")}}
     value["target"]["design"] = {"targets": first}
-    observation["guidance"]["node"]["graph_node_id"] = "apply-documents"
-    assert consume(design)["status"] == "dispatch-ready"
+
+    def current():
+        return context(root, value, "application", scoped=True)
+
+    assert current()["application"]["status"] == "approved-current"
     path.write_bytes(b"Draft A")
     value["target"]["design"]["changes"] = [{"document_write": grant, "targets": first}]
     value["target"]["design"]["targets"] = {
         "dossier.md": {"before": sha256(b"Draft A"), "after": sha256(b"Old correction")}
     }
     path.write_bytes(b"Draft A\nUser edit retained")
-    assert consume(design)["status"] == "reconciliation-required"
+    assert current()["application"]["status"] == "reconciliation-required"
     user_image = sha256(path.read_bytes())
     value["target"]["design"]["changes"].append(
         {
@@ -1744,27 +1830,28 @@ def test_observed_user_edit_is_preserved_while_the_session_continues(design, exi
     value["target"]["design"]["targets"] = {
         "dossier.md": {"before": user_image, "after": final_image}
     }
-    result = consume(design)
-    assert result["status"] == "dispatch-ready"
-    assert result["design"]["application"]["status"] == "approved-current"
+    assert current()["application"]["status"] == "approved-current"
     assert path.read_bytes() == b"Draft A\nUser edit retained"
     path.write_bytes(final)
     value["target"]["design"]["applied"] = True
-    observation["guidance"]["node"]["graph_node_id"] = "assess-goal"
-    assert consume(design)["status"] == "document-review-required"
+    assert current()["application"]["status"] == "verified-applied"
+    assert current()["accepted"] is False
     value["authority"]["document_acceptance"] = {
         "source": "user",
         "decision": "accepted",
         "reference": "Fixture final file review",
         "files": {"dossier.md": final_image},
     }
-    assert consume(design)["status"] == "coordinator-owned"
+    assert current()["accepted"] is True
     assert b"User edit retained" in path.read_bytes()
 
 
 @pytest.mark.parametrize("decision", ["rejected", "superseded"])
 def test_final_evaluator_receives_the_original_user_review_decision(design, decision):
-    root, data, _, observation, _ = design
+    from adaptive_design import context
+    from test_adaptive_recovery_matrix_unit import observe_placement
+
+    root, data, _, observation, retained = design
     value = data["assignment"]
     proposed, _ = proposal(root)
     (root / "README.md").write_text("Approved\n")
@@ -1779,10 +1866,12 @@ def test_final_evaluator_receives_the_original_user_review_decision(design, deci
     }
     value["authority"]["document_acceptance"] = review
     value["target"]["design"] = {"targets": proposed["targets"], "applied": True}
-    observation["guidance"]["node"]["graph_node_id"] = "evaluator-design"
+    observe_placement(observation, retained, "base", "evaluator-design")
     result = consume(design)
-    assert result["status"] == "dispatch-ready"
-    assert result["dispatch"]["role"] == "evaluator"
-    assert result["dispatch"]["authority"]["document_acceptance"] == review
-    assert result["dispatch"]["target"]["design_context"]["accepted"] is False
-    assert result["dispatch"]["authority"]["effects"] == []
+    assert result["operation"]["role"] == "evaluator"
+    assert result["expected"]["operation"]["node"] == "base/evaluator-design"
+    assert retained["binding"]["nodes"]["base"]["evaluator-design"]["effects"] == [
+        "assessment"
+    ]
+    assert context(root, value, "application", scoped=True)["accepted"] is False
+    assert value["authority"]["document_acceptance"] == review

@@ -1468,14 +1468,16 @@ def test_prevalidation_dispatch_refuses_without_writes(
     assert [bytes_and_mtimes(root) for root in roots] == before
 
 
+@pytest.mark.parametrize("schema", ["v9", "v10", "v99"])
 @pytest.mark.parametrize(
     "fault", [None, "liar-version", "non-offline", "skill-digest", "unverifiable-cli"]
 )
 def test_observe_candidate_uses_installed_inspector_and_offline_version(
-    environment, fault
+    environment, fault, schema
 ):
     context, _, tools = environment
     tools.update(version=p.NEW, plugin=context.dev_version.removeprefix("v"))
+    tools["global"]["schema_version"] = f"aquarium-dev-setup-global-inspection.{schema}"
     row = tools["global"]["tools"]["herdr-zcode"]
     if fault == "liar-version":
         tools["version_report"]["components"][0]["local"]["version"] = "0.2.1"
@@ -1487,8 +1489,13 @@ def test_observe_candidate_uses_installed_inspector_and_offline_version(
         row["cli"]["status"] = "unverifiable"
     actual = suite.observe_candidate(context)
     assert actual["plugin"] and actual["package"]
-    assert actual["herdr_zcode"]["desktop"]["status"] == "missing"
-    assert actual["status"] == ("unobserved" if fault else "verified")
+    if schema == "v99":
+        assert actual["herdr_zcode"] == {}
+    else:
+        assert actual["herdr_zcode"]["desktop"]["status"] == "missing"
+    assert actual["status"] == (
+        "unobserved" if fault or schema == "v99" else "verified"
+    )
 
 
 @pytest.mark.parametrize(

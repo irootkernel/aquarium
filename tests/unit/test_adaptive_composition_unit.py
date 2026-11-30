@@ -19,6 +19,22 @@ from adaptive_definitions import canonical_json, parse_definition
 from test_adaptive_preparation_unit import Oracle, assignment
 
 
+@pytest.fixture(autouse=True)
+def historical_sources(monkeypatch, archived_assets):
+    import adaptive_admission
+
+    monkeypatch.setattr(prep, "ASSETS", archived_assets)
+    monkeypatch.setattr(composition, "ASSETS", archived_assets)
+    monkeypatch.setattr(adaptive_admission, "ASSETS", archived_assets)
+
+
+@pytest.fixture(scope="module")
+def archived_assets(tmp_path_factory):
+    from test_procedure_alignment_contracts import materialize_historical_assets
+
+    return materialize_historical_assets(tmp_path_factory.mktemp("composition-v2"))
+
+
 @pytest.fixture
 def repository(tmp_path):
     path = tmp_path / "work 한글"
@@ -201,32 +217,27 @@ def assert_error(code, action):
     assert caught.value.code == code
 
 
-def test_partial_and_whole_reuse_are_prepared_self_contained(repository):
+def test_historical_partial_and_whole_reuse_expands_self_contained_graphs(repository):
     for value in [fragment_plan(repository), whole_plan(repository)]:
-        result = prep.prepare(repository, value, client=Oracle(repository))
-        target = result["assignment"]["target"]["prepared_definition"]
-        native = yaml.safe_load(Path(target["source_path"]).read_bytes())
-        assert target["kind"] == "compose"
-        assert target["adoption"] == "not-performed"
-        assert target["assessment"] == "TASK-141-exact-target-suitability-required"
+        draft = value["target"]["procedure_plan"]["drafts"][0]
+        result = composition._compose(repository, draft)
+        native = result["document"]
+        assert result["qualification"] == "TASK-141-exact-target-suitability-required"
         assert native["graph"]["entry"] in {
             node["id"] for node in native["graph"]["nodes"]
         }
-        parse_definition(Path(target["binding_path"]).read_bytes())
-        draft = value["target"]["procedure_plan"]["drafts"][0]
         for component in draft["composition"]["components"]:
             (repository / component["source"]["path"]).unlink()
-        retained = bundles.verified_bundle(repository, Path(target["path"]))
-        assert retained["binding"] == result["binding"]
+        assert json.loads(canonical_json(native)) == native
+        assert not (repository / "definitions/.candidates").exists()
 
 
 def test_actual_documentation_and_measurement_compositions_differ(repository):
     results = []
     for performance in [False, True]:
         value = fragment_plan(repository, performance=performance)
-        result = prep.prepare(repository, value, client=Oracle(repository))
-        target = result["assignment"]["target"]["prepared_definition"]
-        results.append(yaml.safe_load(Path(target["source_path"]).read_bytes()))
+        composition_input = value["target"]["procedure_plan"]["drafts"][0]
+        results.append(composition._compose(repository, composition_input)["document"])
     documentation, measured = results
     assert "work-measure" not in documentation["node_definitions"]
     assert measured["node_definitions"]["work-measure"]["items"][0]["type"] == "integer"
@@ -263,7 +274,7 @@ def test_operation_ids_digests_outcomes_and_narrative_are_preserved(repository):
     component["mapping"]["nodes"]["deliver"]["capabilities"] = [
         {"signature": "example.operation/v1", "fields": {"logical-result": "result"}}
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     produced = result["document"]["node_definitions"]["work-deliver"]
     assert produced["items"][-1] == {**item, "id": "typed-result"}
     assert (
@@ -336,46 +347,44 @@ def test_invalid_fragment_compositions_reject(repository, mutation, code):
         from adaptive_definitions import DefinitionError
 
         with pytest.raises(DefinitionError):
-            composition.compose(repository, draft)
+            composition._compose(repository, draft)
     else:
-        assert_error(code, lambda: composition.compose(repository, draft))
+        assert_error(code, lambda: composition._compose(repository, draft))
 
 
-def test_plan_only_composition_has_no_files_or_native_effects(repository):
-    value = fragment_plan(repository, mode="plan-only")
+def test_plan_only_composition_has_no_files_or_native_effects(repository, monkeypatch):
+    import adaptive_admission
+    from adaptive_definitions import ASSETS
+    from test_adaptive_preparation_v3_unit import pair_assignment
+
+    for module in (adaptive_admission, composition, prep):
+        monkeypatch.setattr(module, "ASSETS", ASSETS)
+    value = pair_assignment(repository, mode="plan-only")
     before = {
-        str(path.relative_to(repository)): (
-            path.read_bytes() if path.is_file() else None
-        )
+        str(path.relative_to(repository)): path.read_bytes()
         for path in repository.rglob("*")
+        if path.is_file()
     }
     result = prep.prepare(repository, value)
     assert result["status"] == "planned"
     assert result["native_checks"] == "not-run"
     assert {
-        str(path.relative_to(repository)): (
-            path.read_bytes() if path.is_file() else None
-        )
+        str(path.relative_to(repository)): path.read_bytes()
         for path in repository.rglob("*")
+        if path.is_file()
     } == before
 
 
-def test_mid_preparation_composition_source_drift_rejects(repository):
+def test_historical_composition_basis_rejects_changed_fragment(repository):
     value = fragment_plan(repository)
-    client = Oracle(repository)
-    identity = client.identity
-    component = value["target"]["procedure_plan"]["drafts"][0]["composition"][
-        "components"
-    ][0]
-
-    def drift(path):
-        result = identity(path)
-        origin = repository / component["source"]["path"]
-        origin.write_bytes(origin.read_bytes() + b" ")
-        return result
-
-    client.identity = drift
-    assert_error("source-drift", lambda: prep.prepare(repository, value, client=client))
+    draft = value["target"]["procedure_plan"]["drafts"][0]
+    result = composition._compose(repository, draft)
+    component = draft["composition"]["components"][0]
+    origin = repository / component["source"]["path"]
+    origin.write_bytes(origin.read_bytes() + b" ")
+    assert_error(
+        "source-drift", lambda: composition.check_bases(repository, result["bases"])
+    )
     assert not list((repository / "definitions/.candidates").glob(".prepare-*"))
 
 
@@ -471,12 +480,8 @@ def test_typed_evidence_ports_select_exact_aliases_and_producers(repository):
     draft["composition"]["components"][0]["fields"] = {
         "assess": {"assessment": "original-assessment"}
     }
-    result = prep.prepare(repository, value, client=Oracle(repository))
-    native = yaml.safe_load(
-        Path(
-            result["assignment"]["target"]["prepared_definition"]["source_path"]
-        ).read_bytes()
-    )
+    composition_input = value["target"]["procedure_plan"]["drafts"][0]
+    native = composition._compose(repository, composition_input)["document"]
     consumer = next(
         node for node in native["graph"]["nodes"] if node["id"] == "read-collect"
     )
@@ -538,7 +543,11 @@ def test_evidence_port_failures_are_independent_of_control_edges(
         component["source"] = reference(
             repository, component["source"]["path"], fragment
         )
-    assert_error(code, lambda: composition.compose(repository, draft))
+    if mutation == "wrong-port":
+        with pytest.raises(KeyError, match="unknown"):
+            composition._compose(repository, draft)
+    else:
+        assert_error(code, lambda: composition._compose(repository, draft))
 
 
 def rework_plan(repository):
@@ -602,12 +611,8 @@ def rework_plan(repository):
 
 def test_declared_external_rework_uses_supported_native_route_semantics(repository):
     value = rework_plan(repository)
-    result = prep.prepare(repository, value, client=Oracle(repository))
-    native = yaml.safe_load(
-        Path(
-            result["assignment"]["target"]["prepared_definition"]["source_path"]
-        ).read_bytes()
-    )
+    composition_input = value["target"]["procedure_plan"]["drafts"][0]
+    native = composition._compose(repository, composition_input)["document"]
     route = next(
         node for node in native["graph"]["nodes"] if node["id"] == "work-route"
     )
@@ -634,7 +639,11 @@ def test_external_rework_requires_declared_public_target(repository, mutation):
         fragment = json.loads((repository / part["source"]["path"]).read_bytes())
         fragment["external_rework"]["correct"]["from"] = "assess"
         part["source"] = reference(repository, part["source"]["path"], fragment)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    if mutation == "private":
+        with pytest.raises(KeyError, match="assess"):
+            composition._compose(repository, draft)
+    else:
+        assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 def test_conflicting_definition_identity_and_exact_dependencies(repository):
@@ -651,10 +660,10 @@ def test_conflicting_definition_identity_and_exact_dependencies(repository):
         }
     ]
     second["source"] = reference(repository, second["source"]["path"], fragment)
-    assert composition.compose(repository, draft)["origins"]
+    assert composition._compose(repository, draft)["origins"]
     fragment["id"] = "bounded-work"
     second["source"] = reference(repository, second["source"]["path"], fragment)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 def test_native_optional_guard_item_is_preserved_without_port_presence_claim(
@@ -666,7 +675,7 @@ def test_native_optional_guard_item_is_preserved_without_port_presence_claim(
     fragment = json.loads((repository / part["source"]["path"]).read_bytes())
     fragment["node_definitions"]["measure"]["items"][0]["required"] = False
     part["source"] = reference(repository, part["source"]["path"], fragment)
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assert (
         result["document"]["node_definitions"]["work-measure"]["items"][0]["required"]
         is False
@@ -681,7 +690,7 @@ def test_narrower_producer_bounds_are_assignable(repository):
     fragment = json.loads((repository / part["source"]["path"]).read_bytes())
     fragment["node_definitions"]["assess"]["items"][0]["max_length"] = 100
     part["source"] = reference(repository, part["source"]["path"], fragment)
-    assert composition.compose(repository, draft)["document"]
+    assert composition._compose(repository, draft)["document"]
 
 
 def test_unproven_item_constraint_is_not_established():
@@ -806,7 +815,7 @@ def product_plan(repository):
 def test_product_review_fragment_and_whole_control_flatten(repository):
     value, fragment = product_plan(repository)
     draft = value["target"]["procedure_plan"]["drafts"][0]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assert result["document"]["goal_tracking"] is True
     assert result["mapping"]["goal_assessments"][0]["node"] == "goal-outcome"
     assert (
@@ -925,9 +934,9 @@ def test_conditional_ui_fragment_keeps_current_basis_and_conditional_review(
 ):
     draft = conditional_ui_draft(repository, namespace, defect)
     if defect:
-        assert_error("not-established", lambda: composition.compose(repository, draft))
+        assert_error("not-established", lambda: composition._compose(repository, draft))
         return
-    document = composition.compose(repository, draft)["document"]
+    document = composition._compose(repository, draft)["document"]
     nodes = {node["id"]: node for node in document["graph"]["nodes"]}
     basis, route, review = (
         f"{namespace}-ui-{name}" for name in ("basis", "route", "review")
@@ -964,56 +973,43 @@ def test_conditional_ui_fragment_keeps_current_basis_and_conditional_review(
 
 
 @pytest.mark.parametrize(
-    "case",
+    "case,reason",
     [
-        "components",
-        "native-definition",
-        "native-options",
-        "native-evidence",
-        "mapping-node",
-        "binding-reference",
-        "whole-ports",
-        "fields",
+        ("composition", "invalid-input"),
+        ("components", "invalid-input"),
+        ("control", "invalid-input"),
+        ("evidence", "invalid-input"),
+        ("source-reference", "invalid-input"),
+        ("unresolved-target", "incompatible"),
     ],
 )
-def test_public_cli_malformed_composition_containers_are_structured(repository, case):
+def test_public_cli_malformed_composition_containers_are_structured(
+    repository, case, reason, monkeypatch
+):
+    import adaptive_admission
+    from adaptive_definitions import ASSETS
     from test_adaptive_preparation_unit import run_preparation_cli
+    from test_adaptive_preparation_v3_unit import pair_assignment
 
-    value = whole_plan(repository, mode="plan-only")
+    monkeypatch.setattr(adaptive_admission, "ASSETS", ASSETS)
+    value = pair_assignment(repository, mode="plan-only")
     draft = value["target"]["procedure_plan"]["drafts"][0]
-    component = draft["composition"]["components"][0]
-    if case == "components":
-        draft["composition"]["components"] = [5]
-    elif case == "binding-reference":
-        component["binding"] = []
-    elif case == "whole-ports":
-        component["inputs"] = []
-    elif case == "fields":
-        component["fields"] = []
-    elif case == "mapping-node":
-        draft["mapping"]["nodes"]["bad"] = 5
+    spec = draft["composition"]
+    if case == "composition":
+        draft["composition"] = []
+    elif case == "source-reference":
+        spec["components"][0]["source"] = []
+    elif case == "unresolved-target":
+        spec["entry"] = {"component": "missing"}
     else:
-        source_path = repository / component["source"]["path"]
-        native = yaml.safe_load(source_path.read_bytes())
-        if case == "native-definition":
-            native["node_definitions"]["deliver"] = 5
-        elif case == "native-options":
-            native["node_definitions"]["outcome"]["options"] = [5]
-        else:
-            native["graph"]["nodes"][1]["evidence_from"] = [5]
-        component["source"] = reference(
-            repository, component["source"]["path"], native, native=True
-        )
-        binding_path = repository / component["binding"]["path"]
-        binding = json.loads(binding_path.read_bytes())
-        binding["procedure"]["source_sha256"] = component["source"]["sha256"]
-        component["binding"] = reference(
-            repository, component["binding"]["path"], binding
-        )
+        spec[case] = [5]
+
     before = {str(path.relative_to(repository)) for path in repository.rglob("*")}
     result = run_preparation_cli(repository, json.dumps(value))
     assert result.returncode == 2
-    assert json.loads(result.stdout)["status"] == "invalid-input"
+    body = json.loads(result.stdout)
+    assert body["status"] == "not-established"
+    assert body["details"]["considered"][-1]["code"] == reason
     assert result.stderr == ""
     assert {
         str(path.relative_to(repository)) for path in repository.rglob("*")
@@ -1024,13 +1020,13 @@ def test_ambiguous_control_port_rejects(repository):
     value = fragment_plan(repository)
     draft = value["target"]["procedure_plan"]["drafts"][0]
     draft["composition"]["control"] *= 2
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 def test_grouped_conditional_assessment_preserves_optional_branch_selectors(repository):
     value = fragment_plan(repository, performance=True)
     draft = value["target"]["procedure_plan"]["drafts"][0]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assessor = next(
         node
         for node in result["document"]["graph"]["nodes"]
@@ -1049,7 +1045,7 @@ def test_grouped_conditional_assessment_preserves_optional_branch_selectors(repo
         row for row in assessor["evidence_from"] if row["node"] != "preserve"
     ]
     part["source"] = reference(repository, part["source"]["path"], fragment)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 def test_generated_source_preserves_long_and_multiline_native_values(repository):
@@ -1062,12 +1058,8 @@ def test_generated_source_preserves_long_and_multiline_native_values(repository)
     long_help = "Preserve the original operation: " + "exact criterion coverage; " * 20
     fragment["node_definitions"]["deliver"]["items"][0]["help"] = long_help
     part["source"] = reference(repository, part["source"]["path"], fragment)
-    result = prep.prepare(repository, value, client=Oracle(repository))
-    native = yaml.safe_load(
-        Path(
-            result["assignment"]["target"]["prepared_definition"]["source_path"]
-        ).read_bytes()
-    )
+    composition_input = value["target"]["procedure_plan"]["drafts"][0]
+    native = composition._compose(repository, composition_input)["document"]
     assert native["node_definitions"]["work-deliver"]["instructions"] == [
         value_with_lines
     ]
@@ -1110,7 +1102,7 @@ def test_evidence_wiring_preserves_and_augments_existing_selection(
             "to": {"component": "work", "port": "documentation"},
         }
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assessment = next(
         node
         for node in result["document"]["graph"]["nodes"]
@@ -1136,9 +1128,9 @@ def test_logical_obligation_namespace_preserves_supported_unicode_and_spaces(
     part["binding"] = reference(repository, part["binding"]["path"], binding)
     for row in draft["coverage"]:
         row["obligation"] = "control-" + logical_key
-    result = prep.prepare(repository, value, client=Oracle(repository))
-    assert set(result["binding"]["obligations"]) == {"control-" + logical_key}
-    obligation = result["binding"]["obligations"]["control-" + logical_key]
+    result = composition._compose(repository, draft)
+    assert set(result["mapping"]["obligations"]) == {"control-" + logical_key}
+    obligation = result["mapping"]["obligations"]["control-" + logical_key]
     assert obligation["decision"] == "control-outcome"
     assert {endpoint["node"] for endpoint in obligation["producers"]} == {
         "control-deliver"
@@ -1150,7 +1142,7 @@ def test_native_placement_and_definition_namespace_limits_remain(repository, nam
     value = fragment_plan(repository)
     draft = value["target"]["procedure_plan"]["drafts"][0]
     draft["composition"]["components"][0]["namespace"] = namespace
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 def single_action_control_plan(repository):
@@ -1296,12 +1288,8 @@ def test_valid_action_and_distinct_decision_control_sources_preserve_destination
     repository,
 ):
     action = single_action_control_plan(repository)
-    result = prep.prepare(repository, action, client=Oracle(repository))
-    native = yaml.safe_load(
-        Path(
-            result["assignment"]["target"]["prepared_definition"]["source_path"]
-        ).read_bytes()
-    )
+    composition_input = action["target"]["procedure_plan"]["drafts"][0]
+    native = composition._compose(repository, composition_input)["document"]
     assert (
         next(node for node in native["graph"]["nodes"] if node["id"] == "work-deliver")[
             "next"
@@ -1309,12 +1297,8 @@ def test_valid_action_and_distinct_decision_control_sources_preserve_destination
         == "assess"
     )
     value = distinct_decision_control_plan(repository)
-    result = prep.prepare(repository, value, client=Oracle(repository))
-    native = yaml.safe_load(
-        Path(
-            result["assignment"]["target"]["prepared_definition"]["source_path"]
-        ).read_bytes()
-    )
+    composition_input = value["target"]["procedure_plan"]["drafts"][0]
+    native = composition._compose(repository, composition_input)["document"]
     split = next(
         node for node in native["graph"]["nodes"] if node["id"] == "work-split"
     )
@@ -1377,7 +1361,11 @@ def test_control_endpoint_ownership_and_action_uniqueness_reject(repository, cas
             edge["from"]["option"] = "first"
             second["from"]["option"] = "second"
         spec["control"].append(second)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    if case == "source-exit-unknown":
+        with pytest.raises(KeyError, match="unknown"):
+            composition._compose(repository, draft)
+    else:
+        assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 @pytest.mark.parametrize(
@@ -1411,7 +1399,11 @@ def test_decision_control_and_public_root_targets_preserve_owner_contract(
             "component": "root",
             "target": "aliased",
         }
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    if case == "missing-option":
+        with pytest.raises(KeyError, match="option"):
+            composition._compose(repository, draft)
+    else:
+        assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 def test_real_root_entry_and_public_rework_target_remain_supported(repository):
@@ -1451,7 +1443,7 @@ def test_real_root_entry_and_public_rework_target_remain_supported(repository):
     spec["control"].append(
         {"from": {"component": "root", "node": "basis"}, "to": {"component": "work"}}
     )
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assert result["document"]["graph"]["entry"] == "basis"
     route = next(
         node
@@ -1472,11 +1464,7 @@ def test_real_root_entry_and_public_rework_target_remain_supported(repository):
 @pytest.mark.parametrize(
     "case", ["component-list", "exit-list", "option-list", "root-node-list"]
 )
-def test_malformed_control_selector_shapes_return_structured_cli_errors(
-    repository, case
-):
-    from test_adaptive_preparation_unit import run_preparation_cli
-
+def test_historical_malformed_control_selector_shapes(repository, case):
     value = distinct_decision_control_plan(repository)
     value["target"]["procedure_plan"]["mode"] = "plan-only"
     source = value["target"]["procedure_plan"]["drafts"][0]["composition"]["control"][
@@ -1491,10 +1479,8 @@ def test_malformed_control_selector_shapes_return_structured_cli_errors(
     else:
         source.clear()
         source.update(component="root", node=[])
-    result = run_preparation_cli(repository, json.dumps(value))
-    assert result.returncode == 2
-    assert json.loads(result.stdout)["status"] == "invalid-input"
-    assert result.stderr == ""
+    draft = value["target"]["procedure_plan"]["drafts"][0]
+    assert_error("invalid-input", lambda: composition._compose(repository, draft))
 
 
 def amend_fragment(repository, draft, change):
@@ -1533,7 +1519,7 @@ def test_released_whole_import_preserves_repeated_selector_rows(repository, fami
     source.write_bytes(raw)
     component["source"]["sha256"] = bundles.sha256(raw)
     component["binding"] = reference(repository, component["binding"]["path"], mapping)
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     imported = result["document"]["graph"]["nodes"]
     for original in native["graph"]["nodes"]:
         node = next(row for row in imported if row["id"] == "control-" + original["id"])
@@ -1579,7 +1565,7 @@ def test_wiring_preserves_mixed_selector_applicability(repository, optional_firs
         }
         for key in ["documentation", "observation"]
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assessed = next(
         row
         for row in result["document"]["graph"]["nodes"]
@@ -1630,9 +1616,9 @@ def test_wiring_respects_native_selector_and_item_bounds(
         }
     ]
     if expected is None:
-        assert_error("incompatible", lambda: composition.compose(repository, draft))
+        assert_error("incompatible", lambda: composition._compose(repository, draft))
     else:
-        result = composition.compose(repository, draft)
+        result = composition._compose(repository, draft)
         selectors = next(
             row
             for row in result["document"]["graph"]["nodes"]
@@ -1682,7 +1668,7 @@ def test_reachable_graph_rejects_actual_evidence_violations(repository, case):
             nodes["classify"]["evidence_from"][0]["items"] = ["absent"]
 
     amend_fragment(repository, draft, change)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 @pytest.mark.parametrize(
@@ -1712,7 +1698,7 @@ def test_alias_expansion_preserves_implicit_and_explicit_logical_fields(
     component["mapping"]["nodes"]["assess"]["capabilities"] = [
         {"signature": "example.explicit-operation/v1", "fields": fields}
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     aliases = result["mapping"]["nodes"]["work-assess"]["capabilities"][0]["fields"]
     assert (
         aliases.get("logical" if "logical" in fields else "evaluator-verdict")
@@ -1746,7 +1732,7 @@ def test_mapped_route_contradiction_survives_aliasing(repository, aliased):
         component["fields"] = {
             "assess": {"effective-review-route": "selected-provider"}
         }
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assert_error(
         "incompatible",
         lambda: prep.review_fit(
@@ -1766,9 +1752,7 @@ def test_mapped_route_contradiction_survives_aliasing(repository, aliased):
         "public-targets",
     ],
 )
-def test_consumed_composition_containers_return_json_without_effects(repository, case):
-    from test_adaptive_preparation_unit import run_preparation_cli
-
+def test_historical_composition_containers_fail_without_effects(repository, case):
     value = fragment_plan(repository, mode="plan-only")
     draft = value["target"]["procedure_plan"]["drafts"][0]
     if case.startswith("manual-"):
@@ -1782,10 +1766,7 @@ def test_consumed_composition_containers_return_json_without_effects(repository,
     else:
         draft["mapping"][case] = [] if case == "parameters" else {}
     before = {str(path.relative_to(repository)) for path in repository.rglob("*")}
-    process = run_preparation_cli(repository, json.dumps(value))
-    assert process.returncode == 2
-    assert json.loads(process.stdout)["status"] == "invalid-input"
-    assert process.stderr == ""
+    assert_error("invalid-input", lambda: composition._compose(repository, draft))
     assert {
         str(path.relative_to(repository)) for path in repository.rglob("*")
     } == before
@@ -1815,7 +1796,7 @@ def test_whole_binding_identity_mismatch_rejects_before_preparation(repository, 
             "native-version": "2",
         }[case]
     component["binding"] = reference(repository, component["binding"]["path"], binding)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 @pytest.mark.parametrize(
@@ -1844,7 +1825,7 @@ def test_fragment_contract_violations_reach_their_actual_boundaries(repository, 
                 fragment["outputs"]["assessment"]["type"] = "integer"
 
         amend_fragment(repository, draft, change)
-    assert_error("incompatible", lambda: composition.compose(repository, draft))
+    assert_error("incompatible", lambda: composition._compose(repository, draft))
 
 
 @pytest.mark.parametrize("break_value", ["\n", "\r", "\x85", "\u2028", "\u2029"])
@@ -1859,38 +1840,54 @@ def test_renderer_preserves_native_line_break_values(repository, break_value):
             instructions=[expected]
         ),
     )
-    result = prep.prepare(repository, value, client=Oracle(repository))
-    source = Path(result["assignment"]["target"]["prepared_definition"]["source_path"])
-    assert yaml.safe_load(source.read_bytes())["node_definitions"]["work-deliver"][
-        "instructions"
-    ] == [expected]
+    raw = yaml.dump(
+        composition._compose(repository, draft)["document"],
+        Dumper=prep.ProcedureDumper,
+        sort_keys=False,
+        allow_unicode=True,
+        width=float("inf"),
+    )
+    assert yaml.safe_load(raw)["node_definitions"]["work-deliver"]["instructions"] == [
+        expected
+    ]
 
 
 @pytest.mark.parametrize("case", ["binding-drift", "native-tuple"])
-def test_whole_preparation_rechecks_binding_bytes_and_native_tuple(repository, case):
-    value = whole_plan(repository)
-    draft = value["target"]["procedure_plan"]["drafts"][0]
-    component = draft["composition"]["components"][0]
+def test_historical_whole_composition_rechecks_binding_bytes_and_native_tuple(
+    repository, case
+):
+    import os
+
+    draft = whole_plan(repository)["target"]["procedure_plan"]["drafts"][0]
+    bases = composition._compose(repository, draft)["bases"]
+    if case == "binding-drift":
+        component = draft["composition"]["components"][0]
+        (repository / component["binding"]["path"]).write_bytes(b"{}")
+        assert_error("source-drift", lambda: composition.check_bases(repository, bases))
+        return
 
     class ChangedInput(Oracle):
-        def _read(self, arguments, command, schemas):
-            if case == "binding-drift" and command == "procedure.format":
-                (repository / component["binding"]["path"]).write_bytes(b"{}")
-            return super()._read(arguments, command, schemas)
-
         def identity(self, path):
             key = super().identity(path)
-            if case == "native-tuple" and path.name == "import.yaml":
-                return (key[0], key[1], bundles.sha256(b"different-native-tuple"))
-            return key
+            return key[0], key[1], bundles.sha256(b"different-native-tuple")
 
-    assert_error(
-        "source-drift",
-        lambda: prep.prepare(repository, value, client=ChangedInput(repository)),
-    )
-    candidates = repository / "definitions/.candidates"
-    assert candidates.is_dir()
-    assert set(candidates.rglob("*")) == {candidates / ".gitignore"}
+    stage = repository / "stage"
+    stage.mkdir()
+    fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        assert_error(
+            "source-drift",
+            lambda: composition.verify_whole_sources(
+                repository,
+                bases,
+                ChangedInput(repository),
+                stage,
+                fd,
+            ),
+        )
+    finally:
+        os.close(fd)
+    assert not list(stage.iterdir())
 
 
 def test_identical_imports_expand_into_distinct_namespaces(repository):
@@ -1909,7 +1906,7 @@ def test_identical_imports_expand_into_distinct_namespaces(repository):
             "to": {"component": "root", "node": "outcome"},
         },
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     assert (
         result["document"]["node_definitions"]["work-deliver"]
         == result["document"]["node_definitions"]["again-deliver"]
@@ -2043,7 +2040,7 @@ def test_wiring_adds_a_distinct_applicability_row(repository, existing_required)
         }
         for key in ["documentation", "observation"]
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     selectors = next(
         node
         for node in result["document"]["graph"]["nodes"]
@@ -2078,7 +2075,7 @@ def test_alias_swaps_and_explicit_logical_overrides_preserve_original_meanings(
             "fields": {"assessment": "context"},
         },
     ]
-    result = composition.compose(repository, draft)
+    result = composition._compose(repository, draft)
     capabilities = result["mapping"]["nodes"]["work-assess"]["capabilities"]
     assert capabilities[0]["fields"] == {
         "assessment": "context",
@@ -2099,9 +2096,9 @@ def test_root_evidence_requires_an_actual_producer(repository, producer):
     )
     outcome["evidence_from"][0]["node"] = producer
     if producer == "absent-producer":
-        assert_error("incompatible", lambda: composition.compose(repository, draft))
+        assert_error("incompatible", lambda: composition._compose(repository, draft))
     else:
-        result = composition.compose(repository, draft)
+        result = composition._compose(repository, draft)
         outcome = next(
             node
             for node in result["document"]["graph"]["nodes"]
@@ -2113,7 +2110,7 @@ def test_root_evidence_requires_an_actual_producer(repository, producer):
 
 
 def test_packaged_handler_exact_lowering_and_task206_origin(repository):
-    from adaptive_definitions import ASSETS
+    ASSETS = prep.ASSETS
 
     reusable = ASSETS / "adaptive/reusable"
     source = yaml.safe_load((reusable / "epic-handler-goal.yaml").read_bytes())
@@ -2202,7 +2199,7 @@ def test_packaged_handler_exact_lowering_and_task206_origin(repository):
             ],
         },
     }
-    recomposed = composition.compose(repository, draft)["document"]
+    recomposed = composition._compose(repository, draft)["document"]
     definitions = recomposed["node_definitions"]
     choices = next(
         row["choices"]
@@ -2277,7 +2274,7 @@ def test_packaged_handler_exact_lowering_and_task206_origin(repository):
 
 
 def test_packaged_handler_validation_projection():
-    from adaptive_definitions import ASSETS
+    ASSETS = prep.ASSETS
 
     reusable = ASSETS / "adaptive/reusable"
     fragment = parse_definition(
@@ -2316,7 +2313,7 @@ def test_packaged_handler_validation_projection():
 
 
 def compose_squad_package(repository, family):
-    from adaptive_definitions import ASSETS, canonical_json
+    ASSETS = prep.ASSETS
 
     namespace = "task" if family == "goal" else "epic"
     reusable = ASSETS / "adaptive/reusable"
@@ -2376,7 +2373,7 @@ def compose_squad_package(repository, family):
                 "selector": "integration-assessment-operator",
             }
         )
-    composed = composition.compose(
+    composed = composition._compose(
         repository,
         {
             "document": root,
@@ -2507,7 +2504,7 @@ def compose_squad_package(repository, family):
     "family,placements,edges", [("goal", 60, 93), ("validation", 64, 102)]
 )
 def test_packaged_squad_exact_composition(repository, family, placements, edges):
-    from adaptive_definitions import ASSETS, canonical_json
+    ASSETS = prep.ASSETS
 
     asset = ASSETS / f"adaptive/reusable/epic-squad-{family}.yaml"
     raw = asset.read_bytes()
@@ -2531,3 +2528,25 @@ def test_packaged_squad_exact_composition(repository, family, placements, edges)
         canonical_json(document["node_definitions"][current_issues])
     )
     assert registry[digest]["basis"]["native_id"] == f"aquarium-epic-handler-{family}"
+
+
+@pytest.mark.parametrize("field", ["base", "group", "binding", "mapping"])
+def test_installed_pair_refuses_explicit_sources_before_native(
+    repository, monkeypatch, field
+):
+    import subprocess
+
+    calls = []
+
+    def forbidden(*args, **kwargs):
+        calls.append(args)
+        pytest.fail("Conflicting pair selection ran a subprocess")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    entry = {
+        "installed": "adaptive/reusable/epic-handler-goal-v3.yaml",
+        field: "explicit",
+    }
+    with pytest.raises(composition.BundleError, match="cannot mix explicit"):
+        composition.load_pair_sources(repository, entry)
+    assert not calls

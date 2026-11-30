@@ -10,12 +10,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "plugins/aquarium/shared"))
-import adaptive_preparation as prep
 import adaptive_promotion as promotion
-from adaptive_bundles import BundleError, sha256
-from adaptive_definitions import canonical_json
-from test_adaptive_composition_unit import fragment_plan
-from test_adaptive_preparation_unit import Oracle, assignment
+from adaptive_bundles import BundleError
+from test_adaptive_preparation_v3_unit import PairOracle
+from test_adaptive_promotion_v3_unit import request_for
 
 
 @pytest.fixture
@@ -26,56 +24,36 @@ def repository(tmp_path):
     return path
 
 
+ORIGIN = {
+    "workflow": "aquarium:task-handler",
+    "epic": "EPIC-001",
+    "task": "TASK-001",
+    "reference": "fixture assignment",
+}
+
+
 def request(repository, *, fragment=False, name="bounded"):
-    value = (
-        fragment_plan(repository)
-        if fragment
-        else assignment(repository, mode="prepare")
-    )
-    client = Oracle(repository)
-    prepared = prep.prepare(repository, value, client=client)
-    target = prepared["assignment"]["target"]["prepared_definition"]
-    source = {
-        "path": target["source_path"],
-        "sha256": sha256(Path(target["source_path"]).read_bytes()),
-    }
-    binding = {
-        "path": target["binding_path"],
-        "sha256": sha256(Path(target["binding_path"]).read_bytes()),
-    }
-    candidate = {
-        "name": name,
-        "kind": "fragment" if fragment else "whole",
-        "source": source,
-        "binding": binding,
-        "future_use": "Reuse this bounded documentation delivery and evidence structure for another API.",
-        "limits": "One synthetic fixture use; no claim of future product execution.",
-        "use": {
-            "outcome": "successful",
-            "reference": "fixture ordinary closeout",
-            "evidence": "fixture original criteria established",
-        },
-    }
+    value = request_for(repository, fragment=fragment)
+    value.update(origin=ORIGIN.copy(), library_root="definitions/reusable")
+    candidate = value["candidates"][0]
+    candidate["name"] = name
+    references = [candidate["source"], candidate["binding"]]
     if fragment:
-        draft = value["target"]["procedure_plan"]["drafts"][0]
-        candidate.update(
-            source=draft["composition"]["components"][0]["source"],
-            representative={"source": source, "draft": draft},
+        references.extend(
+            candidate["representative"][part] for part in ("source", "group")
         )
-    return {
-        "origin": {
-            "workflow": "aquarium:task-handler",
-            "epic": "EPIC-001",
-            "task": "TASK-001",
-            "reference": "fixture assignment",
-        },
-        "library_root": "definitions/reusable",
-        "candidates": [candidate],
-    }, client
+    else:
+        references.append(candidate["group"])
+    for ref in references:
+        if "path" in ref:
+            ref["path"] = str(repository / ref["path"])
+    (repository / "definitions").mkdir(exist_ok=True)
+    return value, PairOracle(repository)
 
 
 def finalization():
     return {
+        "origin": ORIGIN.copy(),
         "accepted": True,
         "reference": "synthetic original acceptance",
         "no_commit": True,
@@ -98,7 +76,10 @@ def test_offer_is_readonly_and_decline_preserves_local_bundle(repository):
     offered = promotion.offer(repository, value, client)
     proposal = offered["proposal"]
     assert not (repository / value["library_root"]).exists()
-    assert proposal["candidates"][0]["checks"][-1]["procedure_version"] == "1"
+    assert {row["document_schema"] for row in proposal["candidates"][0]["checks"]} == {
+        "podway.procedure/v3",
+        "podway.execution-group/v1",
+    }
     result = promotion.apply(repository, proposal, consent(proposal, []), {}, client)
     assert result["status"] == "preservation-declined"
     assert before == {
@@ -184,6 +165,9 @@ def test_duplicate_comparison_uses_binding_not_source_alone(repository):
     old.joinpath("procedure.yaml").write_bytes(
         Path(value["candidates"][0]["source"]["path"]).read_bytes()
     )
+    old.joinpath("group.yaml").write_bytes(
+        Path(value["candidates"][0]["group"]["path"]).read_bytes()
+    )
     old.joinpath("binding.json").write_text("{}")
     assert (
         promotion.offer(repository, value, client)["proposal"]["candidates"][0][
@@ -213,12 +197,13 @@ def test_fragment_preserves_mapping_and_checks_actual_flattened_representative(
         "fragment.json",
         "mapping.json",
         "representative.yaml",
+        "representative.group.yaml",
         "representative.binding.json",
     }
     result = promotion.apply(
         repository, proposal, consent(proposal, ["bounded"]), finalization(), client
     )
-    assert len(result["paths"]) == 4
+    assert len(result["paths"]) == 5
 
 
 def test_actual_use_required_and_source_drift_rejected(repository):
@@ -234,39 +219,17 @@ def test_actual_use_required_and_source_drift_rejected(repository):
     assert caught.value.code == "source-drift"
 
 
-def test_native_text_multiline_default_is_equivalent_but_false_changes_fragment(
-    repository,
-):
-    import yaml
-
-    value, client = request(repository, fragment=True)
-    candidate = value["candidates"][0]
-    path = Path(candidate["representative"]["source"]["path"])
-    native = yaml.safe_load(path.read_text())
-    native = promotion.source_defaults(native)
-    path.write_text(yaml.safe_dump(native))
-    candidate["representative"]["source"]["sha256"] = sha256(path.read_bytes())
-    binding_path = Path(candidate["binding"]["path"])
-    binding = json.loads(binding_path.read_text())
-    preview = client.preview(path)
-    binding["procedure"].update(
-        source_sha256=sha256(path.read_bytes()), digest=preview["procedure_digest"]
-    )
-    binding_path.write_bytes(canonical_json(binding))
-    candidate["binding"]["sha256"] = sha256(binding_path.read_bytes())
-    assert promotion.offer(repository, value, client)["status"] == "preservation-offer"
-    native["node_definitions"]["work-deliver"]["items"][0]["multiline"] = False
-    path.write_text(yaml.safe_dump(native))
-    candidate["representative"]["source"]["sha256"] = sha256(path.read_bytes())
-    binding["procedure"].update(
-        source_sha256=sha256(path.read_bytes()),
-        digest=client.preview(path)["procedure_digest"],
-    )
-    binding_path.write_bytes(canonical_json(binding))
-    candidate["binding"]["sha256"] = sha256(binding_path.read_bytes())
-    with pytest.raises(BundleError) as caught:
-        promotion.offer(repository, value, client)
-    assert caught.value.code == "not-established"
+def test_native_text_multiline_default_preserves_explicit_false():
+    items = [
+        {"id": "implicit", "type": "text"},
+        {"id": "single", "type": "text", "multiline": False},
+    ]
+    original = {"node_definitions": {"report": {"type": "action", "items": items}}}
+    normalized = promotion.source_defaults(original)
+    assert "multiline" not in items[0]
+    projected = normalized["node_definitions"]["report"]["items"]
+    assert projected[0]["multiline"] is True
+    assert projected[1]["multiline"] is False
 
 
 def test_same_exact_promotion_recovery_reuses_published_content(repository):
@@ -403,23 +366,17 @@ def test_transformed_sources_receive_exact_native_gates_without_runtime_claim(
 ):
     data, client = request(repository, fragment=fragment)
     data["candidates"][0]["transformed"] = True
-    client.read.reset_mock()
     proposal = promotion.offer(repository, data, client)["proposal"]
-    calls = client.read.call_args_list
-    assert [call.args[1] for call in calls] == [
-        "procedure.format",
-        "procedure.validate",
-        "procedure.vet",
-        "procedure.lint",
+    assert client.calls[0] == "preview-pair"
+    calls = [call for call in client.calls if isinstance(call, tuple)]
+    expected = [
+        ("format", ("--check",)),
+        ("validate", ()),
+        ("vet", ()),
+        ("lint", ("--warnings-as-errors",)),
     ]
-    assert calls[0].args[2] == {
-        "podway.procedure-source-result/v1",
-        "podway.procedure-diagnostics-result/v1",
-    }
-    assert all(
-        call.args[2] == {"podway.procedure-diagnostics-result/v1"} for call in calls[1:]
-    )
-    assert "--warnings-as-errors" in calls[-1].args[0]
+    assert [(verb, flags) for _, verb, flags in calls] == expected * 2
+    assert calls[0][0] != calls[4][0]
     assert proposal["candidates"][0]["adoption"] == "not-performed"
     assert (
         proposal["candidates"][0]["runtime"]
@@ -470,54 +427,35 @@ def test_cleanup_failure_preserves_original_typed_failure(repository, monkeypatc
     assert list((repository / "definitions/reusable").glob(".promotion-*"))
 
 
-@pytest.mark.parametrize("wrong_schema", [False, True])
+@pytest.mark.parametrize(
+    "schema", ["future.unknown/v1", "podway.procedure-diagnostics-result/v1"]
+)
 def test_native_client_rejects_unknown_success_shaped_authoring_contract(
-    repository, monkeypatch, wrong_schema
+    repository, monkeypatch, schema
 ):
     from types import SimpleNamespace
 
-    import adaptive_admission as admission
+    from adaptive_admission import NativeClient
 
-    data, oracle = request(repository)
-    candidate = data["candidates"][0]
-    source = Path(candidate["source"]["path"])
-    binding = json.loads(Path(candidate["binding"]["path"]).read_text())
-    client = admission.NativeClient(repository, "/synthetic/native")
-    client.preview = oracle.preview
+    data, _ = request(repository)
+    source = Path(data["candidates"][0]["source"]["path"])
+    client = NativeClient(repository, "/synthetic/native")
 
-    def native(argv, **_kwargs):
-        operation = next(
-            word for word in argv if word in {"format", "validate", "vet", "lint"}
-        )
+    def native(argv, **kwargs):
+        assert argv[-3:] == ["validate", "--", source.name]
+        assert kwargs["cwd"] == repository
         return SimpleNamespace(
             returncode=0,
             stdout=json.dumps(
                 {
                     "schema": "podway.output/v4",
-                    "command": "procedure." + operation,
-                    "result": {
-                        "schema": "future.unknown/v1"
-                        if wrong_schema
-                        else "podway.procedure-diagnostics-result/v1",
-                        "valid": True,
-                    },
+                    "command": "procedure.validate",
+                    "result": {"schema": schema, "valid": True},
                 }
             ).encode(),
         )
 
-    monkeypatch.setattr(admission.subprocess, "run", native)
-    if wrong_schema:
-        with pytest.raises(BundleError) as caught:
-            promotion.native_checks(
-                repository, client, source, binding, transformed=True
-            )
-        assert caught.value.code == "unsupported-runtime"
-    else:
-        assert (
-            len(
-                promotion.native_checks(
-                    repository, client, source, binding, transformed=True
-                )
-            )
-            == 5
-        )
+    monkeypatch.setattr(subprocess, "run", native)
+    with pytest.raises(BundleError) as caught:
+        client.author_v3(source, "validate", schema="podway.procedure/v3")
+    assert caught.value.code == "unsupported-runtime"

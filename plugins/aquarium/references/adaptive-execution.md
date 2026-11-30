@@ -316,7 +316,7 @@ and Epic Evaluator judgments for their respective scopes.
 
 ### Conditional UI review for Task and Epic work
 
-Use [conditional-ui.fragment.json](../assets/adaptive/reusable/conditional-ui.fragment.json)
+Use [conditional-ui-v3.fragment.json](../assets/adaptive/reusable/conditional-ui-v3.fragment.json)
 as a v2 JSON authoring fragment. The `.fragment.json` suffix identifies the
 JSON input to the fragment parser. Import it as `task` for Goal or `epic` for
 Validation to produce the corresponding `*-ui-basis`, `*-ui-route` and

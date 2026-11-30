@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock
@@ -20,7 +21,9 @@ sys.path.insert(0, str(SHARED))
 import adaptive_admission as admission
 import adaptive_bundles as bundles
 import adaptive_definitions as definitions
+import adaptive_native_runtime as runtime_contract
 import adaptive_preparation as preparation
+from test_procedure_alignment_contracts import historical_package_file
 
 SPEC = importlib.util.spec_from_file_location(
     "selected_inspect_tools",
@@ -74,9 +77,7 @@ class Oracle:
 
 @pytest.fixture
 def known(repository):
-    source = (
-        ROOT / "plugins/aquarium/assets/podway/procedures/aquarium-task-v2.yaml"
-    ).read_bytes()
+    source = historical_package_file("podway/procedures/aquarium-task-v2.yaml")
     path = repository / "sources/task source.yaml"
     path.parent.mkdir()
     path.write_bytes(source)
@@ -100,24 +101,46 @@ def publish(repository, known, roots=("flows", "other flows"), write_root="flows
     )
 
 
-def test_publish_resolve_and_resume_self_contained(repository, known):
-    source, _path, client, binding = known
-    result = publish(repository, known)
+@pytest.fixture
+def pair(tmp_path):
+    from test_adaptive_bundles_v3_unit import retained_pair
+
+    return retained_pair(tmp_path)
+
+
+def publish_pair(repository, pair, *, root="flows", identity=None):
+    base, group, binding, _, native_identity, qualify = pair
+    return bundles.publish_bundle(
+        repository,
+        ["flows", "other flows"],
+        root,
+        base,
+        binding,
+        group_source=group,
+        qualify=qualify,
+        native_identity=identity or native_identity,
+    )
+
+
+def test_publish_resolve_and_resume_self_contained(repository, pair):
+    base, group, binding, key, identity, _ = pair
+    result = publish_pair(repository, pair)
     assert result["status"] == "resolved"
-    assert result["source"] == source
+    assert (result["source"], result["group_source"]) == (base, group)
     assert (repository / "flows/.local/.gitignore").read_bytes() == b"*\n"
     assert git(repository, "status", "--porcelain", "--", "flows").stdout == b""
-    resolved = admission.resume_selected(
-        repository, ["flows", "other flows"], binding["procedure"], client=client
+    resolved = bundles.resolve_bundle(
+        repository,
+        ["flows", "other flows"],
+        key,
+        native_identity=identity,
     )
     assert resolved["bundle_id"] == definitions.definition_id(binding)
-    assert (
-        publish(repository, known, write_root="other flows")["path"] == result["path"]
-    )
+    assert publish_pair(repository, pair, root="other flows")["path"] == result["path"]
     assert not (repository / "other flows").exists()
 
 
-def test_retained_v1_bundle_resolves_without_relabeling(repository):
+def test_retained_v1_bundle_can_be_read_but_cannot_enter_v3_dispatch(repository):
     source = (ROOT / "tests/fixtures/aquarium-task-v33.yaml").read_bytes()
     path = repository / "task.yaml"
     path.write_bytes(source)
@@ -125,66 +148,79 @@ def test_retained_v1_bundle_resolves_without_relabeling(repository):
     binding = admission.reference_binding(source, client.preview(path))
     assert binding["schema"] == "aquarium.procedure-binding/v1"
     original = definitions.canonical_json(binding)
-    result = publish(repository, (source, path, client, binding))
-    resolved = admission.resume_selected(
-        repository, ["flows"], binding["procedure"], client=client
-    )
-    assert resolved["bundle_id"] == result["bundle_id"]
-    assert resolved["source"] == source
-    assert definitions.canonical_json(resolved["binding"]) == original
-    assert (Path(result["path"]) / "binding.json").read_bytes() == original
-    with pytest.raises(bundles.BundleError) as caught:
-        admission.selection_contract(
+    stored = repository / "flows/.local" / definitions.definition_id(binding)
+    stored.mkdir(parents=True)
+    (stored / "procedure.yaml").write_bytes(source)
+    (stored / "binding.json").write_bytes(original)
+    historical = bundles.verified_bundle(repository, stored, generation=1)
+    assert historical["source"] == source and historical["binding"] == binding
+    with pytest.raises(
+        bundles.BundleError, match="Retained definition is not a binding"
+    ):
+        bundles.verified_bundle(repository, stored)
+    with pytest.raises(bundles.BundleError) as refused:
+        bundles.publish_bundle(
+            repository,
+            ["flows"],
+            "flows",
             source,
             binding,
-            "task-handler",
-            route=None,
-            qualification={"assignment": {"schema": "aquarium.assignment/v3"}},
+            generation=1,
+            qualify=Mock(side_effect=AssertionError),
+            native_identity=Mock(side_effect=AssertionError),
         )
-    assert caught.value.code == "retained-contract"
+    assert refused.value.code == "unsupported"
+    assert (stored / "binding.json").read_bytes() == original
+    assert (stored / "procedure.yaml").read_bytes() == source
+    assert sorted(path.name for path in stored.iterdir()) == [
+        "binding.json",
+        "procedure.yaml",
+    ]
 
 
-def test_identical_aliases_and_native_tuple_verification(repository, known):
-    result = publish(repository, known)
+def test_identical_aliases_and_native_tuple_verification(repository, pair):
+    base, group, binding, key, identity, _ = pair
+    result = publish_pair(repository, pair)
     target = repository / "other flows/.local" / result["bundle_id"]
     target.parent.mkdir(parents=True)
     (target.parent / ".gitignore").write_text("*\n")
     shutil.copytree(result["path"], target)
-    client = known[2]
     resolved = bundles.resolve_bundle(
         repository,
         ["flows", "other flows"],
-        definitions.native_key(known[3]),
-        native_identity=client.identity,
+        key,
+        native_identity=identity,
     )
     assert resolved["status"] == "resolved" and len(resolved["aliases"]) == 2
     assert (
-        bundles.resolve_bundle(repository, ["flows"], definitions.native_key(known[3]))[
-            "status"
-        ]
+        bundles.resolve_bundle(repository, ["flows"], key)["status"]
         == "not-established"
     )
-    mapping = copy.deepcopy(known[3])
-    mapping["procedure"]["digest"] = "sha256:" + "0" * 64
-    forged = definitions.definition_id(mapping)
-    forged_path = repository / "flows/.local" / forged
-    forged_path.mkdir()
-    (forged_path / "procedure.yaml").write_bytes(known[0])
-    (forged_path / "binding.json").write_bytes(definitions.canonical_json(mapping))
+    forged = copy.deepcopy(binding)
+    forged["group"]["digest"] = "sha256:" + "0" * 64
+    stored = repository / "flows/.local" / definitions.definition_id(forged)
+    stored.mkdir()
+    for name, raw in (
+        ("procedure.yaml", base),
+        ("group.yaml", group),
+        ("binding.json", definitions.canonical_json(forged)),
+    ):
+        (stored / name).write_bytes(raw)
     assert (
         bundles.resolve_bundle(
             repository,
             ["flows"],
-            definitions.native_key(mapping),
-            native_identity=client.identity,
+            definitions.pair_key(forged),
+            native_identity=identity,
         )["status"]
         == "corrupt"
     )
 
 
-def test_mapping_conflict_across_roots_stops_without_replacing(repository, known):
-    result = publish(repository, known)
-    mapping = copy.deepcopy(known[3])
+def test_mapping_conflict_across_roots_stops_without_replacing(repository, pair):
+    base, group, binding, key, identity, _ = pair
+    result = publish_pair(repository, pair)
+    mapping = copy.deepcopy(binding)
     mapping["parameters"]["extra"] = {
         "type": "text",
         "required": False,
@@ -193,26 +229,29 @@ def test_mapping_conflict_across_roots_stops_without_replacing(repository, known
     target = repository / "other flows/.local" / definitions.definition_id(mapping)
     target.mkdir(parents=True)
     (target.parent / ".gitignore").write_text("*\n")
-    (target / "procedure.yaml").write_bytes(known[0])
+    (target / "procedure.yaml").write_bytes(base)
+    (target / "group.yaml").write_bytes(group)
     (target / "binding.json").write_bytes(definitions.canonical_json(mapping))
-    resolved = bundles.resolve_bundle(
-        repository,
-        ["flows", "other flows"],
-        definitions.native_key(mapping),
-        native_identity=known[2].identity,
+    assert (
+        bundles.resolve_bundle(
+            repository,
+            ["flows", "other flows"],
+            key,
+            native_identity=identity,
+        )["status"]
+        == "ambiguous"
     )
-    assert resolved["status"] == "ambiguous"
     with pytest.raises(bundles.BundleError) as error:
-        publish(repository, known)
+        publish_pair(repository, pair)
     assert error.value.code == "ambiguous"
     assert Path(result["path"]).is_dir() and target.is_dir()
 
 
-def test_competing_writers_share_worktree_uniqueness(repository, known):
+def test_competing_writers_share_worktree_uniqueness(repository, pair):
     with ThreadPoolExecutor(max_workers=2) as executors:
         results = list(
             executors.map(
-                lambda root: publish(repository, known, write_root=root),
+                lambda root: publish_pair(repository, pair, root=root),
                 ["flows", "other flows"],
             )
         )
@@ -221,63 +260,31 @@ def test_competing_writers_share_worktree_uniqueness(repository, known):
     assert not (repository / ".git/aquarium-adapt.lock").exists()
 
 
-def test_publication_rejects_replaced_worktree_before_publish(repository, known):
-    source, _, client, binding = known
-    moved = repository.with_name("moved worktree")
-
-    def native_identity(path):
-        identity = client.identity(path)
-        if path.parent.name.startswith(".prepare-"):
-            repository.rename(moved)
-            repository.mkdir()
-        return identity
-
-    with pytest.raises(
-        bundles.BundleError, match="Worktree changed during publication"
-    ):
-        bundles.publish_bundle(
-            repository,
-            ["flows"],
-            "flows",
-            source,
-            binding,
-            qualify=lambda *_: None,
-            native_identity=native_identity,
-        )
-    assert not (repository / "flows").exists()
-    assert not (moved / "flows/.local" / definitions.definition_id(binding)).exists()
-    assert not list((moved / "flows/.local").glob(".prepare-*"))
-
-
-def test_publication_rejects_replaced_retention_parent_before_publish(
-    repository, known
+@pytest.mark.parametrize("replacement", ["worktree", "retention parent"])
+def test_publication_rejects_replaced_directory_before_publish(
+    repository, pair, replacement
 ):
-    source, _, client, binding = known
+    _, _, binding, _, identity, _ = pair
     local = repository / "flows/.local"
-    moved = repository / "moved retention parent"
+    selected = repository if replacement == "worktree" else local
+    moved = selected.with_name("replaced " + replacement)
 
-    def native_identity(path):
-        identity = client.identity(path)
-        if path.parent.name.startswith(".prepare-"):
-            local.rename(moved)
-            local.mkdir()
-        return identity
+    def native_identity(base, group):
+        key = identity(base, group)
+        if base.parent.name.startswith(".prepare-"):
+            selected.rename(moved)
+            selected.mkdir()
+        return key
 
+    error = "Worktree" if replacement == "worktree" else "Retention directory"
     with pytest.raises(
-        bundles.BundleError, match="Retention directory changed during publication"
+        bundles.BundleError, match=f"{error} changed during publication"
     ):
-        bundles.publish_bundle(
-            repository,
-            ["flows"],
-            "flows",
-            source,
-            binding,
-            qualify=lambda *_: None,
-            native_identity=native_identity,
-        )
-
-    assert list(local.iterdir()) == []
-    assert list(moved.iterdir()) == [moved / ".gitignore"]
+        publish_pair(repository, pair, identity=native_identity)
+    moved_root = moved / "flows/.local" if replacement == "worktree" else moved
+    assert not (moved_root / definitions.definition_id(binding)).exists()
+    assert not list(moved_root.glob(".prepare-*"))
+    assert not list(local.glob("*"))
 
 
 @pytest.mark.parametrize(
@@ -285,18 +292,21 @@ def test_publication_rejects_replaced_retention_parent_before_publish(
     [
         "source",
         "missing-binding",
+        "missing-group",
         "unknown-schema",
         "compatibility",
         "nonstring-schema",
     ],
 )
-def test_selected_damage_is_distinct_and_preserves_files(repository, known, damage):
-    result = publish(repository, known)
+def test_selected_damage_is_distinct_and_preserves_files(repository, pair, damage):
+    result = publish_pair(repository, pair)
     path = Path(result["path"])
     if damage == "source":
         (path / "procedure.yaml").write_bytes(b"broken source")
-    elif damage == "missing-binding":
-        (path / "binding.json").unlink()
+    elif damage in {"missing-binding", "missing-group"}:
+        (
+            path / ("binding.json" if damage == "missing-binding" else "group.yaml")
+        ).unlink()
     else:
         value = json.loads((path / "binding.json").read_bytes())
         value["schema" if damage != "compatibility" else "compatibility"] = (
@@ -310,19 +320,20 @@ def test_selected_damage_is_distinct_and_preserves_files(repository, known, dama
     resolved = bundles.resolve_bundle(
         repository,
         ["flows"],
-        definitions.native_key(known[3]),
-        native_identity=known[2].identity,
+        pair[3],
+        native_identity=pair[4],
+        bundle_id=result["bundle_id"],
     )
     assert resolved["status"] == (
-        "unsupported" if damage in {"unknown-schema", "compatibility"} else "corrupt"
+        "unsupported" if damage == "unknown-schema" else "corrupt"
     )
     assert path.is_dir()
 
 
 def test_unrelated_invalid_historical_and_partial_preparation_do_not_block(
-    repository, known
+    repository, pair
 ):
-    result = publish(repository, known)
+    result = publish_pair(repository, pair)
     local = repository / "flows/.local"
     (local / ".prepare-old").mkdir()
     historical = local / ("f" * 64)
@@ -331,8 +342,8 @@ def test_unrelated_invalid_historical_and_partial_preparation_do_not_block(
     resolved = bundles.resolve_bundle(
         repository,
         ["flows"],
-        definitions.native_key(known[3]),
-        native_identity=known[2].identity,
+        pair[3],
+        native_identity=pair[4],
     )
     assert resolved["status"] == "resolved" and resolved["path"] == result["path"]
     assert resolved["diagnostics"][0]["key_established"] is False
@@ -340,18 +351,16 @@ def test_unrelated_invalid_historical_and_partial_preparation_do_not_block(
 
 
 @pytest.mark.parametrize("kind", ["root", "bundle", "file"])
-def test_symlink_sources_and_aliases_are_not_followed(
-    repository, known, tmp_path, kind
-):
-    result = publish(repository, known)
+def test_symlink_sources_and_aliases_are_not_followed(repository, pair, tmp_path, kind):
+    result = publish_pair(repository, pair)
     if kind == "root":
         (repository / "linked").symlink_to(tmp_path, target_is_directory=True)
         with pytest.raises(bundles.BundleError) as error:
             bundles.resolve_bundle(
                 repository,
                 ["linked"],
-                definitions.native_key(known[3]),
-                native_identity=known[2].identity,
+                pair[3],
+                native_identity=pair[4],
             )
         assert error.value.code == "unsafe"
     elif kind == "bundle":
@@ -364,21 +373,23 @@ def test_symlink_sources_and_aliases_are_not_followed(
             bundles.resolve_bundle(
                 repository,
                 ["flows", "other flows"],
-                definitions.native_key(known[3]),
-                native_identity=known[2].identity,
+                pair[3],
+                native_identity=pair[4],
+                bundle_id=result["bundle_id"],
             )["status"]
             == "unsafe"
         )
     else:
         path = Path(result["path"]) / "procedure.yaml"
         path.unlink()
-        path.symlink_to(known[1])
+        path.symlink_to(tmp_path / "unreadable")
         assert (
             bundles.resolve_bundle(
                 repository,
                 ["flows"],
-                definitions.native_key(known[3]),
-                native_identity=known[2].identity,
+                pair[3],
+                native_identity=pair[4],
+                bundle_id=result["bundle_id"],
             )["status"]
             == "unsafe"
         )
@@ -388,7 +399,7 @@ def test_symlink_sources_and_aliases_are_not_followed(
     "policy",
     ["custom-conflict", "fake-name-only", "tracked-target", "tracked-good-ignore"],
 )
-def test_actual_ignore_and_tracking_policy(repository, known, policy):
+def test_actual_ignore_and_tracking_policy(repository, pair, policy):
     local = repository / "flows/.local"
     local.mkdir(parents=True)
     ignore = local / ".gitignore"
@@ -400,29 +411,30 @@ def test_actual_ignore_and_tracking_policy(repository, known, policy):
         ignore.write_text("*\n")
         git(repository, "add", "-f", str(ignore))
         if policy == "tracked-target":
-            target = local / definitions.definition_id(known[3])
+            target = local / definitions.definition_id(pair[2])
             target.mkdir()
-            (target / "procedure.yaml").write_bytes(known[0])
-            (target / "binding.json").write_bytes(definitions.canonical_json(known[3]))
+            (target / "procedure.yaml").write_bytes(pair[0])
+            (target / "group.yaml").write_bytes(pair[1])
+            (target / "binding.json").write_bytes(definitions.canonical_json(pair[2]))
             git(repository, "add", "-f", str(target / "procedure.yaml"))
     before = ignore.read_bytes()
     if policy == "tracked-good-ignore":
-        assert publish(repository, known)["status"] == "resolved"
+        assert publish_pair(repository, pair)["status"] == "resolved"
     else:
         with pytest.raises(bundles.BundleError) as error:
-            publish(repository, known)
+            publish_pair(repository, pair)
         assert error.value.code in {"ignore-conflict", "tracked-conflict"}
     assert ignore.read_bytes() == before
 
 
 def test_exclusive_publication_preserves_partial_target_and_cleans_owned_draft(
-    repository, known, monkeypatch
+    repository, pair, monkeypatch
 ):
     local = repository / "flows/.local"
-    target = local / definitions.definition_id(known[3])
+    target = local / definitions.definition_id(pair[2])
     target.mkdir(parents=True)
     with pytest.raises(bundles.BundleError) as error:
-        publish(repository, known)
+        publish_pair(repository, pair)
     assert error.value.code == "corrupt" and target.is_dir()
     target.rmdir()
     original = bundles._rename_exclusive
@@ -433,79 +445,71 @@ def test_exclusive_publication_preserves_partial_target_and_cleans_owned_draft(
 
     monkeypatch.setattr(bundles, "_rename_exclusive", competing)
     with pytest.raises(bundles.BundleError) as error:
-        publish(repository, known)
+        publish_pair(repository, pair)
     assert error.value.code == "publication-conflict"
     assert target.is_dir()
     assert not list(local.glob(".prepare-*"))
 
 
-def test_selected_source_requires_health_and_exact_reference_binding(repository, known):
-    source, path, client, binding = known
-    result = admission.selected_source(
-        repository,
-        path,
-        roots=["flows"],
-        entrypoint="task-handler",
-        route="herdr",
-        client=client,
-    )
-    assert result["status"] == "ready"
-    client.health.assert_called_once()
-    with pytest.raises(bundles.BundleError) as error:
-        admission.selected_source(
-            repository,
-            path,
-            roots=["flows"],
-            entrypoint="task-handler",
-            route="herdr",
-            client=client,
-            runtime_ready=False,
-        )
-    assert error.value.code == "runtime-unavailable"
-    changed = copy.deepcopy(binding)
-    changed["nodes"]["record-plan"]["role"] = "evaluator"
-    binding_path = repository / "binding.json"
-    binding_path.write_bytes(definitions.canonical_json(changed))
-    with pytest.raises(bundles.BundleError) as error:
-        admission.selected_source(
-            repository,
-            path,
-            roots=["flows"],
-            entrypoint="task-handler",
-            route="herdr",
-            client=client,
-            binding_path=binding_path,
-        )
-    assert error.value.code == "not-established"
-    path.write_bytes(source + b"\n")
-    with pytest.raises(bundles.BundleError) as error:
-        admission.selected_source(
-            repository,
-            path,
-            roots=["flows"],
-            entrypoint="task-handler",
-            route="herdr",
-            client=client,
-        )
-    assert error.value.code == "not-established"
-
-
-def test_known_resume_is_independent_of_actual_origin_and_registry_changes(
-    repository, known, tmp_path, monkeypatch
+def test_selected_source_verifies_both_native_members_and_early_health_gate(
+    repository, pair
 ):
-    assets = tmp_path / "assets"
-    shutil.copytree(ROOT / "plugins/aquarium/assets", assets)
+    from test_adaptive_preparation_v3_unit import PairOracle
+
+    base, group, binding, key, _, _ = pair
+    roots = ["flows"]
+    root = repository / roots[0]
+    root.mkdir()
+    source, group_path, binding_path = (
+        root / name for name in ("base.yml", "group.yml", "binding.json")
+    )
+    for path, raw in (
+        (source, base),
+        (group_path, group),
+        (binding_path, definitions.canonical_json(binding)),
+    ):
+        path.write_bytes(raw)
+    client = PairOracle(repository)
+    options = {
+        "roots": roots,
+        "entrypoint": "task-handler",
+        "route": "herdr",
+        "client": client,
+        "binding_path": binding_path,
+        "group_path": group_path,
+    }
+    result = admission.selected_source(repository, source, **options)
+    assert result["status"] == "qualified-graph"
+    assert result["base_key"] == key[0] and result["group_key"] == key[1]
+    assert client.calls == ["preview-pair"]
+    with pytest.raises(bundles.BundleError) as error:
+        admission.selected_source(repository, source, **options, runtime_ready=False)
+    assert error.value.code == "runtime-unavailable"
+    group_path.write_bytes(group + b"\n")
+    with pytest.raises(bundles.BundleError) as error:
+        admission.selected_source(repository, source, **options)
+    assert error.value.code == "source-drift"
+    assert client.calls == ["preview-pair"]
+
+
+def test_storage_recovery_verifies_retained_pair_without_original_library(
+    repository, pair, tmp_path, monkeypatch
+):
+    assets = tmp_path / "library"
+    assets.mkdir()
     monkeypatch.setattr(admission, "ASSETS", assets)
-    result = publish(repository, known)
-    before = definitions.canonical_json(result["binding"])
-    shutil.rmtree(assets / "podway/procedures")
-    (assets / "adaptive/capability-signatures-v2.json").write_text(
-        "changed registry is not this mapping's dependency"
+    result = publish_pair(repository, pair)
+    assets.rmdir()
+    resumed = bundles.resolve_bundle(
+        repository,
+        ["flows"],
+        pair[3],
+        native_identity=pair[4],
+        bundle_id=result["bundle_id"],
     )
-    resumed = admission.resume_selected(
-        repository, ["flows"], known[3]["procedure"], client=known[2]
-    )
-    assert definitions.canonical_json(resumed["binding"]) == before
+    assert resumed["source"] == pair[0]
+    assert resumed["group_source"] == pair[1]
+    assert resumed["binding"] == pair[2]
 
 
 @pytest.mark.parametrize(
@@ -518,12 +522,19 @@ def test_known_resume_is_independent_of_actual_origin_and_registry_changes(
     ],
 )
 def test_native_check_preserves_authoritative_rejection_and_exit(
-    repository, known, monkeypatch, valid, exit_status, expected
+    repository, pair, monkeypatch, valid, exit_status, expected
 ):
+    from test_adaptive_admission_v3_unit import author_response
+
+    path = repository / "base.yaml"
+    path.write_bytes(pair[0])
+    document = definitions.native_document(pair[0], definitions.BASE_V3)
+    result = author_response("check", path.name, document)
+    result["valid"] = valid
     output = {
         "schema": "podway.output/v4",
         "command": "procedure.check",
-        "result": {"schema": "podway.procedure-diagnostics-result/v1", "valid": valid},
+        "result": result,
     }
     monkeypatch.setattr(
         admission.subprocess,
@@ -535,12 +546,12 @@ def test_native_check_preserves_authoritative_rejection_and_exit(
         ),
     )
     with pytest.raises(bundles.BundleError) as error:
-        admission.NativeClient(repository, "fake").preview(known[1])
+        admission.NativeClient(repository, "fake").preview_member(path)
     assert error.value.code == expected
     if expected == "native-invalid":
         assert error.value.details == {
             "native_exit_status": exit_status,
-            "native_valid": valid,
+            "native_result": result,
         }
 
 
@@ -568,19 +579,19 @@ def test_native_error_codes_and_malformed_envelopes(
     )
     with pytest.raises(bundles.BundleError) as error:
         admission.NativeClient(repository, "fake").read(
-            ["observe"], "session.observe", {"podway.observation-result/v6"}
+            ["observe"], "session.observe", {"podway.observation-result/v8"}
         )
     assert error.value.code == expected
 
 
-def test_missing_leaf_beneath_symlinked_ancestor_is_unsafe(repository, known, tmp_path):
+def test_missing_leaf_beneath_symlinked_ancestor_is_unsafe(repository, pair, tmp_path):
     (repository / "linked").symlink_to(tmp_path, target_is_directory=True)
     with pytest.raises(bundles.BundleError) as error:
         bundles.resolve_bundle(
             repository,
             ["linked/not-created"],
-            definitions.native_key(known[3]),
-            native_identity=known[2].identity,
+            pair[3],
+            native_identity=pair[4],
         )
     assert error.value.code == "unsafe"
     assert not (tmp_path / "not-created").exists()
@@ -588,15 +599,15 @@ def test_missing_leaf_beneath_symlinked_ancestor_is_unsafe(repository, known, tm
         bundles.resolve_bundle(
             repository,
             ["safe/not-created"],
-            definitions.native_key(known[3]),
-            native_identity=known[2].identity,
+            pair[3],
+            native_identity=pair[4],
         )["status"]
         == "missing"
     )
 
 
 def test_unknown_rename_outcome_preserves_published_bytes(
-    repository, known, monkeypatch
+    repository, pair, monkeypatch
 ):
     original = bundles._rename_exclusive
 
@@ -606,34 +617,42 @@ def test_unknown_rename_outcome_preserves_published_bytes(
 
     monkeypatch.setattr(bundles, "_rename_exclusive", unknown)
     with pytest.raises(InterruptedError):
-        publish(repository, known)
+        publish_pair(repository, pair)
     result = bundles.resolve_bundle(
         repository,
         ["flows"],
-        definitions.native_key(known[3]),
-        native_identity=known[2].identity,
+        pair[3],
+        native_identity=pair[4],
     )
-    assert result["status"] == "resolved" and result["source"] == known[0]
+    assert result["status"] == "resolved"
+    assert (result["source"], result["group_source"]) == pair[:2]
 
 
 def test_same_key_comment_variant_reuses_original_bytes_but_changed_mapping_stops(
-    repository, known
+    repository, pair
 ):
-    result = publish(repository, known)
-    source = known[0] + b"\n# Different authoring bytes\n"
-    mapping = copy.deepcopy(known[3])
-    mapping["procedure"]["source_sha256"] = bundles.sha256(source)
-    identity = lambda path: definitions.native_key(known[3])
+    result = publish_pair(repository, pair)
+    base, group, original, key, _, _ = pair
+    changed = group + b"\n# Different authoring bytes\n"
+    mapping = copy.deepcopy(original)
+    mapping["group"]["source_sha256"] = bundles.sha256(changed)
+
+    def identity(base_path, group_path):
+        assert base_path.read_bytes() == base
+        assert group_path.read_bytes() in {group, changed}
+        return key
+
     reused = bundles.publish_bundle(
         repository,
         ["flows", "other flows"],
         "other flows",
-        source,
+        base,
         mapping,
-        qualify=lambda raw, binding: None,
+        group_source=changed,
+        qualify=lambda raw, binding, *, group_source: None,
         native_identity=identity,
     )
-    assert reused["path"] == result["path"] and reused["source"] == known[0]
+    assert reused["path"] == result["path"] and reused["group_source"] == group
     mapping["origins"] = [
         {
             "id": "changed-origin",
@@ -647,100 +666,158 @@ def test_same_key_comment_variant_reuses_original_bytes_but_changed_mapping_stop
             repository,
             ["flows"],
             "flows",
-            source,
+            base,
             mapping,
-            qualify=lambda raw, binding: None,
+            group_source=changed,
+            qualify=lambda raw, binding, *, group_source: None,
             native_identity=identity,
         )
     assert error.value.code == "ambiguous"
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        "ready",
+        "conflict",
+        "customized",
+        "with-basis",
+        "corrupt",
+        "ambiguous",
+        "unassessed",
+    ],
+)
 def test_selected_inspector_is_independent_of_aggregate_library_and_provider_health(
-    repository, known, monkeypatch
+    repository, monkeypatch, case
 ):
+    from test_adaptive_admission_v3_unit import package
+
+    base, group, binding = package("aquarium-goal-v3")
+    if case == "unassessed":
+        group += b"\n# Changed pair source\n"
+        binding["group"]["source_sha256"] = bundles.sha256(group)
+    if case == "corrupt":
+        (repository / ".local" / definitions.definition_id(binding)).mkdir(parents=True)
+    if case == "ambiguous":
+        monkeypatch.setattr(
+            bundles,
+            "resolve_bundle",
+            lambda *args, **kwargs: {"status": "ambiguous", "aliases": ["one", "two"]},
+        )
+    paths = [
+        repository / name for name in ("procedure.yaml", "group.yaml", "binding.json")
+    ]
+    for path, raw in zip(
+        paths, (base, group, definitions.canonical_json(binding)), strict=True
+    ):
+        path.write_bytes(raw)
+    base_key, group_key = definitions.pair_key(binding)
     tool = {
         "executable": "synthetic-oracle",
-        "runtime_readiness": {
-            "state": "ready",
-            "session_procedure": None,
-            "session_lifecycle": None,
-        },
+        "runtime_readiness": {"state": "ready"},
         "managed_procedures": [
             {
-                "path": ".podway/procedures/aquarium-design-v2.yaml",
+                "path": ".podway/procedures/aquarium-design-v3.yaml",
                 "update_explanation": "missing",
-            }
+            },
         ],
         "readiness_status": "degraded",
     }
-    monkeypatch.setattr(inspector, "inspect_podway", lambda *args: tool)
-    monkeypatch.setattr(admission, "NativeClient", lambda *args: known[2])
-    result = inspector.inspect_selected_podway(
-        repository,
-        30,
-        source=known[1],
-        roots=["flows"],
-        entrypoint="task-handler",
-        route="herdr",
-    )
-    assert result["selected_procedure"]["status"] == "ready"
-    assert result["tools"]["podway"]["readiness_status"] == "degraded"
-    assert set(result["selected_procedure"]) == {
-        "status",
-        "source",
-        "binding",
-        "retention_status",
-        "retention",
-        "session",
-        "session_mode",
-        "adopted_customizations",
-        "customization_basis",
-        "provider_readiness",
-        "work_identity_reconciliation_required",
-        "interpreter",
-    }
-    assert set(result["tools"]) == {"podway"}
-    tool["runtime_readiness"]["session_procedure"] = {
-        "id": "another-source",
-        "version": "1",
-        "digest": "sha256:" + "b" * 64,
-    }
-    tool["runtime_readiness"]["session_lifecycle"] = "running"
-    result = inspector.inspect_selected_podway(
-        repository,
-        30,
-        source=known[1],
-        roots=["flows"],
-        entrypoint="task-handler",
-        route="herdr",
-    )
-    assert result["selected_procedure"]["status"] == "session-conflict"
-    assert result["selected_procedure"]["work_identity_reconciliation_required"] is True
-
-
-def test_missing_adopted_bundle_has_no_legacy_resume_fallback(
-    repository, known, monkeypatch
-):
-    tool = {
-        "executable": "synthetic-oracle",
-        "runtime_readiness": {
-            "state": "ready",
-            "session_procedure": known[3]["procedure"],
-            "session_lifecycle": "prepared",
+    if case in {"customized", "with-basis"}:
+        custom = repository / ".podway/procedures/aquarium-goal-default-v3.yaml"
+        custom.parent.mkdir(parents=True)
+        custom.write_bytes(group + b"\n# Local adopted Group\n")
+    client = Mock(generation=3, repository=repository)
+    client.preview_pair.return_value = {
+        "base_key": base_key,
+        "group_key": group_key,
+        **{
+            part: {
+                "document": definitions.native_document(raw, schema),
+                "source_sha256": bundles.sha256(raw),
+                "preview": {},
+            }
+            for part, raw, schema in (
+                ("base", base, definitions.BASE_V3),
+                ("group", group, definitions.GROUP_V1),
+            )
         },
-        "managed_procedures": [],
     }
-    monkeypatch.setattr(inspector, "inspect_podway", lambda *args: tool)
-    monkeypatch.setattr(admission, "NativeClient", lambda *args: known[2])
+    client.health.return_value = (
+        {
+            "base": {**binding["base"], "digest": "sha256:" + "b" * 64},
+            "lifecycle": "running",
+            "cursor": {"session": "00000000-0000-4000-8000-000000000002"},
+        }
+        if case == "conflict"
+        else None
+    )
+    probe = Mock(return_value=tool)
+    monkeypatch.setattr(inspector, "inspect_podway", probe)
+    monkeypatch.setattr(admission, "NativeClient", lambda *args: client)
     result = inspector.inspect_selected_podway(
         repository,
         30,
-        roots=["flows"],
+        source=paths[0],
+        group=paths[1],
+        binding_path=paths[2],
+        roots=["."],
+        entrypoint="epic-handler",
+        route="herdr",
+        customization_basis="Keep the adopted Group obligations."
+        if case == "with-basis"
+        else None,
+    )
+    probe.assert_called_once_with(repository, 30, executable=None, check_managed=False)
+    observed = result["selected_procedure"]
+    assert result["tools"]["podway"]["readiness_status"] == "degraded"
+    if case in {"corrupt", "ambiguous", "unassessed"}:
+        assert observed["status"] == (
+            "assessment-required" if case == "unassessed" else case
+        )
+        return
+    if case == "customized":
+        assert observed["status"] == "not-established"
+        assert observed["details"]["adopted_customizations"][0]["path"] == str(
+            custom.relative_to(repository)
+        )
+        return
+    assert observed["status"] == ("session-conflict" if case == "conflict" else "ready")
+    assert observed["base_key"] == base_key
+    assert observed["group_key"] == group_key
+    assert observed["work_identity_reconciliation_required"] == (case == "conflict")
+    assert bool(observed["adopted_customizations"]) == (case == "with-basis")
+
+
+@pytest.mark.parametrize("missing", ["bundle", "group"])
+def test_missing_adopted_bundle_has_no_legacy_resume_fallback(
+    repository, monkeypatch, missing
+):
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    _, invocation, _, retained = retained_pair_case(
+        repository, "task", "task", "task-handler"
+    )
+    path = Path(retained["path"])
+    if missing == "bundle":
+        shutil.rmtree(path)
+    else:
+        (path / "group.yaml").unlink()
+    probe = Mock(
+        side_effect=AssertionError("Incomplete retained sources reached Podway")
+    )
+    monkeypatch.setattr(inspector, "inspect_podway", probe)
+    result = inspector.inspect_selected_podway(
+        repository,
+        30,
+        roots=["definitions"],
         entrypoint="task-handler",
         route="herdr",
         resume=True,
+        qualification=invocation,
     )
     assert result["selected_procedure"]["status"] == "missing"
+    probe.assert_not_called()
 
 
 def test_standalone_missing_dependencies_reports_interpreter_without_native_work(
@@ -779,67 +856,56 @@ def test_standalone_missing_dependencies_reports_interpreter_without_native_work
 @pytest.mark.parametrize(
     "entrypoint,route,expected",
     [
-        ("new-project", "herdr", "incompatible"),
+        ("new-project", "not-applicable", "incompatible"),
         ("task-handler", None, "route-unavailable"),
+        ("task-handler", "not-required", "route-unavailable"),
         ("task-handler", "absent-route", "route-unavailable"),
         ("task-handler", "independent-review", "route-unavailable"),
     ],
 )
-def test_selected_entrypoint_and_route_are_required(
-    repository, known, entrypoint, route, expected
+def test_selected_entrypoint_and_route_are_verified_before_native(
+    repository, pair, entrypoint, route, expected, monkeypatch
 ):
-    with pytest.raises(bundles.BundleError) as error:
-        admission.selected_source(
-            repository,
-            known[1],
-            roots=["flows"],
-            entrypoint=entrypoint,
-            route=route,
-            client=known[2],
-        )
-    assert error.value.code == expected
-
-
-def test_same_family_customization_is_disclosed_without_unrelated_template_policy(
-    repository, known, monkeypatch
-):
-    tool = {
-        "executable": "oracle",
-        "runtime_readiness": {"state": "ready", "session_procedure": None},
-        "managed_procedures": [
-            {
-                "path": ".podway/procedures/aquarium-task-v2.yaml",
-                "update_explanation": "local_customization",
-            },
-            {
-                "path": ".podway/procedures/aquarium-design-v2.yaml",
-                "update_explanation": "local_customization",
-            },
-        ],
-    }
-    monkeypatch.setattr(inspector, "inspect_podway", lambda *args: tool)
-    monkeypatch.setattr(admission, "NativeClient", lambda *args: known[2])
-    kwargs = {
-        "source": known[1],
-        "roots": ["flows"],
-        "entrypoint": "task-handler",
-        "route": "herdr",
-    }
-    assert (
-        inspector.inspect_selected_podway(repository, 30, **kwargs)[
-            "selected_procedure"
-        ]["status"]
-        == "not-established"
-    )
+    base, group, binding, _, _, _ = pair
+    paths = [repository / name for name in ("base.yaml", "group.yaml", "binding.json")]
+    for path, raw in zip(
+        paths, (base, group, definitions.canonical_json(binding)), strict=True
+    ):
+        path.write_bytes(raw)
+    probe = Mock(side_effect=AssertionError("Invalid selection reached the runtime"))
+    monkeypatch.setattr(inspector, "inspect_podway", probe)
     result = inspector.inspect_selected_podway(
         repository,
         30,
-        customization_basis="Existing approved envelope preserves the local Task obligation",
-        **kwargs,
-    )["selected_procedure"]
-    assert result["status"] == "ready"
-    assert len(result["adopted_customizations"]) == 1
-    assert result["adopted_customizations"][0]["path"].endswith("aquarium-task-v2.yaml")
+        source=paths[0],
+        group=paths[1],
+        binding_path=paths[2],
+        roots=["."],
+        entrypoint=entrypoint,
+        route=route,
+    )
+    assert result["selected_procedure"]["status"] == expected
+    probe.assert_not_called()
+
+
+def test_same_family_customization_is_disclosed_without_unrelated_template_policy(
+    repository,
+):
+    from test_adaptive_admission_v3_unit import package
+
+    root = repository / ".podway/procedures"
+    root.mkdir(parents=True)
+    task, _, _ = package("aquarium-task-v3")
+    design, _, _ = package("aquarium-design-v3")
+    (root / "aquarium-task-v3.yaml").write_bytes(task + b"\n# Adopted Task copy\n")
+    (root / "aquarium-design-v3.yaml").write_bytes(
+        design + b"\n# Adopted Design copy\n"
+    )
+    [selected] = inspector.selected_podway_customizations(repository, "task")
+    assert selected == {
+        "path": ".podway/procedures/aquarium-task-v3.yaml",
+        "update_explanation": "local_customization",
+    }
 
 
 def test_native_reads_bind_cwd_and_respect_authoring_request_contract(
@@ -880,18 +946,26 @@ def test_native_reads_bind_cwd_and_respect_authoring_request_contract(
     )
 
 
-def test_known_contract_covers_current_sources_and_stays_stable_when_extended(
+def test_known_contract_binds_every_managed_pair_and_preserves_historical_mapping(
     repository, known, tmp_path, monkeypatch
 ):
+    for family in ("task", "goal", "validation", "design", "war-room"):
+        relative = f"podway/procedures/aquarium-{family}"
+        base = (admission.ASSETS / f"{relative}-v3.yaml").read_bytes()
+        group = (admission.ASSETS / f"{relative}-default-v3.yaml").read_bytes()
+        record, documents = admission.known_source(base, group_source=group)
+        assert record["base"]["source_sha256"] == bundles.sha256(base)
+        assert record["group"]["source_sha256"] == bundles.sha256(group)
+        assert {doc["schema"] for doc in documents} == {
+            definitions.BASE_V3,
+            definitions.GROUP_V1,
+        }
+        with pytest.raises(bundles.BundleError, match="Both pair members"):
+            admission.known_source(base)
+
     contract = json.loads(
-        (admission.ASSETS / "adaptive/known-sources-v2.json").read_text()
+        (admission.ASSETS / "adaptive/known-sources-v2.json").read_bytes()
     )
-    for path in sorted((admission.ASSETS / "podway/procedures").glob("*-v2.yaml")):
-        source = path.read_bytes()
-        assert yaml.safe_load(source)["schema"] == "podway.procedure/v2"
-        record, document = admission.known_source(source)
-        assert record["source_sha256"] == bundles.sha256(source)
-        assert set(record["definitions"]) == set(document["node_definitions"])
     assets = tmp_path / "assets"
     (assets / "adaptive").mkdir(parents=True)
     before = admission.reference_binding(known[0], known[2].preview(known[1]))
@@ -901,39 +975,29 @@ def test_known_contract_covers_current_sources_and_stays_stable_when_extended(
     assert admission.reference_binding(known[0], known[2].preview(known[1])) == before
 
 
-def test_v2_installed_default_discovery_excludes_v3_assets(
-    repository, tmp_path, monkeypatch
+def test_active_discovery_lists_registered_pairs_and_excludes_legacy_or_unpaired_files(
+    repository, known
 ):
-    assets = tmp_path / "assets"
-    procedures = assets / "podway/procedures"
-    procedures.mkdir(parents=True)
-    name = "aquarium-task-v2.yaml"
-    raw = (admission.ASSETS / "podway/procedures" / name).read_bytes()
-    (procedures / name).write_bytes(raw)
-    other_assets = {
-        "sample-v3.yaml": "podway.procedure/v3",
-        "sample-default-v3.yaml": "podway.execution-group/v1",
-        "misnamed-v2.yaml": "podway.procedure/v3",
+    plan = {
+        "discovery_roots": ["flows"],
+        "family": "task",
+        "entrypoint": "task-handler",
     }
-    for filename, schema in other_assets.items():
-        (procedures / filename).write_text(
-            yaml.safe_dump(
-                {"id": filename.removesuffix(".yaml"), "schema": schema, "version": "1"}
-            )
-        )
-    monkeypatch.setattr(preparation, "ASSETS", assets)
-    (repository / "historical-procedures").mkdir()
-    entries, diagnostics = preparation.discover(
-        repository, {"discovery_roots": ["historical-procedures"], "family": "task"}
+    retained = repository / "flows/.local" / definitions.definition_id(known[3])
+    retained.mkdir(parents=True)
+    (retained / "procedure.yaml").write_bytes(known[0])
+    (retained / "binding.json").write_bytes(definitions.canonical_json(known[3]))
+    (repository / "flows" / "unregistered-group-v3.yaml").write_text(
+        "schema: podway.execution-group/v1"
     )
-    assert [entry["installed"] for entry in entries] == [name]
+    entries, diagnostics = preparation.discover_pairs(repository, plan)
+    assert {entry["installed"] for entry in entries} == {
+        "podway/procedures/aquarium-task-v3.yaml",
+        "adaptive/reusable/task-goal-control-v3.yaml",
+    }
+    assert all(entry["group"]["id"] == "aquarium-task-default-v3" for entry in entries)
     assert diagnostics == []
-    assert preparation.document(repository, {"installed": name})[0] == raw
-    for filename in other_assets:
-        code = "native-invalid" if filename.endswith("-v2.yaml") else "incompatible"
-        with pytest.raises(bundles.BundleError) as error:
-            preparation.document(repository, {"installed": filename})
-        assert error.value.code == code
+    assert (retained / "procedure.yaml").read_bytes() == known[0]
 
 
 @pytest.mark.parametrize(
@@ -949,9 +1013,7 @@ def test_subagent_route_preserves_prior_sources_without_reinterpreting_them(
     version,
     entrypoint,
 ):
-    current = (
-        admission.ASSETS / f"podway/procedures/aquarium-{family}-v2.yaml"
-    ).read_bytes()
+    current = historical_package_file(f"podway/procedures/aquarium-{family}-v2.yaml")
     prior = (ROOT / f"tests/fixtures/aquarium-{family}-v{version}.yaml").read_bytes()
     admission.selection_contract(
         current,
@@ -961,7 +1023,7 @@ def test_subagent_route_preserves_prior_sources_without_reinterpreting_them(
         None,
     )
     binding = admission.reference_mapping(prior)
-    assert admission.known_source(prior)[0]["version"] == version
+    assert admission.known_source(prior, generation=2)[0]["version"] == version
     for adaptive in (False, True):
         for route in ("independent-review", "subagent-review"):
             qualification = (
@@ -1115,61 +1177,59 @@ def test_renamed_operations_keep_established_effects_and_prior_contracts():
         assert changed
 
 
-def test_renamed_forged_tuple_blocks_actual_key_even_beside_intact_alias(
-    repository, known
+def test_forged_group_tuple_refuses_selected_id_and_preserves_unrelated_pair(
+    repository, pair
 ):
-    valid = publish(repository, known)
-    forged = copy.deepcopy(known[3])
-    forged["procedure"]["digest"] = "sha256:" + "d" * 64
+    base, group, binding, key, identity, _ = pair
+    valid = publish_pair(repository, pair)
+    forged = copy.deepcopy(binding)
+    forged["group"]["digest"] = "sha256:" + "d" * 64
     path = repository / "other flows/.local" / definitions.definition_id(forged)
     path.mkdir(parents=True)
     (path.parent / ".gitignore").write_text("*\n")
-    (path / "binding.json").write_bytes(definitions.canonical_json(forged))
-    (path / "procedure.yaml").write_bytes(known[0])
-    for key in (definitions.native_key(known[3]), definitions.native_key(forged)):
-        result = bundles.resolve_bundle(
-            repository, ["flows", "other flows"], key, native_identity=known[2].identity
-        )
-        assert result["status"] == "corrupt"
-        assert any(
-            item["path"] == str(path) and item["key_established"]
-            for item in result["diagnostics"]
-        )
-    assert Path(valid["path"]).is_dir()
-    assert (path / "binding.json").read_bytes() == definitions.canonical_json(forged)
-    other_source = (
-        ROOT / "plugins/aquarium/assets/podway/procedures/aquarium-goal-v2.yaml"
-    ).read_bytes()
-    other_path = repository / "sources/goal.yaml"
-    other_path.write_bytes(other_source)
-    other_binding = admission.reference_binding(
-        other_source, known[2].preview(other_path)
-    )
-    other = bundles.publish_bundle(
+    original = {
+        "procedure.yaml": base,
+        "group.yaml": group,
+        "binding.json": definitions.canonical_json(forged),
+    }
+    for name, raw in original.items():
+        (path / name).write_bytes(raw)
+    forged_key = definitions.pair_key(forged)
+    selected = bundles.resolve_bundle(
         repository,
         ["flows", "other flows"],
-        "flows",
-        other_source,
-        other_binding,
-        qualify=lambda raw, mapping: admission.qualify_known(
-            raw, mapping, known[2].preview(other_path)
-        ),
-        native_identity=known[2].identity,
+        forged_key,
+        native_identity=identity,
+        bundle_id=path.name,
     )
-    result = bundles.resolve_bundle(
+    assert selected["status"] == "corrupt"
+    assert any(
+        item["path"] == str(path) and item["key_established"]
+        for item in selected["diagnostics"]
+    )
+    unrelated = bundles.resolve_bundle(
         repository,
         ["flows", "other flows"],
-        definitions.native_key(other_binding),
-        native_identity=known[2].identity,
+        key,
+        native_identity=identity,
+        bundle_id=valid["bundle_id"],
     )
-    assert result["status"] == "resolved" and result["path"] == other["path"]
+    assert unrelated["status"] == "resolved" and unrelated["path"] == valid["path"]
+    assert {member.name: member.read_bytes() for member in path.iterdir()} == original
 
 
-def test_publication_requires_native_proof_before_writes(repository, known):
+def test_publication_requires_native_proof_before_writes(repository, pair):
+    base, group, binding, _, _, _ = pair
     qualify = Mock()
     with pytest.raises(bundles.BundleError) as error:
         bundles.publish_bundle(
-            repository, ["flows"], "flows", known[0], known[3], qualify=qualify
+            repository,
+            ["flows"],
+            "flows",
+            base,
+            binding,
+            group_source=group,
+            qualify=qualify,
         )
     assert error.value.code == "not-established"
     qualify.assert_not_called()
@@ -1177,23 +1237,25 @@ def test_publication_requires_native_proof_before_writes(repository, known):
     assert not (repository / ".git/aquarium-adapt.lock").exists()
 
 
-def test_staged_native_mismatch_preserves_no_final_bundle(repository, known):
-    mapping = copy.deepcopy(known[3])
-    mapping["procedure"]["digest"] = "sha256:" + "d" * 64
+def test_staged_native_mismatch_preserves_no_final_bundle(repository, pair):
+    base, group, binding, _, identity, _ = pair
+    mapping = copy.deepcopy(binding)
+    mapping["group"]["digest"] = "sha256:" + "d" * 64
     seen = []
 
-    def actual_identity(path):
-        seen.append(path)
-        return known[2].identity(path)
+    def actual_identity(base_path, group_path):
+        seen.append(group_path)
+        return identity(base_path, group_path)
 
     with pytest.raises(bundles.BundleError) as error:
         bundles.publish_bundle(
             repository,
             ["flows"],
             "flows",
-            known[0],
+            base,
             mapping,
-            qualify=lambda raw, binding: None,
+            group_source=group,
+            qualify=lambda raw, actual, *, group_source: None,
             native_identity=actual_identity,
         )
     assert error.value.code == "corrupt"
@@ -1206,25 +1268,26 @@ def test_staged_native_mismatch_preserves_no_final_bundle(repository, known):
     ).exists()
 
 
-def bounded_storage_read(repository, *, path=None, key=None):
+def bounded_storage_read(repository, *, path=None, key=None, bundle_id=None):
     script = """
 import json,sys
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 import yaml
 import adaptive_bundles as bundles
+from adaptive_definitions import canonical_json
 request=json.loads(sys.argv[2])
 repository=Path(request['repository'])
-def identity(path):
-    source=bundles.read_regular(repository,path)
-    value=yaml.safe_load(source)
-    return value['id'],value['version'],bundles.sha256(source)
+def identity(*paths):
+    values = [yaml.safe_load(bundles.read_regular(repository, path)) for path in paths]
+    return tuple((value['id'], value['version'], bundles.sha256(canonical_json(value))) for value in values)
 try:
     if request['path'] is not None:
         result={'sha256':bundles.sha256(bundles.read_regular(repository,Path(request['path'])))}
     else:
-        result=bundles.resolve_bundle(repository,['flows'],request['key'],native_identity=identity)
+        result=bundles.resolve_bundle(repository,['flows'],request['key'],native_identity=identity,bundle_id=request['bundle_id'])
         result.pop('source',None)
+        result.pop('group_source',None)
 except bundles.BundleError as error:
     result={'status':error.code}
 print(json.dumps(result))
@@ -1240,6 +1303,7 @@ print(json.dumps(result))
                     "repository": str(repository),
                     "path": str(path) if path is not None else None,
                     "key": key,
+                    "bundle_id": bundle_id,
                 }
             ),
         ],
@@ -1263,28 +1327,32 @@ def test_selected_source_fifo_is_rejected_without_writer(repository, known):
     assert known[1].exists()
 
 
-@pytest.mark.parametrize("filename", ["procedure.yaml", "binding.json"])
-def test_selected_bundle_fifo_is_rejected_without_writer(repository, known, filename):
-    published = publish(repository, known)
+@pytest.mark.parametrize("filename", ["procedure.yaml", "group.yaml", "binding.json"])
+def test_selected_bundle_fifo_is_rejected_without_writer(repository, pair, filename):
+    published = publish_pair(repository, pair)
     path = Path(published["path"]) / filename
     path.unlink()
     os.mkfifo(path)
-    result = bounded_storage_read(repository, key=definitions.native_key(known[3]))
+    result = bounded_storage_read(
+        repository, key=pair[3], bundle_id=published["bundle_id"]
+    )
     assert result["status"] == "unsafe"
     assert path.exists()
 
 
-@pytest.mark.parametrize("filename", ["procedure.yaml", "binding.json"])
+@pytest.mark.parametrize("filename", ["procedure.yaml", "group.yaml", "binding.json"])
 def test_unrelated_historical_fifo_does_not_block_valid_selected_bundle(
-    repository, known, filename
+    repository, pair, filename
 ):
-    published = publish(repository, known)
+    published = publish_pair(repository, pair)
     historical = repository / "flows/.local" / ("f" * 64)
     historical.mkdir()
     if filename == "procedure.yaml":
         (historical / "binding.json").write_text("unassociated historical binding")
     os.mkfifo(historical / filename)
-    result = bounded_storage_read(repository, key=definitions.native_key(known[3]))
+    result = bounded_storage_read(
+        repository, key=pair[3], bundle_id=published["bundle_id"]
+    )
     assert result["status"] == "resolved" and result["path"] == published["path"]
     assert any(
         item["path"] == str(historical) and item["key_established"] is False
@@ -1293,106 +1361,100 @@ def test_unrelated_historical_fifo_does_not_block_valid_selected_bundle(
     assert (historical / filename).exists()
 
 
-@pytest.mark.parametrize("missing", ["procedure.yaml", "binding.json", "both"])
+@pytest.mark.parametrize(
+    "missing", ["procedure.yaml", "group.yaml", "binding.json", "all"]
+)
 @pytest.mark.parametrize("write_root", ["flows", "other flows"])
 def test_associated_loss_stops_selection_and_retention_before_writes(
-    repository, known, missing, write_root
+    repository, pair, missing, write_root
 ):
-    result = publish(repository, known)
-    for name in ("procedure.yaml", "binding.json") if missing == "both" else (missing,):
-        (Path(result["path"]) / name).unlink()
+    result = publish_pair(repository, pair)
+    path = Path(result["path"])
+    names = ("procedure.yaml", "group.yaml", "binding.json")
+    for name in names if missing == "all" else (missing,):
+        (path / name).unlink()
     before = {
-        str(path.relative_to(repository)): path.read_bytes()
-        for path in repository.rglob("*")
-        if path.is_file() and ".git" not in path.relative_to(repository).parts
+        member.relative_to(repository): member.read_bytes()
+        for member in repository.rglob("*")
+        if member.is_file()
     }
-    for action in (
-        lambda: admission.selected_source(
-            repository,
-            known[1],
-            roots=["flows", "other flows"],
-            entrypoint="task-handler",
-            route="herdr",
-            client=known[2],
-        ),
-        lambda: admission.retain_selected(
-            repository,
-            known[1],
-            roots=["flows", "other flows"],
-            write_root=write_root,
-            entrypoint="task-handler",
-            route="herdr",
-            client=known[2],
-        ),
-        lambda: publish(repository, known, write_root=write_root),
-    ):
-        with pytest.raises(bundles.BundleError) as error:
-            action()
-        assert error.value.code == "corrupt"
-    after = {
-        str(path.relative_to(repository)): path.read_bytes()
-        for path in repository.rglob("*")
-        if path.is_file() and ".git" not in path.relative_to(repository).parts
+    selected = bundles.resolve_bundle(
+        repository,
+        ["flows", "other flows"],
+        pair[3],
+        native_identity=pair[4],
+        bundle_id=result["bundle_id"],
+    )
+    assert selected["status"] == "corrupt"
+    with pytest.raises(bundles.BundleError) as error:
+        publish_pair(repository, pair, root=write_root)
+    assert error.value.code == "corrupt"
+    assert before == {
+        member.relative_to(repository): member.read_bytes()
+        for member in repository.rglob("*")
+        if member.is_file()
     }
-    assert before == after
     assert not (repository / "other flows").exists()
 
 
 @pytest.mark.parametrize("write_root", ["flows", "other flows"])
 def test_empty_candidate_directory_stops_before_policy_or_lock_writes(
-    repository, known, write_root
+    repository, pair, write_root
 ):
-    selected = repository / "flows/.local" / definitions.definition_id(known[3])
+    selected = repository / "flows/.local" / definitions.definition_id(pair[2])
     selected.mkdir(parents=True)
-    for action in (
-        lambda: admission.selected_source(
-            repository,
-            known[1],
-            roots=["flows", "other flows"],
-            entrypoint="task-handler",
-            route="herdr",
-            client=known[2],
-        ),
-        lambda: publish(repository, known, write_root=write_root),
-    ):
-        with pytest.raises(bundles.BundleError) as error:
-            action()
-        assert error.value.code == "corrupt"
+    result = bundles.resolve_bundle(
+        repository,
+        ["flows", "other flows"],
+        pair[3],
+        native_identity=pair[4],
+        bundle_id=selected.name,
+    )
+    assert result["status"] == "corrupt"
+    with pytest.raises(bundles.BundleError) as error:
+        publish_pair(repository, pair, root=write_root)
+    assert error.value.code == "corrupt"
     assert list(selected.iterdir()) == []
     assert not (selected.parent / ".gitignore").exists()
     assert not (repository / ".git/aquarium-adapt.lock").exists()
     assert not (repository / "other flows").exists()
 
 
-def test_unrelated_empty_historical_directory_remains_diagnostic(repository, known):
+def test_unrelated_empty_historical_directory_remains_diagnostic(repository, pair):
     historical = repository / "flows/.local" / ("f" * 64)
     historical.mkdir(parents=True)
-    selected = admission.selected_source(
+    selected = bundles.resolve_bundle(
         repository,
-        known[1],
-        roots=["flows"],
-        entrypoint="task-handler",
-        route="herdr",
-        client=known[2],
+        ["flows"],
+        pair[3],
+        native_identity=pair[4],
+        bundle_id=definitions.definition_id(pair[2]),
     )
-    assert selected["retention"]["status"] == "missing"
-    assert selected["retention"]["diagnostics"][0]["key_established"] is False
-    assert publish(repository, known)["status"] == "resolved"
+    assert selected["status"] == "missing"
+    assert selected["diagnostics"][0]["key_established"] is False
+    assert publish_pair(repository, pair)["status"] == "resolved"
     assert historical.is_dir() and list(historical.iterdir()) == []
 
 
 @pytest.mark.parametrize("root", ["-custom flows 한글", ":(bad)", "square[1]"])
-def test_safe_custom_root_names_preserve_literal_git_paths(repository, known, root):
-    result = publish(repository, known, roots=[root], write_root=root)
+def test_safe_custom_root_names_preserve_literal_git_paths(repository, pair, root):
+    base, group, binding, key, identity, qualify = pair
+    result = bundles.publish_bundle(
+        repository,
+        [root],
+        root,
+        base,
+        binding,
+        group_source=group,
+        native_identity=identity,
+        qualify=qualify,
+    )
     assert result["status"] == "resolved"
     assert Path(result["path"]).is_relative_to(repository / root)
     assert (
-        bundles.resolve_bundle(
-            repository,
-            [root],
-            definitions.native_key(known[3]),
-            native_identity=known[2].identity,
-        )["status"]
+        bundles.resolve_bundle(repository, [root], key, native_identity=identity)[
+            "status"
+        ]
         == "resolved"
     )
 
@@ -1401,7 +1463,7 @@ def native_identity_payload():
     return {
         "schema": "podway.version-result/v2",
         "product": "podway",
-        "version": "v0.2.17",
+        "version": "v0.2.19",
         "target": "aarch64-apple-darwin",
         "build_identity": "sha256:" + "a" * 64,
         "source_commit": "b" * 40,
@@ -1410,7 +1472,7 @@ def native_identity_payload():
     }
 
 
-@pytest.mark.parametrize("version", ["v0.2.14", "v0.2.15", "v0.2.16", "v0.2.17-rc.1"])
+@pytest.mark.parametrize("version", ["v0.2.14", "v0.2.17", "v0.2.18", "v0.2.19-rc.1"])
 def test_generation2_client_refuses_unsupported_writer(
     repository, monkeypatch, version
 ):
@@ -1461,7 +1523,7 @@ def test_generation2_native_error_preserves_writer_and_citation_details(
     monkeypatch.setattr(admission.subprocess, "run", run)
     with pytest.raises(bundles.BundleError) as error:
         admission.NativeClient(repository, "synthetic").read(
-            ["observe"], "session.observe", {"podway.observation-result/v6"}
+            ["observe"], "session.observe", {"podway.observation-result/v8"}
         )
     assert error.value.details["native_details"] == details
     assert run.call_count == 1
@@ -1471,7 +1533,12 @@ def test_generation2_native_error_preserves_writer_and_citation_details(
 def runtime_probes(repository, monkeypatch):
     (repository / ".podway").mkdir()
     (repository / ".podway/config.yaml").write_text("fixture configuration")
-    scenario = {"procedure": None, "doctor_error": None, "doctor_timeout": False}
+    scenario = {
+        "procedure": None,
+        "observation": None,
+        "doctor_error": None,
+        "doctor_timeout": False,
+    }
     monkeypatch.setattr(inspector.shutil, "which", lambda name: "/synthetic/podway")
     monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
@@ -1491,12 +1558,12 @@ def runtime_probes(repository, monkeypatch):
             "stderr": "",
         }
         if request == ["version", "--json"]:
-            result["result"] = {"name": "podway", "version": "v0.2.17"}
+            result["result"] = {"name": "podway", "version": "v0.2.19"}
             return result
         if request == ["--json", "version", "--identity"]:
             command = "version"
             value = native_identity_payload()
-        elif request == ["doctor", "--json"]:
+        elif request == ["--json", "doctor"]:
             command = "workspace.doctor"
             value = {"healthy": True}
             if scenario["doctor_timeout"]:
@@ -1513,8 +1580,16 @@ def runtime_probes(repository, monkeypatch):
                     },
                 }
         elif request == ["--json", "status"]:
+            assert arguments[1:] == [
+                "--contract-generation",
+                "2",
+                "--worktree",
+                str(repository),
+                "--json",
+                "status",
+            ]
             command = "session.status"
-            if scenario["procedure"] is None:
+            if scenario["procedure"] is None and scenario["observation"] is None:
                 return {
                     **result,
                     "ok": False,
@@ -1525,16 +1600,18 @@ def runtime_probes(repository, monkeypatch):
                         "code": "SESSION_NOT_FOUND",
                     },
                 }
-            value = {
-                "schema": "podway.status-result/v5",
-                "procedure": {"schema": "podway.procedure/v2", **scenario["procedure"]},
-                "session": {
-                    "id": "00000000-0000-4000-8000-000000000001",
-                    "lifecycle": "prepared",
-                    "revision": 0,
+            value = scenario["observation"] or {
+                "schema": "podway.observation-result/v7",
+                "workspace": "00000000-0000-4000-8000-000000000003",
+                "base": scenario["procedure"],
+                "lifecycle": "prepared",
+                "cursor": {
+                    "session": "00000000-0000-4000-8000-000000000001",
+                    "session_revision": 0,
+                    "goal_revision": None,
+                    "attempt": None,
+                    "selected_group": None,
                 },
-                "current": None,
-                "delegation": None,
             }
         else:
             pytest.fail(f"Unexpected native probe: {request}")
@@ -1572,14 +1649,24 @@ def test_actual_inspector_runtime_accepts_native_identity_without_managed_allowl
     "failure", ["WORKSPACE_CONTRACT_MISMATCH", "WORKSPACE_BUSY", "timeout"]
 )
 def test_actual_selected_runtime_failure_keeps_native_probe_details(
-    repository, known, runtime_probes, failure
+    repository, pair, runtime_probes, failure
 ):
+    base, group, binding, _, _, _ = pair
+    root = repository / "flows"
+    root.mkdir()
+    paths = [root / name for name in ("base.yaml", "group.yaml", "binding.json")]
+    for path, raw in zip(
+        paths, (base, group, definitions.canonical_json(binding)), strict=True
+    ):
+        path.write_bytes(raw)
     runtime_probes["doctor_error"] = None if failure == "timeout" else failure
     runtime_probes["doctor_timeout"] = failure == "timeout"
     result = inspector.inspect_selected_podway(
         repository,
         30,
-        source=known[1],
+        source=paths[0],
+        group=paths[1],
+        binding_path=paths[2],
         roots=["flows"],
         entrypoint="task-handler",
         route="herdr",
@@ -1593,20 +1680,103 @@ def test_actual_selected_runtime_failure_keeps_native_probe_details(
     )
 
 
-def test_actual_no_session_resume_returns_missing_session(repository, runtime_probes):
+def test_actual_no_session_resume_returns_missing_session(
+    repository, runtime_probes, monkeypatch
+):
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, invocation, _, _ = retained_pair_case(
+        repository, "task", "task", "task-handler"
+    )
+    monkeypatch.setattr(client, "health", lambda: None)
+    monkeypatch.setattr(admission, "NativeClient", lambda *_args: client)
     result = inspector.inspect_selected_podway(
         repository,
         30,
-        roots=["flows"],
+        roots=["definitions"],
         entrypoint="task-handler",
         route="herdr",
         resume=True,
+        qualification=invocation,
     )
     assert result["selected_procedure"]["status"] == "missing-session"
     assert (
         result["tools"]["podway"]["runtime_readiness"]["session_contract_supported"]
         is True
     )
+
+
+def test_unflagged_gen2_status_allows_resume_of_the_observed_selected_pair(
+    repository, runtime_probes, monkeypatch
+):
+    from test_adaptive_recovery_matrix_unit import observe_placement, retained_pair_case
+
+    client, invocation, observation, retained = retained_pair_case(
+        repository, "task", "task", "task-handler"
+    )
+    observe_placement(observation, retained, "group", "implement")
+    runtime_probes["observation"] = {
+        key: value for key, value in observation.items() if key != "mutation_templates"
+    } | {"schema": "podway.observation-result/v7"}
+    monkeypatch.setattr(admission, "NativeClient", lambda *_: client)
+    result = inspector.inspect_selected_podway(
+        repository,
+        30,
+        roots=["definitions"],
+        entrypoint="task-handler",
+        resume=True,
+        qualification=invocation,
+    )
+    tool = result["tools"]["podway"]
+    assert (
+        tool["probes"]["session_status"]["result_schema"]
+        == "podway.observation-result/v7"
+    )
+    assert tool["runtime_readiness"]["state"] == "ready"
+    selected = result["selected_procedure"]
+    assert selected["status"] == "ready" and selected["retention_status"] == "resolved"
+    assert selected["binding"] == retained["binding"]
+    assert selected["session"]["cursor"] == observation["cursor"]
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_selected_inspection_refuses_legacy_plan_before_registered_pair_lookup(
+    repository, monkeypatch, installed
+):
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    _, invocation, _, retained = retained_pair_case(
+        repository, "goal", "epic-squad-goal", "epic-squad"
+    )
+    invocation["assignment"]["target"]["procedure_plan"]["generation"] = 2
+    path = Path(retained["path"])
+    selection = (
+        {"package_locator": "adaptive/reusable/epic-squad-goal-v3.yaml"}
+        if installed
+        else {
+            "source": path / "procedure.yaml",
+            "group": path / "group.yaml",
+            "binding_path": path / "binding.json",
+        }
+    )
+    probe = Mock(side_effect=AssertionError("Legacy plan reached native inspection"))
+    lookup = Mock(side_effect=AssertionError("Legacy plan reached registered lookup"))
+    monkeypatch.setattr(inspector, "inspect_podway", probe)
+    monkeypatch.setattr(
+        admission, "installed_package" if installed else "check_selected_pair", lookup
+    )
+    result = inspector.inspect_selected_podway(
+        repository,
+        30,
+        roots=["definitions"],
+        entrypoint="epic-squad",
+        qualification=invocation,
+        **selection,
+    )
+    assert result["selected_procedure"]["status"] == "invalid-arguments"
+    assert "generation" in result["selected_procedure"]["message"]
+    probe.assert_not_called()
+    lookup.assert_not_called()
 
 
 def test_unavailable_and_not_checked_runtime_fields_are_explicit(
@@ -1630,6 +1800,8 @@ def test_unavailable_and_not_checked_runtime_fields_are_explicit(
 def test_real_native_client_health_machine_envelopes(
     repository, runtime_probes, monkeypatch
 ):
+    from test_adaptive_admission_v3_unit import observation
+
     responses = [
         {
             "schema": "podway.output/v4",
@@ -1644,16 +1816,13 @@ def test_real_native_client_health_machine_envelopes(
         {
             "schema": "podway.output/v4",
             "command": "session.observe",
-            "result": {
-                "schema": "podway.observation-result/v6",
-                "status": {
-                    "procedure": {
-                        "id": "foreign",
-                        "version": "release.1",
-                        "digest": "sha256:" + "a" * 64,
-                    },
-                    "session": {"lifecycle": "prepared"},
-                },
+            "result": observation()
+            | {
+                "base": {
+                    "id": "foreign",
+                    "version": "release.1",
+                    "digest": "sha256:" + "a" * 64,
+                }
             },
         },
     ]
@@ -1668,45 +1837,36 @@ def test_real_native_client_health_machine_envelopes(
         ),
     )
     result = admission.NativeClient(repository, "synthetic").health()
-    assert result["status"]["procedure"]["version"] == "release.1"
+    assert result["base"]["version"] == "release.1"
 
 
-def test_native_preview_escapes_safe_dash_leading_paths(repository, known, monkeypatch):
-    path = repository / "-root" / "-known.yaml"
+def test_native_preview_escapes_safe_dash_leading_paths(repository, pair, monkeypatch):
+    from test_adaptive_admission_v3_unit import author_response
+
+    location = "-root/-known.yaml"
+    path = repository / location
     path.parent.mkdir()
-    path.write_bytes(known[0])
+    path.write_bytes(pair[0])
+    document = definitions.native_document(pair[0], definitions.BASE_V3)
     payloads = [
         {
             "schema": "podway.output/v4",
-            "command": "procedure.check",
-            "result": {
-                "schema": "podway.procedure-diagnostics-result/v1",
-                "valid": True,
-            },
-        },
-        {
-            "schema": "podway.output/v4",
-            "command": "procedure.preview",
-            "result": {
-                "schema": "podway.procedure-preview-result/v2",
-                "admissible": True,
-                "procedure_id": "aquarium-task-v2",
-                "procedure_version": "32",
-                "procedure_digest": known[3]["procedure"]["digest"],
-            },
-        },
+            "command": f"procedure.{verb}",
+            "result": author_response(verb, location, document),
+        }
+        for verb in ("check", "preview", "show")
     ]
     run = Mock(
         side_effect=[
-            subprocess.CompletedProcess([], 0, json.dumps(value).encode(), b"")
-            for value in payloads
+            subprocess.CompletedProcess([], 0, json.dumps(row).encode(), b"")
+            for row in payloads
         ]
     )
     monkeypatch.setattr(admission.subprocess, "run", run)
-    admission.NativeClient(repository, "synthetic").preview(path)
-    assert all(
-        call.args[0][-2:] == ["--", "-root/-known.yaml"] for call in run.call_args_list
-    )
+    answer = admission.NativeClient(repository, "synthetic").preview_member(path)
+    assert answer["document"] == document
+    assert run.call_count == 3
+    assert all(call.args[0][-2:] == ["--", location] for call in run.call_args_list)
 
 
 @pytest.fixture
@@ -1733,7 +1893,36 @@ def launcher(monkeypatch):
     return module
 
 
-def launch(launcher, repository, known, monkeypatch, action="inspect"):
+@pytest.fixture
+def launcher_pair(repository):
+    from test_adaptive_preparation_v3_unit import PairOracle, pair_assignment
+
+    base, group, binding = admission.read_pair_package(
+        admission.installed_package("podway/procedures/aquarium-task-v3.yaml")
+    )
+    root = repository / "flows"
+    root.mkdir()
+    paths = [root / name for name in ("procedure.yaml", "group.yaml", "binding.json")]
+    for path, raw in zip(
+        paths, (base, group, definitions.canonical_json(binding)), strict=True
+    ):
+        path.write_bytes(raw)
+    client = PairOracle(repository)
+    client.health = Mock(
+        side_effect=AssertionError("Source authoring cannot inspect a live session")
+    )
+    value = pair_assignment(repository, reuse=True)
+    value["target"]["procedure_plan"]["discovery_roots"] = ["flows"]
+    value["authority"]["preparation"].update(roots=["flows"], write_root="flows")
+    value["work"]["repository"] = str(repository)
+    value["authority"]["review"]["route"] = value["target"]["procedure_plan"]["review"][
+        "route"
+    ] = "herdr"
+    return paths, client, value, binding
+
+
+def launch(launcher, repository, selected, monkeypatch, action="inspect"):
+    paths, client, value, _ = selected
     arguments = [
         "manage_adaptive_procedure",
         action,
@@ -1746,101 +1935,212 @@ def launch(launcher, repository, known, monkeypatch, action="inspect"):
         "--review-route",
         "herdr",
         "--source",
-        str(known[1]),
+        str(paths[0]),
+        "--group",
+        str(paths[1]),
+        "--binding",
+        str(paths[2]),
         "--podway",
         "/synthetic/podway",
     ]
     if action == "retain":
-        arguments.extend(["--write-root", "flows"])
+        invocation = repository / "invocation.json"
+        invocation.write_text(json.dumps({"assignment": value}))
+        arguments.extend(["--write-root", "flows", "--qualification", str(invocation)])
     monkeypatch.setattr(sys, "argv", arguments)
-    monkeypatch.setattr(admission, "NativeClient", lambda *args: known[2])
+    monkeypatch.setattr(admission, "NativeClient", lambda *args, **kwargs: client)
     return launcher.main()
 
 
-@pytest.mark.parametrize("action", ["inspect", "retain"])
-def test_launcher_success_paths_use_selected_runtime_and_expose_recovery(
-    repository, known, runtime_probes, launcher, monkeypatch, capsys, action
+@pytest.mark.parametrize(
+    "case", ["retired-package", "wrong-owner", "wrong-prepared-id"]
+)
+def test_manage_refuses_local_conflicts_before_any_subprocess(
+    repository, launcher, launcher_pair, monkeypatch, capsys, case
 ):
+    paths, _, value, binding = launcher_pair
+    args = [
+        "manage_adaptive_procedure",
+        "inspect" if case != "wrong-prepared-id" else "retain",
+        "--repository",
+        str(repository),
+        "--root",
+        "flows",
+        "--podway",
+        "/fixture/podway",
+    ]
+    if case != "wrong-prepared-id":
+        args.extend(
+            [
+                "--entrypoint",
+                "epic-handler",
+                "--graph",
+                "--installed-package",
+                "adaptive/reusable/epic-handler-goal.yaml"
+                if case == "retired-package"
+                else "adaptive/reusable/epic-squad-goal-v3.yaml",
+            ]
+        )
+    else:
+        value["target"]["prepared_definition"] = {
+            "generation": 3,
+            "bundle_id": "f" * 64,
+            "base": binding["base"],
+            "group": binding["group"],
+        }
+        invocation = repository / "wrong-prepared.json"
+        invocation.write_text(json.dumps({"assignment": value}))
+        args.extend(
+            [
+                "--entrypoint",
+                "task-handler",
+                "--write-root",
+                "flows",
+                "--qualification",
+                str(invocation),
+            ]
+        )
+        for flag, path in zip(("--source", "--group", "--binding"), paths, strict=True):
+            args.extend([flag, str(path)])
+    monkeypatch.setattr(sys, "argv", args)
+    call = Mock(side_effect=AssertionError("Local rejection attempted a subprocess"))
+    monkeypatch.setattr(subprocess, "Popen", call)
+    assert launcher.main() == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "incompatible"
+    call.assert_not_called()
+    assert not (repository / "flows/.local").exists()
+
+
+@pytest.mark.parametrize("generation", [1, 2, "3", None])
+def test_direct_retention_refuses_declared_legacy_generation(
+    repository, launcher_pair, monkeypatch, generation
+):
+    from adaptive_entrypoint import EntryPointError
+    from adaptive_execution import scoped_retain
+
+    paths, client, value, _ = launcher_pair
+    value["target"].pop("prepared_definition", None)
+    value["target"]["procedure_plan"]["generation"] = generation
+    call = Mock(side_effect=AssertionError("Local rejection attempted a subprocess"))
+    monkeypatch.setattr(subprocess, "Popen", call)
+    with pytest.raises(EntryPointError, match="generation"):
+        scoped_retain(
+            repository,
+            ["flows"],
+            "task-handler",
+            client,
+            {"assignment": value},
+            source=paths[0],
+            group=paths[1],
+            binding=paths[2],
+            write_root="flows",
+        )
+    call.assert_not_called()
+    client.health.assert_not_called()
+    assert not (repository / "flows/.local").exists()
+
+
+@pytest.mark.parametrize("action", ["inspect", "retain"])
+def test_launcher_success_paths_leave_session_untouched_and_expose_pair(
+    repository, launcher_pair, launcher, monkeypatch, capsys, action
+):
+    _, client, _, binding = launcher_pair
     historical = repository / "flows/.local" / ("f" * 64)
     historical.mkdir(parents=True)
-    assert launch(launcher, repository, known, monkeypatch, action) == 0
-    value = json.loads(capsys.readouterr().out)
-    assert value["status"] == ("retained" if action == "retain" else "ready")
+    assert launch(launcher, repository, launcher_pair, monkeypatch, action) == 0
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["status"] == ("retained" if action == "retain" else "qualified-graph")
+    assert answer["bundle_id"] == definitions.definition_id(binding)
+    client.health.assert_not_called()
     if action == "inspect":
-        assert set(value) == {
-            "binding",
-            "preview",
-            "retention",
-            "session",
-            "source",
-            "status",
-        }
-    assert value["session"]["state"] == "none"
-    retention = value if action == "retain" else value["retention"]
-    assert any(
-        item["path"] == str(historical) and item["key_established"] is False
-        for item in retention["diagnostics"]
-    )
+        assert answer["activation"] == "not-performed"
+        assert not (historical.parent / answer["bundle_id"]).exists()
+    else:
+        resolved = bundles.resolve_bundle(
+            repository,
+            ["flows"],
+            definitions.pair_key(binding),
+            native_identity=client.pair_identity,
+            bundle_id=answer["bundle_id"],
+        )
+        assert resolved["path"] == answer["path"]
+        assert any(
+            row["path"] == str(historical) and not row["key_established"]
+            for row in resolved["diagnostics"]
+        )
 
 
 @pytest.mark.parametrize(
     "failure", ["WORKSPACE_CONTRACT_MISMATCH", "timeout", "conflict"]
 )
-def test_launcher_preserves_runtime_failures_and_conflicting_session(
-    repository, known, runtime_probes, launcher, monkeypatch, capsys, failure
+def test_launcher_resume_preserves_runtime_failures_and_conflicting_session(
+    repository, launcher, monkeypatch, capsys, failure
 ):
-    if failure == "conflict":
-        runtime_probes["procedure"] = {
-            "id": "foreign-procedure",
-            "version": "release.1",
-            "digest": "sha256:" + "a" * 64,
-        }
-    elif failure == "timeout":
-        runtime_probes["doctor_timeout"] = True
-    else:
-        runtime_probes["doctor_error"] = failure
-    assert launch(launcher, repository, known, monkeypatch) == 2
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, value, state, _ = retained_pair_case(
+        repository, "task", "task", "task-handler"
+    )
+    expected = "stale-observation" if failure == "conflict" else "runtime-unavailable"
+    if failure != "conflict":
+        client.health = Mock(
+            side_effect=bundles.BundleError(
+                expected, "Native health failed", {"cause": failure}
+            )
+        )
+    request = repository / "invocation.json"
+    request.write_text(json.dumps(value))
+    session = str(uuid.uuid4()) if failure == "conflict" else state["cursor"]["session"]
+
+    class FixtureClient(runtime_contract.NativeClient):
+        def __new__(cls, *args, **kwargs):
+            return client
+
+    monkeypatch.setattr(admission, "NativeClient", FixtureClient)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "manage_adaptive_procedure",
+            "resume",
+            "--repository",
+            str(repository),
+            "--root",
+            "definitions",
+            "--entrypoint",
+            "task-handler",
+            "--qualification",
+            str(request),
+            "--session",
+            session,
+            "--podway",
+            "/synthetic/podway",
+        ],
+    )
+    assert launcher.main() == 2
     captured = capsys.readouterr()
     assert captured.err == ""
-    value = json.loads(captured.out)
-    if failure == "conflict":
-        assert value["status"] == "session-conflict"
-        assert value["details"]["session"]["procedure"] == runtime_probes["procedure"]
-        assert value["details"]["session"]["state"] == "prepared"
-    else:
-        assert value["status"] == "runtime-unavailable"
-        doctor = value["details"]["probes"]["doctor"]
-        assert (
-            doctor["timed_out"]
-            if failure == "timeout"
-            else doctor["error_code"] == failure
-        )
+    answer = json.loads(captured.out)
+    assert answer["status"] == expected
+    if failure != "conflict":
+        assert answer["details"]["cause"] == failure
+    assert not (repository / ".podway").exists()
 
 
-def test_launcher_inspection_timeout_has_typed_json_boundary(
-    repository, known, runtime_probes, launcher, monkeypatch, capsys
+def test_static_launcher_does_not_depend_on_worktree_status_probe(
+    repository, launcher_pair, launcher, monkeypatch, capsys
 ):
     original = inspector.run_command
 
     def command(arguments, *args, **kwargs):
-        if arguments[:3] == ["git", "--no-optional-locks", "status"]:
-            return {
-                "attempted": True,
-                "ok": False,
-                "timed_out": True,
-                "exit_code": None,
-                "stdout": "",
-                "stderr": "",
-            }
+        assert arguments[:3] != ["git", "--no-optional-locks", "status"]
         return original(arguments, *args, **kwargs)
 
     monkeypatch.setattr(inspector, "run_command", command)
-    assert launch(launcher, repository, known, monkeypatch) == 2
+    assert launch(launcher, repository, launcher_pair, monkeypatch) == 0
     captured = capsys.readouterr()
     assert captured.err == ""
-    value = json.loads(captured.out)
-    assert value["status"] == "git_status_failed"
-    assert value["details"]["inspection_exit_code"] == 1
+    assert json.loads(captured.out)["status"] == "qualified-graph"
 
 
 @pytest.mark.parametrize("missing", [False, True])
@@ -1872,20 +2172,24 @@ def test_launcher_invalid_repository_is_json_before_native_work(tmp_path, missin
         timeout=10,
     )
     assert result.returncode == 2 and result.stderr == ""
-    assert json.loads(result.stdout)["status"] == (
+    assert json.loads(result.stdout)["status"] == "invalid-arguments"
+    with pytest.raises(inspector.InspectionError) as error:
+        inspector.resolve_repository(str(repository), 5)
+    assert error.value.code == (
         "invalid_repository_path" if missing else "not_a_git_repository"
     )
 
 
-def test_empty_equivalent_alias_has_established_selected_damage(repository, known):
-    result = publish(repository, known)
+def test_empty_equivalent_alias_has_established_selected_damage(repository, pair):
+    result = publish_pair(repository, pair)
     alias = repository / "other flows/.local" / result["bundle_id"]
     alias.mkdir(parents=True)
     resolved = bundles.resolve_bundle(
         repository,
         ["flows", "other flows"],
-        definitions.native_key(known[3]),
-        native_identity=known[2].identity,
+        pair[3],
+        native_identity=pair[4],
+        bundle_id=result["bundle_id"],
     )
     assert resolved["status"] == "corrupt"
     assert any(
@@ -1914,176 +2218,113 @@ def test_generation2_client_does_not_retry_observation_v5(repository, monkeypatc
     monkeypatch.setattr(admission.subprocess, "run", run)
     with pytest.raises(bundles.BundleError) as error:
         admission.NativeClient(repository, "synthetic").read(
-            ["observe"], "session.observe", {"podway.observation-result/v6"}
+            ["observe"], "session.observe", {"podway.observation-result/v8"}
         )
     assert error.value.code == "unsupported-runtime"
     assert run.call_count == 1
 
 
-def test_packaged_handler_admits_only_exact_native_tuple_and_entrypoint():
-    source = (
-        admission.ASSETS / "adaptive/reusable/epic-handler-goal.yaml"
-    ).read_bytes()
-    record, _ = admission.known_source(source)
-    binding = record["binding"]
-    procedure = binding["procedure"]
-    preview = {
-        "procedure_id": procedure["id"],
-        "procedure_version": procedure["version"],
-        "procedure_digest": procedure["digest"],
-    }
-    assert admission.reference_binding(source, preview) == binding
-    assert admission.qualify_known(source, binding, preview) == binding
-    assert (
-        admission.selection_contract(source, binding, "epic-handler", "herdr", None)
-        is None
+def test_packaged_handler_admits_only_exact_native_tuple_and_entrypoint(repository):
+    from test_adaptive_preparation_unit import package_oracle
+
+    locator = "adaptive/reusable/epic-handler-goal-v3.yaml"
+    record = admission.installed_package(locator)
+    base, group, binding = admission.read_pair_package(record)
+    client = package_oracle(repository, record)
+    result = admission.selected_pair_graph(
+        repository,
+        None,
+        None,
+        None,
+        package_locator=locator,
+        client=client,
+        entrypoint="epic-handler",
     )
-    for owner, route in (
-        ("epic-handler", "not-required"),
-        ("epic-squad", "herdr"),
-        ("epic-validator", "waived"),
-    ):
-        with pytest.raises(bundles.BundleError):
-            admission.selection_contract(source, binding, owner, route, None)
-    with pytest.raises(bundles.BundleError) as drift:
-        admission.reference_binding(
-            source,
-            {**preview, "procedure_digest": bundles.sha256(b"an inferred digest")},
-        )
-    assert drift.value.code == "source-drift"
+    assert result["binding"] == binding
+    assert (result["base_key"], result["group_key"]) == definitions.pair_key(binding)
+    assert admission.known_source(base, group_source=group)[0] == record
+    for owner in ("epic-squad", "epic-validator"):
+        with pytest.raises(bundles.BundleError, match="does not support"):
+            admission.selected_pair_graph(
+                repository,
+                None,
+                None,
+                None,
+                package_locator=locator,
+                client=client,
+                entrypoint=owner,
+            )
+    assert client.calls == ["preview-pair"]
 
 
 def test_packaged_handler_explicit_duplicate_and_future_owner_isolation(
     repository, monkeypatch
 ):
-    import adaptive_preparation as preparation
+    from test_adaptive_preparation_unit import package_oracle
 
-    source_root = admission.ASSETS
-    raw = (source_root / "adaptive/reusable/epic-handler-goal.yaml").read_bytes()
     records = list(admission.source_records())
-    original, _ = admission.known_source(raw)
-    binding = original["binding"]
-    native = definitions.native_key(binding)
-
-    def identity(path):
-        assert path.read_bytes() == raw
-        return native
-
-    retained = bundles.publish_bundle(
-        repository,
-        ["flows"],
-        "flows",
-        raw,
-        binding,
-        qualify=lambda *_: None,
-        native_identity=identity,
-    )
-    locator = "adaptive/reusable/epic-squad-goal.yaml"
-    squad = admission.installed_package(locator)
-    squad_raw = admission.read_package(squad)
-    assert squad["binding"]["entrypoints"] == ["epic-squad"]
-    assert definitions.native_key(squad["binding"]) != native
-    assert admission.known_source(squad_raw)[0] == squad
-    assert admission.known_source(raw)[0] == original
-    for owner, expected in (("epic-handler", original), ("epic-squad", squad)):
-        candidates, _ = preparation.discover(
+    for owner in ("epic-handler", "epic-squad"):
+        locator = f"adaptive/reusable/{owner}-goal-v3.yaml"
+        record = admission.installed_package(locator)
+        base, group, binding = admission.read_pair_package(record)
+        assert admission.known_source(base, group_source=group)[0] == record
+        assert binding["entrypoints"] == [owner]
+        discovered, _ = preparation.discover_pairs(
             repository,
             {"family": "goal", "entrypoint": owner, "discovery_roots": ["flows"]},
         )
         packaged = [
-            row
-            for row in candidates
+            row["installed"]
+            for row in discovered
             if row.get("installed", "").startswith("adaptive/")
         ]
-        assert [row["installed"] for row in packaged] == [expected["package"]["source"]]
-    result = bundles.resolve_bundle(
-        repository, ["flows"], native, native_identity=identity
-    )
-    assert (
-        result["status"] == "resolved" and result["bundle_id"] == retained["bundle_id"]
-    )
-    assert result["binding"] == binding
-
+        assert packaged == [locator]
+        client = package_oracle(repository, record)
+        retain_graph_fixture(repository, "flows", base, group, binding)
+        result = bundles.resolve_bundle(
+            repository,
+            ["flows"],
+            definitions.pair_key(binding),
+            native_identity=client.pair_identity,
+            bundle_id=definitions.definition_id(binding),
+        )
+        assert result["status"] == "resolved" and result["binding"] == binding
     monkeypatch.setattr(
-        admission, "source_records", lambda: iter([*records, (2, original)])
+        admission,
+        "source_records",
+        lambda *, generation: iter([*records, (generation, record)]),
     )
     with pytest.raises(bundles.BundleError) as conflict:
-        admission.known_source(raw)
+        admission.known_source(base, group_source=group)
     assert conflict.value.code == "ambiguous"
 
 
-def test_packaged_handler_validation_admission_rejects_copy_and_other_owners():
-    locator = "adaptive/reusable/epic-handler-validation.yaml"
-    record = next(
-        row
-        for _, row in admission.source_records()
-        if row.get("package", {}).get("source") == locator
-    )
-    source = admission.read_package(record)
-    binding = record["binding"]
-    actual = binding["procedure"]
-    assert (
-        actual["digest"]
-        == "sha256:0f29e29f07a9557718a5e074a5e34962ce8d2e1651ecc426cbb8d508529ed946"
-    )
-    assert admission.handler_validation_binding(binding)
-    assert not admission.handler_goal_binding(binding)
-    wrong = copy.deepcopy(binding)
-    wrong["procedure"]["digest"] = "sha256:" + "0" * 64
-    assert not admission.handler_validation_binding(wrong)
-    for route in ("herdr", "mulgae", "subagent-review", "waived"):
-        admission.selection_contract(source, binding, "epic-handler", route, None)
-    for entrypoint, route in (
-        ("epic-validator", "herdr"),
-        ("epic-squad", "herdr"),
-        ("epic-handler", "not-required"),
+def test_packaged_handler_validation_admission_rejects_copy_and_other_owners(
+    repository,
+):
+    from test_adaptive_preparation_unit import package_oracle
+
+    locator = "adaptive/reusable/epic-handler-validation-v3.yaml"
+    record = admission.installed_package(locator)
+    base, group, binding = admission.read_pair_package(record)
+    client = package_oracle(repository, record)
+    paths = [repository / name for name in ("base.yaml", "group.yaml", "binding.json")]
+    for path, raw in zip(
+        paths, (base, group, definitions.canonical_json(binding)), strict=True
     ):
-        with pytest.raises(bundles.BundleError):
-            admission.selection_contract(source, binding, entrypoint, route, None)
-
-
-class GraphPreview(admission.NativeClient):
-    """Controlled Gen2 readbacks for byte-exact fixture subjects."""
-
-    def __init__(self, repository, source, binding):
-        super().__init__(repository, "/synthetic/podway")
-        self.source = source
-        self.key = definitions.native_key(binding)
-        self.commands = []
-        self.source_roots = []
-        self.observation = None
-        self.preview_changes = {}
-        self.check_valid = True
-        self.after_preview = None
-
-    def health(self):
-        return self.observation
-
-    def read(self, arguments, command, schemas, *, cwd=None):
-        self.commands.append(command)
-        root = self.repository if cwd is None else cwd
-        self.source_roots.append(root)
-        assert command in {"procedure.check", "procedure.preview"}
-        assert (root / arguments[-1]).read_bytes() == self.source
-        if command == "procedure.check":
-            assert "--warnings-as-errors" in arguments
-            return {
-                "schema": "podway.procedure-diagnostics-result/v1",
-                "valid": self.check_valid,
-            }
-        result = {
-            "schema": "podway.procedure-preview-result/v2",
-            "procedure_id": self.key[0],
-            "procedure_version": self.key[1],
-            "procedure_digest": self.key[2],
-            "file": arguments[-1],
-            "admissible": True,
-            "checks": {"validate": True, "vet": True, "lint": True},
-            **self.preview_changes,
-        }
-        if self.after_preview:
-            self.after_preview()
-        return result
+        path.write_bytes(raw)
+    for entrypoint in ("epic-validator", "epic-squad"):
+        with pytest.raises(bundles.BundleError, match="does not support"):
+            admission.selected_pair_graph(
+                repository, *paths, client=client, entrypoint=entrypoint
+            )
+    paths[1].write_bytes(group + b"\n# edited copy")
+    with pytest.raises(bundles.BundleError, match="differs from binding") as error:
+        admission.selected_pair_graph(
+            repository, *paths, client=client, entrypoint="epic-handler"
+        )
+    assert error.value.code == "source-drift"
+    assert client.calls == []
 
 
 @pytest.mark.parametrize(
@@ -2096,42 +2337,49 @@ class GraphPreview(admission.NativeClient):
 def test_native_installed_handler_preview_uses_package_cwd(
     repository, monkeypatch, executable, environment
 ):
-    locator = "adaptive/reusable/epic-handler-goal.yaml"
-    package = admission.ASSETS / locator
+    from test_adaptive_admission_v3_unit import author_response
+
+    locator = "adaptive/reusable/epic-handler-goal-v3.yaml"
+    record = admission.installed_package(locator)
+    entries = {
+        record["package"][part]: schema
+        for part, schema in (
+            ("base", definitions.BASE_V3),
+            ("group", definitions.GROUP_V1),
+        )
+    }
     if environment is not None:
         binary = repository / "bin/podway"
         binary.parent.mkdir()
         binary.write_text("#!/bin/sh\n")
         binary.chmod(0o755)
-    responses = {
-        "check": (
-            "procedure.check",
-            {"schema": "podway.procedure-diagnostics-result/v1", "valid": True},
-        ),
-        "preview": (
-            "procedure.preview",
-            {
-                "schema": "podway.procedure-preview-result/v2",
-                "procedure_id": "aquarium-epic-handler-goal",
-                "procedure_version": "1",
-                "procedure_digest": "sha256:" + "1" * 64,
-                "admissible": True,
-            },
-        ),
-    }
+    calls = []
 
     def run(argv, *, cwd, env, **kwargs):
-        assert cwd == admission.ASSETS
         assert env == environment
-        assert argv[:5] == [
-            str(repository / "bin/podway"),
-            "--contract-generation",
-            "2",
-            "--json",
-            "procedure",
-        ]
-        assert argv[-2:] == ["--", locator]
-        command, payload = responses.pop(argv[5])
+        if argv[-2:] == ["version", "--identity"]:
+            assert cwd == repository
+            command, payload = "version", native_identity_payload()
+        else:
+            assert cwd == admission.ASSETS
+            assert argv[:5] == [
+                str(repository / "bin/podway"),
+                "--contract-generation",
+                "2",
+                "--json",
+                "procedure",
+            ]
+            verb = argv[5]
+            delimiter, path = argv[-2:]
+            assert delimiter == "--" and path in entries
+            document = definitions.native_document(
+                (cwd / path).read_bytes(), entries[path]
+            )
+            command, payload = (
+                f"procedure.{verb}",
+                author_response(verb, path, document),
+            )
+            calls.append((path, verb))
         stdout = json.dumps(
             {"schema": "podway.output/v4", "command": command, "result": payload}
         ).encode()
@@ -2139,21 +2387,28 @@ def test_native_installed_handler_preview_uses_package_cwd(
 
     monkeypatch.setattr(admission.subprocess, "run", run)
     client = admission.NativeClient(repository, executable, environment=environment)
-    assert client.preview(package, installed=True)["admissible"] is True
-    assert not responses
+    base, group = (
+        admission.ASSETS / record["package"][part] for part in ("base", "group")
+    )
+    result = client.preview_pair(base, group, installed=True)
+    assert result["base"]["preview"]["admissible"] is True
+    assert result["group"]["preview"]["admissible"] is True
+    assert calls == [
+        (path, verb) for path in entries for verb in ("check", "preview", "show")
+    ]
 
 
 def test_native_installed_handler_preview_rejects_missing_binary_without_subprocess(
     repository, monkeypatch
 ):
-    package = admission.ASSETS / "adaptive/reusable/epic-handler-goal.yaml"
+    package = admission.ASSETS / "adaptive/reusable/epic-handler-goal-v3.yaml"
     run = Mock(side_effect=AssertionError("missing binary must not invoke subprocess"))
     monkeypatch.setattr(admission.subprocess, "run", run)
     client = admission.NativeClient(
         repository, "podway", environment={"PATH": "missing-bin"}
     )
     with pytest.raises(bundles.BundleError) as error:
-        client.preview(package, installed=True)
+        client.preview_member(package, installed=True)
     assert error.value.code == "missing-prerequisite"
     run.assert_not_called()
 
@@ -2167,6 +2422,7 @@ def inspect_graph_cli(
     source,
     *,
     binding=None,
+    group=None,
     qualification=None,
     assessment=None,
     entrypoint="task-handler",
@@ -2184,12 +2440,14 @@ def inspect_graph_cli(
         root,
         "--entrypoint",
         entrypoint,
-        "--review-route",
-        route,
         "--podway",
         client.executable,
         *extra,
     ]
+    if "--installed-package" not in extra and route is not None:
+        args += ["--review-route", route]
+    if group is not None:
+        args += ["--group", str(group)]
     if source is not None:
         args += ["--source", str(source)]
     if binding is not None:
@@ -2201,135 +2459,148 @@ def inspect_graph_cli(
             context["assessment"] = assessment
         input_path.write_text(json.dumps(context))
         args += ["--qualification", str(input_path)]
-    monkeypatch.setattr(admission, "NativeClient", lambda *args: client)
+    monkeypatch.setattr(admission, "NativeClient", lambda *args, **kwargs: client)
     monkeypatch.setattr(sys, "argv", args)
     code = launcher.main()
     return code, json.loads(capsys.readouterr().out)
 
 
-def retain_graph_fixture(repository, root, source, binding):
-    """Place exact source/binding bytes in an explicitly disposable retained location."""
+def retain_graph_fixture(repository, root, base, group, binding):
+    """Place an exact pair and binding in the disposable local library."""
     local = repository / root / ".local"
     local.mkdir(parents=True, exist_ok=True)
     (local / ".gitignore").write_text("*\n")
     path = local / definitions.definition_id(binding)
     path.mkdir()
-    (path / "procedure.yaml").write_bytes(source)
-    (path / "binding.json").write_bytes(definitions.canonical_json(binding))
+    for filename, raw in (
+        ("procedure.yaml", base),
+        ("group.yaml", group),
+        ("binding.json", definitions.canonical_json(binding)),
+    ):
+        (path / filename).write_bytes(raw)
     return path
 
 
 @pytest.mark.parametrize(
     "case,expected",
     [
-        ("goal", "ready"),
-        ("validation", "ready"),
-        ("retained", "ready"),
-        ("session-conflict", "session-conflict"),
+        ("goal", "qualified-graph"),
+        ("validation", "qualified-graph"),
+        ("retained", "qualified-graph"),
+        ("session-conflict", "qualified-graph"),
         ("external-path", "unsafe"),
         ("external-locator", "incompatible"),
         ("mixed-source", "invalid-arguments"),
         ("mixed-binding", "invalid-arguments"),
         ("mixed-qualification", "invalid-arguments"),
-        ("wrong-owner", "invalid-arguments"),
+        ("wrong-owner", "invalid-input"),
         ("source-drift", "source-drift"),
         ("binding-drift", "source-drift"),
         ("symlink", "unsafe"),
         ("native-refusal", "native-invalid"),
         ("preview-drift", "source-drift"),
-        ("source-race", "corrupt"),
+        ("source-race", "source-drift"),
         ("binding-race", "source-drift"),
     ],
 )
 def test_graph_inspects_exact_installed_handler_package(
-    repository, runtime_probes, launcher, monkeypatch, capsys, tmp_path, case, expected
+    repository, launcher, monkeypatch, capsys, tmp_path, case, expected
 ):
+    from test_adaptive_preparation_unit import package_oracle
+
     subject = "validation" if case == "validation" else "goal"
-    locator = f"adaptive/reusable/epic-handler-{subject}.yaml"
-    binding_locator = locator.removesuffix(".yaml") + ".binding.json"
+    locator = f"adaptive/reusable/epic-handler-{subject}-v3.yaml"
+    record = admission.installed_package(locator)
     assets = tmp_path / "installed" / "assets"
-    package = assets / locator
-    binding_path = assets / binding_locator
-    package.parent.mkdir(parents=True)
-    source = (admission.ASSETS / locator).read_bytes()
-    binding_raw = (admission.ASSETS / binding_locator).read_bytes()
-    package.write_bytes(source)
-    binding_path.write_bytes(binding_raw)
-    shutil.copyfile(
-        admission.ASSETS / "adaptive/known-sources-v2.json",
-        assets / "adaptive/known-sources-v2.json",
+    for name in (record["package"][part] for part in ("base", "group", "binding")):
+        location = assets / name
+        location.parent.mkdir(parents=True, exist_ok=True)
+        location.write_bytes((admission.ASSETS / name).read_bytes())
+    registry = assets / "adaptive/known-sources-v3.json"
+    registry.write_bytes(
+        (admission.ASSETS / "adaptive/known-sources-v3.json").read_bytes()
     )
     monkeypatch.setattr(admission, "ASSETS", assets)
-    binding = definitions.parse_definition(binding_raw)
-    client = GraphPreview(repository, source, binding)
-    selected_source = selected_binding = None
-    extra = ("--installed-package", locator)
+    source, group, binding = admission.read_pair_package(record)
+    base_path, group_path, binding_path = (
+        assets / record["package"][member] for member in ("base", "group", "binding")
+    )
+    client = package_oracle(repository, record)
+    client.executable = "/synthetic/podway"
+    client.health = Mock(
+        side_effect=AssertionError("A static graph must not probe live state")
+    )
+    selected_base = selected_group = selected_binding = None
     entrypoint = "epic-handler"
-    alias = None
+    extra = ("--installed-package", locator)
     if case == "retained":
-        alias = retain_graph_fixture(repository, ".podway/procedures", source, binding)
+        bundles.publish_bundle(
+            repository,
+            ["flows"],
+            "flows",
+            source,
+            binding,
+            group_source=group,
+            qualify=lambda *args, **kwargs: None,
+            native_identity=client.pair_identity,
+        )
     elif case == "session-conflict":
-        client.observation = {
-            "status": {
-                "procedure": {
-                    "id": "another-procedure",
-                    "version": "2",
-                    "digest": "sha256:" + "7" * 64,
-                },
-                "session": {
-                    "id": "00000000-0000-4000-8000-000000000021",
-                    "lifecycle": "running",
-                    "revision": 3,
-                },
-            }
+        client.health.side_effect = None
+        client.health.return_value = {
+            "base": {"digest": bundles.sha256(b"foreign session")}
         }
     elif case == "external-path":
-        selected_source, selected_binding = package, binding_path
+        selected_base, selected_group, selected_binding = (
+            base_path,
+            group_path,
+            binding_path,
+        )
         extra = ()
     elif case == "external-locator":
-        extra = ("--installed-package", str(package))
+        extra = ("--installed-package", str(base_path))
     elif case == "mixed-source":
-        selected_source = package
+        selected_base = base_path
     elif case == "mixed-binding":
         selected_binding = binding_path
     elif case == "mixed-qualification":
-        qual_path = tmp_path / "qualification.json"
-        qual_path.write_text(json.dumps({"assignment": {}}))
-        extra = (*extra, "--qualification", str(qual_path))
+        qualification_path = tmp_path / "qualification.json"
+        qualification_path.write_text(json.dumps({"assignment": {}}))
+        extra += ("--qualification", str(qualification_path))
     elif case == "wrong-owner":
         entrypoint = "task-handler"
     elif case == "source-drift":
-        package.write_bytes(source + b"\n")
+        group_path.write_bytes(group + b"\n")
     elif case == "binding-drift":
-        binding_path.write_bytes(binding_raw + b"\n")
+        binding_path.write_bytes(binding_path.read_bytes() + b"\n")
     elif case == "symlink":
-        foreign = tmp_path / package.name
-        package.rename(foreign)
-        package.symlink_to(foreign)
-    elif case == "native-refusal":
-        client.check_valid = False
-    elif case == "preview-drift":
-        client.preview_changes["procedure_digest"] = "sha256:" + "0" * 64
-    elif case == "source-race":
-        client.after_preview = lambda: package.write_bytes(source + b"\n")
-    elif case == "binding-race":
-        client.after_preview = lambda: binding_path.write_bytes(binding_raw + b"\n")
+        moved = tmp_path / group_path.name
+        group_path.rename(moved)
+        group_path.symlink_to(moved)
 
+    preview = client.preview_pair
+
+    def preview_pair(*args, **kwargs):
+        if case == "native-refusal":
+            raise bundles.BundleError("native-invalid", "Group diagnostics failed")
+        result = preview(*args, **kwargs)
+        if case == "preview-drift":
+            result["group_key"] = (
+                *result["group_key"][:2],
+                bundles.sha256(b"foreign preview"),
+            )
+        if case in {"source-race", "binding-race"}:
+            target = group_path if case == "source-race" else binding_path
+            target.write_bytes(target.read_bytes() + b"\n")
+        return result
+
+    client.preview_pair = Mock(side_effect=preview_pair)
     runtime = repository / ".podway/runtime"
-    runtime.mkdir()
-    (repository / ".podway/.gitignore").write_text("runtime/\n")
-    (runtime / "existing.txt").write_bytes(b"existing ignored state\n")
+    runtime.mkdir(parents=True)
+    (runtime / "existing.txt").write_bytes(b"existing Store bytes")
 
     def inventory():
         return {
-            path.relative_to(repository): (
-                path.lstat().st_mode,
-                os.readlink(path)
-                if path.is_symlink()
-                else path.read_bytes()
-                if path.is_file()
-                else None,
-            )
+            path.relative_to(repository): path.read_bytes() if path.is_file() else None
             for path in repository.rglob("*")
         }
 
@@ -2340,177 +2611,116 @@ def test_graph_inspects_exact_installed_handler_package(
         monkeypatch,
         capsys,
         client,
-        selected_source,
+        selected_base,
+        group=selected_group,
         binding=selected_binding,
         entrypoint=entrypoint,
-        root=".podway/procedures",
-        route="subagent-review",
         extra=extra,
     )
     assert inventory() == before
-    if case != "retained":
-        assert not (repository / ".podway/procedures").exists()
     assert result["status"] == expected
-    if expected in {"ready", "session-conflict"}:
-        assert code == (0 if expected == "ready" else 2)
-        assert client.commands == ["procedure.check", "procedure.preview"] * (
-            2 if case == "retained" else 1
+    client.health.assert_not_called()
+    if code == 0:
+        assert result["activation"] == "not-performed"
+        assert result["bundle_id"] == definitions.definition_id(binding)
+        assert [result["base_key"], result["group_key"]] == json.loads(
+            json.dumps(definitions.pair_key(binding))
         )
-        assert client.source_roots == (
-            [assets, assets, repository, repository]
-            if case == "retained"
-            else [assets, assets]
-        )
-        assert result["source"] == str(package)
-        assert result["qualification_status"] == "qualified-known"
-        if expected == "session-conflict":
-            assert result["session"]["definition_conflict"] is True
-            assert result["session"]["id"] == "00000000-0000-4000-8000-000000000021"
-            assert result["session"]["revision"] == 3
-            assert result["work_identity_reconciliation_required"] is True
-        else:
-            assert result["session"]["state"] == "none"
-        graph = result["graph"]
+        assert result["artifacts"]["base"]["path"] == str(base_path)
+        assert result["artifacts"]["group"]["sha256"] == bundles.sha256(group)
         assert (
-            graph["entry"]
-            == {"goal": "task-context", "validation": "epic-context"}[subject]
+            result["artifacts"]["binding"]["sha256"]
+            == record["package"]["binding_sha256"]
         )
-        provenance = graph["provenance"]
-        assert provenance["installed_package"] == {
-            "locator": locator,
-            "status": "pinned",
-        }
-        assert provenance["source"]["sha256"] == bundles.sha256(source)
-        assert provenance["binding"]["sha256"] == bundles.sha256(binding_raw)
-        assert provenance["native"] == binding["procedure"]
-        expected_retention = (
-            {
-                "status": "resolved",
-                "bundle_id": definitions.definition_id(binding),
-                "aliases": [str(alias)],
-            }
-            if case == "retained"
-            else {"status": "missing"}
+        assert (
+            result["graph"]["group_entry"]
+            == "group/" + result["documents"]["group"]["graph"]["entry"]
         )
-        assert provenance["retention"] == expected_retention
+        client.preview_pair.assert_called_once_with(
+            base_path, group_path, installed=True
+        )
     else:
-        assert (
-            code == 2
-            and "graph" not in result
-            and "graph" not in result.get("details", {})
+        assert code == 2 and "graph" not in result
+        assert client.preview_pair.called is (
+            case in {"native-refusal", "preview-drift", "source-race", "binding-race"}
         )
-        if case not in {
-            "native-refusal",
-            "preview-drift",
-            "source-race",
-            "binding-race",
-        }:
-            assert client.commands == []
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    "flags,entrypoint,graph",
     [
-        {"source_path": Path("sources/task.yaml"), "graph": True},
-        {"binding_path": Path("sources/binding.json"), "graph": True},
-        {"qualification": {"assignment": {}}, "graph": True},
-        {"entrypoint": "task-handler", "graph": True},
-        {"graph": False},
+        (["--source", "sources/task.yaml"], "epic-handler", True),
+        (["--binding", "sources/binding.json"], "epic-handler", True),
+        (["--qualification", "qualification.json"], "epic-handler", True),
+        ([], "task-handler", True),
+        ([], "epic-handler", False),
     ],
 )
 def test_selected_source_rejects_invalid_installed_package_arguments(
-    repository, kwargs
+    repository, launcher, monkeypatch, capsys, flags, entrypoint, graph
 ):
-    client = Mock()
-    client.health.side_effect = AssertionError("invalid arguments must fail first")
-    params = {
-        "source_path": None,
-        "roots": [".podway/procedures"],
-        "entrypoint": "epic-handler",
-        "route": "subagent-review",
-        "client": client,
-        "package_locator": "adaptive/reusable/epic-handler-goal.yaml",
-        **kwargs,
-    }
-    source_path = params.pop("source_path")
-    with pytest.raises(bundles.BundleError) as error:
-        admission.selected_source(repository, source_path, **params)
-    assert error.value.code == "invalid-arguments"
-    client.health.assert_not_called()
+    native = Mock(
+        side_effect=AssertionError("Invalid arguments must precede the client")
+    )
+    resolve = Mock(side_effect=AssertionError("Invalid arguments must precede Git"))
+    monkeypatch.setattr(admission, "NativeClient", native)
+    monkeypatch.setattr(inspector, "resolve_repository", resolve)
+    args = [
+        "manage_adaptive_procedure",
+        "inspect",
+        "--repository",
+        str(repository),
+        "--entrypoint",
+        entrypoint,
+        "--root",
+        "flows",
+        "--installed-package",
+        "adaptive/reusable/epic-handler-goal-v3.yaml",
+        "--podway",
+        "/synthetic/podway",
+        *flags,
+    ]
+    monkeypatch.setattr(sys, "argv", args + (["--graph"] if graph else []))
+    assert launcher.main() == 2
+    assert json.loads(capsys.readouterr().out)["status"] == (
+        "invalid-input" if entrypoint == "task-handler" else "invalid-arguments"
+    )
+    native.assert_not_called()
+    resolve.assert_not_called()
 
 
 @pytest.mark.parametrize(
     "case,expected",
-    [
-        ("non-handler", "incompatible"),
-        ("duplicate-locator", "ambiguous"),
-    ],
+    [("non-handler", "incompatible"), ("duplicate-locator", "ambiguous")],
 )
 def test_selected_source_installed_package_registry_guards(
-    repository, tmp_path, monkeypatch, case, expected
+    repository, monkeypatch, case, expected
 ):
-    assets = tmp_path / "installed" / "assets"
-    reusable = assets / "adaptive/reusable"
-    reusable.mkdir(parents=True)
-    registry_path = assets / "adaptive/known-sources-v2.json"
-    registry = json.loads(
-        (admission.ASSETS / "adaptive/known-sources-v2.json").read_text()
-    )
-    if case == "non-handler":
-        for name in ("squad-goal.yaml", "squad-goal.binding.json"):
-            shutil.copyfile(
-                admission.ASSETS / "adaptive/reusable" / name, reusable / name
-            )
-        raw = (reusable / "squad-goal.yaml").read_bytes()
-        binding_raw = (reusable / "squad-goal.binding.json").read_bytes()
-        binding = definitions.parse_definition(binding_raw)
-        locator = "adaptive/reusable/squad-goal.yaml"
-        registry["sources"] = [
-            {
-                "id": binding["procedure"]["id"],
-                "version": binding["procedure"]["version"],
-                "family": binding["family"],
-                "source_sha256": bundles.sha256(raw),
-                "package": {
-                    "source": locator,
-                    "binding": "adaptive/reusable/squad-goal.binding.json",
-                    "binding_sha256": bundles.sha256(binding_raw),
-                },
-                "binding": binding,
-            }
-        ]
-    else:
-        locator = "adaptive/reusable/epic-handler-goal.yaml"
-        goal = next(
-            row
-            for row in registry["sources"]
-            if row.get("package", {}).get("source") == locator
+    name = "epic-squad" if case == "non-handler" else "epic-handler"
+    locator = f"adaptive/reusable/{name}-goal-v3.yaml"
+    record = admission.installed_package(locator)
+    if case == "duplicate-locator":
+        monkeypatch.setattr(
+            admission,
+            "source_records",
+            lambda *, generation: iter(
+                [(generation, record), (generation, copy.deepcopy(record))]
+            ),
         )
-        registry["sources"] = [goal, copy.deepcopy(goal)]
-    registry_path.write_text(json.dumps(registry))
-    monkeypatch.setattr(admission, "ASSETS", assets)
-    if case == "non-handler":
-        assert admission.installed_package(locator)["binding"]["entrypoints"] == [
-            "epic-squad"
-        ]
-    client = Mock()
-    client.preview.side_effect = AssertionError(
-        "registry guard must reject before preview"
-    )
+    client = Mock(generation=3, repository=repository)
     with pytest.raises(bundles.BundleError) as error:
         admission.selected_source(
             repository,
             None,
-            roots=[".podway/procedures"],
+            roots=["flows"],
             entrypoint="epic-handler",
-            route="subagent-review",
-            runtime_ready=True,
             client=client,
             graph=True,
             package_locator=locator,
         )
     assert error.value.code == expected
-    client.preview.assert_not_called()
+    client.preview_pair.assert_not_called()
+    client.health.assert_not_called()
 
 
 @pytest.mark.parametrize("action", ["inspect", "retain"])
@@ -2535,445 +2745,356 @@ def test_installed_handler_locator_requires_graph(
     assert json.loads(capsys.readouterr().out)["status"] == "invalid-arguments"
 
 
-@pytest.mark.parametrize(
-    "subject,placements,edges",
-    [("epic-handler-goal", 59, 91), ("epic-handler-validation", 63, 100)],
-)
+@pytest.mark.parametrize("family", ["goal", "validation"])
 def test_graph_inspects_packaged_handler_and_original_retained_provenance(
-    repository,
-    runtime_probes,
-    launcher,
-    monkeypatch,
-    capsys,
-    subject,
-    placements,
-    edges,
+    repository, launcher, monkeypatch, capsys, family
 ):
-    package = admission.ASSETS / "adaptive/reusable"
-    source = (package / f"{subject}.yaml").read_bytes()
-    binding_raw = (package / f"{subject}.binding.json").read_bytes()
-    binding = definitions.parse_definition(binding_raw)
-    alias = retain_graph_fixture(repository, "flows", source, binding)
-    source_path, binding_path = alias / "procedure.yaml", alias / "binding.json"
-    client = GraphPreview(repository, source, binding)
+    from test_adaptive_preparation_unit import package_oracle
 
-    code, value = inspect_graph_cli(
+    locator = f"adaptive/reusable/epic-handler-{family}-v3.yaml"
+    package = admission.installed_package(locator)
+    base, group, binding = admission.read_pair_package(package)
+    retained = retain_graph_fixture(repository, "flows", base, group, binding)
+    client = package_oracle(repository, package)
+    client.executable = "/synthetic/podway"
+    group_path = retained / "group.yaml"
+    binding_path = retained / "binding.json"
+    code, proof = inspect_graph_cli(
         launcher,
         repository,
         monkeypatch,
         capsys,
         client,
-        source_path,
+        retained / "procedure.yaml",
         binding=binding_path,
+        group=group_path,
         entrypoint="epic-handler",
     )
-    assert (code, value["status"], value["qualification_status"]) == (
-        0,
-        "ready",
-        "qualified-known",
-    )
+    assert (code, proof["status"]) == (0, "qualified-graph")
+    graph = proof["graph"]
+    assert set(graph["nodes"]) == {
+        f"{part}/{node['id']}"
+        for part, document in proof["documents"].items()
+        for node in document["graph"]["nodes"]
+    }
+    assert graph["boundary"] == proof["documents"]["base"]["execution_group"]
     assert (
-        client.commands == ["procedure.check", "procedure.preview"] * 2
-    )  # selected + retained identity
-    graph = value["graph"]
-    raw = yaml.safe_load(source)
-    assert graph["entry"] == raw["graph"]["entry"]
-    assert len(graph["placements"]) == placements and len(graph["edges"]) == edges
-    assert [row["id"] for row in graph["placements"]] == [
-        row["id"] for row in raw["graph"]["nodes"]
-    ]
-    assert graph["entrypoints"] == ["epic-handler"]
-    assert graph["manual_rework"] == raw["manual_rework"]
-    assert graph["goal_assessments"] == binding["goal_assessments"]
-    assert graph["closeout"] == binding["closeout"]
-    assert {"advance", "rework"} == {edge["effect"] for edge in graph["edges"]}
-    assert any(row.get("terminal") for row in graph["placements"])
-    assert any(
-        not evidence["required"]
-        for row in graph["placements"]
-        for evidence in row["evidence"]
+        graph["group_entry"] == "group/" + proof["documents"]["group"]["graph"]["entry"]
     )
-    assert "start_suggestion" not in value["preview"] and "dispatch" not in value
-    provenance = graph["provenance"]
-    assert provenance["source"] == {
-        "path": str(source_path),
-        "byte_size": len(source),
-        "sha256": bundles.sha256(source),
+    assert graph["obligations"] == proof["structural"]["obligations"]
+    assert proof["binding"] == binding
+    assert proof["artifacts"]["group"] == {
+        "path": str(group_path),
+        "byte_size": len(group),
+        "sha256": bundles.sha256(group),
     }
-    assert provenance["binding"]["sha256"] == bundles.sha256(binding_raw)
-    assert provenance["binding"]["path"] == str(binding_path)
-    assert provenance["binding"]["byte_size"] == len(binding_raw)
-    assert provenance["binding"]["bundle_id"] == definitions.definition_id(binding)
-    assert provenance["native"] == binding["procedure"]
-    assert provenance["retention"] == {
-        "status": "resolved",
-        "bundle_id": definitions.definition_id(binding),
-        "aliases": [str(alias)],
-    }
-    assert provenance["origins"] == binding["origins"]
-    by_id = {row["id"]: row for row in graph["placements"]}
-    if subject == "epic-handler-goal":
-        assert (
-            by_id["task-plan"]["binding"]["role_slots"]
-            == binding["nodes"]["task-plan"]["role_slots"]
-        )
-    else:
-        decision = by_id["epic-master-decision"]
-        (accepted,) = [
-            edge
-            for edge in graph["edges"]
-            if edge.get("option_id") == "accepted" and edge["from"] == decision["id"]
-        ]
-        assert (
-            accepted["to"] == "epic-apply-records" and accepted["effect"] == "advance"
-        )
-        assert accepted["guards"] == [
-            {
-                "evidence": {"node": "epic-master-acceptance", "item": "master-state"},
-                "equals": "accepted",
-            },
-            {
-                "evidence": {
-                    "node": "epic-master-acceptance",
-                    "item": "accepted-closeout-readiness",
-                },
-                "field": "outcome",
-                "equals": "pass",
-            },
-        ]
-        (group_item,) = [
-            item
-            for item in by_id["epic-correction-assessment"]["definition"]["items"]
-            if item["id"] == "evaluator-group-result"
-        ]
-        assert group_item["required_when"] == [
-            {"item": "assessment-state", "equals": "available"}
-        ]
+    assert proof["artifacts"]["binding"]["sha256"] == bundles.sha256(
+        binding_path.read_bytes()
+    )
+    assert proof["bundle_id"] == retained.name
+    assert proof["activation"] == "not-performed"
 
 
-def test_graph_inspects_retained_managed_reference_without_invented_binding_file(
-    repository, known, runtime_probes, launcher, monkeypatch, capsys
+def test_graph_inspects_retained_managed_reference_with_exact_binding(
+    repository, pair, launcher, monkeypatch, capsys
 ):
-    source, path, _, binding = known
-    alias = retain_graph_fixture(repository, "flows", source, binding)
-    client = GraphPreview(repository, source, binding)
-    code, value = inspect_graph_cli(
-        launcher, repository, monkeypatch, capsys, client, path
-    )
-    assert code == 0 and value["status"] == "ready"
-    graph = value["graph"]
-    assert graph["provenance"]["binding"] == {
-        "basis": "known-source-reference",
-        "schema": binding["schema"],
-        "bundle_id": definitions.definition_id(binding),
-    }
-    assert graph["provenance"]["retention"]["aliases"] == [str(alias)]
-    raw = yaml.safe_load(source)
-    by_id = {node["id"]: node for node in graph["placements"]}
-    for placement in raw["graph"]["nodes"]:
-        for selector in by_id[placement["id"]]["evidence"]:
-            definition = by_id[selector["node"]]["definition"]
-            assert selector["selected_items"] == selector.get(
-                "items", [x["id"] for x in definition.get("items", [])]
-            )
+    from test_adaptive_preparation_v3_unit import PairOracle
+
+    base, group, binding, _, _, _ = pair
+    alias = retain_graph_fixture(repository, "flows", base, group, binding)
+    client = PairOracle(repository)
+    client.executable = "/synthetic/podway"
+
+    def inspect(binding_path):
+        return inspect_graph_cli(
+            launcher,
+            repository,
+            monkeypatch,
+            capsys,
+            client,
+            alias / "procedure.yaml",
+            group=alias / "group.yaml",
+            binding=binding_path,
+        )
+
+    code, rejected = inspect(None)
+    assert (code, rejected["status"]) == (2, "invalid-arguments")
+    assert client.calls == []
+    code, proof = inspect(alias / "binding.json")
+    assert (code, proof["status"]) == (0, "qualified-graph")
+    assert proof["bundle_id"] == alias.name
+    assert proof["binding"] == binding
+    assert proof["artifacts"]["binding"]["path"] == str(alias / "binding.json")
 
 
 @pytest.mark.parametrize(
-    "case,expected",
+    "case",
     [
-        ("pending", "assessment-required"),
-        ("conflict", "session-conflict"),
-        ("wrong-binding", "source-drift"),
-        ("collision", "ambiguous"),
-        ("wrong-preview", "source-drift"),
-        ("qualification-refusal", "not-established"),
+        "pending",
+        "conflict",
+        "wrong-binding",
+        "collision",
+        "wrong-preview",
+        "qualification-refusal",
     ],
 )
 def test_graph_pending_proof_and_retained_identity(
-    repository, runtime_probes, launcher, monkeypatch, capsys, case, expected
+    repository, launcher, monkeypatch, capsys, case
 ):
-    from test_adaptive_suitability_unit import prepared
+    from adaptive_suitability import qualify_prepared
+    from test_adaptive_suitability_v3_unit import current_prepared
 
-    assignment = prepared(repository)
+    _, client, assignment = current_prepared(repository)
+    assignment["work"]["repository"] = str(repository)
+    assignment["authority"]["review"]["route"] = assignment["target"]["procedure_plan"][
+        "review"
+    ]["route"] = "herdr"
     exact = assignment["target"]["prepared_definition"]
-    source_path, binding_path = Path(exact["source_path"]), Path(exact["binding_path"])
-    source = source_path.read_bytes()
+    base, group, binding_path = (
+        Path(exact[name]) for name in ("source_path", "group_path", "binding_path")
+    )
     binding = definitions.parse_definition(binding_path.read_bytes())
-    client = GraphPreview(repository, source, binding)
+    client.executable = "/synthetic/podway"
+    client.health = Mock(
+        return_value={"base": {"digest": bundles.sha256(b"foreign session")}}
+    )
+    before = client.preview_pair
+
+    def wrong_preview(*args, **kwargs):
+        result = before(*args, **kwargs)
+        result["group_key"] = (
+            *result["group_key"][:2],
+            bundles.sha256(b"wrong preview"),
+        )
+        return result
+
     if case in {"wrong-binding", "collision"}:
-        other_binding = copy.deepcopy(binding)
-        other_binding["origins"] = [
-            {
-                "id": "other-origin",
-                "version": "1",
-                "source": "retained-library",
-                "sha256": "sha256:" + "8" * 64,
-            }
-        ]
-        retain_graph_fixture(repository, "definitions", source, other_binding)
-    if case == "collision":
-        retain_graph_fixture(repository, "definitions", source, binding)
-    if case == "conflict":
-        foreign = {
-            "id": "another-procedure",
-            "version": "2",
-            "digest": "sha256:" + "7" * 64,
+        other = copy.deepcopy(binding)
+        other["parameters"]["extra"] = {
+            "type": "text",
+            "required": False,
+            "description": "Different explicit binding authority.",
         }
-        client.observation = {
-            "status": {
-                "procedure": foreign,
-                "session": {
-                    "id": "00000000-0000-4000-8000-000000000017",
-                    "lifecycle": "running",
-                    "revision": 7,
-                },
-            }
-        }
-    if case == "wrong-preview":
-        client.preview_changes["procedure_digest"] = "sha256:" + "6" * 64
-    if case == "qualification-refusal":
+        retain_graph_fixture(
+            repository, "definitions", base.read_bytes(), group.read_bytes(), other
+        )
+        if case == "collision":
+            retain_graph_fixture(
+                repository,
+                "definitions",
+                base.read_bytes(),
+                group.read_bytes(),
+                binding,
+            )
+        resolved = bundles.resolve_bundle(
+            repository,
+            ["definitions"],
+            definitions.pair_key(binding),
+            native_identity=client.pair_identity,
+            bundle_id=definitions.definition_id(binding),
+        )
+        assert resolved["status"] == (
+            "ambiguous" if case == "collision" else "resolved"
+        )
+        if case == "wrong-binding":
+            assert resolved["bundle_id"] != exact["bundle_id"]
+    elif case == "wrong-preview":
+        client.preview_pair = wrong_preview
+    elif case == "qualification-refusal":
         exact["coverage_plan"]["coverage"].clear()
-    code, result = inspect_graph_cli(
+        with pytest.raises(bundles.BundleError, match="coverage is incomplete"):
+            qualify_prepared(repository, assignment, client=client)
+    else:
+        requested = qualify_prepared(repository, assignment, client=client)
+        assert requested["status"] == "assessment-required"
+        assert requested["target"]["candidate"] == {
+            "bundle_id": definitions.definition_id(binding),
+            "base": binding["base"],
+            "group": binding["group"],
+        }
+    code, answer = inspect_graph_cli(
         launcher,
         repository,
         monkeypatch,
         capsys,
         client,
-        source_path,
+        base,
+        group=group,
         binding=binding_path,
         qualification=assignment,
+        route=None,
         root="definitions",
     )
-    assert code == 2 and result["status"] == expected
-    assert client.commands and all(
-        command.startswith("procedure.") for command in client.commands
-    )
-    if case in {"pending", "conflict"}:
-        assert result["qualification_status"] == "assessment-required"
-        assert result["assessment"]["target"]["candidate"] == {
-            "bundle_id": definitions.definition_id(binding),
-            "procedure": binding["procedure"],
-        }
-        assert result["assessment"]["target"]["timing"] == "pre-start"
-        assert result["graph"]["provenance"]["retention"] == {"status": "missing"}
-        if case == "conflict":
-            assert result["session"]["definition_conflict"] is True
-            assert result["session"]["revision"] == 7
-            assert result["session"]["id"] == "00000000-0000-4000-8000-000000000017"
+    client.health.assert_not_called()
+    if case == "wrong-preview":
+        assert (code, answer["status"]) == (2, "source-drift")
+        assert "graph" not in answer
     else:
-        assert "graph" not in result
-        assert "provenance" not in result and "graph" not in result.get("details", {})
+        assert (code, answer["status"]) == (0, "qualified-graph")
+        assert answer["binding"] == binding
+        assert answer["activation"] == "not-performed"
 
 
 @pytest.mark.parametrize(
     "known_source", [False, True], ids=["qualified", "qualified-known"]
 )
-@pytest.mark.parametrize("swap", [False, True], ids=["same-binding", "A-B-A"])
+@pytest.mark.parametrize("swap", [False, True], ids=["same-binding", "binding-race"])
 def test_graph_authenticates_the_successful_qualified_binding(
-    repository, runtime_probes, launcher, monkeypatch, capsys, known_source, swap
+    repository, launcher, monkeypatch, capsys, known_source, swap
 ):
-    import adaptive_suitability as suitability
-    from adaptive_preparation import prepare
-    from test_adaptive_suitability_unit import Oracle as PreparationPreview
-    from test_adaptive_suitability_unit import (
-        assignment,
-        known_candidate,
-        prepared,
-        prove_operations,
+    from adaptive_suitability import qualify_prepared
+    from test_adaptive_suitability_v3_unit import (
+        current_prepared,
+        record_dispatch,
         report_for,
     )
 
-    if known_source:
-        work = assignment(repository, mode="prepare")
-        known_candidate(repository, work)
-        work = prepare(
-            repository, work, client=PreparationPreview(repository), bootstrap=True
-        )["assignment"]
-    else:
-        work = prepared(repository)
+    _, native, work = current_prepared(repository, reuse=known_source)
+    work["work"]["repository"] = str(repository)
+    work["authority"]["review"]["route"] = work["target"]["procedure_plan"]["review"][
+        "route"
+    ] = "herdr"
     exact = work["target"]["prepared_definition"]
-    source_path = Path(exact["source_path"])
-    binding_path = Path(exact["binding_path"])
-    qualified_bytes = binding_path.read_bytes()
-    qualified_binding = definitions.parse_definition(qualified_bytes)
-    client = GraphPreview(repository, source_path.read_bytes(), qualified_binding)
+    base, group, binding_path = (
+        Path(exact[name]) for name in ("source_path", "group_path", "binding_path")
+    )
+    original = binding_path.read_bytes()
+    binding = definitions.parse_definition(original)
     assessment = None
-    qualify = suitability.qualify_prepared
     if not known_source:
-        pending = qualify(repository, work, client=client)
-        assert pending["status"] == "assessment-required"
-        assessment = prove_operations(report_for(pending["target"]), qualified_binding)
+        due = qualify_prepared(repository, work, client=native)
+        assessment = report_for(record_dispatch(due, work))
+    proof = qualify_prepared(repository, work, client=native, assessment=assessment)
+    assert proof["status"] == ("qualified-known" if known_source else "qualified")
+    assert proof["binding"] == binding
+    native.executable = "/synthetic/podway"
+    foreign = copy.deepcopy(binding)
+    foreign["parameters"]["changed"] = {
+        "type": "text",
+        "required": False,
+        "description": "Different explicit binding authority.",
+    }
+    foreign_bytes = definitions.canonical_json(foreign)
+    assert definitions.pair_key(foreign) == definitions.pair_key(binding)
+    assert definitions.definition_id(foreign) != definitions.definition_id(binding)
+    before = native.preview_pair
 
-    inspected_binding = copy.deepcopy(qualified_binding)
-    if swap:
-        inspected_binding["origins"].append(
-            {
-                "id": "different-inspected-binding",
-                "source": "fixture-origin",
-                "version": "1",
-                "sha256": "sha256:" + "8" * 64,
-            }
-        )
-    inspected_bytes = definitions.canonical_json(inspected_binding)
-    binding_path.write_bytes(inspected_bytes)
-    assert definitions.native_key(inspected_binding) == definitions.native_key(
-        qualified_binding
-    )
-    assert (
-        definitions.definition_id(inspected_binding)
-        != definitions.definition_id(qualified_binding)
-    ) is swap
-
-    original_results = []
-
-    def swap_after_snapshot():
-        assert binding_path.read_bytes() == inspected_bytes
-        binding_path.write_bytes(qualified_bytes)
-        client.after_preview = None
+    def replace_binding(*args, **kwargs):
+        result = before(*args, **kwargs)
+        binding_path.write_bytes(foreign_bytes)
+        return result
 
     if swap:
-        client.after_preview = swap_after_snapshot
-
-    def restore_after_real_qualification(*args, **kwargs):
-        assert binding_path.read_bytes() == qualified_bytes
-        answer = qualify(*args, **kwargs)
-        original_results.append(answer)
-        if swap:
-            binding_path.write_bytes(inspected_bytes)
-        return answer
-
-    monkeypatch.setattr(
-        suitability, "qualify_prepared", restore_after_real_qualification
-    )
-    exit_code, projected = inspect_graph_cli(
+        native.preview_pair = replace_binding
+    code, answer = inspect_graph_cli(
         launcher,
         repository,
         monkeypatch,
         capsys,
-        client,
-        source_path,
+        native,
+        base,
+        group=group,
         binding=binding_path,
         qualification=work,
-        assessment=assessment,
+        route=None,
         root="definitions",
     )
-    (original,) = original_results
-    expected = "qualified-known" if known_source else "qualified"
-    assert original["status"] == expected and original["binding"] == qualified_binding
-    assert binding_path.read_bytes() == inspected_bytes
     if swap:
-        assert (exit_code, projected["status"]) == (2, "source-drift")
-        assert "graph" not in projected and "graph" not in projected["details"]
+        assert (code, answer["status"]) == (2, "source-drift")
+        assert binding_path.read_bytes() == foreign_bytes
+        assert "graph" not in answer
     else:
-        assert (exit_code, projected["status"], projected["qualification_status"]) == (
-            0,
-            "ready",
-            expected,
-        )
-        assert projected["graph"]["provenance"]["binding"][
-            "bundle_id"
-        ] == definitions.definition_id(qualified_binding)
+        assert (code, answer["status"]) == (0, "qualified-graph")
+        assert answer["bundle_id"] == definitions.definition_id(binding)
+        assert answer["artifacts"]["binding"]["sha256"] == bundles.sha256(original)
 
 
 @pytest.mark.parametrize(
     "case,expected",
     [
-        ("source-race", "corrupt"),
+        ("source-race", "source-drift"),
         ("binding-race", "source-drift"),
-        ("bad-binding", "invalid-definition"),
+        ("bad-binding", "incompatible"),
         ("missing-binding", "missing"),
         ("bad-preview", "native-invalid"),
         ("bad-check", "native-invalid"),
-        ("bad-source", "native-invalid"),
+        ("bad-source", "incompatible"),
         ("missing-source", "missing"),
         ("unsafe-source", "unsafe"),
-        ("foreign-preview-file", "source-drift"),
+        ("foreign-preview-file", "unsupported-runtime"),
         ("wrong-owner", "incompatible"),
-        ("unavailable-runtime", "runtime-unavailable"),
-        ("foreign-session", "session-conflict"),
+        ("unavailable-runtime", "qualified-graph"),
+        ("foreign-session", "qualified-graph"),
         ("retained-race", "source-drift"),
     ],
 )
-def test_graph_inspect_fails_closed_on_identity_errors_and_preserves_conflict(
-    repository, known, runtime_probes, launcher, monkeypatch, capsys, case, expected
+def test_graph_inspect_fails_closed_on_identity_errors_and_ignores_session_state(
+    repository, pair, launcher, monkeypatch, capsys, case, expected
 ):
-    source, path, _, binding = known
-    binding_path = path.with_suffix(".json")
-    binding_path.write_bytes(definitions.canonical_json(binding))
+    from test_adaptive_preparation_v3_unit import PairOracle
+
+    base, group, binding, _, _, _ = pair
+    path = retain_graph_fixture(repository, "flows", base, group, binding)
+    base_path, group_path, binding_path = (
+        path / filename for filename in ("procedure.yaml", "group.yaml", "binding.json")
+    )
+    client = PairOracle(repository)
+    client.executable = "/synthetic/podway"
+    client.health = Mock()
     if case == "bad-source":
-        source = b"invalid: ["
-        path.write_bytes(source)
-    client = GraphPreview(repository, source, binding)
-    if case == "missing-source":
-        path.unlink()
-    if case == "unsafe-source":
-        link = path.with_name("unsafe-source.yaml")
-        link.symlink_to(path)
-        path = link
-    if case == "foreign-preview-file":
-        client.preview_changes["file"] = "sources/not-the-selected-file.yaml"
-    if case == "unavailable-runtime":
-        runtime_probes["doctor_error"] = "WORKSPACE_CONTRACT_MISMATCH"
-    if case == "source-race":
-        client.after_preview = lambda: path.write_bytes(source + b"\n# changed")
-    if case == "binding-race":
-        client.after_preview = lambda: binding_path.write_bytes(
-            binding_path.read_bytes() + b"\n"
-        )
-    if case == "bad-binding":
+        group_path.write_bytes(b"invalid: [")
+    elif case == "missing-source":
+        group_path.unlink()
+    elif case == "unsafe-source":
+        link = group_path.with_name("unsafe-group.yaml")
+        link.symlink_to(group_path)
+        group_path = link
+    elif case == "bad-binding":
         binding_path.write_text('{"broken":')
-    if case == "missing-binding":
+    elif case == "missing-binding":
         binding_path.unlink()
-    if case == "bad-preview":
-        client.preview_changes["checks"] = {
-            "validate": True,
-            "vet": True,
-            "lint": False,
+    elif case == "unavailable-runtime":
+        client.health.side_effect = bundles.BundleError(
+            "runtime-unavailable", "Workspace uninitialized"
+        )
+    elif case == "foreign-session":
+        client.health.return_value = {
+            "base": {"digest": bundles.sha256(b"foreign session")}
         }
-    if case == "bad-check":
-        client.check_valid = False
-    if case == "foreign-session":
-        client.observation = {
-            "status": {
-                "procedure": {
-                    "id": "another-procedure",
-                    "version": "2",
-                    "digest": "sha256:" + "7" * 64,
-                },
-                "session": {
-                    "id": "00000000-0000-4000-8000-000000000019",
-                    "lifecycle": "running",
-                    "revision": 5,
-                },
-            }
-        }
-    if case == "retained-race":
-        alias = retain_graph_fixture(repository, "flows", source, binding)
-        previews = iter((False, True))
+    before = client.preview_pair
 
-        def change_retained():
-            if next(previews):
-                (alias / "binding.json").write_bytes(
-                    definitions.canonical_json(binding) + b"\n"
-                )
+    def preview(*args, **kwargs):
+        if case in {"bad-preview", "bad-check", "foreign-preview-file"}:
+            raise bundles.BundleError(expected, "Native pair source probe refused")
+        result = before(*args, **kwargs)
+        if case in {"source-race", "binding-race", "retained-race"}:
+            changed = {
+                "source-race": base_path,
+                "binding-race": binding_path,
+                "retained-race": group_path,
+            }[case]
+            changed.write_bytes(changed.read_bytes() + b"\n")
+        return result
 
-        client.after_preview = change_retained
-    code, result = inspect_graph_cli(
+    client.preview_pair = Mock(side_effect=preview)
+    code, answer = inspect_graph_cli(
         launcher,
         repository,
         monkeypatch,
         capsys,
         client,
-        path,
+        base_path,
+        group=group_path,
         binding=binding_path,
         entrypoint="epic-handler" if case == "wrong-owner" else "task-handler",
     )
-    assert code == 2 and result["status"] == expected
-    if case == "foreign-session":
-        assert result["qualification_status"] == "qualified-known" and "graph" in result
-        assert result["session"]["revision"] == 5
+    assert answer["status"] == expected
+    client.health.assert_not_called()
+    if code:
+        assert code == 2 and "graph" not in answer
     else:
-        assert "graph" not in result and "graph" not in result.get("details", {})
+        assert expected == "qualified-graph"
+        assert answer["activation"] == "not-performed"
 
 
 def test_graph_opt_out_and_mutating_mode_never_inspect(
@@ -2998,6 +3119,7 @@ def test_graph_opt_out_and_mutating_mode_never_inspect(
     skipped = json.loads(capsys.readouterr().out)
     assert skipped["status"] == "podway-inapplicable" and "graph" not in skipped
     args[1] = "retain"
+    args.remove("--podway-opt-out")
     assert launcher.main() == 2
     invalid = json.loads(capsys.readouterr().out)
     assert invalid["status"] == "invalid-arguments" and "graph" not in invalid
@@ -3007,6 +3129,8 @@ def test_graph_opt_out_and_mutating_mode_never_inspect(
 def test_squad_installed_graph_does_not_refresh_git_index(
     repository, runtime_probes, launcher, monkeypatch, capsys, family
 ):
+    from test_adaptive_preparation_unit import package_oracle
+
     tracked = repository / "tracked.txt"
     tracked.write_text("tracked fixture\n")
     git(repository, "add", tracked.name)
@@ -3037,10 +3161,10 @@ def test_squad_installed_graph_does_not_refresh_git_index(
     assert control.read_bytes() != before[0], "The test index must be refreshable"
     monkeypatch.setenv("GIT_OPTIONAL_LOCKS", "1")
 
-    locator = f"adaptive/reusable/epic-squad-{family}.yaml"
+    locator = f"adaptive/reusable/epic-squad-{family}-v3.yaml"
     record = admission.installed_package(locator)
-    source = admission.read_package(record)
-    client = GraphPreview(repository, source, record["binding"])
+    client = package_oracle(repository, record)
+    client.executable = "/synthetic/podway"
     (repository / "untracked").write_bytes(b"preserve")
     (repository / ".gitignore").write_text("ignored\n")
     (repository / "ignored").write_bytes(b"preserve")
@@ -3065,7 +3189,7 @@ def test_squad_installed_graph_does_not_refresh_git_index(
     )
     assert code == 0, result
     assert result["structural"]["status"] == "compatible"
-    assert result["graph"]["provenance"]["installed_package"]["locator"] == locator
+    assert result["artifacts"]["base"]["path"] == str(admission.ASSETS / locator)
     assert (index.read_bytes(), index.stat().st_mtime_ns) == before
     assert inventory() == before_inventory
 
@@ -3105,95 +3229,65 @@ def test_installed_package_rejects_opt_out_before_inspection(
 
 @pytest.mark.parametrize("family", ["goal", "validation"])
 def test_exact_handler_and_squad_bundles_retain_and_resume_together(repository, family):
-    from adaptive_preparation import prepare
-    from test_adaptive_preparation_unit import squad_package_assignment
-    from test_adaptive_suitability_unit import Oracle as SuitabilityOracle
-    from test_adaptive_suitability_unit import squad_p06_approval
+    from adaptive_execution import execution_context
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
 
-    retained, keys = {}, {}
-
-    def identity(path):
-        return keys[Path(path).read_bytes()]
-
-    def preview(path):
-        return dict(
-            zip(
-                ("procedure_id", "procedure_version", "procedure_digest"),
-                identity(path),
-            )
-        )
-
-    client = Mock(repository=repository)
-    client.identity.side_effect = identity
-    client.preview.side_effect = preview
-    client.health.return_value = None
+    cases = {}
     for owner in ("epic-handler", "epic-squad"):
-        record = admission.installed_package(f"adaptive/reusable/{owner}-{family}.yaml")
-        source = admission.read_package(record)
-        binding = record["binding"]
-        path = repository / f"{owner}.yaml"
-        path.write_bytes(source)
-        keys[source] = definitions.native_key(binding)
-        extra = {}
-        if owner == "epic-squad":
-            with pytest.raises(
-                bundles.BundleError, match="approved P06 planning basis"
-            ):
-                admission.retain_selected(
-                    repository,
-                    path,
-                    roots=["flows"],
-                    write_root="flows",
-                    entrypoint=owner,
-                    route="herdr",
-                    client=client,
-                )
-            value, _ = squad_package_assignment(repository, family)
-            value["authority"]["preparation"].update(
-                roots=["flows"], write_root="flows"
-            )
-            plan = value["target"]["procedure_plan"]
-            plan["discovery_roots"] = ["flows"]
-            value["authority"]["review"]["route"] = plan["review"]["route"] = "herdr"
-
-            class PackageOracle(SuitabilityOracle):
-                def preview(self, path):
-                    return preview(path)
-
-            assignment = prepare(repository, value, client=PackageOracle(repository))[
-                "assignment"
-            ]
-            target = assignment["target"]
-            target["plan"] = "# Approved Squad plan\n\nDeliver the selected work.\n"
-            assignment["authority"]["user_directions"] = [
-                squad_p06_approval(target["plan"], "herdr", target["plan"].encode())
-            ]
-            prepared = target["prepared_definition"]
-            path = Path(prepared["source_path"])
-            extra = {
-                "binding_path": Path(prepared["binding_path"]),
-                "qualification": {"assignment": assignment},
-            }
-        retained[owner] = admission.retain_selected(
+        client, qualification, state, retained = retained_pair_case(
+            repository, family, f"{owner}-{family}", owner
+        )
+        cases[owner] = (client, qualification, state, retained)
+    assert cases["epic-handler"][3]["bundle_id"] != cases["epic-squad"][3]["bundle_id"]
+    for owner, (client, qualification, state, retained) in cases.items():
+        seen = execution_context(
             repository,
-            path,
-            roots=["flows"],
-            write_root="flows",
+            roots=["definitions"],
             entrypoint=owner,
             route="herdr",
             client=client,
-            **extra,
+            qualification=qualification,
+            session=state["cursor"]["session"],
         )
-    assert retained["epic-handler"]["bundle_id"] != retained["epic-squad"]["bundle_id"]
-    for owner, result in retained.items():
-        selected = admission.selected_session(
-            repository,
-            result["binding"]["procedure"],
-            roots=["flows"],
-            entrypoint=owner,
-            route="herdr",
-            client=client,
+        assert seen["status"] == "prepared"
+        assert seen["expected"]["bundle_id"] == retained["bundle_id"]
+        assert seen["expected"]["cursor"] == state["cursor"]
+        assert retained["binding"]["entrypoints"] == [owner]
+
+
+@pytest.mark.parametrize("binding_version", [None, 1, 2])
+def test_selected_v3_pair_refuses_missing_or_legacy_definition_before_native(
+    tmp_path, monkeypatch, binding_version
+):
+    from test_adaptive_admission_v3_unit import package
+
+    base, group, current = package("aquarium-task-v3")
+    source = tmp_path / "procedure.yaml"
+    source.write_bytes(base)
+    group_path = tmp_path / "group.yaml"
+    group_path.write_bytes(group)
+    binding_path = tmp_path / "binding.json"
+    if binding_version:
+        old = {
+            "schema": f"aquarium.procedure-binding/v{binding_version}",
+            "compatibility": f"aquarium.adaptive/v{binding_version}",
+        }
+        binding_path.write_text(json.dumps(old))
+    else:
+        binding_path.write_bytes(definitions.canonical_json(current))
+        group_path = None
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Selected-source rejection launched a subprocess")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    with pytest.raises(bundles.BundleError):
+        admission.selected_source(
+            tmp_path,
+            source,
+            roots=["."],
+            entrypoint="task-handler",
+            group_path=group_path,
+            binding_path=binding_path,
         )
-        assert selected["status"] == "ready"
-        assert selected["retention"]["bundle_id"] == result["bundle_id"]
-        assert selected["binding"]["entrypoints"] == [owner]
+    assert not (tmp_path / ".podway").exists()

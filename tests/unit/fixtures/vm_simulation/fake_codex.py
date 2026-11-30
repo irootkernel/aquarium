@@ -185,7 +185,7 @@ def procedure_trees():
     return trees
 
 
-PROCEDURE_NAMES = tuple(
+LEGACY_PROCEDURE_NAMES = tuple(
     f"aquarium-{name}-v2.yaml"
     for name in ("task", "goal", "validation", "design", "war-room")
 )
@@ -201,7 +201,17 @@ def apply_managed_sources(cwd):
         return []
     trees = procedure_trees()
     changed = []
-    for name in PROCEDURE_NAMES:
+    current = tuple(
+        f"aquarium-{family}{suffix}-v3.yaml"
+        for family in ("task", "goal", "validation", "design", "war-room")
+        for suffix in ("", "-default")
+    )
+    names = (
+        current
+        if all((Path(installed) / name).is_file() for name in current)
+        else LEGACY_PROCEDURE_NAMES
+    )
+    for name in names:
         source = os.path.join(installed, name)
         if not os.path.isfile(source):
             continue
