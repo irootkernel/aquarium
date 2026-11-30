@@ -16,11 +16,11 @@ transport when its first role is due.
 ## Resolve the invocation
 
 Select `execute` by default. Use `plan-only` for static planning and `resume`
-for an explicit continuation. Use `plan-handoff` for another agent only when
-the selected Podway definition has an approved plan attachment and first-work
-evidence path. Unchanged registered Squad packages use the PBEGIN_TASK execution
-handoff. With an explicit Podway opt-out, use `plan-only` or agree on another
-continuation mechanism. Keep supplied CLI/model profiles, including explicit
+for an explicit continuation. For a Markdown `plan-handoff` request,
+the shipped v3 Goal and Validation pairs lack both attachment and first-work
+evidence endpoints. Hold before starting a session, creating any handoff
+file or dispatching work. PBEGIN_TASK is the ordinary execution handoff.
+With explicit Podway opt-out, continue the agreed ordinary or plan-only path. Keep supplied CLI/model profiles, including explicit
 profiles matching the Coordinator. Omitted profiles inherit native configuration.
 Use the [shared runtime selector](../../references/herdr-supervision.md#select-a-runtime-for-new-work)
 for each new external role. Apply the
@@ -29,14 +29,17 @@ before launching any `herdr-zcode` profile.
 Follow the [execution SOT contract](../../references/epic-execution-sot.md)
 when the Epic needs Design before delivery.
 
-Inspect the original requirements, Git state and the exact registered
-`epic-squad-goal.yaml` and `epic-squad-validation.yaml` packages with their
-bindings. On resume use the admitted retained source, binding and original
-grants. Follow [P01–P08 and the start/begin handoff](../../references/plan-handoff.md#epic-squad-planning)
-for the original early EE, both graph proofs, actual Master approval and
-separate native operations. Route a pre-start Podway opt-out through the
-ordinary Squad contract. Retained invocations keep their original transport
-and evidence rules.
+Inspect the original requirements, Git state and both dedicated v3 Goal and
+Validation packages, each with its Base, `-default-v3.yaml` Group and exact
+binding. On resume use the admitted retained v3 pair, binding and original
+grants. Older bindings hold under this release and use their compatible
+original workflow. Follow [P01–P08 and the start/begin handoff](../../references/plan-handoff.md#epic-squad-planning)
+for independent Task and Epic plan judgments, both Goal Anchor checks and
+actual Master approval. Keep role profiles, native/Channel routing and exact
+single-Writer settlement intact. Verify Group return and finish member and
+Epic acceptance and authorized effects in the Base continuation. Apply the
+[Coordinator settlement and rework gates](../../references/adaptive-execution.md#design-regression).
+Pre-start Podway opt-out keeps the ordinary Squad contract.
 
 The execution approval identifies the exact requirements and member order,
 mode, roles, source and review policy. Disclose bounded implementation,

@@ -9,7 +9,7 @@ Aquarium coordinates capable tools without collapsing their authority. It treats
 | Requirements, epic/task identity, lifecycle, and completion state | Canonical roadmap | Implementation, test success, commit, or publication |
 | Current source and durable implementation history | Git worktree, index, commits, and refs | Runtime completion or external deployment |
 | Active goal projection | Codex goal | Roadmap status, commit existence, or Podway truth |
-| Managed workflow transitions and handoffs | Podway session and immutable Procedure snapshot | Semantic truth of tests, reviews, approvals, or completion |
+| Managed workflow transitions and handoffs | Podway immutable v3 Base, scoped Group history and current cursor | Semantic truth of tests, reviews, approvals, or completion |
 | Command pass or fail | Child process exit code | Coverage outside the mapped requirement set |
 | Review source and evidence | Mulgae native live-source identity, consistency and receipt-bound artifacts | An atomic source snapshot or equivalent guarantees for other routes |
 | Reviewer output and findings | Selected-route native evidence, host reports, or coordinator waiver assessment | Local validity of a reported finding |
@@ -62,3 +62,10 @@ Inspectors exclude known environment, credential, authentication, key, secret, t
 Same-user processes are not operating-system sandboxes. Aquarium's scope restrictions are authorization and instruction boundaries, so repository and organization policies remain authoritative.
 
 Promoted v2 packages bind native selection metadata and consistency, while their manifest and payload hashes protect package integrity. They do not prove unchanged whole-source content. Hardening deferrals additionally require exact native publication and finding membership plus the owning workflow's current source-consistency observation. The shared evidence contract owns both package formats.
+
+For scoped Podway work, bind full selected evidence to the observed attempt,
+goal revision and Group. Require Coordinator-proven settlement before replan
+or goal revision and current authority before rework. Keep complete original
+effect receipts and verified pre/post state for Base-approved writes and
+commits. Citation-free criteria still require a substantiated caller evidence
+basis. A receipt check grants no new write or commit authority.

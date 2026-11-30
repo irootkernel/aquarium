@@ -12,6 +12,11 @@ prepares the exact content to show Master. It never dispatches agents, advances
 Podway, stages or commits. Existing applicable source-review and acceptance
 policies still apply; preservation adds no routine Evaluator cycle.
 
+Promotion offers the exact v3 Base, Default Group, binding and origin
+provenance from the retained bundle. Recheck their native identities and raw
+bytes at offer and application. Library publication is source-only and follows
+actual workflow finalization, exact content consent and a separate commit grant.
+
 ## Closeout callers
 
 At Task closeout, the Coordinator checks actual used definitions for successful
@@ -49,32 +54,27 @@ python3 -I <plugin-root>/tools/aquarium-python/runtime.py run shared/promote_ada
   observed `limits`, and `use` with `outcome: successful`, actual result
   `reference` and operation `evidence`. These remain ordinary evidence for the
   Coordinator to assess; labels cannot authenticate execution or usefulness.
-- Each `source` and `binding` reference has `path` and exact `sha256`. A whole
-  uses its full source and closed binding. Set `transformed: true` for a changed
-  or parameterized whole. A fragment's `binding` belongs to its representative;
-  `representative` contains `source` and the exact ordinary composition `draft`
-  importing this fragment, including static mapping and parameter inputs.
+- Every `source`, `group` and `binding` reference has `path` and exact
+  `sha256`. A whole uses a contained Base and Group with its v3 binding.
+  Set `transformed: true` for a changed or parameterized whole.
+  A fragment's `binding` belongs to its representative.
+  `representative` supplies `source` and `group` plus the exact ordinary
+  composition `draft`, static mapping and parameters.
 
 The offer reads existing entries and diagnoses unrelated damaged material.
-Duplicate comparison includes whole source plus binding, or fragment plus static
-mapping. Distinct mappings can be distinct candidates. Existing entries are
+Duplicate comparison includes both whole source members and binding, or fragment plus static mapping. Distinct mappings can be distinct candidates. Existing entries are
 preserved; the helper publishes a new named entry rather than overwriting one.
 Reuse an existing equivalent entry when available. A separate requested library
 edit follows its existing exact-diff workflow.
 
-For a whole, the payload is `procedure.yaml` and `binding.json`. A fragment has
-`fragment.json`, `mapping.json`, `representative.yaml` and
-`representative.binding.json`. The representative must actually flatten the
-selected exact fragment and agree with its binding; schema, ports, evidence,
-operation identity and native gates apply. Prepared root ID/version allocation
-may differ from the composition draft's provisional identity. The released native
-text-item default `multiline: true` is equivalent to an omitted field; explicit
-`false` remains a material difference. Unchanged whole
-sources retain their original byte checks. Transformed sources and fragment
-representatives receive format-check, validate, vet, lint with warnings as
-errors, check and preview. Native checks establish source admissibility, not
-future suitability or runtime operation. State tested parameters and limits;
-never inherit a runtime claim from the source Procedure.
+A whole publishes `procedure.yaml`, `group.yaml` and `binding.json`.
+A Group fragment publishes `fragment.json`, `mapping.json`,
+`representative.yaml`, `representative.group.yaml` and
+`representative.binding.json`. Verify the representative pair against the
+composed fragment and exact v3 binding. Both members must satisfy native
+authoring checks, the joined interface and scoped qualification. Recheck raw
+bytes and provenance. These checks establish source admissibility. Current
+execution still requires original-source suitability and separate authority.
 
 The output is `preservation-offer`, with grouped `proposal`, exact files, diff,
 checks, duplicate locations and a content ID. Show those exact changes before

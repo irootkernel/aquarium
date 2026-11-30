@@ -49,6 +49,12 @@ applicable verdict by itself.
 
 ## Assess and report
 
+Bind judgments to the original criteria and admissible current evidence.
+For a citation-free native criterion result the caller still owns the factual
+basis and must be able to substantiate it independently. Return typed
+technical assessment evidence. Leave authorization, scope direction and
+progression to the Coordinator.
+
 For each criterion, record its canonical source, applicability, `met`, `unmet`,
 `unverified`, or `not-applicable` state, readable evidence, provenance, and the
 remaining gap or non-applicability reason. Keep unassessed parts of a compound

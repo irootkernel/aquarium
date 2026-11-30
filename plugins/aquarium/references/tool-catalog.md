@@ -70,7 +70,7 @@ A backup choice requires exact backup and restoration commands plus verification
 
 For each selected paired skill, resolve the supported release tag to its full
 peeled commit and root Git tree SHA through the official repository. Keep the
-independent Podway skill commit pin below. Fetch the complete recursive tree from
+two independent Podway skill trees fixed at the v0.2.19 commit below. Fetch the complete recursive tree from
 `https://api.github.com/repos/irootkernel/<tool>/git/trees/<tree-sha>?recursive=1`.
 A truncated response is not a complete inventory: report freshness unverifiable
 and do not install from it. Select the entire `skills/<skill-name>/` subtree with
@@ -683,21 +683,66 @@ Require the materialized payload to contain only regular non-symlink files, the 
 
 Official source: `https://github.com/irootkernel/podway`
 
-Support stable releases `>=v0.2.17` without a version upper bound, on native Apple Silicon macOS. Resolve the latest non-draft, non-prerelease official release by default or the user's selected supported release. Version eligibility is separate from machine-contract compatibility. Require Output v4, Error v2, version-result v2, contract-manifest v2, and observation v6 and status v5 where consumed. Report an actual contract mismatch rather than rejecting a later major or minor version by number.
+Support stable releases `>=v0.2.19` without an upper bound on native Apple
+Silicon macOS. Select the official stable CLI release, then verify machine
+contract compatibility separately. The v0.2.19 artifact uses Store 16 and
+`podway.contract-manifest/v2` with digest
+`sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
+See the [command contract](podway-integration.md#native-command-contract) for
+Output v4, Error v2, observe v8 and the distinct status projection.
 
-Pin the optional `use-podway` skill independently to the v0.2.17 release commit `31cbd110573271ea3376cb07eb961f3dc257a05d`. Follow [Complete Paired-Skill Inventory](#complete-paired-skill-inventory) for every regular file in `skills/use-podway/`, including its lifecycle, goal, recovery and delegation references. Require `name: use-podway` at the approved `~/.agents/skills/use-podway` target. Later runtime releases do not change this pin automatically. Keep `create-podway-procedure` as a separate maintainer dependency; setup neither installs nor requires it. Aquarium does not vendor either tree.
+Pin both skill trees to `669c6f86866df4141af54970b24a59c0f1ea3f55` (v0.2.19)
+independently of the installed CLI version. Newer CLI releases do not move
+these pins. Compare the complete file inventory and exact SHA-256 values
+in [the global inspector](../skills/dev-setup-global/scripts/inspect_global_tools.py).
+The declared name must match the canonical target.
+
+| Upstream tree | Canonical target | Complete inventory |
+| --- | --- | --- |
+| `skills/use-podway/` | `~/.agents/skills/use-podway` | `SKILL.md` and `references/{delegation,goal,lifecycle,recovery}.md` |
+| `skills/create-podway-procedure/` | `~/.agents/skills/create-podway-procedure` | `SKILL.md`, `agents/openai.yaml` and `references/{authoring,capabilities,delegation,distribution}.md` |
+
+Global setup reports both under `tools.podway.paired_skills` in
+`aquarium-dev-setup-global-inspection.v10`. The singular `paired_skill` retains
+the `use-podway` view. Repository setup `aquarium-dev-setup-inspection.v26`
+checks canonical presence of both under `agent_skills` and summarizes
+`global_skill_readiness`. Its `agent_skill` aliases `use-podway` and its
+`trusted_global_skills` contains 15 entries. Global setup owns full provenance
+verification and separately approved installation. Aquarium distributes its own
+Procedure sources and obtains the two skills from upstream.
 
 Download the selected Apple Silicon archive, its published checksum and provenance only within the approved preparation scope. Verify the checksum, archive members, release commit and target before proposing installation of the single `bin/podway` executable at the exact user-local path. Disclose that the artifact is unsigned and not notarized. Binary installation, paired-skill replacement, legacy service retirement and workspace reset are distinct effects. Compare the complete verified skill tree with existing targets, show replacement diffs, preserve customizations, and follow the shared approval and backup policy.
 
 For global diagnosis, use the compact `podway --contract-generation 2 version --json` and `podway --contract-generation 2 --json version --identity` from a neutral directory. Validate the latter's Output v4, version-result v2, Apple Silicon target, build/source identity and contract-manifest v2 digest. No workspace or service inspection is needed for global CLI readiness. A missing or below-minimum CLI needs global setup. No daemon, account runtime, socket, named runtime mode or readiness wait participates in the current path.
 
-For routine managed-session admission, use `podway --contract-generation 2 --json observe` in the owning worktree. Require Output v4 with observation-result v6, or Error v2 `SESSION_NOT_FOUND` for no current session. Check version identity, tracked configuration, native Procedure checks, handler compatibility and workspace health separately under [Podway Integration Contract](podway-integration.md#check-readiness-on-the-default-path). Status and compact status use v5 for both direct and delegated Procedures. A prepared, running or undisposed terminal session is a lifecycle matter, not setup repair authority.
+Keep the official `share/podway` contract assets with the CLI distribution
+when verifying a newer manifest identity. The v3 runtime resolves that
+directory beside `bin` and verifies `contracts/contract-manifest-v2.json`
+against the executable's identity, then checks the declared assets,
+digests and supported Gen2 request and response shapes. Missing or incompatible
+assets fail the pre-mutation gate. The pinned v0.2.19 manifest has its own
+verified compatibility branch.
 
-Preserve all five same-ID custom Procedures. Report source provenance as `canonical`, `valid_customization`, `invalid`, `missing`, `unsafe` or `unverifiable`, and handler compatibility independently as `compatible`, `unqualified`, `incompatible` or `not_checked`. All absent means aggregate `readiness_status=not_configured`; complete-library readiness requires tracked regular non-symlink configuration and five native-valid, handler-compatible files plus healthy compatible runtime. Selected route membership is checked from exact source bytes after the selected source checks, independently of provider availability and an admitted immutable snapshot. Recognized prior-canonical bytes explain an offered update but never authorize replacement. Source changes apply to successor sessions. Protected released managed copies, adopted repository customization, ignored local adopted bundles and optional reusable sources have distinct roles. Retained history and optional library entries are not adopted workflow policy merely because they exist. Specific post-use preservation consent may authorize new reusable sources; it never authorizes overwriting managed canonical copies or changing a running snapshot.
+For routine admission, use Gen2 `observe` in the owning worktree and verify
+`podway.observation-result/v8` or `SESSION_NOT_FOUND`. Setup's read-only
+`status` projection remains v7 or scoped compact/verbose v1. Check CLI
+identity, tracked configuration, pair interface, handler compatibility and
+workspace health separately under the [integration contract](podway-integration.md#check-readiness-on-the-default-path).
+A prepared, running or undisposed terminal session calls for a lifecycle
+decision under its original authority.
+
+Preserve same-ID custom Bases and Groups. Report provenance as `canonical`,
+`valid_customization`, `invalid`, `missing`, `unsafe` or `unverifiable`, and
+handler compatibility independently as `compatible`, `incompatible` or `not_checked`. Aggregate readiness requires five compatible
+tracked pairs, safe tracked configuration and compatible runtime. Diagnose
+legacy `aquarium-*-v2.yaml` as `migration_kinds.procedure_v3` without removal or
+blocking otherwise ready v3 pairs. `product_rename` still blocks aggregate
+readiness. Keep adopted retained bundles and optional library sources distinct
+from installed managed copies.
 
 The explicit selected-admission inspector separates `runtime_readiness` and the
 selected source/binding/route from aggregate `readiness_status`. It accepts a
-compatible native session tuple without the managed five-ID, filename or tracking
+compatible native session tuple without the managed five-pair, filename or tracking
 rules. Missing unrelated templates can degrade the library while the selected
 definition remains compatible. Keep current lifecycle/tuple, session conflicts,
 same-family adopted-customization obligations and native failure codes visible.
@@ -706,7 +751,7 @@ prerequisite. The selected inspector exposes them under
 `selected_procedure.retention.diagnostics`, with alias and key-association limits.
 Prepared and running adopted sessions resolve by native tuple;
 missing or damaged selected material stops before begin/work with no legacy
-fallback. Existing canonical/custom/formal paths retain their own contracts.
+fallback. Current admission refuses v1/v2 bindings. Settle old sessions under the compatible original writer and released handler.
 
 This path uses the [adaptive launcher](../shared/manage_adaptive_procedure.py)
 through the shared [Aquarium Python runtime](python-runtime.md). Scoped Podway
@@ -720,7 +765,7 @@ Tracked or untracked `root-kernel-*-v2.yaml` files retain their separately diagn
 
 ### Initialize and install managed Procedures
 
-For an approved repository initialization, run `podway --contract-generation 2 --json init --idempotency-key <new-key>` in the exact worktree. Disclose its tracked `.podway/config.yaml` and `.podway/.gitignore` files and ignored `.podway/runtime/` state before writing. Install missing or explicitly selected bundled Procedure sources into `.podway/procedures/` byte-for-byte. Check regular files and every path component for symlinks before reading, hashing or invoking them; an unsafe managed path remains degraded and is never executed.
+For an approved repository initialization, run `podway --contract-generation 2 --json init --idempotency-key <new-key>` in the exact worktree. New configuration omits `default_preset`. Disclose its tracked `.podway/config.yaml` and `.podway/.gitignore` files and ignored `.podway/runtime/` state before writing. Install missing or explicitly selected bundled Procedure sources into `.podway/procedures/` byte-for-byte. Check regular files and every path component for symlinks before reading, hashing or invoking them; an unsafe managed path remains degraded and is never executed.
 
 Validate every selected file with the supported CLI:
 
@@ -731,13 +776,25 @@ podway --contract-generation 2 --json procedure preview <procedure-file>
 
 Task, Goal, Validation, Design and Diagnosis handlers use [adaptive selected admission](adaptive-execution.md) for the actual source and route, independently of aggregate library completeness. The following filename/ID inventory remains the ordinary managed-library diagnostic and legacy/setup contract.
 
-Match each filename to preview's `procedure_id`. The required IDs are `aquarium-task-v2`, `aquarium-goal-v2`, `aquarium-validation-v2`, `aquarium-design-v2` and `aquarium-war-room-v2`. Their presence establishes readiness, not workflow activation. Native validity and handler compatibility remain separate checks. The setup inspector needs PyYAML to qualify declared review routes even when a prior-canonical digest establishes general handler compatibility.
+Match each file to native preview's `document_id`. Install the five
+`aquarium-{task,goal,validation,design,war-room}-v3.yaml` Bases and their
+`aquarium-{task,goal,validation,design,war-room}-default-v3.yaml` Groups from
+the [managed exemplars](adaptive-procedures.md#managed-base-and-group-exemplars).
+Verify ordered plan inputs and terminal result items by pair. Native validity
+and handler compatibility remain separate. Use PyYAML for structural and
+selected review-route inspection.
 
 For a customization, show the exact current-to-canonical diff and handler-contract result, then preserve it or apply only its approved replacement. Preservation writes nothing; an incompatible customization remains degraded. Replacement follows the chosen backup policy and rechecks the exact target bytes. A broader setup approval never authorizes merging, normalizing or overwriting customized files, and an active session keeps its immutable snapshot.
 
 ### Upgrade from older writers
 
-Podway v0.2.13 replaced the daemon contract with Direct execution and SQLite generation 15. v0.2.14, v0.2.15, v0.2.16 and v0.2.17 each change the writer manifest and declare no predecessor for the previous writer. In particular, v0.2.17 cannot admit a v0.2.16 Store. Generation-2 errors identify a known stored writer through `details.actual_product_version`; an unknown digest remains unidentified. Continue or settle older sessions with the exact original writer and its release-tagged skill, using that writer's supported grammar. v0.2.14 does not accept `--contract-generation`; v0.2.15 accepts generation 2. Legacy generations are refused unchanged with `LEGACY_RUNTIME_STATE_UNSUPPORTED`; incompatible direct writers use `WORKSPACE_CONTRACT_MISMATCH`. Preserve those errors and state. Semver alone never grants Store migration. Diagnose writer identity through `version --json --identity` and follow the selected release's native recovery contract.
+Store 16 at v0.2.19 refuses Stores 1–15, including v0.2.17, with
+`LEGACY_RUNTIME_STATE_UNSUPPORTED`. It also refuses v0.2.18 Store 16 with
+`WORKSPACE_CONTRACT_MISMATCH`. The Gen2 typed details and original writer guide
+preservation. After approved CLI and paired-skill preparation, use a separate
+`dev-setup` managed update for v3 pairs.
+
+Podway v0.2.13 replaced the daemon contract with Direct execution and SQLite generation 15. v0.2.14, v0.2.15, v0.2.16 and v0.2.17 each change the writer manifest and declare no predecessor for the previous writer. In particular, v0.2.17 cannot admit a v0.2.16 Store. Generation-2 errors identify a known stored writer through `details.actual_product_version`; an unknown digest remains unidentified. Continue or settle older sessions with the exact original writer and its release-tagged skill, using that writer's supported grammar. v0.2.14 does not accept `--contract-generation`; v0.2.15 accepts generation 2. Legacy generations are refused unchanged with `LEGACY_RUNTIME_STATE_UNSUPPORTED`; incompatible direct writers use `WORKSPACE_CONTRACT_MISMATCH`. Preserve those errors and state. Semver alone never grants Store migration. Diagnose writer identity through `--json version --identity` and follow the selected release's native recovery contract.
 
 A legacy non-production `mode` in tracked configuration produces `WORKSPACE_CONFIG_INVALID` before Store admission. This error carries no specific cause and does not itself authorize reset. Through `$aquarium:dev-setup`, inspect the tracked `.podway/config.yaml` and establish a retired mode only when its `podway.workspace/v2` configuration declares `mode` other than `prod`. Otherwise keep readiness degraded and do not propose a runtime reset from this error. For an established retired mode, disclose and separately approve the exact tracked configuration correction before any approved runtime discard. The reset preserves the corrected configuration; it cannot repair the retired mode by itself.
 
@@ -749,7 +806,7 @@ To discard incompatible runtime history, first identify the exact worktree, esta
 podway --contract-generation 2 --worktree <absolute-root> --json reset --all --yes --idempotency-key <new-key>
 ```
 
-This is a new unfenced discard request, not a weakened retry. A UUID-fenced reset cannot reopen the incompatible Store. The command creates a fresh UUID and current Store while preserving configuration, Procedures, ignore rules and unrelated worktree files. Preserve its original request/key after interruption and use native marker recovery; never edit a database or marker. I/O, permission and contention failures grant no discard authority. A newer unsupported Store stays refused.
+Use a new key for this independently authorized unfenced discard. A readable Store admitted by the current writer uses the validated UUID with `--if-workspace-uuid`. The UUID-fenced request is refused for an incompatible Store. The command creates a fresh UUID and current Store while preserving configuration, Procedures, ignore rules and unrelated worktree files. Preserve its original request/key after interruption and use native marker recovery; never edit a database or marker. I/O, permission and contention failures grant no discard authority. A newer unsupported Store stays refused.
 
 Workspace removal remains the native pinned skill's separately authorized exact-worktree operation. It deletes the complete selected `.podway` tree, preserves Git and uses `podway.workspace-removal-result/v2`. Reset, installation and managed-file updates do not imply removal authority.
 

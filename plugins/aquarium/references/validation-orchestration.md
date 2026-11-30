@@ -1,143 +1,80 @@
 # Validation orchestration
 
-The [adaptive execution contract](adaptive-execution.md) now selects adequate definitions and resolves current mapped placements for this family. The canonical node tables below retain their original meanings; adaptive dispatch uses actual role, capability, evidence and approved due ownership rather than node spelling. Original review, independent assessment, effect and acceptance boundaries remain due.
-
-Validation version `36` uses ordinary Actions and the [v3 contract](ordinary-agent-orchestration.md).
-An independent cold Evaluator reads original Epic criteria and current artifacts;
-internal validation retains its logical Epic Evaluator when supported. Use available
-public handles, actual evidence and authority without qualification, private
-history or configuration-digest admission. Admitted formal sessions retain their
-original [v1 contract](formal-agent-orchestration-v1.md) and genuine receipts.
+Current Validation uses the qualified managed v3 pair for cold audit or the
+dedicated Handler/Squad pair for internal Epic work. Keep original requirements,
+actual checks, role assignments and technical review evidence distinct.
+A fresh independent Evaluator audits cold Validation. Handler retains its
+applicable Epic Evaluator and the packaged role mappings. Compatible original
+releases own older snapshots.
 
 ## Audit and correction checkpoints
 
-`audit` and `re-audit` are direct report-only Evaluator assessments. Before each
-dispatch, the Coordinator or an authorized Executor executes the due repository checks
-and supplies their actual results and current candidate evidence under
-[Haepari workflow verification routing](haepari-integration.md#workflow-verification-routing).
-Reuse applicable completed Task checks and rerun only affected behavior and
-required current-target gates. The Evaluator reads
-that evidence without running checks. The Coordinator records the aggregate audit and
-check result. Their checkpoint Decisions require current
-`evaluator-applicability` and passing `evaluator-checkpoint-result` before the existing
-`decide-gaps` or `decide-re-audit` router. The checkpoint checks a complete,
-faithful audit within its admitted full or frozen scope. Its report preserves
-actual original Epic unmet and unverified rows, verdict, gap identities, counts
-and authority. A faithful negative audit can pass this checkpoint and route its
-real blockers, confirmation gaps or Low findings without claiming Epic success.
+| Scope | Shipped placements | Required evidence |
+| --- | --- | --- |
+| Managed Base Anchor | `capture-baseline` | Original Epic scope, current team, independent `plan-assessment-check` and review authority |
+| Managed Group audit | `prepare-audit`, `audit`, `decide-audit` | Original requirements and artifacts, complete criteria, reproducible checks and affected scope |
+| Managed Group correction | `remediate`, `settle-remediation-group`, `decide-remediation-return` | Exact correction, recommitted basis when due, affected checks and verified Writer/descendant settlement. The return uses current authorized rework to audit or user direction. |
+| Packaged Base Anchor | `epic-context` | Exact settled predecessor where required, original-scope plan and independent `plan-assessment-check` |
+| Packaged Group audit and correction | `epic-evidence`, `epic-evidence-assessment`, `epic-integration-assessment`, `epic-correct`, `epic-correction-settlement`, `epic-correction-return` | Preserve independent integration judgment, original scope, applicable review and correction evidence. |
 
-Incomplete audit evidence enters its local followup record and effect-authority
-Decision. The baseline and prepared pass supply authority before provider
-records exist. Inapplicable reports return to their current Evaluator; missing or
-stale candidate evidence cannot stand in for reassessment. Negative reports never restore
-a consumed correction envelope or technical-review ordinal.
-
-`remediate` implements one admitted correction group and authorized checks.
-Its Executor records candidate bytes and source findings, without accepting,
-staging or committing. `evaluator-remediation` reads every original Epic row and retains its full outcome
-verdict and actual unmet/unverified counts. Its separate `evaluator-group-result`
-checks actual repair of this exact group, required checks and applicable parent
-constraints. A faithful report alone cannot establish group repair. A current
-group result may pass while other original Epic gaps remain negative; their
-rows remain unchanged for final assessment. After a
-current pass, the Coordinator at `settle-remediation-group` performs exact delegated
-group acceptance and the authorized `$aquarium:task-commit` handoff, then checks
-actual post-hook commit bytes, identity, owner attribution and residue.
-`group-settlement-result` must pass before `decide-remediation-groups` admits
-another serialized group or the original post-remediation audit scope.
-
-The settlement summary carries every earlier verified group from retained records
-and actual commit evidence. Corrections retain original task or Epic ownership,
-dependency order and distinct unconsumed group grants within the same Validation
-session. No per-group Goal session, concurrent correction set, implicit Executor
-commit or per-group provider review applies. Each actual diff gets its own
-bounded commit handoff; no-change results never create an empty commit. The
-whole-Epic review of corrected committed bytes remains pending.
+Use derived ownership for each correction, including cross-Task integration
+seams. External gaps remain with their source owner. Obtain bounded
+authorization before changing source and verify the actual result. A scoped
+correction commit remains inside the Validation session. Assessment requires
+the current candidate, complete original criterion rows and real checks.
+Lack of current evidence remains a gap.
 
 ## Technical evidence and final outcome
 
-`final-review` delivers the selected operation's complete native evidence.
-Its existing serial route, operation, ordinal, provenance, backend, finding and
-operational-readiness Decisions remain separate. Only their admitted passed
-route reaches `evaluator-validation-evidence`, then its Coordinator semantic Decision
-and the existing completion, required-evidence, blocker and Low routing. Its
-current `evaluator-checkpoint-result` assesses actual evidence-phase obligations and
-already-due parent constraints while preserving every original global row, verdict
-and unmet/unverified count. Faithful negative provider evidence reaches those
-original routers; report completeness alone cannot prove required corrections.
+In the managed Group, `final-review` supplies `review-evidence`,
+`review-ordinal` and `review-route-binding-check`. `assess-final-review`
+precedes `decide-final-review`. Packaged Groups use `epic-record`,
+`epic-assess` and `epic-route`. Keep provider source identity, CI,
+publication, review coverage and findings as original evidence. Review
+consumption and independent technical assessment remain distinct.
 
-An Evaluator correction returns through the existing review-mode classification and
-an additional exact effect-authority check. Evidence collection uses its local
-authority check and reconciles an existing selected operation before dispatch.
-Preserve the three work-unit assessments and one remediation confirmation,
-original frozen scope and actual one-shot later direction. Neither an Evaluator
-report nor Low settlement consumes a provider ordinal. Audit and provider
-finding identities remain separate; zero provider findings cannot erase an
-applicable audit Low obligation.
+Verify `local-settle`, `assess-local-settle` and `decide-local-settle` for a
+locally eligible correction. Preserve review provenance and earlier negative
+rows, record the exact verified delta and do not claim the review covered it.
+The pinned `record-hardening`/`decide-hardening` path represents an authorized
+ordinal-two deferral when applicable. Carry 3+1 across replan and use actual
+`decide-user-direction` when further provider authority is needed. Apply
+the [Coordinator settlement and authority gates](adaptive-execution.md#design-regression).
 
-The final Coordinator assembly `prepare-validation-assessment` and `evaluator-validation`
-consume every original criterion, current full or frozen audit, provider/Evaluator
-report, verified correction commit, applicable manual result and local composition.
-Preserve the reviewed basis, permitted delta, exact after-target, current local
-checks and criterion evidence; the earlier review predates the local delta.
-A complete existing final report may be reused only with current exact coverage,
-candidate, requirements and checks; assembly alone causes no new Evaluator dispatch.
-Otherwise obtain fresh affected assessment before `assess-goal`. Achievement requires its exact
-`achieved` outcome, pass verdict, zero mandatory unmet/unverified rows and fresh
-original native criterion assessments. Passing members cannot erase a failed
-integration or an unsupported manual claim.
+On Group return, the managed `validation-basis` and `validation-assessment`
+feed `validation-proof-decision`. Require completed business status and
+pinned completion checks for achievement. `validation-commit-proof` checks
+the candidate's effect evidence where applicable. Preserve actual cold
+acceptance at `approve-closeout` before verified `closeout`. The acceptance
+source derives from the actual owner and user authority, with workflow
+attribution carried in assignment and commit metadata.
 
 ## Stopped validation
 
-A stop, incomplete audit, confirmation-incomplete or provider-incomplete result
-binds `record-stopped-goal-boundary`. Baseline and this exact boundary are
-required; legitimately bypassed audit, re-audit, provider/Evaluator, correction and
-Low records remain optional. Supply every available record, including actual
-direction and route-stop evidence, in the complete final assignment.
-
-Both core branches reach stopped Coordinator evidence assembly and an applicable
-independent stopped Evaluator assessment. `needs-rework` first records bounded
-`record-stopped-core-gaps`; reconciliation preserves unresolved gaps and cannot
-reopen ordinary work, provider admission, normal assessment or achievement.
-Inapplicable stopped reports return to that stopped Evaluator. Only actual renewed
-user direction at stopped closeout can re-enter ordinary work.
-
-Cold validation records actual user acceptance with `acceptance-source=user`.
-Internal Validation may use its applicable Epic delegation; final overall
-Master acceptance remains required for later Epic closeout. Preserve exact
-accepted bytes and the existing separate commit, publication and installation
-boundaries. A clean no-change validation records its supported no-change result
-without a validation-record or empty commit.
-
-After admitted review evidence, apply the [local-settlement contract](finding-disposition.md#decide-whether-a-correction-needs-another-review) before provider-rework authority. Preserve source negative rows, verify the exact correction and current criteria, then supply the complete composition to the required final Evaluator. `confirm-local-corrections-settled` checks pending repairs before ordinary Low completion. Native backend failures and missing reviewer coverage retain their existing gates.
-
-For unexpected missing topology in a running session, use the shared [consented atomic supersede](adaptive-execution.md#consented-atomic-supersede) after reconciling pending effects and retaining the qualified successor. Preserve history, original findings, review ordinals and remaining grants. Declared rework, same-operation result retrieval and an approved normal successor remain under their existing authority; a missing report alone never warrants replacement.
+A returned Group can be natively completed with `execution-status: stopped`.
+The Base proof holds it outside achievement and `record-nonachievement`
+retains the exact stop and outstanding evidence. Review failure or missing
+reports cannot become passing evidence. Resumption or goal revision needs
+its original scope and applicable live authority. Reconcile pending effects
+and use consented atomic supersede only for an established topology gap.
+A missing result calls for original-operation recovery.
 
 ### Packaged Handler closeout
 
-The packaged Handler Validation uses current selected review evidence or an
-authorized waiver before record-only closeout. Fresh technical review covers
-the exact Epic work unit through ordinal three. From ordinal four it covers
-the frozen correction and directly affected regressions. The scoped independent
-correction result and its due checks govern a group commit. Other Epic findings
-remain in the report even when that group passes.
+Complete the exact packaged Validation result in its own Base. After
+`epic-goal-proof-decision` and `epic-goal-commit-proof`, the applicable
+correction approval, records and commit path verifies its original grants and
+postcommit evidence. It remains intermediate. Read actual user Epic
+acceptance at `epic-master-acceptance`, followed by `epic-master-decision`.
+Use `epic-apply-records`, `epic-record-check` and the authorized
+`epic-closeout-commit` path only when due. Reuse a verified existing commit
+by its receipt or verify the approved no-new-commit inventory. Finish
+`epic-postcommit`, `epic-goal-outcome` and `epic-closeout` as applicable.
+The v3 flow creates no separate final closeout Goal.
 
-Master's acceptance binds the original proposal. The merged forward options
-require that proposal and its conditional grant, or proof that Master accepted
-an inventory with no changes due. Check the applied postimages before a new
-commit. For a verified existing commit, read back the original receipt and
-grant consumption. A clean no-change result needs neither a record write nor
-commit-tool discovery.
-
-At a consolidated stop, record the actual typed cause and reason. In particular,
-the Master Decision keeps its physical `grant-blocked` stop option for several
-causes, including an actual decline. Consumers verify the typed cause from the
-settled predecessor before reporting disposition.
-
-For proof repair after an earlier gate, the Handler limits manual rework to a
-running `epic-goal-commit-proof` or `epic-goal-outcome` attempt and the one
-on-trace target `epic-goal-basis`. The exact candidate, Coordinator scope,
-original boundary and prior effects must survive reentry. Refuse direct native
-reactivation, a changed goal, or an unrelated source or cause. At the terminal
-boundary, reread the verified commit and applied records without applying them
-again or consuming another grant. [Recovery details](adaptive-execution.md#handler-validation-proof-recovery)
+Proof recovery uses the exact retained v3 scoped operation and authoritative
+readback. Preserve consumed grants and previous effects. Follow the applicable
+declared retry or recovery path with current authority. The packaged Handler
+Validation Base declares no `manual_rework` targets. The named rework example
+in [Handler proof recovery](adaptive-execution.md#handler-validation-proof-recovery)
+applies only to compatible original releases.

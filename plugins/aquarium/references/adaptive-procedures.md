@@ -2,6 +2,13 @@
 
 ## Status and ownership
 
+Current admission requires `podway.procedure/v3` and
+`podway.execution-group/v1` with an `aquarium.procedure-binding/v3`.
+Active preparation uses v3 fragments and catalogs. Retained v1/v2 JSON schemas
+and catalogs serve historical interpretation and explicit refusal only.
+Continue incompatible sessions under their original compatible writer and
+released workflow.
+
 TASK-137 implements the closed Aquarium definition formats, canonical JSON
 identity helper and necessary declaration signatures described here. TASK-138
 implements selected known-source admission, atomic local retention and exact-key
@@ -210,9 +217,9 @@ New or changed source uses the released native formatter, `format --check`,
 `preview`, with supported `--` source operands and the disposable/approved source
 worktree as process cwd. Native diagnostics and nonzero gate exits remain
 failures. Known unchanged reuse preserves original bytes, supported reference
-mapping and existing independent checkpoints, including Goal's absence of a
-plan Evaluator. It uses the supported check/preview path and does not acquire new
-authoring gates or an extra suitability cycle. Newly prepared sources retain `TASK-141-exact-target-suitability-required`; native checks alone
+mapping and applicable prior suitability proof. Exact reused definitions use
+check/preview without another authoring cycle. Goal still requires the current
+independent Anchor plan assessment before activation. Newly prepared sources retain `TASK-141-exact-target-suitability-required`; native checks alone
 establish no suitability or activation.
 
 The public source-preparation CLI is
@@ -240,7 +247,7 @@ root definition `mapping`, original-source `coverage` and concrete `reason`.
 Its `composition` object imports exact whole definitions or ordinary fragments.
 The root can be empty when an imported whole control supplies its placements,
 goal assessments and closeout. Final preparation validates a complete binding
-and runs the native authoring sequence on one flattened Procedure v2. Generated
+and runs native check and preview against the rendered Base and its exact Group. Generated
 source preserves long strings and escaped newline, carriage-return, NEL, line
 separator and paragraph separator values using the released native
 source grammar; unchanged known reuse retains its original source bytes.
@@ -324,9 +331,9 @@ origin provenance are retained together. Origins and mutable libraries are no
 longer execution or recovery dependencies after the candidate is intact.
 Source-only preparation does not publish an adopted bundle.
 
-`assets/adaptive/reusable/technical-review.fragment.json` retains the selected
+`assets/adaptive/reusable/technical-review-v3.fragment.json` retains the selected
 technical-review record and faithful finding route. Its correction port must be
-bound. `task-goal-control.yaml` and its exact binding provide whole-session
+bound. `task-goal-control-v3.yaml` and its exact binding use the managed Task Group and provide whole-session
 assessment and result delivery with native goal mappings. Its achieved path
 checks the current Evaluator's pass verdict, zero unmet and unverified criteria and
 passing applicability before the goal assessment. Declared stopped,
@@ -350,7 +357,7 @@ CLI exit semantics remain those of source-only preparation.
 | --- | --- | --- |
 | Task: task-handler | Approved plan; due delivery with required checks; selected technical review; final independent Evaluator | Actual user acceptance, task-close and separately authorized task-commit; conditional refinement and documentation |
 | Goal: epic-handler | Current member/correction delivery; selected review; final assessment; Epic seams when due | Delegated member/correction acceptance; final Epic closeout and stopped outcomes require actual user acceptance; closeout retains its own grant |
-| Validation: epic-validator, internal epic-handler | Original-source audit/re-audit, correction-group assessment, selected technical review and final integration | Only continuing epic-handler may accept internal validation by delegation; cold validation and stopped outcomes require user acceptance |
+| Validation: epic-validator, internal epic-handler | Original-source audit and refreshed audit, correction-group assessment, selected technical review and final integration | Only continuing epic-handler may accept internal validation by delegation; cold validation and stopped outcomes require user acceptance |
 | Design: new-feature, new-project, refactor | Context/discovery, proposal/challenge/upstream QA, authorized application and final assessment | New scoped-capable new-feature uses document-write scope and final applied-content acceptance; other entrypoints and retained bindings use exact-diff approval. Verify current targets and applied bytes; no product implementation |
 | Diagnosis: war-room | Baseline/investigation, proposal/quality, approved document or no-change and final assessment | Actual proposal/no-change approval; incomplete investigation is a diagnostic delivery, never a repaired defect |
 
@@ -376,8 +383,8 @@ local settlement and explicit exhausted-authority decisions retain their
 
 ## Closed definition interfaces
 
-The schemas are [binding v2](../assets/schemas/procedure-binding-v2.schema.json)
-and [fragment v2](../assets/schemas/procedure-fragment-v2.schema.json).
+The schemas are [binding v3](../assets/schemas/procedure-binding-v3.schema.json)
+and [fragment v3](../assets/schemas/procedure-fragment-v3.schema.json).
 [adaptive_definitions.py](../shared/adaptive_definitions.py) parses them, rejects
 duplicate JSON fields/non-finite numbers and checks local references. Native
 Procedure fields embedded in a fragment remain governed by Podway's native
@@ -394,21 +401,13 @@ the target project. Ordinary setup inspection still imports adaptive dependencie
 only on the selected path. Opted-out and non-Git paths retain their early
 standard-library branches without runtime discovery.
 
-A binding contains:
-
-- `schema`, one `family`, its supported `entrypoints`, and compatibility
-  `aquarium.adaptive/v2`. Invoking entrypoint belongs in existing runtime context.
-- `procedure`: native `id`, supported native `version`, canonical native
-  `digest` and exact file-byte `source_sha256`, both `sha256:<64 lowercase hex>`.
-- `nodes`: placement keys mapping native `kind`, intended `role`, bounded
-  `effects` and capability signature/typed `fields` aliases.
-- `parameters`: declared input types, requiredness and descriptions, with no
-  per-invocation values. Work-specific fixed text remains part of source identity.
-- `obligations`: original source references, applicability rule, producer and
-  evidence endpoints, optional assessor, consuming Decision and effects.
-- `goal_assessments`: native placement and exact option-to-outcome mappings;
-  `closeout`: descriptive accepted/stopped/shared boundaries and prerequisites.
-- `origins`: exact definition ID/version/hash and source provenance.
+A v3 binding declares its family, entrypoints and `aquarium.adaptive/v3`
+compatibility. It pins separate `base` and `group` records with native ID,
+version, digest and exact source SHA-256. `nodes.base` and `nodes.group` bind
+the corresponding placement maps and role/capability declarations. Use the
+closed schema for obligation, outcome, port and closeout mapping fields. The
+exact pair and binding bytes establish definition identity. Invocation-specific
+goal, approval, roles, state and returned evidence remain outside the binding.
 
 A fragment contains stable `id`/`version`, purpose/applicability, declared
 parameters, typed `inputs`/`outputs` with explicit endpoints, one `entry`, named
@@ -467,7 +466,7 @@ begin/work and retain distinct recovery outcomes.
 
 ## Declaration signatures and qualification boundaries
 
-[Capability signatures v2](../assets/adaptive/capability-signatures-v2.json)
+[Capability signatures v3](../assets/adaptive/capability-signatures-v3.json)
 capture necessary typed item contracts and actual operation IDs/digests from the
 five ordinary canonical sources. They cover every current grouped/final Evaluator
 operation, faithful audit and correction-group assessment, upstream quality,
@@ -516,15 +515,14 @@ effects. Declaration matching alone does not establish those relationships. Actu
 independent execution comes from the ordinary assignment and native result
 observations; signatures and digests authenticate no agent.
 
-The qualifier checks acceptance provenance using the actual `goal-kind` for Goals
-and `workflow-owner` for Validation, exact `acceptance-source` values and consuming
-guards. Every user-owned path must support and require `user`; delegated Goal
-paths exclude final Epic closeout and stopped outcomes, and delegated Validation
-requires continuing `epic-handler` ownership. Cold validation, stopped Validation and stopped Goals require actual user
-acceptance. Discriminator
-semantics come from an established operation, its executed source and selected
-evidence under current ordinary context. An unrelated same-named choice cannot
-supply delegation. Specialized Procedures need only their applicable branches.
+The v3 qualifier checks the joined Base/Group interface, the scoped producer
+and evidence selection for each guard, and actual Base governance. It verifies
+the independent Evaluator producers, due Anchor plan checks, guarded replan,
+proof of achieved versus stopped work, and placement of approval, application
+and commit effects after Group return. It checks the selected family shell and
+packaged role/evidence mappings. User and delegated authority use their
+actual approval evidence and current scope. The invoking workflow and goal
+kind are assignment context.
 
 All backed families retain `goal_tracking: true`. Native
 `assessment.target: session_goal` mappings own achievement. Terminal names,
@@ -625,10 +623,9 @@ remains unevaluable and cannot select a route.
 
 Known reuse requires unchanged bytes, an established structural contract, a
 supported binding and current fit. Unsupported bindings and materially changed
-definitions require qualification. Adequate known reuse keeps current assessment
-boundaries. Include fit
-in an existing plan assessment when present; a Goal without a plan Evaluator gains
-no fictitious report or extra cycle. New/changed/composed definitions require
+definitions require qualification. Adequate known reuse preserves only applicable prior suitability evidence.
+Goal delivery still requires a current independent Anchor plan check.
+Prove the current design attempt and input and output digests before activation. New/changed/composed definitions require
 exact pre-start independent suitability against complete bundle/native digest
 and original requirement/plan basis. One compatible Task plan assessment may
 cover both scopes. Bootstrap imports the real pre-session report and timing for new or changed
@@ -682,57 +679,59 @@ post-finalization application interface is owned by
 
 ### Inspect a selected graph
 
-Use `manage_adaptive_procedure.py inspect --graph` with the same repository, source, roots, entrypoint, review route and applicable exact binding and qualification inputs as selected `inspect`. The graph uses the verified source bytes, the native check and preview, and the parsed binding. It reports the source and explicit binding path, byte size and SHA-256, the canonical bundle ID, the native tuple, and the origins declared by that binding. For a reference binding generated from a known source, the output names the mapping basis. A resolved retained bundle contributes aliases only when its canonical ID equals the selected binding's ID. The inspector refuses a different binding on the same native tuple even when it is the sole retained match. Missing retention contributes no alias. Origin records describe the composition recorded in the selected binding. Inspection uses the selected source bytes even if a library has changed.
+Use `manage_adaptive_procedure.py inspect --graph` with `--repository`,
+each approved `--root`, `--entrypoint`, explicit Base `--source`, `--group`
+and `--binding`. The explicit source form also accepts applicable
+`--qualification` and `--review-route`. It reads the exact native previews
+and qualifies their joined graph.
 
-The graph keeps the native placement order, IDs and definition links. It shows control edges separately from selected evidence, preserves complete item conditions and option predicates, and lists manual rework targets outside the edge list. Role slots, capabilities, effects and owner entrypoints are declarations. The graph does not choose an option, dispatch work or grant authority.
+For a shipped Epic package, use `inspect --graph --installed-package <locator>`
+with the owning `--entrypoint epic-handler` or `epic-squad` and the owning
+repository and approved roots. Use the registered Base locator
+`adaptive/reusable/epic-handler-{goal,validation}-v3.yaml` or
+`adaptive/reusable/epic-squad-{goal,validation}-v3.yaml`. The locator pins
+the Group and binding through the catalog. This form rejects `--source`,
+`--group`, `--binding`, `--qualification` and `--review-route`.
 
-Use `inspect --graph --installed-package` with `--entrypoint epic-handler` or
-`--entrypoint epic-squad` and the corresponding
-`adaptive/reusable/epic-handler-{goal,validation}.yaml` or
-`adaptive/reusable/epic-squad-{goal,validation}.yaml` locator. Supply the owning
-repository, searched roots and selected review route. The locator pins both source
-and binding. The command rejects a cross-owner or legacy locator, and rejects
-`--source`, `--binding`, `--qualification` or `--podway-opt-out` in this form.
-
-The inspector verifies both installed files against the registry and runs Podway's offline check and preview from the installed assets directory. Workspace health, session conflict and retained aliases still come from the owning worktree. The graph records the package locator as `pinned` under `provenance.installed_package`. This inspection creates no worktree copy or retained bundle. A `ready` result covers the inspected graph. After P06, P07 still verifies the actual prepared source and its qualification.
-
-An identity-checked source awaiting independent suitability returns `assessment-required` with the graph and pending assessment scope. A conflicting session returns `session-conflict` with the graph, observed session and separate qualification status. Both return exit 2. Qualified non-conflicting inspection returns `ready` and exit 0. Hard source, binding, preview, policy or retained-identity failures return no graph. Only `inspect` accepts this flag. Ordinary inspection, adoption, recovery and resume keep their existing admission gates.
+The static projection exits 0 with `status: qualified-graph`, `generation: 3`,
+the bundle ID, `base_key` and `group_key`, structural result, binding,
+native previews, both documents and exact artifact paths, hashes and sizes.
+`activation: not-performed` records the boundary. No session, workspace or
+retained-alias probe occurs in this projection. Hard binding, source or
+qualification failures hold planning. Independently check actual worktree and
+session readiness during admission and verify original-source fit at P07.
 
 ### Admit or recover a selection
 
-[manage_adaptive_procedure.py](../shared/manage_adaptive_procedure.py) exposes
-`inspect`, `retain`, `resume` and mapped `context`. Supply the owning `--repository`, every approved
-searched `--root` on the native path, the invoking `--entrypoint` and applicable `--review-route`. Design `--podway-opt-out` and non-Git `new-project` instead return exit 0 / `podway-inapplicable` before native imports, discovery or source work, without roots, source, qualification, binary or session. Missing or unsupported entrypoints with the Design-only flag fail as `invalid-arguments` JSON / exit 2. Native arguments remain required after that early branch.
-`inspect` and `retain` also need `--source`, except for the installed-package graph form above. Retention needs an approved
-`--write-root`. `--podway` selects an available executable explicitly. The CLI
-performs native identity, workspace health, source checks and selected-route
-checks. These admission/context actions never start, begin, replace or advance a session. The separate `transition-plan`, `transition` and `transition-recover` actions use the [explicitly consented atomic transition contract](adaptive-execution.md#consented-atomic-supersede), with exact ordinary checkpoint, successor qualification and actual user consent inputs. Current native
-state and a different-definition conflict remain visible; even the same
-definition requires the Coordinator to reconcile actual work and authority.
-Retention can prepare a successor while preserving that conflict. Native inspection/resume success returns `ready`; retention returns `retained`. Mapped `context` exits 0 for `prepared-resolved`, `dispatch-ready`, `coordinator-owned`, `attachment-required`, `stop-before-work`, `terminal-resolved`, `finalization-resolved`, and Design/Diagnosis `approval-required` / `reapproval-required` / `reconciliation-required` plus scoped Design `document-review-required`. These document stops return no dispatch. Scoped new-feature preserves actual write scope, correction history, current targets and final applied-content acceptance; other entrypoints and retained definitions preserve exact-diff approval. Negative-only Design goal/closeout records no successful delivery and grants no document effects. Native context requires its existing session and exact ordinary qualification; the inapplicable branch does not. Other failures retain distinct status/message/details and exit 2; argparse usage errors use exit 2 and stderr usage text.
-Aquarium's source-repository interface catalog, `docs/specs/local-interfaces.md`,
-defines both CLIs' flags, result fields, failure details and exit statuses. Target
-repositories do not need that development catalog for admission.
+[manage_adaptive_procedure.py](../shared/manage_adaptive_procedure.py) uses the
+owning repository, approved roots, entrypoint and exact Podway executable when
+specified. `inspect` and `retain` require `--source`, `--group` and `--binding`
+except for the installed-package inspection above. `retain` also requires
+`--write-root` and `--qualification`. `resume` and `context` require current
+qualification. They read retained exact v3 identity and current native state.
+The separate preserve-start path uses `transition-plan`, `apply` and
+readback-only `transition-recover`. See
+[approved supersede](adaptive-execution.md#consented-atomic-supersede).
+These paths leave conflicted or incompatible originals intact. Explicit
+Design opt-out and non-Git `new-project` branch before native discovery.
 
-Unchanged known reuse accepts exact sources in
-[known-sources-v2.json](../assets/adaptive/known-sources-v2.json), with their
-supported reference binding. This bounded contract freezes source hashes and
-role/capability mappings within mapping version 1. Existing entries remain stable
-when unrelated templates or signatures change; necessary mapping changes require
-a distinct native revision. It is separate from the existing canonical,
-same-ID custom and formal-session contracts. Changed/new sources use the exact
-qualification and independent suitability path below. Missing proof remains `not-established`. All seven entrypoints use the mapped consumer defined in [adaptive execution](adaptive-execution.md).
+Unchanged known reuse accepts exact pair sources and bindings from
+[known-sources-v3.json](../assets/adaptive/known-sources-v3.json) with
+`mapping_version: "3"`. The catalog pins separate Base and Group tuples,
+raw hashes and their exact binding. Keep v1/v2 inputs for historical
+diagnosis or refusal. For changed/new sources require exact qualification
+and independent suitability. A matching static graph grants no retention,
+suitability, activation or review-route authority.
 
-The selected setup inspector retains full managed-library diagnostics and
-same-family adopted-customization visibility. An alternative needs the existing
-envelope's obligation disposition through `--customization-basis` on the launcher
-or `--podway-customization-basis` on the inspector. This records an existing
-decision; it grants no replacement or scope authority. Optional templates and
-historical local bundles contribute no new obligations. Unselected providers
-are not probed by this path; the selected review route owns provider readiness.
+The repository's selected setup inspector can identify same-family
+customizations. Where selected setup supports it,
+`--podway-customization-basis` carries the existing disposition. That
+inspector option grants no effects or authority and is not a launcher flag.
+Optional historic bundles and unselected providers are outside current
+selected-route execution readiness.
 
 [adaptive_bundles.py](../shared/adaptive_bundles.py) publishes complete
-`procedure.yaml` and canonical `binding.json` together under
+`procedure.yaml`, `group.yaml` and canonical `binding.json` together under
 `<approved-root>/.local/<bundle-id>/`. It validates regular non-symlink ancestry,
 actual target ignore rules and untracked state. Suitable existing ignore policy
 is preserved; a new local policy is exclusive and cannot overwrite a conflict.
@@ -817,7 +816,7 @@ grouped conditional evidence when the producer and selected item actually exist 
 the relevant path. Required original endpoints must reach their assessor and outgoing
 semantic Decision; a generic bookkeeping node cannot relay evidence by label.
 
-The versioned `operation-contracts-v2.json` describes bounded effects and faithful
+The versioned `operation-contracts-v3.json` describes bounded effects and faithful
 projections of individual existing operations. It supplies neither whole-graph
 approval nor agent authentication. Unknown effects get no bookkeeping exemption
 and remain `not-established`; declared unassessed product changes are incompatible.
@@ -893,63 +892,70 @@ original contract. Task, Goal, Validation, Design and Diagnosis use the mapped e
 
 ### Packaged Epic Handler Task Goal
 
-The packaged [Epic Handler Task Goal v3 Base](../assets/adaptive/reusable/epic-handler-goal-v3.yaml)
-uses the [exact v3 sibling binding](../assets/adaptive/reusable/epic-handler-goal-v3.binding.json).
-The installed package reader resolves both files under
-`plugins/aquarium/assets/adaptive/reusable/`. The explicit v2 registry entry pins
-the raw source and binding bytes, the full binding, and the native ID, version
-and digest returned by preview. It admits only `epic-handler` with selected
-Mulgae, Herdr, Subagent Review or an actual waiver. Discovery filters by family
-and entrypoint before requiring a source disposition. The legacy registry rows
-keep their reference mappings. Retained sessions still resolve their
-self-contained source and binding by the native tuple.
-
-[Common Epic Goal v3 fragment](../assets/adaptive/reusable/common-epic-goal-v3.fragment.yaml)
-uses the canonical YAML filename and contains strict JSON for the v2 fragment
-parser. Compose it once under `task`, connect its postcommit and stopped exits
-to the owner root, and expose `task-plan` as the sole manual rework target.
-The Handler lowering removes the `not-required` choice, its guarded option
-and its edge. The native source carries 59 placements and the binding records
-their final roles, obligations and exact operation digests. This package
-provides an authoring and qualification input for later installed activation.
+Use the [Goal Base](../assets/adaptive/reusable/epic-handler-goal-v3.yaml),
+[Default Group](../assets/adaptive/reusable/epic-handler-goal-default-v3.yaml)
+and [v3 binding](../assets/adaptive/reusable/epic-handler-goal-v3.binding.json).
+The [v3 registry](../assets/adaptive/known-sources-v3.json) pins both native
+tuples and both raw sources with the binding. Goal uses the [common Epic Goal
+v3 fragment](../assets/adaptive/reusable/common-epic-goal-v3.fragment.yaml)
+contract for Task scope. The Base owns member acceptance, record application,
+commit, proof and closeout.
 
 ### Packaged Handler Validation
 
-The reusable Handler Validation package uses `aquarium-epic-handler-validation`
-version `1` and is registered for `epic-handler` alone. The composer imports the
-common Validation fragment under `epic`. The Handler root owns the terminal
-proof and the sole manual target `epic-goal-basis`. Admission checks the source,
-binding and registered operations against the exact native digest using the
-strict check and preview. The independent Validator keeps its original managed
-or admitted definition.
-
-A4 merges native choices that have the same effect and destination. The
-underlying UI choice, the exact record and no-change proofs, and the cause of
-each stopped decision remain distinct. See the [execution fences](adaptive-execution.md#handler-validation-proof-recovery)
-and [Validation closeout contract](validation-orchestration.md#packaged-handler-closeout).
-
+Use the [Validation Base](../assets/adaptive/reusable/epic-handler-validation-v3.yaml),
+[Default Group](../assets/adaptive/reusable/epic-handler-validation-default-v3.yaml)
+and [v3 binding](../assets/adaptive/reusable/epic-handler-validation-v3.binding.json).
+Its Base ID is `aquarium-epic-handler-validation-v3`, version `"1"`. The
+[common Epic Validation v3 fragment](../assets/adaptive/reusable/common-epic-validation-v3.fragment.yaml)
+describes the reusable Validation contract. Keep bounded correction settlement
+inside the Validation session and Base-owned final Epic acceptance, records and
+commit separate. Independent `epic-validator` uses the managed Validation pair.
 
 ### Packaged Epic Squad Goal and Validation
 
-The registered [Squad Goal v3 Base](../assets/adaptive/reusable/epic-squad-goal-v3.yaml)
-and [Squad Validation v3 Base](../assets/adaptive/reusable/epic-squad-validation-v3.yaml)
-use their exact sibling bindings and the common Epic fragments under `task`
-and `epic`. The registry binds native preview identity, source bytes, and
-binding bytes to `epic-squad`. Static qualification uses the approved contributor
-mapping and preserves the root proof, stop, closeout and manual reentry contracts.
-
-The `prior-applies` option carries the applicable original review directly to
-`*-current-issues`. The `not-required` option first visits
-`*-review-not-required` to record the approved policy for the exact candidate
-as a required `policy-not-required` artifact. Current issues reads that receipt
-alongside the independent first-view evidence. Validation requires its
-admission check to pass for any review continuation. Its unguarded `blocked`
-option remains available when admission fails or is inconclusive.
+Use the [Squad Goal Base](../assets/adaptive/reusable/epic-squad-goal-v3.yaml),
+[Default Group](../assets/adaptive/reusable/epic-squad-goal-default-v3.yaml)
+and [binding](../assets/adaptive/reusable/epic-squad-goal-v3.binding.json), and
+the [Squad Validation Base](../assets/adaptive/reusable/epic-squad-validation-v3.yaml),
+[Default Group](../assets/adaptive/reusable/epic-squad-validation-default-v3.yaml)
+and [binding](../assets/adaptive/reusable/epic-squad-validation-v3.binding.json).
+Use the common Epic Goal and Validation v3 fragments for their selected
+composition roles. Qualify both members and exact contributor mappings.
+Squad Goal requires the separate Task and Epic plan checks in its Anchor.
+Validation keeps whole-Epic proof distinct from a correction-group outcome.
 
 The installed graph inspector returns the structural proof and its identity
 basis separately from the known-package match. At P07 the prepared exact reuse
 path rechecks the full binding, contributor mapping, review route, complete
 original-source fit and structural result. See [Squad planning](plan-handoff.md#epic-squad-planning).
 On a legacy adaptation, account for the now-discovered exact package with a
-work-specific fit disposition. Existing admitted bundles retain their original
-source and binding. New Squad runs use these exact registered packages.
+work-specific fit disposition. An admitted v3 bundle retains its original pair and binding. Continue older bundles through their compatible original release. New Squad runs use these exact registered packages.
+
+## Managed Base and Group exemplars
+
+Use the separately pinned authoring skill for native grammar. A Base declares
+the unskippable `execution_group.anchor` with static `next` equal to
+`success_return`. Its ordered `plan_inputs` match the Group's. Base
+`result_items` match the unique Group `terminal: true` Action's items. The Group
+has no top-level `result_items`. Declare `replan_decisions` on the Base,
+including an empty array when unused. Check both files and the joined interface
+before qualification. Group replacement leaves the Base approvals, application,
+commit and final proof in place.
+
+| Base | Default Group | Exemplar |
+| --- | --- | --- |
+| [Goal](../assets/podway/procedures/aquarium-goal-v3.yaml) | [Goal Group](../assets/podway/procedures/aquarium-goal-default-v3.yaml) | Anchor plan check, review carryover, guarded replan and final proof |
+| [Validation](../assets/podway/procedures/aquarium-validation-v3.yaml) | [Validation Group](../assets/podway/procedures/aquarium-validation-default-v3.yaml) | Independent audit, remediation return by rework and commit proof |
+| [Task](../assets/podway/procedures/aquarium-task-v3.yaml) | [Task Group](../assets/podway/procedures/aquarium-task-default-v3.yaml) | Required skip reason, optional refinement evidence and 3+1 |
+| [Design](../assets/podway/procedures/aquarium-design-v3.yaml) | [Design Group](../assets/podway/procedures/aquarium-design-default-v3.yaml) | Conditional evidence, read-only drafts and pre-write diff approval |
+| [War Room](../assets/podway/procedures/aquarium-war-room-v3.yaml) | [War Room Group](../assets/podway/procedures/aquarium-war-room-default-v3.yaml) | Read-only investigation, product-diff proof and approved diagnostic records |
+| `delegated-example-v3.yaml` | `delegated-example-default-v3.yaml` | Planned TASK-239 delegation and receipt fixture |
+
+For Design `discover` and `quality` and War Room `investigate` and `quality`,
+bind the primary Executor's factual evidence separately from the Coordinator's
+secondary `control-direction`, `control-scope` and `control-direction-evidence`.
+Only the Coordinator records the latter from current permission and original
+scope. A separate Evaluator supplies `assess-quality`. The
+[node contract](procedure-node-contracts.md) owns these role and approval
+boundaries.

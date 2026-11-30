@@ -81,14 +81,14 @@ verify the disclosed backup and restoration path when backups are selected, or
 disclose the exact loss and recovery boundary when proceeding without backups.
 Preserve custom files outside the approved replacement and all runtime history.
 Compare the installed assets with the intended source bytes and stable IDs,
-then check each changed Procedure:
+then check the exact v3 Base and Group separately:
 
 ```text
-podway procedure check <procedure-file> --warnings-as-errors --json
-podway procedure preview <procedure-file> --json
+podway --contract-generation 2 procedure check <procedure-file> --warnings-as-errors --json
+podway --contract-generation 2 procedure preview <procedure-file> --json
 ```
 
-Record the native preview's canonical digest separately from the source-file
+Verify the pair interface and qualified binding. Record each native preview digest separately from the source-file
 hash. Verify the complete handler and selected-route contract through the
 inspector. Native validation alone does not qualify Herdr, and source replacement
 applies only to later sessions.

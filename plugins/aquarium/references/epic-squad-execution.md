@@ -9,23 +9,19 @@ is distinct from actual installed observations.
 
 ## Select an exact definition before work
 
-New Squad runs start with the registered `epic-squad-goal.yaml` and
-`epic-squad-validation.yaml` packages and their exact bindings. Inspect both
-packages during [planning](plan-handoff.md#epic-squad-planning). At P07, follow
-`qualified-known` reuse and verify the approved source and binding, current fit,
-contributor mapping and selected review route before retaining each bundle. A
-target repository needs no Squad copy under `.podway/procedures`.
+New Squad runs use the registered `epic-squad-goal-v3.yaml` and
+`epic-squad-validation-v3.yaml` Bases, their respective `-default-v3.yaml`
+Groups and exact v3 bindings. Inspect both pairs during
+[planning](plan-handoff.md#epic-squad-planning). At P07, confirm
+`qualified-known` reuse, current fit, contributor mapping and selected review
+route before retaining the admitted pairs. These packages need no target
+repository managed copy. Active admission refuses v1/v2 bindings.
 
-Resume an admitted session with its retained source, binding and evidence.
-Legacy `assets/adaptive/reusable/squad-goal.yaml` (v3) and `squad-validation.yaml`
-(v5) are optional templates with sibling bindings. If a retained or legacy path
-needs a different boundary, use the [adaptive selection and suitability flow](adaptive-execution.md).
-Consider the registered same-family package and record the reason for any legacy
-adaptation. For an approved `kind=adapt`, copy the exact pair to the disclosed
-ignored root. Supply the `base`, complete `document` and binding `mapping`
-without `procedure`. Map each original criterion part and obtain an independent
-suitability assessment of the changed definition before native start. Keep
-admitted snapshots and adopted customizations at their original identities.
+Resume an admitted v3 session with its retained pair, binding and evidence.
+Use the compatible original writer and workflow for older state. For an
+approved adaptation, use the [adaptive selection and suitability flow](adaptive-execution.md)
+to copy and qualify the exact pair with its current independent original-source
+assessment. Preserve prior immutable snapshots and adopted customizations.
 
 Goal covers member and remediation planning, Task plan and Epic plan assessment,
 delivery, correction, evidence recovery, acceptance and finalization. Validation
@@ -352,12 +348,20 @@ cannot replace the source audit. Ready group composition permits only the scoped
 handoff: `whole_epic_confirmation` stays `pending`, and its native Goal outcome
 stays `not-achieved`. First assessments remain due at their original boundaries.
 
+Group results return to the Base. The Base owns member or correction
+acceptance, authorized record application, commit and verified postcommit
+proof. Final Epic acceptance requires the actual Master decision on the
+whole-Epic result. Use distinct Task and Epic planning judgments at the Goal
+Anchor and preserve separately scoped Evaluator evidence and Coordinator
+product review.
+
 ## Native integration and recovery
 
-For new runs, use the qualified registered Goal and Validation bundles. A retained
-session, including one based on the legacy Goal v3 or Validation v5 templates,
-continues on its original source and binding. A missing boundary follows the
-qualified successor and consent path.
+For new runs use the qualified registered Goal and Validation bundles. Recover
+the exact scoped placement and selected Group of a retained v3 session.
+Before a replacement, apply the [Design Regression](adaptive-execution.md#design-regression)
+settlement and authority gates. Older state stays with its compatible
+original writer.
 
 Validation selects integration, correction-group or closeout scope explicitly.
 First assembled integration requires the actual EE and two fresh nonauthoring TO
@@ -614,4 +618,8 @@ It does not waive an active session or authorize a detached managed handoff file
 
 ## Scoped new-feature document delivery
 
-For new scoped-capable Design bindings, follow [scoped new-feature delivery](adaptive-execution.md#scoped-new-feature-document-delivery) and the [document review contract](ouroboros-integration.md#new-feature-apply-scoped-documents-for-review). Apply within actual user write scope, preserve original requirements and concurrent edits, and obtain final applied-content acceptance before delivery. Other entrypoints and retained definitions keep their original exact-diff approvals. Caller and commit handoffs require accepted content, not application alone.
+For current v3 new-feature use the [scoped Design delivery contract](adaptive-execution.md#scoped-new-feature-document-delivery).
+The Base approves the exact document diff before any write. Preserve
+the original requirements, concurrent edits, independent applied-content
+assessment and final acceptance before Squad resumes. Explicit opt-out
+and compatible original-release Design use their applicable approval path.

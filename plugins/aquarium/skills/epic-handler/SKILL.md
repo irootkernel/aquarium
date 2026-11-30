@@ -15,7 +15,12 @@ Do not invoke `$aquarium:task-handler` or its phase skills; they separately stre
 
 Resolve the Podway opt-out at entry, before discovery. Use Podway unless the current user opts this epic out before its first managed session starts or a higher-priority instruction prohibits it. For an opted-out epic, skip all Podway reads and writes, including readiness probes, source selection and graph inspection. Do not load `$use-podway` or read [podway-integration.md](../../references/podway-integration.md). Keep the choice through planning and approval for this epic. A later workflow resolves its own mode.
 
-Otherwise read the Podway contract, then use one adequately selected Goal-family session per member-task, pre-validation remediation, or closeout goal and one adequately selected Validation-family session for the final epic audit and its audit-scoped remediation. In `plan-only`, create neither goal nor session; in `plan-handoff`, create the first Podway session only after approval, attach the plan, and stop before work. Podway strengthens local execution memory but does not prescribe a phase workflow or replace the roadmap DAG.
+On the Podway path, use the dedicated v3 Goal pair per approved member
+or pre-Validation correction. The dedicated Validation pair owns audit,
+scoped correction and final Epic closeout. `plan-only` creates no goal or
+session. The shipped v3 pairs hold Markdown `plan-handoff` before session
+start or file creation. Use the qualified scoped execution path for ordinary
+approved work. The roadmap owns the dependency DAG.
 
 Goals below describe workflow objectives. Create a Codex goal only on explicit user request under its tool contract, whether Podway is active or opted out. Plan approval and a Podway goal do not authorize a Codex goal. Continue an existing authorized Codex goal within its own scope and lifecycle; otherwise proceed without one.
 
@@ -44,7 +49,7 @@ Before requesting approval:
 4. Build a dependency DAG. Distinguish member-task edges from pre-epic local or explicit external prerequisites. For every prerequisite record repository, canonical ID, exact revision, lifecycle state, dirty state, evidence, and owner. An incomplete member-task predecessor determines execution order and does not block initial approval. A pre-epic or external prerequisite is satisfied only by committed work at the required revision with verified evidence; if unmet, stop before goal creation or mutation and report the owner and required sequence.
 5. Order tasks by dependencies and then roadmap order. Split a cycle only when authority defines pre-validation and finalization; otherwise stop and report its nodes, owners, and missing authority.
 6. Preserve successfully terminal tasks, start at the earliest non-terminal task, and retain every task for the final audit. Stop rather than replace a different active goal. The shared explicitly consented missing-topology transition applies only to this Epic's own running session.
-7. Honor an explicit pre-session opt-out without Podway discovery. Otherwise apply the shared contract's readiness and session checks. On degraded readiness, route a missing or unsupported global Podway CLI or `use-podway` skill to `$aquarium:dev-setup-global`; route repository configuration or managed-Procedure gaps to `$aquarium:dev-setup`; then stop and ask the user to choose the exact routed repair or an explicit opt-out for this epic.
+7. Honor an explicit pre-session opt-out without Podway discovery. Otherwise apply the shared contract's readiness and session checks. On degraded readiness, route a missing or unsupported global Podway CLI or either pinned Podway skill to `$aquarium:dev-setup-global`; route repository configuration or managed-Procedure gaps to `$aquarium:dev-setup`; then stop and ask the user to choose the exact routed repair or an explicit opt-out for this epic.
    - A matching recoverable Aquarium session becomes part of the plan. Only when starting a different session, present the existing session and obtain the shared contract's explicit preserve, lifecycle, delete, or eligible-replace choice. Never route by skill owner or describe the choice as setup repair.
    - A disposed terminal session with verified handoff evidence can be a successor candidate. Include automatic archival in the epic envelope. Use the checked Handler context below for packaged Validation and the approved current plain `session.start` template for other admitted successors. Verify the prepared session through the start response or a fresh observation before beginning it.
 
@@ -52,7 +57,7 @@ Produce one concise, decision-complete epic plan: goal and non-goals, dependency
 
 ### Native planning and approval
 
-Use the [scoped Epic Evaluator planning clause](../../references/plan-handoff.md#native-epic-handler-planning) for the early native EE request. At P03 on the Podway path, use [`inspect --graph`](../../references/adaptive-procedures.md#inspect-a-selected-graph) for the selected Goal and Validation sources. For the registered Handler packages, use `--installed-package adaptive/reusable/epic-handler-goal.yaml` and `--installed-package adaptive/reusable/epic-handler-validation.yaml` in separate inspections. Show binding provenance, evidence selectors, guards, role slots and dependencies. A verified graph can inform critique while suitability is due or the workspace has another session. Carry the non-ready status into P07/P08. If a required graph is unavailable, preserve the refusal and the original EE operation, if any, at PCONTINUE. Hold P04 and P06 until the graph is available. For an opted-out Epic, draft the dependency and responsibility plan from canonical sources without native projection. Keep detailed Task plans with TO.
+Use the [scoped Epic Evaluator planning clause](../../references/plan-handoff.md#native-epic-handler-planning) for the early native EE request. At P03 on the Podway path, use [`inspect --graph`](../../references/adaptive-procedures.md#inspect-a-selected-graph) for the selected Goal and Validation sources. For the registered Handler packages, use `--installed-package adaptive/reusable/epic-handler-goal-v3.yaml` and `--installed-package adaptive/reusable/epic-handler-validation-v3.yaml` in separate inspections. Show binding provenance, evidence selectors, guards, role slots and dependencies. Require `qualified-graph` for static planning without passing a review-route flag. Check worktree and session state separately at P07/P08, and verify actual suitability under the approved envelope. If a required graph is unavailable, preserve the refusal and the original EE operation, if any, at PCONTINUE. Hold P04 and P06 until the graph is available. For an opted-out Epic, draft the dependency and responsibility plan from canonical sources without native projection. Keep detailed Task plans with TO.
 
 These are pre-session planning activities. `advance` and `rework` describe planning continuations. CO records the Decisions, including the attributed EE judgment and the actual Master decision.
 
@@ -81,7 +86,12 @@ Ask once for explicit approval of the plan and execution envelope. When no dossi
 
 By default the envelope must cover creating or resuming each prepared managed session, the separate fenced `begin`, bounded evidence and decisions, goal revision and rework, terminal completion, supported disposition, and eligible replacement after the authoritative roadmap, commit, review, and worktree evidence is re-read.
 
-`plan-only` stops without mutation. `plan-handoff` also discloses the private temporary plan file, artifact attachment and propagation, running-session stop, exact resume report, and final cleanup. Approval that explicitly omits Podway covers the same envelope without those operations and therefore without plan handoff.
+`plan-only` stops without mutation. For a Markdown `plan-handoff` request,
+both shipped Handler v3 pairs lack the attachment and first-work evidence
+endpoints. Hold before a session starts or a file is created. Use the
+[handoff contract](../../references/plan-handoff.md) for the supported
+original-release path. Explicit Podway opt-out preserves the ordinary
+Handler route.
 
 Accept an opt-out only before the first managed-session mutation. Afterward classify every stop or opt-out request through the shared `Handle In-Progress Stop Requests` flow; never assume pause, cancel, reset, or an in-place switch to non-Podway execution. Never mutate a conflicting session automatically.
 
@@ -97,10 +107,25 @@ A completed delegated review or waiver assessment consumes exactly the next ordi
 
 ## Run the packaged Handler
 
+Use the dedicated [Goal and Validation v3 packages](../../references/adaptive-procedures.md#packaged-epic-handler-task-goal),
+each with its exact `-default-v3.yaml` Group and v3 binding. Verify the
+independent Task and Epic planning evidence at its approved boundaries and
+pass the current Anchor plan gate before Group activation. Scope work to
+the mapped Group. Verify return and use Base proof, acceptance, record
+application and the separate authorized commit. Preserve independent member
+and whole-Epic evidence and record only actual acceptance. Apply the
+[replan and rework authority gates](../../references/adaptive-execution.md#design-regression).
+
 After actual execution approval, use the [Handler admission and succession contract](../../references/adaptive-execution.md#packaged-handler-entry-and-succession). Retain the exact selected Goal or Validation in the approved root before start. Verify its current running subject after begin. On resume reconcile the approval, current native and Git state, allowed residue, and preserved operations before assigning work.
 
 Dispatch only the duties admitted at the current Action. Before preparing a packaged evaluator role, verify the actual plan approval and the original early EE association. A native Task Evaluator judges Task scope and the continuity Epic Evaluator judges due Epic scope. The Coordinator assigns authorized Task Operator and factual Support Operator work, records Decisions and handles acceptance and commit authority. Use the selected technical-review route. See [mapped Handler roles and evidence](../../references/epic-orchestration.md#mapped-handler-roles-and-evidence).
 
-Enter internal Validation only after all substantive non-closeout member Tasks have settled at their actual terminal boundary. A mixed Task with unfinished substantive work blocks entry. Submit only the fenced plain start returned by the packaged Handler's `validation-start-ready` context. Preserve the original evidence and remaining authority. The standalone Validator retains its own entrypoint.
+Enter packaged Validation only after the last approved substantive member
+settles as achieved with its original handoff disposition. Keep unfinished
+substantive work in scope. Check `validation_predecessor` against the exact
+cursor, approved member and disposition receipt before the approved scoped
+start. Preserve the original evidence and remaining authority. Final Epic
+acceptance and closeout use Validation Base `epic-master-acceptance` and
+its scoped continuation. The standalone Validator stays independent.
 
 Hand off the commit only when the current checkpoint and exact grant make it due. Preserve the review and acceptance source, approved postimages, applicable grant and verified post-hook state. The [commit contract](../../references/adaptive-execution.md#packaged-handler-review-and-commit-resolution) governs new and verified existing commits. For user-facing progress and boundary reports, lead with the epic or task goal targeted and whether it was achieved and verified, the concrete outcome (including failures, skipped checks, or gaps), and any remaining next step naming who acts, while keeping inter-agent handoffs unchanged. Report actual results, unsettled operations, remaining evidence and the exact safe continuation. Publication remains a separate effect.

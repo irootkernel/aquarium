@@ -8,7 +8,7 @@ Aquarium deliberately keeps several authority planes separate. A value observed 
 | --- | --- | --- |
 | Product and workflow contract | Manifest, skill, reference, Procedure source, and tests | What the shipped plugin declares and checks |
 | Delivery planning | Canonical roadmap, TODO, and deferred-feedback owners | Adopted identity, status, ordering, and remaining work |
-| Procedure runtime | Podway repository-local state | The observed session, node, transition, and runtime record |
+| Procedure runtime | Podway repository-local state | Immutable Base, selected Group and retained history, current scoped cursor and native receipts |
 | Source control | Git objects, refs, index, and worktree | Exact content identity and repository mutation state |
 | Codex goal state | Host-managed goal lifecycle | The current conversational objective and completion status |
 | External tool runtime | The invoked tool | Tool-specific run, review, test, terminal, or session evidence |
@@ -17,6 +17,13 @@ Aquarium deliberately keeps several authority planes separate. A value observed 
 No central `.aquarium` file reconciles these planes. Workflows read the authoritative source needed for the current decision and record only the bounded handoff the next owner requires.
 
 ## Evidence Classes
+
+An approved plan and its scoped Group result are immutable selected evidence
+for the active cursor. Retain predecessor records, independent verdicts and
+original effect receipts while verifying their current applicability. Podway
+records caller claims. Reviewers, Git and actual user decisions remain
+independent authorities. The Coordinator verifies settlement and readback
+before progression. A receipt proves only its exact effect and target.
 
 - Contract evidence shows that source, schemas, validators, or tests define a behavior.
 - Development evidence shows that a local candidate passed a bounded check.

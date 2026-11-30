@@ -13,7 +13,7 @@ This skill owns root AGENTS.md guidance and migration of an existing root CLAUDE
 
 Read [podway-integration.md](../../references/podway-integration.md) only when Podway is selected by the request, repository guidance, or an Aquarium readiness requirement. Read the applicable sections of [the shared tool catalog](../../references/tool-catalog.md) for every repository component in scope. Read [agents-guidance.md](references/agents-guidance.md) whenever root operating guidance is in scope.
 
-Do not use this skill for routine supported Procedure v2 observation, cancellation, discard or reset. Route those operations to `$use-podway`. Keep repository initialization, managed Procedure readiness, product-rename migration, and diagnosis of legacy Store, writer mismatch or retired configuration here. Hand off any separately approved runtime discard to `$use-podway` under the catalog's exact-worktree upgrade contract.
+Do not use this skill for routine supported Procedure v3 observation, cancellation, discard or reset. Route those operations to `$use-podway`. Keep repository initialization, managed Procedure readiness, product-rename migration, and diagnosis of legacy Store, writer mismatch or retired configuration here. Hand off any separately approved runtime discard to `$use-podway` under the catalog's exact-worktree upgrade contract.
 
 For an explicit Herdr review-readiness or migration request, use the
 [Herdr catalog entry](../../references/tool-catalog.md#herdr) and
@@ -127,8 +127,16 @@ An explicit diagnosis-only request suppresses mutation proposals. A scoped conti
 - For an ordinary request without explicit MCP scope, prefer global Mulgae, Gaori, and Sorage registrations. For a bundle target, use its effective `global_mcp` and `local_mcp` lists as exact scope intent. Pass `--expected-mulgae-mcp` and `--expected-gaori-mcp`, and `--expected-sorage-mcp` with `global`, `local`, or `none` to the inspector for selected tools. A wrong effective scope is a mismatch even when another registration is valid; `none` is unrequested and does not hide existing tools. Create, change, or remove a registration only under its existing action-specific approval and preserve unrelated Codex configuration.
 - For a bundle target with `sorage_project_slug`, compare it to the native resolved Project slug and binding kind. An existing different binding requires a bounded proposal, not a silent rebind. An omitted slug follows native discovery and identifier approval. Compare `mulgae_artist` with the effective enabled roles: `true` requires artist alongside the six non-UI roles, while `false` requires those six without artist. Propose an exact native configuration change for a mismatch; preserve provider, model, credential, and role-assignment choices and obtain the normal configuration approval. Do not infer UI intent from a path name.
 - Start Sorage with version-only inventory. For selected diagnosis, use native `preflight --json` under the [Sorage catalog](../../references/tool-catalog.md#sorage). Preflight is permitted in Plan Mode; doctor and Project resolution remain execution-phase diagnostics. Only `compatible` admits those operational probes. A fresh home needs approved initialization; an older home needs matching-old-binary backup, verification and a separate restore drill before the approved new-binary `backup run` migration. Keep initialization and migration with global setup; Project mutations and ignore changes remain local.
-- For Podway, keep source provenance and handler-contract compatibility separate. Preserve every same-ID customization, but report readiness only when native validation and the required structural handler contract both pass. Show exact canonical replacement diffs for an incompatible customization; never overwrite it or reinterpret an admitted session. Keep session lifecycle changes outside setup. Diagnose legacy or mismatched runtime here and hand any separately approved discard to `$use-podway`. Managed-Procedure removal retains its destructive-action approval.
-- Never stage, commit, push, authenticate a provider, transmit source, start a review or test, or invoke a workflow as part of setup.
+- For Podway, use `aquarium-dev-setup-inspection.v26` for five managed Base/Group
+  pairs and their native/handler compatibility. Preserve same-ID customizations
+  and distinguish aggregate setup readiness from exact selected admission.
+  `trusted_global_skills` contains 15 presence entries. `tools.podway.agent_skill`
+  aliases `use-podway`, `agent_skills` includes `create-podway-procedure`, and
+  `global_skill_readiness` requires both. Global setup owns exact provenance.
+  `migration_kinds.procedure_v3` diagnoses old managed files without deleting
+  them or degrading otherwise ready v3 pairs. `product_rename` remains a
+  readiness blocker. Worktree initialization, managed updates, runtime discard
+  and workflow activation keep separate authority.
 
 ## Reconcile Repository Guidance
 

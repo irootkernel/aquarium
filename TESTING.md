@@ -16,7 +16,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Unit tests: `make test-unit`
 - Integration tests: `make test-int`
 - End-to-end tests: `make test-e2e`
-- Exact Podway v0.2.17 compatibility: `PODWAY_BIN=<absolute-path> make test-podway-compat`
+- Podway v0.2.19 compatibility after TASK-239: `PODWAY_BIN=<absolute-path> make test-podway-compat`
 - Exact Gaori v0.1.20 compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
 - Exact Sanho v0.2.10 compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
@@ -24,6 +24,10 @@ Ruby and Python validation is limited to objective package structure and executa
 The aggregate uses recursive Make recipe calls in prepare, unit, integration, and E2E order. It stops on the first failure and retains that order under parallel Make. Every handler is non-interactive: Make disables inherited pagers, clears inherited `PYTEST_ADDOPTS`, pytest ignores user-installed plugin entry points, and whitespace validation invokes Git with `--no-pager`. The repository selects `.venv/bin/python` when present, otherwise `python3`. It selects `.venv/bin/ruff` independently when present, otherwise `ruff`; command-line overrides cannot replace those identities.
 
 ## Podway generation-2 installed qualification
+
+The v0.2.19 rehearsal requires the TASK-239 harness with both pinned skills
+and the authentic v0.2.17 predecessor. The existing operator scenario remains
+its original-release procedure until that task updates it.
 
 `SUITE=podway-upgrade MODE=manual make test-vm-host` prepares the separately authorized installed-upgrade verification. Supply `AQUARIUM_VM_BASELINE_PROFILE` matching the host's installed released combination. `AQUARIUM_VM_PODWAY_RELEASE` and `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` name the physical candidate and previous release inputs described by the [operator scenario](tests/vm/recipes/scenarios/podway-upgrade.md). The host seals the exact official archive, checksum, provenance, executable and complete upstream skill files and binds a separate Podway candidate profile. It preserves the previously qualified baseline and ordinary candidate profiles. `SUITE=all` includes this suite and requires its input as well.
 
@@ -77,31 +81,22 @@ Record the exact installed candidate and tool combination. These observations
 require the existing installation and VM-test authorization; ordinary tests do
 not install the candidate or run `make test-vm`.
 
-`test-podway-compat` is an external-artifact gate outside the ordinary `make test` aggregate. It requires a clean committed candidate and one absolute, executable, nonsymlink official v0.2.17 CLI. It records Aquarium HEAD, the executable SHA-256 and native release source/manifest identities. All five canonical Procedures pass format check, validate, vet, lint and check with warnings as errors, and preview with exact digest-fenced start suggestions. Declaration-limit and unknown-field fixtures must fail.
+`test-podway-compat` is an external-artifact gate outside ordinary
+`make test`. The current .v11 implementation is the prior v0.2.17 harness.
+It does not qualify v0.2.19. TASK-239 replaces it with .v12 and ports the
+fixtures and VM inputs. See [Podway v0.2.19 adoption](#podway-v0219-adoption)
+for the candidate coverage.
 
-Each runtime is a standalone Git fixture under a physical temporary root. The helper snapshots only the verified CLI and uses Direct execution, Output v4, Error v2, observation v6 under contract generation 2 and status v5. It runs one canonical five-Procedure lifecycle pass before independent batches with at most four concurrent fixtures. Existing correction subvariants, selected-route guards, delegation receipts, required evidence, manual and semantic rework, immutable snapshots, plan attachment, paged evidence and stale-token rejection remain required. Fixture outcome checks require committed success lookup and complete-envelope replay; rejected and unknown requests must retain no outcome. Fenced workspace removal must reject the wrong UUID, preserve Git and unrelated files, and return successful already-absent readback on the identical request after deletion. Removal ends runtime outcome retention.
-
-All executed correction subvariants, assertions, generation-2 lifecycle results, per-batch cleanup and removal results are recorded in `aquarium-podway-compatibility.v11`. Scenario and command deadlines remain bounded. Every fixture root is removed on success or failure. No service, socket, runtime-mode selector, legacy account or installed writer is used. Synthetic receipts prove native guards only; provider execution and semantic assessments need separate installed functional verification.
-
-Upgrade fixtures materialize the frozen populated generation-13 Store and generation-15 Stores with the exact v0.2.13, v0.2.14, v0.2.15 and v0.2.16 writer manifests. All must refuse status, doctor, init and UUID-fenced reset while preserving Store and source bytes. An explicitly scoped fixture reset must create a UUID distinct from the seeded Store's UUID and preserve configuration, Procedures, ignore rules and unrelated files. Generation-2 writer errors must identify the known stored release. The manifest fixtures model writer admission; they do not prove an installed upgrade.
-
-Goal and Validation native scenarios also read back the acceptance source,
-authority, and exact candidate before closeout. Member and pre-validation goals
-exercise delegated closeout; the standard Validation pass exercises the continuing
-Epic's delegated handoff. Final Epic closeout and independent Validation retain user
-acceptance. Each normal approval attempt first rejects the option for the wrong
-acceptance source without changing state, then verifies the permitted destination.
-Structural guard tests independently vary goal kind, validation owner, acceptance
-source, and missing evidence. These checks establish routing, not the truth of a
-recorded user decision or delegation.
-
-Further bounded scenarios prove the serial completion contract directly. Task coverage includes `unverified` return to fresh review evidence, simultaneous-owner precedence, each sole phase owner, and inconsistent finding totals or owner evidence returning to review. The finding-total case includes a surplus unresolved finding beside a Low bucket. Goal coverage sends the same inconsistency back to evidence capture and also covers complete hardening-deferral traversal and an epic-closeout completion gap stopping for user direction. Goal and Validation coverage exercises both `unmet` and `unverified` completion routes.
-
-War-room qualification also exercises evidence-backed no-work through draft, quality, approval, documentation and assessment. It verifies that work-classification and corrective-proposal nodes are not visited on that route. These fixture decisions prove Procedure reachability and guards; Master still verifies the diagnostic judgment and actual skill handoff.
-
-A local development binary provides development-contract evidence only. For distribution readiness, first verify the official v0.2.17 Apple Silicon archive against its published checksum, then run the same target against the extracted exact binary. The target requires no network after artifact provisioning. Podway's own exact release-candidate gate remains authoritative for Podway distribution; Aquarium's independent target proves only compatibility of the exact Aquarium candidate named by the resulting Git revision.
-
-Podway skill changes also need Master's manual verification: setup must compare the complete skill tree against the catalog's fixed commit even when the runtime release changes; resuming the same authorized workspace and session must retain approval while using fresh fences; an unauthorized identity change must stop session mutations; and Codex and Podway goals must follow their own creation, completion, and blocker rules. An uncertain mutation must retain its original request and idempotency key for recovery. Plan-handoff verification must also cover a plan file changed or removed after attachment: the handler must stop before implementation, while an ordinary session without an artifact remains valid. These checks remain unverified until Master provides their outcomes. `make test` and the binary compatibility gate do not prove skill behavior.
+For distribution readiness, verify the official v0.2.19 Apple Silicon
+archive, checksum, provenance, executable, source and manifest identity.
+Use a physical disposable Git checkout under `/tmp` with no live Store state
+and a physical absolute `PODWAY_BIN`. Such a gate can prove only exact
+candidate/runtime compatibility. Podway owns its producer release gate.
+Installed upgrade verification and Master's actual skill observations remain
+separate. Verify fixed skill-tree pins across CLI versions, current scoped
+recovery, default Markdown handoff refusal before start/file creation and
+separate Codex/Podway goals. Legacy attachment evidence belongs to the
+compatible release that implemented it.
 
 For the v0.2.14 adoption, UTM installed verification must also cover fresh Codex and Claude skill discovery, Direct setup and managed-session workflows, stable-version eligibility without an upper bound, legacy and writer-mismatch recovery with separately approved history loss, and the absence of retired daemon/job/mode commands from the affected current paths. Preserve the baseline's running sessions and services. Bind results to the exact installed candidate and distinguish fixture evidence from Master's functional results.
 
@@ -254,10 +249,11 @@ meaningful application artifacts are required; success sentences are insufficien
 
 Release acceptance requires `AQUARIUM_VM_BASELINE_PROFILE` for the host's
 installed released combination and the sealed `AQUARIUM_VM_PODWAY_RELEASE`
-input. A v0.2.16 baseline also requires `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
+input for v0.2.19 and both fixed skill trees. A v0.2.17 baseline also requires
+`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. TASK-239 updates the current harness.
 The host refuses missing or mismatched writer inputs before Job submission.
 The suite uses `podway-candidate`. Its successful final state retains the tested Aquarium,
-Podway v0.2.17, paired skill and candidate status runtime in the dedicated VM.
+Podway v0.2.19, both pinned skills and candidate status runtime in the dedicated VM.
 Original baseline fixtures remain separate from fresh generation-2 candidate
 workspaces. Consumer cleanup verifies the retained installation and settles
 run-owned temporary effects. Other suites keep their declared cleanup contracts.
@@ -705,7 +701,7 @@ Gaori is optional evidence compression. Each command wraps one authoritative Mak
 | `test-e2e` | `make test-e2e` | pytest | `pytest` |
 | `test-podway-compat` | `make test-podway-compat` | Mixed Python and Podway runtime output | `generic` |
 
-The Podway compatibility command inherits `PODWAY_BIN` from the Gaori process environment. The required invocation is `PODWAY_BIN=<absolute-path-to-extracted-v0.2.17-podway> gaori run test-podway-compat`; this expresses the command and environment rather than bypassing `$use-gaori`. The executing agent must load that skill and let it select the transport and completion-waiting path. An attached MCP path is eligible only when it demonstrably preserves the exact environment input. Changing the agent shell environment does not prove that an already running MCP server received it. When the native contract selects CLI, run it once and await the same process handle. Do not start or restart an MCP server or change host configuration to make MCP eligible. The configured gate allows up to 9000 seconds for the complete native runtime scenario inventory, running the canonical lifecycle alone before the independent batches with at most four executors. The existing scenario and command limits remain 900 and 20 seconds. The configured gate does not use Gaori's shorter ad-hoc default.
+The Podway compatibility command inherits `PODWAY_BIN` from the Gaori process environment. The required invocation is `PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> gaori run test-podway-compat`; this expresses the command and environment rather than bypassing `$use-gaori`. The executing agent must load that skill and let it select the transport and completion-waiting path. An attached MCP path is eligible only when it demonstrably preserves the exact environment input. Changing the agent shell environment does not prove that an already running MCP server received it. When the native contract selects CLI, run it once and await the same process handle. Do not start or restart an MCP server or change host configuration to make MCP eligible. The configured gate allows up to 9000 seconds for the complete native runtime scenario inventory, running the canonical lifecycle alone before the independent batches with at most four executors. The existing scenario and command limits remain 900 and 20 seconds. The configured gate does not use Gaori's shorter ad-hoc default.
 
 ## E2E Environment
 
@@ -932,7 +928,7 @@ UTM VM under its separate authority, using committed matching verification tools
 | ADAPT-18 | Parameterized/extracted promotion receives schema/port and representative flattened native checks. State tested inputs and actual runtime limits; never inherit the source's execution claim or copy its runtime/authority data. | TASK-145 |
 | ADAPT-19 | Legacy canonical/custom/formal state and active snapshots survive the update; unrelated missing templates do not alone block selected-source admission. | TASK-138; TASK-145 |
 | ADAPT-20 | Actual installed startup and due semantic progression work for all seven entrypoints, not only a prepared assignment or copied skill text. | TASK-146 |
-| ADAPT-21 | Plan-only remains read-only; plan-handoff restores exact artifacts and source drift invalidates only affected claims. | TASK-139; TASK-142; TASK-145 |
+| ADAPT-21 | Plan-only remains read-only. Shipped v3 Task, Handler and Squad handoffs hold before start/file creation. Original-release handoff evidence remains bound to its exact artifact and release. | TASK-139; TASK-142; TASK-145 |
 | ADAPT-22 | Commit-success/finalization failure recovers without another commit or false workflow completion. | TASK-142 |
 | ADAPT-23 | Committed driver/fixture and exact installed-candidate checks reject mismatches, missing selected Ouroboros/clipboard authority and pending descendants. Old result files cannot supply a new PASS. | TASK-145; TASK-146 |
 | ADAPT-24 | Source-pinned canonical regressions keep fixed checkpoints. Adaptive smoke derives its checkpoint from the admitted verified binding plus actual native work and fixture oracle, accepting valid different node IDs without accepting missing work or a wrong family. | TASK-145; TASK-146 |
@@ -941,7 +937,7 @@ UTM VM under its separate authority, using committed matching verification tools
 | ADAPT-27 | Reject missing ordinal continuity, incomplete-operation consumption, cross-provider resume, excess confirmation without new authority and delegated final/cold acceptance. An authorized in-session switch preserves findings and authority without requiring unselected providers at startup. | TASK-141; TASK-142 |
 | ADAPT-28 | Positive canonical and composed controls pass. Native-invalid, proven incompatible and valid-but-not-established cases remain distinct; test infeasible guarded paths and practical analysis cost without exhaustive-path assumptions or matching skill prose. | TASK-141; TASK-146 |
 | ADAPT-29 | Preserve applicable adopted-customization obligations and disclose a justified replacement in the existing envelope. Optional reusable templates and historic local files do not become mandatory policies merely by existing. | TASK-138; TASK-139; TASK-145 |
-| ADAPT-30 | Known unmodified reuse keeps existing assessment boundaries, including Goal without a plan Evaluator. New/changed candidates receive exact-target pre-start suitability and truthful bootstrap import; changed basis on re-entry cannot replay an old pass as a fresh assessment. | TASK-139; TASK-141; TASK-142 |
+| ADAPT-30 | Unchanged known reuse carries applicable prior suitability proof. Goal still needs a current independent Anchor plan assessment before Group activation. Changed definitions receive exact-target suitability, and changed planning basis needs current affected assessment. | TASK-139, TASK-141, TASK-142 and EPIC-050 |
 
 ## Squad execution consumer checks
 
@@ -1281,7 +1277,7 @@ separately; local helper tests do not establish functional skill acceptance.
 
 ## Podway v0.2.17 adoption
 
-The current support floor is stable v0.2.17 with no upper bound. The official
+The previous adoption raised the floor to stable v0.2.17 without an upper bound. The official
 artifact gate pins release commit `31cbd110573271ea3376cb07eb961f3dc257a05d`
 and manifest `sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100`.
 Its `aquarium-podway-compatibility.v11` result adds `agent_interaction`:
@@ -1292,7 +1288,7 @@ Normal action recording/completion and three-criterion assessment/decision each
 use two native calls, excluding setup, rejection probes, independent observations
 and recovery. Latency was not measured.
 
-The VM sealer pins the complete official v0.2.17 archive, checksum, provenance,
+The v0.2.17 VM sealer pins the complete official archive, checksum, provenance,
 executable and release-tagged runtime skill. The separate previous-release input
 now pins authentic v0.2.16 bytes. Historical v0.2.14 profiles and v0.2.15/v0.2.16
 qualification records retain their original meaning. Candidate installation,
@@ -1302,6 +1298,64 @@ verification restores its original consumer inventory. Release acceptance retain
 its tested upgraded combination. The [v0.1.23 release evidence and EPIC-037
 closeout](tests/vm/README.md#epic-037-installed-evidence-and-directed-closeout)
 record the exact installed results and their limits.
+
+### v0.2.17 fixture contracts
+
+The prior .v11 qualification used the native contracts and cases below.
+Preserve their source identity when reading old receipts.
+
+Each runtime is a standalone Git fixture under a physical temporary root. The helper snapshots only the verified CLI and uses Direct execution, Output v4, Error v2, observation v6 under contract generation 2 and status v5. It runs one canonical five-Procedure lifecycle pass before independent batches with at most four concurrent fixtures. Existing correction subvariants, selected-route guards, delegation receipts, required evidence, manual and semantic rework, immutable snapshots, plan attachment, paged evidence and stale-token rejection remain required. Fixture outcome checks require committed success lookup and complete-envelope replay; rejected and unknown requests must retain no outcome. Fenced workspace removal must reject the wrong UUID, preserve Git and unrelated files, and return successful already-absent readback on the identical request after deletion. Removal ends runtime outcome retention.
+
+All executed correction subvariants, assertions, generation-2 lifecycle results, per-batch cleanup and removal results are recorded in `aquarium-podway-compatibility.v11`. Scenario and command deadlines remain bounded. Every fixture root is removed on success or failure. No service, socket, runtime-mode selector, legacy account or installed writer is used. Synthetic receipts prove native guards only; provider execution and semantic assessments need separate installed functional verification.
+
+Upgrade fixtures materialize the frozen populated generation-13 Store and generation-15 Stores with the exact v0.2.13, v0.2.14, v0.2.15 and v0.2.16 writer manifests. All must refuse status, doctor, init and UUID-fenced reset while preserving Store and source bytes. An explicitly scoped fixture reset must create a UUID distinct from the seeded Store's UUID and preserve configuration, Procedures, ignore rules and unrelated files. Generation-2 writer errors must identify the known stored release. The manifest fixtures model writer admission; they do not prove an installed upgrade.
+
+Goal and Validation native scenarios also read back the acceptance source,
+authority, and exact candidate before closeout. Member and pre-validation goals
+exercise delegated closeout; the standard Validation pass exercises the continuing
+Epic's delegated handoff. Final Epic closeout and independent Validation retain user
+acceptance. Each normal approval attempt first rejects the option for the wrong
+acceptance source without changing state, then verifies the permitted destination.
+Structural guard tests independently vary goal kind, validation owner, acceptance
+source, and missing evidence. These checks establish routing, not the truth of a
+recorded user decision or delegation.
+
+Further bounded scenarios prove the serial completion contract directly. Task coverage includes `unverified` return to fresh review evidence, simultaneous-owner precedence, each sole phase owner, and inconsistent finding totals or owner evidence returning to review. The finding-total case includes a surplus unresolved finding beside a Low bucket. Goal coverage sends the same inconsistency back to evidence capture and also covers complete hardening-deferral traversal and an epic-closeout completion gap stopping for user direction. Goal and Validation coverage exercises both `unmet` and `unverified` completion routes.
+
+War-room qualification also exercises evidence-backed no-work through draft, quality, approval, documentation and assessment. It verifies that work-classification and corrective-proposal nodes are not visited on that route. These fixture decisions prove Procedure reachability and guards; Master still verifies the diagnostic judgment and actual skill handoff.
+
+## Podway v0.2.19 adoption
+
+The supported stable floor is v0.2.19 on Apple Silicon macOS without an
+upper version bound. Qualify the official v0.2.19 artifact at
+`669c6f86866df4141af54970b24a59c0f1ea3f55` and manifest
+`sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
+Use Store 16 and explicit Gen2. TASK-239 moves the harness to
+`aquarium-podway-compatibility.v12`, seals authentic v0.2.17 previous
+inputs and both fixed v0.2.19 skill trees, and adds the v3 fixtures.
+
+Require strict authoring/preview and joined-interface coverage for the five
+managed pairs and packaged Handler/Squad pairs. Verify v2 definition refusal,
+declaration bounds, unguarded replan and worktree escape refusal. Runtime
+qualification covers all five [Design Regression paths](plugins/aquarium/references/adaptive-execution.md#design-regression),
+Group lifecycle and prior-work/3+1 continuity, stopped proof refusal, stale
+cursor and selection refusal, safe refine skip, Base pre-write Design/War Room
+approvals, scoped evidence pagination, delegation, Store refusal and approved
+fenced/unfenced reset, and the v0.2.19 HANDS cases. Preserve earlier negative
+and installed results at their original identities. TASK-240 runs the official
+exact-artifact gates. The dedicated UTM rehearsal and Master observations
+remain installed/manual acceptance evidence.
+
+The temporary opt-in smoke is:
+
+~~~bash
+python3 -B tests/smoke_adaptive_runtime_v3.py --podway <physical-absolute-v0.2.19-binary>
+~~~
+
+Run it only from a physical disposable Git checkout under `/tmp` without
+`.podway/runtime`, using the verified official executable. TASK-239 folds
+the smoke cases into `tests/podway_runtime_qualification.py`. A smoke pass
+covers the selected disposable scenarios only.
 
 ## Single-project setup verification
 

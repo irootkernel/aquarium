@@ -21,7 +21,7 @@ Aquarium is distributed as one Codex plugin whose declarative workflows coordina
 ## Adaptive definitions and execution
 
 [EPIC-026: ADAPT](../roadmap/README.md#epic-026-adapt-goal-adaptive-procedure-orchestration)
-selects suitable existing Procedures or prepares complete Procedure v2 definitions
+selects suitable existing Procedures or prepares complete Procedure v3 Base and Execution Group v1 definitions
 before native admission. The
 [adaptive contract](../../plugins/aquarium/references/adaptive-procedures.md)
 separates definition bindings from existing native execution and progress. It
@@ -43,9 +43,9 @@ dispatch. Settled finalization additionally requires current affected Evaluator 
 native evidence and returns no dispatch.
 Grouped post-use preservation offers and specifically consented post-finalization
 library publication use the existing source and authority boundaries. Cross-family
-recovery checks and guest tooling cover all seven entrypoints. The
+recovery checks cover all eight entrypoints. Installed guest verification is separate. The
 [testing contract](../../TESTING.md#adaptive-acceptance-scenarios) separates their
-source and installed evidence. Existing sessions retain their admitted contracts;
+source and installed evidence. Retained v3 sessions keep their exact pair and binding. Incompatible old sessions stay with their original compatible writer;
 managed sources change only through an authorized update.
 
 ## Exact Authorities

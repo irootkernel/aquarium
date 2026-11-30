@@ -30,20 +30,27 @@ locking, runtime installation, and retention rules are owned by the
 
 ## Managed Podway Procedures
 
-| Procedure ID | Version | Owner | Recorded lifecycle |
-| --- | --- | --- | --- |
-| `aquarium-task-v2` | `34` | `task-handler` | Selected plan input, implementation, refinement, typed verification, route-specific entry, operation, evidence, provenance, backend, recovery, completion, finding, owner, Low-settlement, goal-assessment, approval, and closeout decisions |
-| `aquarium-goal-v2` | `37` | `epic-handler` | One member task, pre-validation remediation, or final closeout goal with route-specific operation and evidence decisions, separate delegated and waived finding confirmation, lifecycle-safe recovery, completion, hardening deferral, Low settlement, and path-bound assessment and closeout |
-| `aquarium-validation-v2` | `36` | `epic-handler` and `epic-validator` | Baseline, severity-aware audit, namespaced obligation composition, and serial route binding, assessment, provenance, backend applicability, recovery, finding confirmation, completion, required-evidence, blocker, Low-settlement, and path-bound assessment decisions |
-| `aquarium-design-v2` | `12` | `new-project`, `new-feature`, and `refactor` | Context, discovery, draft, challenge, guarded phase-owner quality, approval, application, assessment, and closeout with action guidance |
-| `aquarium-war-room-v2` | `12` | `war-room` | Baseline or reproduction, investigation, semantic cause and scope decisions including evidence-backed no-work, guarded proposal quality, approval, documentation, assessment, and closeout with action guidance |
+Each managed Base and Default Group has native document version `"1"`.
+The member IDs are their filename stems. The v3 binding pins both native
+tuples and both raw sources. Managed source updates apply only to successors.
 
-Procedure source bytes live under [`plugins/aquarium/assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/). The version belongs to the Procedure document, not the Aquarium plugin version, and an active session retains the immutable snapshot with which it started.
+| Base | Default Group | Default consumer |
+| --- | --- | --- |
+| `aquarium-task-v3.yaml` | `aquarium-task-default-v3.yaml` | `task-handler` |
+| `aquarium-goal-v3.yaml` | `aquarium-goal-default-v3.yaml` | Managed Goal |
+| `aquarium-validation-v3.yaml` | `aquarium-validation-default-v3.yaml` | `epic-validator` and managed Validation |
+| `aquarium-design-v3.yaml` | `aquarium-design-default-v3.yaml` | `new-project`, `new-feature`, `refactor` |
+| `aquarium-war-room-v3.yaml` | `aquarium-war-room-default-v3.yaml` | `war-room` |
+
+See the [managed inventory](../../plugins/aquarium/assets/podway/procedures/)
+and the [dedicated Handler and Squad packages](../../plugins/aquarium/references/adaptive-procedures.md#packaged-epic-handler-task-goal).
+Active admission requires `podway.procedure/v3` plus
+`podway.execution-group/v1` and refuses legacy bindings.
 
 ## Inspectors and Helpers
 
 Repository inspection with `--include-project-toolchains` adds
-`project_toolchains` to its existing v25 result. General setup and a scoped mise
+`project_toolchains` to its v26 result. General setup and a scoped mise
 request select it; unrelated component and bundle continuations omit it. It
 contains configuration states, exact or unresolved declarations,
 separate native minimum/support declarations, inherited-PATH observations, mise
@@ -59,10 +66,10 @@ identities are preserved. No incompatible shape change is introduced. See
 
 | Entrypoint | Input | Success schema | Behavior |
 | --- | --- | --- | --- |
-| `dev-setup-global/scripts/inspect_global_tools.py` | Optional existing working directory, repeatable component scope and Codex homes, command timeout, Ouroboros release verification, and Sorage initialization diagnosis | `aquarium-dev-setup-global-inspection.v9` | Selected user-global CLI, paired-skill, service, global MCP, writing-skill, Lore, Ouroboros, `aquarium-status`, and `aquarium-python` inspection without requiring or reading repository configuration |
+| `dev-setup-global/scripts/inspect_global_tools.py` | Optional existing working directory, repeatable component scope and Codex homes, command timeout, Ouroboros release verification, and Sorage initialization diagnosis | `aquarium-dev-setup-global-inspection.v10` | Selected user-global CLI, paired-skill, service, global MCP, writing-skill, Lore, Ouroboros, `aquarium-status`, and `aquarium-python` inspection without requiring or reading repository configuration |
 | `tools/aquarium-python/runtime.py` | `inspect`, approved `install --approve-install`, or `run <plugin-relative-script> [args]` | `aquarium-python-runtime/v1` | Shared user-global dependency environments keyed by lock digest; structured runtime results use stdout and failures exit 2. Only missing/broken environment status carries a global setup continuation. Helper process streams and status pass through after exec. See [runtime contract](../../plugins/aquarium/references/python-runtime.md). |
 | `dev-setup-global/scripts/inspect_skill_inventory.py` | Official recursive tree JSON on stdin, resolved `--tree-sha`, and `--skill-path` | `aquarium-skill-inventory/v1` | Selects every regular file in the complete skill subtree; rejects invalid metadata or selection with `error.code=invalid_inventory` and exit 2. Commit provenance, fetch and payload digest verification remain caller-owned. |
-| `dev-setup/scripts/inspect_tools.py` | Repository plus optional component/MCP flags including Haepari readiness and explicit `--include-project-toolchains`, or selected Podway source/resume flags described below | `aquarium-dev-setup-inspection.v25` | Default repository/tool inventory, selected project toolchain facts, or selected-only Podway admission, with separate native runtime, managed-library and selected-definition results. Gaori timeout readiness is structural: positive finite or absent values do not prove a command fits the host deadline. |
+| `dev-setup/scripts/inspect_tools.py` | Repository plus optional component/MCP flags including Haepari readiness and explicit `--include-project-toolchains`, or selected Podway source/resume flags described below | `aquarium-dev-setup-inspection.v26` | Default repository/tool inventory, selected project toolchain facts, or selected-only Podway admission, with separate native runtime, managed-library and selected-definition results. Gaori timeout readiness is structural: positive finite or absent values do not prove a command fits the host deadline. |
 | `docs-setup/scripts/inspect_docs.py` | Exact absolute Git root | `aquarium-docs-inspection/v2` | Minimal read-only discovery of documentation roles, explicit roadmap units and lifecycle links, exclusions, and unambiguous structural conflicts |
 | `test-setup/scripts/inspect_testing.py` | Exact absolute Git root | `aquarium-test-setup-inspection.v1` | Static Make/Bun test-contract discovery, validated profile ownership, reachable stage handlers and conservative nested manifest candidates without executing project code |
 | `test-setup/scripts/run_prepared.py` | Approved repository root and command after `--` | Native command streams and exit status; preflight refusal exits 2 | Physical repository-membership refusal and explicit missing-runtime check before non-installing mise execution; repository-owned adoption requires the exact setup proposal |
@@ -71,9 +78,13 @@ identities are preserved. No incompatible shape change is introduced. See
 | `release-handler/scripts/inspect_release_notes.py` | Repository, expected version, and release baseline | `aquarium-release-notes-inspection/v1` | Inventories cumulative release-note enrollment and candidate delta |
 | `release-qa/scripts/manage_release_qa.py` | Versioned full-pass, preparation, admission, or finish JSON | `aquarium-release-qa-confirmation-record/v3`, `aquarium-release-qa-confirmation-manifest/v3`, `aquarium-release-qa-confirmation-claim/v2`, `aquarium-release-qa-confirmation-settlement-admission/v1`, or `aquarium-release-qa-confirmation-result/v2` | Creates immutable QA matrices, binds exact remediation and finding-to-scenario coverage, admits one digest-bound settlement per claim, and persists one immutable terminal result |
 | `release-handler/scripts/inspect_publication_state.py` | `aquarium-release-publication-observation/v5` JSON on standard input | `aquarium-release-publication-state/v5` | Checks the repository-resolved expected title, local main, both remote ancestry relations, tag, stable hosted Release, and exact or approved QA-neutral binding; a proven remote descendant can finish publication at the original release SHA |
-| `tests/verify_podway_compatibility.py` | Exact official v0.2.17 `PODWAY_BIN` selected by Make | `aquarium-podway-compatibility.v11` | Runs the single Direct CLI in at most four disposable Git fixtures, binds source/manifest/CLI and Aquarium identities, preserves the full five-Procedure correction and lifecycle scenario inventory, and verifies generation-2 lifecycle templates, stale start fences and archival replay, citation diagnostics, declaration rejection, workspace/session outcome recovery, legacy/writer refusal and reset, and fenced workspace removal with already-absent readback |
+| `tests/verify_podway_compatibility.py` | Transitional v0.2.17 `PODWAY_BIN` selected by Make until TASK-239 | `aquarium-podway-compatibility.v11` | Runs the single Direct CLI in at most four disposable Git fixtures, binds source/manifest/CLI and Aquarium identities, preserves the full five-Procedure correction and lifecycle scenario inventory, and verifies generation-2 lifecycle templates, stale start fences and archival replay, citation diagnostics, declaration rejection, workspace/session outcome recovery, legacy/writer refusal and reset, and fenced workspace removal with already-absent readback |
 | `tests/vm/profiles/validate_profiles.py` | Explicit profile or inventory JSON paths | `aquarium.vm-profile-validation/v1` | Validates `aquarium.vm-profile/v1` component, capability, provenance, starting-state and cleanup contracts, and `aquarium.vm-inventory/v1` inventories; profile filenames confer no acceptance |
 | `tests/vm/host_wrapper.py` and `tests/vm/host_bundle.py` | Explicit host `make test-vm-host` parameters (`HAEPARI`, `RESOURCE`, `MODE`, `SUITE`, `RUN_DIR`, `GUEST_CONTEXT`) and environment | `aquarium.vm-host-run/v1` in `run.json`, `aquarium.vm-host-inputs/v1` in sealed `harness/inputs.json`, and `haepari.job/v2` specs | Seals committed plugin and prior-release artifacts, Git history, recipes, profiles and locked requirements; persists keys/specs before submission; reconnects to the same Job; emits stdout observations and verifies exported native and consumer results |
+
+The pending TASK-239 `aquarium-podway-compatibility.v12` gate targets exact
+official v0.2.19 and the v3 pairs. Follow [TESTING](../../TESTING.md#podway-v0219-adoption)
+for required compatibility and installed follow-up. .v11 is the prior harness.
 
 The v11 compatibility result includes `agent_interaction`, `outcome_recovery` and `upgrade_scenarios` beside the retained lifecycle, correction-matrix and workspace-removal results. These are native disposable-fixture assertions, not installed skill acceptance.
 
@@ -83,7 +94,7 @@ The v1 test inspector exposes `make.output_unverifiable` for output uncertainty 
 
 The global Gaori entry exposes `status_skill` for the optional `use-gaori-status` installation, using the same inspection shape as `paired_skill`. Its health does not change `cli`, `paired_skill`, or `global_mcp`. Repository inspection checks only its canonical path in `trusted_global_skills`.
 
-The global v9 payload separates shared components from home-scoped Ouroboros integration. Sanho, Mulgae, Gaori, Sorage, Podway, Dolgorae, and Haepari are wrapped objects with a normalized `cli` member and any applicable `paired_skill`, `global_mcp`, `installation_prerequisites`, `identity`, `identity_probe`, `initialization_status`, or `initialization_probe` members. A paired skill is `configured` only when its single valid installation is the canonical `~/.agents/skills/<name>` target; an installation found only in another known Codex skill root or duplicated across roots is `degraded` so global setup can propose canonical migration or cleanup. Lora, Deslop, Humanizer, and im-not-ai remain flat component objects with a top-level `status` and component-specific `skills`, `agent_skill`, `probes`, MCP, or runtime fields. Lora requires its single valid `lore-commits` and `lore-query` installations at `~/.agents/skills/lore-commits` and `~/.agents/skills/lore-query`, and Deslop requires its single valid installation at `~/.agents/skills/deslop`; an alternate-root or duplicate installation degrades the component. im-not-ai uses the active Codex home's `skills/humanize-korean` target. A copy in another Codex home is independent, while a copy in `~/.agents/skills` is a duplicate.
+The global v10 payload separates shared components from home-scoped Ouroboros integration. Sanho, Mulgae, Gaori, Sorage, Podway, Dolgorae, and Haepari are wrapped objects with a normalized `cli` member and any applicable `paired_skill`, `global_mcp`, `installation_prerequisites`, `identity`, `identity_probe`, `initialization_status`, or `initialization_probe` members. A paired skill is `configured` only when its single valid installation is the canonical `~/.agents/skills/<name>` target; an installation found only in another known Codex skill root or duplicated across roots is `degraded` so global setup can propose canonical migration or cleanup. Lora, Deslop, Humanizer, and im-not-ai remain flat component objects with a top-level `status` and component-specific `skills`, `agent_skill`, `probes`, MCP, or runtime fields. Lora requires its single valid `lore-commits` and `lore-query` installations at `~/.agents/skills/lore-commits` and `~/.agents/skills/lore-query`, and Deslop requires its single valid installation at `~/.agents/skills/deslop`; an alternate-root or duplicate installation degrades the component. im-not-ai uses the active Codex home's `skills/humanize-korean` target. A copy in another Codex home is independent, while a copy in `~/.agents/skills` is a duplicate.
 
 Humanizer exposes `supported_range: ">=2.11.1"` and accepts a stable frontmatter version at or above that floor. im-not-ai exposes `supported_range: ">=2.3.2"`; its generated Codex skill has no version field, so offline `version` and `version_supported` remain null and exact-tree freshness belongs to global setup's selected-release comparison. Both structural inspections permit additional regular skill files because the selected upstream release owns the exact file set; setup compares the full selected source and target trees. A sole active-home Humanizer copy is a valid structural candidate, and a sole shared copy remains the fallback. The inspector cannot establish which target the selected Humanizer release documents. A Humanizer copy at both targets is a duplicate; copies in inactive Codex homes are independent. Ouroboros reports `legacy_shared_skills` for shared copies matching a selected package skill name and separate same-name `shared_skill_conflicts`; either degrades home readiness.
 
@@ -101,7 +112,7 @@ Automatic home resolution failures retain the original path spelling with `home_
 
 The native package resolver runs once through the uv-tool interpreter beside the selected CLI, with isolated Python imports; unresolved or mismatched package assets cannot establish rules/skills health. Rules and skills are compared separately from the aggregate Codex doctor.
 
-The global v9 inspector selects among 16 components. The `tools["herdr-zcode"]` member contains `selection_state`, `cli`, `desktop`, `installation_prerequisites` and `paired_skill`. Selection distinguishes `missing`, `path_only`, `canonical_only`, `path_matches_canonical`, `path_shadows_canonical`, `unsafe_path`, `unsafe_canonical` and `path_with_unsafe_canonical`. The canonical launcher may link to its expected npm package. Installation acceptance requires the effective PATH launcher to match the canonical package.
+The global v10 inspector selects among 16 components. The `tools["herdr-zcode"]` member contains `selection_state`, `cli`, `desktop`, `installation_prerequisites` and `paired_skill`. Selection distinguishes `missing`, `path_only`, `canonical_only`, `path_matches_canonical`, `path_shadows_canonical`, `unsafe_path`, `unsafe_canonical` and `path_with_unsafe_canonical`. The canonical launcher may link to its expected npm package. Installation acceptance requires the effective PATH launcher to match the canonical package.
 
 The `cli` fields are `catalog_status`, `setup_supported`, `installed`, `status`, `version`, `version_supported`, `native_capabilities_verified`, `min_zcode_app_version` and `version_probe`. A selected safe executable sets `installed`. `status=installed` requires stable v0.2.0+, valid `minZcodeAppVersion` ≥3.18.2, `tui` and `core` runtimes, `osc7501=true` and the `core`, `osc7501`, `catalogFile`, `prepareIsolated` and `checkDesktop` capabilities. `--check-desktop --json` runs independently of `--version --json`. `desktop` contains `status`, `compatible`, `app_version`, `min_zcode_app_version`, `node_version`, `electron_version` and `probe`. Contradictory verified minimums set `desktop.probe.reason=desktop_minimum_mismatch`, `probe.ok=false` and Desktop `status=unverifiable` with null compatibility. CLI results remain independent.
 
@@ -113,24 +124,42 @@ The global inspector's repeatable `--component` option selects only the named co
 
 `dev-setup-global` starts with version-only Sorage inspection. Selected initialization/readiness diagnosis calls native preflight and exposes a sanitized `preflight_probe` globally or `probes.preflight` locally. Reports retain status and severity counts, without private messages or IDs. Native success-envelope exits 75/78 are valid diagnostic outcomes. Only compatible storage admits doctor and subsequent repository resolution. The existing preparation-confirmation flag changes only the upgrade preparation reason; it never bypasses native preflight. The [catalog](../../plugins/aquarium/references/tool-catalog.md#sorage) owns upgrade and recovery. Repository `--expected-sorage-mcp global|local|none` uses the existing three-view requested-scope contract, with `tools.sorage.mcp_registration`; global Sorage exposes `global_mcp`.
 
-The repository inspector's v25 Podway entry exposes `identity`, `probes.identity` and an always-present `migration_kinds.runtime_contract` boolean. The latter identifies native legacy-Store or writer-manifest refusal; other configuration errors retain their native reason and remain degraded. Its default inventory payload exposes exactly fourteen `trusted_global_skills` entries: `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, `use-haepari`, `lore-commits`, `lore-query`, `deslop`, `humanizer`, and `humanize-korean`. Each entry contains only `canonical_path`, `present`, and `verification_scope: "presence_only"`. The `humanize-korean` path belongs to the active Codex home. Humanizer uses a sole active-home copy when present and otherwise the shared target; the other entries use `~/.agents/skills`. The same presence-only object replaces `tools.<name>.agent_skill` for Sanho, Mulgae, Gaori, Sorage, optional Podway, and opt-in Haepari. Its `tools` object excludes Dolgorae, Lora, Deslop, Humanizer, im-not-ai, and Ouroboros because those components belong to the global inspector.
+The repository inspector's v26 `tools.podway` entry exposes `identity`,
+`probes.identity`, `managed_procedures` and five `managed_pairs` with `base`,
+`group`, `interface_compatible` and `status`. `migration_kinds.runtime_contract`
+reports native legacy Store/writer refusal. `procedure_v3` diagnoses old
+managed paths and can coexist with ready v3 pairs. `product_rename` blocks
+aggregate readiness.
 
-Each `tools.podway.managed_procedures` entry reports immutable file provenance
-through `source_state` and `update_explanation`, while
-`handler_contract_status` (`compatible`, `unqualified`, `incompatible`, or
-`not_checked`) and stable `handler_contract_reasons` describe whether the
-installed graph exposes the structural nodes, items, and routes consumed by
-current Aquarium handlers. A Podway-valid same-ID customization remains
-`valid_customization`; an unrecognized semantic graph or incompatible handler
-contract independently keeps readiness degraded and is never overwritten by
-inspection.
+`trusted_global_skills` contains 15 presence-only entries:
+`use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`,
+`use-gaori-status`, `use-sorage`, `use-podway`, `create-podway-procedure`,
+`use-haepari`, `lore-commits`, `lore-query`, `deslop`, `humanizer` and
+`humanize-korean`. Each object contains `canonical_path`, `present` and
+`verification_scope: "presence_only"`. Humanize-korean uses the active Codex
+home. Humanizer uses its sole active-home copy when present and otherwise
+the shared target. Other entries use `~/.agents/skills`. Repository tools
+retain their existing ownership boundaries. Podway `agent_skills` contains
+both entries, `agent_skill` aliases `use-podway` and `global_skill_readiness`
+checks both. Global v10 `tools.podway.paired_skills` verifies the fixed
+v0.2.19 file lists and hashes. The singular `paired_skill` retains the
+runtime skill view. Later supported CLI releases keep the same two pins.
 
-Task, Goal, and Validation entries also report `review_route_readiness` for each
-current route as `ready`, `unavailable`, or `unverified`; Design and War Room
-entries report an empty map. The inspector qualifies the snapshot's declared
-routes only after native checks and overall readiness pass. A prior-canonical
-snapshot may remain generally compatible while a newer route is unavailable.
-This setup inspector requires PyYAML and readable declarations to qualify routes. Routine managed-session admission checks the selected route against the exact installed Procedure snapshot after its native and handler-contract checks, without running global setup diagnosis.
+Each `tools.podway.managed_procedures` member reports source provenance
+and `handler_contract_status` as `compatible`, `incompatible` or
+`not_checked`, with `handler_contract_reasons`. Pair readiness requires
+both member shapes, compatible interfaces, tracked files and canonical or
+valid-customization state. It is reported under `managed_pairs`. Aggregate
+readiness requires all five pairs, tracked configuration, healthy runtime
+and absence of `product_rename`. When v3 files are absent, detected migration
+still makes readiness `degraded`. `procedure_v3` can coexist with ready v3 pairs.
+
+Each member's `review_route_readiness` has `mulgae`, `herdr`,
+`subagent-review` and `waived` entries. The inspector sets them to `ready`
+only with a qualified pair in a healthy, tracked workspace and the pinned
+`review-route-binding-check` in both applicable scopes. Otherwise they are
+`unverified`. Design and War Room report the same four `unverified` entries.
+Actual selected execution independently verifies that route and binding.
 
 When a repository component depends on a missing or degraded user-global MCP registration, the inspector reports the recommendation `continue_with_dev_setup_global`. Repository workflows use the same continuation for unavailable or unready user-global services and do not repair either class locally.
 
@@ -149,7 +178,7 @@ The release-QA evidence lifecycle accepts `aquarium-release-qa-cluster-result/v1
 ## Adaptive definition interfaces
 
 The [shared adaptive contract](../../plugins/aquarium/references/adaptive-procedures.md)
-owns `aquarium.procedure-binding/v2`, `aquarium.procedure-fragment/v2`, their
+owns `aquarium.procedure-binding/v3`, `aquarium.procedure-fragment/v3`, their
 closed JSON schemas and necessary native declaration signatures. The shared
 Python helper parses definitions, calculates canonical UTF-8 JSON identities,
 extracts native recovery tuples and checks declaration slices with typed aliases.
@@ -178,39 +207,86 @@ source SHA, coverage plan and outstanding qualification. This interface performs
 no session operation or generated-source adoption and changes no handler default.
 
 The [adaptive launcher](../../plugins/aquarium/shared/manage_adaptive_procedure.py)
-accepts `inspect`, `retain`, `resume`, `context`, `transition-plan`, `transition` or `transition-recover` with the owning repository and invoking entrypoint. The native path requires every approved root and applicable selected review route. Design `--podway-opt-out` and non-Git `new-project` return `podway-inapplicable` before native imports or discovery, without roots, source, qualification, binary or session. Inspect/retain take a source;
+accepts `inspect`, `retain`, `resume`, `context`, `transition-plan`, `apply` or `transition-recover` with the owning repository and invoking entrypoint. The native path requires every approved root and applicable selected review route. Design `--podway-opt-out` and non-Git `new-project` return `podway-inapplicable` before native imports or discovery, without roots, source, qualification, binary or session. Inspect/retain take a source;
 retention also takes an approved write root. It emits JSON with source/binding,
 retention disposition and actual session context, or a distinct failure status.
 An optional bootstrap reference is a cross-check. It uses native check/preview for
 the actual canonical digest, separately verifies source-file SHA-256, and requires
 the supported frozen known-source/reference contract. Changed/new qualification
 uses exact binding and ordinary suitability context. Task, Goal, Validation, Design and Diagnosis use the activated mapped consumer. Inspect/retain/resume/context perform no session mutation. Explicit transition actions follow the consented atomic contract below; no action installs tools. On the native path, invoke helpers through the [shared Aquarium Python runtime](../../plugins/aquarium/references/python-runtime.md), which supplies YAML and `jsonschema` without project packages. Missing/broken environments return `missing-prerequisite` with a scoped global setup continuation. Direct stdlib opt-out/non-Git entrypoints remain available before runtime lookup.
-The setup inspector's explicit selected mode lazily imports these helpers,
-preserves full managed-library diagnostics and exposes selected/runtime readiness
+The setup inspector's explicit selected-source mode lazily imports these helpers
+and invokes the Podway inspector with `check_managed=False`, skipping the full
+managed library inventory. It reports selected and native runtime readiness
 separately. Selected-provider readiness stays with its existing review-route owner.
 
-`inspect --graph` adds a read-only [source projection](../../plugins/aquarium/references/adaptive-procedures.md#inspect-a-selected-graph) through the selected inspector. Its `graph` carries the entry, ordered placements and definitions, evidence selectors, typed predicates, routed edges, manual targets, role and effect declarations, and exact source/binding/native and retention provenance. Exit 0 `ready` means the inspected selection passed its checked qualification basis (or, for `--installed-package`, known-source package identity) and has no observed session conflict. Exit 2 `assessment-required` includes the exact pending scope and a graph for planning. Exit 2 `session-conflict` includes the observed session, `qualification_status` and the graph of the inspected source. Hard failures omit `graph`, including a sole retained native-tuple match with a different canonical binding ID (`source-drift`). The flag is specific to `inspect`. No-flag launcher and dev-setup output schemas are unchanged.
+`inspect --graph` with explicit sources requires `--source`, `--group`
+and `--binding`. `retain` additionally requires `--qualification` and
+`--write-root`. The static registered-package form of `inspect --graph
+--installed-package <base-locator>` pins Base, Group and binding using
+`known-sources-v3.json` and `mapping_version: "3"`. Use
+`adaptive/reusable/epic-{handler,squad}-{goal,validation}-v3.yaml` with
+the matching entrypoint, repository and roots. It rejects explicit source,
+Group, binding, qualification and review-route flags. Both graph forms
+return `qualified-graph` with `generation: 3`, exact member keys, structural
+proof, native previews, documents, artifact pins and `activation: not-performed`.
+The graph does not probe live workspace, session or retention state.
+A retained bundle contains `procedure.yaml`, `group.yaml` and `binding.json`.
 
-`inspect --graph --installed-package <registry-locator>` selects a registered
-Epic Handler or Squad Goal or Validation without writing worktree files or
-refreshing the Git index. Pair `--entrypoint epic-handler` or
-`--entrypoint epic-squad` with its own `adaptive/reusable/epic-*-{goal,validation}.yaml`
-locator. Cross-owner and legacy locators are refused. The locator form rejects
-`--source`, `--binding`, `--qualification` and `--podway-opt-out`.
-Graph provenance includes `installed_package` with its `locator` and
-`status: pinned`. Here `ready` and `qualification_status: qualified-known`
-report package identity and current session scope. The Squad response also
-includes `structural` with the current proof status and exact source, binding,
-graph, native tuple, review route and context basis. Use both compatible
-results before P06 and recheck current suitability at P07. Retain and resume
-use their original interfaces.
+The [atomic transition interface](../../plugins/aquarium/references/adaptive-execution.md#consented-atomic-supersede)
+plans with `transition-plan --transition-input <request>` and returns
+`consent-required` with the exact frame, successor bundle ID and input digest.
+Approved preserve-start uses `apply --operation-input` with actual consent.
+`transition-recover --transition-input <same-request>` finds the retained
+outcome under the original key and verifies current readback. The v3 wrapper
+rejects `--replay`. A lookup miss holds `outcome-unknown`. Keep the exact
+operation in the ordinary local record. Begin the successor separately.
 
-The shared [atomic transition interface](../../plugins/aquarium/references/adaptive-execution.md#consented-atomic-supersede) uses `--transition-input <json>`, `--qualification <ordinary-context.json>` and, for execution/recovery, `--consent <json>`, with the same repository, roots, entrypoint and Podway executable. Planning returns exit 0 `replacement-consent-required` and an exact checkpoint/disclosure without native mutation. Actual approved `transition` performs only native preserve-start; `transition-recover` looks up that original key and reconciles lineage/current state before optional identical replay with `--replay`. Success returns exit 0 `superseded-prepared-resolved`, no dispatch and separately authorized begin pending. A lookup miss with unchanged predecessor readback and no `--replay` returns exit 0 `same-request-replay-available`, the retained `checkpoint` and no dispatch or mutation; it is not a completed transition. Explicit `--replay` is required to submit the original request. Failures exit 2 with typed status, including absent consent, stale consent, native conflicts and `outcome-unknown`. Checkpoint/request data stays in ordinary local orchestration records; no central database, universal report or new authority is created.
+### Scoped v3 requests and results
+
+Native helper `--generation 3` is the only supported Aquarium generation.
+Supply `--source` and `--group` with the exact v3 binding for explicit source
+inspection or retention. `apply --operation-input` accepts closed
+`aquarium.adaptive-apply-input/v1` with `schema`, `command`, `expected`,
+`idempotency_key` and `input`. `expected` contains `workspace_uuid`, `cursor`,
+`bundle_id` and `operation`. The cursor contains `session`, `session_revision`,
+`attempt`, `goal_revision` and `selected_group`. A scoped operation pins `node`
+and `digest`. See the [apply and receipt contract](../../plugins/aquarium/references/adaptive-execution.md#scoped-apply-and-effect-receipts)
+for null lifecycle fields and command-specific input. Verify declared contracts
+before mutation and actual responses afterward. For a mismatch, recover
+by original key and current readback. `--replay` is refused and missing
+outcomes hold as `outcome-unknown`.
+
+`podway --contract-generation 2 version --json` reports flat version inventory.
+`podway --contract-generation 2 --json version --identity` supplies the
+structured version-result v2 and writer manifest. Gen2 `observe` returns
+`podway.observation-result/v8` and its supported wrapped mutations use
+`podway.mutation-observation-result/v2`. Setup status uses observation v7 or
+scoped compact/verbose v1. Start, cursor changes and authoring report
+`podway.successor-session-start-result/v1`,
+`podway.successor-cursor-mutation-result/v1` and
+`podway.successor-authoring-result/v1` where applicable. Use `--if-cursor`
+for current cursor-fenced argv. Atomic recording and assessment take
+`podway.scoped-item-record-many-input/v1` and
+`podway.scoped-criterion-assessment-input/v1` with the scoped stdin context.
+
+`evidence read --source <node|@plan|@execution-result> --item <id>` returns
+`podway.scoped-evidence-read-result/v1` under Gen2 JSON in the exact worktree.
+Check consumer, source attempt, session and item revisions and digest before
+composing pages. On a stale token, re-observe and restart.
+
+Podway v0.2.19 `init` omits `default_preset`. `start --procedure` and
+`procedure preview` accept contained absolute paths. The minimal
+`procedure scaffold --template minimal` emits `custom-procedure-v3`
+with a distinct digest. Human `status` and `next` summarize guidance, while
+automation uses machine output. Read the original expected/actual digest and
+refresh recipes in dry-run `podway.procedure-digest-mismatch-details/v3`.
+TASK-239/240 own exercise and qualification of these behaviors.
 
 ## Selected Podway CLI contract
 
 The repository inspector enters selected mode only with one of
-`--selected-podway-source <path>` or `--resume-selected-podway`. Supply
+`--selected-podway-source <base>` or `--resume-selected-podway`. For an explicit
+source supply `--podway-group <group>` and `--podway-binding <binding>`. Supply
 `--repository <path-inside-worktree>`, repeated `--podway-root <root>` for every
 approved searched root, and `--podway-entrypoint <handler>`. The eight entrypoint
 values are `task-handler`, `epic-handler`, `epic-squad`, `epic-validator`, `new-feature`,
@@ -224,7 +300,7 @@ documented command timeout. Selected mode does not require `--include-podway` an
 does not probe other providers. Supplying selected-only options without a selected
 mode, or omitting roots/entrypoint, is an argument error.
 
-Selected mode returns `schema_version: aquarium-dev-setup-inspection.v25`,
+Selected mode returns `schema_version: aquarium-dev-setup-inspection.v26`,
 `inspection_scope: selected-podway`, Git `repository` inventory,
 `tools.podway` and `selected_procedure`. It has no `trusted_global_skills`
 inventory. Missing adaptive dependencies instead return the schema version,
@@ -249,18 +325,19 @@ associated retained candidate was found, while associated missing files or an
 empty exact candidate location are `corrupt`.
 
 The inspector exits 0 for selected `ready`, 2 for selected conflicts or failed
-admission. Typed repository/inspection errors use the existing v25 `error.code`
+admission. Typed repository/inspection errors use the v26 `error.code`
 and `error.message` shape and their declared exit status (2 for invalid arguments
 or repository selection, 1 for failed Git-status inspection). These results never
 authorize repair, replacement or session mutation.
 
-The adaptive launcher takes positional `inspect`, `retain`, `resume`, `context`, `transition-plan`, `transition` or `transition-recover`, required `--repository` and `--entrypoint`, plus applicable `--review-route`. Repeated `--root` is required only on the native path. Optional `--podway-opt-out` is Design-only; an unsupported or absent entrypoint with this flag returns `invalid-arguments` JSON and exit 2 before native imports, discovery or source work. Valid Design opt-out and non-Git `new-project` return `podway-inapplicable` and exit 0 without native dependencies or session requirements. Inspect/retain require `--source`; retain also requires
-`--write-root`. Optional `--bootstrap` and `--customization-basis` have the meanings
-above. `--podway <executable>` overrides PATH discovery. Repository paths resolve
+The adaptive launcher takes positional `inspect`, `retain`, `resume`, `context`, `transition-plan`, `apply` or `transition-recover`, required `--repository` and `--entrypoint`, plus applicable `--review-route`. Repeated `--root` is required only on the native path. Optional `--podway-opt-out` is Design-only; an unsupported or absent entrypoint with this flag returns `invalid-arguments` JSON and exit 2 before native imports, discovery or source work. Valid Design opt-out and non-Git `new-project` return `podway-inapplicable` and exit 0 without native dependencies or session requirements. Inspect/retain require `--source`; retain also requires
+`--write-root`. `--bootstrap` is optional for resume and context with applicable original evidence. `--podway <executable>` overrides PATH discovery. Repository paths resolve
 through `expanduser().resolve()` before applicability checks; native repository paths then resolve to their owning Git root. The launcher emits source/binding, byte size/hash for
 source bytes, lookup diagnostics and actual session context. `retain` returns
 `retained` and may prepare material while disclosing an existing session conflict;
-it does not resolve that conflict. Native inspection and resume success return `ready`; `context` returns the mapped statuses below, and the non-native Design branch returns `podway-inapplicable`. Transition actions use `--transition-input`, `--qualification`, actual `--consent` for execution/recovery, and optional explicit `--replay`, as specified above; their exit-0 statuses are `replacement-consent-required`, `same-request-replay-available` and `superseded-prepared-resolved`. Conflicts and
+it does not resolve that conflict. The v3 `context` returns the current scoped frame and affordances. The
+non-native branch returns `podway-inapplicable`. Use `apply` or readback-only
+`transition-recover` with the exact operation and required consent. Conflicts and
 failures return status/message/interpreter/details JSON and exit 2; success exits
 0. Native runtime diagnostics appear in `details.probes`, and conflicting tuple
 and lifecycle in `details.session`. Argument-parser usage errors exit 2 with
@@ -313,7 +390,7 @@ a distinct JSON failure (exit 2). The shared adaptive contract defines scoped
 phase/global criteria, bootstrap artifact representation, current retention
 authority and in-session reassessment. No helper starts a session or activates a
 handler. Closed optional binding semantic/capability maps retain static custom
-operation definitions inside the existing two-file/hash boundary.
+operation definitions inside the exact Base/Group and binding hash boundary.
 
 Adequate unchanged adaptive reuse uses a candidate's actual `prior_suitability`
 ordinary report together with its exact retained binding/source, current native
@@ -376,12 +453,16 @@ inspector forwards corresponding `--podway-binding` and
 binding path from the retained native tuple before qualification; it does not
 require a bootstrap item to be selected.
 
-On the native path, `context` needs an existing session and the exact ordinary invocation context. It returns `prepared-resolved`, `dispatch-ready`, `coordinator-owned`, `attachment-required`, `stop-before-work`, `terminal-resolved`, `finalization-resolved`, or Design/Diagnosis `approval-required` / `reapproval-required` / `reconciliation-required` and scoped Design `document-review-required`, with native
-status/templates, active items, selected evidence, current role/capabilities,
-due phase skills, original authority and an ordinary v3 dispatch when applicable.
-These document-authority and review statuses return no dispatch. Scoped new-feature uses actual write scope, continuous correction history and final applied-content acceptance; other entrypoints and retained definitions preserve exact-diff approval. A qualified negative-only goal/closeout can record non-achievement or supersession without content acceptance and grants no document effects. Successful read-only resolution exits 0, including these stops and a requested handoff stop. The early `podway-inapplicable` exit-0 branch needs no session and reports `document_write_mode: scoped-worktree` for new-feature or `exact-diff` for new-project/refactor;
-errors retain status/message/details and exit 2. Terminal state does not imply
-achievement. Missing topology preserves the running session; `context` does not replace it. The separate explicitly consented transition actions own that mutation. This context adapter launches no agent and performs no native mutation.
+Native `context` reads the approved v3 work and pair. It reports
+`start-required` for an absent session or `terminal-predecessor` for an
+eligible disposed predecessor. In a selected session it reports lifecycle
+or the scoped status, including `active`, `group-activate`, `group-return`,
+`group-replan` and `await-direction`, with `expected`, operation, plan,
+items, selected evidence, Group selection and affordances. The Coordinator
+binds current assignment and independent role results before apply. Context
+grants no mutation, document approval or commit. Shipped default Markdown
+handoff holds before start or file creation because both endpoints are absent.
+
 Before start, qualification keeps exact raw requirement-source pins. On
 in-session re-entry, it compares the complete extracted criterion/part basis
 with the approved coverage basis while retaining original provenance and report
@@ -701,6 +782,9 @@ For a provisional dispatch, the verified grant supplies the issued
 match the dispatch. A second active grant or a pending Writer holds admission.
 
 ### Reserve a native batch
+
+The flat request examples below describe retained original-release role receipts.
+Active v3 mutation uses the scoped stdin schemas and `apply` above.
 
 Keep the operation `reference` and exact UTF-8 request string in `bytes`,
 including whitespace and entry order. For a fenced mutation supply

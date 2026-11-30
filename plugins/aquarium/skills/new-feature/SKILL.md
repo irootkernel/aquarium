@@ -17,17 +17,31 @@ Resolve the target roadmap's recorded identity contract before allocating an epi
 
 After the approved envelope, use installed upstream `$interview`, `$pm`, or `$seed` only as needed. Before `$pm`, apply the shared [PM file and clipboard boundary](../../references/ouroboros-integration.md#pm-files-and-clipboard): disclose draft writes and obtain authority to replace the clipboard. Produce one coherent epic with ordered work units and explicit ownership. Apply the shared execution-SOT threshold; create or revise one scope-local dossier only when required, otherwise keep the complete execution contract in the roadmap and at most two requirement-bearing canonical documents.
 
-Run upstream `$qa`, adjudicate the draft, recheck current target snapshots and apply the documents within the invocation or approved envelope scope. Do not require a patch artifact, displayed diff or separate application approval. Report actual file links, decisions and validation so the user can review the working tree. Apply requested corrections within the same scope and rerun affected QA and validation. Obtain final acceptance of the applied content before claiming design completion or preparing its delivery-input commit. End with the epic identity, applied paths, validation, and implementation blockers.
+On the Podway path, run upstream `$qa` on the read-only Group draft and
+obtain its separate independent quality assessment. Present the exact
+proposed document diff and wait for Base `approve-diff` before applying it.
+Verify the applied result and obtain separate final applied-content acceptance
+before delivery-input commit. On explicit Podway opt-out, preserve the
+ordinary scoped document application and final applied-content review.
+Report the Epic identity, applied paths, validation and implementation blockers.
 
 Apply the shared QA outcome mapping and [delivery-input commit boundary](../../references/ouroboros-integration.md#commit-approved-delivery-input). Report whether documents are applied or committed before naming the next explicit workflow.
 
 ## Ordinary native orchestration
 
-Follow [Design and diagnosis orchestration](../../references/design-diagnosis-orchestration.md) for ordinary v3 native assignments, grouped independent assessments, original evidence and recovery. Preserve upstream leaf and effect boundaries. New scoped-capable Design bindings use the document-write and applied-content review contract; retained bindings keep their original exact-diff approval contract. No native history, role snapshot or configuration qualification is required. Existing formal snapshots retain their original contracts; source updates do not authorize managed-file rollout.
+Follow [Design and diagnosis orchestration](../../references/design-diagnosis-orchestration.md) for ordinary v3 native assignments, grouped independent assessments, original evidence and recovery. Preserve upstream leaf and effect boundaries. Current v3 bindings require Base pre-write exact-diff approval and independent applied-content assessment. No native history, role snapshot or configuration qualification is required. Existing formal snapshots retain their original contracts; source updates do not authorize managed-file rollout.
 
 ## Adaptive Design execution
 
-Before Podway discovery or source preparation, branch on explicit Podway opt-out and, for `new-project`, non-Git scope. Continue ordinary Executor/Evaluator work with scoped document application and final applied-content review, with Podway inapplicable; do not initialize Git or Podway. On the native path, follow [adaptive Design execution](../../references/adaptive-execution.md#design-entrypoints) for actual fit, exact admission and same-session recovery. Prefer adequate unchanged Design sources and preserve their first due grouped assessment. Keep this entrypoint's artifacts, upstream leaves, selected reviews and effect authority.
-
-
-For fresh scoped work, select a scoped-capable Design source. A retained exact-diff source is not adequate for that application model. If no qualified scoped source is available, report the needed released managed update through dev-setup; never patch managed files or ask for a diff approval as a workaround. Existing sessions continue under their retained contract.
+Resolve explicit Podway opt-out before Podway discovery.
+On the Git-backed Podway path, select the qualified `aquarium-design-v3`
+Base and `aquarium-design-default-v3` Group with a v3 binding. Preserve
+read-only design scope and due upstream approvals. The Group owns discovery,
+draft and QA and an independent Evaluator owns `assess-quality`. At
+`discover` and `quality` the Coordinator owns the secondary direction, scope
+and authority evidence. Use Base `approve-diff` for the exact proposed
+canonical document writes and independently assess the applied result.
+A changed draft or scope follows the [Design Regression contract](../../references/adaptive-execution.md#design-regression).
+Keep implementation and delivery-input commit separately authorized.
+Use the [mapped Design path](../../references/adaptive-execution.md#design-entrypoints)
+for selection and same-session recovery.

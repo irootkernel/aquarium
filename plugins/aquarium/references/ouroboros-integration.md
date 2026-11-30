@@ -22,7 +22,10 @@ Treat returned paths as draft locations, verify them against the approved destin
 
 ## Use Podway as the Outer Workflow
 
-For a Git-backed invocation, use Podway by default through [podway-integration.md](podway-integration.md). `new-project`, `new-feature`, and `refactor` select a qualified Design Procedure through [adaptive Design execution](adaptive-execution.md#design-entrypoints), preferring adequate unchanged `aquarium-design-v2`; `war-room` selects a qualified Diagnosis Procedure, preferring adequate unchanged `aquarium-war-room-v2`, through the same mapped admission and recovery contract. Use the canonical work identity directly without a skill-name prefix. No Aquarium skill owns the session. The current Aquarium invocation observes and advances it while Ouroboros remains Podway-blind and returns only leaf evidence to its caller.
+For a Git-backed invocation, use Podway by default through [podway-integration.md](podway-integration.md). `new-project`, `new-feature`, and `refactor` select a qualified Design Procedure through [adaptive Design execution](adaptive-execution.md#design-entrypoints), preferring adequate unchanged `aquarium-design-v3`; `war-room` selects a qualified Diagnosis Procedure, preferring adequate unchanged `aquarium-war-room-v3`, through the same mapped admission and recovery contract. Use the canonical work identity directly without a skill-name prefix. No Aquarium skill owns the session. The current Aquarium invocation observes and advances it while Ouroboros remains Podway-blind and returns only leaf evidence to its caller.
+Use each qualified Base with its Default Group. The Group owns read-only draft
+and QA, with a separate independent quality assessment. The Base owns exact
+pre-write `approve-diff` and authorized document application.
 
 Branch on explicit Podway opt-out and non-Git `new-project` before native discovery, source rendering or initialization. A non-Git `new-project` invocation must not inspect, initialize, or mutate Podway and must not create a Git repository merely to enable Podway. It still follows the same approval and exact-diff rules for its requested output files.
 
@@ -34,31 +37,31 @@ When a later task, epic, or validation workflow needs a different Podway session
 
 ## New-feature: apply scoped documents for review
 
-An explicit new-feature request grants creation and revision of that feature's design documents. Capture the actual request reference, repository, roadmap, Epic and exact paths/operations in the existing envelope. Reuse that authority; do not ask for a second application approval. A handler route identifies the work but does not itself grant the separate provider or clipboard effects.
+On explicit Podway opt-out or a compatible original scoped-write release, the request can grant creation and revision of that feature's design documents. Capture the actual request reference, repository, roadmap, Epic and exact paths/operations in the existing envelope. Reuse that authority; do not ask for a second application approval. A handler route identifies the work but does not itself grant the separate provider or clipboard effects.
 
 After QA and local adjudication, apply the candidate to the working tree and validate it. Report file links, key decisions and checks. No standalone patch or displayed diff is required. Reflect user corrections within the same scope and rerun affected checks. Read current files before writing and preserve concurrent user edits. Scope expansion, a changed Epic goal or changes to existing Task membership still need their applicable user decision.
 
 Application is reviewable draft delivery. Final design acceptance binds the actual applied files and their SHA-256 values, independently of write authority and Evaluator passage. Do not commit or report implementation readiness before acceptance and any required separately authorized delivery-input commit. A changed accepted file invalidates that content acceptance, not the same-scope write grant. If a rejected design remains applied, report that state; do not reset user files automatically. Record an applicable `not-achieved` or `superseded` outcome through the negative-only Design path, without inventing content acceptance. If rejection follows the current final assessment, refresh that assessment through `reassess` before recording the negative outcome.
 
-Native Design version 13 supports this path. Older running or retained definitions keep their original contract; never invent an exact-diff approval to use a scoped grant with an old binding. Podway opt-out uses the same scoped application and applied-file review without native lifecycle effects. Provider-generated drafts remain in the approved disposable location; Aquarium applies the locally adjudicated documents.
+The original Design version 13 route retains its original writer and approval contract. Current v3 Podway-backed new-feature uses Base pre-write exact-diff approval. Provider-generated drafts remain in the approved disposable location; Aquarium applies the locally adjudicated documents.
 
 ## Propose Before Applying
 
-For new-project, refactor, war-room and retained new-feature definitions, the workflows must separate draft production from repository mutation:
+Current v3 Design and War Room separate read-only Group drafting and QA from exact-diff Base-approved repository writes. The applicable opted-out and original-release paths retain their own approval rules.
 
 1. Discover authority and create a draft without repository writes.
-2. Run the applicable Ouroboros quality pass and adjudicate its output locally.
+2. Run the applicable Ouroboros quality pass, adjudicate its output and obtain independent `assess-quality` on the current Podway path.
 3. Show the exact target paths and complete proposed diff.
 4. Obtain explicit user approval for that exact diff.
 5. Re-read the target snapshot, invalidate approval if it changed, apply only the approved diff, and run document validation.
 
-For this exact-diff path, no approval is implied by skill invocation, provider approval, prior plan approval, or approval of a different file. New-feature scoped writes follow the preceding section.
+For this exact-diff path, no approval is implied by skill invocation, provider approval, prior plan approval, or approval of a different file. For v3, record Base `approve-diff` and keep independent applied-result review separate.
 
 ## Interpret QA Outcomes
 
 Keep the upstream artifact verdict and the quality operation outcome separate.
 Preserve the raw `PASS`, `REVISE`, or `FAIL` verdict with the exact draft identity
-in `quality-summary`. A completed QA operation with output that can be adjudicated
+in the applicable scoped QA evidence. A completed QA operation with output that can be adjudicated
 locally records a `pass` check result, including when the artifact verdict is
 `REVISE` or `FAIL`.
 

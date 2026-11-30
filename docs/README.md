@@ -141,7 +141,8 @@ repository or update its installed managed guidance.
 
 [Adaptive Procedure contracts](../plugins/aquarium/references/adaptive-procedures.md)
 cover goal-specific selection, bounded authoring, whole/fragment composition,
-qualification and local retention across all seven handlers. The
+qualification and local retention across all eight entrypoints. Exact v3 Base
+and Group sources, raw bytes and the v3 binding establish definition identity. The
 [mapped execution contract](../plugins/aquarium/references/adaptive-execution.md)
 preserves ordinary Executor/Evaluator reports, selected review and authority through
 native execution and exact recovery. Unexpected running-session replacement uses

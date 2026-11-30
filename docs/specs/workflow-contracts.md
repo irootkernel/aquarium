@@ -40,11 +40,24 @@ and unrelated repositories are outside routine disposable-output cleanup.
 
 ## Shape Work
 
-`new-project`, `new-feature`, `refactor`, and `war-room` use the shared Ouroboros integration contract. New-feature applies QA-reviewed documents within the requested scope for review in the working tree, then obtains final applied-content acceptance. Other entrypoints and retained sessions keep exact-diff approval. They capture current authority before provider work, treat provider output as draft evidence, route typed quality findings through fresh phase-owned rework, and apply repository documents under the invoking entrypoint's write authority. Podway guards operational quality results, not design truth, diagnostic cause or scope, or user approval.
+`new-project`, `new-feature`, `refactor` and `war-room` use the shared
+Ouroboros integration. Their v3 Groups perform read-only discovery or
+investigation, draft and QA with an independent Evaluator before the quality
+Decision. The Base requires `approve-diff` before canonical document writes
+and independently assesses the applied result. The Coordinator owns authority
+and scope direction. Explicit opt-out and compatible original releases retain
+the applicable ordinary approval path.
 
 QA artifact `PASS`, `REVISE`, and `FAIL` remain separate from the operation result. Completed, locally adjudicable QA routes valid findings to their owner; failed or missing operation evidence requires supported recovery. Approved design documents become committed delivery input only through a separately authorized `task-commit` boundary. War-room uses canonical specification, ADR, or operations owners for durable notes and permits an evidence-backed no-work outcome through the same quality and approval path, including verified no-change when no document is owed.
 
-Git-backed Design workflows select a qualified Design Procedure, preferring adequate unchanged `aquarium-design-v2`; `war-room` selects a qualified Diagnosis Procedure, preferring adequate unchanged `aquarium-war-room-v2`. Non-Git discovery remains Podway-free because no repository lifecycle exists to record.
+Git-backed Design selects `aquarium-design-v3` with its Default Group. War
+Room selects `aquarium-war-room-v3` with its read-only Default Group and
+product non-modification proof. Non-Git project discovery stays Podway-free.
+Use the [five Design Regression paths](../../plugins/aquarium/references/adaptive-execution.md#design-regression).
+Completed-session reactivation needs user approval of the new goal and
+criteria, multi-surface settlement and reconciled prior effects. Supply
+fresh non-consumed commit grants for a new commit effect or explicitly record
+`no_new_commit_effect: true`. Consumed grants remain historical.
 
 ## Deliver One Task
 
@@ -64,7 +77,13 @@ The documentation candidate includes any repository-required final humanizer pas
 
 `task-commit` handles approved Aquarium handoffs, explicit invocation, and commits subject to the repository's roadmap gate. It establishes roadmap enrollment before requiring local or worktree Git identity. A repository without a roadmap follows its native commit and identity rules. The commit boundary preserves the exact accepted candidate and grants no publication authority.
 
-With Podway selected, the handler creates or resumes one `aquarium-task-v2` session only after plan approval, begins the prepared session through its fenced mutation, coordinates with a Codex goal only when explicitly requested under the Codex tool contract, and records independently checked phase handoffs. Plan-only mode creates no runtime state; plan-handoff mode attaches one private session-bound artifact and stops before implementation.
+With Podway selected, `task-handler` uses `aquarium-task-v3` and the exact
+Default Group. After plan approval use separate fenced start and begin, verify
+the independent Anchor plan check and activate the qualified Group. Record
+the actual phase and Evaluator evidence. Carry 3+1 review authority through
+replan and handle final proof, acceptance and closeout in the Base.
+`plan-only` creates no runtime state. Markdown `plan-handoff` on shipped
+Task, Handler and Squad bindings holds before session start or file creation.
 
 A Task plan recommends Mulgae, Subagent Review or Herdr from scope, difficulty, impact and uncertainty and records the user-selected route or explicit waiver. Independent uses three base reviewers plus one UI/UX specialist when applicable. Before every review operation, the handler binds the effective route to that plan or an explicit later change and carries the prior completed ordinal, finding lineage, remaining review authority, and corrected target. The handler checks only that route's prerequisites and records operation state, evidence reference, optional backend check, assessment provenance, and exactly the next ordinal only after a completed delegated review or waiver assessment. An incomplete or failed operation stops for explicit resume, fresh same-route Mulgae review after terminal settlement, switch, waiver, or stop direction without automatic fallback or ordinal consumption.
 
@@ -85,11 +104,13 @@ report IDs and permissions.
 
 `epic-handler` builds a dependency DAG from the canonical roadmap, resolves pre-epic and external prerequisites by exact revision, and completes Tasks in dependency and roadmap order. One approved execution envelope delegates exact member-Task and owned-correction acceptance, with distinct grants for member completion commits, verified correction groups, and a final closeout commit conditional on actual user acceptance. Each Task proceeds through implementation, verification, review, delegated candidate acceptance, and one isolated `task-commit` handoff without a user-review pause. Acceptance covers lifecycle, record, and exact release-note decisions. Changed candidates need fresh acceptance and affected evidence; consumed grants cannot authorize another commit.
 
-The packaged Handler uses `aquarium-epic-handler-goal` for member work and
-replaces the disposed final Goal with `aquarium-epic-handler-validation` after
-all substantive members settle. The retained managed path uses
-`aquarium-goal-v2` and `aquarium-validation-v2`; other retained paths keep their
-admitted definitions. Explicit opt-out skips Podway. The Handler classifies
+Handler and Squad use their separate dedicated v3 Goal/Validation pairs, with
+the exact Default Group and binding. The managed Goal and Validation pairs
+use `aquarium-goal-v3` and `aquarium-validation-v3`. Switch from a disposed
+Goal to Validation after member work settles. Keep correction work inside
+its admitted Validation Group and final records/commit in the Base. Older
+admitted definitions use their compatible original writer. Explicit opt-out
+skips Podway. The Handler classifies
 member evidence as clean, blocking, Low-only, or inconsistent and records
 durable hardening deferral only on the supported Low-only route before goal
 assessment. Its internal audit starts from the latest committed Epic,
@@ -102,14 +123,14 @@ Task-owned gaps reopen the owning task when the roadmap defines that path. Cross
 
 Validation remediation stays in the current Validation session. Each owned correction commit uses the invoking envelope's explicit correction grant and acceptance of its exact verified diff, with lifecycle, record, and release-note decisions. The normal member-Task grant alone never authorizes correction. Source audit or review findings establish the correction set; the next whole-Epic assessment covers the committed correction. A pre-review direct audit marks provider evidence inapplicable, and a correction commit does not imply successful validation. No per-group provider review is required.
 
-Internal validation records `workflow-owner=epic-handler` and delegated acceptance.
-The packaged Handler continues closeout in its Validation session. The retained
-native path hands off to its Epic closeout Goal. After preparing the closeout diff,
-the handler asks the user once to verify the whole result and accept that exact
-candidate. Acceptance enables the conditional closeout commit without another
-permission question. Requested changes return to the owning work and affected
-validation while preserving review budgets. The handler never calls the independent
-`epic-validator` implicitly. Progress reports do not pause execution for approval.
+Internal validation carries `epic-handler` in assignment and commit-attribution context. Delegated correction acceptance is bounded. Packaged Validation Base `epic-master-acceptance` requires actual Master acceptance for final Epic closeout in the same session.
+Present the whole Epic result and exact closeout diff for actual Master
+acceptance. In packaged v3, the Validation Base owns the approved records,
+conditional commit and final disposition within the same session.
+Requested changes return through the affected approved scope and current
+evidence gates while preserving review budgets. The independent
+`epic-validator` remains explicit. Earlier admitted snapshots use their
+compatible original release for any original closeout sequence.
 
 ## Squad collaboration
 
@@ -274,7 +295,7 @@ updating; source integration establishes no installed result.
 
 Full release mode runs the complete repository gate after metadata changes. Light mode requires explicit test confirmation for the clean exact candidate after changelog settlement and permits only release metadata changes. Every later candidate change, including a settlement or remediation commit, requires fresh confirmation or full mode before the next QA pass or metadata step.
 
-After QA, the handler normally verifies an unchanged candidate and unchanged entry text. Where the target repository requires installed-system verification, `release-handler` follows its declared adapter/environment and [manual acceptance contract](../../plugins/aquarium/skills/release-handler/references/manual-vm-acceptance.md). A selected Haepari manual Job holds its resource across preparation, scenarios, evidence staging, verified consumer cleanup, revision-fenced completion and native collection/cleanup; nested guest fixtures stay inside the allocation. Aquarium's qualified TASK-090 policy selects `make test-vm-host MODE=manual SUITE=release-acceptance` for its registered shared VM; the guest-side gate executes inside that held Job. The dedicated test VM retains the tested Aquarium candidate, official Podway v0.2.17, complete paired skill and candidate status runtime after consumer cleanup. Baseline fixtures remain separate from fresh generation-2 candidate workspaces. Other repositories keep their own policy selection.
+After QA, the handler normally verifies an unchanged candidate and unchanged entry text. Where the target repository requires installed-system verification, `release-handler` follows its declared adapter/environment and [manual acceptance contract](../../plugins/aquarium/skills/release-handler/references/manual-vm-acceptance.md). A selected Haepari manual Job holds its resource across preparation, scenarios, evidence staging, verified consumer cleanup, revision-fenced completion and native collection/cleanup; nested guest fixtures stay inside the allocation. Aquarium's qualified TASK-090 policy selects `make test-vm-host MODE=manual SUITE=release-acceptance` for its registered shared VM; the guest-side gate executes inside that held Job. The dedicated test VM retains the tested Aquarium candidate, official Podway v0.2.19, both pinned skill trees and candidate status runtime after consumer cleanup. Baseline fixtures remain separate from fresh generation-2 candidate workspaces. Other repositories keep their own policy selection.
 
 Installed evidence binds the committed pre-metadata candidate. Light-mode confirmation must cover that exact SHA. The [distribution identity contract](../../plugins/aquarium/references/haepari-integration.md#final-distribution-identity) separately reconciles the release payload with tested bytes; the local release gate retains its metadata/code-check claim. A failed full gate may use bounded public-checkpoint suffixes for diagnosis, but each cycle settles at most one correction commit and release readiness still requires one uninterrupted final aggregate from the beginning. QA-affecting corrections require a new authorized full release QA; the sole reuse exception is one approved QA-neutral direct child whose direct-QA and release-basis SHAs remain distinct.
 

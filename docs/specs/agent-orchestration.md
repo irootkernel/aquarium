@@ -42,9 +42,10 @@ owns delivery state. Source integration establishes no installed result.
 established the preceding ordinary v2 contract. Its original role names and
 document identifiers remain in the
 [retained v2 contract](../../plugins/aquarium/references/ordinary-agent-orchestration-v2.md).
-Current adaptive definitions use binding/fragment v2 and `aquarium.adaptive/v2`;
-retained v1 definitions keep their original identities. The role rename requires
-an authorized compatible update and preserves admitted sessions and reports.
+Current adaptive definitions use v3 bindings/fragments and
+`aquarium.adaptive/v3`, with exact Base/Group identities. Historical v1/v2
+definitions keep their original identities and fail current admission.
+A compatible original release preserves admitted old sessions and reports.
 
 Operational roles use the current Coordinator's supported native harness, preserving
 selected supported options or its defaults. Ordinary work does not require
@@ -251,12 +252,12 @@ activate other repositories' placements.
 
 Validation version `32` and [Validation
 orchestration](../../plugins/aquarium/references/validation-orchestration.md) declare
-twelve required Worker/Judge placements for audit, correction, re-audit, admitted
+twelve required Worker/Judge placements for audit, correction, refreshed audit, admitted
 technical evidence and final normal/stopped outcomes. Cold validation starts a fresh
 Judge that reads original criteria and artifacts directly; internal validation retains
 the Epic Judge. Faithful negative audits preserve original gaps and route to their
 actual owners. The Primary verifies each exact accepted correction-group commit before
-re-audit; Workers cannot commit. Final applicability and original criterion assessments
+refreshed audit; Workers cannot commit. Final applicability and original criterion assessments
 prevent clean member labels or provider counts from hiding an integration or
 manual-verification gap.
 
@@ -286,10 +287,13 @@ separate authority; reconcile pending effects and establish writer/descendant
 quiescence before replacement. Primary replacement remains unsupported unless
 an explicitly authorized native successor path establishes it.
 
-Native observations use outer `podway.output/v4` and observation-result `v5`
-for both direct and delegated Procedures. Standard and compact status use `v5`
-and preserve native delegation state. Required receipts, current acceptance and
-immutable Procedure snapshots retain their native fences.
+Current Gen2 observations use `podway.output/v4` and
+`podway.observation-result/v8` with a scoped cursor. Setup status accepts v7
+or scoped status v1. The Coordinator owns settlement, authority, scoped
+progression and Base effects, with independent technical judgments from the
+Evaluator and original delivery evidence from the Executor. Preserve
+historical delegation receipts, approval and native fences at their original
+identity.
 The following TASK-116 and TASK-117 qualification was performed with Podway v0.2.12 and does not establish v0.2.14 installed functionality. The delivery helpers preserve legacy profiles and full serialized lifetime
 records; source and synthetic checks cannot qualify a new native history or
 settlement surface. Bounded TASK-116 native fixtures exercised four serialized

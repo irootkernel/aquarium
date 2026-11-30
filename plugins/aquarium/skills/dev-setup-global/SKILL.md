@@ -58,7 +58,7 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
   against the selected installed binary without imposing a fixed version floor.
 
 - Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, and Haepari user-global CLIs.
-- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, and `use-haepari` under `~/.agents/skills`.
+- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, `create-podway-procedure`, and `use-haepari` under `~/.agents/skills`.
 - Mulgae, Gaori, and Sorage user-global MCP registrations.
 - Podway's single Direct CLI identity and Sorage's minimal user-global initialization.
 - Lora's `lore-commits` and `lore-query`, upstream Deslop, Humanizer, and im-not-ai's `humanize-korean` skill.
@@ -69,6 +69,14 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
 - Aquarium production-binary readiness requires supported global Podway, Mulgae, and Gaori executables and fails closed when any is missing. Dolgorae, Sanho, and Haepari remain optional and are excluded from this baseline.
 
 Do not install provider CLIs, authenticate, read credentials, contact providers, transmit repository source, initialize repository workspaces, change project MCP, edit repository guidance, start tests or reviews, or invoke Ouroboros workflows.
+
+For Podway, `aquarium-dev-setup-global-inspection.v10` exposes both trees at
+`tools.podway.paired_skills` and retains the singular `paired_skill` for
+`use-podway`. Verify the exact v0.2.19 commit, five and six file inventories,
+hashes and canonical targets independently of the selected supported CLI.
+Use the [catalog's Podway pins](../../references/tool-catalog.md#podway) for
+scoped freshness comparison and separately approved acquisition, backup and
+installation. Leave managed repository updates to `$aquarium:dev-setup`.
 
 ## Exact-Upstream and Update Policy
 

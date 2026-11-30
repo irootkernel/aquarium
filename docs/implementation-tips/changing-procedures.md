@@ -6,7 +6,7 @@ Procedure assets are installed source artifacts, not examples. A graph change ca
 
 The canonical files are under [`plugins/aquarium/assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/). Each Procedure declares its stable ID and integer version. The owning skill and shared Podway contract define how that graph is selected, installed, activated, observed, and advanced.
 
-Do not edit an installed copy in a target repository as the source change. Update the plugin asset and then prove installation or compatibility separately where the workflow requires it.
+Do not edit an installed copy in a target repository as the source change. Update the plugin Base, Group or binding as applicable and then prove installation or compatibility separately where the workflow requires it.
 
 This repository is also a target. Its `.podway/procedures/` copies follow the Aquarium release installed on the host, so do not copy changed assets into them. After the new release is installed, update the copies through an authorized `$aquarium:dev-setup` managed update. `tests/validate.rb` accepts only copies that match a released package source.
 
@@ -31,9 +31,72 @@ evidence and custom bytes, reject retired dispatch, and establish a legacy
 executor's safe state before an authorized transition. Current source identity,
 native validity, handler compatibility and route membership remain separate.
 
-Podway v0.2.14 permits at most 1,024 definitions and 1,024 graph placements, eight `evidence_from` references per placement, and 16 items per reference. Split a large selection into multiple references for the same source node while staying within both reference limits; otherwise keep a single reference.
+## Author a v3 Base and Group
 
-The Task Procedure's `confirm-goal-assessment-core` and `confirm-stopped-goal-assessment-core` placements consume the implementation evidence before `assess-goal` or `assess-stopped-goal`. The assessment placements consume the carried completion assessment and applicable user direction. Check each placement's current references before changing its evidence budget.
+Use the pinned `create-podway-procedure` authoring skill and explicit
+`--contract-generation 2`. `procedure scaffold --template minimal` emits
+`custom-procedure-v3` with its own digest. Declare the Base's unskippable
+`execution_group.anchor`, `success_return`, ordered `plan_inputs`,
+`result_items` and `replan_decisions` (empty if unused). Its Anchor's
+static `next` is `success_return`. Order the Group's `plan_inputs` to match
+and place the result items on its unique `terminal: true` Action. Keep
+approval, approved application, commit and final outcome gates in the Base.
+Keep Aquarium's exact binding and fragments outside the native documents.
+
+Run strict check and preview on each exact member, then qualify the join
+and independent current suitability.
+
+~~~bash
+podway --contract-generation 2 --json procedure check --warnings-as-errors <file>
+podway --contract-generation 2 --json procedure preview <file>
+~~~
+
+Preview and `start --procedure` accept absolute paths contained in the
+worktree. New worktree `init` omits `default_preset`. Human `status` and
+`next` summarize guidance. Automation consumes the Gen2 JSON result.
+Inspect expected and actual digests and refresh recipes in dry-run
+`podway.procedure-digest-mismatch-details/v3` before rechecking current
+approval and fences.
+
+For full selected values, `evidence read --source <node|@plan|@execution-result> --item <id>`
+in the exact Gen2 JSON workspace returns `podway.scoped-evidence-read-result/v1`.
+Match current consumer, source attempt, revision and digest across pages.
+These command and HANDS expectations are documented here. TASK-239/240 own
+the runtime qualification.
+
+### Managed exemplars
+
+Every filename below resolves under `plugins/aquarium/assets/podway/procedures/`.
+The five managed graphs account for 50 Base and 67 Group nodes.
+
+| Base | Default Group | Feature and placement |
+| --- | --- | --- |
+| [aquarium-goal-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-goal-v3.yaml) | [aquarium-goal-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-goal-default-v3.yaml) | 10 + 15. Goal tracking and `session_goal`, `record-goal-plan`, plan-scoped review carryover, guarded Group `replan` and Base `approve-closeout` replan. |
+| [aquarium-validation-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-validation-v3.yaml) | [aquarium-validation-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-validation-default-v3.yaml) | 10 + 17. `confirm`, independent audit and remediation return by `effect: rework`, final review and Base commit proof. |
+| [aquarium-task-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-task-v3.yaml) | [aquarium-task-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-task-default-v3.yaml) | 10 + 17. Integer review ordinals, `refine` with `skip: {allowed: true, reason_required: true}`, optional downstream refinement evidence and minimal `manual_rework`. |
+| [aquarium-design-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-v3.yaml) | [aquarium-design-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-default-v3.yaml) | 10 + 9. `required_when`, bounded lists, pinned `check_result` and `field: outcome`. Read-only drafts precede Base `approve-diff`. |
+| [aquarium-war-room-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-war-room-v3.yaml) | [aquarium-war-room-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-war-room-default-v3.yaml) | 10 + 9. Artifact and list evidence, `decide-cause-and-scope` empty/nonempty guards, product non-modification and approved Base diagnostic records. |
+| `tests/fixtures/podway/delegated-example-v3.yaml` | `tests/fixtures/podway/delegated-example-default-v3.yaml` | Pending TASK-239. Covers `binding_ref`, `role_ref`, `role_snapshot_digest`, `max_rounds`, `after_accept` and delegation acceptance/receipts. |
+
+Use reusable `node_definitions`, Action and Decision-local items and Decision
+`reason: {required: true, prompt: ...}`. Keep required conditional controllers
+unconditionally required and before their dependent `required_when` items.
+The five pairs illustrate all seven types: `confirm`, `text`, `choice`,
+`integer`, `list`, `artifact` and `check_result`. Pin `operation_id`,
+`operation_digest` and `accepted_outcomes` on checks. Bound lists with
+`max_item_length` and `max_total_length`. See Goal review for `equals`,
+`at_least` and `at_most`, Design for `not_equals` and `field: outcome`,
+and War Room for `empty` and `non_empty`. Declare
+`scope: local|plan|execution_result` in evidence and guards. Use
+`required: false` only when the consumer can operate without that evidence.
+Native `block`, `unblock` and `retry` are runtime commands and use the
+[current native contract](../../plugins/aquarium/references/podway-integration.md).
+Their presence in the CLI does not establish a workflow authority.
+
+At Design `discover` and `quality` and War Room `investigate` and `quality`,
+the Coordinator owns secondary `control-direction`, `control-scope` and
+`control-direction-evidence` from exact scope and authority. The primary
+Executor returns factual evidence. `assess-quality` is an independent Action.
 
 ## Adaptive Procedure maintenance
 
@@ -47,7 +110,7 @@ Derive success from native session-goal outcomes and verify due assessment,
 review, acceptance and effect-order relationships. Capability signatures recognize
 equivalent structures without authenticating agents or requiring canonical
 layouts. Keep Aquarium binding/fragment metadata outside native schemas and
-validate complete flattened instances with Podway.
+validate both members and their joined interface with Podway and Aquarium qualification.
 
 Resolve adopted definitions by native ID/version/digest across approved roots.
 Keep bundles atomic, local, ignored and self-contained so recovery does not need
@@ -77,7 +140,7 @@ round.
 
 ## Compatibility Evidence
 
-A local development Podway binary can establish development-contract evidence. It cannot satisfy a release requirement that names an official archive and checksum. When the release policy requires Podway v0.2.17 compatibility, the required invocation is `PODWAY_BIN=<absolute-path-to-extracted-v0.2.17-podway> gaori run test-podway-compat` against the exact Aquarium candidate. The agent performing the check must load `$use-gaori` and follow its transport and waiting policy. Use MCP only when it demonstrably preserves the exact environment input; an agent-shell assignment does not update an already running MCP server. When CLI is required, start it once and await the same process handle. Use the authoritative `make test-podway-compat` target directly only when Gaori is unavailable. Do not start or restart an MCP server or change host configuration to make MCP eligible.
+A local development Podway binary can establish development-contract evidence. It cannot satisfy a release requirement that names an official archive and checksum. When the release policy requires Podway v0.2.19 compatibility, the required invocation is `PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> gaori run test-podway-compat` against the exact Aquarium candidate in a physical disposable Git checkout without live runtime state, after the TASK-239 harness update. The agent performing the check must load `$use-gaori` and follow its transport and waiting policy. Use MCP only when it demonstrably preserves the exact environment input; an agent-shell assignment does not update an already running MCP server. When CLI is required, start it once and await the same process handle. Use the authoritative `make test-podway-compat` target directly only when Gaori is unavailable. Do not start or restart an MCP server or change host configuration to make MCP eligible.
 
 ### Maintaining the compatibility matrix
 

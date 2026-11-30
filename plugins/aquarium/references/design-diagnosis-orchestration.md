@@ -1,10 +1,20 @@
 # Design and diagnosis orchestration
 
-Design version `13` and War-room version `12` use ordinary Actions under the
+The v3 Design and War Room pairs use ordinary Actions under the
 [v3 contract](ordinary-agent-orchestration.md). Native roles use the current
 Coordinator harness without role-snapshot, private-history or configuration
 qualification. Admitted formal snapshots keep their original
 [v1 contract](formal-agent-orchestration-v1.md) and receipt requirements.
+
+In the current v3 pairs, the Group performs read-only research, draft and QA.
+Design `discover` and `quality` and War Room `investigate` and `quality` bind
+the primary Executor's evidence separately from the Coordinator's secondary
+`control-direction`, `control-scope` and `control-direction-evidence`. The
+Coordinator records those from current authority and original scope. Require
+separate `assess-quality` before a quality Decision. The Base's `approve-diff`
+binds the exact proposed bytes before document writes and the separate
+post-application judgment. Route changes through the
+[Design Regression contract](adaptive-execution.md#design-regression).
 
 ## Original evidence and phase checkpoints
 
@@ -20,8 +30,7 @@ report as final.
 
 Every phase report retains all original criterion rows, the actual global
 verdict and unmet/unverified counts. It also includes current phase obligations
-and applicable parent constraints. `evaluator-checkpoint-result` verifies actual phase work from
-direct evidence. Report completeness alone cannot establish correction or
+and applicable parent constraints. Use the actual scoped Evaluator verdict and original rows to verify phase work. Report completeness alone cannot establish correction or
 application success. A passing phase checkpoint may coexist with remaining
 original workflow gaps; it never establishes whole-goal achievement.
 
@@ -62,7 +71,7 @@ manual rework operation with a supported target.
 The original `approve-diff` gate binds the complete actual user-approved
 proposal or no-change and unchanged target snapshots. Before writing, the
 Coordinator supplies that exact authority and the application Executor rechecks it.
-`application-approval-result` must pass before final evidence preparation.
+In the v3 Base, `approve-diff` consumes the exact passing `diff-approval-binding` before any write. Verify the actual postimages and independent applied assessment before final acceptance.
 Application/documentation correction returns to Design draft or War-room
 investigation, then the original challenge where applicable, quality and actual
 exact-diff approval. Evidence-only re-entry may verify unchanged approved bytes
@@ -109,4 +118,9 @@ For unexpected missing topology in a running session, use the shared [consented 
 
 ## Scoped new-feature document delivery
 
-For new scoped-capable Design bindings, follow [scoped new-feature delivery](adaptive-execution.md#scoped-new-feature-document-delivery) and the [document review contract](ouroboros-integration.md#new-feature-apply-scoped-documents-for-review). Apply within actual user write scope, preserve original requirements and concurrent edits, and obtain final applied-content acceptance before delivery. Other entrypoints and retained definitions keep their original exact-diff approvals. Caller and commit handoffs require accepted content, not application alone.
+For current v3 new-feature, follow [scoped new-feature delivery](adaptive-execution.md#scoped-new-feature-document-delivery).
+The Group drafts and checks quality. The Base approves the exact diff
+before writes and independent applied-content assessment precedes final
+acceptance. Preserve original requirements and concurrent edits. Compatible
+original releases and explicit opt-out keep their applicable write contract.
+Caller and commit handoffs require accepted content.

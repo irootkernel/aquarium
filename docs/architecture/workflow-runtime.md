@@ -13,7 +13,16 @@ An Aquarium workflow is an instruction-driven state machine executed by Codex. T
 
 ## Procedure-Backed Lifecycles
 
-Task, epic, validation, design, and war-room workflows may install or use one of the five project-owned Procedure v2 assets. The YAML asset declares the graph and version. The owning skill supplies semantic rules that cannot be represented by the graph alone, including approval boundaries, repository authority, evidence quality, and recovery behavior.
+Aquarium admits an exact v3 Base, Execution Group v1 and v3 binding for the
+selected entrypoint, route and Store 16 worktree. The immutable Base owns the
+Anchor, approvals, approved application, commit gates and terminal proof.
+The Coordinator with the current cursor activates the qualified Group, checks
+independent results and returns its terminal items to the Base. An authorized
+replan returns to the Anchor and retains predecessor work and review authority.
+Verify Writer/descendant settlement before replan or goal revision and current
+authority before rework. See the
+[regression and receipt contract](../../plugins/aquarium/references/adaptive-execution.md#design-regression)
+for exact recovery. Release handler remains `procedure: null`.
 
 Podway activation is repository-local runtime state. A Procedure file in this plugin proves only the source that Aquarium can install; it does not prove installation, activation, session state, or downstream execution in another repository.
 

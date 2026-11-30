@@ -9,7 +9,7 @@ Under an ordinary `task-handler`, follow [Task orchestration](../../references/t
 
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 
-Implement only the approved plan for the task established by `$aquarium:task-handler`. Consume the selected `record-plan.plan-summary` and current `prepare-implementation.implementation-entry-summary`; neither is inherited from graph order alone. When invoked directly, require the repository, roadmap path, task ID, and explicit plan approval; stop if the plan or current task-owned boundary cannot be reconstructed safely.
+Implement only the approved plan for the task established by `$aquarium:task-handler`. On the v3 path, take the current Task Group `implement` handoff from the activated `record-plan` Anchor evidence, including the exact approved scope and current role assignments. Verify the selected attempt and Writer grant before editing. When invoked directly, require the repository, roadmap path, task ID, and explicit plan approval; stop if the plan or current task-owned boundary cannot be reconstructed safely.
 
 ## Re-establish the Baseline
 

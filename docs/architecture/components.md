@@ -16,7 +16,7 @@ Aquarium is a declarative orchestration plugin. Most product behavior is express
 | Plugin metadata | [`plugin.json`](../../plugins/aquarium/.codex-plugin/plugin.json) | Published identity, stable version, discovery metadata, and plugin interfaces |
 | Workflow entrypoints | [`skills/`](../../plugins/aquarium/skills/) | Trigger rules, lifecycle steps, approvals, stop conditions, and handoffs |
 | Shared contracts | [`references/`](../../plugins/aquarium/references/) | Cross-skill review, evidence, design, documentation, Podway, Ouroboros, and release rules |
-| Procedure assets | [`assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/) | Exact project-owned Procedure v2 sources installed into target repositories |
+| Procedure assets | [`assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/), [`assets/adaptive/`](../../plugins/aquarium/assets/adaptive/) | Five managed v3 Base/Group pairs, four packaged Epic pairs and their v3 bindings, fragments and catalogs. Repository setup manages installed copies. |
 | Shared Python environment | [`runtime.py`](../../plugins/aquarium/tools/aquarium-python/runtime.py) | Standard-library bootstrap, user-global dependency environments and isolated helper execution; global setup owns installation |
 | Local helpers | Skill-local `scripts/` directories | Read-only inspectors, schema normalizers, publication observers, and the task commit gate |
 | Verification | [`tests/`](../../tests/) and [`Makefile`](../../Makefile) | Static invariants, unit behavior, approved legacy integration boundaries, and black-box scenarios |
@@ -165,6 +165,13 @@ The documentation inspector and local-reference helper provide bounded structura
 checks. Semantic ownership, accurate coverage and preservation through installed
 workflows require separate assessment. Ordinary source reads and a passing link
 check provide no native-loading telemetry.
+
+The eight direct Podway workflows use the selected v3 pair and scoped runtime
+adapter. Delegated phase skills return their original results and evidence.
+Global setup verifies both pinned upstream skill trees. Repository setup
+inspects their presence and updates authorized managed sources. The adapter
+owns current scope, cursors and recovery without taking native Podway
+ownership. Historical schemas and catalogs serve legacy identity and refusal.
 
 ## External Tool Boundary
 

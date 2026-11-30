@@ -445,15 +445,23 @@ declared rework and revision fences; it does not execute agents or judge truth.
 Use current released Procedure capabilities without a Podway engine/CLI/API
 extension or another registry, scheduler, mailbox or policy runtime.
 
+The known v3 Base/Group pairs pin plan and result interfaces. Keep approval,
+record application and commit authority in the Base continuation. The
+Coordinator fails closed before replan or goal revision until the one Writer
+and all descendants settle across native, Herdr TUI/Core and read-only
+herdr-zcode Support Operator surfaces. Bind original receipts to the retained
+Channel or native transport. A technical rework verdict needs separate
+current Coordinator scope and remaining authority before rework.
+
 Podway is default with existing explicit pre-session opt-out and in-progress
 stop/recovery rules. Use one selected Goal-family session per member or
 pre-validation correction and one Validation-family session for assembled
 integration. Its audit-scoped correction groups and intermediate commits remain
 inside that same Validation cursor, with whole-Epic confirmation pending. Final
 record-only closeout uses the retained or restored Validation basis, with actual
-exact-candidate EE and Coordinator assessment before user acceptance. Select an
-adequate Goal closeout instead when its fit requires it, after settling Validation. Never nest a Goal/Task session under an active parent in one
-worktree. Reuse adequate
+exact-candidate EE and Coordinator assessment before user acceptance. Keep
+authorized record-only work in the packaged Validation Base after actual
+Master acceptance. Each worktree has one active session. Reuse adequate
 Squad definitions, adapt only for a missing boundary, qualify exact source and
 binding, and retain the self-contained bundle before start. Task identity,
 criteria and role configuration are assignment data unless the definition changes.
@@ -469,8 +477,7 @@ caller. EE continuity spans successor sessions; helpers need no extra graph.
 | Accept and finalize | Actual assessments plus permitted deltas, zero mandatory unmet/unverified criteria, C product judgment and exact unconsumed authority; verify commit and native finalization separately. |
 | Validate Epic and close out | Independent assembled evidence and scoped remediation, followed by actual user acceptance and its conditional closeout effects. |
 
-These are semantic boundaries, not prescribed node IDs. Do not bury them inside
-legacy `complete-work`. One Action may join multiple independent read-only reports
+Use these semantic boundaries at the actual scoped placements of the admitted pair. One Action may join multiple independent read-only reports
 and nonconflicting checks with original attribution while Podway retains one
 cursor. C alone records and advances Decisions. A faithfully delivered negative
 assessment completes its Action and follows the negative Decision; Action

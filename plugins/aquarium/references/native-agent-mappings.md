@@ -1,5 +1,11 @@
 # Native agent mapping profiles
 
+Current runtime follows the pinned `use-podway` skill and Gen2 scoped
+Base/Group evidence. Native authoring follows the independently pinned
+`create-podway-procedure` skill. See the [Podway pins](tool-catalog.md#podway).
+Preserve original formal delegation receipts and tests in their original
+identity domains when documenting historical releases.
+
 ## Status and scope
 
 These v1 profiles serve declared formal delegation and historical records.

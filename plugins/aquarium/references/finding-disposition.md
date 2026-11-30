@@ -39,9 +39,22 @@ Read back non-behavioral corrections and run required documentation and integrit
 
 Another review is required when the correction needs a new design, contract, security, privacy, data-integrity, migration or concurrency judgment, or direct verification cannot establish its effect. Keep corrections requiring that judgment in the existing rework path. A mixed issue set uses local settlement only when every current blocking obligation can be resolved locally. Otherwise remediate within existing authority and review the affected surface under the applicable assessment kind.
 
-For an admitted completed review, record `local-correction-count` and the caller-recorded `local-correction-eligibility` result. `pass` binds the finite correction set, original requirements, source findings and negative criterion rows, exact target, all current blocking obligations, required checks and available effect authority. `fail` retains the original rework, evidence or incomplete route; `inconclusive` means the local basis is unproven. Zero candidates take the ordinary path. These source fields are provisional: reconcile them with the latest retained Evaluator report at classification. A source pass never forces local selection when that report establishes a new nonlocal obligation. For a positive candidate count, ordinary routing remains selectable when the latest Evaluator establishes an obligation outside local eligibility. These fields neither authenticate authority nor attest to tests.
+After an admitted completed review and its independent assessment, use the
+managed Task, Goal or Validation Group's `local-settle` for eligible bounded
+corrections. In `settlement-evidence` bind the original requirements, reviewed
+target, source findings and negative criteria, finite correction set, exact
+delta and current checks. Keep actual Low dispositions and other local
+corrections distinguishable. Preserve the original reviewed bytes and say when
+the review predates the correction.
 
-Current Task, Goal and Validation snapshots use `classify-local-corrections` before provider-rework authority. Eligible corrections reuse `record-low-disposition`; its retained name does not classify a Medium finding as Low. Preserve `pending-low-dispositions` for actual Low obligations and record `pending-local-corrections` separately. Record each local correction, exact delta and check in the settlement summary, and use `review-predates-local-correction` when applicable. Local verification records its own check axis; current blockers and criterion gaps have explicit owner routes even when dispositions are complete. Validation separately records and gates current missing mandatory evidence prerequisites. The final required Evaluator assesses the corrected candidate and every original applicable criterion. Local settlement removes neither that assessment nor actual final user acceptance.
+Record the live `local-settlement-authority` and pin its exact candidate and
+retained review history in `local-settlement-authority-evidence`. `correction-authorized` requires unused
+applicable authority. Use `direction-required` when authority is exhausted or
+unresolved. Independent `assess-local-settle` verifies the results before
+`decide-local-settle` selects the declared disposition. Nonlocal blockers and
+missing mandatory evidence keep their authorized owner routes. Local settlement
+preserves the final independent assessment of the corrected candidate against
+the original applicable criteria and the actual final user acceptance.
 
 ## Remediate by effective priority
 

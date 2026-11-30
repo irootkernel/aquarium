@@ -40,6 +40,11 @@ running services. Skill rows inspect the active Codex home and shared skill root
 missing version metadata or ambiguous copies remain version-unverifiable. Do not
 infer a version from presence, modification time or the upstream latest release.
 
+In a neutral directory the Podway row runs
+`podway --contract-generation 2 version --json` and validates the reported
+tool name. Structured `version --identity --json`, paired-skill provenance
+and readiness belong to the setup skills.
+
 The herdr-zcode row uses `herdr-zcode --version --json` with a hardened environment
 and reads stable release metadata from `irootkernel/herdr-zcode`. Show the
 canonical launcher as `~/.local/bin/herdr-zcode` when selected and omit other

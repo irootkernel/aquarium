@@ -229,7 +229,7 @@ handle. Native and retained Herdr reservations use their original result paths.
 
 ### Placement role slots
 
-An admitted v2 binding can elect `role_slots` on an Action. Each slot declares
+An admitted v3 binding can elect `role_slots` on a scoped Base or Group Action. Each slot declares
 its role, scope, duty and selector. Use those defaults unless the approved
 invocation supplies `target.procedure_plan.role_nodes` for the same placement.
 An override must match all four fields. It can omit optional support or set
@@ -245,6 +245,12 @@ occupant for Core. TUI originals can omit the adapter. A pinned assessment need
 not carry the pane or terminal. Missing identity blocks the returning assignment.
 Bindings without slots keep their existing maps, including legacy support
 assignments.
+
+For Design `discover` and `quality` and War Room `investigate` and `quality`,
+the primary Executor supplies discovery, investigation or QA evidence. The
+Coordinator separately owns secondary `control-direction`, `control-scope`
+and `control-direction-evidence` derived from current grants and original
+scope. Independent `assess-quality` remains an Evaluator Action.
 
 Assignments carry the selected duty in `target.role_duty` alongside the
 existing role, scope and `target.role_execution`. Configuration selection

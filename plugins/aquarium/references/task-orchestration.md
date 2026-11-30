@@ -1,128 +1,76 @@
 # Task orchestration
 
-The [adaptive execution contract](adaptive-execution.md) now selects adequate definitions and resolves current mapped placements for this family. The canonical node tables below retain their original meanings; adaptive dispatch uses actual role, capability, evidence and approved due ownership rather than node spelling. Original review, independent assessment, effect and acceptance boundaries remain due.
+The [adaptive execution contract](adaptive-execution.md) qualifies and retains
+the exact Task v3 Base, Default Group and binding. Use the actual admitted
+scope, capability and evidence selections. Continue a pre-v3 session only
+under its compatible original release.
 
 ## Ordinary execution
 
-Task version `34` uses ordinary Actions and the [v3 role and evidence contract](ordinary-agent-orchestration.md).
-Use the Coordinator harness's supported native Executors and independent report-only
-Evaluator without prior qualification, role snapshots or configuration digests.
-Actual original criteria, current candidate, checks, authority and available
-public handles remain necessary. Existing formal sessions retain their original
-[formal v1 contract](formal-agent-orchestration-v1.md) and supported released continuation.
+Use native Executors and independent report-only Evaluators. Bind evidence to
+the actual candidate, original criteria, checks, authority and public handles.
+Keep formal receipts under their original [formal contract](formal-agent-orchestration-v1.md).
+The Coordinator owns approval, effect authorization and native progression.
 
 ## Planning and phase progression
 
-Before a session, a read-only `task-plan` Executor proposes the plan. The Coordinator
-obtains actual approval. `plan-only` ends there.
-After approval and session admission, revalidate the exact approved artifact
-against the current record-plan inputs without inventing formal acceptance.
+A read-only `task-plan` assignment proposes the plan. Obtain actual approval.
+`plan-only` ends without mutation. Shipped v3 Task has neither the attachment
+nor the first-work evidence endpoint for Markdown `plan-handoff`. Hold before
+start and file creation. [Plan Handoff](plan-handoff.md) owns compatible
+original-release behavior. The Base `record-plan` Anchor records scope and
+roster, a passing independent `plan-assessment-check` and carried review
+authority before initial or replacement Group activation.
 
-The plan reads applicable guides, declared adoption coverage and original
-canonical sources under [directory agent guidance](directory-agent-guidance.md).
-The existing documentation delivery maintains affected canonical content, guide
-links and local instructions before final prose passes and review. Its Evaluator
-assesses those due obligations with the complete candidate. Guide absence alone
-adds no prerequisite, and delivery does not implicitly expand adoption.
-
-| Work or Coordinator evidence record | Independent Evaluator | Coordinator Decision |
+| Scope | Evidence or Action | Independent judgment and progression |
 | --- | --- | --- |
-| `record-plan` | `evaluator-plan` | `decide-plan-assessment` |
-| `implement`, `refine`, `verify` | `evaluator-verification` | `confirm-verification-operation`, then `decide-verification` |
-| `document` | `evaluator-documentation` | `decide-documentation-assessment` |
-| Admitted `review` evidence | `evaluator-review` | `confirm-review-completion` |
-| `prepare-task-assessment` | `evaluator-task` | Applicability confirmation, then `assess-goal` |
-| `prepare-stopped-task-assessment` | `evaluator-stopped-task` | Applicability confirmation, then `assess-stopped-goal` |
+| Group delivery and verification | `implement`, optional `refine`, and `verify` | `assess-verification` precedes `decide-verification` |
+| Group documentation | `document` supplies required records and evidence | The next independent review assesses the complete candidate and due original documentation obligations |
+| Group review | `review` records `review-evidence`, `review-summary`, `review-ordinal` and `review-route-binding-check` | `assess-review` precedes `decide-review` |
+| Group correction | `local-settle` supplies the exact delta and authority evidence | `assess-local-settle` precedes `decide-local-settle` |
+| Base proof and closeout | `task-basis` selects returned Group evidence | `task-assessment` informs `task-proof-decision`. Verify `task-commit-proof` where due. Record approved outcome and settle `closeout`. |
 
-The Coordinator retains all Decisions and operational records. Evaluator Actions have no
-recursive Evaluator. Executor Actions return `aquarium.executor-handoff/v3`; Evaluator
-Actions return `aquarium.evaluator-assessment/v3` with all original criterion rows.
-Final assembly records the Coordinator candidate-evidence index instead of an Executor handoff.
-Record their exact artifact metadata and retain complete bytes outside Podway.
-Podway stores caller assertions and metadata; it neither authenticates records
-nor establishes semantic truth.
+`refine` permits a native skip only when inapplicable and requires the
+Coordinator's reason. `verify` still needs implementation evidence. A failed,
+missing or stale check stays outside successful progression. Resolve the
+actual affected phase under the current declared route or manual target.
+Changes to scope use the [Design Regression contract](adaptive-execution.md#design-regression).
 
-For each ordinary Action, read complete current inputs and selected evidence,
-receive the actual result, check scope and authority, then record the work and
-complete with current Podway fences. Executor delivery is not semantic passage.
-The Coordinator checks the independent Evaluator report and uses its current assessment
-without another Evaluator cycle for report acceptance. Final assembly is bookkeeping;
-reuse an existing complete final report only with verified current coverage,
-candidate, requirements and checks. Corrections require fresh affected assessment.
-
-A phase pass requires current applicability and a passing `evaluator-checkpoint-result`
-for all actual due phase obligations and applicable parent constraints. Retain
-every original global criterion row, verdict and unmet/unverified count; later
-work can remain a global gap. A plan checkpoint proves the exact approved plan,
-implementation proves its due implementation obligations, and verification proves
-required checks. Review evidence preserves faithful negative provider rows and
-their original completion, severity and Low routing. Report completeness alone
-cannot establish implementation, correction or verification success. Executor-only
-delivery, omitted original criteria, absent
-reports, changed targets, stale requirements, missing required candidate evidence and
-inconsistent reports block passage. Return disputed or inapplicable assessments
-to the retained Evaluator with original conflicting evidence. An unchanged artifact
-still needs current artifact and check revalidation after rework.
-
-Established gaps and missing evidence use separate checkpoint-local followup
-records. The implementation/refinement/verification group selects its earliest actual
-owner (prepare-implementation, refine or verify). Before returning, its authority gate requires a passing
-caller-supplied result for the exact existing grant, effect, target and owner.
-A negative verdict grants no new effect, review ordinal or provider operation.
-If another earlier phase owns the change, use its already authorized manual
-rework target and retain the source attempt, report, target, criterion and
-consumption basis. Never route forward around a required phase. Missing native
-or evidence authority remains a blocker. Evidence collection uses its actual
-owner and reconciles an existing provider operation before any new dispatch.
+The documentation phase preserves [directory-agent guidance](directory-agent-guidance.md),
+applicable instructions and canonical requirements. Verify due documentation
+and guides before final prose passes and review. Direct phase invocations
+retain their original effect boundaries. Executor and Evaluator handoffs
+retain full original evidence and exact applicability. Later gaps can remain
+open at an earlier completed checkpoint. A final pass needs every mandatory
+current criterion and exact target.
 
 ## Review, final assessment and closeout
 
-Keep selected technical evidence and Evaluator assessments distinct. Route binding,
-operation admission, ordinal, evidence, provenance, finding confirmation and
-backend checks still precede `evaluator-review`. A failed backend check retains its
-existing correction-authority path. Evaluator-owned negative completion first classifies eligible local corrections.
-Nonlocal unmet completion enters `record-task-rework-basis` and the existing
-serial authority and phase-owner chain; missing evidence retains its dedicated
-review evidence/authority path.
-Preserve original provider completion rows, frozen findings, accepted risks,
-Low dispositions, review mode and every consumed ordinal. An Evaluator never counts
-as a technical reviewer or permits another review by itself.
+Verify review source, role separation, checks, findings and operation proof
+before semantic progression. Keep the source review and independent assessment
+distinct. Carry the 3+1 budget and original review lineage across Group
+replacement. Apply [local-settlement rules](finding-disposition.md#decide-whether-a-correction-needs-another-review)
+before treating a finding as a provider-rework obligation. Use current scope
+and authority before mutation; preserve the original review coverage and the
+separately verified delta. `record-hardening` and `decide-hardening` preserve the
+ordinal-two deferral boundary. A genuinely new provider checkpoint needs
+remaining authority or actual `decide-user-direction` approval.
 
-The Coordinator assembles original phase, review and Evaluator reports and applicable
-Task and parent criteria in its final evidence index. Include branch-specific Low and stopped records when
-present. The graph selectors provide current core and report references. The index
-must also supply the remaining original evidence in full. Its summary cannot
-substitute for those bytes. No new implementation, broad audit or provider
-review occurs during assembly. Local-settlement composition retains the reviewed basis, verified permitted
-delta, exact after-target, current criterion evidence and honest coverage limit;
-ordinary Low-only settlement carries unaffected source rows unchanged. Do not consume a new review ordinal for that delta.
-
-`achieved` requires the final applicable Evaluator pass, zero mandatory gaps and the
-Evaluator's exact achieved outcome. Explicit stops retain their structural exclusion
-of achievement. Negative outcomes do not authorize success status or reopening
-stopped work. Actual task-close approval and the exact separate task-commit grant
-remain required. Direct phase invocations retain their existing authority;
-when the handler delegates a phase, the Coordinator owns approval conversations,
-Podway acceptance and progression.
+The Coordinator verifies `return-group-result` and its pinned candidate and
+completion evidence. The Base `task-proof-decision` excludes stopped business
+outcomes from achievement. `record-nonachievement` preserves negative or
+unresolved evidence. User acceptance at `approve-closeout` binds the exact
+candidate and does not itself grant a commit. Apply authorized roadmap and
+repository effects through the existing owners. Verify commit or approved
+no-commit result and [finalization](podway-integration.md#finalize-before-reporting-completion)
+before claiming the session settled.
 
 ## Verification limits
 
-Apply [artifact cleanup](artifact-cleanup.md) to implementation and check outputs,
-including direct phase invocations. The Coordinator carries scope and ownership
-through phase assignments, verifies cleanup or justified retention at handoffs,
-and keeps cleanup gaps separate from command results. Resolve outstanding
-cleanup before successful Task-handler completion.
-
-Structural and synthetic tests do not prove installed native execution. Verify
-actual startup, failure, rework and public-handle recovery separately; every
-installation-dependent check follows the target repository's verification
-environment policy and
-[Haepari workflow verification routing](haepari-integration.md#workflow-verification-routing).
-Preserve unknown outcomes, reconcile or reconnect any active outer Job without
-terminating it to replace its caller or observer, and settle mutating Executors
-before their replacement. Actual overall acceptance and
-managed rollout retain their separate authority.
-
-After admitted review evidence, apply the [local-settlement contract](finding-disposition.md#decide-whether-a-correction-needs-another-review) before provider-rework authority. Preserve source negative rows, verify the exact correction and current criteria, then supply the complete composition to the required final Evaluator. `confirm-local-corrections-settled` checks pending repairs before ordinary Low completion. Native backend failures and missing reviewer coverage retain their existing gates.
-
-For unexpected missing topology in a running session, use the shared [consented atomic supersede](adaptive-execution.md#consented-atomic-supersede) after reconciling pending effects and retaining the qualified successor. Preserve history, original findings, review ordinals and remaining grants. Declared rework, same-operation result retrieval and an approved normal successor remain under their existing authority; a missing report alone never warrants replacement.
+Apply [artifact cleanup](artifact-cleanup.md) through each assignment and
+verify cleanup or justified retention before successful completion. Keep
+cleanup observations distinct from command results. Installed execution,
+rework and public-handle recovery need the repository's verification
+environment and applicable [Haepari routing](haepari-integration.md#workflow-verification-routing).
+Settle original Writer and descendants before replacement. Source structure
+and synthetic fixtures establish only their own layers.

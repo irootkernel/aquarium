@@ -8,12 +8,18 @@ The handlers support four entry modes:
 
 - `execute` is the default and continues with the approving agent without persisting the complete plan.
 - `plan-only` returns the plan without creating a file, goal, or Podway session or changing repository or external state. The scoped native EE request below is available only to `epic-handler` with actual permission.
-- `plan-handoff` prepares an approved plan for another agent, then stops before implementation.
+- `plan-handoff` asks to deliver an approved plan through a supported Markdown attachment and stop before implementation. Shipped v3 defaults hold before start.
 - `resume` continues the exact matching handler session.
 
 Treat an unqualified request to "plan only" as `plan-only`. Select `plan-handoff` only when the user explicitly says that another AI or agent will continue, asks to prepare a handoff, or supplies `mode=plan-handoff`. Select `resume` for an explicit continuation request. If an explicit mode conflicts with the user's prose, stop and resolve the conflict before mutation.
 
-`plan-handoff` requires the default Podway path. An explicit Podway opt-out selects `plan-only` instead or requires the user to choose another continuation mechanism; never create a detached Aquarium handoff file without its owning Podway session.
+Markdown `plan-handoff` requires the approved qualified attachment item and
+first-work evidence endpoint, plus an execution consumer that implements both.
+The shipped v3 Task, Epic Handler Goal/Validation and Epic Squad Goal/Validation
+pairs lack both endpoints. Hold before a session starts, any file is created
+or work is dispatched. Report the missing endpoints and preserve the approved
+plan. An explicitly requested `plan-only` path or agreed handoff mechanism can
+continue independently. Approval alone must not switch the requested mode.
 
 ## Native Epic Handler planning
 
@@ -50,15 +56,23 @@ at PS_HERDR_EE. Record a refused Channel as
 when available, and pending state. P02D checks actual readiness for both routes.
 A host permission or prerequisite gap leads to PCONTINUE.
 
-At P03, read the exact Goal and Validation [installed package projections](adaptive-procedures.md#inspect-a-selected-graph).
-A missing or mismatched required graph holds P04 and P06 at PCONTINUE.
-An observed session conflict can accompany a verified graph. Carry it to P08.
-Before P06, use `adaptive_admission.squad_planning_basis` to require both
-compatible structural results against the exact graph, source, binding,
-native tuple and selected review route. A matching graph can still carry a
-failed or missing structural result. Keep the relevant diagnostic and withhold
-the approval brief. For an explicit Podway opt-out, use the original planning
-sources and the existing POPT path.
+At P03, read the exact Goal and Validation
+[installed package projections](adaptive-procedures.md#inspect-a-selected-graph).
+Use each registered `epic-squad-*-v3.yaml` Base locator, `inspect --graph`
+and `--entrypoint epic-squad`. The package form supplies no `--review-route`
+or explicit member paths. Require `qualified-graph` and a compatible static
+result for both. The projection observes no session. Obtain actual worktree,
+selected route and session readiness independently at P07/P08.
+
+Before P06 pin `planning_basis.goal` and `planning_basis.validation` from
+their exact v3 packages. Each entry includes `family`, `source_sha256`,
+`group_source_sha256`, the SHA-256 of canonical binding JSON in
+`binding_sha256`, `bundle_id`, the two native binding records under `native`
+(`base` and `group`), and `review_route` from the approved assignment.
+Bind the user's actual approval to the plan bytes and digest.
+`scoped_squad_planning_approval()` checks that authority for the v3 runtime.
+A missing or mismatched graph holds P04/P06 at PCONTINUE. Explicit opt-out
+uses ordinary planning without the package inspection.
 
 At P04, reserve the disclosed assignment from the original Coordinator to
 the actual `EE.{epic}.continuous` handle. Verify output-only startup readiness
@@ -95,9 +109,11 @@ a new structural result for the approved source, binding and route before
 retention. The original approved user direction carries both inspected
 `planning_basis` entries, `goal` and `validation`, and the reviewed plan's
 `plan_sha256` and `plan_bytes`. Use the exact inline UTF-8 plan or a local plan
-reference with `path`, `sha256` and `bytes`. Retention reads the plan bytes and
-checks both package identities and the approved review route before publication.
-Refresh affected judgment and return to P06 on changed semantics.
+reference with `path`, `sha256` and `bytes`. P07 retention verifies the selected
+Base and Group pair against its qualified binding and route. At scoped start,
+re-read the approved plan bytes and check both packaged pairs and the approved
+route against the original P06 direction. Refresh affected judgment and return
+to P06 on changed semantics.
 At P08 preserve the actual worktree, approved Git state and session fences.
 PBEGIN_TASK uses the [exact start and begin handoff](#verify-the-epic-execution-handoff).
 On mixed paths carry the EE's original operation, handle and report along
@@ -119,11 +135,22 @@ forward through success or hold.
 
 Record actual approval against the exact reviewed plan bytes (path when applicable, size and SHA-256), the original EE report and dispositions, selected mode, source and binding, roles and distinct effect grants. A change in verified source semantics returns to actual approval with the due affected judgment. Before a fresh start, check the approved Git base and required cleanliness, current source, workspace/session fences and predecessor disposition. On matching resume, verify native identity, the approved plan, original grants and staged, unstaged and untracked state against the accepted work record. Preserve authorized residue and stop before work on unexplained drift.
 
-Keep plain start and begin as separate operations. Before start, preserve the approval, exact request/key and original native EE operation. For an uncertain start, look up the original key and verify the request digest, workspace scope and exact Procedure tuple. Compare the receipt to a fresh native observation before continuing. A lookup miss or foreign receipt leaves start unresolved. Replay requires evidence that the original request was unaccepted, unchanged fences and the native same-request rule. A successful start establishes a specific prepared revision-zero session with no active attempt and, where applicable, archives the disposed predecessor. Retain its exact request, receipt and observed identity. Use the wrapped successor on a verified first submission. After a replay, conflict or uncertain submission, obtain fresh native observation.
+For ordinary v3 execution, keep plain start and begin separate. Retain the
+approval, exact pair and request/key, and original native EE operation.
+Validate the prepared revision-zero result and current readback before begin.
+After a mismatch or uncertain result, recover by original-key lookup and
+fresh observation. Verify exact request digest, scope and session. A miss
+holds `outcome-unknown`. The v3 wrapper refuses `--replay`.
 
-For the separate fenced begin, use the actual current prepared session and remaining authority. A refused, stale or uncertain begin keeps the original start receipt, prepared-session identity and EE operation. Do not start again. Hold attachment, first dispatch and Writer work until begin is settled. On uncertainty, look up the original key. Match the successful outcome's request digest, scope and `session.begin` result to the retained request, including its workspace, session, revision fences and response mode. Re-observe separately and verify the returned running session, goal revision and attempt against current state before proceeding. Keep the outcome unresolved if lookup is missing or belongs to another request. For a proven unaccepted request on a still-matching prepared session, follow the current begin template and applicable approval. Identical replay requires the native same-request rule and unchanged fences.
+Use the current prepared cursor and remaining authority for the separate
+fenced begin. Preserve the original start receipt and EE operation on
+refusal or uncertainty. Verify the exact running session, goal revision and
+attempt before first dispatch. Use lookup and fresh observation to settle an
+uncertain request instead of issuing a new start or repeating the effect.
 
-Before first dispatch, verify the running session, goal revision, active attempt and current node from the actual begin successor or matching resume. For a requested Markdown `plan-handoff`, first establish a supported attachment item and first-work evidence path. If the selected source lacks that topology, stop before mutation and report the missing endpoint or connection. Keep the existing managed and already admitted mapped endpoints at their own source identities.
+Before first dispatch, verify the running session, goal revision, current
+scope and active attempt. For Markdown handoff require both endpoints before
+start or file creation, as specified under [Select the Mode Explicitly](#select-the-mode-explicitly).
 
 For packaged Handler execution, retain and re-read the exact approved
 definition before plain start. After a verified matching begin, associate the
@@ -134,6 +161,10 @@ carry that association. See [packaged Handler entry](adaptive-execution.md#packa
 
 ## Prepare the Handoff After Approval
 
+The procedure below applies only to compatible original releases supporting
+both Markdown handoff endpoints. The active v3 context does not invoke the
+legacy handoff helper.
+
 Do not create the handoff file, a Codex goal, or a Podway session before the user explicitly approves the decision-complete plan and the disclosed handoff operations. If the host remains in Plan mode, return an exact continuation request for the same handler, repository, roadmap identity, and `mode=plan-handoff`; perform no handoff mutation in that turn.
 
 After approval in an execution-capable turn:
@@ -143,28 +174,18 @@ After approval in an execution-capable turn:
 3. Derive the only plan path as `.podway/runtime/handoffs/<initial-session-id>/plan.md`, where `<initial-session-id>` is the UUID returned for the first handoff session. Never accept a caller-supplied file name or derive the path from task prose.
 4. Require `.podway/runtime` and every existing path component to be real directories without symlinks. Create the session directory with private directory permissions and the file with private file permissions. Write the exact approved Markdown plan atomically, with no transcript, source dump, credentials, raw logs, provider payloads, or added narrative. Reject content larger than 65,536 UTF-8 bytes.
 5. Never overwrite different bytes. An existing regular file at the exact path is idempotent only when its complete SHA-256 and byte size match the approved plan; otherwise stop with the conflicting path and digests.
-6. Attach the file to the current Procedure's `plan-handoff-artifact` item as a worktree-relative local artifact with media type `text/markdown`. Re-observe, read the recorded metadata, and require path, SHA-256, and byte size to match the file before moving or stopping.
+6. On a compatible original release, attach the file to the qualified original `plan-handoff-artifact` endpoint as a worktree-relative local artifact with media type `text/markdown`. Re-observe, read the recorded metadata, and require path, SHA-256, and byte size to match the file before moving or stopping.
 
-For an admitted adaptive Task, Goal or internal Validation, follow the approved attachment endpoint and first-work mappings in [adaptive execution](adaptive-execution.md#mapped-handoff-and-recovery). Verify the selected exact artifact at that boundary and stop before dispatching work. The following literal placements describe canonical and admitted legacy sessions.
-
-For `task-handler`, attach the artifact while `record-plan` is current, then complete that action. At `prepare-implementation`, read the selected plan and artifact metadata, verify the complete file digest and byte size, and record the approved first-entry basis. Advance to `implement`, verify its selected artifact metadata and running node, and stop before loading `$aquarium:task-implement`. For `epic-handler`, attach the plan at the active `complete-work` node and leave its required work evidence unrecorded. Every later member-task, validation, remediation, and closeout session in that epic execution must attach and verify the same initial plan path and digest before work so the current session remains independently resumable.
-
-The legacy `squad-goal.yaml` template attaches at `baseline` and stops before
-its mapped first planning work. The legacy `squad-validation.yaml` template
-attaches at its baseline before audit work. A retained or adapted definition
-supports `plan-handoff` when its approved binding exposes both the attachment
-item and the first-work evidence selector. Verify both before start or file
-creation. The unchanged registered `epic-squad-*.yaml` packages use PBEGIN_TASK
-with their own source, plan and original EE pins. These packages have no Markdown
-attachment endpoint. With an explicit Podway opt-out, use `plan-only` or agree on
-another continuation mechanism. Across successors, preserve the Squad owner,
-supplied and omitted profiles, original plan identity and remaining grants.
+In a compatible original release, use only the approved attachment and
+first-work mappings for the exact retained definition. Verify the artifact
+metadata and complete bytes there and stop before any dispatch. Carry the
+original plan identity and first-work proof only through supported successors.
 
 The handoff file is temporary Aquarium execution context, not roadmap authority, project documentation, Podway evidence bytes, a Git artifact, or proof that any work is complete. Keep it untracked and never stage or commit it.
 
 ## Report the Handoff
 
-A successful `plan-handoff` response must report:
+For a compatible original-release Markdown handoff, report the following.
 
 - canonical repository root, roadmap path, and task or epic ID;
 - owning handler;
@@ -179,8 +200,12 @@ The session ID is mandatory output even though the generated file path is discov
 
 When `session=<uuid>` is supplied, require the observed current session to match it exactly. When it is omitted, resume only when the current worktree has exactly one running session whose immutable Procedure, owning handler, canonical roadmap path, and task or epic identity all match the request. Otherwise stop and require the exact session ID.
 
-Re-observe before work and verify the session, attempt, goal revision, current node, plan artifact metadata, complete local file digest and size, roadmap authority, applicable instructions, and Git state. Read the approved plan from the recorded artifact path rather than asking the user to repeat it. A missing file, changed bytes, mismatched session, stale goal, unexplained source drift, or invalidated requirement leaves the session running and stops before implementation; never regenerate, overwrite, or silently revise the plan.
+For a compatible original-release Markdown handoff, verify the current
+session, attempt, goal revision, selected plan metadata and exact file bytes
+before work. Re-read the approved plan from its original path. A changed or
+missing file, mismatch, unexplained source drift or invalidated requirement
+holds before implementation. Preserve the retained file and session.
 
-A matching handoff session resumes through its owning handler without suspend, cancel, reset, replacement, or a new Podway session. Ordinary matching sessions without `plan-handoff-artifact` continue under the existing resume contract.
+A matching handoff session resumes through its owning handler without suspend, cancel, reset, replacement, or a new Podway session. Ordinary matching sessions continue using the current qualified resume contract.
 
 Keep the plan file while the task or epic may still resume. After successful final closeout and all required Podway completion, disposition, roadmap, commit, and residue checks have succeeded, remove only that exact handoff file and its empty session directory as a disclosed temporary-artifact cleanup. A pause, unresolved failure, cancellation that preserves history, or incomplete terminal handoff retains the file. Never sweep sibling handoff directories or infer cleanup authority from age.

@@ -11,6 +11,12 @@ Read [commit-attribution.md](../../references/commit-attribution.md) for message
 
 Refine only the implementation-checked task-owned diff established by `$aquarium:task-handler`. When invoked directly, require the repository, roadmap path, task ID, current focused implementation-check evidence, and explicit authority for the staging steps below. Final requirement-mapped verification follows refinement.
 
+For delegated Task Group work, return the actual refinement findings and
+effect basis. When refinement is inapplicable, the Coordinator owns the
+native `refine` skip and records the required reason under
+[Task orchestration](../../references/task-orchestration.md).
+Standalone refinement keeps its existing authority.
+
 ## Deslop
 
 Load and follow the separately installed upstream `$deslop` skill against only the task-owned diff from its verified baseline. Aquarium's established baseline, task scope, unrelated-work preservation, verification, and reporting requirements override generic upstream assumptions. If `$deslop` is unavailable or invalid, stop and return an exact `$aquarium:dev-setup-global` continuation request; never reconstruct or skip it. When the task has no task-owned code change, record deslop and optimization as not applicable with evidence.

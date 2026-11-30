@@ -16,7 +16,7 @@ The skills do not grant authority to access a repository, install software, chan
 
 The roadmap commit hook is an advisory local guardrail for direct shell `git commit` invocations, not a security boundary or complete enforcement mechanism. Users must explicitly trust it through Codex hook controls. Marked commits require repository-specific Git `user.name` and `user.email` values, but indirect commits may bypass the hook, and the task relationship, lifecycle transition, identity configuration, and commit scope remain the user's responsibility.
 
-Dolgorae, Sanho, Mulgae, Gaori, Sorage, Podway, Haepari, Herdr, Anthropic Claude Code, OpenAI Codex, Cursor, Kimi Code, Agy, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, and installed third-party skills retain their respective ownership and license terms. Aquarium does not bundle Dolgorae, Sorage, Haepari, Herdr, or the supported AI CLIs. It also does not bundle the Sorage, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, or Haepari skill and documentation sources; users install approved upstream copies under their original license terms.
+Dolgorae, Sanho, Mulgae, Gaori, Sorage, Podway, Haepari, Herdr, Anthropic Claude Code, OpenAI Codex, Cursor, Kimi Code, Agy, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, and installed third-party skills retain their respective ownership and license terms. Aquarium does not bundle Dolgorae, Sorage, Haepari, Herdr, or the supported AI CLIs. It also does not bundle the upstream Podway `use-podway` and `create-podway-procedure` skills or the Sorage, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai or Haepari skill and documentation sources; users install approved upstream copies under their original license terms.
 
 herdr-zcode v0.2.0 is distributed through an official public GitHub Release. Its package declares `"private": true` and `"license": "UNLICENSED"`, and its release tag has no root LICENSE or bundled `use-herdr-zcode` tree. The two-file local skill has separate approved upstream provenance. Later releases may provide their own tagged tree. Aquarium grants no license to these sources. Herdr Core, ZCode Desktop and Grok CLI remain subject to their respective upstream terms.
 
@@ -31,7 +31,7 @@ the Support Operator's authority.
 Legacy Orca installations retain their original ownership and license terms.
 Aquarium does not bundle or remove those installations.
 
-Podway installation, LaunchAgent changes, workspace initialization, managed-procedure updates, session mutation, and session reset remain separate authority boundaries. A Podway procedure records caller claims and does not establish the semantic truth of tests, reviews, approvals, or completion.
+Podway CLI installation, upstream skill-tree installation, legacy LaunchAgent changes, workspace initialization, managed Base/Group updates, session changes and destructive reset are separately authorized. The upstream [v0.2.19 release](https://github.com/irootkernel/podway/releases/tag/v0.2.19) governs producer distribution. The caller is responsible for the records, including the factual basis for citation-free assessments and the actual authority for approvals or changes.
 
 The software and instructions are provided without warranty. Use them only in environments and repositories where you have the required permission.
 

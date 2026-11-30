@@ -14,7 +14,7 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | herdr-zcode | User-global ZCode terminal executor | Stable `>=v0.2.0` | Node ≥20 and npm for installation. ZCode Desktop ≥3.18.2 for ZCode reviews | CLI, Desktop, npm prerequisites and paired skill have independent observations. Herdr Core (`hc`) remains upstream-owned |
 | Gaori | Runs existing checks and compresses their output | Stable `v0.1.20` through `v0.1.x` | Repository tester schema v2 when configured | Child exit status is pass/fail authority; parser and summary quality do not create a gate |
 | Sorage | Brokers local Handoffs, Project Memos and Channels | Stable `v0.1.4` through `v0.1.x` | Native Apple Silicon macOS; matching optional `use-sorage` skill | CLI, initialization, Vault health, Project binding, skill, ignore state, and broker authority remain distinct |
-| Podway | Records Git-backed workflow goals, transitions, handoffs, and session lifecycle | Stable `>=v0.2.17`, no upper bound | Native Apple Silicon macOS; single Direct CLI | CLI identity, workspace, managed Procedures, current session, and optional skill are separate readiness axes |
+| Podway | Records Git-backed workflow goals, transitions, handoffs, and session lifecycle | Stable `>=v0.2.19`, no upper bound | Native Apple Silicon macOS; single Direct CLI | CLI identity, workspace, managed Procedures, current session, and optional skill are separate readiness axes |
 | Ouroboros | Supplies interview, PM, Seed, and QA leaves for explicit design workflows | Stable `>=0.51.1` | Existing `uv`; exact package version for installation | CLI, Codex rules and skills, MCP runtime, effective registration, and live exposure are independent |
 | Lora / Lore | Supplies `lore-commits` and `lore-query` skills | Latest stable tag, or disclosed full `main` SHA when no stable tag exists | Detached exact checkout and user-global Codex installation | Complete source and target trees must match; `lore-setup` is intentionally not installed |
 | Deslop | Supplies task refinement cleanup | No release line; disclosed full current upstream SHA | Detached Cursor Team Kit checkout, npm, and preserved MIT license | Only upstream `deslop` is installed; Aquarium does not vendor or customize it |
@@ -103,17 +103,25 @@ Handoff reading, processing, feedback and document acceptance remain distinct; i
 
 ## Podway Readiness
 
-The supported Podway version floor is stable `>=v0.2.17` without an upper bound, on native Apple Silicon macOS. The paired `use-podway` tree retains its independent full release-commit pin in the [Podway catalog](../../plugins/aquarium/references/tool-catalog.md#podway). Runtime upgrades leave that pin unchanged.
+Support stable Podway `>=v0.2.19` without an upper bound on native Apple Silicon
+macOS. Global setup verifies the exact `use-podway` and `create-podway-procedure`
+trees pinned to the v0.2.19 commit in the [catalog](../../plugins/aquarium/references/tool-catalog.md#podway).
+The pins stay fixed across supported CLI versions. Repository setup verifies
+canonical presence, Store health and five managed pairs. The exact selected
+pair can be qualified independently of aggregate readiness.
 
-Global inspection validates the single CLI's compact version and Output v4/version-result v2 identity without opening a workspace. Repository readiness additionally requires a healthy writer-compatible workspace, tracked regular non-symlink configuration and all five managed Procedures with native validity and compatible handler structure. Preserve same-ID customizations, and report source provenance and handler compatibility separately.
+Use Gen2 observe v8 for live runtime and v7 or scoped status v1 for setup.
+Store 16 refuses Stores 1–15 and the v0.2.18 writer without migration.
+Continue old sessions with the compatible original writer. Upgrading the
+CLI and paired skills, authoring, updating managed pairs and resetting
+runtime state have separate owners and approvals.
 
-Observation uses v6 under explicit contract generation 2; status retains v5 for direct and delegated Procedures. Native Error v2 codes determine recovery. Version eligibility does not prove these contracts or selected-route membership. Session conflicts and terminal disposition belong to the owning workflow or the pinned runtime skill.
-
-The exact official v0.2.17 compatibility gate runs one CLI in disposable Git fixtures. It retains the full Procedure scenario inventory, validates successful outcome lookup and exact replay, and verifies fenced workspace-removal rejection and already-absent readback under workspace-removal-result v2. No daemon, runtime mode or account registry participates. Candidate installation and installed-skill functional verification remain separate UTM evidence.
-
-Legacy and incompatible writer state remains unchanged on refusal. The [upgrade contract](../../plugins/aquarium/references/tool-catalog.md#upgrade-from-older-writers) owns the original-writer, separate service-retirement and explicit destructive-reset boundaries. Reset establishes fresh runtime history; it does not convert or preserve old sessions.
-
-The `podway-upgrade` manual VM suite seals official v0.2.17 payload and complete skill files into a separate candidate profile. Its explicit baseline profile matches the host's installed released combination; historical v0.2.14 profiles remain unchanged. The [historical installed qualification](../../tests/vm/README.md#podway-v0215-adoption-suite) records EPIC-034's observed generation-2 upgrade and Task/Epic startup coverage. Preparation checks alone do not establish installed acceptance; each release retains its separate exact-candidate gate.
+The official compatibility gate qualifies the v0.2.19 CLI and exact Aquarium
+candidate in a physical disposable Git checkout. TASK-239 provides the .v12
+coverage and seals v0.2.19 candidate plus both skills and authentic v0.2.17
+previous input for the dedicated UTM rehearsal. Installed VM and Master
+functional observations are separate release requirements. Preserve
+historical observations at their original identities.
 
 The [v0.2.16 direct SSH observations](../../tests/vm/README.md#podway-v0216-direct-ssh-observations) record scoped installed upgrade, initial Task/Epic progression and exact consumer restoration under Master's explicit Haepari exclusion. Separate one-Task fixtures also completed both flows through actual user acceptance, final repository results and native terminal disposition. Original startup evaluator gaps, failed attempts and the incomplete managed Job remain separate; these observations do not establish arbitrary workflow coverage or release acceptance.
 
@@ -167,7 +175,7 @@ immediately after admission and evidence recording, with any linked Squad
 Channel child recovery completed first. Direct standalone review retains its
 owned resource by default for optional standalone Repeat or separate closure.
 Reports separate findings, criterion assessment, verification gaps, operational
-deviations and native disposition, with `backend-check-result=not-provided`.
+deviations and native disposition, with no provider backend check.
 
 The [Herdr migration runbook](../ops/herdr-migration.md) connects selected-route
 readiness with preserved legacy sources, customizations and immutable snapshots.

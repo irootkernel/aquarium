@@ -1,38 +1,90 @@
 # Podway Integration Contract
 
-Read this reference whenever `task-handler`, `epic-handler`, `epic-validator`, `new-project`, `new-feature`, `refactor`, or `war-room` uses its default Podway path. Each workflow reads [evidence-residency.md](evidence-residency.md) independently even when Podway is opted out or unavailable. Skip only this Podway reference when the current user explicitly opts the workflow out before its managed session starts or a higher-priority instruction prohibits Podway. A non-Git `new-project` also skips Podway completely. Podway records and guards procedure state; it does not run commands, validate the truth of evidence, mutate Git, or replace repository authority.
+Read this reference whenever `task-handler`, `epic-handler`, `epic-squad`, `epic-validator`, `new-project`, `new-feature`, `refactor`, or `war-room` uses its default Podway path. Each workflow reads [evidence-residency.md](evidence-residency.md) independently even when Podway is opted out or unavailable. Skip only this Podway reference when the current user explicitly opts the workflow out before its managed session starts or a higher-priority instruction prohibits Podway. A non-Git `new-project` also skips Podway completely. Podway records and guards procedure state; it does not run commands, validate the truth of evidence, mutate Git, or replace repository authority.
 
-Reference the independently pinned `$use-podway` source defined in [tool-catalog.md](tool-catalog.md#podway) when it is installed and valid, and follow it for current Procedure v2 command grammar, state loops, lifecycle, goal, and recovery mechanics. Route Procedure authoring to the separately installed `$create-podway-procedure` maintainer skill. Aquarium defines when its workflows request a Podway session and how they map evidence; Podway remains authoritative for session lifecycle, archival, and deletion mechanics.
-
-If the optional skill is unavailable or invalid on the default path, report that once and use the bounded mechanics below. When repository guidance requires it, stop and route the exact global skill gap to `$aquarium:dev-setup-global` instead of falling back.
+Follow the pinned [Podway runtime skill](tool-catalog.md#podway) (`use-podway`)
+for lifecycle, goal and recovery mechanics. Use the separately pinned
+`create-podway-procedure` skill for authoring. Route missing or invalid paired
+skills to `$aquarium:dev-setup-global`. Aquarium selects workflows and verifies
+their evidence. Podway owns native lifecycle and Store semantics.
 
 ## Native command contract
 
-Pass `--contract-generation 2` on every supported CLI command and require observation v6. Output v4, Error v2, version-result v2, contract-manifest v2 and status v5 retain their existing schemas. A rejected generation selector or observation v5 is a compatibility gap; do not retry with generation 1.
+Use `--contract-generation 2` on every current Aquarium Podway invocation. The
+native default is generation 1. Use `--json` for automation and the exact
+absolute `--worktree` for workspace commands. Require `podway.output/v4` and
+`podway.error/v2`. Gen2 `observe` returns `podway.observation-result/v8`.
+Setup's `status` probe instead accepts observation v7 or
+`podway.scoped-compact-status-result/v1` and
+`podway.scoped-verbose-status-result/v1` (whose embedded observation is v7).
+Human `status` and `next` summarize guidance for operators.
 
-Add `--json` and, for workspace commands only, the exact absolute `--worktree`. Local `help`, `version`, `completions`, `preset` and `procedure` commands accept the generation selector but reject workspace request options, including timeout, keys, fences and confirmation flags. Native mutation templates and recovery recipes omit the generation selector; add caller options only where absent. Preserve supplied fences and keys. Match multiple lifecycle templates to the selected custom Procedure or preset rather than choosing the first command name.
-
-Prepared and terminal observation windows offer executable fenced lifecycle templates. Preview start suggestions still require the caller's key and current start preconditions. Templates may receive help-admitted semantic arguments, including goal criteria, citations and actors. Recovery recipes retain their semantic argv unchanged. Templates express concurrency preconditions, never authorization.
-
-For criterion assessment, cite only current resolved reference sources or recorded decision-local items, at most four citations per result. Generation-2 `CRITERION_CITATION_INVALID` details identify citable nodes and items; re-observe before correcting a citation. Batch check results retain the declared operation identity and actual input/output digests. Use observed item revisions rather than a mutation result's session revision for subsequent item writes.
+`podway --contract-generation 2 version --json` is the flat inventory query.
+`podway --contract-generation 2 --json version --identity` returns structured
+`podway.version-result/v2` with the exact writer and `podway.contract-manifest/v2`
+identity. The v0.2.19 command documents use
+`podway.successor-authoring-result/v1` for check/preview and other authoring
+operations. Native templates and error recovery recipes describe available
+commands and preconditions. Check current authority independently.
 
 ### Atomic criteria and successor observations
 
-For multiple ready criteria at one active assessment attempt, prefer `goal assess-criteria --stdin`. Build the closed `podway.criterion-assessment-many-input/v1` document from the observed `goal.assess_criterion` template's preconditions and `guidance.goal`: `workspace_uuid`, `session_id`, `session_revision`, `attempt_id`, `goal_revision`, a caller-owned `idempotency_key`, optional batch-wide `actor`, and 1..16 unique `assessments`. Each assessment carries `criterion_id`, `status`, `reason` and optional `evidence`/`items`. No batch template is emitted. Keep all fences and the key on stdin; do not add CLI identity flags. Each criterion permits at most four unique citations across both arrays combined; `not_applicable` carries none. Preserve negative results and whole-goal applicability semantics. A rejected entry rejects the whole batch.
+Use `record --stdin` with `podway.scoped-item-record-many-input/v1` and
+`goal assess-criteria --stdin` with `podway.scoped-criterion-assessment-input/v1`.
+Keep the scoped cursor, workspace UUID and key in the native stdin context
+without adding a separate top-level session. Atomically record only values
+selected from the observed attempt and its current item revisions. Each
+criterion permits up to four unique citations from the authorized current
+evidence. Preserve negative results and applicability. The caller must verify
+and substantiate a citation-free assessment even when Podway accepts it.
 
-Require `podway.criterion-assessment-many-result/v1`. Its `results` follow criterion declaration order; `complete` and `determined_outcome` describe the assessment, not authorization to decide. Use the Procedure's declared outcome-to-option mapping and current `session.decide` template separately. Single `goal assess-criterion` remains supported.
+On routes supporting `--with-observation` require
+`podway.mutation-observation-result/v2`, check the route's mutation result and
+the enclosed v8 observation, and verify the current readback before
+progression. Separate prepared start (`podway.successor-session-start-result/v1`)
+from fenced begin. Cursor mutations use
+`podway.successor-cursor-mutation-result/v1` where the route does not supply a
+specialized result. Terminal disposition uses
+`podway.terminal-disposition-result/v2`. Preserve u64 revisions and sequence
+values as exact integers.
 
-Use `--with-observation` on the six supported mutations: plain `start` without `--dry-run` or `--on-existing`, `begin`, `record --stdin`, `complete`, `decide`, and `goal assess-criteria --stdin`. Require `podway.mutation-observation-result/v1`, validate the route's normal schema inside `result.mutation_result`, and read the successor observation v6 from `result.observation`. `result.workspace_sequence` is a u64 commit sequence. Read workspace UUID from the outer envelope's `workspace.uuid` or concrete template preconditions; the embedded observation has no workspace field. Native templates omit this flag and the generation selector; append them only where supported.
+### Scoped evidence and authoring
 
-Consume an embedded observation for the next mutation only after exit 0 on a known first submission with no hidden retries, with complete facts for that next operation. A new key alone does not prove submission history. Retain request bytes, stdin entry order, key, fences and the response-mode flag. Replay and lookup return the historical observation; they do not refresh it. After replay, lookup, lost output, uncertain submission history, contention or a revision/attempt conflict, obtain a fresh `observe` before constructing a new mutation. Unsupported commands, compatible unwrapped responses and insufficient observation facts also require `observe`. Do not infer freshness from `workspace_sequence` or derive several writes from one unrefreshed snapshot.
+Use `podway --contract-generation 2 --worktree <absolute-root> --json evidence read --source <node|@plan|@execution-result> --item <id>`
+for `podway.scoped-evidence-read-result/v1`. A node selects local evidence.
+`@plan` selects the approved plan scope and `@execution-result` selects the
+returned Group result. Check the workspace, session revision, scoped consumer
+and source attempt, item revision and value digest. For paginated evidence,
+retain the preceding page and submit `--page-token`. Re-observe and restart
+at the first page on stale pagination.
 
-Prefer atomic `record --stdin` for item updates drawn from one observation. When no `item.record_many` template is emitted, construct its existing closed stdin document from workspace/session/attempt identity and `active_items[].revision`; the template is emitted only for nodes with a `check_result` target. Keep required full-value reads, independent assessments and approval boundaries. These APIs record results and transitions; they do not combine work with assessment or grant progression authority.
+New `init` configurations omit `default_preset`. `start --procedure` and
+`procedure preview` accept absolute paths contained in the worktree.
+`procedure scaffold --template minimal` emits the editable v3 Base
+`custom-procedure-v3` with its own digest. For a dry-run mismatch, inspect the
+expected and actual digest and the refresh recipes in
+`podway.procedure-digest-mismatch-details/v3`. Recheck exact source, consent
+and fences before acting. The author's [joined-definition contract](adaptive-procedures.md)
+describes Base and Group authoring and qualification.
 
-The normal structural examples are two calls for `record --stdin --with-observation` followed by `complete --with-observation`, and two for a batch of three ready criteria followed by `decide --with-observation`. These counts exclude setup, external work, independent verification, contention and recovery. They are not measured latency or LLM-turn improvements. JSON canonical integers span `[-2^63, 2^64 - 1]`; preserve u64 fences and sequences without float conversion while item and predicate integer bounds remain signed i64. Aquarium's own definition identities retain their existing contract.
+### Group lifecycle and history
+
+At the Base Anchor, `group activate --stdin` consumes
+`podway.group-activate-input/v1` and binds the approved Group, ordered plan
+inputs and worktree basis. `group return` publishes the terminal Group items to
+the Base continuation using the current cursor. Both return
+`podway.successor-group-boundary-result/v1`. `group replan --stdin` consumes
+`podway.group-replan-input/v1` and returns
+`podway.successor-group-replan-result/v1`. A replacement activation binds
+its predecessor and 1–128 prior-work dispositions. Use `group list`,
+`group show`, `group prior-work` and `history dag`, `history attempts`,
+`history blockers`, `history item` and `history goal-revisions` for exact
+retained evidence. [Design Regression](adaptive-execution.md#design-regression)
+owns authority, settlement and review-budget carryover.
 
 ## Select Per Workflow
 
-Select Podway by default for every Git-backed invocation of `task-handler`, `epic-handler`, `epic-validator`, `new-project`, `new-feature`, `refactor`, and `war-room`. Exclude it only when:
+Select Podway by default for every Git-backed invocation of `task-handler`, `epic-handler`, `epic-squad`, `epic-validator`, `new-project`, `new-feature`, `refactor`, and `war-room`. Exclude it only when:
 
 - the current user explicitly asks to omit Podway from this workflow before its managed session starts; or
 - a higher-priority system or repository instruction prohibits Podway.
@@ -47,46 +99,49 @@ An explicit request for a Podway-backed workflow or Podway diagnosis authorizes 
 
 For Task, Goal, Validation, Design and Diagnosis, use [adaptive execution](adaptive-execution.md) and its exact selected-source readiness after read-only fit planning. Runtime/workspace compatibility and the selected source/route are required; unrelated library completeness and unselected provider availability are not startup prerequisites. Preserve full library diagnostics and adopted source obligations.
 
-For legacy managed/admitted sessions, verify that Podway is ready before requesting plan or execution-envelope approval. Its aggregate readiness requires a stable CLI `>=v0.2.17` without a version upper bound on native Apple Silicon macOS, the target worktree with healthy, writer-compatible workspace state, `.podway/config.yaml`, `.podway/.gitignore`, and all five managed Procedure paths as tracked regular non-symlink files with the expected filename and Procedure ID that pass `podway --contract-generation 2 procedure check --warnings-as-errors`. Each file must also satisfy the objective handler contract in [Procedure Node Contracts](procedure-node-contracts.md). Canonical bytes are compatible by definition; a same-ID customization remains preserved but cannot enter automatic managed execution when its required nodes, items, selected evidence, or routes are missing or cannot be established. An exact v0.2.5 Procedure workaround is migration evidence, not readiness, and must be replaced with canonical bytes before a managed workflow starts:
+For new sessions require stable Podway `>=v0.2.19` on native Apple Silicon
+macOS, compatible Store 16 state, and the exact qualified v3 Base/Group and
+binding for the selected family, entrypoint and route. There is no upper
+version bound. Observe Gen2 and verify the workspace and current session.
+`SESSION_NOT_FOUND` reports absence of a current session. Initialization
+requires separate authority.
 
-- `.podway/procedures/aquarium-task-v2.yaml`;
-- `.podway/procedures/aquarium-goal-v2.yaml`;
-- `.podway/procedures/aquarium-validation-v2.yaml`;
-- `.podway/procedures/aquarium-design-v2.yaml`;
-- `.podway/procedures/aquarium-war-room-v2.yaml`.
+Repository setup also inventories all five installed managed pairs as tracked
+regular, non-symlink files with the expected identity and a compatible
+interface. Check each member and the [joined handler contract](procedure-node-contracts.md).
+Keep unselected routes and library completeness out of
+[selected admission](adaptive-procedures.md#selected-admission-retention-and-recovery).
+Resolve adopted pairs by their exact retained native identities and binding
+across approved roots. Hold when material is missing, corrupt, ambiguous or
+unsupported. Preserve valid same-ID customizations and keep source provenance
+separate from compatibility, session identity and independent suitability.
 
-The explicit [selected-admission path](adaptive-procedures.md#selected-admission-retention-and-recovery)
-checks compatible runtime, the exact selected source/binding, invoking entrypoint
-and selected route independently of this five-file aggregate. Its CLI uses the
-[shared Aquarium Python runtime](python-runtime.md); missing runtime state
-returns `missing-prerequisite` with a scoped global setup continuation, without native work or installation.
-The setup inspector loads those dependencies only for explicit selected mode.
-The selected launcher now forwards exact binding and ordinary qualification context for Task, Goal, Validation, Design and Diagnosis; changed/new bundles require current structural proof and actual ordinary suitability. Preserve
-canonical/custom/formal inspection and complete library diagnostics; unrelated
-missing templates, optional historic bundles or filename differences cannot alone
-invalidate selected compatibility. Adopted same-family custom obligations still
-need their existing envelope disposition. Source health never resolves a session
-conflict or establishes that a matching definition serves the same goal.
+Use `doctor` for explicit health diagnosis. Route missing or unsupported global
+CLI and paired-skill dependencies to `$aquarium:dev-setup-global`. Route
+repository configuration and managed-pair gaps to `$aquarium:dev-setup`.
+Follow the existing approval or explicit opt-out path. Aggregate readiness can
+coexist with diagnosed v2 files under `migration_kinds.procedure_v3`.
+`migration_kinds.product_rename` still blocks it. Never delete old files as part
+of v3 diagnosis.
 
-For an adopted session, resolve its native ID/version/digest across every approved
-searched root before `begin` or work, including prepared and non-bootstrap running
-states. Verify retained source natively and its binding exactly; stop on missing,
-corrupt, ambiguous or unsupported selected material. Do not reconstruct from a
-mutable library or fall back silently to managed defaults. A selected bootstrap
-reference is an additional cross-check. Legacy admitted sessions retain their
-original contract without fabricated adaptive metadata.
-
-In the initialized owning worktree, use `podway --contract-generation 2 --json observe` before starting or resuming a managed session. Require Output `podway.output/v4` and `podway.observation-result/v6` for both direct and delegated Procedures. Error `podway.error/v2` with `SESSION_NOT_FOUND` means no current session; it does not authorize initialization. Reconcile matching prepared or running sessions through the native contract. Preserve session identities, choices and mutation fences.
-
-Check the compact CLI version and `version --json --identity`, configuration, native Procedure validity, handler compatibility and workspace health independently. Later stable versions pass the version floor but must still provide the required machine contracts. Use `doctor` for health diagnosis and observation for routine admission. Follow stable Error v2 codes and native read-only recovery recipes for writer/schema mismatch, maintenance, contention or unreadable state. Do not poll a service or use retired wait/mode flags.
-
-These components describe availability and readiness only; the current Aquarium invocation selects Podway by default. When readiness is incomplete or degraded, route a missing or unsupported global Podway CLI or `use-podway` skill to `$aquarium:dev-setup-global`, and route repository configuration or managed-Procedure gaps to `$aquarium:dev-setup`. Stop and ask the user to choose the exact routed repair or an explicit opt-out for this workflow. Do not silently fall back or reinterpret the workflow as opted out.
-
-For an adaptive Task, Goal or Validation, preserve the actual selected route through its qualified binding and ordinary authority. Capability aliases and provider-specialized definitions need no literal `review-route` item. Use the shared selected admission consumer. For the existing canonical/custom/formal path, verify the selected review route directly in the exact installed Procedure file after its native check and handler-contract check pass. Read every `review-route` choice declaration under `node_definitions`; require at least one declaration and the selected route in every declaration. Bind that result to the exact installed source bytes, recheck them before `start`, and verify the admitted session's immutable Procedure snapshot before dispatch. Podway's `--expect-procedure-digest` compares a canonical Procedure digest, not the source-file hash. A recognized prior-canonical digest alone does not establish route membership. Missing, malformed, or unreadable declarations cannot authorize the route. Check provider prerequisites separately. The setup inspector's `review_route_readiness` map depends on compatible CLI identity and workspace readiness and is not the routine session-admission check. A source-file update affects successors only. For an existing session, inspect its immutable Procedure snapshot and actual route declarations instead of substituting the current installed file's result; apply the [legacy route disposition](review-routing-contract.md#procedure-route-compatibility) before dispatch.
+Store 16 refuses Store 1–15 with `LEGACY_RUNTIME_STATE_UNSUPPORTED`
+(`podway.legacy-runtime-state-unsupported-details/v2`). It refuses state
+written by v0.2.18 with `WORKSPACE_CONTRACT_MISMATCH`
+(`podway.workspace-contract-mismatch-details/v2`, which can report
+`actual_product_version`). Continue an old session under the compatible original
+writer and released workflow. Current execution refuses v1/v2 bindings.
+Use the [upgrade contract](tool-catalog.md#upgrade-from-older-writers) for
+separately authorized reset. Setup diagnosis cannot authorize discard.
 
 Neither a setup repair nor an Aquarium workflow may invoke `workspace remove`. That command deletes the selected worktree's complete `.podway` tree and belongs only to the pinned `$use-podway` flow after an explicit exact-worktree request, complete deletion disclosure, fresh root and workspace-UUID validation, and a `podway.workspace-removal-result/v2` success. It preserves the Git worktree and grants no global cleanup, Git cleanup, commit, or publication authority.
 
-`readiness_status=not_configured` means the managed Procedures are absent. It is unrelated to `LEGACY_RUNTIME_STATE_UNSUPPORTED` or `WORKSPACE_CONTRACT_MISMATCH`. Preserve unsupported state and route repository diagnosis to `$aquarium:dev-setup`. Any separately approved runtime discard belongs to `$use-podway` under the [catalog upgrade contract](tool-catalog.md#upgrade-from-older-writers). A reset creates fresh runtime state; it does not migrate historical sessions. Native recovery output never grants deletion authority.
+`readiness_status` is separate from compatible CLI and paired-skill status.
+A missing library with no detected migration can be `not_configured`.
+Detected migration with missing v3 files is `degraded`. A diagnosed v2 file
+can coexist with an otherwise ready v3 library. `product_rename` blocks
+aggregate readiness. Preserve incompatible state and route repository
+diagnosis to `$aquarium:dev-setup`. Approved discard belongs to
+`$use-podway` under the [catalog upgrade contract](tool-catalog.md#upgrade-from-older-writers).
 
 For Orca-era sources and snapshots, distinguish recognized provenance, native
 validity, complete handler compatibility and selected-route membership. Preserve
@@ -115,19 +170,23 @@ A terminal session, null guidance, or an `achieved` assessment does not independ
 
 ## Read and Mutate Safely
 
-Use `podway --contract-generation 2 observe --json`; never parse human output. Require Output v4, observation-result v6, status/compact-status v5 and Error v2. The observation is one authoritative snapshot: read identities and lifecycle from `status`, current guidance and allowed actions from `guidance`, bounded item declarations from `active_items`, and fenced requests from `mutation_templates`. Add semantic values only after reading command help and verifying their authority. `podway --contract-generation 2 version --json` retains its compact result; `--identity` supplies the complete writer identity. Native `--timeout` bounds admission waits, not execution time.
+Use v8 `observe` with the exact worktree, and bind the selected Group, current
+session, goal revision and scoped attempt to the approved operation. Use
+`--if-cursor` on current cursor-fenced mutations and command-specific stdin
+contexts for the scoped batches. A fresh start creates a prepared session at
+revision zero. Verify its identity before separate fenced `begin` and dispatch
+only from the running attempt.
 
-Require prepared start or replacement to return `podway.session-start-result/v4`, begin to return `podway.session-begin-result/v2`, terminal disposition to return `podway.terminal-disposition-result/v2`, and reset to return `podway.session-reset-result/v2`. For the six opt-in commands, check these normal schemas inside the verified mutation-observation wrapper. A successful envelope with another result schema is not proof of the requested mutation; stop and reconcile rather than advancing.
-
-A fresh `start` or approved replacement creates a prepared revision-0 session with no attempt, cursor, goal, or active items. Use a verified first-submission successor observation or re-observe it, require prepared guidance and the current `session.begin` mutation template, then use fresh workspace, session, and revision fences plus a distinct idempotency key to create attempt 1 and the initial goal, criteria, and actor. Do not record evidence or issue any item, goal, cursor, decision, rework, completion, or cancellation mutation before `begin` succeeds. A matching prepared session is recoverable workflow state: resume with `begin` only when its Procedure, canonical identity, and recoverable approval all match.
-
-Running guidance carries the ordinary workflow actions. Terminal observation has null guidance and no active items; an undisposed terminal revision offers only terminal disposition, while a disposed terminal revision offers archive, reset and two fenced plain-start variants. Never infer mutation authority from null guidance alone.
-
-Before every mutation, obtain a fresh observe or the verified first-submission successor observation described above, and pass every applicable workspace, session, session-revision, attempt, goal-revision, and item-revision fence plus a deterministic operation-specific idempotency key. Select commands from the latest `mutation_templates`, with the batch construction exceptions in [Atomic criteria and successor observations](#atomic-criteria-and-successor-observations), fill semantic placeholders only from verified work, and use only IDs from machine fields such as `allowed_option_ids` and `allowed_manual_rework_targets`. Use `podway --contract-generation 2 help <route>` rather than inventing flags.
-
-After every successful mutation, use a verified first-submission successor observation or re-observe under [Atomic criteria and successor observations](#atomic-criteria-and-successor-observations); never calculate revisions locally. On a precondition failure, re-observe and derive the next action again. On `MUTATION_OUTCOME_UNKNOWN`, use `podway --contract-generation 2 --json outcome lookup --idempotency-key <key>`, require `podway.outcome-lookup-result/v1`, and reconcile the retained successful outcome and current state before considering exact replay. Only successful mutations retain outcomes; a miss outside retention does not disprove a historical effect. Replay preserves the original canonical request, key and fences.
-
-Observation readback previews are bounded metadata, not complete recorded values. When a decision needs a selected full value, use the observation's evidence source and digest with `podway --contract-generation 2 --json evidence read --source <source> --item <item>`, follow each `next_page_token` until the result is no longer truncated, and verify stable identity and value digest across pages. On `EVIDENCE_PAGE_TOKEN_STALE`, re-observe and restart at page one rather than mixing snapshots.
+Aquarium preflights the native request and response schema contracts before
+mutation and validates the actual response after the call. If the response
+mismatches or submission is uncertain, look up the retained response via
+`outcome lookup --idempotency-key <original-key> --if-workspace-uuid <uuid>`
+(`podway.outcome-lookup-result/v1`). Verify the original request scope and
+digest and re-observe the session to reconcile the receipt. The v3 Aquarium
+wrapper only looks up and reads back an existing pending request. It rejects
+`--replay`. A lookup miss leaves `outcome-unknown` with the original journal,
+key and scope. Do not repeat the mutation or replace the key. See the
+[local apply interface](adaptive-execution.md#scoped-apply-and-effect-receipts).
 
 Record bounded summaries and references, not source contents, credentials, raw provider payloads, or full logs. For checks record the exact command, actor provenance, exit status, current source revision or dirty-tree identity, and a digest or stable evidence reference. For review record the ordinal and mode, exact target and run identity, coverage and publication status, findings-query status, reported severity, effective priority, validity, disposition, unresolved valid findings, findings that still need confirmation, whether prior review predates changed bytes, and any deferred run and finding identities.
 
@@ -152,7 +211,9 @@ Never cancel, reset, force-replace, reopen, or reinterpret a blocking lifecycle 
 
 Do not mutate Podway before the workflow's existing plan or execution-envelope approval. On the default path, disclose prepared session start or resume, the separate fenced `begin`, all bounded workflow mutations, any terminal disposition, and any eligible replacement or reset in that plan or envelope; approval covers only those disclosed operations. Accept an explicit opt-out until the first managed-session mutation.
 
-After the session starts, do not abandon it and continue without Podway. Classify a later stop or opt-out request through the flow below. A changed desired outcome requires `podway --contract-generation 2 --json goal revise` with a declared rework target; it must not be disguised as another item update.
+After the session starts, classify later stop and opt-out requests through the
+flow below. Route a changed desired outcome through separately approved
+`goal revise` and the [Base Anchor regression contract](adaptive-execution.md#design-regression).
 
 ## Finalize Before Reporting Completion
 
@@ -185,7 +246,7 @@ Treat terminal disposition as a caller assertion about the result outside the se
 - Use `not_required` only when no final external handoff or repository result is required and current roadmap, Git, review, and worktree evidence has been re-read. This covers a disclosed internal epic boundary, an epic closeout with no final repository diff, an approved war-room no-work outcome with verified no-change, and an achieved validation run whose lifecycle, current requirements, accepted risks, and actionable handoffs require no final repository result. Earlier task or remediation commits do not prevent this disposition; record them as verified predecessors and record the concrete no-final-result reason. Never use `not_required` merely because no handoff reference is available.
 - Otherwise leave the terminal revision undisposed. Do not invent a reference or reason, and never choose force reset or force replacement automatically. A final session may remain terminal after `handed_off` or remain undisposed when no disposition is supported.
 
-After a fresh supported disposition, re-observe and use only the archive, reset or `session.start` template exposed for that exact revision. Select the start variant matching the approved preset or custom Procedure. When an approved successor workflow needs the worktree slot, execute the current plain `start` template so Podway atomically archives the disposed predecessor and creates the prepared successor; then use a verified first-submission successor observation or re-observe before `begin`. Prepared and running sessions follow the current start policy and are preserved unless an explicit `--on-existing delete` choice is authorized. Inspect inactive history through `archive list` (`podway.session-archive-list-result/v2`) and `archive show`. The list reports an exact count, a newest-first window, and the oldest summary. Purge only through separately authorized `archive purge`; never auto-purge or evict history. A standalone task, validation, design, war-room, or final epic session is not reset merely because it is terminal.
+After a fresh supported disposition, re-observe and use only the archive, reset or `session.start` template exposed for that exact revision. Select the start variant matching the approved preset or custom Procedure. When an approved successor workflow needs the worktree slot, execute the current plain `start` template so Podway atomically archives the disposed predecessor and creates the prepared successor; then use a verified first-submission successor observation or re-observe before `begin`. Prepared and running sessions follow the current start policy and are preserved unless an explicit `--on-existing delete` choice is authorized. Inspect inactive history through `archive list` (`podway.successor-session-archive-result/v1`) and `archive show`. The list reports an exact count, a newest-first window, and the oldest summary. Purge only through separately authorized `archive purge`; never auto-purge or evict history. A standalone task, validation, design, war-room, or final epic session is not reset merely because it is terminal.
 
 ## Handle In-Progress Stop Requests
 
@@ -197,33 +258,53 @@ When the user asks to stop after the first managed-session mutation, stop Aquari
 
 Keep Podway lifecycle, the roadmap, Git, and the Codex goal separate. None of these dispositions commits work, changes roadmap state, or proves the goal achieved. If the user wants remaining Aquarium work to continue without Podway, finish the selected disposition and start a new explicitly opted-out workflow; never switch the current workflow in place.
 
-For sequential epic delivery, use one `aquarium-goal-v2` session per member task, pre-validation remediation, or closeout goal. Once `aquarium-validation-v2` starts, record its audit-owned remediation and re-audit inside that session because a worktree cannot host a nested goal session.
+For sequential Epic delivery, use qualified Goal sessions for approved
+members or pre-Validation corrections. Continue audit, correction and final
+Epic closeout within packaged Validation. Master acceptance remains at
+its Base `epic-master-acceptance`.
 
 For an ordinary successor, replace an Aquarium session only after it is successfully terminal, its authoritative artifacts, roadmap state, evidence, required commit, and worktree have been re-read, and the exact terminal revision has a supported disposition. The approved successor envelope may authorize that exact eligible replacement. A Procedure update never migrates an active snapshot and applies only to a later session. The sole running-session topology exception is the [explicitly consented atomic supersede](adaptive-execution.md#consented-atomic-supersede): qualify and retain the successor first, disclose the exact old/new identities and effects, obtain actual replacement consent, then use released fenced `start --on-existing preserve --supersede-reason`. Running observations need not advertise a start-replace template; native preview and the supported released grammar supply its source/command contract. Preserve the exact request/key for unknown-outcome lookup and verify archived superseded lineage before the separately authorized begin. No cancel/start or deletion substitute is permitted.
 
 ## Map the Managed Procedures
 
+Each managed Base has an identically named companion with `-default-v3.yaml`
+in place of `-v3.yaml`. The pair is installed from the five
+[packaged exemplars](adaptive-procedures.md#managed-base-and-group-exemplars).
+Epic Handler and Epic Squad use their dedicated packaged Goal and Validation
+pairs and bindings.
+
 Read [Procedure Node Contracts](procedure-node-contracts.md) for the concise
 capability, input, prohibited-effect, return-evidence, rework, and resume contract
 used by action instructions and handler compatibility inspection.
 
-- `aquarium-task-v2` supports the `task-handler` lifecycle; its nodes correspond to the approved plan, implementation, refinement, typed verification record and guarded decision, documentation, selected-route review record and decision, goal assessment, the assessed outcome with its follow-up commitments, final user approval, and closeout. Its plan record has an optional `plan-handoff-artifact` item that an explicit task plan handoff fills.
-- `aquarium-goal-v2` supports one `epic-handler` member-task, pre-validation remediation, or closeout goal outside an active validation session. It records and selects any hardening-deferral evidence before the guarded evidence decision, then records the adopted handoff separately. Its work record has an optional `plan-handoff-artifact` item propagated only for an explicit epic plan handoff. The epic closeout goal therefore starts only after the validation session is successfully terminal, has a supported disposition, and is atomically replaced with the prepared closeout session. Only that final closeout may select `closeout-not-required` and omit a new review ordinal and run ID; its evidence binds the successful validation session and focused closeout checks instead.
-- `aquarium-validation-v2` supports final epic audit, cold validation, and convergence. Its baseline record has an optional `plan-handoff-artifact` item for continuity from `epic-handler`; `epic-validator` leaves it absent and exposes no plan-handoff mode. Typed audit and review results guard operational routing, and every remediation reaches a fresh re-audit decision before final review. Each remediate record covers the verified remediation completed before the next audit: one goal for `epic-handler`, the full confirmed-gap group set for `epic-validator`.
-- `aquarium-design-v2` supports `new-project`, `new-feature`, and `refactor` for one Git-backed design-document lifecycle. It records bounded context, discovery, draft, challenge, guarded phase-owner quality, explicit approval, application, assessment, and closeout. Ouroboros discovery and QA are leaf evidence; Aquarium retains repository authority.
-- `aquarium-war-room-v2` supports `war-room`; it records baseline or reproduction, investigation, unguarded cause and scope judgments, guarded proposal quality, explicit approval, documentation, assessment, and closeout. It ends with an approved task, epic, incomplete-investigation document, or evidence-backed no-work outcome, including verified no-change. Every branch passes quality and approval; none records a fix implementation.
+- `aquarium-task-v3` anchors at `record-plan` and activates the qualified
+  Task Group. Native return supplies completion and review evidence to
+  `task-proof-decision` and the Base approval/closeout path.
+- `aquarium-goal-v3` anchors at `record-goal-plan` for a bounded Goal.
+  The Group returns current delivery, review and hardening evidence to
+  `goal-proof-decision`. Packaged Handler member work uses its dedicated pair.
+- `aquarium-validation-v3` anchors at `capture-baseline` and checks audit,
+  correction and independent final review before Base
+  `validation-proof-decision` and actual cold Validation acceptance.
+- `aquarium-design-v3` and `aquarium-war-room-v3` keep discovery or investigation,
+  draft and QA in their read-only Groups and apply canonical documents only
+  after the Base's exact pre-write `approve-diff`.
+
+The shipped v3 Task, Handler and Squad pairs lack qualified Markdown
+attachment and first-work evidence endpoints. Hold `plan-handoff`
+before starting a session or creating a file. Attachment applies only
+to compatible original releases or definitions exposing both qualified
+endpoints with a compatible consumer. See [Plan Handoff](plan-handoff.md).
 
 The caller records a leaf report only after independently checking the leaf postcondition. A failed check stays on its failure route. Valid findings follow the shared finding-disposition contract: current Task, Goal and Validation snapshots classify eligible local corrections before provider-rework authority, while corrections requiring further independent judgment use the authorized rework and review path. A completed local settlement may advance with its exact required checks and an explicit record that the preceding review predates changed bytes. Epic-handler's second-review member-task deferral remains limited to small independent Low future risks with a canonical deferred-feedback owner. Confirmation-only corrections need user direction only for uncovered effects or a necessary provider assessment with no remaining grant. Local settlement preserves the source review and supplies separate current evidence; deferral does not create clean review evidence. A final Podway `achieved` outcome cannot make a non-successful roadmap task successful, replace required approval, create a commit, or establish publication.
 
 ### Epic acceptance provenance
 
-Goal v25 and Validation v24 distinguish `user` acceptance from
-`epic-delegation`. The handler records the authority reference and exact candidate before committing. Member Tasks, pre-validation corrections, and the
-continuing Epic's internal validation use delegated closeout; final Epic closeout
-and independently invoked cold validation require actual user acceptance.
-Setup preserves prior Goal and Validation source bytes but reports them as incompatible
-with the current handler contract until an authorized managed-file update. Existing
-sessions keep their admitted Procedure snapshot. An older user-only gate
-cannot be recorded as delegated acceptance. Resume its original contract only with
-recoverable authority; otherwise report the precise legacy gate and required
-continuation without resetting or replacing active work.
+The v3 Goal and Validation pairs use native document version `"1"` for both
+members. Preserve actual delegated member or correction approval and its exact
+scope. The packaged Validation Base records actual Master acceptance at
+`epic-master-acceptance` and settles authorized final records and commit in
+that session. Independent managed Validation uses actual user acceptance.
+Workflow owner is assignment and commit-attribution context. Earlier
+immutable snapshots can continue only through a compatible original release
+with recoverable authority.

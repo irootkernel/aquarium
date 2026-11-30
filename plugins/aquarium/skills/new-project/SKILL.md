@@ -44,4 +44,15 @@ existing prohibition on implicit Git or Podway initialization.
 
 ## Adaptive Design execution
 
-Before Podway discovery or source preparation, branch on explicit Podway opt-out and, for `new-project`, non-Git scope. Continue the original ordinary Executor/Evaluator and document approval workflow with Podway inapplicable; do not initialize Git or Podway. On the native path, follow [adaptive Design execution](../../references/adaptive-execution.md#design-entrypoints) for actual fit, exact admission and same-session recovery. Prefer adequate unchanged Design sources and preserve their first due grouped assessment. Keep this entrypoint's artifacts, upstream leaves, selected reviews and effect authority.
+Resolve explicit Podway opt-out and non-Git scope before Podway discovery.
+On the Git-backed Podway path, select the qualified `aquarium-design-v3`
+Base and `aquarium-design-default-v3` Group with a v3 binding. Preserve
+read-only design scope and due upstream approvals. The Group owns discovery,
+draft and QA and an independent Evaluator owns `assess-quality`. At
+`discover` and `quality` the Coordinator owns the secondary direction, scope
+and authority evidence. Use Base `approve-diff` for the exact proposed
+canonical document writes and independently assess the applied result.
+A changed draft or scope follows the [Design Regression contract](../../references/adaptive-execution.md#design-regression).
+Keep implementation and delivery-input commit separately authorized.
+Use the [mapped Design path](../../references/adaptive-execution.md#design-entrypoints)
+for selection and same-session recovery.

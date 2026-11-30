@@ -20,6 +20,12 @@ Create one authorized commit through a shared roadmap-aware boundary. Read [evid
 
 When a commit belongs to active Podway-managed Aquarium work, require an explicit commit handoff from the current Aquarium execution context. Accept it regardless of which Aquarium skill started or advanced the session; never require returning to a prior skill. A standalone `task-handler` or `task-close` handoff uses actual user acceptance and direct one-commit authority under its existing Task workflow, even when the Task belongs to an Epic.
 
+For v3 delegated commits require the separate Base-owned effect grant bound to
+the accepted candidate and operation. Return verified pre/post identity and
+the actual result for the Coordinator's
+[receipt and continuation check](../../references/adaptive-execution.md#scoped-apply-and-effect-receipts).
+The caller owns native progression.
+
 The Podway-backed caller's handoff states whether the commit settles this session's terminal closeout or leaves required work inside this same session. A member-Task or pre-validation correction closeout can be final for its session while further Epic validation remains; a correction group within an active Validation session is intermediate.
 
 For normal completion of a member Task executed under an approved `epic-handler` or `epic-squad` envelope, require that unchanged envelope's member grant and the coordinator's delegated acceptance of the exact candidate. For an owned correction, including a reopened Task or pre-validation correction, require that envelope's explicit correction grant or separate direct authority. Final Epic closeout requires actual user acceptance of the complete Epic result and exact closeout candidate plus the envelope's conditional closeout grant or direct authority. Preserve the acceptance source, authority reference, exact candidate, and applicable unconsumed grant. Never record a delegated acceptance as a user decision, reuse a consumed grant, or ask for another commit approval when the handoff already carries current acceptance and authority.
@@ -44,7 +50,7 @@ A handler commit handoff must include:
 - the lifecycle decision as either an exact approved edit or an explicit statement that no lifecycle edit applies;
 - for a Podway-backed workflow, the current session's continuation: final closeout, or required work remaining inside that session;
 - the record decision as either an exact approved edit or an explicit statement that no record edit applies;
-- verification and review evidence identifying command, actor, exit status, exact reviewed and final target identities, verdict, `review-route`, `review-operation`, `review-evidence-reference`, `backend-check-result`, `assessment-provenance`, consumed `assessment-ordinal` and `assessment-kind` when applicable, and waiver summary when applicable. Include a Mulgae run only for the Mulgae route; mark every inapplicable route-specific field explicitly rather than inventing an identity.
+- verification and review evidence identifying command, actor, exit status, exact reviewed and final target identities, verdict, selected review route, original review operation, original review evidence reference, observed backend check, actual assessment provenance, consumed review ordinal and applicable assessment scope when applicable, and waiver summary when applicable. Include a Mulgae run only for the Mulgae route; mark every inapplicable route-specific field explicitly rather than inventing an identity.
 - the complete local-settlement composition defined by the shared finding-disposition contract, or an explicit statement that no accepted local delta applies;
 - the release-note decision as exact `entry` text already present in the accepted diff, `intentional no-note`, or `not-enrolled`; delegated Epic acceptance must cover that exact decision and any entry bytes, while final Epic closeout requires actual user acceptance;
 - zero or more staged promoted-evidence manifest paths paired with exact `sha256:<64-hex>` manifest digests and the owning workflow's current native-evidence, schema-specific native-target-binding, and copied-projection validation result, including retained preflight and source-consistency observation for v2, or an explicit statement that no promoted evidence applies;

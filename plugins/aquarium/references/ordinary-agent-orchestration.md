@@ -29,12 +29,11 @@ The assignment preparer and renderer select the v2 validator only for an explici
 `aquarium.assignment/v2` input. They preserve that input and its v2 dispatch
 without translating role values. Current handlers produce v3 assignments only.
 
-Adaptive v2 bindings and fragments use `coordinator`, `executor` and `evaluator`.
-Retained adaptive v1 definitions remain readable for identity and recovery;
-current qualification refuses to reinterpret them. Continue an admitted old
-session with its supported original release contract. A separately authorized
-compatible successor receives new source and binding identities. Do not rewrite
-old sessions, reports, definition bundles or source registries.
+Current adaptive v3 bindings and fragments use `coordinator`, `executor` and
+`evaluator`. Retain adaptive v1/v2 definitions for historical identity and refusal.
+Continue an old session with its compatible original writer and release.
+Keep ordinary v3 assignment and handoff identifiers distinct from Podway
+Procedure and Group schema versions.
 
 ## Roles and assessment boundaries
 
@@ -58,7 +57,7 @@ using supported Actions, selected evidence and Coordinator Decisions:
 | --- | --- |
 | Task | Approved plan; implementation or documentation delivery with refinement and required checks; final completion with admitted review and settled corrections |
 | Epic / Goal | Current member or owned correction outcome; final integration and overall purpose, including review and internal validation where due |
-| Validation | Independent original-source audit or re-audit; each correction group with checks before settlement; final integrated outcome after admitted review |
+| Validation | Independent original-source and refreshed audit. each correction group with checks before settlement; final integrated outcome after admitted review |
 | Design | Context and discovery; draft, challenge and quality evidence; approved application with verification and final design outcome |
 | War-room | Baseline and investigation for cause/scope Decisions; proposal and quality evidence; approved document or verified no-change delivery and final diagnosis outcome |
 | Release | Plan and QA readiness through [release preparation](../skills/release-handler/references/release-preparation.md); publication readiness before the first mutation and completion from original evidence through [publication recovery](../skills/release-handler/references/publication-recovery.md), under the [release contract](../skills/release-handler/references/release-orchestration.md) |
@@ -105,7 +104,8 @@ plan Evaluator when its target covers both scopes. Preserve full global future g
 and a separate passing phase result; a pre-start definition assessment does not
 claim product delivery. The shared helper returns a truthful pre-session ordinary
 assignment and imports the actual report, without new receipts or private identity
-requirements. Known Goal reuse adds no plan Evaluator. In-session re-entry uses an
+requirements. Known Goal reuse preserves applicable definition proof. The current
+independent Anchor plan assessment remains due. In-session re-entry uses an
 existing affected planning/Evaluator route and never relabels a later call pre-start.
 
 ## Ordinary v3 documents
@@ -182,15 +182,12 @@ reset grants, review ordinals or stopped-work boundaries. If native subagents
 are unavailable, report the actual capability gap and obtain a supported
 alternative without silently switching harnesses or inventing independence.
 
-Preserve the five stable canonical Procedure IDs alongside distinct qualified adaptive identities; the current source versions are Task
-`34`, Goal `37`, Validation `36`, Design `12` and War-room `12`. Preserve exact
-prior sources, customized bytes, immutable sessions and historical reports,
-including role/configuration/task/result/Podway digest domains. Recognized prior
-digests prove provenance, not compatibility with the new graph. Existing formal
-sessions retain their receipt obligations and supported released continuation.
-Authorized managed updates and compatible successors require reconciliation of
-pending effects and writer settlement; never overwrite customizations or migrate
-an existing session by relabeling it.
+The five managed v3 Bases and their Default Groups each have document
+version `"1"`. Preserve prior sources, customizations, immutable sessions and
+historical report/digest domains. Recognized prior digests establish
+provenance. For an authorized managed update or successor, reconcile pending
+effects and settle Writers and descendants before any replacement. Do not
+rewrite an existing session or its receipts.
 
 Follow the target repository's development, installation and verification policy,
 including its designated environment for candidate installation and checks.

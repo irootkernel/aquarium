@@ -83,11 +83,11 @@ false zero counts, or mark them globally not applicable to advance.
 
 | Procedure | Semantic checkpoints | Native checks and retained boundaries |
 | --- | --- | --- |
-| `aquarium-task-v2` | Work-bearing planning, implementation, refinement, verification, documentation, review-evidence assessment, and final Task outcome | Operational records, metadata, route entry, item consistency, approval, commit, and disposition use their native checks. Final Task assessment covers applicable parent constraints without requiring future members to be finished. |
-| `aquarium-goal-v2` | Member work, pre-validation corrections, goal evidence, and final goal outcome | Epic-handler uses no Task phase workflow. Its logical Judge follows successors into internal validation. Final closeout may use the successful exact validation basis and focused closeout checks only while implementation is unchanged. Delegated member/correction acceptance and actual final user acceptance remain distinct. |
-| `aquarium-validation-v2` | Direct audit, admitted corrections, re-audit, technical-review evidence, and final Epic outcome | Assess integration and overall purpose even when every Task passed. Internal validation retains the Epic-handler Judge; independent cold validation uses a fresh Judge. Audit and provider findings keep separate provenance and the existing serial gates. |
-| `aquarium-design-v2` | Context/discovery work, drafts, challenge/quality evidence, document application verification, and final design outcome | Preserve the Ouroboros leaf contract and exact document-diff approval. A Judge pass cannot authorize application, installation, implementation, staging, or commits. Non-Git new-project keeps its non-Podway path. |
-| `aquarium-war-room-v2` | Baseline/reproduction, investigation, cause/scope evidence, proposal quality, document verification, and final diagnosis outcome | The Primary makes cause/scope and route Decisions from recorded assessments. Preserve exact approval and every supported terminal branch, including incomplete investigation and approved no-work with verified no-change. Diagnosis success does not authorize a fix. |
+| `aquarium-task-v3` + `aquarium-task-default-v3` | Work-bearing planning, implementation, refinement, verification, documentation, review-evidence assessment, and final Task outcome | Operational records, metadata, route entry, item consistency, approval, commit, and disposition use their native checks. Final Task assessment covers applicable parent constraints without requiring future members to be finished. |
+| `aquarium-goal-v3` + `aquarium-goal-default-v3` | Goal work, pre-validation corrections, evidence and final outcome | The Group provides work and independent assessment. The Base owns acceptance, proof and closeout. Verify applicable original reports and exact scope before reuse. |
+| `aquarium-validation-v3` + `aquarium-validation-default-v3` | Direct audit, admitted corrections, refreshed audit, technical-review evidence, and final Epic outcome | Assess integration and overall purpose even when every Task passed. Internal validation retains the Epic-handler Judge; independent cold validation uses a fresh Judge. Audit and provider findings keep separate provenance and the existing serial gates. |
+| `aquarium-design-v3` + `aquarium-design-default-v3` | Context/discovery work, drafts, challenge/quality evidence, document application verification, and final design outcome | Preserve the Ouroboros leaf contract and exact document-diff approval. A Judge pass cannot authorize application, installation, implementation, staging, or commits. Non-Git new-project keeps its non-Podway path. |
+| `aquarium-war-room-v3` + `aquarium-war-room-default-v3` | Baseline/reproduction, investigation, cause/scope evidence, proposal quality, document verification, and final diagnosis outcome | The Primary makes cause/scope and route Decisions from recorded assessments. Preserve exact approval and every supported terminal branch, including incomplete investigation and approved no-work with verified no-change. Diagnosis success does not authorize a fix. |
 
 Simple operational, metadata, approval, and lifecycle transitions use current
 native checks without an extra semantic assessment cycle. A work-bearing node's
@@ -113,6 +113,14 @@ already-due obligation. Conflicting evidence establishes `unmet` if it proves a
 real gap;
 otherwise the conflict remains `unverified`. A negative assessment identifies
 needed work or evidence and its owner without authorizing the effect.
+
+The inventory above names current managed sources. Their Base and Group each
+have document version `"1"`. Current v3 bindings use scoped operations,
+independent Evaluator judgments and Coordinator-owned governance. The formal
+v1 contracts below preserve historical roles, receipts and digest domains.
+Only a compatible original release continues an admitted legacy session.
+The separately qualified delegation exemplar is optional and is not required
+by the managed defaults.
 
 ## Versioned assessment documents
 

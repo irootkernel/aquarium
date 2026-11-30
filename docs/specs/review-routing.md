@@ -64,7 +64,7 @@ approval. That choice remains the default for every later assessment checkpoint.
 Herdr selection records the reviewer kind in the selection summary and carries
 any requested native model and effort in the Review Brief. Apply the
 [shared runtime selector](../../plugins/aquarium/references/herdr-supervision.md#select-a-runtime-for-new-work)
-for a new operation. Keep `review-route=herdr` on either adapter and use the
+for a new operation. Keep Herdr as the selected route on either adapter and use the
 recorded handle for recovery. A linked Squad Channel checkpoint accepts either
 adapter after preflight verifies the approved binding. Hold before launch or
 Brief transmission on an unsupported or mismatched binding. Each delegated route
@@ -75,8 +75,7 @@ A Task follow-up checkpoint on the same route uses `continue-current` after an
 exact `complete` or `waived` operation. It preserves the completed ordinal,
 finding lineage, and correction authority, then consumes the next ordinal for
 the fresh assessment. Task `resume-current` is reserved for an `incomplete` or
-`failed` operation that has not consumed an ordinal. Goal and validation retain
-their existing route-direction vocabulary.
+`failed` operation that has not consumed an ordinal. Goal and Validation follow their qualified `review-direction` mappings.
 
 When no route is already selected, Aquarium recommends under the
 [strategy contract](../../plugins/aquarium/references/review-strategy-contract.md)
@@ -117,39 +116,58 @@ safe isolation. Report-only review does not prepare the index.
 
 ## Common evidence
 
-The Procedures and handlers record these route-neutral facts:
+The reviewer-to-handler report contract applies to
+[Task Review](../../plugins/aquarium/skills/task-review/SKILL.md),
+[Herdr Review](../../plugins/aquarium/skills/herdr-review/SKILL.md),
+[Subagent Review](../../plugins/aquarium/skills/subagent-review/SKILL.md), the
+[review contract](../../plugins/aquarium/references/review-contract.md), and
+[Herdr supervision](../../plugins/aquarium/references/herdr-supervision.md).
+These are report fields. The [routing contract](../../plugins/aquarium/references/review-routing-contract.md#record-route-neutral-evidence)
+defines how the handler verifies their original receipts and maps them to the
+selected v3 Group.
 
-| Field | Meaning |
+| Report field | Meaning |
 | --- | --- |
-| `review-route` | `mulgae`, `herdr`, `subagent-review`, or `waived` |
-| `assessment-ordinal` | Positive ordinal of each completed delegated review or completed waiver assessment for the current goal revision |
-| `assessment-kind` | `work-unit` for ordinals one through three; `remediation-confirmation` for ordinal four and any explicitly authorized later checkpoint |
-| `review-operation` | `complete`, `incomplete`, `failed`, or `waived` |
-| `review-evidence-reference` | Native run, lifecycle, delegation, or waiver evidence needed to recover the checkpoint |
-| `backend-check-result` | `pass`, `fail`, or `not-provided`; absence of a backend check never replaces workflow verification |
-| `assessment-provenance` | Reviewer evidence or `coordinator-waiver` evidence |
-| `waiver-summary` | Required only for `waived`; records authority, target, reason, and limitations |
-| `prior-review-route` and `prior-review-operation` | The immediately preceding route and operation used for recovery or follow-up. Retain historical `orca` in `prior-review-route` without authorizing current dispatch, preserve a completed waiver as `waived`/`waived`, and use the declared not-applicable state only when no predecessor exists. |
-| `route-binding-result` | Caller-recorded check that binds the effective route to the immediately preceding operation, current direction and authority, lifecycle settlement, findings, ordinal, goal revision, and remaining authority; Podway does not execute or attest it |
+| `review-route` | `mulgae`, `herdr`, `subagent-review`, or `waived`. |
+| `assessment-ordinal` | Positive ordinal consumed by a completed delegated review or waiver assessment, continuous across all retained Groups and goal revisions of the same session. |
+| `assessment-kind` | `work-unit` for ordinals one through three, `remediation-confirmation` for ordinal four or an explicitly authorized later checkpoint. Retain the intended kind on failure. |
+| `review-operation` | `complete`, `incomplete`, `failed`, or `waived`. |
+| `review-evidence-reference` | Bounded native run, lifecycle, delegation, or waiver evidence needed to recover the checkpoint. |
+| `backend-check-result` | `pass`, `fail`, or `not-provided`. Workflow verification remains a separate requirement. |
+| `assessment-provenance` | Actual reviewer evidence for delegated routes, or `coordinator-waiver` for a waiver. Before native dispatch, record only the established preflight basis. |
+| `waiver-summary` | Required only for `waived`. Records authority, target, reason, and assurance limitation. |
 
-The following combinations are valid for a completed checkpoint:
-
-| Route and operation | Required evidence |
+| Completed route and operation | Required evidence |
 | --- | --- |
-| `mulgae` and `complete` | An exact live-source root or verified historical composite reference, reviewer provenance, and `backend-check-result` set to `pass` or `fail`. Mulgae CI cannot be omitted as `not-provided`. |
-| `herdr` and `complete` | Fresh requested identity, submission/activity correlation, applicable target and Brief, every expected child report and the main synthesis, the original adapter-bound handle, child roles, statuses and available report references, reviewer provenance, and `backend-check-result=not-provided`. Include UI coverage when applicable. A missing required child report leaves the operation incomplete. Idle or done alone is insufficient. |
-| `subagent-review` and `complete` | Completed delegations from all three base reviewers and the UI specialist when applicable for one target and Brief, required criterion coverage, reviewer provenance, and `backend-check-result=not-provided`. The group consumes one ordinal. |
-| `waived` and `waived` | Waiver authority, `assessment-provenance=coordinator-waiver`, a waiver summary, and `backend-check-result=not-provided`. |
+| `mulgae` and `complete` | Exact live-source root or verified historical composite, reviewer provenance, committed publication, complete coverage, a successful findings query, and `backend-check-result` of `pass` or `fail`. |
+| `herdr` and `complete` | Fresh requested identity, correlated submission and activity, exact target and Brief, every expected child report and the main synthesis, the original adapter-bound handle and owned-resource disposition, reviewer provenance, and `backend-check-result=not-provided`. Include UI coverage when applicable. A missing required child report leaves the operation incomplete. |
+| `subagent-review` and `complete` | Completed delegations for all three base reviewers and the UI specialist when applicable, one exact target and Brief, required criterion evidence, reviewer provenance, and `backend-check-result=not-provided`. The team consumes one ordinal. |
+| `waived` and `waived` | Explicit waiver authority, `assessment-provenance=coordinator-waiver`, a complete `waiver-summary`, and `backend-check-result=not-provided`. |
 
-An `incomplete` or `failed` operation preserves every available native reference
-but never supports completion. Its backend check cannot compensate for the
-operation state.
+Only delegated routes admit `incomplete` or `failed`. Keep the actual
+provenance, every issued native reference and, for Mulgae, the observed CI
+result. Mulgae may use `not-provided` on these operations only when no
+authoritative CI result exists. Herdr and Subagent Review use `not-provided`.
+The `waived` route permits only `review-operation=waived`, and
+`coordinator-waiver` is exclusive to that route.
 
-Existing finding, priority, disposition, Review Brief, criterion assessment, and
-verification facts remain separate. An incomplete or failed attempt does not
-consume an assessment ordinal. Continuing or switching after a completed
-checkpoint uses the next ordinal and preserves every prior evidence reference
-and finding.
+If preflight or a prerequisite authoritatively fails before any native identity
+is issued, use a bounded preflight-failure record as `review-evidence-reference`.
+Record the selected route, exact target and Brief, failed prerequisite and
+observed outcome, and any actual supporting references. An uncertain native
+outcome remains uncertain. Incomplete and failed attempts establish no
+completion and consume no ordinal. Continuing or switching after completion
+uses the next ordinal and preserves prior evidence and findings.
+
+In the managed Task, Goal and Validation Groups, `review-evidence` pins the
+original report evidence to the exact attempt, candidate, route, operation and
+ordinal. Preserve the other report fields with their original provenance.
+`review-summary` captures the bounded target, outcome, backend check, and
+material gaps or waiver limits. `review-ordinal` carries the completed report's
+`assessment-ordinal` after reconciliation against the retained session history.
+Use the selected pair's qualified mapping and `review-route-binding-check`.
+Keep `review-direction`, independent Evaluator facts, finding dispositions and
+workflow verification separate from native provider status.
 
 The initial workflow envelope permits at most three `work-unit` assessments and
 one `remediation-confirmation`, but a clean or locally settled result ends the
@@ -172,6 +190,13 @@ Backend readiness is conditional. A Mulgae installation, skill, CLI, or project
 MCP gap blocks only the Mulgae route. Herdr readiness blocks only Herdr. Missing
 host delegation blocks only `subagent-review`. The workflow must still report the
 selected route's exact prerequisite failure.
+
+For current v3 execution, qualify the selected Base, Group and review route
+independently of other library entries. Carry `consumed-review-ordinals` and
+`remaining-review-authority` through the Anchor on replan. Verify the 3+1
+budget from scoped attempts and Group history. Native review output is
+evidence. An independent Evaluator owns technical judgment and the
+Coordinator checks pre-rework scope and remaining authority separately.
 
 Podway readiness also depends on the selected route in the exact Procedure
 snapshot. The setup inspector reports `review_route_readiness` for current routes,
@@ -238,7 +263,7 @@ reviewed, provider-reviewed, or a clean delegated review.
 A route change or waiver never erases an earlier finding. A valid Medium-or-higher finding must still be corrected and verified. Ordinary Low dispositions retain their shared contract. Eligible corrections use
 local settlement; other corrected targets receive the next authorized delegated
 review or waiver assessment under the
-assessment-kind boundary above. The existing bounded rework policy still applies,
+current review scope and carried ordinal budget. The existing bounded rework policy still applies,
 including fresh user direction when its authority is exhausted.
 
 A blocker first discovered during Low settlement retains its current target and
@@ -293,9 +318,14 @@ new checkpoints select `subagent-review` only in a snapshot that supports it.
 
 ## Local corrections and compatibility
 
-Current Task `32`, Goal `35` and Validation `34` sources classify eligible local corrections before provider-rework authority. The admitted completed source record carries `local-correction-count` and `local-correction-eligibility`. A positive count and passing eligibility permit `local-verified-fix` under the shared disposition contract regardless of retained source priority. The existing settlement record carries `pending-local-corrections`, exact before/after targets, checks and current completion; `review-predates-local-correction` distinguishes this delta from provider coverage. Original reports and criterion rows remain unchanged. The final required Evaluator verifies current achievement.
+Managed v3 Groups use `local-settle` to report the complete bounded delta,
+current checks and authority. `assess-local-settle` independently evaluates it
+before `decide-local-settle` advances or returns it. Preserve the actual
+reviewed target, original findings and unaffected criteria. Record which
+checks cover the changed bytes and preserve the limits of provider coverage.
+A technical verdict does not authorize uncovered provider rework.
 
-This is a breaking managed-Procedure update: existing users need an authorized file update and compatible successor sessions. Active and archived snapshots retain their original meanings. Candidate installation, upgrade and affected agent behavior require exact-candidate UTM qualification before release; source tests alone do not establish that result. Design and War-room are unchanged. Earlier sources keep their admitted topology; current routing membership alone does not establish support for the new reviewer teams.
+This is a breaking managed-Procedure update: existing users need an authorized file update and compatible successor sessions. Active and archived snapshots retain their original meanings. Candidate installation, upgrade and affected agent behavior require exact-candidate UTM qualification before release; source tests alone do not establish that result. Design and War Room leave review-route readiness unverified in setup. Earlier sources keep their admitted topology; current routing membership alone does not establish support for the new reviewer teams.
 
 ## Goal preservation and result delivery
 

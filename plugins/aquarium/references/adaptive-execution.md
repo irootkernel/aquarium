@@ -20,20 +20,24 @@ and coverage targets. `qualify_adaptive_procedure.py` requests an ordinary
 report-only suitability assignment for a new or changed definition. Dispatch
 that assignment through the existing native harness and supply its actual
 complete report. A compatible due Task plan Evaluator can cover both scopes in one
-call. Adequate known reuse preserves the original first due checkpoint, including
-Goal without a plan Evaluator. Prior definition evidence for unchanged adopted reuse
-is not a fresh current report.
+call. Unchanged exact definition reuse can carry applicable suitability
+evidence. Every due v3 delivery/Validation Anchor still requires its
+current independent plan assessment before Group activation. Managed Goal
+and packaged Handler Goal require `plan-assessment-check`. Squad Goal
+requires both Task and Epic plan checks. Confirm the current design attempt,
+input basis, output digest and an independent Evaluator outside the Writers.
 
-Use `manage_adaptive_procedure.py inspect|retain` with every approved `--root`,
-`--entrypoint`, selected `--review-route`, exact `--source`, `--binding` and
-`--qualification`. The qualification file contains the ordinary `assignment`
-and actual `assessment` when due, plus `combined_task_plan` when applicable.
-`retain` also needs its approved `--write-root`. The selected setup inspector
-accepts the same exact inputs through `--podway-binding` and
-`--podway-qualification`. Neither entrypoint starts or advances a session.
-Unrelated missing templates and unselected provider readiness cannot block an
-intact selected definition. Existing canonical/custom/formal diagnostics and
-admitted legacy continuation remain available under their original contracts.
+Use `manage_adaptive_procedure.py inspect` or `retain` with the exact v3
+`--source`, `--group`, `--binding`, owning repository, approved roots and
+entrypoint. Explicit source inspection accepts applicable qualification and
+review route. Retention requires `--qualification` and the exact
+`--write-root`. The installed-package graph inspection accepts neither
+`--review-route` nor explicit member paths or qualification. It returns
+`qualified-graph` with static proof. See
+[graph and retention contracts](adaptive-procedures.md#inspect-a-selected-graph).
+The selected setup inspector accepts `--podway-group`, `--podway-binding`
+and `--podway-qualification` under its own argument contract. Neither
+inspection nor retention starts or advances a session.
 
 Current technical reviews select `subagent-review`, not the retired
 `independent-review` route. Admission, suitability and current-node recovery
@@ -50,6 +54,89 @@ first-submission observation or re-observe, resolve the prepared session,
 and only then execute its separately authorized fenced `begin`. A matching
 definition does not establish matching work identity: reconcile actual roadmap
 identity, current goal, plan, approval, pending effects and remaining grants.
+
+## Scoped apply and effect receipts
+
+Use `manage_adaptive_procedure.py apply --operation-input <file>` with the
+approved qualification and v3 retained pair. The closed
+`aquarium.adaptive-apply-input/v1` object contains exactly `schema`, `command`,
+`expected`, `idempotency_key` and `input`. `expected` contains `workspace_uuid`,
+`cursor`, `bundle_id` and `operation`. The scoped cursor contains `session`,
+`session_revision`, `attempt`, `goal_revision` and `selected_group`.
+`cursor` is null only for start of an absent session. The operation pins
+`node` (`base/<id>` or `group/<id>`) and `digest`. It is null for start,
+preserve-start, begin, terminal disposition and completed-session reactivation.
+The [runtime input allowlist](../shared/adaptive_native_runtime.py) (`INPUT_FIELDS`)
+owns each operation's required and optional inputs. Reject extra fields and
+unknown operations.
+
+Verify the executable/Store contract and declared request and response schemas
+before mutation. Validate the actual response after execution. A response
+mismatch or uncertain submission requires original-key and UUID outcome lookup,
+exact scope and digest comparison, and fresh observation before progression.
+For a retained pending request the wrapper performs lookup/readback only.
+It rejects `--replay`. A missing result holds as `outcome-unknown` under the
+original journal and key. Recover an uncertain preserve-start through the
+readback-only `transition-recover` action. Fresh evidence never authorizes
+automatically repeating an uncertain effect.
+
+`scoped_effect_owner` verifies and reserves the one-time grant inside the
+Store lock. The separately authorized owner applies the exact record, stage
+or commit effect. Receipt inspection is read-only with respect to those
+effects. Reconcile receipt, original approval, grant, operation, candidate
+and verified pre/post state before advancing. Keep pending owner effects and
+recover their actual result without repeating a commit or other effect.
+
+## Design Regression
+
+1. A Group-internal `effect: replan` has three guards on independently recorded
+   `assessment-verdict`, `assessment-stage` equal to `scored`, and
+   `assessment-score` at least 80. Verify `decision_entry` and
+   `next_decision_entry` from v8 observation. The first entry is local, the
+   second lightweight, and the third or later scored. An admitted early
+   structural defect can advance to scored assessment. Ordinals are runtime
+   facts. YAML guards read typed items. Before issuing `group replan`, the
+   Coordinator proves settlement of the original Writer and all descendants,
+   across `native`, `herdr-tui`, `herdr-core` and read-only `herdr-zcode` Support
+   Operators. Record actual settled receipts or explicit unused surfaces.
+   Incomplete evidence blocks the action. Bind the evidence to feedback,
+   working-copy basis and the Aquarium record.
+2. The Base's `execution_group.replan_decisions` declares approved change
+   routes. Design uses `approve-diff` and `approve-application`, War Room uses
+   `approve-diff` and `approve-documentation`, and managed delivery/validation
+   uses `approve-closeout`. Guards read preceding Base action evidence.
+   Returning to the Anchor preserves the returned Group result in history and
+   consumes another activation when a replacement enters.
+3. After Group activation, separately approved `goal revise` targets the Base
+   Anchor. Reconcile the new goal/scope and all Writer and descendant
+   settlement before revision. The native closure cause is `goal_revision`.
+4. `goal revise ... --reactivate` returns an eligible completed session to the
+   Anchor. Require actual user approval of the new goal and criteria,
+   multi-surface settlement and reconciled historical effects. Require fresh
+   commit grants disjoint from consumed grants if a new commit effect is due.
+   Otherwise require explicit `no_new_commit_effect: true` in the grant.
+   Preserve earlier commits and roadmap effects and never revive consumed
+   grants. Archived and cancelled sessions cannot reactivate.
+5. An out-of-scope Epic or Design change requires Master-approved goal revision
+   or escalation to `new-feature` or `refactor`. Retain partial evidence and its
+   blocked, stopped or not-achieved disposition. Replan leaves scope and
+   remaining authority bounded by the original grant.
+
+Across replacements, repeat due independent Anchor plan checks. Carry
+`consumed-review-ordinals` and `remaining-review-authority` in Anchor
+`plan_inputs`. Cross-check against `history attempts` and `group list`,
+including the three work-unit reviews and one confirmation. Keep current
+authority for any later review. A replacement activation carries its
+`predecessor` and 1–128 prior-work records using `retain`, `revalidate`,
+`modify` or `revert`, within the native 64-activation limit.
+
+For `effect: rework`, the independent Evaluator supplies the technical verdict.
+The Coordinator verifies current scope and remaining authority before rework,
+records the basis in the Decision reason and Aquarium evidence, and uses native
+`block`/`unblock` for actual external dependencies. After Group return the Base
+proof Decision admits achievement only with `execution-status: completed` and
+the pinned completion evidence. Native completion of a stopped Group leaves
+that business outcome unachieved.
 
 ## Consume mapped current work
 
@@ -74,24 +161,16 @@ For native work, prefix each helper with
 `python3 -I <plugin-root>/tools/aquarium-python/runtime.py run` and use its
 plugin-relative script path. Missing runtime state returns the scoped global
 setup continuation; it never selects the project's Python dependencies.
-`context` resolves native ID/version/digest across all approved
-roots and revalidates current fit/suitability before returning the current native
-status, selected evidence, typed active items and mutation templates. It performs
-no progression, provider dispatch, item recording or commit.
-
-`prepared-resolved` permits the Coordinator's already authorized native begin after
-work reconciliation. Keep the actual adopted session ID, native tuple, bundle reference and original invocation/authority in the existing local ordinary orchestration checkpoint before work. This recovery binding introduces no central state file or mandatory receipt. `dispatch-ready` supplies an ordinary v3 assignment for
-its mapped Executor or Evaluator. Dispatch through the existing harness, bind the
-actual returned public handle and receive the complete result. `coordinator-owned`
-keeps Decisions, technical review operations, report assembly, acceptance and
-Git boundaries with the Coordinator. Read full selected native evidence through its
-supported pagination before work; bounded previews do not substitute for it.
-For each native item, use its actual declaration, operation ID/digest and typed
-recording contract. Follow the shared Podway contract for atomic item/criterion
-batches and verified successor observations; refresh after recovery or conflicts.
-Use only currently available
-native transitions. A negative assessment still completes its Action and follows
-the actual negative router; it grants no effects or authority.
+`context` resolves the exact retained v3 pair across approved roots and
+returns the current `expected` frame, scoped operation, plan, selected
+evidence and `affordances`. It performs no progression, provider dispatch,
+item recording or Git effect. Status marks the actual phase, such as
+`start-required`, `terminal-predecessor`, `prepared`, `active`,
+`group-activate`, `group-return`, `group-replan` or `await-direction`.
+Bind the actual session, pair, approval and work evidence to the ordinary
+checkpoint. Use the live role mapping for dispatch. Each affordance remains
+subject to exact authority and settlement. Use scoped apply for progression
+and read full selected evidence before a Decision.
 
 For Tasks, the approved ordinary `procedure_plan.phase_skills` maps placements
 to due leaf skills. Load those complete installed skills when their placement is
@@ -120,6 +199,10 @@ families keep their existing behavior. Invalid applicable maps stop before
 source authoring or adoption.
 
 ### Opted-in current Actions
+
+The return-field examples in this subsection describe original ordinary
+releases. Current scoped `context` reports the live operation and
+affordances above. Use current v3 role mappings and exact grants.
 
 Use `procedure_plan.due_operations` for a Coordinator Action or a worker
 Action with admitted role slots. An empty list opts in without naming extra
@@ -317,20 +400,16 @@ and Epic Evaluator judgments for their respective scopes.
 ### Conditional UI review for Task and Epic work
 
 Use [conditional-ui-v3.fragment.json](../assets/adaptive/reusable/conditional-ui-v3.fragment.json)
-as a v2 JSON authoring fragment. The `.fragment.json` suffix identifies the
-JSON input to the fragment parser. Import it as `task` for Goal or `epic` for
-Validation to produce the corresponding `*-ui-basis`, `*-ui-route` and
-`*-ui-review` placements. Wire the `reuse` and `not-applicable` options at the
-`route` exit to delivery and `blocked` to the existing stopped basis. The
-`review` option enters the rendered review Action. Wire its `reviewed` exit to
-delivery. TASK-207 and TASK-208 own those final sources, bindings and digests.
-
-Select the current attempt's required `ui-basis` artifact on every path.
-Wire the `ui-review` output through an optional evidence port at delivery
-so bypasses can use their basis alone. When the Decision selected `review`,
-the result consumer requires current complete rendered evidence for the
-remaining slices. Keep failed or missing observations unverified for the
-existing assessment or stop path.
+as an `aquarium.procedure-fragment/v3` fragment. Namespace it as `task` or
+`epic` to get the qualified scoped `*-ui-basis`, `*-ui-route` and
+`*-ui-review` placements. `inspect` reads `ui-applicability: required` and
+advances from `ui-route` to `ui-review` inside the fragment. Bind
+`not-required` at the `route` exit to the owning delivery continuation,
+with `ui-applicability: not-required`. Wire the `reviewed` exit to delivery
+after the review. The required current `ui-basis` proves route applicability.
+The bypass has no rendered-review output. Only the inspect path requires
+complete current scoped rendered evidence. Missing review evidence leaves
+its requirements unverified.
 
 Call `conditional_ui_review()` with the exact `target`, `basis_attempt` and
 `slices`. Identify each slice by `criterion`, `part` and `coverage` and
@@ -376,7 +455,7 @@ the reviewer claim. It carries `session_id`, `placement`, `attempt_id`,
 `scope`, the work identity (`repository`, `workflow_owner`, `epic`, `task`)
 and the recorded `producer`. The producer can be null during basis preparation.
 The helper checks the assignment's work, target and Action attempt before
-correlating the instance. After the Decision selects review, set
+correlating the instance. On the current Group's `inspect` route, set
 `review_selected`, use the observed `review_attempt` and supply the dispatched
 producer in the review Action context.
 
@@ -394,6 +473,10 @@ SO gathers captures and logs. The qualified TO records observations and gaps
 for the independent evaluators.
 
 ### TASK-220 disposable rendered-consumer scenarios
+
+These scenarios retain TASK-220's original helper verdict vocabulary.
+Their labels describe reusable evidence, required observation and missing
+coverage. Current v3 native options are `inspect` and `not-required`.
 
 Build two local disposable screens, **List** and **Details**. List has a filter
 and opens the selected row in Details. The baseline Task observes the filter and
@@ -415,16 +498,13 @@ actual installed browser observations.
 
 ## Packaged Handler UI lowering
 
-The Handler Task Goal lowers the three Task UI definitions under `task`. The
-native Decision adds its required objective and sends reuse and no impact to
-delivery through `deliver-with-basis`, preserving the original route values.
-Rendered review goes to delivery after receipt verification. A blocked basis
-goes to the existing stopped path.
-
-For Epic Validation, import the fragment under `epic`. Wire `reuse` and
-`not-applicable` to delivery, `blocked` to the stopped basis, and `reviewed`
-to delivery after rendered review. TASK-208 owns the Epic source, binding and
-digests.
+The Handler Goal Group namespaces the fragment under `task`. At
+`task-ui-route`, `inspect` goes to `task-ui-review` and then
+`task-document-basis`. `not-required` goes directly to `task-document-basis`.
+Handler Validation does the same at `epic-ui-route` with `epic-ui-review`
+and `epic-document-basis`. Both pin the current applicability and basis
+evidence. Keep an unproved basis or required review unresolved rather
+than selecting a nonexistent bypass.
 
 ## Squad composition and assignments
 
@@ -441,45 +521,13 @@ native discovery; ordinary collaboration and effect/acceptance obligations remai
 
 ## Mapped handoff and recovery
 
-For an explicitly requested plan handoff, record the approved attachment endpoint
-and first-work placements in `procedure_plan.plan_handoff`:
-
-```json
-{"attachment":{"node":"approved-input","item":"plan-link"},"first_work":["write-doc"]}
-```
-
-These are approved invocation mappings into the exact qualified source and binding. They
-are not reusable runtime values. Keep the initial native session UUID and current
-`plan-handoff` or `resume` mode in `target.plan_handoff_runtime`. Follow [Plan Handoff](plan-handoff.md) for its session-bound path, atomic exact bytes, permissions
-and retention. Attach at the mapped Action. At a mapped first-work placement with a
-declared artifact selector, verify its current native selection. If the source declares
-no such selector, restore the actual verified attachment metadata from the existing
-ordinary checkpoint and verify its native session, source attempt and exact local bytes.
-A missing declared selection never falls back to checkpoint metadata. `context` returns
-`attachment-required` before an absent attachment and `stop-before-work` for the
-requested handoff after verifying the complete native metadata and exact local bytes. It
-returns no dispatch at either boundary.
-
-Retain the actual verified artifact metadata in
-the existing ordinary checkpoint and `target.plan_handoff_runtime.artifact`, together
-with its returned native `artifact_reference`. Later Executor or Evaluator resume verifies
-those same bytes even when its current native selector no longer directly carries the
-original artifact. Native selected metadata remains primary at the attachment and
-first-work placements. Missing retained metadata or a native source-attempt change stops
-before later work; native rework remains the invalidation authority. Resume verifies the
-same artifact before work. Retain the returned `artifact` and `artifact_reference` in
-the existing ordinary checkpoint and restore them in `target.plan_handoff_runtime`
-before later Executor or Evaluator recovery. The attachment reference binds its native session
-and source attempt; current native counters must still match. Missing metadata, changed
-plan bytes or an invalidated source attempt stop further work and preserve the session.
-Successor sessions attach the same initial plan path and identity under the existing
-handoff contract.
-
-For internal Validation carrying the Epic handoff, map its baseline
-attachment and every feasible first audit or remediation placement as a work boundary.
-Validation assessment work verifies the inherited plan before dispatch; Task and Goal
-keep their product-work boundaries. These session bindings stay outside reusable
-definitions.
+The shipped v3 Task, Handler and Squad definitions lack both the Markdown
+attachment and the first-work evidence endpoints. For a Markdown plan-handoff
+request, hold before starting a session, creating any handoff file or
+dispatching work. The v3 scoped execution context does not use the legacy
+handoff helper. A supported handoff requires both endpoints in the qualified
+binding and matching execution support. See [Plan Handoff](plan-handoff.md)
+for the hold, ordinary planning, and compatible original-release continuation.
 
 Prepared and non-bootstrap running recovery use the retained tuple, never a mutable
 origin path. Missing/corrupt/ambiguous adopted bundles stop without generation or
@@ -634,6 +682,11 @@ workflow finalizes. Skip the helper when no eligible Procedure was used.
 
 ## Design entrypoints
 
+At v3 Design `discover` and `quality` the Coordinator owns secondary
+control inputs and the primary Executor owns factual evidence. The read-only
+Group returns the exact proposed diff after independent `assess-quality`.
+Base `approve-diff` precedes all authorized document writes.
+
 `new-feature`, `new-project` and `refactor` use the same exact tuple resolver,
 qualified binding and ordinary current-operation handoff. Prefer adequate unchanged
 Design definitions; their grouped discovery, quality and application assessments
@@ -704,6 +757,12 @@ functional verification remain unverified until performed under their own author
 
 ## Diagnosis
 
+War Room's v3 Group performs read-only investigation and QA, with separate
+Coordinator direction/scope inputs and independent `assess-quality`.
+Preserve `no-unapproved-product-diff` from Group return through the Base
+approval, authorized diagnostic document application and independent
+diagnosis assessment.
+
 `war-room` activates Diagnosis through the same exact native tuple resolver and
 ordinary assignment adapter. Unchanged adequate reuse keeps its original first
 investigation Evaluator. New/changed definitions keep exact pre-start suitability and
@@ -753,82 +812,44 @@ Ordinary input changes and investigation hypotheses use declared rework. Only
 required topology absent from the running snapshot warrants unexpected replacement.
 Stop new work, settle uncertain effects and reconcile relevant descendants. Prepare,
 qualify, assess and retain the successor within the existing preparation grant.
-Use `adaptive_supersede.prepare_transition` or launcher `transition-plan` to produce
-an ordinary checkpoint and disclosure, with no native mutation. The caller supplies
-the actual missing topology, reason, title, pending operations, reconciled effects
-and remaining authority from existing orchestration records. This declaration is
-not a new source of authority or mechanical proof of semantic necessity.
+Build the closed `aquarium.adaptive-apply-input/v1` for `session.start_replace`
+with the exact predecessor cursor, null operation and qualified
+`successor_bundle_id`. `transition-plan --transition-input <request>`
+returns `consent-required`, the expected frame, successor bundle ID, input
+digest and reason without session mutation. Obtain actual user consent for
+that exact preserve-start.
 
-The disclosure binds old native tuple/session/revision and lifecycle, current
-placement, exact successor tuple/bundle, pending work/descendants, retained
-history/results, cancellation and archival, and remaining grants. Ask for actual
-explicit replacement consent. The successor becomes prepared, without beginning
-work or asserting goal achievement. A new session grants no extra provider ordinal,
-correction budget, acceptance, commit or publication authority.
+Submit via `apply --operation-input <request> --consent <file>` with the same
+approved repository, roots, qualification and entrypoint. Podway atomically
+archives the cancelled/superseded predecessor and creates a prepared
+successor. Verify lineage and the exact new Base at revision zero. A separate
+fenced begin remains subject to its own approval.
 
-The launcher actions `transition-plan`, `transition` and `transition-recover` use
-`--repository`, every approved `--root`, `--entrypoint`, `--qualification` and
-`--podway`. `--transition-input` names JSON: plan input has `title`, `reason`,
-`missing_topology`, `pending_operations`, `remaining_authority`,
-`effects_reconciled: true` and one unique `idempotency_key`; the other actions take
-the returned `checkpoint`. Qualification describes the exact retained successor,
-including an actual current suitability report when due. The helper does not write
-a checkpoint file: retain the original request, resolved fences and key in the
-existing ordinary local checkpoint before submission.
-
-`--consent` supplies ordinary current user evidence
-`{"source":"user","decision":"approved","disclosure":<exact disclosure>}`.
-The caller must obtain that actual consent; a JSON value does not prove approval.
-`transition` revalidates the retained qualified target and reobserves fresh native
-workspace/session/revision fences. Changed predecessor or disclosure stops before
-mutation. It submits exactly one supported `start --on-existing preserve
---supersede-reason` request, never cancel/start, reset or delete. Released running
-observations do not advertise this start template; preview/released command grammar
-and current native observation supply its exact supported contract.
-
-An uncertain response returns `outcome-unknown` with the retained request/key.
-`transition-recover` first performs native outcome lookup and state readback. A
-found result must prove inactive cancelled predecessor, superseded disposition and
-exact successor lineage; the successor must still be prepared revision zero with
-no goal/attempt and resolve to its retained bundle. `--replay` permits only identical
-request/key/fences after a lookup miss and unchanged predecessor readback. A miss
-cannot disprove a historical effect; changed state remains unresolved. Never submit
-a new start to recover an uncertain result.
-
-Successful JSON returns `superseded-prepared-resolved`, actual successor and
-preserved authority/pending records, with no dispatch. The Coordinator separately
-reconciles the successor's actual work and authorized begin. `replacement-consent-required`
-from planning is a successful exit-0 disclosure. After a lookup miss with unchanged predecessor readback, recovery without `--replay` returns exit 0 `same-request-replay-available`, its retained `checkpoint` and no dispatch or mutation. This status does not establish a completed transition; explicit `--replay` is required to submit the original request. Failures exit 2 with their typed
-status; consent absence, stale state, native conflict, missing/corrupt binding and
-unknown outcome remain distinct. Ordinary approved terminal successors and native
-same-operation recovery require no repeated replacement question.
-
+After uncertain submission, use `transition-recover --transition-input
+<same-request>` with the original key and consent. Verify scope, request
+digest and fresh readback. A missing retained result holds as
+`outcome-unknown`. The v3 launcher rejects `--replay`. Do not submit a
+new start or substitute cancel/start or reset to recover an outcome.
 
 ## Scoped new-feature document delivery
 
-New Design v13 bindings with `aquarium.design.application-approval/v3` support scoped new-feature application. This section replaces exact-diff approval requirements above only for that path. Other entrypoints and retained definitions keep their original approvals.
+In current v3 Design, the read-only Group owns drafting and QA and an
+independent Evaluator owns `assess-quality`. The Base requires actual user
+`approve-diff` bound to the exact proposal digest. The application owner
+checks the current grant and preimages. Verify applied images, obtain the
+independent applied-content assessment and record final acceptance before
+delivery-input commit. A changed diff follows the Base replan or application
+rework path with its actual authority.
 
-Use `authority.document_write` with `source: user`, `decision: approved`, a readable actual request `reference`, `work` containing the original repository/roadmap/Epic, and `paths` mapping exact Markdown paths to allowed `create`, `update` or explicitly granted `delete` operations. The invocation or envelope supplies this scope; do not manufacture an approval of future content. At application, `target.design.targets` contains before/after SHA-256 values or null for absence. The Executor rechecks the current before-images, applies within scope and records actual after-images and checks. Unexpected current edits return to drafting and reconciliation without discarding user work or demanding another same-scope diff approval.
-
-A `create` grant includes corrections to the document created during this work. Keep preceding rounds in `target.design.changes`, each with its actual `document_write` grant and `targets`. The adapter verifies the ordered grants and continuous before/after chain back to absence before permitting a revision under `create`. Existing files still require `update`; deletion requires `delete`. Each current round uses the current grant. Explicit scope expansion preserves the earlier, narrower grants as historical evidence.
-
-When the user directly edits an applied file, first preserve the observed transition in the same history. For example, retain `absent -> A` for the initial creation, append the observed user edit `A -> A-prime` under the actual grant for that in-scope transition, then use `A-prime -> B` for the next correction. Link the actual user-edit observation in the existing ordinary evidence and distinguish it from an Executor result; do not invent an agent attempt, approval of bytes or new grant. Keep the initial before-image and original requirement captures. Recheck the observed current image before writing, rerun affected QA and obtain final acceptance for the resulting files. An edit outside the agent\'s current write scope must be preserved; it does not itself authorize an agent write or scope expansion.
-
-For evidence-only re-entry set `target.design.applied: true`. Verify after-images and grant no new write.
-
-After review of actual file links, retain `authority.document_acceptance` with actual user `source`, `decision: accepted`, `reference` and `files` mapping all applied paths to their final digest or null. Final acceptance covers every applied file from the continuous history and current round, including files untouched by the latest correction. Recheck those files for concurrent edits. Changed bytes invalidate acceptance.
-
-Successful goal/closeout and caller delivery require this acceptance plus any independently required commit. Review-applied routes requested corrections through drafting, QA and affected assessment.
-
-If actual acceptance follows a final assessment that left acceptance unverified, retain the accepted decision and current file digests before selecting `reassess`. Refresh the affected final criteria through the existing evidence assembly and independent final assessment, then reuse that acceptance at `review-applied`. Do not reapply unchanged documents, repeat unaffected QA or ask for acceptance again. The `accepted` option remains unavailable until the current final assessment supports achievement with no unmet or unverified criteria.
-
-Podway requires each goal assessment to declare all three outcomes. The unaccepted path excludes `achieved` through contradictory incoming and goal-option guards over the same required, selected evidence. Acceptance remains required when any entry permits a positive outcome, including direct entry and manual rework.
-
-The `not-accepted` route leads to `assess-unaccepted-goal` and `closeout-unaccepted`, which record only current Evaluator-supported `not-achieved` or `superseded` outcomes. Those nodes require no content acceptance and permit no document writes, successful delivery or commit. If the user rejects the documents after the current Evaluator report, retain that actual decision in the existing `authority.document_acceptance` record with `source: user`, `decision: rejected` or `superseded`, its original `reference` and reviewed `files`. A correction request alone is not final rejection. Carry the record and original user evidence into the ordinary checkpoint and the existing `candidate-evidence` index before `reassess` invalidates the native review attempt. The refreshed Evaluator assesses the actual rejection as `not-achieved`, or an explicit replacement as `superseded`, preserving original criterion results. Missing acceptance alone establishes neither decision. Replace the current record when a later user decision or correction request supersedes it, and retain the old record as history only. Do not apply a file-specific rejection to different, revised images; link the latest user instruction and current digests in the refreshed evidence index. An explicit replacement of the original goal remains relevant semantic evidence until the user changes direction. This path does not reapply documents or authorize a new effect.
-
-Source recovery keeps readable original captures/Git pins and a continuous `changes` history. A scoped change carries its actual `document_write` grant and `targets`, rather than an invented exact-diff approval. Validate each historical grant against the original work identity and its own round, and verify every before/after link. Earlier grants need not equal a later explicitly expanded grant; historical authority never permits a new write. Original requirements remain pinned. Scoped recovery is not final acceptance, effect expansion or commit authority.
+Preserve original source captures, concurrent user edits and scoped receipts.
+The [original scoped-write contract](ouroboros-integration.md#new-feature-apply-scoped-documents-for-review)
+applies only to supported original-release and explicit opt-out paths.
 
 ### Handler Validation proof recovery
+
+Resolve the current v3 Base proof using its scoped operation, receipt and
+worktree basis. Use current allowed recovery with exact authority and
+settlement. The former named placements below describe original snapshots.
 
 The Handler exposes manual recovery to `epic-goal-basis` only from the active
 `epic-goal-commit-proof` or `epic-goal-outcome` attempt of the exact registered
@@ -845,11 +866,10 @@ acceptance and either the verified post-hook commit or the accepted unchanged
 inventory. It preserves consumed grants and already settled effects. A settled
 bad criterion row with current earlier proof uses the fenced same-node retry.
 
-The native allowlist also permits direct callers to request reactivation or goal
-revision with native authority. The Handler refuses those requests and stops
-when readback finds a transition outside the approved scope. It also refuses
-an unrelated source, target, candidate or original receipt. Root proof recovery
-exposes no Writer, provider review, record application or commit tool.
+For goal revision and reactivation follow the separately approved
+[Design Regression paths](#design-regression). An unrelated target,
+candidate or original receipt holds proof. Proof recovery grants no Writer,
+technical review, record application or commit authority.
 
 The merged closeout options require the checked original proposal and grant or
 the accepted no-change proof. Check the Decision's local `stop-kind` against
@@ -859,56 +879,43 @@ actual predecessor and reject a missing, copied or contradictory record.
 
 ## Packaged Handler entry and succession
 
-Resolve explicit opt-out before native discovery. For the packaged Goal and
-Validation, check the exact source, canonical binding ID, raw bytes, native
-tuple and entrypoint. For pre-approval planning, use the [installed-package graph form](adaptive-procedures.md#inspect-a-selected-graph) and carry any observed session conflict into planning. Its `ready` and `qualified-known` result verifies only the registered known-source package match and does not report Epic suitability, which remains due at P07 against the actual prepared source under the approved plan. After the exact plan and retention
-effect are approved, use `manage_adaptive_procedure.py retain` with the selected
-source and binding, approved qualification and review route, complete
-`--root` set and exact `--write-root`. Read back the retained physical
-`.local/<bundle-id>` and check its contents and native tuple before constructing
-a fenced plain start. Qualification and a readable graph do not establish
-retention. Hold on refused retention, absent roots, conflicting bundles or
-changed bytes. Recover uncertain retention by resolving the same bundle identity.
+Resolve explicit opt-out before native discovery. Inspect the dedicated
+Handler Goal and Validation through their exact registered v3 Base
+locators. `qualified-graph` verifies static joined structure. Verify current
+original-source fit and authority at P07. Use `retain` with explicit
+`--source`, `--group`, `--binding`, `--qualification` and `--write-root`
+and the complete approved roots. Read back `procedure.yaml`, `group.yaml`
+and `binding.json` from the exact retained bundle. Qualification alone
+does not establish retention or successful start.
 
-Before starting a separate Validation session, pass the admitted Epic
-assignment to `manage_adaptive_procedure.py context` in `--qualification`.
-Set `current_action_checkpoint.handler_validation_start` with the pinned
-user approval of the Epic plan in `approval`, the `handler_subject` pin for
-the approved retention root, the original native `disposition_request`, an
-unused `idempotency_key` and `state: not-submitted`. The approval binds the
-plan, Epic work and exact ordered `members`. Each member has only `task` and
-`scope`, classified as `substantive`, `mixed` or `record-only-closeout`.
+For packaged Validation, the scoped start operation checks
+`validation_predecessor`. Require the current completed and achieved
+predecessor, exact cursor, approved `approval` reference and last
+approved member Task. Look up the original `disposition_request` and
+verify its workspace, session, session revision and `handed_off` disposition.
+Squad additionally verifies its current roster against that last member
+and terminal receipt. Only the approved scoped eligible start archives the
+predecessor. Then verify revision-zero prepared identity and separate begin.
+On uncertainty use original-key outcome lookup and verified fresh readback.
 
-The assignment target's clean Git base and pinned `handler_member_roster`
-supply the execution evidence. Any base supplied in the start checkpoint
-must equal the target base. If the start approval pins `member_roster` or
-`predecessor_disposition`, it must match the roster, the last substantive
-member's disposition, the current `base` and the `handler_subject`. Otherwise
-the last substantive member's commit must equal the current base.
+The `epic-context` Anchor needs its current independent passing
+`plan-assessment-check` before Group work. Preserve original EE association,
+native phase evidence and effects. The workflow owner's identity belongs in
+ordinary assignment and commit-attribution context. Final Epic acceptance
+is Base `epic-master-acceptance` inside the packaged Validation session.
+The accepted record, effect/commit proof and final disposition remain in
+that session. See [packaged Handler closeout](validation-orchestration.md#packaged-handler-closeout).
 
-An unfinished substantive part of a mixed Task blocks entry. The context
-verifies each substantive non-closeout member's terminal handoff, disposition
-and commit receipt. The commit must be distinct, match its recorded parent
-and tree, be an ancestor of the current base, and carry exactly one
-`Aquarium-Workflow`, `Aquarium-Epic` and `Aquarium-Task` trailer matching the
-Epic workflow and that member. The context looks up the last member's
-original disposition and checks it against the current terminal session. The
-`validation-start-ready` result supplies the fenced plain start that archives
-that predecessor.
-Ordinary packaged context withholds generic start templates. If submission is
-uncertain, look up the original key and observe the current session before
-continuing.
-
-Check the prepared revision-zero subject and the independently verified begin
-before exposing work. Preserve the original begin request on uncertainty.
-Mapped evaluator dispatch requires the actual matching plan approval and the
-verified original early EE association before role initialization or reservation.
-Record `epic-handler` ownership at the packaged Validation `epic-context`.
-Retained managed and formal sources keep their original bindings and
-entrypoints. A requested Markdown handoff requires the selected attachment
-and first-work topology before any effect.
+The shipped Goal and Validation pairs lack the two qualified Markdown
+handoff endpoints. Hold those requests before session start or file creation.
+[Plan Handoff](plan-handoff.md) describes compatible original-release paths.
 
 ## Validation final evidence and proof recovery
+
+Current v3 proof uses the actual returned Group status and pinned completion
+checks. `validation-proof-decision` and the packaged proof counterpart exclude
+stopped outcomes. The prior placement examples below describe compatible
+original-release snapshots.
 
 On an accepted record-only roadmap change, preserve the original Git
 requirement sections, exact proposal and applied postimage through record
@@ -1014,5 +1021,6 @@ Squad's new commit intake verifies the approved composition and unused grant.
 Successful recovery checks that composition, the consumed grant, original
 operation and post-hook Git result before native finalization. Final record
 reuse retains the original EE and uses the exact Validation package's
-operation identities and executor. Handler uses `aquarium-handler` version
-`1`. Squad uses `aquarium-squad` version `1`.
+operation identities and executor. Current Handler and Squad use their dedicated
+qualified v3 Goal and Validation pairs. All four Base and Group members per owner
+have native version `"1"`.
