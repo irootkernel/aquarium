@@ -9,16 +9,29 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
 from adaptive_bundles import BundleError, canonical_json, sha256
-from adaptive_channel import scoped_reservation_surface
+from adaptive_channel import (
+    observe_participant_post,
+    plan_participant_post,
+    scoped_reservation_surface,
+)
 from adaptive_roles import (
     _actor_identity,
     _channel_intake,
     reserve,
     scoped_role_reservation,
 )
-from test_adaptive_channel_unit import OTHER_ID, plan, response
+from test_adaptive_channel_unit import (
+    ADMISSION,
+    OTHER_ID,
+    native_refusal,
+    observe,
+    outstanding,
+    plan,
+    response,
+)
 from test_adaptive_roles_unit import (
     channel_role_case,
+    intake,
     original_channel_report,
     wrapper_assignment,
 )
@@ -177,3 +190,216 @@ def test_original_scoped_channel_report_requires_uuid_sequence_body_and_ack(
             stale["channel_intake"] = captured | {"body": "foreign result"}
         with pytest.raises(BundleError, match="Channel"):
             scoped_role_reservation(stale, completed=True)
+
+
+def _v3_participant_post_inputs(
+    adapter, *, support=False, transport="cli", body_source="inline"
+):
+    state, case = channel_role_case(adapter=adapter)
+    reservation = reserve(**case)["reservation"]
+    if support:
+        approved = wrapper_assignment()
+        assignment = deepcopy(reservation["assignment"])
+        assignment["work"].update(approved["work"])
+        assignment["target"].update(approved["target"])
+        assignment["authority"]["effects"] = []
+        reservation["assignment"] = assignment
+    expected_surface = "herdr-zcode" if support else adapter
+    assert scoped_reservation_surface(reservation) == expected_surface
+    participant = {
+        "handle": "worker-1",
+        "instance": reservation["instance"],
+        "installation": state["channel"]["installation"],
+        "actor": "worker-actor",
+        "cwd": "/sender/workspace",
+        "evidence": "observed worker workspace",
+    }
+    admission = {
+        **ADMISSION,
+        "installation": state["channel"]["installation"],
+        "actor": "worker-actor",
+        "cwd": "/sender/workspace",
+        "mcp": {
+            **ADMISSION["mcp"],
+            "status": "available" if transport == "mcp" else "unavailable",
+        },
+    }
+    request = {
+        "action": "post",
+        "ref": "participant-post-v3",
+        "from": "worker-1",
+        "kind": "report",
+        "original_operation": reservation["request"]["reference"],
+    }
+    if body_source == "bodyFile":
+        request.update(
+            bodyFile="report.md",
+            source={
+                "path": "report.md",
+                "cwd": "/sender/workspace",
+                "resolved_cwd": "/sender/workspace",
+                "resolved_path": "/sender/workspace/report.md",
+                "body": "report\n",
+                "evidence": "file readback",
+            },
+        )
+    else:
+        request["body"] = "report\n"
+    return state, participant, admission, request
+
+
+@pytest.mark.parametrize(
+    ("adapter", "support"),
+    [
+        ("herdr-tui", False),
+        ("herdr-core", False),
+        ("herdr-tui", True),
+        ("herdr-core", True),
+    ],
+)
+@pytest.mark.parametrize("transport", ["cli", "mcp"])
+@pytest.mark.parametrize("body_source", ["inline", "bodyFile"])
+@pytest.mark.parametrize(
+    ("code", "exit_code"),
+    [
+        ("CHN_INVALID_INPUT", 64),
+        ("CHN_TOO_LARGE", 65),
+    ],
+)
+def test_v3_participant_post_staging_refusals_settle_exact_call(
+    adapter, support, transport, body_source, code, exit_code
+):
+    state, participant, admission, request = _v3_participant_post_inputs(
+        adapter, support=support, transport=transport, body_source=body_source
+    )
+    post = plan_participant_post(
+        invocation=state["invocation"],
+        channel=state["channel"],
+        participant=participant,
+        pending=None,
+        admission=admission,
+        request=request,
+    )
+    assert post["status"] == "intent", post
+    assert post["operation"]["transport"] == transport
+    pending = {"kind": "sorage-participant-post", "operation": post["operation"]}
+    original = native_refusal(
+        post["operation"], code, exit_code=exit_code if transport == "cli" else None
+    )
+    refused = observe_participant_post(
+        invocation=state["invocation"],
+        channel=state["channel"],
+        participant=participant,
+        pending=pending,
+        observation=original,
+    )
+    assert (refused["status"], refused["reason"], refused["pending"]) == (
+        "blocked",
+        "native-refused",
+        None,
+    )
+    assert refused["native"] == original
+    assert refused["channel"] == state["channel"]
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize(
+    ("code", "exit_code"),
+    [
+        ("CHN_INVALID_INPUT", 65),
+        ("CHN_INVALID_INPUT", 1),
+        ("CHN_TOO_LARGE", 64),
+        ("CHN_TOO_LARGE", 1),
+        ("MEMO_TOO_LARGE", 65),
+    ],
+)
+def test_v3_participant_post_mismatched_staging_refusal_keeps_pending(
+    adapter, code, exit_code
+):
+    state, participant, admission, request = _v3_participant_post_inputs(
+        adapter, support=False, transport="cli"
+    )
+    post = plan_participant_post(
+        invocation=state["invocation"],
+        channel=state["channel"],
+        participant=participant,
+        pending=None,
+        admission=admission,
+        request=request,
+    )
+    assert post["status"] == "intent", post
+    pending = {"kind": "sorage-participant-post", "operation": post["operation"]}
+    original = native_refusal(post["operation"], code, exit_code=exit_code)
+    unknown = observe_participant_post(
+        invocation=state["invocation"],
+        channel=state["channel"],
+        participant=participant,
+        pending=pending,
+        observation=original,
+    )
+    assert (unknown["status"], unknown["reason"], unknown["pending"]) == (
+        "recover-original",
+        "outcome-unknown",
+        pending,
+    )
+    assert unknown["native"] == original
+    assert unknown["channel"] == state["channel"]
+
+
+@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("transport", ["cli", "mcp"])
+@pytest.mark.parametrize(
+    ("code", "exit_code"),
+    [
+        ("CHN_INVALID_INPUT", 64),
+        ("CHN_TOO_LARGE", 65),
+    ],
+)
+def test_v3_coordinator_ack_refusals_handle_chn_invalid_input_and_too_large(
+    adapter, transport, code, exit_code
+):
+    state, case = channel_role_case(adapter=adapter)
+    reservation = reserve(**case)["reservation"]
+    report = original_channel_report(state, reservation)
+    intaken = intake(reservation, report)
+    admission = {
+        **ADMISSION,
+        "mcp": {
+            **ADMISSION["mcp"],
+            "status": "available" if transport == "mcp" else "unavailable",
+        },
+    }
+    ack = plan(
+        "ack",
+        state=state,
+        admission=admission,
+        items=[
+            {
+                **report["channel_observation"],
+                "intake_evidence": intaken["intake_evidence"],
+            }
+        ],
+    )
+    assert ack["status"] == "intent", ack
+    assert ack["operation"]["transport"] == transport
+    original = native_refusal(
+        ack["operation"], code, exit_code=exit_code if transport == "cli" else None
+    )
+    refused = observe(ack, original)
+    assert (refused["status"], refused["reason"], refused["pending"]) == (
+        "blocked",
+        "native-refused",
+        None,
+    )
+    assert refused["native"] == original
+    assert refused["channel"] == state["channel"]
+    if transport == "cli":
+        wrong_exit = 65 if code == "CHN_INVALID_INPUT" else 64
+        mismatched = native_refusal(ack["operation"], code, exit_code=wrong_exit)
+        unknown = observe(ack, mismatched)
+        assert (unknown["status"], unknown["reason"], unknown["pending"]) == (
+            "recover-original",
+            "outcome-unknown",
+            outstanding(ack),
+        )
+        assert unknown["native"] == mismatched

@@ -363,6 +363,28 @@ Before a replacement, apply the [Design Regression](adaptive-execution.md#design
 settlement and authority gates. Older state stays with its compatible
 original writer.
 
+Sorage `v0.1.6+` Channel intake, settlement, and staging refusal handling
+(`CHN_INVALID_INPUT` `64` / `CHN_TOO_LARGE` `65`) apply uniformly across
+`herdr-tui`, `herdr-core`, read-only `herdr-zcode` Support Operators (`worker`
+factual reporting only), and linked `herdr-review`. When an explicitly
+authorized Coordinator cross-project Exchange
+([sorage-collaboration.md](sorage-collaboration.md)) surfaces a material
+mid-Epic cross-repo scope or contract change, never alter scope silently and
+never modify tracked Podway v3 YAML/JSON assets (`assets/podway/procedures/`,
+`assets/adaptive/reusable/`, or `assets/adaptive/known-sources-v3.json`). Route
+it through Podway v3 [Design Regression](adaptive-execution.md#design-regression):
+Coordinator fail-closed multi-surface settlement across `native`, `herdr-tui`,
+`herdr-core`, and read-only `herdr-zcode` SO before `group replan`, Base
+`execution_group.replan_decisions` (`task-commit-decision` in
+`epic-squad-goal-v3.yaml`, `epic-master-decision` in
+`epic-squad-validation-v3.yaml`, and `approve-closeout` in Managed
+Goal/Validation), or separately approved `goal revise` targeting the Base
+Anchor (`task-plan`/`epic-context` in Packaged Squad or
+`record-goal-plan`/`capture-baseline` in Managed Goal/Validation), preserving
+shipped v3 Markdown `plan-handoff` holds. Delegated roles, read-only
+`herdr-zcode` SO, and linked `herdr-review` never participate in external
+Exchanges.
+
 Validation selects integration, correction-group or closeout scope explicitly.
 First assembled integration requires the actual EE and two fresh nonauthoring TO
 reports plus Coordinator product review; Task passes cannot supply it. A ready
@@ -595,10 +617,13 @@ applicable; an opted-out path cannot omit either plan scope.
 Pass the verified result, complete original review/closure/check references,
 accepted source composition and session-relative continuation to
 [task-commit](../skills/task-commit/SKILL.md). That skill owns staging, identity,
-Lore, Sanho, the one commit and post-hook comparison. Its result returns to Squad
-for native finalization. A successful commit awaiting finalization is verified
-and resumed without another commit. No grant supplies installation or publication
-implicitly.
+Lore, Sanho, the one commit and post-hook comparison, and never initiates,
+joins, pauses, proposes, or votes on external Sorage Exchanges. Its result
+returns to Squad for native finalization. The Coordinator verifies disposable
+local Exchange staging cleanup before closeout under
+[artifact-cleanup.md](artifact-cleanup.md). A successful commit awaiting
+finalization is verified and resumed without another commit. No grant supplies
+installation or publication implicitly.
 
 ## Design continuation and explicit opt-out
 

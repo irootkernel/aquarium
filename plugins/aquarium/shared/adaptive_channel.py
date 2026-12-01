@@ -102,7 +102,7 @@ def _bounded_integer(value, minimum=0, maximum=MAX_SAFE_INTEGER):
 
 
 def _valid_handle(value):
-    # Sorage v0.1.4 counts Unicode scalars and preserves the exact handle.
+    # Sorage v0.1.6+ counts Unicode scalars and preserves the exact handle.
     return (
         isinstance(value, str)
         and 1 <= len(value) <= 64

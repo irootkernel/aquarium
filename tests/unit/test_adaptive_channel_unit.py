@@ -1046,7 +1046,7 @@ def test_cli_internal_error_keeps_pending_channel_add():
             "permission-denied",
         ),
         (
-            {"status": "available", "version": "0.1.4"},
+            {"status": "available", "version": "0.1.6"},
             ADMISSION["cli"],
             "blocked",
             "transport-unavailable",

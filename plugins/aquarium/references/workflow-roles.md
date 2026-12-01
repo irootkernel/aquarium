@@ -37,11 +37,28 @@ for due criteria and dependent effects. [Release QA](../skills/release-qa/SKILL.
 requires fresh scenario Executors for full work and admitted confirmation work.
 Missing required fresh coverage leaves QA `INCOMPLETE`.
 
-On Channel-activated Squad routes, CO is Sorage `main`, EE/TE/EV are
-`judge`, and TO/EX/SO are `worker`. New packaged Squad invocations create
-their Channel when the first Herdr role is due and keep the UUID through
-settlement and resume. Retained invocations keep their original role and
-transport contracts.
+On Channel-activated Squad routes (Sorage `v0.1.6+` across `herdr-tui`,
+`herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`), CO is
+Sorage `main`, EE/TE/EV are `judge`, and TO/EX/SO are `worker`. New packaged
+Squad invocations create their Channel when the first Herdr role is due (59-tool
+MCP preferred over CLI fallback, with `CHN_INVALID_INPUT` `64` / `CHN_TOO_LARGE`
+`65` staging refusal parity) and keep the UUID through settlement and resume.
+Retained invocations keep their original role and transport contracts.
+
+For explicitly authorized cross-project Sorage Exchanges, follow
+[sorage-collaboration.md](sorage-collaboration.md): only CO (or the active
+non-Squad workflow owner) may initiate, join, pause, resume (`exchange_join`),
+propose, dispose requests, or vote on an external Exchange via upstream
+`$start-exchange`/`$join-exchange`. Delegated `EE`, `TE`, `EV`, `TO`, `EX`,
+`SO` (including read-only `herdr-zcode` SO, strictly confined to intra-Squad
+Channel `worker` factual reporting), linked `herdr-review`, standalone reviews,
+and commit/QA/closeout leaves NEVER participate in external Exchanges. Route
+mid-Epic cross-repo scope changes through Podway v3
+[Design Regression](adaptive-execution.md#design-regression) multi-surface
+settlement gates (`group replan`, Base `execution_group.replan_decisions`
+including `approve-closeout`, `task-commit-decision`, and
+`epic-master-decision`, or separately approved `goal revise` to the Base Anchor)
+without modifying tracked Podway v3 YAML/JSON assets.
 
 ## Task duties and specialist selection
 
@@ -144,13 +161,17 @@ session, public handle and full address in an explicit adapter envelope.
 When reusing a binding, use the TASK-203 judgment for that same actual
 instance. Main comes from the broker's create or show result.
 
-The shared helpers preserve Release Evaluator and Release Executor as Channel
-judge and worker. Release Squad uses the shared selector, Channel and role
-identity, settlement and recovery contracts. Whichever of EPIC-045 TASK-198
+The shared helpers preserve Release Evaluator and Release Executor as Sorage
+`v0.1.6+` Channel `judge` and `worker`. Release Squad uses the shared selector,
+Sorage `v0.1.6+` Channel, Coordinator-only cross-project Exchange boundary
+([sorage-collaboration.md](sorage-collaboration.md)), and role identity,
+settlement and recovery contracts (keeping `EX`, fresh QA `EX`, `EV`, `SO`, and
+`task-commit` out of external Exchanges). Whichever of EPIC-045 TASK-198
 and EPIC-049 TASK-231 lands second reconciles both Release Squad dual-runtime
 adoption (`herdr-tui` and `herdr-core`) and installed observations.
-Ordinary Release Handler roles remain native. The external
-`herdr-zcode` wrapper is an Epic Squad factual SO route only.
+Ordinary Release Handler roles remain native with no Channel. The external
+`herdr-zcode` wrapper is an Epic Squad read-only factual SO route only
+(intra-Squad Channel `worker` reporting, never external Exchanges).
 
 Record requested, applied, observed and unconfirmed settings separately.
 Compare known applied and observed controls with the selected configuration.
@@ -306,9 +327,11 @@ CO may assign an investigation TO, scoped EX or factual SO within the current
 Action. At an evaluator-owned Action, only an SO or non-author TO/EX supplies
 support facts or reproduction. The evaluator retains the judgment and unresolved
 gaps. Support fills no independent panel seat. An SO has no Writer, index,
-verdict, finding-closure, routing, progression or acceptance authority. Its
-assignment lasts through factual handoff, complete intake and settlement of its
-owned outputs.
+verdict, finding-closure, routing, progression or acceptance authority, and
+never initiates, joins, pauses, proposes, or votes on external cross-project
+Exchanges (staying strictly on read-only factual work and, when Channel-bound,
+intra-Squad Channel `worker` reporting). Its assignment lasts through factual
+handoff, complete intake and settlement of its owned outputs.
 
 Use existing ordinary reports for the current work, node, attempt, target and
 scope, and any unsettled operations. Include symptoms and reproduction

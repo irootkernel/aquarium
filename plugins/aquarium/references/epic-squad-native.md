@@ -53,10 +53,15 @@ model/effort telemetry remains unconfirmed. Changing a requested/defaulted profi
 or route needs user direction.
 Do not change host defaults or invent CLI flags, enforcement helpers or probes.
 
-On a Channel-activated Herdr route, observe the actual allocation and startup
-identity before sending the role initialization prompt. Verify the invocation
-UUID, register the actual judge or worker, then initialize the role. The
-Coordinator verifies its main row through `channel_create` or `channel_show`.
+On a Channel-activated Herdr route (Sorage `v0.1.6+` across `herdr-tui`,
+`herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`), observe
+the actual allocation and startup identity before sending the role
+initialization prompt. Verify the invocation UUID, register the actual judge or
+worker, then initialize the role. Prefer Sorage's 59-tool MCP surface with CLI
+fallback only when unavailable; native `CHN_INVALID_INPUT` (`64`) and
+`CHN_TOO_LARGE` (`65`) staging refusals settle the exact pending call as
+`native-refused` without mutating Channel state. The Coordinator verifies its
+main row through `channel_create` or `channel_show`.
 Include the UUID and the role's own reporting handle in its initialization
 instructions. At early EE planning these steps span `PS_CHANNEL` and
 `PS_HERDR_EE`. Verify initialization settlement before sending node work.
@@ -93,13 +98,21 @@ allocation and Channel registration.
 Use interactive `build` mode with automatic approval off. Use the installed
 `--tool-allowlist` and, as applicable, `--tool-denylist` creation flags to scope
 reads and authorized reporting. Confirm the enforceable scope before dispatch.
-Permit the bound Sorage Channel `worker` to post its factual report via the
-available Sorage MCP capability or bounded `sorage` CLI access when that
-capability is absent and the same Installation, workspace and actor are
-authorized. An unrestricted shell cannot enforce this boundary. Hold if the
-executor cannot both stay read-only and report. Retain facts, evidence, output
-disposition and the original Channel sequence and body. SO has no Writer,
-review verdict, finding closure, native progression or acceptance authority.
+Permit the bound Sorage `v0.1.6+` Channel `worker` strictly to post its
+intra-Squad factual report (and readback its own pending post on recovery) via
+Sorage Channel MCP tools or bounded `sorage channel ...` CLI access when MCP is
+absent and the same Installation, workspace and actor are authorized. Exclude
+all Sorage `exchange_*` tools and `sorage exchange ...` commands: `herdr-zcode`
+SO stays strictly on intra-Squad Channel `worker` reporting and NEVER initiates,
+joins, pauses, resumes, proposes, disposes requests, or votes on external
+cross-project Exchanges (which remain Coordinator-only under
+[sorage-collaboration.md](sorage-collaboration.md)). Native `CHN_INVALID_INPUT`
+(`64`) and `CHN_TOO_LARGE` (`65`) staging refusals settle the participant's
+pending post as `native-refused` without mutating CO's Channel state. An
+unrestricted shell cannot enforce this boundary. Hold if the executor cannot
+both stay read-only and report. Retain facts, evidence, output disposition and
+the original Channel sequence and body. SO has no Writer, review verdict,
+finding closure, native progression or acceptance authority.
 
 - On TUI, use `pane run` with `herdr-zcode --runtime tui`, verify the foreground
   wrapper, readiness and settings, and bind the worker. Deliver with
@@ -356,7 +369,9 @@ messaging or their result channel. If only a completed turn exposes a request,
 end that turn instead of waiting in a circular dependency. No agent may inject
 results or questions into the Coordinator's interactive user input.
 
-On an activated Channel route, the Coordinator waits on the original UUID.
+On an activated Sorage `v0.1.6+` Channel route, the Coordinator waits on the
+original UUID (native Channel wait defaults: MCP `30s`/`2s`, CLI `60s`/`2s`
+under [sorage-collaboration.md](sorage-collaboration.md)).
 `wait` selects unhandled messages. Use `timeout` and `interval` only with
 `wait`, and set the interval to at least one second when supplied. An empty
 successful timeout leaves intake and handling pending. A participant that posts
@@ -364,9 +379,14 @@ a question ends its turn. Confirm that turn ended before sending a response
 through Herdr. For a relay, check the exact target's readiness. Defer a busy or
 uncertain target, or record an explicit decline. Recover uncertain Herdr
 delivery from its original operation before recording Channel handling.
+Cross-project Exchanges are Coordinator-only and are never delegated to native
+or Herdr Squad participants, `herdr-zcode` SO, or linked `herdr-review`.
 
 Participants post from their own bound workspaces. A removed handle cannot
-start a new post. To recover an already submitted post, retain the participant
+start a new post. Native `CHN_INVALID_INPUT` (`64`) and `CHN_TOO_LARGE` (`65`)
+staging refusals settle the exact pending post as `native-refused` without
+mutating CO's Channel state; mismatched CLI exit codes keep the post pending
+for recovery. To recover an already submitted post, retain the participant
 descriptor and use authorized `channel_messages` readback on the same UUID,
 including handled messages and omitting the sender filter. Match the row to
 evidence from the original submission. Keep the post pending if the evidence
