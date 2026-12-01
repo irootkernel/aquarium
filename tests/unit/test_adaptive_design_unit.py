@@ -324,7 +324,9 @@ def test_qa_does_not_erase_findings_or_assign_content_to_invocation_retry(row, c
 def proposal(tmp_path):
     (tmp_path / "README.md").write_text("Original\n")
     value = {
-        "diff": "Complete displayed documentation diff",
+        "diff": (
+            "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Original\n+Approved\n"
+        ),
         "targets": {
             "README.md": {
                 "before": sha256(b"Original\n"),
