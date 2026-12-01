@@ -145,7 +145,7 @@ broker operation, deletion, commit, or publication.
 | First release, settled light candidate, active Design Gate, and publication recovery | Keep baseline, candidate SHA, required scenario evidence, release title, remote ancestry, and separate publication authority consistent. Fixture success is not a release outcome. |
 | Corrected plugin loaded in a fresh installed Codex session | Bind the installed package to the exact candidate and observe fresh native skill discovery. EPIC-033 supersedes the original `aquarium_dev_*` expectation with retired MCP declaration/tool absence. Preserve original history and unknowns; JSON/helper checks do not satisfy the real installed-session gate. |
 | PM, setup lookup, installer, and Sorage Project setup | Disclose PM files and clipboard replacement separately; preserve selected lookup and pinned installer/cache/lock-file boundaries; Project setup does not trigger broker discovery. |
-| Sorage v0.1.4 adoption | Verify native preflight states and refusal without operational probes; backup/restore with the storage's matching original writer before explicit backup-run upgrade; v0.1.3 update without a new migration; same-release skill and connected MCP identity/annotations; actual Plan Mode communication without approval overrides; separate Handoff reading/processing/acceptance; Memo and Channel operations, CLI fallback, uncertain recovery and consumer restoration. See the [VM scenario](tests/vm/recipes/scenarios/sorage-adoption.md), [TASK-094 direct UTM observations](tests/vm/README.md#task-094-direct-utm-sorage-observations) and [EPIC-035 directed closeout](tests/vm/README.md#epic-035-installed-observations-and-directed-closeout). Scoped native observations and verified restoration are recorded. The Plan subject used `-a never -s read-only`; default-policy admission, managed suite qualification, separate EPIC-035 technical review and separate workflow acceptance remain unverified. |
+| Sorage v0.1.6 adoption | Verify native preflight states and refusal without operational probes; mandatory matching-prior-binary backup, verification, and separate restore drills using published GitHub Release assets before one-way `schema 12/16` to `17` and `format 4` to `5 notices` upgrades for both `v0.1.4` to `v0.1.6` (`v014-upgrade`) and `v0.1.5` to `v0.1.6` (`v015-upgrade`); all three same-release skills (`use-sorage`, `start-exchange`, `join-exchange`, excluding orphan `skills/exchange-loop.md`) and connected 59-tool MCP identity/annotations (`idempotentHint` split, 15s join / session keeper); end-to-end Plan Mode Exchange (`exchange-plan-mode`) across two registered Projects on one `SORAGE_HOME`, `HND-027` self-handoff refusal, `ADR-0041` `VAULT_CONTAINMENT` / legacy `/` isolation / `web` and `daemon` JSON cutover, Project archive/unbind Exchange claim revocation, and restored-home `exchange material-revalidate`; separate Handoff reading/processing/acceptance; Memo and Channel operations, CLI fallback, uncertain recovery, and consumer restoration. See the [VM scenario](tests/vm/recipes/scenarios/sorage-adoption.md), plus historical `v0.1.4` records at [TASK-094 direct UTM observations](tests/vm/README.md#task-094-direct-utm-sorage-observations) and [EPIC-035 directed closeout](tests/vm/README.md#epic-035-installed-observations-and-directed-closeout). Sorage `v0.1.6` installed upgrades, rollback drills, 59-tool MCP attachment, Plan Mode Exchange, Codex default-policy admission, Claude Code and AGY Plan Mode MCP behavior, and managed `sorage-adoption` qualification remain `unverified` pending `TASK-245` UTM VM execution. |
 | Design QA and committed delivery input | Preserve raw PASS, REVISE, and FAIL separately from operation failure; route content corrections to their owner; document approval alone does not grant commit or implementation authority. |
 | War-room no-work and incomplete investigation | Require evidence that expected behavior holds for no-work, retain quality and approval, use canonical note owners or verified no-change, and leave unexplained symptoms incomplete. |
 | Status removal after path reuse or symlink replacement | Show and approve the exact stored row; preserve all revision and digest fences and leave replacement paths untouched. |
@@ -1437,11 +1437,16 @@ remain separate.
 
 ### Epic Squad Channel verification
 
-Select the explicit manual `squad-channel` suite with `make test-vm-host`.
+Select the explicit manual `squad-channel` suite with `make test-vm-host`
+(`authorization_reference`: `epic-051-task245-explicit-vm-test-authority`).
 The [scenario](tests/vm/recipes/scenarios/squad-channel.md) specifies the sealed
-baseline and candidate inputs, required observations, same-Job resume and
-restoration. The default local test stages do not submit this Job. The
-[installed EPIC-044 observations](tests/vm/README.md#epic-044-installed-squad-channel-observations)
-record the candidate-bound UTM outcomes, consumer restoration, and exact scope
-limits; Master's separate skill functional verification, overall Epic
-acceptance, and release acceptance (`SUITE=release-acceptance`) remain separate.
+baseline and candidate inputs, Sorage `v0.1.6` binary and three-skill
+(`use-sorage`, `start-exchange`, `join-exchange`) installation gate shared via
+`sorage_adoption.observe_installation()`, required observations, same-Job resume,
+and restoration. The default local test stages do not submit this Job. The
+historical [installed EPIC-044 observations](tests/vm/README.md#epic-044-installed-squad-channel-observations)
+record the prior `v0.1.4` candidate-bound UTM outcomes, consumer restoration, and
+exact scope limits; Sorage `v0.1.6` Squad Channel non-regression awaits
+`TASK-245` UTM VM execution, and Master's separate skill functional
+verification, overall Epic acceptance, and release acceptance
+(`SUITE=release-acceptance`) remain separate.

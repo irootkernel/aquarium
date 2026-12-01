@@ -1814,7 +1814,7 @@ def test_task211_squad_channel_registry_uses_exact_manual_authority():
     row = registry["suites"]["squad-channel"]
     assert row["modes"] == ["manual"]
     assert (
-        row["authorization_reference"] == "epic-044-task211-explicit-vm-test-authority"
+        row["authorization_reference"] == "epic-051-task245-explicit-vm-test-authority"
     )
     assert row["environment_profile"] == "podway-candidate"
     assert row["manual"]["required_scenarios"] == list(cases)
@@ -1826,6 +1826,17 @@ def test_task211_squad_channel_registry_uses_exact_manual_authority():
             *(case + ".json" for case in cases),
         )
     } <= set(row["required_outputs"])
+
+
+def test_task244_sorage_adoption_registry_uses_v016_scenarios_and_authority():
+    host = load_module("sorage_adoption_bundle", REPOSITORY / "tests/vm/host_bundle.py")
+    registry = host.load_suites()
+    row = registry["suites"]["sorage-adoption"]
+    assert row["modes"] == ["manual"]
+    assert row["authorization_reference"] == "epic-051-explicit-vm-test-authority"
+    scenarios = row["manual"]["required_scenarios"]
+    assert "v013-update" not in scenarios
+    assert {"v014-upgrade", "v015-upgrade", "exchange-plan-mode"} <= set(scenarios)
 
 
 def write_herdr_package(mulgae, root, monkeypatch, fault=None):

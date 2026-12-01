@@ -15,7 +15,7 @@ Aquarium is a declarative orchestration plugin. Most product behavior is express
 | --- | --- | --- |
 | Plugin metadata | [`plugin.json`](../../plugins/aquarium/.codex-plugin/plugin.json) | Published identity, stable version, discovery metadata, and plugin interfaces |
 | Workflow entrypoints | [`skills/`](../../plugins/aquarium/skills/) | Trigger rules, lifecycle steps, approvals, stop conditions, and handoffs |
-| Shared contracts | [`references/`](../../plugins/aquarium/references/) | Cross-skill review, evidence, design, documentation, Podway, Ouroboros, and release rules |
+| Shared contracts | [`references/`](../../plugins/aquarium/references/) | Cross-skill review, evidence, design, documentation, Podway, Sorage collaboration, Ouroboros, and release rules |
 | Procedure assets | [`assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/), [`assets/adaptive/`](../../plugins/aquarium/assets/adaptive/) | Five managed v3 Base/Group pairs, four packaged Epic pairs and their v3 bindings, fragments and catalogs. Repository setup manages installed copies. |
 | Shared Python environment | [`runtime.py`](../../plugins/aquarium/tools/aquarium-python/runtime.py) | Standard-library bootstrap, user-global dependency environments and isolated helper execution; global setup owns installation |
 | Local helpers | Skill-local `scripts/` directories | Read-only inspectors, schema normalizers, publication observers, and the task commit gate |
@@ -175,7 +175,7 @@ ownership. Historical schemas and catalogs serve legacy identity and refusal.
 
 ## External Tool Boundary
 
-Aquarium defines how an agent may inspect or invoke external tools; it does not absorb their implementation or state. Codex is the primary runtime. Podway owns Procedure execution state, Sanho owns protected Git mutation policy, Mulgae and Gaori own their review and test-run records, Sorage owns Project identity, document Handoffs, Project Memos, and Channels, Herdr owns native TUI pane and agent control and Core terminal control, Haepari owns its per-user release controller, registered VM resources, managed Jobs, and advisory locks (while Aquarium owns the consumer profile declarations under `tests/vm/profiles/`, sealed host wrapper `tests/vm/host_wrapper.py`, and guest verification/cleanup recipes under `tests/vm/recipes/`), and upstream projects own their installed binaries and skill sources.
+Aquarium defines how an agent may inspect or invoke external tools; it does not absorb their implementation or state. Codex is the primary runtime. Podway owns Procedure execution state, Sanho owns protected Git mutation policy, Mulgae and Gaori own their review and test-run records, Sorage owns Project identity, document Handoffs, Project Memos, Channels, and Exchanges (storing detailed Exchange working bodies and registered material copies in its Installation state directory outside the Vault Git worktree), Herdr owns native TUI pane and agent control and Core terminal control, Haepari owns its per-user release controller, registered VM resources, managed Jobs, and advisory locks (while Aquarium owns the consumer profile declarations under `tests/vm/profiles/`, sealed host wrapper `tests/vm/host_wrapper.py`, and guest verification/cleanup recipes under `tests/vm/recipes/`), and upstream projects own their installed binaries and skill sources.
 
 This boundary keeps plugin upgrades independent from tool releases and prevents local runtime files from becoming package state.
 

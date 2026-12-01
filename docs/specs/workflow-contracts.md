@@ -119,7 +119,7 @@ one-remediation-confirmation boundary.
 
 Goal and validation review checkpoints use the same selectable routing contract as Task delivery. The strategy contract recommends a route for the actual work; the approved selection or waiver remains effective. Recovery and follow-up record the immediately preceding review route and operation, including a completed waiver, plus current transition authority. Therefore `resume-current` cannot return to the originally planned provider after an authorized switch. No route change resets ordinals, findings, dispositions, or remaining authority.
 
-Task-owned gaps reopen the owning task when the roadmap defines that path. Cross-task seam gaps use the epic identity. External gaps stop with the other repository owner, exact required revision, and missing evidence; Aquarium never edits another repository merely to close its own epic.
+Task-owned gaps reopen the owning task when the roadmap defines that path. Cross-task seam gaps use the epic identity. External gaps stop with the other repository owner, exact required revision, and missing evidence; Aquarium never edits another repository merely to close its own epic. When explicitly authorized across at least two Projects registered in the same local Sorage `v0.1.6+` Installation (`SORAGE_HOME`), the top-level Coordinator or active workflow owner across Design, Diagnosis, Delivery, Validation, and Release may coordinate cross-project agreements through `$start-exchange` or `$join-exchange` under [sorage-collaboration.md](../../plugins/aquarium/references/sorage-collaboration.md) (peer content grants zero local execution, edit, commit, roadmap, or external-repository authority; delegated roles, standalone review skills, and commit, QA, or closeout leaves stay excluded from Exchange).
 
 Validation remediation stays in the current Validation session. Each owned correction commit uses the invoking envelope's explicit correction grant and acceptance of its exact verified diff, with lifecycle, record, and release-note decisions. The normal member-Task grant alone never authorizes correction. Source audit or review findings establish the correction set; the next whole-Epic assessment covers the committed correction. A pre-review direct audit marks provider evidence inapplicable, and a correction commit does not imply successful validation. No per-group provider review is required.
 
@@ -163,6 +163,12 @@ Composition and commit use that same basis; future unverified work cannot become
 a current Task defect, and current defects cannot be assigned to future work.
 Task-owned remediation retains its distinct correction grant. Integration,
 Validation correction groups and closeout still assess their full original scope.
+Mixed Squad runs require Sorage `v0.1.6+` Channel support across `herdr-tui`,
+`herdr-core`, read-only `herdr-zcode` Support Operators (scoped to worker
+reporting only), and linked `herdr-review`. Cross-project Exchange in Squad is
+Coordinator-only and routes mid-Epic cross-repo scope changes through Podway v3
+[Design Regression](../../plugins/aquarium/references/adaptive-execution.md#design-regression)
+multi-surface settlement gates without modifying shipped v3 YAML or JSON assets.
 
 ## Cold-Validate a Completed Epic
 

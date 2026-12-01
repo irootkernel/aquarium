@@ -5,7 +5,9 @@ A v0.2.17 baseline requires its exact sealed previous input and original writer.
 Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
 The actual installed results come from the separately authorized VM Job.
 
-EPIC-044 Validation owns the installed observations. Select
+`EPIC-051` (`TASK-245`) owns the installed Sorage `v0.1.6` non-regression
+observations (`authorization_reference`: `epic-051-task245-explicit-vm-test-authority`;
+prior `EPIC-044` `v0.1.4` observations remain historical). Select
 `make test-vm-host SUITE=squad-channel MODE=manual` under the explicit VM-test
 authority and the [host runbook](../../../../docs/ops/haepari-vm-verification.md).
 Use one registered `utm-macos` Job, the shared `HAEPARI_HOME`, private guest
@@ -28,10 +30,12 @@ skill tree and the original Podway executable and paired skill.
 
 After the authorized guest installation, run `--phase candidate`. This
 checks the sealed Aquarium candidate, official generation-2 Podway and the
-complete paired skill. It checks the installed Sorage v0.1.4 binary before
-executing it, pins its complete `use-sorage` tree and observes Herdr v0.9.3 or
-newer. Exercise real Herdr control in the mixed cases. Use the separate
-`gen2` fixture for fresh sessions and keep the released fixture history.
+complete paired skill. Through shared `sorage_adoption.observe_installation()`,
+it checks the installed Sorage `v0.1.6` binary before executing it, pins all
+three complete Sorage `v0.1.6` skill trees (`use-sorage`, `start-exchange`, and
+`join-exchange`, excluding orphan `skills/exchange-loop.md`), and observes Herdr
+v0.9.3 or newer. Exercise real Herdr control in the mixed cases. Use the
+separate `gen2` fixture for fresh sessions and keep the released fixture history.
 
 | Case | Observe in the installed workflow |
 | --- | --- |
@@ -64,10 +68,14 @@ original bytes. Missing captures export as unobserved. Reconnect to the same
 run directory and Job for pending work.
 
 Restore the original Aquarium registration, released Podway writer, complete
-`use-podway` tree and consumer inventory under the Job's cleanup authority.
-Run `--phase consumer-cleanup` to verify restoration and bind the final
-receipt to staged evidence and inventories. Settle the manual Job with the
-current waiting revision, then collect the native export. Preserve the native
-verdict, export completeness, restoration and installed observations
+`use-podway` tree, original Sorage skill trees, and consumer inventory under
+the Job's cleanup authority; if VM preparation changed the Sorage binary,
+restore and verify the original binary separately. Run
+`--phase consumer-cleanup` to verify restoration (including the restored
+`~/.agents/skills` consumer inventory; `squad_channel.py` checks Sorage only
+in `candidate`, so `consumer-cleanup` does not verify the Sorage binary) and
+bind the final receipt to staged evidence and inventories. Settle the manual
+Job with the current waiting revision, then collect the native export. Preserve
+the native verdict, export completeness, restoration and installed observations
 independently. A recipe preparation or capture result supplies no installed
 case verdict.

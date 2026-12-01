@@ -7,6 +7,10 @@ import epic_role_procedures
 import recipe_lib as lib
 from sorage_adoption import observe_installation
 
+# observe_installation() is shared with sorage_adoption.py: candidate mode
+# requires official Sorage v0.1.6 and all three v0.1.6 Sorage skills
+# (use-sorage, start-exchange, join-exchange).
+
 SUITE = "squad-channel"
 CASE_IDS = (
     "native-packaged-squad",
@@ -103,8 +107,8 @@ def observe_environment(context, phase):
     }
     if candidate:
         sorage = observe_installation(context, candidate=True)
-        if sorage["version"] != "v0.1.4":
-            raise lib.RecipeError("The mixed cases require Sorage v0.1.4", "incomplete")
+        if sorage["version"] != "v0.1.6":
+            raise lib.RecipeError("The mixed cases require Sorage v0.1.6", "incomplete")
         result.update(sorage=sorage, herdr=observe_herdr())
     return result
 

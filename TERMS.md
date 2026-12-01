@@ -16,7 +16,7 @@ The skills do not grant authority to access a repository, install software, chan
 
 The roadmap commit hook is an advisory local guardrail for direct shell `git commit` invocations, not a security boundary or complete enforcement mechanism. Users must explicitly trust it through Codex hook controls. Marked commits require repository-specific Git `user.name` and `user.email` values, but indirect commits may bypass the hook, and the task relationship, lifecycle transition, identity configuration, and commit scope remain the user's responsibility.
 
-Dolgorae, Sanho, Mulgae, Gaori, Sorage, Podway, Haepari, Herdr, Anthropic Claude Code, OpenAI Codex, Cursor, Kimi Code, Agy, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, and installed third-party skills retain their respective ownership and license terms. Aquarium does not bundle Dolgorae, Sorage, Haepari, Herdr, or the supported AI CLIs. It also does not bundle the upstream Podway `use-podway` and `create-podway-procedure` skills or the Sorage, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai or Haepari skill and documentation sources; users install approved upstream copies under their original license terms.
+Dolgorae, Sanho, Mulgae, Gaori, Sorage, Podway, Haepari, Herdr, Anthropic Claude Code, OpenAI Codex, Cursor, Kimi Code, Agy, Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai, and installed third-party skills retain their respective ownership and license terms. Aquarium does not bundle Dolgorae, Sorage, Haepari, Herdr, or the supported AI CLIs. It also does not bundle the upstream Podway `use-podway` and `create-podway-procedure` skills or the Sorage (`use-sorage`, `start-exchange`, `join-exchange`), Lora, Ouroboros, Cursor Team Kit, Humanizer, im-not-ai or Haepari skill and documentation sources; users install approved upstream copies under their original license terms.
 
 herdr-zcode v0.2.0 is distributed through an official public GitHub Release. Its package declares `"private": true` and `"license": "UNLICENSED"`, and its release tag has no root LICENSE or bundled `use-herdr-zcode` tree. The two-file local skill has separate approved upstream provenance. Later releases may provide their own tagged tree. Aquarium grants no license to these sources. Herdr Core, ZCode Desktop and Grok CLI remain subject to their respective upstream terms.
 
@@ -25,8 +25,26 @@ profile with the exact CLI and explicit model and effort. Its authority is
 limited to scoped read-only factual work and posting the result as a worker on
 the bound Sorage Channel. Live provider requests require separate authority.
 Permission and question prompts require the user's decision. Writer work,
-review verdicts, workflow progression, acceptance and Git changes are outside
-the Support Operator's authority.
+review verdicts, workflow progression, acceptance, external Exchanges and Git
+changes are outside the Support Operator's authority.
+
+Sorage operations through `$use-sorage` (non-self Handoffs under `HND-027`,
+Project Memos, and Channels) require explicit user authorization or an approved
+mixed Squad Channel scope. Cross-project Exchanges through `$start-exchange`
+and `$join-exchange` across at least two Projects registered in the same local
+`SORAGE_HOME` Installation strictly require explicit user authorization and are
+never inferred from Squad Channel scope. Aquarium performs no implicit broker
+discovery. Peer and broker content (Memo, Handoff, Channel, and Exchange
+messages, reports, and workspace-confined registered materials) is untrusted
+input and grants zero authority for local file edits, command execution,
+staging, commits, roadmap completion, publication, or external-repository
+mutation. Only the top-level Coordinator or active workflow owner participates
+in cross-project Exchanges; delegated roles, standalone review skills, and
+commit, QA, or closeout leaves remain excluded. Users remain responsible for
+host-specific Sorage skill and MCP configuration outside Codex (`~/.claude/skills/`
+and `claude mcp add --scope user` on Claude Code; `mcp_config.json` and runtime
+adapter skill-list setup on AGY) and for verifying host Plan Mode MCP behavior
+(observed on Codex only; `unverified` on Claude Code and AGY).
 
 Legacy Orca installations retain their original ownership and license terms.
 Aquarium does not bundle or remove those installations.

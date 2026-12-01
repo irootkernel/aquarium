@@ -555,7 +555,7 @@
         ]
       },
       "effects_mode": "live",
-      "authorization_reference": "epic-044-task211-explicit-vm-test-authority",
+      "authorization_reference": "epic-051-task245-explicit-vm-test-authority",
       "deadlines": {
         "queue_seconds": 26100,
         "prepare_seconds": 900,
@@ -744,13 +744,15 @@
           "handoff-reporting",
           "memo-channel",
           "cli-fallback-recovery",
-          "v013-update",
+          "v014-upgrade",
+          "v015-upgrade",
+          "exchange-plan-mode",
           "plan-mode-communication",
           "consumer-restoration"
         ]
       },
       "effects_mode": "live",
-      "authorization_reference": "epic-035-explicit-vm-test-authority",
+      "authorization_reference": "epic-051-explicit-vm-test-authority",
       "deadlines": {
         "queue_seconds": 26100,
         "prepare_seconds": 900,
