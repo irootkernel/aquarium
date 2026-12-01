@@ -395,13 +395,17 @@ GOAL = {
 
 
 class GoalRuntimeFixture:
-    def __init__(self, directory, binary, trace):
+    def __init__(self, directory, binary, trace, *, family="goal"):
         self.directory = directory
         self.directory.mkdir()
         self.environment = fixture_environment(directory)
         self.binary = binary
         self.trace = trace
         self.calls = 0
+        self.role_reservations = {}
+        self.family = family
+        self.entrypoint = {"goal": "epic-handler", "task": "task-handler"}[family]
+        owner = f"aquarium:{self.entrypoint}"
         self.git("-c", "init.defaultBranch=main", "init", "-q")
         self.git(
             "-c",
@@ -424,7 +428,7 @@ class GoalRuntimeFixture:
         record = next(
             row
             for _, row in source_records(generation=3)
-            if row["base"]["id"] == "aquarium-goal-v3"
+            if row["base"]["id"] == f"aquarium-{family}-v3"
         )
         base, group, self.binding = read_pair_package(record)
         (directory / LOCAL).mkdir(exist_ok=True)
@@ -452,7 +456,7 @@ class GoalRuntimeFixture:
             },
             "remaining_review_authority": "work-unit",
             "candidate": self.candidate,
-            "workflow_owner": "aquarium:epic-handler",
+            "workflow_owner": owner,
             "consumed_grants": [],
         }
         self.assignment = {
@@ -463,13 +467,13 @@ class GoalRuntimeFixture:
             "checkpoint": "fixture",
             "work": {
                 "repository": str(directory),
-                "workflow_owner": "aquarium:epic-handler",
+                "workflow_owner": owner,
             },
             "target": {
                 "procedure_plan": {
                     "generation": 3,
-                    "family": "goal",
-                    "entrypoint": "epic-handler",
+                    "family": family,
+                    "entrypoint": self.entrypoint,
                 }
             },
             "authority": {
@@ -687,7 +691,7 @@ raise SystemExit(main())
                 "--root",
                 ".podway/procedures",
                 "--entrypoint",
-                "epic-handler",
+                self.entrypoint,
                 "--qualification",
                 str(qualification),
                 "--podway",
@@ -778,24 +782,43 @@ raise SystemExit(main())
             "actor": actor,
             "operation": key,
         }
+        if (
+            operation["role"] == "executor"
+            and frame["attempt"]["node"] in {"implement", "deliver-work"}
+            and not self.packet["writers"]
+        ):
+            issued["assignment"]["authority"] = self.assignment["authority"] | {
+                "effects": ["work"]
+            }
+            self.packet["writers"] = [actor["public_handle"]]
+        self.retain_role(issued, {"issued": issued, "records": body["operations"]})
+        self.packet["recording_assignment"] = {
+            "reservation": key,
+            "attempt": frame["attempt"],
+            "operation_digest": operation["digest"],
+            "role": operation["role"],
+        }
+
+    def retain_role(self, issued, response=None):
+        key, actor = issued["operation"], issued["actor"]
         request = {"reference": key, "bytes": canonical_json(issued).decode()}
-        report = canonical_json(
-            {"issued": issued, "records": body["operations"]}
-        ).decode()
         reservation = {
             "assignment": issued["assignment"],
             "instance": actor,
-            "scoped_frame": frame,
+            "scoped_frame": issued["frame"],
             "request": request,
-            "original": {
+        }
+        if response is not None:
+            report = canonical_json(response).decode()
+            reservation["original"] = {
                 "body": report,
                 "receipt": {"reference": key, "body_sha256": sha256(report.encode())},
                 "instance": actor,
                 "request": request,
                 "media_type": "application/json",
                 "status": "complete",
-            },
-            "settlement": {
+            }
+            reservation["settlement"] = {
                 "request": request,
                 "instance": actor,
                 "ready": True,
@@ -803,18 +826,12 @@ raise SystemExit(main())
                 "operation": {"reference": key, "settled": True, "status": "completed"},
                 "outputs": [],
                 "modifying_descendants": [],
-            },
-        }
+            }
+        self.role_reservations[key] = reservation
         self.assignment["native"]["scoped_role_ledger"] = self.pin(
             "scoped-role-ledger.json",
-            {"workspace": self.workspace, "reservations": {key: reservation}},
+            {"workspace": self.workspace, "reservations": self.role_reservations},
         )
-        self.packet["recording_assignment"] = {
-            "reservation": key,
-            "attempt": frame["attempt"],
-            "operation_digest": operation["digest"],
-            "role": operation["role"],
-        }
 
     def apply(
         self,
@@ -996,7 +1013,9 @@ raise SystemExit(main())
         )
         self.apply("session.begin", GOAL, check_lookup=True)
 
-    def record(self, values=None, *, check_lookup=False, native_refusal=None):
+    def record(
+        self, values=None, *, check_lookup=False, native_refusal=None, failure=None
+    ):
         view = self.observation()
         index = {item["id"]: item for item in view["guidance"]["definition"]["items"]}
         current = {item["item"]: item["revision"] for item in view["items"]}
@@ -1035,11 +1054,68 @@ raise SystemExit(main())
                     else self.candidate,
                 }
                 if name.endswith("plan-assessment-check"):
+                    cursor = view["cursor"]
+                    attempt = cursor["attempt"]["attempt"]
+                    evaluator = "fixture-independent-plan-evaluator"
+                    operation = f"fixture-{attempt}-{name}"
+                    common = {
+                        "target": {
+                            "design_attempt": attempt,
+                            "input_basis": basis,
+                            "check_item": name,
+                        },
+                        "native": {"public_handle": evaluator, "operation": operation},
+                        "checkpoint": "plan",
+                        "work": {
+                            "repository": str(self.directory),
+                            "assignment_scope": "plan",
+                        },
+                    }
+                    issued = common | {
+                        "schema": "aquarium.assignment/v3",
+                        "role": "evaluator",
+                        "success_criteria": ["fixture-plan"],
+                    }
+                    assignment = self.pin(f"{attempt}-{name}-assignment.json", issued)
+                    origin = {
+                        "assignment": issued,
+                        "frame": {
+                            "issuer": "coordinator",
+                            "repository": str(self.directory),
+                            "workspace": self.workspace,
+                            "attempt": cursor["attempt"],
+                            "goal_revision": cursor["goal_revision"],
+                            "role": "evaluator",
+                            "assignment_sha256": assignment["sha256"],
+                        },
+                        "operation": operation,
+                        "actor": {
+                            "route": "native",
+                            "runtime_session": "fixture-runtime",
+                            "public_handle": evaluator,
+                        },
+                    }
+                    report = common | {
+                        "schema": "aquarium.evaluator-assessment/v3",
+                        "assignment": assignment,
+                        "issued": origin,
+                        "verdict": "pass",
+                        "checkpoint_result": "pass",
+                        "authority": {"effects": []},
+                        "criteria": [{"id": "fixture-plan", "state": "met"}],
+                        "findings": [],
+                    }
+                    original = self.pin(f"{attempt}-{name}-report.json", report)
+                    self.retain_role(origin, report)
+                    record["output_digest"] = original["sha256"]
                     self.packet.setdefault("plan_assessments", {})[name] = {
-                        "design_attempt": view["cursor"]["attempt"]["attempt"],
+                        "design_attempt": attempt,
                         "input_basis": basis,
-                        "output_digest": self.candidate,
-                        "evaluator": "fixture-independent-plan-evaluator",
+                        "output_digest": original["sha256"],
+                        "evaluator": evaluator,
+                        "operation": operation,
+                        "assignment": assignment,
+                        "original": original,
                     }
             else:
                 record = {"type": kind, "value": value}
@@ -1054,7 +1130,7 @@ raise SystemExit(main())
             "item.record_many",
             {"operations": rows},
             check_lookup=check_lookup,
-            failure=native_refusal,
+            failure=failure or native_refusal,
             native_refusal=native_refusal,
         )
 
@@ -1072,7 +1148,7 @@ raise SystemExit(main())
             source=source,
         )
 
-    def activate(self, count, predecessor=None, *, failure=None):
+    def activate(self, count, predecessor=None, *, failure=None, assessment_fault=None):
         self.record(
             {
                 "scope-evidence": None,
@@ -1087,6 +1163,8 @@ raise SystemExit(main())
             },
             check_lookup=True,
         )
+        if assessment_fault:
+            assessment_fault(self.packet["plan_assessments"]["plan-assessment-check"])
         before = self.observation()["cursor"] if failure else None
         result = self.apply(
             "group.activate",
@@ -1114,7 +1192,11 @@ raise SystemExit(main())
 
     def work(self, *, stop=False):
         self.action()
-        self.action()
+        if self.family == "task":
+            self.action()
+            self.action({"verification-evidence": None, "verification-state": "passed"})
+        else:
+            self.action()
         self.action(
             {
                 "assessment-verdict": "incomplete" if stop else "success",
@@ -1122,47 +1204,60 @@ raise SystemExit(main())
                 "assessment-score": 0,
             }
         )
+        if self.family == "task":
+            self.record({"followup-kind": "none"})
         self.decide("request-direction" if stop else "acceptable")
+        if self.family == "task" and not stop:
+            self.action()
 
-    def review(self, ordinal, *, fail=False):
+    def review(self, ordinal, *, fail=False, status="completed", refusal=None):
         review_attempt = self.observation()["cursor"]["attempt"]
         original = {
             "provider": "mulgae",
             "ordinal": ordinal,
             "candidate": self.candidate,
             "operation": f"fixture-review-{ordinal}",
-            "status": "completed",
+            "status": status,
         }
-        original["publication_receipt"] = f"fixture-mulgae-publication-{ordinal}"
-        original["settlement_receipt"] = self.pin(
-            f"review-{ordinal}-settlement.json",
-            {
-                "schema": "aquarium.technical-review-settlement/v1",
-                "status": "settled",
-                "publication": "committed",
-                "attempt": review_attempt,
-                "publication_receipt": original["publication_receipt"],
-                "findings_digest": sha256(canonical_json([])),
-                **{
-                    field: original[field]
-                    for field in ("candidate", "provider", "operation", "ordinal")
+        if status == "completed":
+            original["publication_receipt"] = f"fixture-mulgae-publication-{ordinal}"
+            original["settlement_receipt"] = self.pin(
+                f"review-{ordinal}-settlement.json",
+                {
+                    "schema": "aquarium.technical-review-settlement/v1",
+                    "status": "settled",
+                    "publication": "committed",
+                    "attempt": review_attempt,
+                    "publication_receipt": original["publication_receipt"],
+                    "findings_digest": sha256(canonical_json([])),
+                    **{
+                        field: original[field]
+                        for field in ("candidate", "provider", "operation", "ordinal")
+                    },
                 },
-            },
-        )
+            )
         pin = self.pin(f"review-{ordinal}-original.json", original)
         review = self.write(
             f"review-{ordinal}.json",
             canonical_json(original | {"attempt": review_attempt, "original": pin}),
         )
-        self.action(
-            {
-                "review-evidence": review,
-                "review-summary": "Synthetic settled technical review",
-                "review-ordinal": ordinal,
-                "review-route-binding-check": {"output_digest": pin["sha256"]},
-                "review-direction": "standard",
-            }
-        )
+        records = {
+            "review-evidence": review,
+            "review-summary": f"Synthetic {status} technical review",
+            "review-ordinal": ordinal,
+            "review-route-binding-check": {
+                "output_digest": pin["sha256"],
+                "outcome": "pass" if status == "completed" else "inconclusive",
+            },
+            "review-direction": "standard",
+        }
+        if refusal:
+            before = self.observation()
+            result = self.record(records, failure=refusal)
+            assert self.observation() == before
+            assert "exact ordinal" in result["message"]
+            return result
+        self.action(records)
         self.packet["review_receipts"].append(
             {
                 "attempt": review_attempt,
@@ -1489,6 +1584,7 @@ def prove_exhausted_review_budget(case, predecessor):
         )
 
     case.work()
+    denied_ordinal = case.review(5, refusal="authority-required")
     # Record a direction-only checkpoint, without dispatching a provider or
     # adding a technical review receipt. The zero ordinal spends no slot.
     case.action(
@@ -1548,6 +1644,41 @@ def prove_exhausted_review_budget(case, predecessor):
         raise RuntimeQualificationError(
             "exhausted review budget did not wait for fresh direction"
         )
+    case.action(
+        {
+            "user-direction": "fix-and-review",
+            "scope-unchanged": "in-scope",
+            "direction-evidence": None,
+        }
+    )
+    for source, ordinal in (("coordinator", 5), ("user", 6)):
+        before_grant = case.observation()
+        case.apply(
+            "session.decide",
+            {
+                "option": "fix-and-review",
+                "reason": "Attempt to authorize an extra review.",
+            },
+            source=source,
+            id="fixture-wrong-next-review",
+            review_ordinal=ordinal,
+            failure="authority-required",
+        )
+        assert case.observation() == before_grant
+    case.apply(
+        "session.decide",
+        {
+            "option": "fix-and-review",
+            "reason": "Approve one correction and review ordinal five.",
+        },
+        source="user",
+        id="fixture-next-review-five",
+        review_ordinal=5,
+        check_lookup=True,
+    )
+    case.work()
+    case.review(5)
+    assert [row["ordinal"] for row in case.packet["review_receipts"]] == [1, 2, 3, 4, 5]
     return {
         "requested_review_ordinal": 5,
         "consumed_review_ordinals": [1, 2, 3, 4],
@@ -1557,10 +1688,58 @@ def prove_exhausted_review_budget(case, predecessor):
         "replacement_decision_entry": before["decision_entry"],
         "counter_reset_refusal": refused["message"],
         "extra_review_refusal": refused_extra["code"],
+        "completed_ordinal_five_refusal": denied_ordinal["status"],
+        "completed_ordinal_five_with_user_grant": True,
         "guard_details": details,
         "refusal_preserved_cursor_and_outcome": True,
         "destination": direction,
     }
+
+
+def exercise_task_failed_review_replan(root, binary):
+    trace = []
+    case = GoalRuntimeFixture(
+        root / "runtime-task-review-replan", binary, trace, family="task"
+    )
+    case.start()
+    case.activate(
+        0,
+        failure="authority-required",
+        assessment_fault=lambda pin: pin.pop("assignment"),
+    )
+    case.activate(
+        0,
+        failure="missing",
+        assessment_fault=lambda pin: (
+            case.directory / pin["original"]["path"]
+        ).unlink(),
+    )
+    first = case.activate(0)["cursor"]["selected_group"]
+    old_report = case.packet["plan_assessments"]["plan-assessment-check"]["original"]
+    case.work()
+    case.review(5, refusal="authority-required")
+    replan = case.review(0, fail=True, status="incomplete")
+    assert replan["consumed"] == 0
+    assert replan["cursor"]["attempt"]["node"] == "record-plan"
+    writers = case.packet["writers"]
+    assert writers
+    case.packet["writers"] = []
+    omitted = case.activate(0, first, failure="authority-required")
+    assert "omits a retained Writer" in omitted["message"]
+    case.packet["writers"] = writers
+    case.activate(
+        0,
+        first,
+        failure="authority-required",
+        assessment_fault=lambda pin: pin.update(original=old_report),
+    )
+    replacement = case.activate(0, first)["cursor"]["selected_group"]
+    assert replacement not in {first, None}
+    case.work()
+    case.review(1)
+    assert [entry["ordinal"] for entry in case.packet["review_receipts"]] == [0, 1]
+    trace.append({"incomplete_review_consumed": 0, "replacement_group": replacement})
+    return trace
 
 
 def exercise_goal_runtime(root: Path, binary: Path) -> dict[str, Any]:
@@ -1883,6 +2062,7 @@ def exercise_goal_runtime(root: Path, binary: Path) -> dict[str, Any]:
         raced_start,
         disposed_start,
         review_and_consumed_grant,
+        lambda: exercise_task_failed_review_replan(root, binary),
         fresh_grant,
         scope_escalation,
         stopped_goal,
@@ -1901,6 +2081,7 @@ def exercise_goal_runtime(root: Path, binary: Path) -> dict[str, Any]:
             "fresh-reactivation-grant",
             "scope-escalation",
             "review-budget-three-plus-one",
+            "task-incomplete-review-replan-and-fresh-anchor-assessment",
         ],
         "cases": [
             "first-start-external-auto-archive-incident",
@@ -3370,19 +3551,58 @@ def apply_fixture_document(
     client = NativeClient(
         repository, runtime.snapshot_binary, environment=runtime.environment
     )
-    product_proposal = {
-        **proposal,
-        "targets": {
-            product.name: {
-                "before": sha256(fingerprint[2]),
-                "after": grant["after"][paths[0]],
+    refusals = []
+    if not proposal.get("no_change"):
+        refusals.append(
+            (
+                "changed-diff",
+                proposal | {"diff": proposal["diff"] + "\n"},
+                approval,
+                grant,
+                "Document approval is not current",
+            )
+        )
+    if family == "diagnosis":
+        product_proposal = {
+            "diff": "Proposed product modification",
+            "targets": {
+                product.name: {"before": sha256(fingerprint[2]), "after": candidate}
+            },
+        }
+        product_grant = grant | {
+            "paths": [product.name],
+            "before": scoped_git_images(repository, [product.name]),
+            "after": {product.name: candidate},
+        }
+        refusals.append(
+            (
+                "product-path",
+                product_proposal,
+                approval | {"proposal": product_proposal},
+                product_grant,
+                "War Room can apply only canonical Markdown under docs/",
+            )
+        )
+        if not proposal.get("no_change"):
+            smuggled = proposal | {
+                "diff": proposal["diff"]
+                + "diff --git a/product.txt b/product.txt\n"
+                + "--- a/product.txt\n+++ b/product.txt\n@@ -1 +1 @@\n"
+                + "-"
+                + fingerprint[2].decode()
+                + "+Unauthorized product change\n"
             }
-        },
-    }
-    for kind, changed, proposed_approval in (
-        ("changed-diff", proposal | {"diff": proposal["diff"] + "\n"}, approval),
-        ("product-path", product_proposal, approval | {"proposal": product_proposal}),
-    ):
+            refusals.append(
+                (
+                    "smuggled-product-path",
+                    smuggled,
+                    approval | {"proposal": smuggled},
+                    grant,
+                    "Document diff touches a path outside the approved targets",
+                )
+            )
+    refused = []
+    for kind, changed, proposed_approval, proposed_grant, message in refusals:
 
         def forbidden(_targets, failure=kind):
             raise RuntimeQualificationError(f"{failure} invoked the document Writer")
@@ -3391,16 +3611,18 @@ def apply_fixture_document(
             scoped_apply_documents(
                 client,
                 observation,
-                packet,
-                grant,
+                packet
+                | {"_retained_effect_grants": {proposed_grant["id"]: proposed_grant}},
+                proposed_grant,
                 changed,
                 proposed_approval,
                 expected=cursor,
                 write_documents=forbidden,
             )
         except BundleError as error:
-            if error.code != "authority-required":
+            if error.code != "authority-required" or str(error) != message:
                 raise
+            refused.append(kind)
         else:
             raise RuntimeQualificationError(f"{kind} admitted a document write")
         if (
@@ -3413,7 +3635,7 @@ def apply_fixture_document(
             )
 
     def write(targets):
-        if targets != proposal["targets"]:
+        if proposal.get("no_change") or targets != proposal["targets"]:
             raise RuntimeQualificationError(
                 "checked-applier changed the approved path set"
             )
@@ -3437,13 +3659,18 @@ def apply_fixture_document(
         expected=cursor,
         write_documents=write,
     )
-    if receipt["postimages"] != grant["after"] or not admitted.get("consumed_by"):
+    if (
+        receipt["postimages"] != grant["after"]
+        or bool(receipt.get("no_change")) != bool(proposal.get("no_change"))
+        or not admitted.get("consumed_by")
+    ):
         raise RuntimeQualificationError(
             "document writer did not reconcile its approved Git postimages"
         )
     return {
-        "refused_changed_diff": True,
-        "refused_product_path": True,
+        "refused_changed_diff": "changed-diff" in refused,
+        "refused_product_path": "product-path" in refused,
+        "refused_smuggled_product_path": "smuggled-product-path" in refused,
         "refusals_preserved_preimages": True,
         "owner_receipt": receipt,
     }
@@ -3756,7 +3983,17 @@ def record_packaged_effect(runtime, cursor, item, evidence):
     return history["data"]["digest"]
 
 
-def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
+def drive_pair(
+    runtime,
+    base,
+    group,
+    options,
+    *,
+    remediation=None,
+    branch=None,
+    stop_at=None,
+    no_change=False,
+):
     """Assert actual native placements and returns for one explicitly selected route."""
     base_doc, group_doc = (
         yaml.safe_load(source.read_bytes()) for source in (base, group)
@@ -3782,25 +4019,38 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
     master = None
     commit_evidence = None
     product = runtime.sandbox / "product.txt"
-    document = runtime.sandbox / "approved.md"
+    document = runtime.sandbox / "docs/approved.md"
     product_image = b"Original fixture product\n"
     proposal = None
     if approval_required:
         assert not product.exists() and not document.exists()
         product.write_bytes(product_image)
         patch = (
-            "diff --git a/approved.md b/approved.md\n"
-            "new file mode 100644\n"
-            "--- /dev/null\n"
-            "+++ b/approved.md\n"
-            "@@ -0,0 +1 @@\n"
-            f"+{initial.decode()}"
+            ""
+            if no_change
+            else (
+                "diff --git a/docs/approved.md b/docs/approved.md\n"
+                "new file mode 100644\n"
+                "--- /dev/null\n"
+                "+++ b/docs/approved.md\n"
+                "@@ -0,0 +1 @@\n"
+                f"+{initial.decode()}"
+            )
         )
         (runtime.sandbox / "proposal.diff").write_text(patch)
         proposal = {
             "diff": patch,
-            "targets": {document.name: {"before": None, "after": digest}},
+            "targets": {
+                document.relative_to(runtime.sandbox).as_posix(): {
+                    "before": None,
+                    "after": digest,
+                }
+            },
         }
+        if no_change:
+            proposal.update(
+                no_change=True, targets={}, reason="The diagnosed behavior is expected."
+            )
         family = "design" if base.stem == "aquarium-design-v3" else "diagnosis"
         approval = {"source": "user", "decision": "approved", "proposal": proposal}
         document_assignment = {
@@ -3828,6 +4078,13 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
         active = options
         if branch:
             active = {**options, branch[0]: branch[1]}
+        if stop_at:
+            final_approval = (
+                "approve-application" if family == "design" else "approve-documentation"
+            )
+            active = active | {final_approval: "stopped"}
+            if stop_at == "approve-diff":
+                active["approve-diff"] = "stopped"
         if remediation_pending:
             active = {
                 **options,
@@ -3876,7 +4133,9 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
                 )
             if required:
                 record = fixture_value(spec, guards, digest)
-                if proposal and identifier == "proposed-diff":
+                if stop_at and identifier == "application-status":
+                    record["value"] = "stopped"
+                elif proposal and identifier == "proposed-diff":
                     record.update(path="proposal.diff", media_type="text/plain")
                 elif proposal and identifier in {
                     "proposed-diff-digest",
@@ -3921,10 +4180,28 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
         elif definition["type"] == "decision":
             if definition.get("assessment", {}).get("target") == "session_goal":
                 runtime.assess_scoped(["proof"], "satisfied", citations=[])
+                if stop_at:
+                    current = runtime.observation()["result"]["cursor"]
+                    refused = runtime.mutate(
+                        "decide",
+                        "--option",
+                        "achieved",
+                        "--reason",
+                        "The completed Group alone cannot establish application.",
+                        error="OPTION_GUARD_UNSATISFIED",
+                    )
+                    assert runtime.observation()["result"]["cursor"] == current
+                    assert (
+                        not document.exists() and product.read_bytes() == product_image
+                    )
+                    trace.append({"node": node, "refused_achievement": refused["code"]})
+                    return trace, report_history(
+                        runtime, group_id, anchor, boundary["plan_inputs"][0]
+                    )
                 option = "achieved"
             else:
                 option = active[node]
-            if node == "approve-diff":
+            if node == "approve-diff" and option == "approved":
                 assert proposal and not document.exists()
                 assert product.read_bytes() == product_image
             current = runtime.observation()
@@ -3940,7 +4217,7 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
                 return trace, report_history(
                     runtime, group_id, anchor, boundary["plan_inputs"][0]
                 )
-            if node == "approve-diff":
+            if node == "approve-diff" and option == "approved":
                 diff_approval_attempt = before_decide["attempt"]
                 scoped_diff_approval(
                     runtime.sandbox,
@@ -4075,23 +4352,31 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
                 approval_required
                 and layer == "base"
                 and node in {"document", "apply-documents"}
+                and not stop_at
             ):
                 if not approved or document.exists():
                     raise RuntimeQualificationError(
                         "document owner lacks its approved preimage"
                     )
-                trace.append(
+                effect = apply_fixture_document(
+                    runtime,
+                    diff_approval_attempt,
+                    proposal,
+                    approval,
+                    document_assignment,
+                    family,
+                    digest,
+                )
+                trace.append({"node": node, "document_effect": effect})
+                receipt = runtime.sandbox / "fixture-application-receipt.json"
+                receipt.write_bytes(canonical_json(effect["owner_receipt"]))
+                runtime.record_items(
                     {
-                        "node": node,
-                        "document_effect": apply_fixture_document(
-                            runtime,
-                            diff_approval_attempt,
-                            proposal,
-                            approval,
-                            document_assignment,
-                            family,
-                            digest,
-                        ),
+                        "applied-evidence": {
+                            "type": "artifact",
+                            "path": receipt.name,
+                            "media_type": "application/json",
+                        }
                     }
                 )
             try:
@@ -4109,7 +4394,8 @@ def drive_pair(runtime, base, group, options, *, remediation=None, branch=None):
                     )
                 if approval_required and (
                     product.read_bytes() != product_image
-                    or document.read_bytes() != initial
+                    or (document.read_bytes() if document.exists() else None)
+                    != (None if no_change or stop_at else initial)
                 ):
                     raise RuntimeQualificationError(
                         "document closeout changed the approved Git scope"
@@ -4158,14 +4444,37 @@ def exercise_workflow_pairs(binary, repository):
         ("aquarium-war-room", "approve-documentation", "replan-requested"),
     ):
         cases.append((managed, name, PAIR_ROUTES[name], None, (node, option)))
+    for name in ("aquarium-design", "aquarium-war-room"):
+        for boundary in ("approve-diff", "application"):
+            cases.append(
+                (managed, name, PAIR_ROUTES[name], None, (boundary, "stopped"))
+            )
+    cases.append(
+        (
+            managed,
+            "aquarium-war-room",
+            PAIR_ROUTES["aquarium-war-room"],
+            None,
+            ("document", "no-change"),
+        )
+    )
 
     def run_case(index, case):
         directory, name, options, remediation, branch = case
         base = directory / f"{name}-v3.yaml"
         group = directory / f"{name}-default-v3.yaml"
+        stop_at = branch[0] if branch and branch[1] == "stopped" else None
+        no_change = branch == ("document", "no-change")
         with ScopedRuntime(binary, directory, index) as runtime:
             trace, history = drive_pair(
-                runtime, base, group, options, remediation=remediation, branch=branch
+                runtime,
+                base,
+                group,
+                options,
+                remediation=remediation,
+                branch=None if stop_at or no_change else branch,
+                stop_at=stop_at,
+                no_change=no_change,
             )
         return {
             "pair": name,

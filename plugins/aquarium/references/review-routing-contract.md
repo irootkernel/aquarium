@@ -181,9 +181,17 @@ assessment kind, provenance, backend check and any waiver summary in the bound
 report and its original evidence. Use `review-summary` for the bounded
 target, operation outcome, backend check and material gaps or waiver limits.
 Bind the consumed `assessment-ordinal` to `review-ordinal` after checking
-continuity across retained Groups. An incomplete or failed record remains
-recovery evidence and does not supply a completed ordinal. Follow the exact
-selected pair for required items and scoped mappings.
+continuity across retained Groups. Record `review-ordinal: 0` for an incomplete
+or failed operation and bind its original receipt to a failed or inconclusive
+route check. This preserves its operation and pending slot across replan without
+consuming an ordinal. When retained evidence already names the pending slot, it
+must match the next unspent ordinal. Follow the exact selected pair for required
+items and scoped mappings.
+
+In the managed Groups, recorder and carryover checks reopen the original
+user-authorized `fix-and-review` Decision before accepting any ordinal above
+four. The one-time authorization supplies `review_ordinal` for the exact next
+slot. The settled Decision must precede the review in the same Group.
 
 Use `review-route-binding-check` to verify this binding and preserve the current
 independent Evaluator, `review-direction`, and review-route readiness separately

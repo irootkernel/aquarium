@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
-from adaptive_bundles import BundleError, sha256
+from adaptive_bundles import BundleError, canonical_json, sha256
 from adaptive_execution import (
     joined_pair_graph,
     scoped_apply,
@@ -1103,6 +1103,593 @@ def test_not_required_does_not_consume_or_interrupt_review_ordinals(monkeypatch,
     )
 
 
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "initial-without-writers",
+        "initial-planned-writer",
+        "future-global-criterion",
+        "missing-report",
+        "symlink-report",
+        "rewritten-report",
+        "missing-assignment",
+        "missing-coordinator-assignment",
+        "foreign-coordinator-assignment",
+        "unreserved-self-authored",
+        "retained-writer-omitted",
+        "anchor-planner-self-review",
+        "prior-writer-omitted",
+        "missing-writers",
+        "empty-writers",
+        "invalid-writers",
+        "self-authored",
+        "wrong-actor",
+        "wrong-operation",
+        "wrong-role",
+        "wrong-attempt",
+        "wrong-basis",
+        "wrong-claim",
+        "failed-checkpoint",
+        "missing-criteria",
+    ],
+)
+def test_anchor_assessment_requires_pinned_independent_originals(
+    tmp_path, monkeypatch, fault
+):
+    from adaptive_execution import scoped_activation, scoped_plan_assessment
+
+    name = "plan-assessment-check"
+    attempt = "anchor"
+    evaluator = "independent-plan-evaluator"
+    operation = "assigned-plan-review"
+    cursor = {
+        "attempt": {
+            "attempt": attempt,
+            "node": "record-plan",
+            "session": "session",
+            "scope": {"kind": "base"},
+        },
+        "session": "session",
+        "goal_revision": 2,
+    }
+    observation = {"workspace": WORKSPACE, "cursor": cursor}
+    client = SimpleNamespace(repository=tmp_path)
+    basis = {"descriptor": "current plan", "digest": sha256(b"plan")}
+    target = {"design_attempt": attempt, "input_basis": basis, "check_item": name}
+    common = {
+        "native": {"public_handle": evaluator, "operation": operation},
+        "target": target,
+        "checkpoint": "plan",
+        "work": {"repository": str(tmp_path), "assignment_scope": "plan"},
+    }
+
+    def pin(file, value):
+        body = canonical_json(value)
+        (tmp_path / file).write_bytes(body)
+        return {
+            "path": file,
+            "sha256": sha256(body),
+            "bytes": len(body),
+            "media_type": "application/json",
+        }
+
+    issued = deepcopy(common) | {
+        "schema": "aquarium.assignment/v3",
+        "role": "executor" if fault == "wrong-role" else "evaluator",
+        "success_criteria": ["plan"],
+    }
+    assignment = pin("assignment.json", issued)
+    actor = {
+        "route": "native",
+        "runtime_session": "plan-runtime",
+        "public_handle": evaluator,
+    }
+    frame = {
+        "issuer": "coordinator",
+        "workspace": WORKSPACE,
+        "repository": str(tmp_path),
+        "attempt": cursor["attempt"],
+        "goal_revision": cursor["goal_revision"],
+        "assignment_sha256": assignment["sha256"],
+        "role": "evaluator",
+    }
+    dispatch = {
+        "assignment": issued,
+        "frame": frame,
+        "operation": operation,
+        "actor": actor,
+    }
+    request = {"reference": operation, "bytes": canonical_json(dispatch).decode()}
+    report = deepcopy(common) | {
+        "schema": "aquarium.evaluator-assessment/v3",
+        "assignment": assignment,
+        "issued": dispatch,
+        "verdict": "pass",
+        "checkpoint_result": "fail" if fault == "failed-checkpoint" else "pass",
+        "authority": {"effects": []},
+        "criteria": [{"id": "plan", "state": "met"}],
+        "findings": [],
+    }
+    if fault == "future-global-criterion":
+        report["verdict"] = "evidence-needed"
+        report["checkpoint_assessment"] = {
+            "phase": "plan",
+            "state": "met",
+            "basis": "The plan is complete against its assigned scope.",
+            "criteria": deepcopy(report["criteria"]),
+        }
+        report["criteria"][0].update(
+            state="unverified", reason="Implementation is due in a later phase."
+        )
+    if fault == "missing-criteria":
+        del report["criteria"]
+    if fault == "wrong-actor":
+        report["native"]["public_handle"] = "foreign"
+    if fault == "wrong-operation":
+        report["native"]["operation"] = "foreign-operation"
+    if fault == "wrong-attempt":
+        report["target"]["design_attempt"] = "previous-anchor"
+    if fault == "wrong-basis":
+        report["target"]["input_basis"] = {"digest": sha256(b"old plan")}
+    if fault == "wrong-claim":
+        report["target"]["check_item"] = "epic-plan-assessment-check"
+    original = pin("report.json", report)
+    reservations = {
+        operation: {
+            "assignment": issued,
+            "instance": actor,
+            "request": request,
+            "scoped_frame": frame,
+            "original": {
+                "body": canonical_json(report).decode(),
+                "receipt": {"reference": operation, "body_sha256": original["sha256"]},
+                "instance": actor,
+                "request": request,
+                "media_type": "application/json",
+                "status": "complete",
+            },
+            "settlement": {
+                "request": request,
+                "instance": actor,
+                "ready": True,
+                "basis": "current-observation",
+                "operation": {
+                    "reference": operation,
+                    "settled": True,
+                    "status": "completed",
+                },
+                "outputs": [],
+                "modifying_descendants": [],
+            },
+        },
+        "owned-writer": {
+            "assignment": {"role": "executor", "authority": {"effects": ["work"]}},
+            "instance": {
+                "public_handle": evaluator
+                if fault in {"retained-writer-omitted", "self-authored"}
+                else "writer"
+            },
+            "request": {"reference": "owned-writer"},
+            "scoped_frame": {"workspace": WORKSPACE, "attempt": {"session": "session"}},
+        },
+    }
+    if fault == "unreserved-self-authored":
+        del reservations[operation]
+    initial = fault in {"initial-without-writers", "initial-planned-writer"}
+    if initial:
+        del reservations["owned-writer"]
+    if fault == "anchor-planner-self-review":
+        reservations["planner"] = {
+            "assignment": {"role": "executor", "authority": {"effects": []}},
+            "instance": {"public_handle": evaluator},
+            "request": {"reference": "planner"},
+            "scoped_frame": frame | {"role": "executor"},
+        }
+    if fault == "prior-writer-omitted":
+        monkeypatch.setattr(
+            "adaptive_execution.scoped_verified_journals",
+            lambda *_: [
+                (
+                    {
+                        "before": {
+                            "cursor": {
+                                "session": "session",
+                                "selected_group": "previous",
+                            }
+                        },
+                        "native": {"command": "item.record_many"},
+                        "metadata": {"writer_handle": evaluator},
+                    },
+                    {},
+                )
+            ],
+        )
+    report_path = tmp_path / original["path"]
+    if fault in {"missing-report", "symlink-report"}:
+        report_path.unlink()
+        if fault == "symlink-report":
+            report_path.symlink_to(tmp_path / "assignment.json")
+    if fault == "rewritten-report":
+        report_path.write_bytes(b"{}")
+    if fault == "missing-assignment":
+        (tmp_path / "assignment.json").unlink()
+    check = {
+        "outcome": "pass",
+        "output_digest": original["sha256"],
+        "input_basis": basis,
+    }
+    packet = {
+        "writers": [evaluator if fault == "self-authored" else "writer"],
+        "_retained_roles": {"workspace": WORKSPACE, "reservations": reservations},
+        "plan_assessments": {
+            name: {
+                "original": original,
+                "evaluator": evaluator,
+                "operation": operation,
+                "assignment": report["assignment"],
+                "design_attempt": attempt,
+                "output_digest": original["sha256"],
+                "input_basis": basis,
+            }
+        },
+    }
+    if fault == "missing-writers":
+        del packet["writers"]
+    if fault in {"empty-writers", "initial-without-writers"}:
+        packet["writers"] = []
+    if fault == "invalid-writers":
+        packet["writers"] = [""]
+    if fault == "missing-coordinator-assignment":
+        del packet["plan_assessments"][name]["assignment"]
+    if fault == "foreign-coordinator-assignment":
+        packet["plan_assessments"][name]["assignment"] = pin(
+            "foreign-assignment.json", issued
+        )
+    if initial:
+        group = tmp_path / "group.yaml"
+        group.write_bytes(b"fixture group")
+        packet["working_copy_basis"] = basis
+        cursor["selected_group"] = None
+        observation.update(plan={"design_attempt": attempt}, remaining_activations=1)
+        pair = {
+            "base_key": ("task", "1", "base-digest"),
+            "graph": {
+                "documents": {
+                    "base": {
+                        "execution_group": {
+                            "anchor": "record-plan",
+                            "plan_inputs": [name],
+                        }
+                    }
+                }
+            },
+        }
+        group_key = ("fixture", "1", "group-digest")
+        replacement = {
+            "base_key": pair["base_key"],
+            "group_key": group_key,
+            "group_path": group,
+        }
+        client.preview_member = lambda *_, **__: {
+            "key": group_key,
+            "source_sha256": sha256(group.read_bytes()),
+            "document": {},
+        }
+        monkeypatch.setattr("adaptive_execution.scoped_group_list", lambda *_: [])
+        monkeypatch.setattr(
+            "adaptive_execution.scoped_current_values", lambda *_: {name: check}
+        )
+        payload, _ = scoped_activation(
+            client,
+            observation,
+            pair,
+            replacement,
+            packet,
+            {"predecessor": None, "prior_work": []},
+        )
+        assert payload["plan"]["design_attempt"] == attempt
+    elif fault not in {None, "future-global-criterion"}:
+        with pytest.raises(BundleError) as error:
+            scoped_plan_assessment(client, observation, packet, name, check)
+        if fault in {
+            "missing-writers",
+            "empty-writers",
+            "invalid-writers",
+            "missing-coordinator-assignment",
+            "foreign-coordinator-assignment",
+            "unreserved-self-authored",
+            "retained-writer-omitted",
+            "anchor-planner-self-review",
+            "prior-writer-omitted",
+        }:
+            assert error.value.code == "authority-required"
+    else:
+        scoped_plan_assessment(client, observation, packet, name, check)
+
+
+@pytest.mark.parametrize(
+    "ordinal,with_receipt,mode",
+    [
+        (0, False, "failed"),
+        (0, True, "failed"),
+        (1, False, "failed"),
+        (1, True, "failed"),
+        (0, False, "direction-only"),
+        (0, False, "hidden-provider"),
+    ],
+)
+def test_failed_review_and_direction_only_cases_leave_the_ordinal_unspent(
+    monkeypatch, tmp_path, ordinal, with_receipt, mode
+):
+    from adaptive_execution import scoped_review_carryover
+
+    design = {"attempt": "anchor"}
+    attempt = {"attempt": "review"}
+    group = {
+        "execution": "group",
+        "definition_digest": "definition",
+        "activation_sequence": 1,
+    }
+    carry = {"item": "consumed-review-ordinals", "revision": 1, "value_digest": "zero"}
+    history = [
+        {
+            "attempt": attempt,
+            "lifecycle": "completed",
+            "items": [{"item": "review-ordinal", "recorded": True}],
+        }
+    ]
+    observation = {
+        "workspace": WORKSPACE,
+        "cursor": {"session": "s", "session_revision": 7},
+    }
+    client = SimpleNamespace(
+        repository=tmp_path,
+        group_show=lambda *_, **__: {
+            "session_revision": 7,
+            "truncated": False,
+            "group": {
+                "summary": group,
+                "plan": {"design_attempt": design["attempt"], "items": [carry]},
+            },
+        },
+    )
+    receipt = {
+        "attempt": attempt,
+        "ordinal": ordinal,
+        "operation": "call",
+        "provider": "herdr",
+        "candidate": "current",
+    }
+    original = receipt | {
+        "original_result": {
+            "status": "completed" if mode == "hidden-provider" else "failed"
+        }
+    }
+    values = {
+        "review-ordinal": {"kind": "integer", "value": ordinal},
+        "consumed-review-ordinals": {"kind": "integer", "value": 0},
+    }
+    if mode != "failed":
+        history[0]["items"].append({"item": "review-direction", "recorded": True})
+        values.update(
+            {
+                "review-direction": {"kind": "choice", "value": "direction-required"},
+                "review-evidence": {} if mode == "direction-only" else receipt,
+            }
+        )
+        monkeypatch.setattr(
+            "adaptive_execution.scoped_artifact", lambda _, value: value
+        )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_history",
+        lambda *args: history if len(args) > 2 else [{"attempt": design}],
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_item",
+        lambda *args: {
+            "value": values[args[-1]],
+            "detail": {"item_revision": 1, "value_digest": "zero"},
+        },
+    )
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_verified_review", lambda *_, **__: original
+    )
+
+    def carryover():
+        return scoped_review_carryover(
+            client,
+            observation,
+            [group],
+            {"review_receipts": [receipt] if with_receipt else []},
+        )
+
+    if mode == "hidden-provider":
+        with pytest.raises(BundleError, match="original settlement"):
+            carryover()
+    else:
+        assert carryover() == 0
+
+
+@pytest.mark.parametrize(
+    "fault", [None, "no-direction", "wrong-ordinal", "wrong-successor", "wrong-outcome"]
+)
+@pytest.mark.parametrize(
+    "direction_node",
+    ["decide-user-direction", "task-direction-decision", "epic-direction-decision"],
+)
+def test_extra_review_reopens_the_exact_settled_user_direction(
+    tmp_path, monkeypatch, fault, direction_node
+):
+    from adaptive_execution import scoped_review_ordinal_authority
+
+    scope = {
+        "kind": "group",
+        "group_execution_id": "current-group",
+        "definition_digest": "definition",
+    }
+    direction = {"node": direction_node, "scope": scope}
+    correction = {"node": "implement", "scope": scope}
+    review = {"node": "review", "scope": scope}
+    rows = [
+        {
+            "attempt": direction,
+            "trace_sequence": 1,
+            "lifecycle": "completed",
+            "decision": {
+                "option": "stop" if fault == "no-direction" else "fix-and-review"
+            },
+        },
+        {"attempt": correction, "trace_sequence": 2},
+        {"attempt": review, "trace_sequence": 3},
+    ]
+    pending = {
+        "native": {"command": "session.decide"},
+        "before": {"cursor": {"attempt": direction}},
+        "metadata": {
+            "one_time_grant": "consumed-user-grant",
+            "extra_review_ordinal": 6 if fault == "wrong-ordinal" else 5,
+        },
+    }
+    state = {
+        "cursor": {"attempt": {} if fault == "wrong-successor" else correction},
+        "request_id": "original-result",
+    }
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: rows)
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_verified_journals", lambda *_: [(pending, state)]
+    )
+    monkeypatch.setattr(
+        "adaptive_native_runtime.request_from_pending", lambda value: value
+    )
+    monkeypatch.setattr(
+        "adaptive_native_runtime.NativeRuntimeClient.outcome",
+        lambda *_: {
+            "request_id": "foreign" if fault == "wrong-outcome" else "original-result"
+        },
+    )
+    client = SimpleNamespace(repository=tmp_path, generation=3)
+    observation = {"workspace": WORKSPACE}
+    if fault:
+        with pytest.raises(BundleError, match="exact ordinal") as error:
+            scoped_review_ordinal_authority(client, observation, review, 5)
+        assert error.value.code == "authority-required"
+    else:
+        scoped_review_ordinal_authority(client, observation, review, 5)
+
+
+@pytest.mark.parametrize(
+    "direction_node", ["task-direction-decision", "epic-direction-decision"]
+)
+@pytest.mark.parametrize(
+    "source,ordinal", [("user", 5), ("coordinator", 5), ("user", None)]
+)
+def test_packaged_review_direction_records_only_exact_user_authority(
+    monkeypatch, direction_node, source, ordinal
+):
+    cursor = {
+        "session": "session",
+        "selected_group": "group",
+        "session_revision": 9,
+        "attempt": {"node": direction_node, "scope": {"kind": "group"}},
+    }
+    observation = {
+        "workspace": WORKSPACE,
+        "cursor": cursor,
+        "guidance": {"allowed_option_ids": ["fix-and-review"]},
+    }
+    node = f"group/{direction_node}"
+    options = {"routes": {"fix-and-review": {"effect": "rework", "to": "writer"}}}
+    pair = {
+        "graph": {
+            "structural": {"obligations": []},
+            "documents": {
+                "base": {
+                    "execution_group": {"plan_inputs": ["consumed-review-ordinals"]}
+                }
+            },
+        }
+    }
+    expected = {
+        "workspace_uuid": WORKSPACE,
+        "cursor": cursor,
+        "operation": {"node": node, "digest": "op"},
+    }
+    data = {"option": "fix-and-review", "reason": "Correct once, then review."}
+    request = {
+        "command": "session.decide",
+        "input": data,
+        "expected": expected,
+        "idempotency_key": "direction",
+    }
+    grant = {
+        "command": "session.decide",
+        "expected": expected,
+        "input_digest": sha256(canonical_json(data)),
+        "source": source,
+        "reference": "Current direction",
+        "scope": "in-scope",
+        "id": "grant",
+        "consumed": False,
+        "review_ordinal": ordinal,
+    }
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_frame", lambda *_: (node, {"digest": "op"}, options)
+    )
+    monkeypatch.setattr("adaptive_execution.scoped_evidence", lambda *_: [])
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_templates", lambda *_: {"session.decide"}
+    )
+    monkeypatch.setattr("adaptive_execution.scoped_group_list", lambda *_: [])
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_review_carryover", lambda *_, **__: 4
+    )
+    monkeypatch.setattr("adaptive_execution.scoped_settlement", lambda *_: "settled")
+    monkeypatch.setattr(
+        "adaptive_native_runtime.scoped_request", lambda *args, **kwargs: args
+    )
+
+    def decide():
+        return scoped_build_request(
+            None,
+            observation,
+            pair,
+            None,
+            {},
+            {"authorizations": [grant]},
+            request,
+            None,
+        )[1]
+
+    if source == "user" and ordinal == 5:
+        assert decide() == {"one_time_grant": "grant", "extra_review_ordinal": 5}
+    else:
+        with pytest.raises(BundleError, match="exact next ordinal") as error:
+            decide()
+        assert error.value.code == "authority-required"
+
+
+def test_reviewed_rejects_injected_ordinal_five_without_verified_carryover(monkeypatch):
+    from adaptive_execution import scoped_decision_policy
+
+    observation = {"cursor": {"attempt": {"node": "decide-review"}}, "guidance": {}}
+    evidence = [
+        {"detail": {"item": "review-ordinal"}, "value": {"kind": "integer", "value": 5}}
+    ]
+    placement = {"routes": {"reviewed": {"effect": "advance"}}}
+    pair = {"graph": {"structural": {"obligations": []}}}
+    request = {"input": {"option": "reviewed"}}
+    monkeypatch.setattr("adaptive_execution.scoped_group_list", lambda *_: [])
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_review_carryover", lambda *_, **__: 4
+    )
+    with pytest.raises(BundleError, match="not the verified ordinal") as error:
+        scoped_decision_policy(
+            None, observation, pair, {}, request, placement, evidence
+        )
+    assert error.value.code == "authority-required"
+
+
 def test_provider_completion_and_not_required_need_their_original_proof(
     tmp_path, monkeypatch
 ):
@@ -1163,6 +1750,17 @@ def test_provider_completion_and_not_required_need_their_original_proof(
     client = SimpleNamespace(repository=tmp_path)
     with pytest.raises(BundleError, match="Mulgae publication settlement"):
         scoped_verified_review(client, {}, attempt)
+
+    route.update(ordinal=0, status="incomplete")
+    original.update(route)
+    values["review-route-binding-check"]["outcome"] = "inconclusive"
+    assert (
+        scoped_verified_review(client, {}, attempt, allow_unconsumed=True)["ordinal"]
+        == 0
+    )
+    with pytest.raises(BundleError, match="native review check disagree"):
+        scoped_verified_review(client, {}, attempt)
+    values["review-route-binding-check"]["outcome"] = "pass"
 
     route.update(provider="not-required", ordinal=0)
     original.update(route, status="approved", source="user", policy_basis="policy")

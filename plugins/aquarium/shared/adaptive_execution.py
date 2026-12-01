@@ -12176,7 +12176,7 @@ def scoped_guard_status(observation, option):
     return rows[0].get("predicates", []) if len(rows) == 1 else []
 
 
-def scoped_review_carryover(client, observation, groups, packet):
+def scoped_review_carryover(client, observation, groups, packet, *, total=False):
     """Reconcile consumed initial technical reviews with native retained attempts."""
     from adaptive_native_runtime import require
 
@@ -12264,34 +12264,142 @@ def scoped_review_carryover(client, observation, groups, packet):
             ]
             number = value.get("value") if isinstance(value, dict) else None
             require(
-                entry is not None
-                and entry["attempt"] == attempt
-                and type(number) is int
-                and entry.get("ordinal") == number
-                and entry["operation"] not in used_operations,
+                type(number) is int and number >= 0, "Invalid native review ordinal"
+            )
+            if (
+                number == 0
+                and entry is None
+                and stamps.get("review-direction", {}).get("recorded")
+            ):
+                direction = scoped_item(
+                    client, observation, attempt, "review-direction"
+                )["value"]
+                if scoped_scalar(direction) == "direction-required":
+                    evidence = scoped_artifact(
+                        client.repository,
+                        scoped_item(client, observation, attempt, "review-evidence")[
+                            "value"
+                        ],
+                    )
+                    # Direction-only checkpoints have no provider operation.
+                    if {"provider", "operation", "original"}.isdisjoint(evidence):
+                        continue
+            review = scoped_verified_review(
+                client,
+                observation,
+                attempt,
+                review_route=packet.get("_review_route"),
+                allow_unconsumed=True,
+            )
+            unconsumed = review.get("original_result", {}).get("status") in {
+                "failed",
+                "incomplete",
+            }
+            require(
+                review.get("ordinal") == number
+                and (not unconsumed or number in {0, len(consumed) + 1})
+                and review["operation"] not in used_operations
+                and (
+                    (entry is None and unconsumed)
+                    or (
+                        entry is not None
+                        and entry["attempt"] == attempt
+                        and all(
+                            review.get(field) == entry.get(field)
+                            for field in (
+                                "operation",
+                                "provider",
+                                "ordinal",
+                                "candidate",
+                            )
+                        )
+                    )
+                ),
                 "Retained native review disagrees with original settlement",
                 "not-established",
             )
-            review = scoped_verified_review(
-                client, observation, attempt, review_route=packet.get("_review_route")
-            )
-            require(
-                all(
-                    review.get(field) == entry.get(field)
-                    for field in ("operation", "provider", "ordinal", "candidate")
-                ),
-                "Native review artifact differs from the retained receipt",
-            )
-            used_operations.add(entry["operation"])
-            known.add(name)
-            if review["provider"] != "not-required":
+            if not unconsumed:
+                used_operations.add(review["operation"])
+            if entry is not None:
+                known.add(name)
+            if not unconsumed and review["provider"] != "not-required":
                 consumed.append(number)
     require(
         known == set(by_attempt) and consumed == list(range(1, len(consumed) + 1)),
         "Review authority history is discontinuous",
         "not-established",
     )
-    return min(len(consumed), 4)
+    # Only verified reviews may exceed four. The native Anchor carries the
+    # exhausted initial budget, while a fresh grant needs the exact next ordinal.
+    return len(consumed) if total else min(len(consumed), 4)
+
+
+SCOPED_REVIEW_DIRECTION_DECISIONS = {
+    "decide-user-direction",
+    "task-direction-decision",
+    "epic-direction-decision",
+}
+
+
+def scoped_review_ordinal_authority(client, observation, attempt, ordinal):
+    """An extra ordinal needs the original user rework in this exact Group."""
+    from adaptive_native_runtime import (
+        NativeRuntimeClient,
+        request_from_pending,
+        require,
+    )
+
+    if ordinal <= 4:
+        return
+    scope = attempt["scope"]
+    history = scoped_history(
+        client, observation, scope["group_execution_id"], scope["definition_digest"]
+    )
+    live = next((row for row in history if row["attempt"] == attempt), None)
+    require(live is not None, "Original review attempt is missing", "not-established")
+    direction = max(
+        (
+            row
+            for row in history
+            if row["trace_sequence"] < live["trace_sequence"]
+            and row["attempt"]["node"] in SCOPED_REVIEW_DIRECTION_DECISIONS
+            and row["lifecycle"] == "completed"
+            and (row.get("decision") or {}).get("option") == "fix-and-review"
+        ),
+        key=lambda row: row["trace_sequence"],
+        default=None,
+    )
+    message = "Extra review requires the original user fix-and-review grant for its exact ordinal"
+    require(direction is not None, message, "authority-required")
+    for pending, state in scoped_verified_journals(
+        client.repository, {}, observation["workspace"]
+    ):
+        metadata = pending["metadata"]
+        if (
+            metadata.get("extra_review_ordinal") != ordinal
+            or not metadata.get("one_time_grant")
+            or pending["native"]["command"] != "session.decide"
+            or pending["before"]["cursor"]["attempt"] != direction["attempt"]
+        ):
+            continue
+        successor = state["cursor"]["attempt"]
+        if not any(
+            row["attempt"] == successor
+            and direction["trace_sequence"]
+            < row["trace_sequence"]
+            <= live["trace_sequence"]
+            for row in history
+        ):
+            continue
+        native = request_from_pending(pending["native"])
+        original = NativeRuntimeClient(client).outcome(native)
+        require(
+            original and original["request_id"] == state["request_id"],
+            message,
+            "authority-required",
+        )
+        return
+    raise BundleError("authority-required", message)
 
 
 def scoped_not_required_policy(client, observation, attempt, policy, candidate):
@@ -12362,7 +12470,9 @@ def scoped_not_required_policy(client, observation, attempt, policy, candidate):
     )
 
 
-def scoped_verified_review(client, observation, attempt, *, review_route=None):
+def scoped_verified_review(
+    client, observation, attempt, *, review_route=None, allow_unconsumed=False
+):
     from adaptive_native_runtime import require
 
     value = scoped_item(client, observation, attempt, "review-evidence")["value"]
@@ -12371,8 +12481,16 @@ def scoped_verified_review(client, observation, attempt, *, review_route=None):
     check = scoped_item(client, observation, attempt, "review-route-binding-check")[
         "value"
     ]
+    unconsumed = (
+        allow_unconsumed
+        and review.get("provider") in {"mulgae", "herdr", "subagent-review"}
+        and original.get("status") in {"failed", "incomplete"}
+        and review.get("status") == original["status"]
+    )
     require(
         review.get("attempt") == attempt
+        and type(review.get("ordinal")) is int
+        and review["ordinal"] >= 0
         and review.get("provider")
         in {"mulgae", "herdr", "subagent-review", "waived", "not-required"}
         and isinstance(review.get("operation"), str)
@@ -12382,17 +12500,24 @@ def scoped_verified_review(client, observation, attempt, *, review_route=None):
             for key in ("provider", "operation", "candidate", "ordinal")
         )
         and (
-            original.get("status") == "completed"
-            if review["provider"] not in {"waived", "not-required"}
-            else original.get("status") == "approved"
-            and original.get("source") == "user"
+            check.get("outcome") in {"fail", "inconclusive"}
+            if unconsumed
+            else check.get("outcome") == "pass"
+            and (
+                original.get("status") == "completed"
+                if review["provider"] not in {"waived", "not-required"}
+                else original.get("status") == "approved"
+                and original.get("source") == "user"
+            )
         )
-        and check.get("outcome") == "pass"
         and check.get("input_basis", {}).get("digest") == review["candidate"]
         and check.get("output_digest") == review["original"]["sha256"],
         "Original provider or waiver and native review check disagree",
         "not-established",
     )
+    scoped_review_ordinal_authority(client, observation, attempt, review["ordinal"])
+    if unconsumed:
+        return review | {"original_result": original}
     if review["provider"] == "not-required":
         require(
             review_route == "not-required" and review.get("ordinal") == 0,
@@ -12809,6 +12934,139 @@ def scoped_scoring(client, observation, pair, packet, evidence, option):
     )
 
 
+def scoped_plan_assessment(client, observation, packet, name, check):
+    """Reopen the report and issued assignment bound to this native Anchor check."""
+    from adaptive_native_runtime import require
+    from adaptive_roles import _complete_assessment, scoped_role_reservation
+
+    repository = client.repository
+    cursor = observation["cursor"]
+    design_attempt = cursor["attempt"]["attempt"]
+    assessments = handler_object(
+        packet.get("plan_assessments"), "current Anchor plan assessments"
+    )
+    pin = handler_object(assessments.get(name), "the independent Anchor assessment")
+    evaluator = pin.get("evaluator")
+    operation = pin.get("operation")
+    original = pin.get("original")
+    assignment = pin.get("assignment")
+    writers = packet.get("writers")
+    require(
+        isinstance(check, dict)
+        and check.get("outcome") == "pass"
+        and isinstance(original, dict)
+        and original.get("sha256")
+        == pin.get("output_digest")
+        == check.get("output_digest")
+        and pin.get("design_attempt") == design_attempt
+        and isinstance(check.get("input_basis"), dict)
+        and pin.get("input_basis") == check["input_basis"]
+        and known(evaluator)
+        and known(operation)
+        and isinstance(writers, list)
+        and all(known(writer) for writer in writers),
+        "Current independent Anchor plan assessment is missing",
+        "authority-required",
+    )
+    report = handler_pinned_body(repository, original)
+    require(
+        isinstance(assignment, dict) and report.get("assignment") == assignment,
+        "Plan assessment does not cite the Coordinator-issued assignment",
+        "authority-required",
+    )
+    issued = handler_pinned_body(repository, assignment)
+    ledger = packet.get("_retained_roles")
+    reservations = ledger.get("reservations") if isinstance(ledger, dict) else None
+    reservation = (
+        reservations.get(operation) if isinstance(reservations, dict) else None
+    )
+    require(
+        isinstance(reservation, dict)
+        and ledger.get("workspace") == observation["workspace"]
+        and reservation.get("request", {}).get("reference") == operation,
+        "Anchor plan assessment has no retained Coordinator reservation",
+        "authority-required",
+    )
+    response = scoped_role_reservation(reservation, completed=True)
+    dispatch = response["issued"]
+    frame = dispatch["frame"]
+    require(
+        frame.get("issuer") == "coordinator"
+        and frame.get("workspace") == observation["workspace"]
+        and frame.get("repository") == str(repository)
+        and frame.get("attempt") == cursor["attempt"]
+        and frame.get("goal_revision") == cursor["goal_revision"]
+        and frame.get("assignment_sha256") == assignment["sha256"]
+        and frame.get("role") == "evaluator"
+        and dispatch["assignment"] == issued
+        and dispatch["actor"]["public_handle"] == evaluator
+        and response["report_digest"] == original["sha256"],
+        "Retained Coordinator reservation does not bind the Anchor assignment and result",
+        "authority-required",
+    )
+    retained_writers = {
+        row.get("instance", {}).get("public_handle")
+        for row in scoped_retained_writers(packet, observation).values()
+    }
+    retained_writers.update(
+        row["instance"]["public_handle"]
+        for row in reservations.values()
+        if row["assignment"].get("role") == "executor"
+        and (row.get("scoped_frame") or {}).get("attempt") == cursor["attempt"]
+        and row["scoped_frame"].get("workspace") == observation["workspace"]
+        and row["scoped_frame"].get("role") not in {"coordinator", "Coordinator"}
+    )
+    retained_writers.update(
+        pending["metadata"]["writer_handle"]
+        for pending, _ in scoped_verified_journals(
+            repository, packet, observation["workspace"]
+        )
+        if "writer_handle" in pending["metadata"]
+        and pending["native"]["command"] == "item.record_many"
+        and pending["before"]["cursor"]["session"] == cursor["session"]
+    )
+    require(
+        evaluator not in (set(writers) | retained_writers)
+        and retained_writers <= set(writers),
+        "Anchor Writer list omits a retained Writer or includes the Evaluator as a Writer",
+        "authority-required",
+    )
+    basis = {
+        "design_attempt": design_attempt,
+        "input_basis": check["input_basis"],
+        "check_item": name,
+    }
+    for value in (issued, report):
+        native = handler_object(
+            value.get("native"), "the independent Evaluator identity"
+        )
+        target = handler_object(value.get("target"), "the original Anchor plan target")
+        require(
+            native.get("public_handle") == evaluator
+            and native.get("operation") == operation
+            and all(target.get(field) == expected for field, expected in basis.items()),
+            "Original plan assessment differs from the current Anchor or Evaluator",
+            "authority-required",
+        )
+    work = handler_object(issued.get("work"), "the original plan assignment scope")
+    authority = handler_object(report.get("authority"), "the report-only authority")
+    require(
+        issued.get("schema") == "aquarium.assignment/v3"
+        and issued.get("role") == "evaluator"
+        and known(work.get("assignment_scope"))
+        and work.get("repository") == str(repository)
+        and report.get("work") == work
+        and authority.get("effects") == []
+        and isinstance(issued.get("checkpoint"), str)
+        and issued["checkpoint"].strip()
+        and report.get("checkpoint") == issued["checkpoint"]
+        and report.get("checkpoint_result") == "pass"
+        and _complete_assessment(report, issued),
+        "Original plan assessment differs from the independent Anchor assignment",
+        "authority-required",
+    )
+
+
 def scoped_activation(client, observation, pair, replacement, packet, input_value):
     from adaptive_bundles import read_regular
     from adaptive_definitions import GROUP_V1
@@ -12868,19 +13126,7 @@ def scoped_activation(client, observation, pair, replacement, packet, input_valu
     )
     selected = scoped_current_values(client, observation, fields)
     for name in checks:
-        check = selected[name]
-        pin = packet.get("plan_assessments", {}).get(name, {})
-        require(
-            isinstance(check, dict)
-            and check.get("outcome") == "pass"
-            and pin.get("output_digest") == check.get("output_digest")
-            and pin.get("design_attempt") == plan["design_attempt"]
-            and pin.get("input_basis") == check.get("input_basis")
-            and bool(pin.get("evaluator"))
-            and pin.get("evaluator") not in packet.get("writers", []),
-            "Current independent Anchor plan assessment is missing",
-            "authority-required",
-        )
+        scoped_plan_assessment(client, observation, packet, name, selected[name])
     if "consumed-review-ordinals" in fields:
         count = scoped_review_carryover(client, observation, groups, packet)
         require(
@@ -13866,6 +14112,39 @@ def scoped_decision_policy(
     route = placement.get("routes", {}).get(option)
     require(isinstance(route, dict), "Decision option is not in the retained route map")
     scoped_guard_status(observation, option)
+    if option in {"reviewed", "settle-low", "hardening"}:
+        ordinal = scoped_value(evidence, "review-ordinal")
+        if type(ordinal) is int and ordinal > 4:
+            count = scoped_review_carryover(
+                client,
+                observation,
+                scoped_group_list(client, observation),
+                packet,
+                total=True,
+            )
+            require(
+                count == ordinal,
+                "Current extra review is not the verified ordinal",
+                "authority-required",
+            )
+    if node == "assess-goal" and option == "achieved":
+        approval_node = {
+            "design": "approve-application",
+            "diagnosis": "approve-documentation",
+        }.get(pair["binding"]["family"])
+        if approval_node:
+            require(
+                any(
+                    row["attempt"]["node"] == approval_node
+                    and row["selected_group"] == observation["cursor"]["selected_group"]
+                    and row["lifecycle"] == "completed"
+                    and row["validity"] == "valid"
+                    and (row.get("decision") or {}).get("option") == "approved"
+                    for row in scoped_history(client, observation)
+                ),
+                "Achieved requires the current approved application Decision",
+                "authority-required",
+            )
     if node == "decide-investigation":
         refs = scoped_current_values(client, observation, ["cause-evidence-refs"])
         require(
@@ -14102,7 +14381,7 @@ def scoped_decision_policy(
 
 
 def scoped_qualification_for_record(
-    observation, pair, packet, operation, records, *, grant=None
+    observation, pair, packet, operation, records, *, grant=None, metadata=None
 ):
     from adaptive_native_runtime import require
     from adaptive_roles import scoped_slot_items
@@ -14156,6 +14435,8 @@ def scoped_qualification_for_record(
         "Recorded facts do not match the verified original role response",
         "authority-required",
     )
+    if metadata is not None and scoped_writer_authority(result["issued"]):
+        metadata["writer_handle"] = result["issued"]["actor"]["public_handle"]
     if slots:
         if eligible:
             return scoped_slot_items(node, eligible[0], definition)
@@ -14637,6 +14918,28 @@ def scoped_build_request(
                 "Declared rework needs a one-time authority ID",
                 "authority-required",
             )
+            if (
+                option == "fix-and-review"
+                and cursor["attempt"]["node"] in SCOPED_REVIEW_DIRECTION_DECISIONS
+                and "consumed-review-ordinals"
+                in pair["graph"]["documents"]["base"]["execution_group"]["plan_inputs"]
+            ):
+                count = scoped_review_carryover(
+                    client,
+                    observation,
+                    scoped_group_list(client, observation),
+                    packet,
+                    total=True,
+                )
+                if count >= 4:
+                    require(
+                        grant["source"] == "user"
+                        and type(grant.get("review_ordinal")) is int
+                        and grant.get("review_ordinal") == count + 1,
+                        "Post-exhaustion fix-and-review needs user authority for the exact next ordinal",
+                        "authority-required",
+                    )
+                    metadata["extra_review_ordinal"] = count + 1
             correction = None
             if any(
                 obligation.get("property") == "local-settlement-live-authority"
@@ -14817,6 +15120,23 @@ def scoped_build_request(
         name = cursor["attempt"]["node"]
         if node.startswith("base/") and name in SCOPED_EFFECT_ACTIONS:
             outcome = (observation.get("goal") or {}).get("outcome")
+            stopped_application = False
+            if SCOPED_EFFECT_ACTIONS[name] == "document":
+                status = scoped_current_values(
+                    client, observation, ("application-status",)
+                )["application-status"]
+                require(
+                    status in {"applied", "stopped"},
+                    "Record the actual application status",
+                )
+                stopped_application = status == "stopped"
+                if stopped_application:
+                    require(
+                        not packet.get("effect_receipts")
+                        and not packet.get("effect_grants"),
+                        "A stopped application cannot claim a document effect",
+                        "authority-required",
+                    )
             if name == "closeout" and outcome != "achieved":
                 require(
                     not packet.get("effect_receipts")
@@ -14827,10 +15147,17 @@ def scoped_build_request(
                 client,
                 observation,
                 packet,
-                required=name != "closeout"
+                required=(name != "closeout" and not stopped_application)
                 or outcome == "achieved"
                 and pair["binding"]["family"] not in {"design", "diagnosis"},
-                kind="commit" if SCOPED_EFFECT_ACTIONS[name] == "commit" else None,
+                kind=(
+                    "commit"
+                    if SCOPED_EFFECT_ACTIONS[name] == "commit"
+                    else "document"
+                    if SCOPED_EFFECT_ACTIONS[name] == "document"
+                    and not stopped_application
+                    else None
+                ),
             )
             metadata["owner_effect_digests"] = [
                 sha256(canonical_json(receipt))
@@ -14874,11 +15201,40 @@ def scoped_build_request(
                 }
     if command == "item.record_many":
         authorized = scoped_qualification_for_record(
-            observation, pair, packet, operation, data["operations"], grant=grant
+            observation,
+            pair,
+            packet,
+            operation,
+            data["operations"],
+            grant=grant,
+            metadata=metadata,
         )
         operations = scoped_record_operations(
             observation, data["operations"], authorized_items=authorized
         )
+        if cursor["attempt"]["scope"]["kind"] == "group":
+            for row in operations:
+                ordinal = row.get("record", {}).get("value")
+                if (
+                    row["item_id"] == "review-ordinal"
+                    and type(ordinal) is int
+                    and ordinal > 4
+                ):
+                    scoped_review_ordinal_authority(
+                        client, observation, cursor["attempt"], ordinal
+                    )
+                    count = scoped_review_carryover(
+                        client,
+                        observation,
+                        scoped_group_list(client, observation),
+                        packet,
+                        total=True,
+                    )
+                    require(
+                        ordinal == count + 1,
+                        "Extra review cannot reuse a consumed ordinal",
+                        "authority-required",
+                    )
         if node == "base/record-outcome":
             scoped_record_outcome(client, observation, packet, evidence, operations)
         for obligation in pair["graph"]["structural"]["obligations"]:

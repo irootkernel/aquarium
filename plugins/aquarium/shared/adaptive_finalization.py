@@ -905,6 +905,8 @@ def scoped_owner_receipt(repository, observation, approval, grant):
         "postimages": images["targets"],
         "preflight_digest": sha256(canonical_json(grant["preflight"])),
     }
+    if kind == "document" and not grant["paths"]:
+        receipt["no_change"] = True
     if kind == "stage":
         receipt["index_digest"] = sha256(
             capture("diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv")
@@ -1038,6 +1040,14 @@ def scoped_effect_receipt(
         kind in {"document", "records", "stage", "commit", "no-new-commit"},
         "Unknown external effect receipt",
     )
+    if kind == "document":
+        no_change = not grant["paths"] and current.get("node") == "document"
+        require(
+            (receipt.get("no_change") is True and no_change)
+            or ("no_change" not in receipt and bool(grant["paths"])),
+            "Document receipt does not match its write or War Room no-change scope",
+            "authority-required",
+        )
     if kind == "stage":
         index = git(
             repository,

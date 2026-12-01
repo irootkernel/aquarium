@@ -114,8 +114,9 @@ real gap;
 otherwise the conflict remains `unverified`. A negative assessment identifies
 needed work or evidence and its owner without authorizing the effect.
 
-The inventory above names current managed sources. Their Base and Group each
-have document version `"1"`. Current v3 bindings use scoped operations,
+The inventory above names current managed sources. The Design and War Room
+Bases have document version `"2"`. The other Bases and all Groups have version
+`"1"`. Current v3 bindings use scoped operations,
 independent Evaluator judgments and Coordinator-owned governance. The formal
 v1 contracts below preserve historical roles, receipts and digest domains.
 Only a compatible original release continues an admitted legacy session.

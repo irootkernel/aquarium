@@ -24,7 +24,7 @@ Apply diagnostic records only after Base `approve-diff` and snapshot recheck.
 Verify `no-unapproved-product-diff` at Group return and in the independent
 Base assessment of the applied result.
 
-Route quality findings about baseline or reproduction to their mapped baseline owner (`capture-baseline` in the reference), and classification or proposal findings to investigation (`investigate` in the reference). For user-requested wording-only changes after a quality-passed draft is already on the valid trace, use only that draft's current allowed manual-rework target before recording an approval decision so the flow returns through `quality` and a fresh quality decision.
+Route Group quality findings through `draft-proposal`, then repeat `quality` and its independent assessment. A change that requires a new baseline goes through an authorized Base replan to the `capture-baseline` Anchor. For user-requested wording-only changes after a quality-passed draft is already on the valid trace, use only that draft's current allowed manual-rework target before recording an approval decision.
 
 An approval requesting a changed draft returns through the declared
 Base replan to `capture-baseline`. Preserve the approved incomplete or

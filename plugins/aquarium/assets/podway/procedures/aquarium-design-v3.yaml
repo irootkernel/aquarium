@@ -1,6 +1,6 @@
 schema: podway.procedure/v3
 id: aquarium-design-v3
-version: "1"
+version: "2"
 name: Aquarium Design V3
 purpose: Keep design read-only until exact pre-write approval and independently verify the applied documentation.
 goal_tracking: true
@@ -153,7 +153,15 @@ node_definitions:
       - "Accountable role: Coordinator. Apply exactly the currently approved documentation bytes within the narrow tracked-write scope."
       - Read back the selected approved option and recheck digest, scope and baseline before any write.
       - A changed proposal or unapproved product change blocks. Do not apply an alternate draft.
+      - When application stops, record the actual no-write or failure evidence and preserve the preimage.
     items:
+      - id: application-status
+        type: choice
+        prompt: Record whether the approved application was verified or stopped.
+        required: true
+        choices:
+          - applied
+          - stopped
       - id: applied-evidence
         type: artifact
         prompt: Record the current applied evidence.
@@ -268,6 +276,11 @@ node_definitions:
               node: record-review-applied
               item: scope-unchanged
             equals: in-scope
+          - evidence:
+              scope: local
+              node: design-basis
+              item: approval-direction
+            equals: approved
       - id: stopped
         label: Stopped
         criteria: Document the exact negative application outcome or actual declined approval.
@@ -311,36 +324,14 @@ node_definitions:
   record-nonachievement:
     type: action
     title: Record nonachievement
-    intent: Project the actual application or no-write negative disposition from the selected branch.
+    intent: Preserve the current stopped application, independent adverse evidence and any residue.
     instructions:
-      - "Accountable role: Coordinator. Project the actual application or no-write negative disposition from the selected branch."
-      - Only an actual current approved application Decision with independently matching bytes can project approved.
-      - Preserve any writes already applied, stopped facts and independent adverse evidence.
+      - "Accountable role: Coordinator. Record the current stopped application and any actual residue."
     items:
-      - id: disposition
-        type: choice
-        prompt: Record the current disposition.
-        required: true
-        choices:
-          - approved
-          - not-achieved
-          - superseded
-      - id: approved-application-evidence
-        type: artifact
-        prompt: Record the current approved application evidence.
-        required: false
-        required_when:
-          - item: disposition
-            equals: approved
-        allowed_media_types:
-          - application/json
       - id: negative-evidence
         type: artifact
         prompt: Record the current negative evidence.
-        required: false
-        required_when:
-          - item: disposition
-            not_equals: approved
+        required: true
         allowed_media_types:
           - application/json
   assess-goal:
@@ -355,31 +346,31 @@ node_definitions:
         guards:
           - evidence:
               scope: local
-              node: record-nonachievement
-              item: disposition
+              node: design-basis
+              item: approval-direction
             equals: approved
           - evidence:
-              scope: execution_result
-              item: execution-status
-            equals: completed
+              scope: local
+              node: apply-documents
+              item: application-status
+            equals: applied
+          - evidence:
+              scope: local
+              node: record-review-applied
+              item: approval-direction
+            equals: approved
+          - evidence:
+              scope: local
+              node: evaluator-design
+              item: applied-matches-approved
+            field: outcome
+            equals: pass
       - id: not-achieved
         label: Not achieved
         criteria: An unapplied, declined or adverse application leaves actual original criteria unmet.
-        guards:
-          - evidence:
-              scope: local
-              node: record-nonachievement
-              item: disposition
-            equals: not-achieved
       - id: superseded
         label: Superseded
         criteria: Actual supersession authority ends this result without altering its history.
-        guards:
-          - evidence:
-              scope: local
-              node: record-nonachievement
-              item: disposition
-            equals: superseded
     reason:
       required: true
       prompt: Explain the selected route using the current attributed evidence and authority.
@@ -442,7 +433,7 @@ graph:
           to: apply-documents
           effect: advance
         stopped:
-          to: record-nonachievement
+          to: apply-documents
           effect: advance
         changes-requested:
           effect: replan
@@ -461,7 +452,7 @@ graph:
             - approved-diff-digest
             - approval-evidence
         - scope: execution_result
-          required: true
+          required: false
           items:
             - proposed-diff
             - proposed-diff-digest
@@ -519,9 +510,14 @@ graph:
             - approval-direction
             - scope-unchanged
             - approval-evidence
+        - scope: local
+          node: design-basis
+          required: true
+          items:
+            - approval-direction
       routes:
         approved:
-          to: record-nonachievement
+          to: assess-goal
           effect: advance
         retry-application:
           to: apply-documents
@@ -560,16 +556,33 @@ graph:
       use: assess-goal
       evidence_from:
         - scope: local
+          node: approve-application
+          required: true
+        - scope: local
+          node: design-basis
+          required: true
+          items:
+            - approval-direction
+        - scope: local
+          node: apply-documents
+          required: true
+          items:
+            - application-status
+        - scope: local
+          node: record-review-applied
+          required: true
+          items:
+            - approval-direction
+        - scope: local
+          node: evaluator-design
+          required: true
+          items:
+            - applied-matches-approved
+        - scope: local
           node: record-nonachievement
-          required: true
+          required: false
           items:
-            - disposition
-            - approved-application-evidence
             - negative-evidence
-        - scope: execution_result
-          required: true
-          items:
-            - execution-status
       routes:
         achieved:
           to: closeout
@@ -588,9 +601,9 @@ graph:
           required: true
         - scope: local
           node: record-nonachievement
-          required: true
+          required: false
           items:
-            - disposition
+            - negative-evidence
       terminal: true
 execution_group:
   anchor: capture-context

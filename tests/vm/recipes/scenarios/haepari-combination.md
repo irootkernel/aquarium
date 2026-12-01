@@ -81,7 +81,8 @@ observations and keep artifact preparation separate from qualification.
 
 Keep Podway inputs separate, with no copies in the combination root.
 Use the existing `AQUARIUM_VM_PODWAY_RELEASE` official v0.2.19 seal layout,
-published archive/checksum and all five release-pinned skill files. Supply
+published archive/checksum and all eleven release-pinned skill files (five for
+`use-podway` and six for `create-podway-procedure`). Supply
 `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` for a v0.2.17 baseline and its authentic
 original-writer test. Current catalog and host_bundle constants own these pins.
 If the baseline uses another original writer, preserve it and resolve the

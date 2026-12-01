@@ -24,8 +24,15 @@ call. Unchanged exact definition reuse can carry applicable suitability
 evidence. Every due v3 delivery/Validation Anchor still requires its
 current independent plan assessment before Group activation. Managed Goal
 and packaged Handler Goal require `plan-assessment-check`. Squad Goal
-requires both Task and Epic plan checks. Confirm the current design attempt,
-input basis, output digest and an independent Evaluator outside the Writers.
+requires both Task and Epic plan checks. For each check, pass `plan_assessments`
+with the current `design_attempt`, `input_basis`, `output_digest`, `evaluator`,
+`operation`, and `original` JSON artifact pin. Supply the Coordinator's issued
+assignment as a separate `assignment` JSON pin and match it to the report's
+assignment reference. Both originals must name the Evaluator's
+`native.public_handle` and `native.operation` and carry the same `target.design_attempt`,
+`target.input_basis`, and `target.check_item`. The report must pass its issued
+checkpoint. Reopen both originals for each activation, including after replan.
+Supply a nonempty `writers` list of actual actor IDs that excludes the Evaluator.
 
 Use `manage_adaptive_procedure.py inspect` or `retain` with the exact v3
 `--source`, `--group`, `--binding`, owning repository, approved roots and

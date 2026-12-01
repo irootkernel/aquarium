@@ -1,6 +1,10 @@
 """Design-only evidence and approval boundaries; no provider or document execution."""
 
+import codecs
 import copy
+import os
+import re
+import subprocess
 from pathlib import Path
 
 from adaptive_bundles import BundleError, contained, directory, read_regular, sha256
@@ -88,11 +92,26 @@ def quality(value):
     }
 
 
-def approved_targets(proposal, approval, *, approval_sources=("user",)):
+def approved_targets(
+    proposal, approval, *, approval_sources=("user",), allow_no_change=False
+):
     """Validate an actual approval and its exact target identities."""
     proposal = object_value(proposal, "design.proposal")
     targets = object_value(proposal.get("targets"), "design.proposal.targets")
-    if not targets or not isinstance(proposal.get("diff"), str):
+    no_change = proposal.get("no_change") is True
+    if no_change:
+        reason = proposal.get("reason")
+        if (
+            not allow_no_change
+            or targets
+            or proposal.get("diff") != ""
+            or not isinstance(reason, str)
+            or not reason.strip()
+        ):
+            raise BundleError(
+                "invalid-input", "War Room no-change needs an empty diff and a reason"
+            )
+    elif not targets or not isinstance(proposal.get("diff"), str):
         raise BundleError(
             "invalid-input", "The complete proposed diff and targets are required"
         )
@@ -108,7 +127,9 @@ def approved_targets(proposal, approval, *, approval_sources=("user",)):
             "owner": "draft",
             "reason": "proposal-changed",
         }
-    return target_images(targets)
+    return (
+        {"status": "approved", "targets": {}} if no_change else target_images(targets)
+    )
 
 
 def target_images(targets):
@@ -510,6 +531,165 @@ def scoped_manual_target(observation, document, attempts, target):
         )
 
 
+_QUOTED_DIFF_PATH = re.compile(r'"(?:[^"\\]|\\(?:[abfnrtv"\\]|[0-3][0-7]{2}))*"')
+_DIFF_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?: .*)?")
+
+
+def _diff_path(value, prefix=""):
+    if value.startswith('"'):
+        if not _QUOTED_DIFF_PATH.fullmatch(value):
+            return None
+        try:
+            value = codecs.escape_decode(value[1:-1].encode())[0].decode()
+        except UnicodeError:
+            return None
+    if not value.startswith(prefix):
+        return None
+    name = value[len(prefix) :]
+    path = Path(name)
+    if (
+        not name
+        or "\0" in name
+        or path.is_absolute()
+        or ".." in path.parts
+        or name != path.as_posix()
+    ):
+        return None
+    return name
+
+
+def _diff_paths(diff):
+    """Collect every path header while keeping unified hunk contents opaque."""
+    from adaptive_native_runtime import require
+
+    paths = set()
+    old = new = 0
+    for line in diff.split("\n"):
+        if line == r"\ No newline at end of file":
+            continue
+        if old or new:
+            require(
+                line[:1] in {" ", "+", "-"},
+                "Invalid document diff hunk",
+                "authority-required",
+            )
+            old -= line[0] != "+"
+            new -= line[0] != "-"
+            require(
+                old >= 0 and new >= 0,
+                "Invalid document diff hunk size",
+                "authority-required",
+            )
+            continue
+        if not line:
+            continue
+        hunk = _DIFF_HUNK.fullmatch(line)
+        if hunk:
+            old, new = (
+                int(count) if count is not None else 1 for count in hunk.groups()
+            )
+            continue
+        header, _, value = line.partition(" ")
+        if line.startswith("diff --git "):
+            pair = line.removeprefix("diff --git ")
+            splits = [
+                (
+                    _diff_path(pair[: at.start()], "a/"),
+                    _diff_path(pair[at.end() :], "b/"),
+                )
+                for at in re.finditer(r' (?=(?:b/|"b/))', pair)
+            ]
+            exact = [(before, after) for before, after in splits if before and after]
+            require(
+                len(exact) == 1,
+                "Invalid or ambiguous Git diff paths",
+                "authority-required",
+            )
+            paths.update(exact[0])
+            continue
+        if header in {"---", "+++"}:
+            value = value.split("\t", 1)[0]
+            if value == "/dev/null":
+                continue
+            path = _diff_path(value, "a/" if header == "---" else "b/")
+        elif line.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+            path = _diff_path(line.split(" ", 2)[2])
+        elif line.startswith(
+            (
+                "index ",
+                "old mode ",
+                "new mode ",
+                "new file mode ",
+                "deleted file mode ",
+                "similarity index ",
+                "dissimilarity index ",
+            )
+        ):
+            continue
+        else:
+            path = None
+        require(
+            path is not None,
+            "Unsupported document diff path or header",
+            "authority-required",
+        )
+        paths.add(path)
+    require(
+        paths and not (old or new),
+        "Document diff has no complete path evidence",
+        "authority-required",
+    )
+    return paths
+
+
+def scoped_document_review(repository, proposal, approval, family):
+    from adaptive_native_runtime import require
+
+    diagnosis = family == "diagnosis"
+    approved = approved_targets(proposal, approval, allow_no_change=diagnosis)
+    if approved["status"] != "approved":
+        return approved
+    targets = approved["targets"]
+    if diagnosis:
+        for name in targets:
+            path = Path(name)
+            require(
+                name == path.as_posix()
+                and path.is_relative_to("docs")
+                and path.suffix == ".md"
+                and all(not part.startswith(".") for part in path.parts),
+                "War Room can apply only canonical Markdown under docs/",
+                "authority-required",
+            )
+    if proposal["diff"]:
+        paths = _diff_paths(proposal["diff"])
+        require(
+            paths <= targets.keys(),
+            "Document diff touches a path outside the approved targets",
+            "authority-required",
+        )
+        # Git's read-only parser also checks its effective paths after stripping
+        # prefixes. Its numstat includes only the destination of copies/renames.
+        summary = subprocess.run(
+            ["git", "apply", "--numstat", "-z", "-"],
+            cwd=repository,
+            input=proposal["diff"].encode(),
+            capture_output=True,
+            check=False,
+        )
+        entries = summary.stdout.split(b"\0")[:-1]
+        require(
+            summary.returncode == 0
+            and entries
+            and all(
+                os.fsdecode(entry.split(b"\t", 2)[-1]) in paths for entry in entries
+            ),
+            "Git could not verify the effective document diff paths",
+            "authority-required",
+        )
+    return current_targets(repository, targets)
+
+
 def scoped_diff_approval(repository, assignment, family, digest):
     """Verify the actual user decision, exact diff, and unchanged preimages."""
     from adaptive_native_runtime import require
@@ -527,16 +707,9 @@ def scoped_diff_approval(repository, assignment, family, digest):
         "Current pre-write approval must bind the exact proposed diff",
         "authority-required",
     )
-    if family == "diagnosis" and proposal.get("no_change") is True:
-        require(
-            proposal["diff"] == ""
-            and proposal.get("targets") == {}
-            and bool(proposal.get("reason")),
-            "War Room no-change approval is not exact",
-        )
-        return
     require(
-        application(repository, proposal, approval)["status"] == "approved-current",
+        scoped_document_review(repository, proposal, approval, family)["status"]
+        == "approved-current",
         "Approved document preimages changed",
         "source-drift",
     )
@@ -545,10 +718,19 @@ def scoped_diff_approval(repository, assignment, family, digest):
 def scoped_apply_documents(
     client, observation, packet, grant, proposal, approval, *, expected, write_documents
 ):
+    from adaptive_execution import scoped_evidence, scoped_value
     from adaptive_finalization import scoped_run_owner
     from adaptive_native_runtime import require
 
-    reviewed = application(client.repository, proposal, approval)
+    attempt = observation["cursor"]["attempt"]
+    require(
+        attempt["scope"] == {"kind": "base"}
+        and attempt["node"] in {"document", "apply-documents"},
+        "Document application requires its current Base attempt",
+        "authority-required",
+    )
+    family = "diagnosis" if attempt["node"] == "document" else "design"
+    reviewed = scoped_document_review(client.repository, proposal, approval, family)
     require(
         reviewed["status"] == "approved-current",
         "Document approval is not current",
@@ -564,6 +746,19 @@ def scoped_apply_documents(
         "Document effect scope does not match the exact proposal",
         "authority-required",
     )
+    evidence = scoped_evidence(client, observation)
+    require(
+        scoped_value(evidence, "approved-diff-digest")
+        == scoped_value(evidence, "proposed-diff-digest")
+        == sha256(proposal["diff"].encode()),
+        "Document effect does not bind the original approved native diff",
+        "authority-required",
+    )
+
+    def perform():
+        if targets:
+            write_documents(targets)
+
     return scoped_run_owner(
         client,
         observation,
@@ -571,5 +766,5 @@ def scoped_apply_documents(
         grant,
         kind="document",
         expected=expected,
-        perform=lambda: write_documents(targets),
+        perform=perform,
     )

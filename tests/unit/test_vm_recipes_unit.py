@@ -2542,6 +2542,131 @@ def test_role_foundations_refuses_unsafe_scope_before_capture(
     assert not (repository / "role-foundations").exists()
 
 
+@pytest.mark.parametrize("runtime_ready", [True, False])
+def test_scoped_design_reservation_uses_verified_shared_python(
+    role_foundations_fixture, monkeypatch, runtime_ready
+):
+    module, context, repository, plugin = role_foundations_fixture
+    runner = plugin / "tools/aquarium-python/runtime.py"
+    interpreter = str(context.home / ".aquarium/python-runtime/selected/bin/python")
+    request = {"binding": {}, "observation": {}}
+    inspect = {
+        "exit_code": 0 if runtime_ready else 2,
+        "output": {
+            "status": "current" if runtime_ready else "missing-prerequisite",
+            "interpreter": interpreter,
+        },
+    }
+    reserved = {"exit_code": 0, "output": {"stale_attempt": "authority-required"}}
+    run = mock.Mock(side_effect=[inspect, reserved])
+    monkeypatch.setattr(module, "_role_foundations_command", run)
+    args = (context, lambda path: plugin / path, repository, request)
+    if runtime_ready:
+        assert module._role_foundations_scoped_reserve(*args) == reserved
+        assert run.call_args_list[1] == mock.call(
+            [
+                interpreter,
+                "-B",
+                "-I",
+                "-c",
+                module._ROLE_FOUNDATIONS_SCOPED_RESERVE,
+                str(plugin / "shared"),
+            ],
+            repository,
+            context.home,
+            request,
+        )
+    else:
+        with pytest.raises(
+            module.lib.RecipeError, match="verified Aquarium Python runtime"
+        ):
+            module._role_foundations_scoped_reserve(*args)
+        assert run.call_count == 1
+    assert run.call_args_list[0] == mock.call(
+        [context.python, "-I", str(runner), "inspect"],
+        repository,
+        context.home,
+    )
+
+
+def test_podway_upgrade_install_failure_leaves_no_candidate_and_retries(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import guest_main
+    import podway_upgrade
+
+    monkeypatch.syspath_prepend(str(REPOSITORY / "tests/vm"))
+    import run_acceptance as driver
+
+    root = tmp_path.resolve()
+    results = root / "results"
+    results.mkdir()
+    (results / "capture.json").write_text('{"exit":0}')
+    request = root / "request.json"
+    request.write_text('{"separate_candidate_fixtures":false}')
+    before = request.read_bytes()
+    run_root = root / "acceptance-run"
+    run_root.mkdir()
+    for name in driver.FIXTURES:
+        fixture = run_root / name
+        (fixture / ".git").mkdir(parents=True)
+        (fixture / "README.md").write_text(name)
+    lock = root / "fixture-requirements.txt"
+    lock.write_text("pinned\n")
+    context = SimpleNamespace(
+        root=root,
+        python="/fixture/python",
+        inputs={
+            "fixture_requirements": lock.name,
+            "podway_upgrade": {"version": "v0.2.19"},
+        },
+    )
+    observed = {"identity": {"result": {"version": "v0.2.19"}}}
+    monkeypatch.setattr(guest_main.lib, "guard", lambda *_: None)
+    monkeypatch.setattr(guest_main.lib, "results_directory", lambda *_: results)
+    monkeypatch.setattr(guest_main, "acceptance_request", lambda *_: request)
+    monkeypatch.setattr(podway_upgrade, "observe_tools", lambda *_: observed)
+    monkeypatch.setattr(
+        driver, "git", lambda *args: "README.md\0" if "--others" not in args else ""
+    )
+
+    def create_venv(python, destination):
+        assert python == context.python
+        destination.mkdir()
+        return destination / "bin/python"
+
+    def install(interpreter, requirements):
+        assert requirements == lock
+        assert not (run_root / "candidate-fixtures").exists()
+        fixture = interpreter.parents[2]
+        if fixture.name == failure:
+            return {"exit": 17, "tail": "simulated install failure"}
+        (fixture / ".venv/installed").write_text("locked dependencies")
+        return {"exit": 0, "tail": ""}
+
+    monkeypatch.setattr(guest_main.lib, "create_venv", create_venv)
+    monkeypatch.setattr(guest_main.lib, "pip_install_locked", install)
+    failure = driver.FIXTURES[1]
+    with pytest.raises(
+        guest_main.lib.RecipeError, match=r"fixture dependencies failed.*exit 17"
+    ):
+        guest_main.run_release_acceptance(context, "podway-upgrade", "")
+    assert request.read_bytes() == before
+    assert not (results / "podway-upgrade.json").exists()
+    assert {path.name for path in run_root.iterdir()} == set(driver.FIXTURES)
+
+    failure = None
+    assert guest_main.run_release_acceptance(context, "podway-upgrade", "") == 0
+    assert json.loads(request.read_bytes())["separate_candidate_fixtures"] is True
+    assert json.loads((results / "podway-upgrade.json").read_bytes()) == observed
+    for name in driver.FIXTURES:
+        assert (run_root / "candidate-fixtures" / name / ".venv/installed").is_file()
+        assert not (run_root / name / ".venv").exists()
+    assert not list(run_root.glob(".candidate-fixtures-*"))
+
+
 def test_role_foundations_guest_dispatch_and_fixture_lifecycle(
     role_foundations_fixture, monkeypatch
 ):

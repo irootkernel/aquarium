@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -202,32 +203,42 @@ def fixture_path(request, root, name):
     )
 
 
-def prepare_candidate_fixtures(request, root):
-    """Copy Git work without copying the original writer's ignored runtime."""
+def prepare_candidate_fixtures(request, root, *, prepare=None):
+    """Publish copied Git work only after every fixture is ready."""
     require(
         not request.get("separate_candidate_fixtures"),
         "candidate fixtures already prepared",
     )
     destination = root / "candidate-fixtures"
-    require(not destination.exists(), "preserve partially prepared candidate fixtures")
-    destination.mkdir()
-    for name in FIXTURES:
-        source = root / name
-        target = destination / name
-        target.mkdir()
-        shutil.copytree(source / ".git", target / ".git", symlinks=True)
-        names = set(git(source, "ls-files", "-z").split("\0")) | set(
-            git(source, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
-        )
-        for relative in sorted(names - {""}):
-            path = source / relative
-            require(
-                path.is_file() and not path.is_symlink(),
-                "unsafe candidate fixture input",
+    require(
+        not destination.exists() and not destination.is_symlink(),
+        "preserve existing candidate fixtures",
+    )
+    with tempfile.TemporaryDirectory(prefix=".candidate-fixtures-", dir=root) as work:
+        staged = Path(work) / destination.name
+        staged.mkdir()
+        for name in FIXTURES:
+            source = root / name
+            target = staged / name
+            target.mkdir()
+            shutil.copytree(source / ".git", target / ".git", symlinks=True)
+            names = set(git(source, "ls-files", "-z").split("\0")) | set(
+                git(source, "ls-files", "--others", "--exclude-standard", "-z").split(
+                    "\0"
+                )
             )
-            output = target / relative
-            output.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, output)
+            for relative in sorted(names - {""}):
+                path = source / relative
+                require(
+                    path.is_file() and not path.is_symlink(),
+                    "unsafe candidate fixture input",
+                )
+                output = target / relative
+                output.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, output)
+            if prepare is not None:
+                prepare(target)
+        staged.rename(destination)
     return destination
 
 

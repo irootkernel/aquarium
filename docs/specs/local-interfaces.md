@@ -30,7 +30,8 @@ locking, runtime installation, and retention rules are owned by the
 
 ## Managed Podway Procedures
 
-Each managed Base and Default Group has native document version `"1"`.
+The managed Design and War Room Bases have native document version `"2"`.
+The other managed Bases and all Default Groups have version `"1"`.
 The member IDs are their filename stems. The v3 binding pins both native
 tuples and both raw sources. Managed source updates apply only to successors.
 

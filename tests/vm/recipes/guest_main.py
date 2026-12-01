@@ -718,18 +718,8 @@ def _role_foundations_scoped_design(context, installed):
         raise lib.RecipeError(
             "installed Design pair or selected Group differs from the seal"
         )
-    module = installed("shared/adaptive_execution.py")
-    checked = _role_foundations_command(
-        [
-            context.python,
-            "-B",
-            "-c",
-            _ROLE_FOUNDATIONS_SCOPED_RESERVE,
-            str(module.parent),
-        ],
-        fixture,
-        context.home,
-        {"binding": pair, "observation": selected},
+    checked = _role_foundations_scoped_reserve(
+        context, installed, fixture, {"binding": pair, "observation": selected}
     )
     if (
         checked["exit_code"] != 0
@@ -749,6 +739,41 @@ def _role_foundations_scoped_design(context, installed):
         "role_checks": checked["output"],
         "read_only_preimage": before,
     }
+
+
+def _role_foundations_scoped_reserve(context, installed, fixture, request):
+    runner = installed("tools/aquarium-python/runtime.py")
+    installed("tools/aquarium-python/requirements.txt")
+    runtime = _role_foundations_command(
+        [context.python, "-I", str(runner), "inspect"], fixture, context.home
+    )
+    runtime_info = runtime["output"]
+    interpreter = (
+        runtime_info.get("interpreter") if isinstance(runtime_info, dict) else None
+    )
+    if (
+        runtime["exit_code"] != 0
+        or not isinstance(interpreter, str)
+        or not Path(interpreter).is_absolute()
+        or runtime_info.get("status") != "current"
+    ):
+        raise lib.RecipeError(
+            "scoped Design requires the verified Aquarium Python runtime"
+        )
+    module = installed("shared/adaptive_execution.py")
+    return _role_foundations_command(
+        [
+            interpreter,
+            "-B",
+            "-I",
+            "-c",
+            _ROLE_FOUNDATIONS_SCOPED_RESERVE,
+            str(module.parent),
+        ],
+        fixture,
+        context.home,
+        request,
+    )
 
 
 _ROLE_FOUNDATIONS_SCOPED_RESERVE = """
@@ -3810,14 +3835,18 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             )
         tools = podway_upgrade.observe_tools(context, "candidate")
         document = request_json()
-        driver_module.prepare_candidate_fixtures(document, run_root)
-        for name in driver_module.FIXTURES:
-            environment = lib.create_venv(
-                context.python, run_root / "candidate-fixtures" / name / ".venv"
-            )
-            lib.pip_install_locked(
-                environment, context.root / context.inputs["fixture_requirements"]
-            )
+        lock = context.root / context.inputs["fixture_requirements"]
+
+        def prepare(fixture):
+            environment = lib.create_venv(context.python, fixture / ".venv")
+            install = lib.pip_install_locked(environment, lock)
+            if install["exit"] != 0:
+                raise lib.RecipeError(
+                    f"hash-locked candidate fixture dependencies failed for {fixture.name} "
+                    f"(exit {install['exit']})"
+                )
+
+        driver_module.prepare_candidate_fixtures(document, run_root, prepare=prepare)
         document["separate_candidate_fixtures"] = True
         document["podway_contract_generation"] = 2
         document["podway_version"] = context.inputs["podway_upgrade"]["version"]

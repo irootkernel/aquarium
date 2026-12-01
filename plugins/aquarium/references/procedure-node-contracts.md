@@ -7,8 +7,9 @@ approved target and original authorities. Read selected complete values through
 A transition does not select evidence by itself.
 
 The [five managed exemplars](adaptive-procedures.md#managed-base-and-group-exemplars)
-use Base `podway.procedure/v3` and `podway.execution-group/v1`. Each file has
-native document version `"1"`. The unskippable Anchor precedes activation
+use Base `podway.procedure/v3` and `podway.execution-group/v1`. The Design and
+War Room Bases have native document version `"2"`. The other Bases and all
+Default Groups have version `"1"`. The unskippable Anchor precedes activation
 and the unique Group `return-group-result` terminal supplies the Base's declared
 result items. Use `scope: local`, `scope: plan` and `scope: execution_result` for
 native evidence and guards. The immutable Base continuation owns approvals,

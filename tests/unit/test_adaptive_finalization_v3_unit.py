@@ -562,35 +562,55 @@ def test_master_new_commit_rejects_scope_drift_before_records_or_stage(
     assert not scoped_owner_path(tmp_path, WORKSPACE, grant["id"]).exists()
 
 
-def test_design_application_routes_the_approved_document_callback_under_lock(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize("no_change", [False, True])
+def test_document_application_reconciles_write_or_approved_no_change(
+    tmp_path, monkeypatch, no_change
 ):
     from adaptive_design import application
-    from adaptive_execution import scoped_store_lock
+    from adaptive_execution import scoped_effect_gate, scoped_store_lock
 
     inputs = guarded_effect(
         tmp_path,
         monkeypatch,
         kind="document",
-        node="apply-documents",
+        node="document" if no_change else "apply-documents",
     )
-    client, observation, _, grant = inputs
+    client, observation, packet, grant = inputs
     monkeypatch.setattr("adaptive_finalization.scoped_owner_inputs", lambda **_: inputs)
     targets = {
         "approved.txt": {"before": None, "after": grant["after"]["approved.txt"]}
     }
-    proposal = {"diff": "exact approved document patch", "targets": targets}
+    proposal = {
+        "diff": "--- /dev/null\n+++ b/approved.txt\n@@ -0,0 +1 @@\n+approved\n",
+        "targets": targets,
+    }
+    if no_change:
+        grant.update(paths=[], before=scoped_git_images(tmp_path, []), after={})
+        proposal = {
+            "diff": "",
+            "targets": {},
+            "no_change": True,
+            "reason": "No document is due.",
+        }
+    monkeypatch.setattr(
+        "adaptive_execution.scoped_evidence",
+        lambda *_: [
+            {"detail": {"item": name}, "value": sha256(proposal["diff"].encode())}
+            for name in ("approved-diff-digest", "proposed-diff-digest")
+        ],
+    )
     approval = {"source": "user", "decision": "approved", "proposal": proposal}
     scoped = {
         "client": client,
         "roots": [],
-        "entrypoint": "new-feature",
+        "entrypoint": "war-room" if no_change else "new-feature",
         "qualification": {},
         "expected": observation["cursor"],
         "grant_id": grant["id"],
     }
 
     def write(approved):
+        assert not no_change
         assert approved == targets
         with (
             pytest.raises(BundleError, match="holds the Store lock"),
@@ -599,7 +619,7 @@ def test_design_application_routes_the_approved_document_callback_under_lock(
             pytest.fail("document effect must retain the Store lock")
         (tmp_path / "approved.txt").write_bytes(b"approved")
 
-    _, receipt = application(
+    admitted, receipt = application(
         tmp_path,
         proposal,
         approval,
@@ -607,3 +627,7 @@ def test_design_application_routes_the_approved_document_callback_under_lock(
         write_documents=write,
     )
     assert receipt["postimages"] == grant["after"]
+    assert receipt.get("no_change") is (True if no_change else None)
+    packet.update(effect_receipts=[receipt], effect_grants={grant["id"]: admitted})
+    scoped_effect_gate(client, observation, packet, required=True, kind="document")
+    assert (tmp_path / "approved.txt").exists() is not no_change
