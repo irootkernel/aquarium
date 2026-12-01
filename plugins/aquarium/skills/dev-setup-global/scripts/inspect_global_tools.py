@@ -17,7 +17,7 @@ from typing import Any
 
 from inspect_ouroboros import InvalidCodexHome, inspect_ouroboros
 
-SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v10"
+SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v11"
 GLOBAL_COMPONENTS = (
     "mise",
     "sanho",
@@ -887,7 +887,6 @@ def inspect_global(
         "dolgorae": ("use-dolgorae", inspector.DOLGORAE_SKILL_FILES),
         "mulgae": ("use-mulgae", inspector.MULGAE_SKILL_FILES),
         "gaori": ("use-gaori", inspector.GAORI_SKILL_FILES),
-        "sorage": ("use-sorage", inspector.SORAGE_SKILL_FILES),
         "haepari": ("use-haepari", inspector.HAEPARI_SKILL_FILES),
     }
     for name, (skill_name, files) in skill_specs.items():
@@ -896,6 +895,24 @@ def inspect_global(
         raw_tools[name]["agent_skill"] = inspect_canonical_agent_skill(
             inspector, skill_name, files
         )
+    if "sorage" in raw_tools:
+        sorage_skills = {
+            "use-sorage": inspect_canonical_agent_skill(
+                inspector, "use-sorage", inspector.SORAGE_SKILL_FILES
+            ),
+            "start-exchange": inspect_canonical_agent_skill(
+                inspector,
+                "start-exchange",
+                inspector.SORAGE_START_EXCHANGE_SKILL_FILES,
+            ),
+            "join-exchange": inspect_canonical_agent_skill(
+                inspector,
+                "join-exchange",
+                inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES,
+            ),
+        }
+        raw_tools["sorage"]["paired_skills"] = sorage_skills
+        raw_tools["sorage"]["agent_skill"] = sorage_skills["use-sorage"]
     if "gaori" in raw_tools:
         raw_tools["gaori"]["status_skill"] = inspect_canonical_agent_skill(
             inspector, "use-gaori-status", inspector.GAORI_STATUS_SKILL_FILES
@@ -983,6 +1000,7 @@ def inspect_global(
                     entry[key] = raw[key]
             entry["controller"] = raw["controller"]
         if name == "sorage":
+            entry["paired_skills"] = raw["paired_skills"]
             entry["preflight_probe"] = raw["probes"].get(
                 "preflight", inspector.skipped_probe("not_requested")
             )

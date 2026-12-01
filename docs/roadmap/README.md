@@ -102,7 +102,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
 | EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Completed |
 | EPIC-050 | Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1) | Completed |
-| EPIC-051 | Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration | Planned |
+| EPIC-051 | Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration | In Progress |
 
 ## EPIC-000: Independent Tasks
 
@@ -1585,7 +1585,7 @@ macOS VM plus Master's separate skill functional verification before release.
 
 ## EPIC-051: Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** v0.1.24
 
@@ -1647,7 +1647,7 @@ skill functional verification before release.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-241 | Adopt Sorage v0.1.6 floor, 3-skill inspection (`v11`/`v27`), setup contracts, and inspector tests | Raise the Sorage floor to `v0.1.6` (`v0.1.x`), update `tool-catalog.md` and `production-status.md` with published `v0.1.6` digests, 59-tool MCP, one-way schema-17/format-5 upgrade, `HND-027`, `ADR-0041`, `ADR-0038`/`ADR-0039`, and Exchange claim/backup rules; upgrade `inspect_global_tools.py` (`.v11`, `paired_skills`) and `inspect_tools.py` (`.v27`, 17 `trusted_global_skills`, `agent_skills`, `global_skill_readiness`, preserving `use-sorage` as the `readiness_status` gate); update `dev-setup*`, `test_inspect_tools.py`, `test_inspect_global_tools.py`, `mulgae_adoption.py` (`.v11`), and `test_mulgae_adoption_unit.py`; pass `make test`. | Planned | External Sorage `v0.1.6` release; EPIC-035; EPIC-050 |
+| TASK-241 | Adopt Sorage v0.1.6 floor, 3-skill inspection (`v11`/`v27`), setup contracts, and inspector tests | Raise the Sorage floor to `v0.1.6` (`v0.1.x`), update `tool-catalog.md` and `production-status.md` with published `v0.1.6` digests, 59-tool MCP, one-way schema-17/format-5 upgrade, `HND-027`, `ADR-0041`, `ADR-0038`/`ADR-0039`, and Exchange claim/backup rules; upgrade `inspect_global_tools.py` (`.v11`, `paired_skills`) and `inspect_tools.py` (`.v27`, 17 `trusted_global_skills`, `agent_skills`, `global_skill_readiness`, preserving `use-sorage` as the `readiness_status` gate); update `dev-setup*`, `test_inspect_tools.py`, `test_inspect_global_tools.py`, `mulgae_adoption.py` (`.v11`), and `test_mulgae_adoption_unit.py`; pass `make test`. | Completed | External Sorage `v0.1.6` release; EPIC-035; EPIC-050 |
 | TASK-242 | Establish shared Sorage collaboration contract and integrate non-Squad workflows | Add `plugins/aquarium/references/sorage-collaboration.md` defining Channel, Exchange (same-Installation `>= 2` Projects, `exchange_join` resume, unanimous voting + all-requests disposition, 15s join / 30s notice slot), non-self Handoff, and Memo selection, explicit authorization, untrusted peer data, Plan Mode MCP + session keeper versus CLI fallback, Design Regression, and multi-host boundaries; wire concise hooks into Design, Diagnosis, Delivery, Validation, and Release skills plus `evidence-residency.md` without modifying shipped Podway v3 assets; pass `make test`. | Planned | TASK-241 |
 | TASK-243 | Reconcile post-`EPIC-049`/`EPIC-050` `epic-squad`, v3 Channel tests, and `release-squad` dossier with Sorage v0.1.6 | Update `adaptive_channel.py:105` (`v0.1.6+`) while preserving dual-Herdr, `herdr-zcode` SO, and `CHN_TOO_LARGE`/`CHN_INVALID_INPUT` handling; add v3 refusal coverage to `test_adaptive_channel_v3_unit.py` and clean the `0.1.4` fixture in `test_adaptive_channel_unit.py`; update `epic-squad` and `workflow-roles.md` around Sorage `v0.1.6+` Channel and Coordinator-only Exchange with Podway v3 Design Regression settlement gates; reconcile `docs/todo/TODO-RELEASE-PROCEDURES.md` (`EPIC-045`); pass `make test`. | Planned | TASK-242; EPIC-049; EPIC-050 |
 | TASK-244 | Synchronize governance, canonical/public docs, and active VM suites | Update root `AGENTS.md` (`<= 12,288` bytes), canonical specs, architecture/ops docs, `README.md`, `README.ko.md`, `PRIVACY.md`, `TERMS.md`, and `TESTING.md` with prose passes; upgrade `sorage_adoption.py` (3-skill `observe_installation()` shared with `squad_channel.py`), `squad_channel.py`, `host_suites.json`, `fixtures/squad-channel/cases.json`, scenarios (`v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` drills), `test_vm_recipes_unit.py`, and `test_vm_host_bundle_unit.py` while keeping historical `TASK-100` combination pins untouched; pass `make test`. | Planned | TASK-243 |

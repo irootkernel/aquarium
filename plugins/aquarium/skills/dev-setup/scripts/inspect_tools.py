@@ -26,7 +26,7 @@ except ModuleNotFoundError as error:
         raise
     yaml = None  # type: ignore[assignment]
 
-SCHEMA_VERSION = "aquarium-dev-setup-inspection.v26"
+SCHEMA_VERSION = "aquarium-dev-setup-inspection.v27"
 DOLGORAE_INVOCATION_ID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 )
@@ -139,6 +139,14 @@ SORAGE_SKILL_FILES = (
     "references/handoffs.md",
     "references/project-memos.md",
     "references/channels.md",
+)
+SORAGE_START_EXCHANGE_SKILL_FILES = (
+    "SKILL.md",
+    "references/exchange-loop.md",
+)
+SORAGE_JOIN_EXCHANGE_SKILL_FILES = (
+    "SKILL.md",
+    "references/exchange-loop.md",
 )
 HAEPARI_SKILL_FILES = ("SKILL.md",)
 HAEPARI_CAPABILITIES = (
@@ -835,7 +843,7 @@ def supported_sorage_version(version: str | None) -> bool:
     if not version:
         return False
     match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 4)
+    return bool(match and int(match.group(1)) >= 6)
 
 
 def supported_haepari_version(version: str | None) -> bool:
@@ -3693,6 +3701,9 @@ def inspect_sorage(
     include_readiness: bool = False,
     agent_skill: dict[str, Any] | None = None,
     upgrade_preflight_complete: bool = False,
+    *,
+    start_exchange_skill: dict[str, Any] | None = None,
+    join_exchange_skill: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     tool = base_tool("sorage")
     tool["version_supported"] = False
@@ -3702,10 +3713,29 @@ def inspect_sorage(
         "supported": platform.system() == "Darwin"
         and platform.machine() in {"arm64", "aarch64"},
     }
-    tool["agent_skill"] = (
-        agent_skill
-        if agent_skill is not None
-        else inspect_agent_skill("use-sorage", SORAGE_SKILL_FILES)
+    skills = {
+        "use-sorage": (
+            agent_skill
+            if agent_skill is not None
+            else inspect_agent_skill("use-sorage", SORAGE_SKILL_FILES)
+        ),
+        "start-exchange": (
+            start_exchange_skill
+            if start_exchange_skill is not None
+            else trusted_skill_presence("start-exchange")
+        ),
+        "join-exchange": (
+            join_exchange_skill
+            if join_exchange_skill is not None
+            else trusted_skill_presence("join-exchange")
+        ),
+    }
+    tool["agent_skill"] = skills["use-sorage"]
+    tool["agent_skills"] = skills
+    tool["global_skill_readiness"] = (
+        "ready"
+        if all(agent_skill_ready(entry) for entry in skills.values())
+        else "degraded"
     )
     tool["mcp_registration"] = inspect_sorage_mcp(
         repository, tool["executable"], timeout_seconds
@@ -5620,6 +5650,8 @@ def inspect(
             "use-gaori": Path.home() / ".agents/skills/use-gaori",
             "use-gaori-status": Path.home() / ".agents/skills/use-gaori-status",
             "use-sorage": Path.home() / ".agents/skills/use-sorage",
+            "start-exchange": Path.home() / ".agents/skills/start-exchange",
+            "join-exchange": Path.home() / ".agents/skills/join-exchange",
             "use-podway": Path.home() / ".agents/skills/use-podway",
             "create-podway-procedure": Path.home()
             / ".agents/skills/create-podway-procedure",
@@ -5654,6 +5686,8 @@ def inspect(
             timeout_seconds,
             include_readiness=include_sorage,
             agent_skill=trusted_global_skills.get("use-sorage"),
+            start_exchange_skill=trusted_global_skills.get("start-exchange"),
+            join_exchange_skill=trusted_global_skills.get("join-exchange"),
             upgrade_preflight_complete=sorage_upgrade_preflight_complete,
         ),
     }

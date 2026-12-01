@@ -444,9 +444,15 @@ null action. Launcher state is `unsafe` before all other launcher states, then
 `unknown`, `missing`, `managed_outdated`, and `managed_current`.
 
 The global inspector advances to
-`aquarium-dev-setup-global-inspection.v10`. The Podway entry adds
-`paired_skills` for both pinned trees and retains `paired_skill` for
-`use-podway`. Repository v26 reports both canonical presences separately.
+`aquarium-dev-setup-global-inspection.v11`. Following v10's Podway entry
+(`paired_skills` for both pinned trees and retained `paired_skill` for
+`use-podway`), v11 adds `tools.sorage.paired_skills` for `use-sorage`,
+`start-exchange`, and `join-exchange` with independent per-skill status
+visibility while retaining `tools.sorage.paired_skill` for `use-sorage`.
+Repository v27 (following v26 for Podway) expands `trusted_global_skills` to
+17 presence entries and exposes `tools.sorage.agent_skills`, `agent_skill`
+(`use-sorage`), and `global_skill_readiness` while preserving `use-sorage` as
+the sole skill gate for repository `readiness_status`.
 The ledger schema and recorder authority stay unchanged. Version 4 added the default-selected
 and explicitly selectable `tools.aquarium-status` member whose value is the
 runtime inspection envelope above. Version 5 removes Dolgorae's dedicated

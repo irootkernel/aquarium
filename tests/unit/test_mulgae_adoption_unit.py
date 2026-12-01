@@ -260,7 +260,7 @@ def sealed_guest(tmp_path, monkeypatch):
         "registrations": {},
         "controller_running": False,
         "global": {
-            "schema_version": "aquarium-dev-setup-global-inspection.v9",
+            "schema_version": "aquarium-dev-setup-global-inspection.v11",
             "tools": {
                 "herdr-zcode": {
                     "selection_state": "path_matches_canonical",
@@ -1468,7 +1468,7 @@ def test_prevalidation_dispatch_refuses_without_writes(
     assert [bytes_and_mtimes(root) for root in roots] == before
 
 
-@pytest.mark.parametrize("schema", ["v9", "v10", "v99"])
+@pytest.mark.parametrize("schema", ["v9", "v10", "v11", "v99"])
 @pytest.mark.parametrize(
     "fault", [None, "liar-version", "non-offline", "skill-digest", "unverifiable-cli"]
 )

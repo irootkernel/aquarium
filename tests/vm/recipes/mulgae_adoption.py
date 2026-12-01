@@ -845,6 +845,7 @@ def observe_candidate(context):
             if report.get("schema_version") in {
                 "aquarium-dev-setup-global-inspection.v9",
                 "aquarium-dev-setup-global-inspection.v10",
+                "aquarium-dev-setup-global-inspection.v11",
             }:
                 global_tool = report.get("tools", {}).get("herdr-zcode", {})
         result = installed_helper(

@@ -1127,14 +1127,19 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 )
 
     def install_sorage_skill(
-        self, root: Path | None = None, name: str = "use-sorage"
+        self,
+        root: Path | None = None,
+        name: str = "use-sorage",
+        directory_name: str = "use-sorage",
+        files: tuple[str, ...] | None = None,
     ) -> None:
-        skill_root = (root or self.codex_home / "skills") / "use-sorage"
+        skill_root = (root or self.codex_home / "skills") / directory_name
         skill_root.mkdir(parents=True, exist_ok=True)
         skill_root.joinpath("SKILL.md").write_text(
             f"---\nname: {name}\ndescription: test\n---\n", encoding="utf-8"
         )
-        for relative in inspect_tools.SORAGE_SKILL_FILES[1:]:
+        required = files if files is not None else inspect_tools.SORAGE_SKILL_FILES
+        for relative in required[1:]:
             target = skill_root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("Policy reference", encoding="utf-8")
@@ -1142,7 +1147,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
     def install_fake_sorage(
         self,
         *,
-        version: str = "v0.1.4",
+        version: str = "v0.1.6",
         initialized: bool = True,
         registered: bool = True,
         project_status: str = "active",
@@ -1354,7 +1359,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertEqual(completed.stderr, "")
         self.assertEqual(before, after)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v26")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v27")
         self.assertEqual(
             payload["repository"]["worktree"],
             {"conflicted": 0, "staged": 0, "unstaged": 0, "untracked": 0},
@@ -1369,6 +1374,8 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "use-gaori",
                 "use-gaori-status",
                 "use-sorage",
+                "start-exchange",
+                "join-exchange",
                 "use-podway",
                 "create-podway-procedure",
                 "use-haepari",
@@ -1379,6 +1386,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "humanize-korean",
             },
         )
+        self.assertEqual(len(payload["trusted_global_skills"]), 17)
         self.assertTrue(
             all(
                 skill["verification_scope"] == "presence_only"
@@ -1400,21 +1408,53 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
             payload["tools"]["sorage"]["readiness_status"], "not_applicable"
         )
         self.assertEqual(
+            set(payload["tools"]["sorage"]["agent_skills"]),
+            {"use-sorage", "start-exchange", "join-exchange"},
+        )
+        self.assertEqual(
+            payload["tools"]["sorage"]["agent_skill"],
+            payload["tools"]["sorage"]["agent_skills"]["use-sorage"],
+        )
+        self.assertEqual(
+            payload["tools"]["sorage"]["global_skill_readiness"], "degraded"
+        )
+        self.assertEqual(
             payload["tools"]["gaori"]["mcp_registration"]["status"], "unavailable"
         )
         self.assertNotIn("podway", payload["tools"])
 
     def test_sorage_supports_only_stable_v01_releases(self) -> None:
+        self.assertEqual(
+            inspect_tools.SORAGE_SKILL_FILES,
+            (
+                "SKILL.md",
+                "references/handoffs.md",
+                "references/project-memos.md",
+                "references/channels.md",
+            ),
+        )
+        self.assertEqual(
+            inspect_tools.SORAGE_START_EXCHANGE_SKILL_FILES,
+            ("SKILL.md", "references/exchange-loop.md"),
+        )
+        self.assertEqual(
+            inspect_tools.SORAGE_JOIN_EXCHANGE_SKILL_FILES,
+            ("SKILL.md", "references/exchange-loop.md"),
+        )
         for version, supported in (
             ("v0.1.0", False),
             ("v0.1.1", False),
             ("v0.1.2", False),
             ("v0.1.3", False),
-            ("v0.1.4", True),
-            ("0.1.4", True),
-            ("v0.1.4-rc.1", False),
-            ("v0.1.4+build", False),
-            ("v0.1.01", False),
+            ("v0.1.4", False),
+            ("0.1.4", False),
+            ("v0.1.5", False),
+            ("0.1.5", False),
+            ("v0.1.6", True),
+            ("0.1.6", True),
+            ("v0.1.6-rc.1", False),
+            ("v0.1.6+build", False),
+            ("v0.1.06", False),
             ("v0.1.10", True),
             ("0.1.99", True),
             ("v0.1.2-rc.1", False),
@@ -1426,28 +1466,35 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                     inspect_tools.supported_sorage_version(version), supported
                 )
 
-    def test_sorage_v013_stops_before_readiness_probes(self) -> None:
-        self.install_fake_sorage(version="v0.1.3")
-        with (
-            mock.patch.dict(os.environ, self.environment, clear=True),
-            mock.patch.object(inspect_tools.platform, "system", return_value="Darwin"),
-            mock.patch.object(inspect_tools.platform, "machine", return_value="arm64"),
-            mock.patch.object(inspect_tools, "sorage_preflight") as preflight,
-            mock.patch.object(
-                inspect_tools, "json_probe", wraps=inspect_tools.json_probe
-            ) as calls,
-        ):
-            tool = inspect_tools.inspect_sorage(
-                self.repository, NORMAL_PROBE_TIMEOUT_SECONDS, True
-            )
-        self.assertEqual(tool["status"], "degraded")
-        self.assertFalse(tool["version_supported"])
-        self.assertFalse(tool["probes"]["doctor"]["attempted"])
-        self.assertFalse(tool["probes"]["project_resolve"]["attempted"])
-        self.assertEqual(
-            [call.args[0][1] for call in calls.call_args_list], ["version"]
-        )
-        preflight.assert_not_called()
+    def test_sorage_pre_v016_stops_before_readiness_probes(self) -> None:
+        for version in ("v0.1.3", "v0.1.4", "v0.1.5", "v0.2.0"):
+            with self.subTest(version=version):
+                self.install_fake_sorage(version=version)
+                with (
+                    mock.patch.dict(os.environ, self.environment, clear=True),
+                    mock.patch.object(
+                        inspect_tools.platform, "system", return_value="Darwin"
+                    ),
+                    mock.patch.object(
+                        inspect_tools.platform, "machine", return_value="arm64"
+                    ),
+                    mock.patch.object(inspect_tools, "sorage_preflight") as preflight,
+                    mock.patch.object(
+                        inspect_tools, "json_probe", wraps=inspect_tools.json_probe
+                    ) as calls,
+                ):
+                    tool = inspect_tools.inspect_sorage(
+                        self.repository, NORMAL_PROBE_TIMEOUT_SECONDS, True
+                    )
+                self.assertEqual(tool["status"], "degraded")
+                self.assertEqual(tool["readiness_status"], "degraded")
+                self.assertFalse(tool["version_supported"])
+                self.assertFalse(tool["probes"]["doctor"]["attempted"])
+                self.assertFalse(tool["probes"]["project_resolve"]["attempted"])
+                self.assertEqual(
+                    [call.args[0][1] for call in calls.call_args_list], ["version"]
+                )
+                preflight.assert_not_called()
 
     def test_sorage_stderr_refusal_preserves_native_code(self) -> None:
         raw = {
@@ -2112,7 +2159,9 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         sorage = json.loads(completed.stdout)["tools"]["sorage"]
+        self.assertEqual(sorage["status"], "configured")
         self.assertEqual(sorage["readiness_status"], "ready")
+        self.assertEqual(sorage["global_skill_readiness"], "degraded")
         self.assertEqual(
             sorage["agent_skill"],
             {
@@ -2121,6 +2170,64 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "verification_scope": "presence_only",
             },
         )
+        self.assertEqual(sorage["agent_skill"], sorage["agent_skills"]["use-sorage"])
+        self.assertFalse(sorage["agent_skills"]["start-exchange"]["present"])
+        self.assertFalse(sorage["agent_skills"]["join-exchange"]["present"])
+
+    def test_sorage_three_skill_readiness_preserves_use_sorage_gate(self) -> None:
+        self.install_fake_sorage()
+        self.repository.joinpath(".gitignore").write_text(
+            ".sorage/\n", encoding="utf-8"
+        )
+        self.repository.joinpath(".sorage").mkdir()
+        skill_root = self.home / ".agents/skills"
+
+        # Exchange skills present without use-sorage still degrades readiness_status.
+        for exchange_skill, required in (
+            ("start-exchange", inspect_tools.SORAGE_START_EXCHANGE_SKILL_FILES),
+            ("join-exchange", inspect_tools.SORAGE_JOIN_EXCHANGE_SKILL_FILES),
+        ):
+            self.install_sorage_skill(
+                root=skill_root,
+                name=exchange_skill,
+                directory_name=exchange_skill,
+                files=required,
+            )
+        completed = self.inspect(include_sorage=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        sorage = json.loads(completed.stdout)["tools"]["sorage"]
+        self.assertEqual(sorage["status"], "installed")
+        self.assertEqual(sorage["readiness_status"], "degraded")
+        self.assertEqual(sorage["global_skill_readiness"], "degraded")
+        self.assertFalse(sorage["agent_skills"]["use-sorage"]["present"])
+        self.assertTrue(sorage["agent_skills"]["start-exchange"]["present"])
+        self.assertTrue(sorage["agent_skills"]["join-exchange"]["present"])
+
+        # All three present makes both readiness_status and global_skill_readiness ready.
+        self.install_sorage_skill(root=skill_root)
+        completed = self.inspect(include_sorage=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        sorage = json.loads(completed.stdout)["tools"]["sorage"]
+        self.assertEqual(sorage["status"], "configured")
+        self.assertEqual(sorage["readiness_status"], "ready")
+        self.assertEqual(sorage["global_skill_readiness"], "ready")
+        self.assertEqual(sorage["agent_skill"], sorage["agent_skills"]["use-sorage"])
+        self.assertTrue(
+            all(entry["present"] for entry in sorage["agent_skills"].values())
+        )
+
+        # Removing one Exchange skill (or dangling symlink) degrades only global_skill_readiness.
+        shutil.rmtree(skill_root / "join-exchange")
+        skill_root.joinpath("join-exchange").symlink_to(
+            self.base / "missing-join-exchange", target_is_directory=True
+        )
+        completed = self.inspect(include_sorage=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        sorage = json.loads(completed.stdout)["tools"]["sorage"]
+        self.assertEqual(sorage["status"], "configured")
+        self.assertEqual(sorage["readiness_status"], "ready")
+        self.assertEqual(sorage["global_skill_readiness"], "degraded")
+        self.assertFalse(sorage["agent_skills"]["join-exchange"]["present"])
 
     def test_dangling_canonical_sorage_skill_does_not_satisfy_readiness(self) -> None:
         self.install_fake_sorage()
@@ -3849,7 +3956,7 @@ else:
         self.assertEqual(inspection.returncode, 0, inspection.stderr)
         self.assertEqual(
             json.loads(inspection.stdout)["schema_version"],
-            "aquarium-dev-setup-inspection.v26",
+            "aquarium-dev-setup-inspection.v27",
         )
 
     def test_missing_pyyaml_degrades_only_podway_handler_checks(self) -> None:
@@ -6685,7 +6792,7 @@ else:
         self.assertEqual(completed.returncode, 2)
         self.assertEqual(completed.stderr, "")
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v26")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v27")
         self.assertEqual(payload["error"]["code"], "invalid_arguments")
         self.assertTrue(payload["error"]["message"].strip())
 
@@ -7312,6 +7419,8 @@ else:
             "use-herdr-zcode",
             "use-gaori",
             "use-sorage",
+            "start-exchange",
+            "join-exchange",
             "use-podway",
             "use-haepari",
         ):
@@ -7365,6 +7474,14 @@ else:
                 payload["tools"][tool]["agent_skill"],
                 payload["trusted_global_skills"][skill],
             )
+        self.assertEqual(
+            payload["tools"]["sorage"]["agent_skills"],
+            {
+                name: payload["trusted_global_skills"][name]
+                for name in ("use-sorage", "start-exchange", "join-exchange")
+            },
+        )
+        self.assertEqual(payload["tools"]["sorage"]["global_skill_readiness"], "ready")
 
     def test_default_inspection_does_not_call_ouroboros_inspector(self) -> None:
         with mock.patch("inspect_tools.inspect_ouroboros") as ouroboros_inspector:

@@ -853,7 +853,7 @@ class TestInspectGlobalTools:
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v10"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v11"
         assert payload["inspection_scope"] == "user_global"
         assert "repository" not in payload
         for name in (
@@ -867,6 +867,15 @@ class TestInspectGlobalTools:
         ):
             assert "status" in payload["tools"][name]["cli"]
         assert payload["tools"]["sorage"]["cli"]["status"] == "missing"
+        assert set(payload["tools"]["sorage"]["paired_skills"]) == {
+            "use-sorage",
+            "start-exchange",
+            "join-exchange",
+        }
+        assert (
+            payload["tools"]["sorage"]["paired_skill"]
+            == payload["tools"]["sorage"]["paired_skills"]["use-sorage"]
+        )
         assert "status" in payload["tools"]["dolgorae"]
         assert "installation_prerequisites" in payload["tools"]["mulgae"]
         assert payload["tools"]["haepari"]["cli"]["status"] == "missing"
@@ -933,6 +942,94 @@ class TestInspectGlobalTools:
         paired_skill = payload["tools"]["sorage"]["paired_skill"]
         assert paired_skill["status"] == "configured"
         assert paired_skill["installations"][0]["path"] == str(agents_skill)
+        assert paired_skill == payload["tools"]["sorage"]["paired_skills"]["use-sorage"]
+        assert (
+            payload["tools"]["sorage"]["paired_skills"]["start-exchange"]["status"]
+            == "missing"
+        )
+        assert (
+            payload["tools"]["sorage"]["paired_skills"]["join-exchange"]["status"]
+            == "missing"
+        )
+
+    @pytest.mark.parametrize("skill_name", ("start-exchange", "join-exchange"))
+    @pytest.mark.parametrize(
+        "case",
+        ["valid", "missing", "partial", "invalid", "duplicate", "alternate", "symlink"],
+    )
+    def test_sorage_exchange_skills_are_independent(
+        self, skill_name: str, case: str
+    ) -> None:
+        inspector = inspect_global_tools.load_inspector()
+        use_sorage = self.home / ".agents/skills/use-sorage"
+        for relative in inspector.SORAGE_SKILL_FILES:
+            path = use_sorage / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                "---\nname: use-sorage\n---\n"
+                if relative == "SKILL.md"
+                else "Policy reference\n",
+                encoding="utf-8",
+            )
+        other_skill = (
+            "join-exchange" if skill_name == "start-exchange" else "start-exchange"
+        )
+        canonical = self.home / ".agents/skills" / skill_name
+        alternate = self.codex_home / "skills" / skill_name
+        required = (
+            inspector.SORAGE_START_EXCHANGE_SKILL_FILES
+            if skill_name == "start-exchange"
+            else inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES
+        )
+        assert required == ("SKILL.md", "references/exchange-loop.md")
+        if case != "missing":
+            target = alternate if case == "alternate" else canonical
+            target.mkdir(parents=True)
+            declared = "wrong-name" if case == "invalid" else skill_name
+            target.joinpath("SKILL.md").write_text(
+                f"---\nname: {declared}\ndescription: test\n---\n", encoding="utf-8"
+            )
+            if case != "partial":
+                ref = target / "references/exchange-loop.md"
+                ref.parent.mkdir(parents=True, exist_ok=True)
+                ref.write_text("Exchange loop reference\n", encoding="utf-8")
+            if case == "duplicate":
+                alternate.mkdir(parents=True)
+                for relative in required:
+                    dest = alternate / relative
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes((canonical / relative).read_bytes())
+            if case == "symlink":
+                external = self.base / "external-exchange-loop.md"
+                (canonical / "references/exchange-loop.md").rename(external)
+                (canonical / "references/exchange-loop.md").symlink_to(external)
+
+        with mock.patch.dict(os.environ, self.environment, clear=True):
+            payload = inspect_global_tools.inspect_global(
+                str(self.repository), 1.0, components=("sorage",)
+            )
+
+        assert set(payload["tools"]) == {"sorage"}
+        sorage = payload["tools"]["sorage"]
+        assert sorage["cli"]["status"] == "missing"
+        assert sorage["paired_skill"] == sorage["paired_skills"]["use-sorage"]
+        assert sorage["paired_skill"]["status"] == "configured"
+        assert sorage["paired_skills"][other_skill]["status"] == "missing"
+        exchange = sorage["paired_skills"][skill_name]
+        expected = (
+            "configured"
+            if case == "valid"
+            else "missing"
+            if case == "missing"
+            else "degraded"
+        )
+        assert exchange["status"] == expected
+        assert exchange["duplicate"] is (case == "duplicate")
+        assert exchange["canonical_path"] == str(canonical)
+        if case == "valid":
+            files = exchange["installations"][0]["files"]
+            assert [row["path"] for row in files] == list(required)
+            assert all(row["present"] and row["sha256"] for row in files)
 
     @pytest.mark.parametrize(
         "case",
@@ -1008,6 +1105,8 @@ class TestInspectGlobalTools:
         inspector.MULGAE_SKILL_FILES = ()
         inspector.GAORI_SKILL_FILES = ()
         inspector.SORAGE_SKILL_FILES = ()
+        inspector.SORAGE_START_EXCHANGE_SKILL_FILES = ()
+        inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES = ()
         inspector.HAEPARI_SKILL_FILES = ()
         inspector.inspect_haepari_cli.return_value = {
             "status": "missing",
@@ -1119,6 +1218,8 @@ class TestInspectGlobalTools:
         inspector.MULGAE_SKILL_FILES = ()
         inspector.GAORI_SKILL_FILES = ()
         inspector.SORAGE_SKILL_FILES = ()
+        inspector.SORAGE_START_EXCHANGE_SKILL_FILES = ()
+        inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES = ()
         inspector.inspect_dolgorae.return_value = {
             "status": "configured",
             "installed": True,
@@ -1335,7 +1436,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(PROJECT_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v26"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v27"
         assert "deslop" not in payload["tools"]
         assert "ouroboros" not in payload["tools"]
         assert payload["trusted_global_skills"]["deslop"] == {
@@ -1394,7 +1495,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(isolated_script)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v26"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v27"
         assert "error" not in payload
 
     def test_global_inventory_runs_outside_a_git_worktree_without_repository(
@@ -1425,7 +1526,7 @@ class TestInspectGlobalTools:
         sorage.write_text(
             "#!/bin/sh\n"
             'if [ "$1" = "version" ]; then\n'
-            "  printf '%s\\n' '{\"version\":\"v0.1.5\"}'\n"
+            "  printf '%s\\n' '{\"version\":\"v0.1.6\"}'\n"
             "  exit 0\n"
             "fi\n"
             f"touch {doctor_marker}\n"
@@ -1460,7 +1561,10 @@ class TestInspectGlobalTools:
         assert payload["initialization_probe"]["reason"] == "unsupported_runtime"
         assert not doctor_marker.exists()
 
-    @pytest.mark.parametrize("version", ("v0.1.1", "v0.1.3", "v0.1.4-rc.1"))
+    @pytest.mark.parametrize(
+        "version",
+        ("v0.1.1", "v0.1.3", "v0.1.4", "v0.1.5", "v0.1.6-rc.1", "v0.2.0"),
+    )
     def test_sorage_unsupported_version_is_refused_before_doctor(
         self, version: str
     ) -> None:
@@ -1596,7 +1700,7 @@ class TestInspectGlobalTools:
 
         assert completed.returncode == 2
         payload = json.loads(completed.stdout)
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v10"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v11"
         assert payload["error"]["code"] == "invalid_arguments"
 
 
@@ -2103,7 +2207,7 @@ def test_ouroboros_public_cli_accepts_extra_home_and_keeps_v3_shape(
     )
     assert completed.returncode == 0, completed.stdout
     payload = json.loads(completed.stdout)
-    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v10"
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v11"
     result = payload["tools"]["ouroboros"]
     assert {row["home"] for row in result["homes"]} == {
         str(current),

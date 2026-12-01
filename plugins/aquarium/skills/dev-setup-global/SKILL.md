@@ -39,7 +39,7 @@ Read the selected sections of [the shared tool catalog](../../references/tool-ca
 
    For the [herdr-zcode component](../../references/tool-catalog.md#herdr-zcode), report the CLI, offline Desktop, Node/npm prerequisites, and paired skill separately. Use the official selected release and its complete tagged skill tree when present. Report a v0.2.0 local-source comparison with its own provenance.
 
-   Start Sorage with version-only inventory. For selected diagnosis, use native `preflight --json` under the [Sorage catalog](../../references/tool-catalog.md#sorage). Preflight is permitted in Plan Mode; doctor and Project resolution remain execution-phase diagnostics. Only `compatible` admits those operational probes. A fresh home needs approved initialization; an older home needs matching-old-binary backup, verification and a separate restore drill before the approved new-binary `backup run` migration. Keep initialization and migration with global setup; Project mutations and ignore changes remain local.
+   Start Sorage (`v0.1.6+`) with version-only inventory. For selected diagnosis, use native `preflight --json` under the [Sorage catalog](../../references/tool-catalog.md#sorage). Preflight is permitted in Plan Mode; doctor and Project resolution remain execution-phase diagnostics admitted only on `compatible`. A fresh home needs approved initialization; an existing `v0.1.4` or `v0.1.5` (or older `v0.1.x`) home needs matching-prior-binary backup, verification, and a separate restore drill before the one-way `schema 12/16` to `17` and `format 4` to `5` upgrade via approved new-binary `backup run --as-user` (recommended operational procedure rather than a hard CLI precondition), followed by `preflight` (`compatible`), `doctor`, `backup verify`, and `vault verify`. Keep initialization, migration, and 3-skill co-management (`use-sorage`, `start-exchange`, `join-exchange`) with global setup; Project mutations and ignore changes remain local.
 4. Treat `--repository <existing-directory>` only as a compatibility input. Validate that it is an existing directory, but never use it as command or configuration scope, so diagnosis also works outside a Git worktree.
 5. Diagnose local installation, supported version, canonical target, exact-upstream tree, duplicate and symlink state, paired-skill compatibility, services, global MCP, and Ouroboros integration independently.
 6. Do not ask the user to choose install, diagnose, or skip. Report current components without a question and propose actions only for missing, incompatible, unsafe, duplicated, or stale components.
@@ -58,7 +58,7 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
   against the selected installed binary without imposing a fixed version floor.
 
 - Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, and Haepari user-global CLIs.
-- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `use-podway`, `create-podway-procedure`, and `use-haepari` under `~/.agents/skills`.
+- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `start-exchange`, `join-exchange`, `use-podway`, `create-podway-procedure`, and `use-haepari` under `~/.agents/skills`.
 - Mulgae, Gaori, and Sorage user-global MCP registrations.
 - Podway's single Direct CLI identity and Sorage's minimal user-global initialization.
 - Lora's `lore-commits` and `lore-query`, upstream Deslop, Humanizer, and im-not-ai's `humanize-korean` skill.
@@ -70,13 +70,10 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
 
 Do not install provider CLIs, authenticate, read credentials, contact providers, transmit repository source, initialize repository workspaces, change project MCP, edit repository guidance, start tests or reviews, or invoke Ouroboros workflows.
 
-For Podway, `aquarium-dev-setup-global-inspection.v10` exposes both trees at
-`tools.podway.paired_skills` and retains the singular `paired_skill` for
-`use-podway`. Verify the exact v0.2.19 commit, five and six file inventories,
-hashes and canonical targets independently of the selected supported CLI.
-Use the [catalog's Podway pins](../../references/tool-catalog.md#podway) for
-scoped freshness comparison and separately approved acquisition, backup and
-installation. Leave managed repository updates to `$aquarium:dev-setup`.
+`aquarium-dev-setup-global-inspection.v11` exposes multi-skill inventories for Podway and Sorage while retaining singular `paired_skill` aliases (`use-podway` and `use-sorage`):
+
+- For Podway, `tools.podway.paired_skills` exposes both trees (`use-podway`, `create-podway-procedure`). Verify the exact v0.2.19 commit, five and six file inventories, hashes and canonical targets independently of the selected supported CLI using the [catalog's Podway pins](../../references/tool-catalog.md#podway). Leave managed repository updates to `$aquarium:dev-setup`.
+- For Sorage (`v0.1.6+`), `tools.sorage.paired_skills` exposes `use-sorage`, `start-exchange`, and `join-exchange` with independent per-skill status visibility so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness. Select and copy only those three skill directories (`skills/use-sorage`, `skills/start-exchange`, `skills/join-exchange`) via `inspect_skill_inventory.py --skill-path skills/<name>` against the selected `v0.1.6+` release tag commit, excluding orphan `skills/exchange-loop.md`, and install or update all three together under `--component sorage`. Reconnect Sorage MCP (`59` tools) after upgrades.
 
 ## Exact-Upstream and Update Policy
 
@@ -96,7 +93,7 @@ im-not-ai's `humanize-korean` skill also belongs to the active Codex home. Use `
 
 In Plan Mode, perform local and network read-only diagnosis and return exact proposals without mutation. Defer Sorage doctor or initialization checks that may update its database or journal to execution mode.
 
-Start Sorage with version-only inventory. For selected diagnosis, use native `preflight --json` under the [Sorage catalog](../../references/tool-catalog.md#sorage). Preflight is permitted in Plan Mode; doctor and Project resolution remain execution-phase diagnostics. Only `compatible` admits those operational probes. A fresh home needs approved initialization; an older home needs matching-old-binary backup, verification and a separate restore drill before the approved new-binary `backup run` migration. Keep initialization and migration with global setup; Project mutations and ignore changes remain local.
+For Sorage in Plan Mode, run version-only inventory and native `preflight --json` only; defer doctor, initialization, matching-prior-binary backup/restore drills, and approved `v0.1.6+` `backup run --as-user` migration to execution mode under the [Sorage catalog](../../references/tool-catalog.md#sorage).
 
 Before every persistent action:
 
