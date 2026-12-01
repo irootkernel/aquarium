@@ -102,6 +102,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
 | EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Completed |
 | EPIC-050 | Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1) | Completed |
+| EPIC-051 | Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration | Planned |
 
 ## EPIC-000: Independent Tasks
 
@@ -963,7 +964,11 @@ This is a breaking migration for existing edition users. Execute after
 Between `EPIC-030` and `EPIC-050` (Podway `>=v0.2.19`, Procedure v3 + Execution
 Group v1), whichever lands second reconciles the five-host package baseline
 (`TASK-162` if `EPIC-050` lands first; `EPIC-050`'s `TASK-238` if `EPIC-030`
-lands first).
+lands first). Likewise, between `EPIC-030` and `EPIC-051` (Sorage `>=v0.1.6`,
+three paired skills `use-sorage`, `start-exchange`, and `join-exchange`, and the
+59-tool MCP surface), whichever lands second reconciles the five-host Sorage
+skill and MCP baseline (`TASK-162` consumes `EPIC-051` Canonical Outcomes when
+`EPIC-051` lands first).
 Preserve existing Codex
 behavior, public workflow names, retained Procedure bytes and admitted sessions;
 verify those requirements against exact candidates. Initial qualification covers
@@ -978,7 +983,7 @@ cutover and Master's overall acceptance.
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-162 | Freeze host capabilities and migration acceptance | Record exact sources and native versions (including completed `EPIC-048` and `EPIC-049` baselines for Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, and dual-runtime Herdr, plus the `EPIC-050` Podway `>=v0.2.19` Procedure v3 + Execution Group v1 baseline if `EPIC-050` completes first; otherwise `EPIC-050`'s `TASK-238` reconciles all five hosts), capability and paired-tool availability, installation/authentication feasibility, edition differences and required migration evidence; expose blocking gaps. | Planned | EPIC-048; EPIC-049 |
+| TASK-162 | Freeze host capabilities and migration acceptance | Record exact sources and native versions (including completed `EPIC-048`, `EPIC-049`, and `EPIC-050` baselines for Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, dual-runtime Herdr, and Podway `>=v0.2.19` Procedure v3 + Execution Group v1, plus the `EPIC-051` Sorage `>=v0.1.6` 3-skill and 59-tool MCP baseline if `EPIC-051` completes first), capability and paired-tool availability, installation/authentication feasibility, edition differences and required migration evidence; expose blocking gaps. | Planned | EPIC-048; EPIC-049 |
 | TASK-163 | Separate shared instructions from host invocation | Define host-neutral entrypoint, implicit-selection and delegation semantics; factor reusable role/phase instructions while preserving public names, native permissions, Procedure bytes and recovery. | Planned | TASK-162 |
 | TASK-164 | Build host packages and preserve Codex behavior | Allocate all five package identities and roots, implement deterministic self-contained packaging, preserve Codex behavior and extend version/full-light release contracts across outputs. | Planned | TASK-163 |
 | TASK-165 | Integrate Claude Code | Implement and verify native skill gates, delegation, agents, MCP, hooks and host-scoped discovery without imposing edition workarounds on shared workflows. | Planned | TASK-164 |
@@ -1357,7 +1362,7 @@ retains the settled temporary dossier.
 
 **Depends On:** EPIC-044; EPIC-050
 
-Delivers only this stage of the four-Epic role-aware workflow change on top of the accepted Podway `>=v0.2.19` (`podway.procedure/v3` + `podway.execution-group/v1`) baseline from `EPIC-050`. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
+Delivers only this stage of the four-Epic role-aware workflow change on top of the accepted Podway `>=v0.2.19` (`podway.procedure/v3` + `podway.execution-group/v1`) baseline from `EPIC-050`. Between `EPIC-045` and `EPIC-051` (Sorage `>=v0.1.6` Channel and Coordinator-only cross-project Exchange), whichever lands second reconciles Release Squad Sorage contracts. Complete affected documentation/reference migration and this Epic's own due integration/installed Validation before actual overall acceptance. Reuse applicable earlier evidence; no program-wide test wall is deferred to EPIC-045.
 
 Release will reuse candidate evidence where Release policy permits and obtain
 the required QA, installed verification and distribution identity evidence for
@@ -1577,3 +1582,73 @@ macOS VM plus Master's separate skill functional verification before release.
 | TASK-238 | Align skills, shared references, release policy, architecture, and canonical/public documentation | Update the 8 Podway workflow skills, setup skills, leaf skill boundaries, shared references (including `formal-agent-orchestration-v1.md`, `epic-squad-execution.md`, `plan-handoff.md`, `haepari-integration.md`), `docs/ops/release-policy.md`, root `AGENTS.md` line 64 (`aquarium-*.yaml`, `12,246 B <= 12,288 B`), `docs/architecture/{workflow-runtime,components,state-and-evidence}.md`, `docs/specs/*`, `docs/implementation-tips/changing-procedures.md` exemplar index, `CHANGELOG.md`, `TESTING.md`, and public/legal docs (reconciling `EPIC-030` if already completed); pass `inspect_docs.py`, `validate.rb`, and doc tests. | Completed | TASK-237 |
 | TASK-239 | Upgrade compatibility gate, runtime qualification, new fixtures, and VM harness (9 suites) | Update `verify_podway_compatibility.py` (`v12`), `podway_runtime_qualification.py` (5 managed pairs including Design/War Room Base `approve-diff`, packaged Epic/Squad pairs, all 5 Design Regression paths, Store 15 refusal + fenced/unfenced `reset --all`, `v0.2.19` HANDS, `delegated-example-v3`), port `agent-interaction` + add `delegated-example-v3` fixtures (`*-default-v3.yaml`), update `tests/vm/{host_bundle,adaptive_cases,run_acceptance}.py` (sealing `v0.2.19` + `use-podway` + `create-podway-procedure` and `v0.2.17` previous across all 9 Podway suites), all VM recipes/scenarios, `Makefile` `PYTHON_FILES`, and update/pass all compatibility/VM unit tests. | Completed | TASK-238 |
 | TASK-240 | Run full local and disposable `/tmp` official v0.2.19 artifact gates, record VM/manual handoff, and close out | Execute full local gates (via Gaori/Make) and disposable `/tmp` checkout official `v0.2.19` `make test-podway-compat` after verified archive fetch, execute or hand off separately authorized UTM VM installed suites and Master manual verification without overclaiming, obtain Master acceptance, promote Canonical Outcomes, and settle the dossier. | Completed | TASK-239 |
+
+## EPIC-051: Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration
+
+**Status:** `Planned`
+
+**Target Release:** v0.1.24
+
+**Depends On:** External Sorage `v0.1.6` release; EPIC-035; EPIC-044; EPIC-049; EPIC-050
+
+Raise Aquarium's minimum supported stable Sorage floor from `v0.1.4` to `v0.1.6`
+(within `v0.1.x`, native Apple Silicon macOS) and update Aquarium's setup
+inspectors, tool catalog, workflow skills and references, documentation,
+regression suites, and active UTM VM recipes for every added, changed, and
+restricted feature across Sorage `v0.1.5` and `v0.1.6`. Co-manage all three
+Sorage `v0.1.6` paired skills (`use-sorage`, `start-exchange`, `join-exchange`)
+under the multi-skill inspector convention established in `EPIC-050`:
+`inspect_global_tools.py` (`.v11`, `tools.sorage.paired_skills` plus a retained
+`paired_skill` alias) and `inspect_tools.py` (`.v27`, 17-entry
+`trusted_global_skills`, `tools.sorage.agent_skills`, an `agent_skill` alias,
+and `global_skill_readiness`, keeping `use-sorage` as the sole skill gate for
+repository `readiness_status`). Adopt the 59-tool MCP catalogue (`35` M9 and
+`24` Exchange tools with `readOnlyHint: true`, 15-second MCP join budget, and
+an automatic MCP session keeper), `HND-027` self-handoff prohibition,
+`ADR-0041` root-safe `VAULT_CONTAINMENT`, legacy `/` binding isolation, `web`
+and `daemon` CLI JSON cutover, `CHN_TOO_LARGE` and `CHN_INVALID_INPUT` staging
+error parity, Project archive and last-binding Exchange claim revocation,
+Exchange backup and restore (`material-revalidate`) boundaries, and `ADR-0038`
+plus `ADR-0039` baseline notes.
+
+Redesign Aquarium's Sorage Channel and Exchange integration through one shared
+workflow reference (`plugins/aquarium/references/sorage-collaboration.md`) that
+delegates broker operations to installed upstream `$use-sorage`,
+`$start-exchange`, and `$join-exchange` without adding an `$aquarium:exchange`
+wrapper skill, duplicating Sorage manuals, or adding Aquarium-only limits.
+Integrate concise explicit-authorization Exchange hooks across Design
+(`new-feature`, `refactor`, `new-project`), Diagnosis (`war-room`), Delivery
+(`epic-squad` CO, `epic-handler`, `task-handler`), Validation (`epic-validator`),
+and Release (`release-handler`) while keeping single-repo leaves and standalone
+reviews out of Exchange initiation, respecting AGY's 24 KB skill-body validator
+warning without creating a quota, and keeping all 21 Podway v3 YAML files, 8
+reusable JSON files, and `known-sources-v3.json` untouched. Reconcile
+post-`EPIC-049` and `EPIC-050` `epic-squad` (and planned `EPIC-045`
+`release-squad`) around Sorage `v0.1.6` Channel across `herdr-tui`, `herdr-core`,
+read-only `herdr-zcode` SO, and linked `herdr-review`, with Coordinator-only
+Exchange ownership wired into Podway v3 Design Regression multi-surface
+settlement gates. Keep root `AGENTS.md` within its `<= 12,288`-byte target and
+reconcile multi-host skill and MCP boundaries bidirectionally with `EPIC-030`
+(`TASK-162`). Every member Task carries its own regression tests so `make test`
+stays green on every commit.
+
+This change is breaking: existing Sorage `v0.1.4` and `v0.1.5` installations
+must complete a matching-prior-binary backup, verification, and separate restore
+drill (using published GitHub Release assets only) before the one-way
+`schema 12/16` to `17` and `format 4` to `5 notices` upgrade, install
+`start-exchange` and `join-exchange` alongside updated `use-sorage`, and
+reconnect Sorage MCP (`35` to `59` tools). Keep host state untouched during
+development and complete installed UTM VM verification (`sorage-adoption` with
+both `v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` rollback drills,
+`squad-channel`, and pre-release `release-acceptance`) plus Master's separate
+skill functional verification before release.
+
+**Detailed SOT:** [Sorage v0.1.6 adoption and collaboration dossier](../todo/TODO-SORAGE-V016.md)
+
+| Task | Title | Summary | Status | Depends On |
+| --- | --- | --- | --- | --- |
+| TASK-241 | Adopt Sorage v0.1.6 floor, 3-skill inspection (`v11`/`v27`), setup contracts, and inspector tests | Raise the Sorage floor to `v0.1.6` (`v0.1.x`), update `tool-catalog.md` and `production-status.md` with published `v0.1.6` digests, 59-tool MCP, one-way schema-17/format-5 upgrade, `HND-027`, `ADR-0041`, `ADR-0038`/`ADR-0039`, and Exchange claim/backup rules; upgrade `inspect_global_tools.py` (`.v11`, `paired_skills`) and `inspect_tools.py` (`.v27`, 17 `trusted_global_skills`, `agent_skills`, `global_skill_readiness`, preserving `use-sorage` as the `readiness_status` gate); update `dev-setup*`, `test_inspect_tools.py`, `test_inspect_global_tools.py`, `mulgae_adoption.py` (`.v11`), and `test_mulgae_adoption_unit.py`; pass `make test`. | Planned | External Sorage `v0.1.6` release; EPIC-035; EPIC-050 |
+| TASK-242 | Establish shared Sorage collaboration contract and integrate non-Squad workflows | Add `plugins/aquarium/references/sorage-collaboration.md` defining Channel, Exchange (same-Installation `>= 2` Projects, `exchange_join` resume, unanimous voting + all-requests disposition, 15s join / 30s notice slot), non-self Handoff, and Memo selection, explicit authorization, untrusted peer data, Plan Mode MCP + session keeper versus CLI fallback, Design Regression, and multi-host boundaries; wire concise hooks into Design, Diagnosis, Delivery, Validation, and Release skills plus `evidence-residency.md` without modifying shipped Podway v3 assets; pass `make test`. | Planned | TASK-241 |
+| TASK-243 | Reconcile post-`EPIC-049`/`EPIC-050` `epic-squad`, v3 Channel tests, and `release-squad` dossier with Sorage v0.1.6 | Update `adaptive_channel.py:105` (`v0.1.6+`) while preserving dual-Herdr, `herdr-zcode` SO, and `CHN_TOO_LARGE`/`CHN_INVALID_INPUT` handling; add v3 refusal coverage to `test_adaptive_channel_v3_unit.py` and clean the `0.1.4` fixture in `test_adaptive_channel_unit.py`; update `epic-squad` and `workflow-roles.md` around Sorage `v0.1.6+` Channel and Coordinator-only Exchange with Podway v3 Design Regression settlement gates; reconcile `docs/todo/TODO-RELEASE-PROCEDURES.md` (`EPIC-045`); pass `make test`. | Planned | TASK-242; EPIC-049; EPIC-050 |
+| TASK-244 | Synchronize governance, canonical/public docs, and active VM suites | Update root `AGENTS.md` (`<= 12,288` bytes), canonical specs, architecture/ops docs, `README.md`, `README.ko.md`, `PRIVACY.md`, `TERMS.md`, and `TESTING.md` with prose passes; upgrade `sorage_adoption.py` (3-skill `observe_installation()` shared with `squad_channel.py`), `squad_channel.py`, `host_suites.json`, `fixtures/squad-channel/cases.json`, scenarios (`v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` drills), `test_vm_recipes_unit.py`, and `test_vm_host_bundle_unit.py` while keeping historical `TASK-100` combination pins untouched; pass `make test`. | Planned | TASK-243 |
+| TASK-245 | Qualify installed Sorage v0.1.6 adoption and collaboration in UTM VM and close out | Run `sorage-adoption` and `squad-channel` in the dedicated UTM macOS VM under separate VM authority (verifying `v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` upgrades and published-binary rollback drills, 3 skills, 59-tool MCP, Plan Mode Exchange, `HND-027`, `ADR-0041`, Squad Channel, and zero-drift restoration; document `mulgae-adoption` `.v11` re-run or reuse rationale); record limits, reconcile `CHANGELOG.md`, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Planned | TASK-244 |

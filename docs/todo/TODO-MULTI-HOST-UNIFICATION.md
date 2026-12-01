@@ -96,7 +96,12 @@ dual-runtime Herdr baseline once for all five hosts. Between `EPIC-030` and
 [`EPIC-050`](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
 (Podway `>=v0.2.19`, Procedure v3 + Execution Group v1), whichever lands second
 reconciles the five-host package baseline (`TASK-162` if `EPIC-050` lands first;
-`EPIC-050`'s `TASK-238` if `EPIC-030` lands first). ZCode's native roles
+`EPIC-050`'s `TASK-238` if `EPIC-030` lands first). Between `EPIC-030` and
+[`EPIC-051`](../roadmap/README.md#epic-051-adopt-sorage-v016-and-redesign-channel-and-exchange-collaboration)
+(Sorage `>=v0.1.6`, three paired skills `use-sorage`, `start-exchange`, and
+`join-exchange`, and the 59-tool MCP surface), whichever lands second reconciles
+the five-host Sorage skill and MCP baseline (`TASK-162` consumes `EPIC-051`
+Canonical Outcomes when `EPIC-051` lands first). ZCode's native roles
 follow verified capabilities; the Herdr ZCode `executor-only` policy owned by
 `$use-herdr-zcode` applies only when using that Herdr integration, not as a
 product-wide ZCode restriction.
@@ -131,7 +136,7 @@ does not supply them.
 
 ### TASK-162: Freeze host capabilities and migration acceptance
 
-- [ ] Refresh source provenance and record exact CLI/runtime and paired-tool versions for all five hosts, consuming completed `EPIC-048` and `EPIC-049` Canonical Outcomes (Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, and `herdr` TUI / `herdr-core` runtime boundaries).
+- [ ] Refresh source provenance and record exact CLI/runtime and paired-tool versions for all five hosts, consuming completed `EPIC-048`, `EPIC-049`, and `EPIC-050` Canonical Outcomes (Mulgae `>=v0.1.28`, `herdr-zcode` + `use-herdr-zcode`, `herdr` TUI / `herdr-core` runtime boundaries, and Podway `>=v0.2.19` Procedure v3 + Execution Group v1) plus `EPIC-051` Canonical Outcomes (Sorage `>=v0.1.6`, `use-sorage`, `start-exchange`, `join-exchange`, and 59-tool MCP) when `EPIC-051` lands first.
 - [ ] Map native entrypoint gates, implicit selection, delegation, questions/goals, agents, hooks, MCP, skill roots and package discovery to primary native sources and observed behavior.
 - [ ] Confirm dedicated UTM installation, authentication and session feasibility, including a supported explicit local-root route where needed.
 - [ ] Record availability of required paired skills and tools, including Podway, Mulgae, `herdr-zcode`, Gaori, Sanho, Sorage and Ouroboros. Missing prerequisites remain explicit blockers; do not vendor or silently substitute them.

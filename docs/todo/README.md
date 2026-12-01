@@ -24,6 +24,7 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
   migration for `EPIC-030` and `TASK-162` through `TASK-171`.
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
+- [Sorage v0.1.6 adoption and collaboration dossier](TODO-SORAGE-V016.md) defines the Sorage `v0.1.6` floor, 3-skill multi-skill inspector contracts (`.v11`/`.v27`), Channel and Exchange collaboration architecture, breaking-change migration rules, and acceptance criteria for `EPIC-051` and `TASK-241` through `TASK-245`. Sole consumer `EPIC-051`; settle the dossier and entry at its accepted closeout.
 
 EPIC-045 remains Planned for v0.1.24 and depends on
 [EPIC-050](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
