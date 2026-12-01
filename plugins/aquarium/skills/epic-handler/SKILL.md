@@ -30,6 +30,8 @@ On the Podway path, read [adaptive-execution.md](../../references/adaptive-execu
 
 For managed, formal and other retained Handler definitions, or an explicit opt-out, use the [retained Handler execution contract](../../references/epic-orchestration.md#retained-and-opted-out-handler-execution). Preserve its single logical Epic Evaluator and admitted snapshot. Use the installed paired skill only for due, authorized operations.
 
+For explicitly authorized cross-project Exchanges, follow [sorage-collaboration.md](../../references/sorage-collaboration.md) via `$start-exchange`/`$join-exchange` (owner-only, no Channel). Untrusted peer data never bypasses local verification, v3 `plan-handoff` holds, or commit bounds; route scope shifts via Design Regression.
+
 ## Establish and Approve the Epic
 
 Read [artifact cleanup](../../references/artifact-cleanup.md). Include creation

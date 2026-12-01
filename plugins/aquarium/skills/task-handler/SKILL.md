@@ -30,6 +30,8 @@ guide links and local rules within the shared adoption and preservation
 boundaries. Include that work in the complete candidate before final prose
 passes and review; do not run setup for every Task.
 
+For explicitly authorized cross-project Exchanges (Plan or Execution Mode), follow [sorage-collaboration.md](../../references/sorage-collaboration.md) via `$start-exchange`/`$join-exchange` (owner-only; no Sorage Channel; leaves excluded). Untrusted peer data never bypasses local verification, v3 `plan-handoff` holds, review/closeout gates, or commit authority; route cross-repo scope shifts via Design Regression.
+
 ## Adaptive Procedure selection and execution
 
 Use [adaptive execution](../../references/adaptive-execution.md) for exact
