@@ -101,7 +101,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-047 | Standardize project setup and test interfaces | Completed |
 | EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
 | EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Completed |
-| EPIC-050 | Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1) | In Progress |
+| EPIC-050 | Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1) | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -1505,7 +1505,7 @@ explicit `unverified` reporting for unavailable guest prerequisites).
 
 ## EPIC-050: Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1)
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** v0.1.24
 
@@ -1566,7 +1566,7 @@ Procedure updates. Keep host state untouched during development, run official
 complete installed upgrade and multi-tool verification in the dedicated UTM
 macOS VM plus Master's separate skill functional verification before release.
 
-**Detailed SOT:** [Podway v0.2.19 adoption dossier](../todo/TODO-PODWAY-0219.md)
+**Canonical Outcomes:** [workflow runtime architecture](../architecture/workflow-runtime.md), [components architecture](../architecture/components.md), [state and evidence](../architecture/state-and-evidence.md), [local interfaces](../specs/local-interfaces.md), [workflow contracts](../specs/workflow-contracts.md), [tool integrations](../specs/tool-integrations.md), [Podway integration](../../plugins/aquarium/references/podway-integration.md), [adaptive procedures](../../plugins/aquarium/references/adaptive-procedures.md), [adaptive execution](../../plugins/aquarium/references/adaptive-execution.md), [procedure node contracts](../../plugins/aquarium/references/procedure-node-contracts.md), [formal agent orchestration](../../plugins/aquarium/references/formal-agent-orchestration-v1.md), [changing procedures exemplar guide](../implementation-tips/changing-procedures.md), [release policy](../ops/release-policy.md), [testing contract](../../TESTING.md), [VM verification guide](../../tests/vm/README.md), and [CHANGELOG](../../CHANGELOG.md).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
@@ -1576,4 +1576,4 @@ macOS VM plus Master's separate skill functional verification before release.
 | TASK-237 | Cut over Podway floor to v0.2.19, adopt dual paired skills, switch inspectors & engine to v3-only, and retire v2 assets | Bump Podway floor to `>=v0.2.19`, upgrade `inspect_tools.py` (`.v26`, Base+Group pairs, `migration_kinds.procedure_v3`, 15-entry `trusted_global_skills` adding `create-podway-procedure`, retire v2 workarounds while preserving `EPIC-048`), upgrade `inspect_global_tools.py` to `.v10` (both `use-podway` 5 files and `create-podway-procedure` 6 files) and `inspect_versions.py`, cut over adaptive admission/execution to v3-only (fail-closed refusal of v1/v2 bindings), retire legacy v2 procedure assets, tighten `tests/validate.rb`, update `fake_podway.py`, and update/pass all affected existing unit tests (`test_inspect_tools.py`, `test_inspect_global_tools.py`, `test_procedure_alignment_contracts.py`, `test_adaptive_*_unit.py`). | Completed | TASK-236 |
 | TASK-238 | Align skills, shared references, release policy, architecture, and canonical/public documentation | Update the 8 Podway workflow skills, setup skills, leaf skill boundaries, shared references (including `formal-agent-orchestration-v1.md`, `epic-squad-execution.md`, `plan-handoff.md`, `haepari-integration.md`), `docs/ops/release-policy.md`, root `AGENTS.md` line 64 (`aquarium-*.yaml`, `12,246 B <= 12,288 B`), `docs/architecture/{workflow-runtime,components,state-and-evidence}.md`, `docs/specs/*`, `docs/implementation-tips/changing-procedures.md` exemplar index, `CHANGELOG.md`, `TESTING.md`, and public/legal docs (reconciling `EPIC-030` if already completed); pass `inspect_docs.py`, `validate.rb`, and doc tests. | Completed | TASK-237 |
 | TASK-239 | Upgrade compatibility gate, runtime qualification, new fixtures, and VM harness (9 suites) | Update `verify_podway_compatibility.py` (`v12`), `podway_runtime_qualification.py` (5 managed pairs including Design/War Room Base `approve-diff`, packaged Epic/Squad pairs, all 5 Design Regression paths, Store 15 refusal + fenced/unfenced `reset --all`, `v0.2.19` HANDS, `delegated-example-v3`), port `agent-interaction` + add `delegated-example-v3` fixtures (`*-default-v3.yaml`), update `tests/vm/{host_bundle,adaptive_cases,run_acceptance}.py` (sealing `v0.2.19` + `use-podway` + `create-podway-procedure` and `v0.2.17` previous across all 9 Podway suites), all VM recipes/scenarios, `Makefile` `PYTHON_FILES`, and update/pass all compatibility/VM unit tests. | Completed | TASK-238 |
-| TASK-240 | Run full local and disposable `/tmp` official v0.2.19 artifact gates, record VM/manual handoff, and close out | Execute full local gates (via Gaori/Make) and disposable `/tmp` checkout official `v0.2.19` `make test-podway-compat` after verified archive fetch, execute or hand off separately authorized UTM VM installed suites and Master manual verification without overclaiming, obtain Master acceptance, promote Canonical Outcomes, and settle the dossier. | Planned | TASK-239 |
+| TASK-240 | Run full local and disposable `/tmp` official v0.2.19 artifact gates, record VM/manual handoff, and close out | Execute full local gates (via Gaori/Make) and disposable `/tmp` checkout official `v0.2.19` `make test-podway-compat` after verified archive fetch, execute or hand off separately authorized UTM VM installed suites and Master manual verification without overclaiming, obtain Master acceptance, promote Canonical Outcomes, and settle the dossier. | Completed | TASK-239 |
