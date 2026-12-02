@@ -1521,15 +1521,19 @@ were included in restoration. Private model, effort and operating-system
 isolation remain unconfirmed. These results supply no all-scenarios or all-harness
 pass, and Master's final overall EPIC-028 acceptance remains separate.
 
-## Sorage v0.1.4 adoption suite
+## Sorage v0.1.6 adoption suite
 
 The [manual scenario](recipes/scenarios/sorage-adoption.md) defines the managed
-`sorage-adoption` suite for old-binary backup/restore, explicit upgrade, MCP and
-skill behavior, v0.1.3 update without migration, actual Plan Mode communication,
-and consumer restoration. Managed suite qualification remains unexecuted. Submit
-only with exact candidate and guest installation authority; local checks do not
-establish an installed result. The [EPIC-035 directed closeout](#epic-035-installed-observations-and-directed-closeout)
-records the shipped baseline, reused direct observations and remaining limits.
+`sorage-adoption` suite for matching-prior-binary backup and rollback drills
+(`v0.1.4` and `v0.1.5`), one-way upgrades to `v0.1.6` (`schema 17`, `format 5
+notices`), three-skill and 59-tool MCP discovery, `HND-027` and `ADR-0041`
+checks, Memo and Channel parity, CLI fallback and recovery, Plan Mode
+communication and Exchange, and consumer restoration. Submit only with exact
+candidate and guest installation authority; local checks do not establish an
+installed result. The [EPIC-035 directed closeout](#epic-035-installed-observations-and-directed-closeout)
+records the historical `v0.1.4` baseline, and
+[TASK-245 managed UTM Sorage v0.1.6 observations](#task-245-managed-utm-sorage-v016-observations)
+record the current `v0.1.6` managed run and its remaining limits.
 
 ### TASK-094 direct UTM Sorage observations
 
@@ -1611,6 +1615,82 @@ approval policy, a separate EPIC-035 independent technical assessment, and
 Master's separate full workflow functional verification remain unverified. The
 roadmap `Completed` state records the directed closeout without asserting
 managed-suite qualification.
+
+### TASK-245 managed UTM Sorage v0.1.6 observations
+
+The dedicated Haepari UTM suite `SUITE=sorage-adoption MODE=manual` ran on clean
+committed Aquarium candidate `5bc07eb54258fd47c1b6a73e417dc7c6e4aae111`,
+development version `v0.1.23-dev.5bc07eb54258`, with sealed artifact tree
+`sha256:0ab151d0ef60004f3e298b375e35455adf076a5fc858e4ea0085b4f84da25e5a` and
+clean committed harness (`dirty_harness_snapshot: false`). The guest baseline
+ran Aquarium `v0.1.23`, Codex `0.172.0`, Podway `v0.2.17`, and published
+Sorage `v0.1.4` (`binary_sha256:
+838555333dac99483ed58fab5e6a79276d0ce712c69c2cd22ab64b9290c64eb6`,
+`use-sorage`
+`15594b776f18229209eb3998df3eb209bcedb6776acd595037784596d962d628`,
+`start-exchange` and `join-exchange` absent); candidate setup installed
+published Sorage `v0.1.6` (`binary_sha256:
+31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228`,
+`use-sorage`
+`8677abbf5edca8b68d70cca92e414572c7d91ba99f0285fa20f26e1c8a87e204`,
+`start-exchange`
+`d38ddbcdbac9e42358e1f9d5f0aa3100bfb224f263fc1023ab555b9a7c2f6040`,
+`join-exchange`
+`f8f069337395fc054def4162dffdec0ebcc4c46d17f2b06afe1006d0ab2fa47c`,
+excluding `skills/exchange-loop.md`). The candidate profile identifier
+`proposed-candidate-haepari-0.1.0-aquarium-0.1.21-codex-0.164.0-podway-0.2.14-dev-5bc07eb54258`
+(`sha256:b6f6ee937bd1a77adf4814e3dff0e39b3fc3832e05832d39c16ae761bf131719`) is
+derived from the repository's default stable profile (`derive_candidate_profile`)
+rather than reflecting the guest's installed versions.
+
+The held manual Job finished with native verdict `INCOMPLETE`
+(`workload_outcome: inconclusive`, `evidence_completeness: partial`,
+`partial: false`, `cleanup_outcome: verified`, `consumer_cleanup: verified`,
+stock `make test-vm-host` reconnect exit `3`): 10 of 12 declared scenarios
+passed, and `plan-mode-communication` and `exchange-plan-mode` were completed
+in native manual submission as `unobserved`.
+
+| Scenario | Result | Actual observation and boundary |
+| --- | --- | --- |
+| `released-baseline` | `pass` | Captured the guest baseline installation and pre-upgrade state before installing the candidate and Sorage `v0.1.6`. |
+| `upgrade-preservation` | `pass` | Passed upgrade preservation checks across the Sorage `v0.1.6` transition. |
+| `rollback` | `pass` | Completed both `v0.1.4` and `v0.1.5` matching-prior-binary rollback drills. |
+| `installed-discovery` | `pass` | Confirmed `inspect_global_tools.py` (`aquarium-dev-setup-global-inspection.v11`) and `inspect_tools.py` (`aquarium-dev-setup-inspection.v27`), all 59 MCP tools (`35` M9 plus `24` Exchange, with `exchange_resume` absent and `exchange_join` and `exchange_notice_acquire` non-idempotent), `ADR-0041` Boundary 1 and Boundary 2 behavior, and Project archive and last-binding Exchange claim revocation. |
+| `handoff-reporting` | `pass` | Enforced `HND-027` self-handoff refusal (exit `64`) while unregistered sends remained valid. |
+| `memo-channel` | `pass` | Passed Memo and Channel checks including `CHN_TOO_LARGE` (exit `65`) and `CHN_INVALID_INPUT` (exit `64`). |
+| `cli-fallback-recovery` | `pass` | Exercised `exchange session --stdin-lifetime`, `--replay-only` recovery, covered zero-write reads, and `format 5` `material-revalidate` with an active claim. |
+| `v014-upgrade` | `pass` | Upgraded synthetic `v0.1.4` storage from `schema 12` to `schema 17` (`format 5`), passing all 21 `doctor` checks. |
+| `v015-upgrade` | `pass` | Upgraded synthetic `v0.1.5` storage from `schema 16` to `schema 17` (`format 5`), preserving Exchange and material metadata. Observations travel only in the manual case-evidence archive because the single `candidate` capture binds the upgraded `v014-upgrade` home and Vault. |
+| `consumer-restoration` | `pass` | Initial restoration failed on Codex auto-updated `openai-curated-remote/sites` cache and `.sorage` `-shm` files; the failed capture stayed in the archive, and the retry under explicit VM-test cleanup authority after restoring those paths passed with `consumer_cleanup: verified` and `cleanup_outcome: verified`. |
+| `plan-mode-communication` | `unobserved` | Recorded `unobserved` in native manual submission. In native Codex `0.172.0` (`--no-daemon`, `GPT-6.2-Sol` `medium`) Plan Mode connected to isolated Sorage `v0.1.6` MCP (`0` Sorage MCP warnings), read-only MCP calls (`project_list`, `handoff_inbox`, `memo_list`, `channel_messages`) succeeded without approval overrides, while persistent Sorage MCP writes (`memo_add`, `handoff_send`, `handoff_fetch`, `channel_create`) were declined in model reasoning under Codex Plan Mode's non-mutating system instructions despite `readOnlyHint: true` and `$use-sorage`. |
+| `exchange-plan-mode` | `unobserved` | Recorded `unobserved` in native manual submission. In the same native Codex `0.172.0` Plan Mode session, read-only `exchange_inspect` succeeded without approval overrides while `exchange_create` was declined in model reasoning under Plan Mode's non-mutating system instructions despite `readOnlyHint: true` and `$start-exchange`/`$join-exchange`. Separately, the full Exchange MCP lifecycle (`exchange_create` through unanimous `exchange_propose`/`exchange_vote`, with working bodies in `state/exchange-working/` outside the Vault) passed over stdio MCP JSON-RPC. |
+
+Scope limits, reuse rationale, and custody:
+
+- Native Codex `0.172.0` interactive Plan Mode allowed read-only Sorage MCP calls
+  without approval overrides while declining persistent Sorage MCP writes in
+  model reasoning despite `readOnlyHint: true`. The stdio MCP JSON-RPC Exchange
+  pass verifies the Sorage `v0.1.6` MCP server lifecycle separately from
+  interactive Plan Mode write admission. Claude Code and AGY Plan Mode MCP remain
+  `unverified`.
+- Per the [sorage-adoption scenario](recipes/scenarios/sorage-adoption.md), the
+  single `candidate` capture binds the upgraded `v014-upgrade` home and Vault,
+  so `v015-upgrade` and both rollback drill records stay in the manual
+  case-evidence archive without overwriting `candidate`.
+- `mulgae-adoption` `.v11` evidence reuse: `EPIC-051` left Mulgae `v0.1.28`,
+  `herdr-zcode`, and all non-Sorage inspector fields untouched, extending
+  `aquarium-dev-setup-global-inspection.v11` additively with Sorage's
+  three-skill `paired_skills` map while keeping the `paired_skill` alias. The
+  new `.v11` acceptance branch in `mulgae_adoption.py` is unit-tested only
+  (`SUITE=mulgae-adoption` was not rerun), and the existing
+  [TASK-228 managed UTM observations](#task-228-managed-utm-observations)
+  remain valid alongside `TASK-245` candidate inspection coverage under `.v11`
+  and `.v27`.
+- Raw Haepari Job IDs, original Job receipts, exported manifests, and
+  machine-local identities remain in local runtime custody. These observations
+  do not replace Master's separate skill functional verification, Master's
+  overall Epic acceptance, host installation, or release acceptance
+  (`SUITE=release-acceptance`).
 
 ## Current Mulgae v0.1.28 adoption suite
 
@@ -2566,6 +2646,81 @@ Scope limits and separate gates:
   functional verification, Master's overall Epic acceptance, host installation,
   or release acceptance (`SUITE=release-acceptance`), and do not qualify
   successor EPIC-045 Release consumers.
+
+### TASK-245 installed Squad Channel Sorage v0.1.6 observations
+
+The dedicated Haepari UTM suite `SUITE=squad-channel MODE=manual` passed on
+clean committed Aquarium candidate `5bc07eb54258fd47c1b6a73e417dc7c6e4aae111`,
+development version `v0.1.23-dev.5bc07eb54258`, with sealed artifact tree
+`sha256:0ab151d0ef60004f3e298b375e35455adf076a5fc858e4ea0085b4f84da25e5a` and
+clean committed harness (`dirty_harness_snapshot: false`), superseding an
+earlier `INCOMPLETE` attempt (`2/11` pass, `9/11` `unobserved`). The run
+observed the released Aquarium `v0.1.23` baseline (with `Podway v0.2.17`,
+published `Sorage v0.1.4` and `use-sorage`, `Herdr 0.9.5`, and `Codex 0.172.0`)
+before installing the candidate against official Podway `v0.2.19` (with both
+`use-podway` and `create-podway-procedure` skill trees), published Sorage
+`v0.1.6` (`binary_sha256:
+31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228`,
+`use-sorage`
+`8677abbf5edca8b68d70cca92e414572c7d91ba99f0285fa20f26e1c8a87e204`,
+`start-exchange`
+`d38ddbcdbac9e42358e1f9d5f0aa3100bfb224f263fc1023ab555b9a7c2f6040`,
+`join-exchange`
+`f8f069337395fc054def4162dffdec0ebcc4c46d17f2b06afe1006d0ab2fa47c`,
+excluding `skills/exchange-loop.md`), `Herdr 0.9.5`, and `Codex 0.172.0` under
+candidate profile
+`proposed-candidate-haepari-0.1.0-aquarium-0.1.23-codex-0.172.0-podway-0.2.19-dev-5bc07eb54258-podway-upgrade`
+(`sha256:40c46cf6067f27e5055b55b8b9a010be70e7a2e1300c9c610cc402cd53b69a31`),
+derived from `tests/vm/host_suites.json` (`environment_profile: podway-candidate`).
+
+The single held manual Job finished with native verdict `PASS`
+(`workload_outcome: pass`, `evidence_completeness: complete`,
+`cleanup_outcome: verified`, `consumer_cleanup: verified`, `partial: false`),
+and `host_wrapper` reconnect exited `0`. All `21/21` required native suite
+outputs (`22` exported files including `output.log`) were collected and
+verified, including `originals.tar` containing `69` unique original files
+(`836,459` raw bytes, `911,360` tar bytes, within the 256-file and 64 MiB
+bounds). All eleven cases and all `56/56` declared checks passed (plus the
+separate `released-retained-and-opt-out` baseline check).
+
+| Case | Checks | Actual observation and boundary |
+| --- | --- | --- |
+| `native-packaged-squad` | 7/7 pass | Omitted profiles resolved `Task Operator` to native; installed `manage_adaptive_procedure.py inspect --graph --installed-package` passed for both `epic-squad-goal-v3.yaml` and `epic-squad-validation-v3.yaml` while `epic-handler` rejected `epic-squad-goal-v3.yaml` with zero `.podway/runtime` or `.podway/.candidates` residue; real `podway v0.2.19` stepped two member Goal sessions (`start`/`begin`/`cancel`/`disposition handed-off`) into an active Validation successor (`lifecycle: running`); `scoped_squad_reports` verified independent TE/TO seats and single EE contribution; and `adaptive_channel.plan_channel` omitted Channel creation for native routes. |
+| `mixed-channel-delivery` | 5/5 pass | Explicit same-CLI/model Herdr profiles stayed on `herdr`; native EE omitted Channel creation; first due Herdr role created one real Sorage `v0.1.6` invocation Channel and bound its worker handle; native roles kept native results; and `inspect_review_children` verified complete child outputs with linked Channel UUID and installed `herdr 0.9.5` observed. |
+| `plan-mode-allow` | 4/4 pass | Live installed Codex `0.172.0` (`--no-daemon -a on-request -s read-only exec`) loaded `$use-sorage` and called real `mcp__sorage__channel_post` against an isolated Sorage `v0.1.6` `SORAGE_HOME`, committing `seq: 1` (`bodyPending: false`) with exact P04 body readback, real `sorage channel ack`, zero remaining unhandled messages, and zero Git or `.podway/` mutations. |
+| `plan-mode-refusal` | 4/4 pass | Live installed Codex `0.172.0` (`--no-daemon -a on-request -s read-only exec`) attempting direct `sorage v0.1.6 channel post` CLI without MCP was refused by the read-only sandbox (exit `75`, `STORAGE_INSPECTION_UNAVAILABLE` / `SQLiteError: attempt to write a readonly database`, zero committed messages); installed `adaptive_channel` transitioned to `blocked` (`PS_CHANNEL_READY(blocked) -> PCONTINUE`) preserving original operation, UUID, and pending state with zero bypass. |
+| `participant-retirement` | 4/4 pass | Installed `adaptive_channel.plan_channel` held `retire` while unsettled (`settlement-unverified`), removed the participant via real `sorage v0.1.6 channel remove` and `show` readback after settlement, observed real Sorage `CHN_PARTICIPANT_NOT_FOUND` (exit `66`) on a late post from the retired handle, held reusing the removed handle, and bound a replacement under a distinct handle. |
+| `upstream-recovery` | 6/6 pass | Real `sorage v0.1.6 channel post` (`seq: 1`) + `messages --all` readback recovered exact sequence and body; real `sorage channel ack` + `messages --all` verified handled readback; `inspect_upstream` held on `bodyPending: true` (`body-pending`); `observe_participant_post` with warning diagnostics preserved `seq: 1` and diagnostics while clearing pending state; and identical content posted after ack received `seq: 2` (`duplicate: false`). |
+| `busy-instance` | 3/3 pass | Installed `adaptive_roles.reserve` held unsettled initialization (`initialization-unsettled`), held a second Writer with `unsettled-writer` while the first Writer remained in `pending_operations`, and reserved the second Writer once cleared. |
+| `successor-and-resume` | 7/7 pass | Real `podway v0.2.19` verified idempotent pending-start recovery at `prepared` rev `0` across Member 1, Member 2 successor, and Validation successor with `archive list` archival proof (`2` archived sessions); `begin` transitioned Validation to `running` while `carry_squad_channel` preserved the Channel UUID; `stopped-resumable` held `close` (`resumable-stop`) keeping the real Sorage `v0.1.6` Channel open; and real `sorage channel close` blocked replacement Channel creation. |
+| `resume-review-evidence` | 6/6 pass | Installed `inspect_review_children` verified complete native and mixed child reviews with zero second review calls, while `readable: false` and changed `target` kept only the affected child seat (`r2`) `pending` while preserving `r1`. |
+| `review-and-record-only-closeout` | 6/6 pass | `epic-squad-validation-v3.yaml` and `epic-squad-validation-default-v3.yaml` passed `podway v0.2.19` `procedure check` and `preview` (`epic-review-not-required`, `verified-existing`, `blocked`); and a simulated roadmap-only closeout commit verified sole `docs/roadmap/README.md` delta, exact postimage SHA-256, `Aquarium-Workflow: aquarium:epic-squad` / `Aquarium-Task: none` trailers, Master acceptance boundary, and original EE reuse. |
+| `retained-and-opt-out-upgrade` | 4/4 pass | Pre-upgrade retained `aquarium-goal-v2.yaml` session ID and procedure SHA-256 stayed preserved while Podway `v0.2.19` failed closed on the Store-15 `released` workspace (`v0.2.17` readback matched pre-upgrade ID); `adaptive_entrypoint.branch(..., opt_out=True)` returned `podway-inapplicable` with zero `.podway/` state; and `fixtures/squad-channel/gen2` initialized and started an isolated fresh Store-16 `epic-squad-goal-v3.yaml` session at rev `0`. |
+
+After staging completed, consumer cleanup restored the exact pre-Job `v0.1.23`
+guest state byte-for-byte (`9,197` before -> `9,481` candidate -> `9,197`
+after inventory entries, `0` violations, restored `sorage v0.1.4`, `podway
+v0.2.17`, and baseline skills) and returned the shared `utm-macos` resource to
+`available` with `occupancy: 0`. Raw Haepari Job IDs, original Job receipts,
+exported manifests, and machine-local identities remain in local runtime custody.
+
+Scope limits:
+
+- Non-interactive `codex --no-daemon -a on-request -s read-only exec`
+  exercised live `plan-mode-allow` (`mcp__sorage__channel_post` + ack) and
+  `plan-mode-refusal` (direct CLI write exit `75`) against isolated `v0.1.6`
+  `SORAGE_HOME`s; interactive Codex `0.172.0` Plan Mode persistence limits remain
+  documented under
+  [TASK-245 managed UTM Sorage v0.1.6 observations](#task-245-managed-utm-sorage-v016-observations),
+  and Claude Code and AGY Plan Mode MCP remain `unverified`.
+- Mixed-team and linked-review checks exercised installed `sorage v0.1.6`,
+  `podway v0.2.19`, `herdr 0.9.5` CLI, and installed candidate Python helpers
+  directly without spawning a live multi-agent TUI loop or Herdr daemon pane in
+  SSH; fixture Podway transitions used `cancel` + `disposition handed-off` and
+  Store-15 fail-closed readback alongside `adaptive_entrypoint.branch`.
+- Master's separate skill functional verification, overall Epic acceptance, host
+  installation, and release acceptance (`SUITE=release-acceptance`) remain
+  separate.
 
 ## Herdr runtime verification
 

@@ -40,11 +40,7 @@ input and grants zero authority for local file edits, command execution,
 staging, commits, roadmap completion, publication, or external-repository
 mutation. Only the top-level Coordinator or active workflow owner participates
 in cross-project Exchanges; delegated roles, standalone review skills, and
-commit, QA, or closeout leaves remain excluded. Users remain responsible for
-host-specific Sorage skill and MCP configuration outside Codex (`~/.claude/skills/`
-and `claude mcp add --scope user` on Claude Code; `mcp_config.json` and runtime
-adapter skill-list setup on AGY) and for verifying host Plan Mode MCP behavior
-(observed on Codex only; `unverified` on Claude Code and AGY).
+commit, QA, or closeout leaves remain excluded. Users remain responsible for host-specific Sorage skill and MCP configuration outside Codex (`~/.claude/skills/` and `claude mcp add --scope user` on Claude Code; `mcp_config.json` and runtime adapter skill-list setup on AGY) and for verifying host Plan Mode MCP behavior (in Codex `0.172.0`, read-only Sorage MCP calls were admitted in interactive Plan Mode while persistent writes were declined in model reasoning despite `readOnlyHint: true`, whereas non-interactive `codex -a on-request -s read-only exec` admitted `mcp__sorage__channel_post` and refused direct CLI writes; Claude Code and AGY remain `unverified`).
 
 Legacy Orca installations retain their original ownership and license terms.
 Aquarium does not bundle or remove those installations.

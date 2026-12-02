@@ -1,8 +1,6 @@
 # Sorage v0.1.6 installed adoption
 
-This manual suite is pending `TASK-245` qualification (`authorization_reference`:
-`epic-051-explicit-vm-test-authority`). Preparation and restoration observations
-are not functional acceptance. Use one managed Haepari Job and the existing guest
+This manual suite was exercised on clean candidate `5bc07eb` under `TASK-245` (`authorization_reference`: `epic-051-explicit-vm-test-authority`; see [TASK-245 observations](../../README.md#task-245-managed-utm-sorage-v016-observations) for the executed `10/12` pass, `2` `unobserved`, `INCOMPLETE` record and remaining Plan Mode limits). Preparation and restoration observations are not functional acceptance. Use one managed Haepari Job and the existing guest
 identity from baseline capture through native collection and cleanup. Never operate
 UTM power or start a second occupancy controller.
 

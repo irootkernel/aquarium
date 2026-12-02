@@ -102,7 +102,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-048 | Adopt Mulgae v0.1.28 and herdr-zcode global support | Completed |
 | EPIC-049 | Support Herdr TUI and Core runtimes across review and Squad | Completed |
 | EPIC-050 | Adopt Podway v0.2.19 (Procedure v3 and Execution Group v1) | Completed |
-| EPIC-051 | Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration | In Progress |
+| EPIC-051 | Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -1585,7 +1585,7 @@ macOS VM plus Master's separate skill functional verification before release.
 
 ## EPIC-051: Adopt Sorage v0.1.6 and redesign Channel and Exchange collaboration
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** v0.1.24
 
@@ -1643,7 +1643,7 @@ both `v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` rollback drills,
 `squad-channel`, and pre-release `release-acceptance`) plus Master's separate
 skill functional verification before release.
 
-**Detailed SOT:** [Sorage v0.1.6 adoption and collaboration dossier](../todo/TODO-SORAGE-V016.md)
+**Canonical Outcomes:** [tool integrations](../specs/tool-integrations.md), [local interfaces](../specs/local-interfaces.md), [capabilities](../specs/capabilities.md), [workflow contracts](../specs/workflow-contracts.md), [safety and evidence](../specs/safety-and-evidence.md), [architecture overview](../architecture/README.md), [components architecture](../architecture/components.md), [Sorage collaboration contract](../../plugins/aquarium/references/sorage-collaboration.md), [tool catalog](../../plugins/aquarium/references/tool-catalog.md), [production status](../../plugins/aquarium/references/production-status.md), [evidence residency](../../plugins/aquarium/references/evidence-residency.md), [global setup skill](../../plugins/aquarium/skills/dev-setup-global/SKILL.md), [AGENTS.md](../../AGENTS.md), [testing contract](../../TESTING.md), [VM verification guide](../../tests/vm/README.md), [sorage-adoption scenario](../../tests/vm/recipes/scenarios/sorage-adoption.md), [squad-channel scenario](../../tests/vm/recipes/scenarios/squad-channel.md), [README](../../README.md), [README.ko](../../README.ko.md), [PRIVACY](../../PRIVACY.md), [TERMS](../../TERMS.md), and [CHANGELOG](../../CHANGELOG.md).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
@@ -1651,4 +1651,4 @@ skill functional verification before release.
 | TASK-242 | Establish shared Sorage collaboration contract and integrate non-Squad workflows | Add `plugins/aquarium/references/sorage-collaboration.md` defining Channel, Exchange (same-Installation `>= 2` Projects, `exchange_join` resume, unanimous voting + all-requests disposition, 15s join / 30s notice slot), non-self Handoff, and Memo selection, explicit authorization, untrusted peer data, Plan Mode MCP + session keeper versus CLI fallback, Design Regression, and multi-host boundaries; wire concise hooks into Design, Diagnosis, Delivery, Validation, and Release skills plus `evidence-residency.md` without modifying shipped Podway v3 assets; pass `make test`. | Completed | TASK-241 |
 | TASK-243 | Reconcile post-`EPIC-049`/`EPIC-050` `epic-squad`, v3 Channel tests, and `release-squad` dossier with Sorage v0.1.6 | Update `adaptive_channel.py:105` (`v0.1.6+`) while preserving dual-Herdr, `herdr-zcode` SO, and `CHN_TOO_LARGE`/`CHN_INVALID_INPUT` handling; add v3 refusal coverage to `test_adaptive_channel_v3_unit.py` and clean the `0.1.4` fixture in `test_adaptive_channel_unit.py`; update `epic-squad` and `workflow-roles.md` around Sorage `v0.1.6+` Channel and Coordinator-only Exchange with Podway v3 Design Regression settlement gates; reconcile `docs/todo/TODO-RELEASE-PROCEDURES.md` (`EPIC-045`); pass `make test`. | Completed | TASK-242; EPIC-049; EPIC-050 |
 | TASK-244 | Synchronize governance, canonical/public docs, and active VM suites | Update root `AGENTS.md` (`<= 12,288` bytes), canonical specs, architecture/ops docs, `README.md`, `README.ko.md`, `PRIVACY.md`, `TERMS.md`, and `TESTING.md` with prose passes; upgrade `sorage_adoption.py` (3-skill `observe_installation()` shared with `squad_channel.py`), `squad_channel.py`, `host_suites.json`, `fixtures/squad-channel/cases.json`, scenarios (`v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` drills), `test_vm_recipes_unit.py`, and `test_vm_host_bundle_unit.py` while keeping historical `TASK-100` combination pins untouched; pass `make test`. | Completed | TASK-243 |
-| TASK-245 | Qualify installed Sorage v0.1.6 adoption and collaboration in UTM VM and close out | Run `sorage-adoption` and `squad-channel` in the dedicated UTM macOS VM under separate VM authority (verifying `v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` upgrades and published-binary rollback drills, 3 skills, 59-tool MCP, Plan Mode Exchange, `HND-027`, `ADR-0041`, Squad Channel, and zero-drift restoration; document `mulgae-adoption` `.v11` re-run or reuse rationale); record limits, reconcile `CHANGELOG.md`, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Planned | TASK-244 |
+| TASK-245 | Qualify installed Sorage v0.1.6 adoption and collaboration in UTM VM and close out | Run `sorage-adoption` and `squad-channel` in the dedicated UTM macOS VM under separate VM authority (verifying `v0.1.4` to `v0.1.6` and `v0.1.5` to `v0.1.6` upgrades and published-binary rollback drills, 3 skills, 59-tool MCP, Plan Mode Exchange, `HND-027`, `ADR-0041`, Squad Channel, and zero-drift restoration; document `mulgae-adoption` `.v11` re-run or reuse rationale); record limits, reconcile `CHANGELOG.md`, promote Canonical Outcomes, and settle the dossier after Master acceptance. | Completed | TASK-244 |
