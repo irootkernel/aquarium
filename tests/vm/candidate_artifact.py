@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 MANIFEST_SCHEMA = "aquarium-dev-artifact-manifest/v1"
@@ -13,6 +15,24 @@ TRACKED_ROOTS = (".agents/plugins/marketplace.json", "plugins/aquarium")
 
 class ArtifactError(ValueError):
     pass
+
+
+def _load_plugin_manifest():
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "plugins/aquarium/shared/plugin_manifest.py"
+    )
+    spec = importlib.util.spec_from_file_location("aquarium_vm_plugin_manifest", path)
+    if spec is None or spec.loader is None:
+        raise ArtifactError(f"plugin manifest resolver is unavailable: {path}")
+    module = importlib.util.module_from_spec(spec)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
 
 
 def _file_digest(path: Path) -> str:
@@ -70,11 +90,14 @@ def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
         or any(output.iterdir())
     ):
         raise ArtifactError("output must be an empty physical absolute directory")
-    plugin_relative = "plugins/aquarium/.codex-plugin/plugin.json"
-    plugin = json.loads(git("show", f"HEAD:{plugin_relative}"))
-    version = plugin["version"]
-    if not isinstance(version, str) or not version:
-        raise ArtifactError("committed plugin version must be a nonempty string")
+    plugin_manifest = _load_plugin_manifest()
+    try:
+        resolved = plugin_manifest.resolve_committed_manifests(
+            repository, rev="HEAD", plugin_rel="plugins/aquarium"
+        )
+    except plugin_manifest.ManifestError as error:
+        raise ArtifactError(str(error)) from error
+    version = resolved.version
     entries = []
     for record in git("ls-tree", "-r", "-z", "HEAD", "--", *TRACKED_ROOTS).split(b"\0"):
         if not record:
@@ -92,10 +115,12 @@ def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(git("show", f"HEAD:{relative}"))
         target.chmod(mode & 0o777)
-    plugin["version"] = f"{version}-dev.{git_sha[:12]}"
-    (artifact / plugin_relative).write_text(
-        json.dumps(plugin, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    for manifest_rel, manifest_data in resolved.manifests.items():
+        stamped = dict(manifest_data)
+        stamped["version"] = f"{version}-dev.{git_sha[:12]}"
+        (artifact / "plugins/aquarium" / manifest_rel).write_text(
+            json.dumps(stamped, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     return {
         "schema": MANIFEST_SCHEMA,
         "project_id": "aquarium",

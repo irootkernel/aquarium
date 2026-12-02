@@ -1,6 +1,7 @@
 ---
 name: subagent-review
 description: "Run one report-only static review with three fresh host-native reviewers, adding a UI/UX specialist for UI-related work. Use standalone or as the selected Task, Epic, or validation route; accept supported model and effort choices."
+disable-model-invocation: true
 ---
 
 # Subagent Review
@@ -32,7 +33,7 @@ models or routes to overcome a gap, or require unavailable model telemetry.
 Supply each reviewer the bounded Brief directly, including original authority
 and prior finding responses, without relying on inherited conclusions.
 
-Use read-only `scripts/inspect_review_target.py` before dispatch. Preserve its
+Use read-only `<skill-directory>/scripts/inspect_review_target.py` before dispatch. Preserve its
 resolved Git objects for committed reads and the eligible workspace/index
 projection for mutable targets. Exclude unrelated state and stop on conflicts
 or an unsafe or unbounded candidate. Its fingerprint is a comparison aid,

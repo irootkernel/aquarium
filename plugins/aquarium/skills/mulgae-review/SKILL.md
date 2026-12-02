@@ -1,6 +1,7 @@
 ---
 name: mulgae-review
 description: "Run one report-only standalone Mulgae review of an exact supported change target or named Task or Epic completion candidate. Use when the user explicitly asks Aquarium to use Mulgae outside an active Task or Epic handler."
+disable-model-invocation: true
 ---
 
 # Mulgae Review

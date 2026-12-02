@@ -92,7 +92,7 @@ Resolve and independently verify:
 - publication-remote target tag absence or an annotated publication-remote tag whose peeled target is the release commit; and
 - hosted Release absence or its exact tag, resolved target commit, draft state, and prerelease state.
 
-Send only those bounded facts as one `aquarium-release-publication-observation/v5` JSON object through non-expanding stdin to `scripts/inspect_publication_state.py`. Do not interpolate observations into a shell command.
+Send only those bounded facts as one `aquarium-release-publication-observation/v5` JSON object through non-expanding stdin to `<skill-directory>/scripts/inspect_publication_state.py`. Do not interpolate observations into a shell command.
 
 The object contains these bounded facts:
 

@@ -3530,3 +3530,16 @@ def test_podway_paired_skill_verifies_the_complete_canonical_tree(
     result = inspect_global_tools.inspect_podway_skill(inspector, skill_name, expected)
     assert result["status"] == ("configured" if case == "exact" else "degraded")
     assert result["source_commit"] == "669c6f86866df4141af54970b24a59c0f1ea3f55"
+
+
+def test_global_script_runs_under_isolated_mode(tmp_path):
+    completed = subprocess.run(
+        [sys.executable, "-I", str(GLOBAL_SCRIPT), "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "Inspect Aquarium user-global tool state" in completed.stdout

@@ -1,6 +1,7 @@
 ---
 name: task-refine
 description: "Deslop and optimize the implementation-checked diff for one roadmap task before final verification. Use when $aquarium:task-handler delegates refinement or when the user explicitly invokes $aquarium:task-refine with exact task identity, current focused implementation-check evidence, and explicit staging authority."
+disable-model-invocation: true
 ---
 
 # Task Refine

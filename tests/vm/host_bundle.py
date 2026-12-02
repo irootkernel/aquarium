@@ -468,6 +468,18 @@ def _materialize_tree_at(
     return written
 
 
+def _load_plugin_manifest():
+    path = REPOSITORY / "plugins/aquarium/shared/plugin_manifest.py"
+    spec = importlib.util.spec_from_file_location(
+        "aquarium_bundle_plugin_manifest", path
+    )
+    if spec is None or spec.loader is None:
+        raise BundleError(f"plugin manifest resolver is unavailable: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def build_candidate_artifact(
     repository: Path, git_sha: str, scratch: Path, output: Path
 ) -> dict[str, Any]:
@@ -1415,9 +1427,13 @@ def build_bundle(
     prior_files = _materialize_tree_at(repository, prior_tag, bundle / "prior-artifact")
     if baseline_profile is not None:
         prior_plugin = bundle / "prior-artifact/plugins/aquarium"
-        version = json.loads((prior_plugin / ".codex-plugin/plugin.json").read_text())[
-            "version"
-        ]
+        manifest_resolver = _load_plugin_manifest()
+        try:
+            version = manifest_resolver.resolve_plugin_manifests(prior_plugin).version
+        except manifest_resolver.ManifestError as error:
+            raise BundleError(
+                f"baseline plugin manifest is invalid: {error}"
+            ) from error
         if (
             version != plugin["version"]
             or skill_tree_digest_from_directory(prior_plugin / "skills")

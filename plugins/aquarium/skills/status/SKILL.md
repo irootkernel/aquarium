@@ -1,6 +1,7 @@
 ---
 name: status
 description: "Report Aquarium production setup history, declared languages, and freshness; explicitly refresh recorded language declarations or official release metadata; or forget one exact recorded repository after approval. Use when the user invokes $aquarium:status or asks for Aquarium production setup status."
+disable-model-invocation: true
 ---
 
 # Production Setup Status

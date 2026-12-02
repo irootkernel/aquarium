@@ -16,8 +16,17 @@ import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+
+HOST_MANIFEST_PATHS = (
+    ".antigravity-plugin/plugin.json",
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+    ".zcode-plugin/plugin.json",
+)
 
 REQUEST_SCHEMA = "aquarium.vm-acceptance-request/v1"
 PROCEDURES = tuple(
@@ -51,6 +60,83 @@ def require(condition, message, outcome="incomplete"):
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _resolve_plugin_manifests(plugin_root):
+    # VM guest runs copy only run_acceptance.py without plugins/aquarium/shared/;
+    # use the shared resolver when run in-repo and keep this fallback for isolated guests.
+    shared_path = (
+        Path(__file__).resolve().parents[2]
+        / "plugins/aquarium/shared/plugin_manifest.py"
+    )
+    if shared_path.is_file():
+        spec = importlib.util.spec_from_file_location(
+            "aquarium_acceptance_plugin_manifest", shared_path
+        )
+        if spec is not None and spec.loader is not None:
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            try:
+                return module.resolve_plugin_manifests(plugin_root)
+            except module.ManifestError as error:
+                raise GateError(str(error), "fail") from error
+
+    root = Path(plugin_root)
+    try:
+        root_info = root.lstat()
+    except OSError as error:
+        raise GateError(f"unsafe or missing plugin root: {root}", "fail") from error
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+        raise GateError(f"unsafe or missing plugin root: {root}", "fail")
+    manifests = {}
+    for relative in HOST_MANIFEST_PATHS:
+        parts = Path(relative).parts
+        parent = root / parts[0]
+        try:
+            parent_info = parent.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise GateError(
+                f"cannot inspect manifest directory {relative}", "fail"
+            ) from error
+        if stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode):
+            raise GateError(
+                f"manifest directory must be a directory: {relative}", "fail"
+            )
+        path = parent / parts[1]
+        try:
+            file_info = path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise GateError(f"cannot inspect manifest {relative}", "fail") from error
+        if stat.S_ISLNK(file_info.st_mode) or not stat.S_ISREG(file_info.st_mode):
+            raise GateError(f"manifest must be a regular file: {relative}", "fail")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError) as error:
+            raise GateError(f"invalid manifest JSON: {relative}", "fail") from error
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("name"), str)
+            or not data["name"].strip()
+            or not isinstance(data.get("version"), str)
+            or not data["version"].strip()
+        ):
+            raise GateError(f"invalid manifest identity: {relative}", "fail")
+        manifests[relative] = data
+    if not manifests:
+        raise GateError("no host plugin manifest found", "fail")
+    names = {item["name"] for item in manifests.values()}
+    versions = {item["version"] for item in manifests.values()}
+    if len(names) != 1 or len(versions) != 1:
+        raise GateError("host plugin manifests disagree", "fail")
+    return SimpleNamespace(
+        name=next(iter(names)),
+        version=next(iter(versions)),
+        manifests=manifests,
+    )
 
 
 def write_json(path, value):
@@ -267,9 +353,7 @@ def podway_generation_options(request):
 
 
 def versions(request, plugin):
-    observed = {
-        "aquarium": read_json(Path(plugin) / ".codex-plugin/plugin.json")["version"]
-    }
+    observed = {"aquarium": _resolve_plugin_manifests(plugin).version}
     for name, executable in request["tools"].items():
         if name == "python":
             continue
@@ -325,7 +409,7 @@ def installed_plugin(request, marketplace, plugin):
     ]
     require(len(matches) == 1, "native installed Aquarium identity is unavailable")
     row = matches[0]
-    expected = read_json(Path(plugin) / ".codex-plugin/plugin.json")["version"]
+    expected = _resolve_plugin_manifests(plugin).version
     require(
         row.get("installed") is True
         and row.get("enabled") is True
@@ -588,9 +672,9 @@ def verify_candidate(candidate, driver_path=None):
         "installed candidate bytes differ from artifact",
         "fail",
     )
-    package_manifest = read_json(packaged / ".codex-plugin/plugin.json")
+    package_manifests = _resolve_plugin_manifests(packaged)
     require(
-        "v" + package_manifest["version"] == manifest["development_version"],
+        "v" + package_manifests.version == manifest["development_version"],
         "installed version differs from artifact manifest",
         "fail",
     )
@@ -609,14 +693,19 @@ def verify_candidate(candidate, driver_path=None):
         "artifact inventory differs from committed plugin sources",
         "fail",
     )
+    host_manifest_paths = {
+        f"plugins/aquarium/{rel}": rel for rel in HOST_MANIFEST_PATHS
+    }
     for name in entries:
         committed = subprocess.check_output(
             ["git", "-C", str(source), "show", f"HEAD:{name}"]
         )
         delivered = (artifact / name).read_bytes()
-        if name == "plugins/aquarium/.codex-plugin/plugin.json":
+        if name in host_manifest_paths:
+            relative = host_manifest_paths[name]
             original = json.loads(committed)
             expected_version = f"{original['version']}-dev.{candidate['git_sha'][:12]}"
+            package_manifest = package_manifests.manifests[relative]
             require(
                 package_manifest["version"] == expected_version,
                 "development version does not bind the candidate",

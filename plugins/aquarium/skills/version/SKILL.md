@@ -1,6 +1,6 @@
 ---
 name: version
-description: "Report the current Aquarium plugin and supported tools' installed versions alongside their official GitHub latest stable releases. Use for $aquarium:version or requests to check Aquarium and tool versions."
+description: "Report installed Aquarium plugin and supported tool versions alongside official GitHub latest stable releases. Do not use to install, upgrade, or mutate tools or inspect project setup history."
 ---
 
 # Aquarium versions
@@ -8,7 +8,7 @@ description: "Report the current Aquarium plugin and supported tools' installed 
 Resolve this skill's directory and run:
 
 ```text
-python3 <skill-directory>/scripts/inspect_versions.py
+python3 -I <skill-directory>/scripts/inspect_versions.py
 ```
 
 Before running, disclose the read-only official GitHub release, tag and commit

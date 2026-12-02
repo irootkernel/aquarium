@@ -1,6 +1,7 @@
 ---
 name: document-update
 description: "Maintain canonical documents and applicable guides within an explicit scope. Use when $aquarium:document-update is explicitly requested or assigned as due document work."
+disable-model-invocation: true
 ---
 
 # Document Update

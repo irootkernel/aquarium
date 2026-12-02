@@ -1,13 +1,17 @@
 ---
 name: setup
 description: "Coordinate development, documentation, and testing setup for one repository. Use when the user explicitly invokes $aquarium:setup for single-project setup."
+disable-model-invocation: true
 ---
 
 # Project Setup
 
 Coordinate one repository through `dev-setup` → `docs-setup` → `test-setup`.
-Read [the orchestration contract](../../references/setup-orchestration.md) and
-[commit attribution](../../references/commit-attribution.md). Each child retains
+Read [the orchestration contract](../../references/setup-orchestration.md),
+[skill invocation gating](../../references/skill-invocation-gating.md) (enter
+Class 2 child skills `docs-setup` and `test-setup` by reading their `SKILL.md`
+directly via `<plugin-root>/skills/<name>/SKILL.md`, never via a model `Skill`
+call), and [commit attribution](../../references/commit-attribution.md). Each child retains
 its detailed discovery, proposal, approval, execution and verification rules.
 This skill creates no project state, status scope or synthetic aggregate receipt.
 

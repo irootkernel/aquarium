@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shlex
@@ -11,6 +12,14 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "plugins/aquarium/hooks/task_commit_gate.py"
+
+
+def load_hook_module():
+    spec = importlib.util.spec_from_file_location("task_commit_gate_subject", HOOK)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class TaskCommitGateTests(unittest.TestCase):
@@ -452,6 +461,163 @@ class TaskCommitGateTests(unittest.TestCase):
         symlink.symlink_to(target)
         subprocess.run(["git", "-C", repo, "add", "roadmap.md"], check=True)
         self.assertIsNone(self.run_hook(repo, "git commit -m work"))
+
+    def run_raw_hook(
+        self, raw_stdin: str, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        process_env = os.environ.copy()
+        if env:
+            process_env.update(env)
+        return subprocess.run(
+            ["python3", HOOK],
+            input=raw_stdin,
+            text=True,
+            capture_output=True,
+            check=False,
+            env=process_env,
+        )
+
+    def test_is_agy_payload_and_unit_extraction(self) -> None:
+        gate = load_hook_module()
+        self.assertTrue(gate.is_agy_payload({"toolCall": {"args": {}}}))
+        self.assertFalse(gate.is_agy_payload({"toolCall": None}))
+        self.assertFalse(gate.is_agy_payload({"tool_input": {"command": "echo ok"}}))
+
+        repo = self.make_repo("TASK-1 | In Progress\n")
+        self.configure_identity(repo)
+        self.assertEqual(
+            gate.denial_reason(
+                {
+                    "toolCall": {
+                        "args": {"CommandLine": "git commit -m work", "Cwd": str(repo)}
+                    }
+                }
+            ),
+            gate.MISSING_GATE_REASON,
+        )
+        self.assertEqual(
+            gate.denial_reason(
+                {
+                    "toolCall": {"args": {"command": "git commit -m work"}},
+                    "cwd": str(repo),
+                }
+            ),
+            gate.MISSING_GATE_REASON,
+        )
+        self.assertIsNone(gate.denial_reason({"toolCall": {"args": "malformed"}}))
+        self.assertIsNone(
+            gate.denial_reason({"toolCall": {"args": {"CommandLine": 123}}})
+        )
+        self.assertIsNone(gate.denial_reason({"tool_input": "malformed"}))
+        self.assertIsNone(gate.denial_reason({"tool_input": {"command": 123}}))
+
+    def test_four_host_allow_and_deny_contracts_via_subprocess(self) -> None:
+        gate = load_hook_module()
+        repo = self.make_repo("TASK-1 | In Progress\n")
+        self.configure_identity(repo)
+        gated = "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m 'work'"
+        direct = "git commit -m 'work'"
+
+        # AGY: CommandLine + Cwd and fallback command + payload cwd
+        for payload_fn in (
+            lambda cmd: {
+                "toolCall": {
+                    "name": "run_command",
+                    "args": {"CommandLine": cmd, "Cwd": str(repo)},
+                }
+            },
+            lambda cmd: {
+                "toolCall": {"name": "run_command", "args": {"command": cmd}},
+                "cwd": str(repo),
+            },
+        ):
+            denied = self.run_raw_hook(json.dumps(payload_fn(direct)))
+            self.assertEqual(denied.returncode, 2)
+            self.assertEqual(denied.stdout, "")
+            self.assertEqual(denied.stderr, f"{gate.MISSING_GATE_REASON}\n")
+
+            allowed = self.run_raw_hook(json.dumps(payload_fn(gated)))
+            self.assertEqual(allowed.returncode, 0)
+            self.assertEqual(allowed.stdout, "")
+            self.assertEqual(allowed.stderr, "")
+
+            non_commit = self.run_raw_hook(json.dumps(payload_fn("echo ok")))
+            self.assertEqual(non_commit.returncode, 0)
+            self.assertEqual(non_commit.stdout, "")
+            self.assertEqual(non_commit.stderr, "")
+
+        # AGY missing repository identity fails with exit 2 + stderr
+        no_identity_repo = self.make_repo("TASK-1 | In Progress\n")
+        missing_identity = self.run_raw_hook(
+            json.dumps(
+                {
+                    "toolCall": {
+                        "args": {"CommandLine": gated, "Cwd": str(no_identity_repo)}
+                    }
+                }
+            )
+        )
+        self.assertEqual(missing_identity.returncode, 2)
+        self.assertEqual(missing_identity.stdout, "")
+        self.assertEqual(missing_identity.stderr, f"{gate.MISSING_IDENTITY_REASON}\n")
+
+        # Claude Code, Codex, and ZCode: tool_input.command + cwd
+        host_payloads = {
+            "claude": lambda cmd: {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": cmd},
+                "cwd": str(repo),
+            },
+            "codex": lambda cmd: {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": cmd},
+                "cwd": str(repo),
+            },
+            "zcode": lambda cmd: {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": cmd},
+                "cwd": str(repo),
+            },
+        }
+        for host, builder in host_payloads.items():
+            with self.subTest(host=host):
+                denied = self.run_raw_hook(json.dumps(builder(direct)))
+                self.assertEqual(denied.returncode, 0)
+                self.assertEqual(denied.stderr, "")
+                self.assertEqual(
+                    json.loads(denied.stdout),
+                    {
+                        "hookSpecificOutput": {
+                            "hookEventName": "PreToolUse",
+                            "permissionDecision": "deny",
+                            "permissionDecisionReason": gate.MISSING_GATE_REASON,
+                        }
+                    },
+                )
+                self.assertEqual(len(denied.stdout.splitlines()), 1)
+
+                allowed = self.run_raw_hook(json.dumps(builder(gated)))
+                self.assertEqual(allowed.returncode, 0)
+                self.assertEqual(allowed.stdout, "")
+                self.assertEqual(allowed.stderr, "")
+
+        # Malformed payloads across hosts exit 0 cleanly with empty streams
+        for raw in (
+            "{not-json",
+            "[]",
+            json.dumps({"toolCall": {"args": "malformed"}}),
+            json.dumps({"toolCall": {"args": {"CommandLine": 123}}}),
+            json.dumps({"tool_input": "malformed", "cwd": str(repo)}),
+            json.dumps({"tool_input": {"command": 123}, "cwd": str(repo)}),
+        ):
+            with self.subTest(raw=raw):
+                result = self.run_raw_hook(raw)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":

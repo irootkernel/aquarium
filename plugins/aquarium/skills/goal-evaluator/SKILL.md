@@ -1,6 +1,6 @@
 ---
 name: goal-evaluator
-description: "Assess an assigned node, Task, Epic, design, or diagnosis goal against canonical criteria and original evidence, returning a report-only Evaluator assessment."
+description: "Assess an assigned node, Task, Epic, design, or diagnosis goal against canonical criteria and original evidence, returning a report-only assessment. Do not use to implement changes or approve commits."
 ---
 
 # Goal Evaluator

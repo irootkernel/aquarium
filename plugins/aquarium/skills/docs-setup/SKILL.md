@@ -1,6 +1,7 @@
 ---
 name: docs-setup
 description: "Audit, establish, adopt, or migrate a repository's canonical documentation structure and roadmap IDs. Use when the user explicitly invokes $aquarium:docs-setup; do not use for routine task documentation."
+disable-model-invocation: true
 ---
 
 # Documentation Setup

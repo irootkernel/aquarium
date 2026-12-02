@@ -1,6 +1,6 @@
 ---
 name: herdr-review
-description: "Run one report-only static Herdr review of staged, HEAD, commit, or range changes with a fresh explicitly requested reviewer. Use for an explicit Herdr Review request or an approved Aquarium handler checkpoint."
+description: "Run one report-only static Herdr review of staged, HEAD, commit, or range changes with an explicit reviewer. Do not use for follow-up consensus loops (use herdr-review-repeat) or to edit files."
 ---
 
 # Herdr Review

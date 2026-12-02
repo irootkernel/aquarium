@@ -15,7 +15,32 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from inspect_ouroboros import InvalidCodexHome, inspect_ouroboros
+
+def _load_inspect_ouroboros():
+    module = sys.modules.get("inspect_ouroboros")
+    if module is not None:
+        return module
+    target = Path(__file__).resolve().with_name("inspect_ouroboros.py")
+    spec = importlib.util.spec_from_file_location("inspect_ouroboros", target)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {target}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["inspect_ouroboros"] = module
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop("inspect_ouroboros", None)
+        raise
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
+    return module
+
+
+_inspect_ouroboros_module = _load_inspect_ouroboros()
+InvalidCodexHome = _inspect_ouroboros_module.InvalidCodexHome
+inspect_ouroboros = _inspect_ouroboros_module.inspect_ouroboros
 
 SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v11"
 GLOBAL_COMPONENTS = (

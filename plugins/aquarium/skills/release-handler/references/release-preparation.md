@@ -156,15 +156,7 @@ existing repository workflow. Rebind remote ancestry, required pre-QA results an
 light confirmation; refresh affected plan coverage before settlement or gates
 when its scope or premises changed. Preserve the frozen inventory and one attempt.
 
-1. Run only the existing deterministic `prepare-confirmation` helper with the
-   canonical full record, current candidate, complete changed-surface mappings
-   and exact frozen finding-to-scenario pairs. Use
-   `<full-evidence-root>/confirmation-manifest.json`. If a valid earlier manifest
-   is superseded within existing non-product preparation authority, retain it
-   unchanged and prepare into a fresh nonconflicting
-   `<full-evidence-root>/confirmation-manifest-<unique>.json`. Correct only faithful
-   mappings/references; preserve original results, candidate and actual attempts.
-   Helper rejection stops as `INCOMPLETE`; do not edit or bypass its manifest.
+1. Resolve the release-QA skill's directory and run only its existing deterministic helper: `<release-qa-skill-directory>/scripts/manage_release_qa.py prepare-confirmation --input <prepare.json> --output <full-evidence-root>/confirmation-manifest.json`. The input names the canonical frozen full record, current exact candidate, complete changed-surface mappings, and exact frozen finding-to-scenario reproduction pairs. The helper copies the complete cluster and scenario inventory and entry facts without re-deriving, regrouping, or sampling them, then appends only the current candidate, exact non-empty remediation range, those mappings, each exact frozen finding-to-scenario pair, and the one-attempt fact. If a valid earlier manifest is superseded within existing non-product preparation authority, retain it unchanged and prepare into a fresh nonconflicting `<full-evidence-root>/confirmation-manifest-<unique>.json`. Correct only faithful mappings/references; preserve original results, candidate and actual attempts. Helper rejection stops as `INCOMPLETE`; do not edit or bypass its manifest.
 2. Retain the preparer's returned physical `path` and helper-native `digest`.
    `digest(manifest)` hashes sorted-key compact JSON plus a trailing newline via
    `canonical_bytes`; `load_confirmation` separately requires the file bytes to

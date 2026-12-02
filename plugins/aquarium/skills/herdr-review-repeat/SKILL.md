@@ -1,6 +1,6 @@
 ---
 name: herdr-review-repeat
-description: "Continue an earlier standalone Herdr Review through an iterative evidence-backed consensus dialogue with the retained Herdr reviewer until reaching agreement, deadlock, or a user decision. Defaults to staged follow-up for edits and supports read-only consensus discussion. Use implicitly after a standalone $aquarium:herdr-review when the user asks to apply valid feedback and discuss with the reviewer to reach final agreement, or to negotiate a read-only consensus plan. Do not use for an initial review or inside embedded Task, Epic, Squad, or validation handlers."
+description: "Continue a standalone Herdr Review through evidence-backed consensus dialogue with the retained reviewer until agreement or deadlock. Do not use for an initial review or inside Task, Epic, Squad, or validation handlers."
 ---
 
 # Herdr Review Repeat

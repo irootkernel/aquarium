@@ -67,7 +67,9 @@ class HostBundleTest(unittest.TestCase):
         (marketplace / "marketplace.json").write_text('{"name": "synthetic-market"}\n')
         plugin = cls.repository / "plugins/aquarium/.codex-plugin"
         plugin.mkdir(parents=True)
-        (plugin / "plugin.json").write_text('{"version": "0.1.21"}\n')
+        (plugin / "plugin.json").write_text(
+            '{"name": "aquarium", "version": "0.1.21"}\n'
+        )
         status = cls.repository / "plugins/aquarium/tools/aquarium-status"
         status.mkdir(parents=True)
         (status / "install.py").write_text("# synthetic installer\n")
@@ -143,7 +145,8 @@ class HostBundleTest(unittest.TestCase):
             target.write_text(content)
         sha12 = cls.git_sha[:12]
         (cls.artifact / "plugins/aquarium/.codex-plugin/plugin.json").write_text(
-            json.dumps({"version": f"0.1.21-dev.{sha12}"}, indent=2) + "\n"
+            json.dumps({"name": "aquarium", "version": f"0.1.21-dev.{sha12}"}, indent=2)
+            + "\n"
         )
         cls.manifest = {
             "schema": "aquarium-dev-artifact-manifest/v1",

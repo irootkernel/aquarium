@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -26,6 +27,7 @@ ERROR_SCHEMA = "aquarium-status-runtime-error/v1"
 PAYLOAD = (
     "aquarium_status.py",
     "language_inventory.py",
+    "plugin_manifest.py",
     "status_contract.py",
     "status_store.py",
     "status_report.py",
@@ -84,10 +86,38 @@ def source_digest(files: dict[str, str]) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _load_plugin_manifest():
+    existing = sys.modules.get("plugin_manifest")
+    manifest_path = Path(__file__).resolve().with_name("plugin_manifest.py")
+    if (
+        existing is not None
+        and getattr(existing, "__file__", None)
+        and Path(existing.__file__).resolve() == manifest_path
+    ):
+        return existing
+    spec = importlib.util.spec_from_file_location("plugin_manifest", manifest_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeFailure("plugin_manifest module is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
+    return module
+
+
+_PLUGIN_MANIFEST = _load_plugin_manifest()
+
+
 def source_identity(source: Path) -> dict[str, Any]:
     files = {name: sha256(source / name) for name in PAYLOAD}
-    manifest = source.parents[1] / ".codex-plugin/plugin.json"
-    plugin_version = f"v{json.loads(manifest.read_text(encoding='utf-8'))['version']}"
+    try:
+        resolved = _PLUGIN_MANIFEST.resolve_plugin_manifests(source.parents[1])
+    except _PLUGIN_MANIFEST.ManifestError as error:
+        raise RuntimeFailure("bundled plugin manifest is invalid") from error
+    plugin_version = f"v{resolved.version}"
     if (
         VERSION_RE.fullmatch(plugin_version) is None
         and DEV_VERSION_RE.fullmatch(plugin_version) is None

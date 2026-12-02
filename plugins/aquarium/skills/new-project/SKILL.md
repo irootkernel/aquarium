@@ -1,6 +1,7 @@
 ---
 name: new-project
 description: "Shape a greenfield project into an approved PRD and initial roadmap with Ouroboros, without implementing it. Use when the user explicitly invokes $aquarium:new-project."
+disable-model-invocation: true
 ---
 
 # New Project

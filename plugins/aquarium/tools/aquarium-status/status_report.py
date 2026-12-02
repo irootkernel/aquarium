@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from plugin_manifest import ManifestError, resolve_plugin_manifests
 from status_contract import DEV_VERSION_RE, VERSION_RE, ContractError, version_tuple
 
 LATEST_RELEASE_URL = "https://api.github.com/repos/irootkernel/aquarium/releases/latest"
@@ -142,6 +143,25 @@ def _safe_source_file(root: Path, relative: str) -> Path:
     return current
 
 
+def _safe_source_dir(root: Path, relative: str) -> Path:
+    current = root
+    for part in Path(relative).parts:
+        current = current / part
+        info = current.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            raise ContractError(
+                "invalid_source_root", "source root contains a symbolic link"
+            )
+    info = current.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ContractError("invalid_source_root", "source directory is invalid")
+    if root not in current.parents:
+        raise ContractError(
+            "invalid_source_root", "source directory escapes the source root"
+        )
+    return current
+
+
 def source_versions(
     source_root: str | None,
 ) -> tuple[dict[str, Any], dict[str, Any], str | None]:
@@ -161,15 +181,17 @@ def source_versions(
             raise ContractError(
                 "invalid_source_root", "source root must be an exact Git worktree root"
             )
-        manifest = json.loads(
-            _safe_source_file(
-                root, "plugins/aquarium/.codex-plugin/plugin.json"
-            ).read_text()
-        )
+        plugin_dir = _safe_source_dir(root, "plugins/aquarium")
+        try:
+            manifest = resolve_plugin_manifests(plugin_dir)
+        except ManifestError as error:
+            raise ContractError(
+                "invalid_source_root", "source manifest is not Aquarium"
+            ) from error
         changelog = _safe_source_file(root, "CHANGELOG.md").read_text(encoding="utf-8")
         if (
-            manifest.get("name") != "aquarium"
-            or VERSION_RE.fullmatch(f"v{manifest.get('version', '')}") is None
+            manifest.name != "aquarium"
+            or VERSION_RE.fullmatch(f"v{manifest.version}") is None
         ):
             raise ContractError(
                 "invalid_source_root", "source manifest is not Aquarium"
@@ -179,7 +201,7 @@ def source_versions(
             for line in changelog.splitlines()
             if line.startswith("## v") and line.endswith(" - Unreleased")
         ]
-        plugin = version(f"v{manifest['version']}", "source_root_manifest")
+        plugin = version(f"v{manifest.version}", "source_root_manifest")
         unreleased = (
             version(candidates[0], "source_root_changelog")
             if len(candidates) == 1 and VERSION_RE.fullmatch(candidates[0])

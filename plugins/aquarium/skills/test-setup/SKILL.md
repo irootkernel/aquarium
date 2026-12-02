@@ -1,6 +1,7 @@
 ---
 name: test-setup
 description: "Audit, propose, and configure Aquarium's common Make or Bun testing contract for one repository, including evidence-backed legacy waivers. Use when the user explicitly invokes $aquarium:test-setup for test infrastructure or TESTING.md setup."
+disable-model-invocation: true
 ---
 
 # Test Setup

@@ -41,7 +41,9 @@ def test_mise_scope_preserves_existing_scope_vocabulary():
 def status_modules(monkeypatch):
     """Load status modules without adding their generic names to sys.path."""
     contract = _load_module("aquarium_status_contract_unit", "status_contract.py")
+    manifest = _load_module("aquarium_plugin_manifest_unit", "plugin_manifest.py")
     monkeypatch.setitem(sys.modules, "status_contract", contract)
+    monkeypatch.setitem(sys.modules, "plugin_manifest", manifest)
     store = _load_module("aquarium_status_store_unit", "status_store.py")
     report = _load_module("aquarium_status_report_unit", "status_report.py")
     inventory = _load_module(
@@ -747,3 +749,22 @@ def test_source_observation_without_one_open_version_is_independently_unknown(
     assert plugin["status"] == "observed"
     assert unreleased == {"value": None, "source": "unavailable", "status": "unknown"}
     assert warning == "source_observation_unavailable"
+
+
+def test_source_versions_rejects_mismatched_host_manifests(
+    status_modules, tmp_path, monkeypatch
+):
+    report = status_modules.report
+    source = tmp_path / "source"
+    source.mkdir()
+    _source_tree(source)
+    claude = source / "plugins/aquarium/.claude-plugin/plugin.json"
+    claude.parent.mkdir(parents=True)
+    claude.write_text('{"name":"aquarium","version":"9.9.9"}\n', encoding="utf-8")
+    monkeypatch.setattr(
+        report, "_git_identity", lambda root: (str(source), str(source / ".git"))
+    )
+
+    with pytest.raises(status_modules.contract.ContractError) as raised:
+        report.source_versions(str(source))
+    assert raised.value.code == "invalid_source_root"

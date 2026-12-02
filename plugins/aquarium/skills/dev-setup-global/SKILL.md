@@ -1,6 +1,7 @@
 ---
 name: dev-setup-global
 description: "Diagnose, install, and update supported user-global development tools and integrations. Excludes Aquarium plugin installation or updates. Use when the user invokes $aquarium:dev-setup-global or a workflow reports a missing global CLI, paired skill, global MCP registration, service, Lore, Deslop, Humanizer, im-not-ai, or Ouroboros component. Use $aquarium:dev-setup for repository-local configuration."
+disable-model-invocation: true
 ---
 
 # Global Development Setup
@@ -33,7 +34,7 @@ Read the selected sections of [the shared tool catalog](../../references/tool-ca
 
 1. On a direct invocation without a component list, select every supported global component. On a scoped continuation, select only the named components and their direct prerequisites.
 2. A direct invocation authorizes disclosed read-only official release, tag, and commit metadata lookup for selected components. Only the paired-tool sources receive the catalog's complete-tree and commit-pinned raw-file freshness comparison; selected Lora or Deslop also includes official npm installer metadata. A scoped continuation selects only its named sources. Follow the catalog's exact lookup boundary; materialization, installation and execution remain separate actions.
-3. Resolve this skill's directory and run `python3 <skill-directory>/scripts/inspect_global_tools.py` on a direct unscoped invocation. For a scoped continuation, add one `--component <name>` argument for each selected component in catalog order and run no unselected component probe. Scoped Podway setup also selects `--component aquarium-python` as its direct prerequisite. The bootstrap inspector uses only the standard library; do not run it through an environment that is not yet prepared.
+3. Resolve this skill's directory and run `python3 -I <skill-directory>/scripts/inspect_global_tools.py` on a direct unscoped invocation. For a scoped continuation, add one `--component <name>` argument for each selected component in catalog order and run no unselected component probe. Scoped Podway setup also selects `--component aquarium-python` as its direct prerequisite. The bootstrap inspector uses only the standard library; do not run it through an environment that is not yet prepared.
 
    When Ouroboros is selected, also add `--verify-ouroboros-release`; pass any explicitly supplied extra homes with repeatable `--codex-home <path>`. Use the catalog's home discovery and per-home readiness contract.
 
@@ -73,7 +74,7 @@ Do not install provider CLIs, authenticate, read credentials, contact providers,
 `aquarium-dev-setup-global-inspection.v11` exposes multi-skill inventories for Podway and Sorage while retaining singular `paired_skill` aliases (`use-podway` and `use-sorage`):
 
 - For Podway, `tools.podway.paired_skills` exposes both trees (`use-podway`, `create-podway-procedure`). Verify the exact v0.2.19 commit, five and six file inventories, hashes and canonical targets independently of the selected supported CLI using the [catalog's Podway pins](../../references/tool-catalog.md#podway). Leave managed repository updates to `$aquarium:dev-setup`.
-- For Sorage (`v0.1.6+`), `tools.sorage.paired_skills` exposes `use-sorage`, `start-exchange`, and `join-exchange` with independent per-skill status visibility so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness. Select and copy only those three skill directories (`skills/use-sorage`, `skills/start-exchange`, `skills/join-exchange`) via `inspect_skill_inventory.py --skill-path skills/<name>` against the selected `v0.1.6+` release tag commit, excluding orphan `skills/exchange-loop.md`, and install or update all three together under `--component sorage`. Reconnect Sorage MCP (`59` tools) after upgrades.
+- For Sorage (`v0.1.6+`), `tools.sorage.paired_skills` exposes `use-sorage`, `start-exchange`, and `join-exchange` with independent per-skill status visibility so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness. Select and copy only those three skill directories (`skills/use-sorage`, `skills/start-exchange`, `skills/join-exchange`) via `python3 -I <skill-directory>/scripts/inspect_skill_inventory.py --skill-path skills/<name>` against the selected `v0.1.6+` release tag commit, excluding orphan `skills/exchange-loop.md`, and install or update all three together under `--component sorage`. Reconnect Sorage MCP (`59` tools) after upgrades.
 
 ## Exact-Upstream and Update Policy
 

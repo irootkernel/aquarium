@@ -1,15 +1,23 @@
 ---
 name: release-qa
 description: "Run one full scenario-based QA pass for an exact main release candidate, or one bounded confirmation pass after remediated findings. Use when the user explicitly invokes $aquarium:release-qa or $aquarium:release-handler delegates one intended version and candidate."
+disable-model-invocation: true
 ---
 
 # Release QA
 
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 
-Assess one exact committed `main` candidate in either `full` or `confirmation` mode. A first pass is always `full` and uses two independent matrices: every active Design Gate and every material release-delta change. A later pass may use `confirmation` only under the bounded contract below.
+Assess one exact committed `main` candidate in either `full` or `confirmation` mode. A first pass is always `full` and uses two independent matrices: every active Design Gate and every material release-delta change. A later pass may use `confirmation` only under the bounded contract in [convergence-and-reporting.md](references/convergence-and-reporting.md).
 
 Always read [evidence-residency.md](../../references/evidence-residency.md) and [release-notes.md](../../references/release-notes.md). Treat existing automated checks as already successful and mutate only disposable fixtures under `/tmp` during the QA pass. Every `/tmp` path and executor identity remains local orchestration evidence and never enters tracked documentation. One invocation owns exactly one QA pass and, when a full pass has verified findings, at most one bounded remediation phase. It never starts a second QA pass by itself.
+
+Read these skill-local references at their workflow boundaries:
+- Read [delta-and-disposables.md](references/delta-and-disposables.md) before auditing Design Gate enrollment, constructing the release-delta matrix, preparing `/tmp` disposable fixtures, or dispatching fresh scenario executors.
+- Read [confirmation-bindings.md](references/confirmation-bindings.md) for fresh fixture paths, candidate identity, declared `native_helper_roots` bindings, and replay provenance during `confirmation` mode.
+- Read [convergence-and-reporting.md](references/convergence-and-reporting.md) before admitting `confirmation` mode, freezing full-pass records, settling confirmation evidence, classifying or reporting findings, or handling post-QA remediation and user confirmation stops.
+
+## Authorization and Boundaries
 
 Explicit invocation by the user, or an exact candidate handoff from an explicitly invoked `$aquarium:release-handler`, authorizes read-only release discovery against the configured Git remote and hosting Releases, including use by those clients of already-configured ambient authentication without exposing credential material.
 
@@ -59,166 +67,8 @@ without a new Evaluator cycle.
 
 The previous release is assumed to work. Inspect its committed code, documentation, and tests only to reconstruct established behavior; do not check it out or execute it.
 
-## Select Full or Confirmation Mode
-
-Use `full` mode unless the enclosing release workflow supplies a confirmation manifest under `/tmp` that records all of the following exact facts:
-
-- the intended version, explicit baseline mode, previous release and baseline SHA (both null for a first release), current candidate SHA, and previous full-pass candidate SHA;
-- the retained previous evidence root and the non-empty remediation commit range ending at the current candidate;
-- the frozen cluster and scenario matrix from the previous full pass, including every stable cluster and scenario identifier, its Design Gate or release-delta source, command or inspection procedure, controlled environment, expected and previous observed outcomes, and retained evidence location;
-- every verified finding reproduction scenario, every source surface changed by remediation, and the mapping from each changed surface to one or more retained scenarios or finding reproductions;
-- `confirmation_attempt: 1`, with evidence that no earlier confirmation pass was started for this full-pass candidate and remediation range.
-
-Before accepting `confirmation`, reconcile the manifest's complete frozen inventory against the authoritative full-pass confirmation record retained beneath the previous evidence root. Require the exact same set of cluster and scenario identifiers, cluster assignments, sources, procedures, controlled environments, expected and previous observed outcomes, and retained evidence locations.
-
-A missing, extra, reassigned, or altered entry makes the result `INCOMPLETE`; never accept a manifest reconstructed from only the remediation diff, findings, or selected scenarios.
-
-Reject `confirmation` as `INCOMPLETE` if that exact reconciliation, the manifest, retained evidence, exact Git objects, ancestry, remediation range, or one-attempt fact cannot be established. The confirmation candidate must still satisfy the clean and unambiguous committed-`main` rules above. A confirmation manifest is disposable workflow evidence, never repository authority; do not copy its date, intermediate candidate SHA, or evidence path into repository documentation.
-
-In `full` mode, follow every section below and explore the complete Design Gate and release-delta matrices. In `confirmation` mode, do not rebuild or broaden those matrices. Preserve the project-derived cluster boundaries and scenario inventory from the frozen previous full-pass matrix, and dispatch fresh executors for every retained cluster.
-
-Do not admit confirmation from prose or a hand-copied manifest. Resolve this skill's directory and run `scripts/manage_release_qa.py begin-confirmation --input <begin.json>` before dispatch. The helper validates the canonical record and manifest, Git ancestry, exact clean local-main candidate, physical evidence roots, and atomically creates the sole claim. Preserve the returned claim path and digest; `finish-confirmation` requires both.
-
-Before a settlement admission exists, an identical repeated begin verifies the existing artifact and returns the same successful claim receipt for recovery without replacing it. Once an admission exists, begin fails with `confirmation_already_started` so it cannot authorize another executor dispatch. A conflicting claim is invalid. Any nonzero result is `INCOMPLETE` and starts no executor.
-
-For each cluster, rerun every retained scenario and every verified finding reproduction. Require every remediation-changed surface to map to at least one retained scenario or finding reproduction, and return `INCOMPLETE` when that mapping or its evidence is missing because confirmation cannot add new coverage.
-
-Existing tests and validators remain prohibited as release-delta scenario evidence; the active Design Gate exception below still applies during confirmation, including unchanged gates. Capture the same command, controlled environment, outcome, resulting files, executor identity, and source-repository status required for a full pass, but write all new evidence beneath a fresh confirmation evidence root.
-
-Follow [confirmation-bindings.md](references/confirmation-bindings.md) for fresh fixture paths, candidate identity and declared native helper roots. Preserve the frozen record, manifest and scenario conditions. Capture actual commands, environments and fresh executor identity in the new evidence.
-
-Confirmation is a fixed verification pass, not a new edge-case search. Do not invent additional inputs, variants, paths, or scenarios beyond the frozen matrix and verified finding reproductions. Do not turn a limitation that the candidate publicly documents and the previous full pass accepted into a release blocker. A directly observed failure of a retained scenario remains a finding; this restriction only forbids expanding the scenario inventory.
-
-Confirmation may run exactly once after one full pass and its bounded remediation. It returns `PASS` only when every retained scenario succeeds and no evidence gap remains. On `FINDINGS` or `INCOMPLETE`, stop the release without remediation, another confirmation, or another automatic full pass.
-
-Route any additional same-family hardening or newly discovered edge case to a separately authorized change, or require an explicit user risk-acceptance decision outside release QA. A confirmation `PASS` ends release QA for that candidate; do not run another release-qa pass before the already-authorized release gate.
-
-## Establish Design Gate Enrollment
-
-Read [design-gates.md](../../references/design-gates.md). Resolve the authoritative current and retired registry paths from repository authority, using `docs/gating-rules.md` and `docs/gating-rules-retired.md` only as defaults, and determine enrollment from candidate history, not only the current tree.
-
-- If no Design Gate registry has ever existed in reachable history, run the release-delta matrix alone and report `Design Gate not enrolled`. This gradual opt-in is not a finding and does not block `PASS` when delta coverage is otherwise complete.
-- If a registry existed in history but the candidate is missing its authoritative current path, record a contract finding. Never reinterpret deletion as opt-out.
-- When the registry exists, parse every active gate and require its stable ID, concise title, invariant, scope, positive and failure scenario, local offline source-read-only procedure, declared disposable outputs, objective pass condition, revalidation triggers, sources, and owner. A malformed active entry is a contract finding; an unexecutable required gate or missing evidence makes the result `INCOMPLETE`.
-- Exercise every active gate against the exact candidate, including gates unchanged in the release delta, under the disposable-project isolation regime below. Redirect its declared outputs and caches into the evidence root, compare source-repository status before and after each gate, and stop with `INCOMPLETE` on mutation. The coordinator inventories every active gate from the registry and assigns its positive and failure scenarios to fresh executors. Keep its command, controlled environment, positive and failure outcomes, pass condition, and evidence path in an active Design Gate matrix linked to retained executor scenario IDs under the [Design Gate evidence contract](../../references/design-gates.md#release-qa-evidence). A verified active-gate failure is a finding.
-
-Gate additions, changes, reactivations, retirements, current tombstones, and retired-registry changes also belong to the release-delta matrix. Confirm that every retirement leaves a current tombstone in the resolved current registry and preserves the full retired body and rationale in the resolved retired registry. Confirm that every reactivation restores the same ID as one active current body, removes its current tombstone, retains retired history, and appends a reactivation record.
-
-Do not invoke providers or network services for a gate. A gate that requires either violates the Design Gate contract and cannot supply executable release evidence.
-
-## Build the Release Delta Matrix
-
-Read the commit list, complete diff, current public documentation, changed skills and instructions, runtime entrypoints, and relevant existing tests. Do not treat commit subjects as sufficient evidence.
-
-Map every commit and material changed surface to one or more release-delta scenarios:
-
-- an existing-behavior regression scenario derived from the previous release contract;
-- a new-behavior success and failure scenario derived from the candidate contract;
-- a changed-skill representative, boundary, or misuse prompt;
-- a documentation, example, link, installation, or cross-file consistency inspection.
-
-Give every user-visible or operationally risky change at least one executable scenario. Static inspection is sufficient only when the changed contract has no executable behavior. Record exclusions with exact evidence instead of silently sampling them away.
-
-When release notes are enrolled, apply the shared release-notes settlement criteria whether invoked directly or by release-handler. Map every open-section entry to the exact delta surfaces it describes and every material final user-visible, compatibility, security, privacy, or operational outcome to a concise entry.
-
-Several commits may map to one entry; entry order need not follow commit order. Keep every commit and material changed surface in the release-delta matrix even when its note is merged or omitted.
-
-Verify that omissions are supported by evidence: the change is internal-only, or it was superseded or fully reverted within this cycle with no remaining independent shipped outcome. Check final behavior against the previous release, or the current public surface for a confirmed first release.
-
-Preserve required user actions and all material remaining impacts. Confirm that completed release sections are byte-identical to the baseline and the open section contains no stale intermediate claim or claim outside the candidate delta.
-
-Report incorrect shipped claims, material omissions, lost required user actions, or changes to completed release text as findings. Suggest consolidation for redundant entries that remain accurate without making wording or ordering preferences findings. The structural inspector does not establish semantic correctness.
-
-Do not edit the changelog during QA. A substantive note edit after `PASS` creates a new candidate; only the enclosing release workflow may later change the open heading to the publication date without changing entry bytes.
-
-Do not run existing automated tests, `make test`, test runners, test scripts, linters, formatters, validators, generators, snapshot updates, CI commands, Gaori, Mulgae, or provider reviews as release-delta scenarios. Existing tests may be read as specifications, but their presence or prior success does not prove the release scenarios. The sole exception is an exact local offline procedure registered by an active Design Gate; execute it only in the Design Gate matrix and do not count the same run as release-delta scenario coverage.
-
-## Exercise Disposable Projects
-
-1. Create one evidence root with `mktemp -d /tmp/release-qa.XXXXXX`, immediately resolve that directory with `pwd -P`, and use only the resulting physical absolute path for fixtures and candidate commands. Create a separate fixture directory for each scenario and record the physical root. Retain required scenario evidence for user inspection; disposable fixture and build contents follow the cleanup contract below.
-2. Use the current repository's candidate binaries, source entrypoints, scripts, skills, documentation, and other resources by exact path. Do not clone or execute the previous release. Keep the source repository read-only and confirm its Git status is unchanged after every scenario group.
-3. Redirect `HOME`, XDG directories, temporary state, build outputs, and language or tool caches into the evidence root wherever applicable. Never write user-global state or rely on ambient credentials.
-4. Prefer an existing candidate artifact. When execution requires a build, run only the smallest non-test build whose outputs and caches can be isolated under `/tmp`; do not permit network access or global installation. Record an evidence gap when a safe isolated build is impossible.
-5. Keep scenarios offline and local by default. Do not contact live services, authenticate, start a persistent daemon, or send repository content externally. Record the blocked scenario as an evidence gap unless the user separately authorizes the exact external action.
-6. Capture the command, working directory, controlled environment, exit status, output, and material resulting files. Stop local background processes before completing the scenario.
-
-Read [artifact cleanup](../../references/artifact-cleanup.md) and distinguish
-disposable fixture/build paths from retained evidence. Executors clean only their
-owned outputs after the last consumer and return cleanup or retained-output
-handoffs through the existing report. The Coordinator verifies those results
-before completion. Preserve frozen records, claims, admissions, cluster results
-and every referenced evidence file through confirmation and recovery; do not
-delete a referenced fixture as disposable or add fields to closed helper schemas.
-
-## Dispatch Fresh Scenario Agents
-
-Use the available agent delegation surface to dispatch fresh subagents for independent risk clusters. Give each executor only the exact candidate paths, raw baseline contract and delta relevant to its cluster, assigned `/tmp` fixture, and scenario objective. Do not disclose suspected findings, expected defects, intended fixes, or another executor's output.
-
-Require every executor to avoid existing test commands except the exact registered offline procedure assigned in the separate Design Gate matrix, source-repository writes, network access, credentials, global state, remediation, release-readiness decisions, and next-action recommendations. An executor may mutate only its assigned fixture and must return commands, observations, evidence paths, and source-repository status; the coordinator alone assigns final severity and status.
-
-Each executor must also write one bounded `aquarium-release-qa-cluster-result/v1` JSON file beneath its assigned physical evidence root. It records the exact candidate, stable cluster ID, source status before and after, and every stable scenario ID with sources, procedure, controlled environment, expected and observed outcomes, `pass`, `finding`, or `gap`, regular non-symlink evidence files, and verified finding identities. Cluster and scenario IDs are globally unique for the pass.
-
-Do not replace an unavailable, failed, or timed-out fresh executor with coordinator execution or static review. Mark its required coverage as missing and return `INCOMPLETE`. Parallelize independent clusters when capacity allows without weakening isolation.
-
-Adjudicate every executor report against the release contract and candidate. Reproduce a suspected defect in a clean sibling fixture or confirm it directly from deterministic evidence before accepting it. Put unreproduced, environment-dependent, or authority-dependent claims under evidence gaps, not findings.
-
-## Report and Enforce the Convergence Boundary
-
-Choose one overall result in this order across both matrices:
-
-1. `INCOMPLETE` when any required release fact, active-gate execution or evidence, delta scenario, fresh-executor result, or safe execution prerequisite is missing, even when verified findings also exist.
-2. `FINDINGS` when both applicable matrices are complete and at least one verified active-gate or release-delta defect remains.
-3. `PASS` only when the active Design Gate matrix, when enrolled, and the release-delta matrix are both complete and no verified defect remains.
-
-Unresolved disposable-output cleanup makes the workflow `INCOMPLETE`. Report it
-separately from scenario outcomes and the helper's calculated record verdict;
-cleanup does not authorize another QA pass.
-
-In `full` mode, store beneath the retained evidence root and return an authoritative frozen confirmation record containing the exact cluster decomposition and every stable cluster and scenario identifier, source matrix, procedure, controlled environment, expected and observed outcomes, and retained evidence location. This record, not a later reconstruction, is the inventory authority for any permitted confirmation pass.
-
-Before reporting the full verdict or applying remediation, run `scripts/manage_release_qa.py freeze-full --input <full-pass.json> --output <evidence-root>/confirmation-record.json`. The closed `aquarium-release-qa-full-pass/v2` input supplies the explicit baseline mode, every executor result, the exact ordered commit matrix, every changed-path surface mapping (every current path for a first release), Design Gate state, `active_design_gates`, and `design_gate_matrix`. The helper checks inventory and reference consistency; the coordinator remains responsible for complete registry discovery and the truth of execution evidence.
-
-Older full-pass inputs, records, and manifests are not admitted by these schemas. Keep their evidence intact and request an authorized new full pass when needed; do not upgrade a frozen record by inventing baseline or Gate evidence.
-
-A nonzero result makes the pass `INCOMPLETE`; never reconstruct the record after remediation. The helper computes `INCOMPLETE` before `FINDINGS` before `PASS`, writes the create-once canonical `aquarium-release-qa-confirmation-record/v3` with private permissions, and freezes even a complete `FINDINGS` pass.
-
-After an admitted confirmation finishes, run `scripts/manage_release_qa.py finish-confirmation --input <finish.json> --output <confirmation-root>/confirmation-result.json`.
-
-It authenticates the matching claim path and digest before consuming the attempt, then creates one claim-keyed `aquarium-release-qa-confirmation-settlement-admission/v1` artifact that freezes the canonical finish request and submitted evidence digests. Validation reads each cluster once, verifies that byte sequence against the admission, and uses those verified bytes to compute the terminal verdict.
-
-It requires every retained cluster and stable scenario ID exactly once with no extras, independent of scenario array order, plus each exact frozen finding-to-scenario pair, fresh in-root evidence, and the unchanged clean candidate.
-
-Physical output normalization resolves the parent once, rejects empty, dot, and parent-directory basenames, applies a 240-byte limit to the terminal basename, and reserves the admission filename without case sensitivity so the terminal path cannot alias its admission artifact.
-
-The admission converges on one create-once `aquarium-release-qa-confirmation-result/v2` terminal record with `PASS`, `FINDINGS`, `INCOMPLETE`, or `REJECTED`. A rejected admitted submission consumes the claim. A changed request or divergent concurrent contender receives `settlement_pending` while the admitted request has no terminal record and `settlement_replay` after settlement; neither can replace the admission or terminal record.
-
-An exact retry must reuse the admitted `--output`. For a terminal result without a diagnostic, it verifies the retained admitted evidence and independently derives the clusters and verdict before returning the result as-is. Changed or missing evidence, or a result that differs from those derived values, returns `result_invalid` without replacing the admission or terminal record. Diagnostic terminal results preserve the recorded rejection or evidence-change outcome. Before a terminal exists, an exact retry may resume an interrupted settlement only while every admitted evidence byte remains unchanged and its freshly derived snapshot still matches the admission; unavailable or changed bytes settle as `INCOMPLETE`, while a fresh snapshot that conflicts with the canonical admission settles as `REJECTED`.
-
-A non-canonical admission fails without creating a terminal record. A canonical admission with a malformed snapshot shape settles as `REJECTED`; that terminal requires a new full release QA pass. An unexpected transient helper failure leaves the admission pending for the same exact retry instead of persisting a terminal `REJECTED` result.
-
-A malformed request that cannot authenticate the exact claim is rejected before admission. Any nonzero helper result is `INCOMPLETE` for the release workflow even when its immutable terminal record says `REJECTED`.
-
-For user-facing QA reports, lead with the QA goal targeted and overall verdict (`INCOMPLETE`, `FINDINGS`, or `PASS`), the concrete outcome (including verified findings or evidence gaps), and any remaining next step naming who acts, while keeping verdict precedence, frozen records, enclosing-handler handoffs, and closed helper schemas unchanged. Return the intended version, previous release or confirmed first-release state, candidate SHA, commit range, Design Gate enrollment state, active-gate matrix, commit-to-scenario release-delta matrix, authoritative frozen confirmation record, scenario commands and outcomes, source-repository status, retained `/tmp` evidence root, verified findings, and evidence gaps.
-
-Classify verified findings as:
-
-- **Critical**: security, privacy, data loss, or broadly destructive behavior;
-- **High**: a core regression or promised new capability that is unusable;
-- **Medium**: a bounded functional, skill, or documentation defect with material user impact;
-- **Low**: a reproducible non-cosmetic inconsistency or minor usability defect.
-
-For each finding give the violated baseline or candidate contract, reproduction steps, expected and actual behavior, impact, exact source and evidence locations, and confidence. Exclude style preferences, praise, speculative risks, duplicate symptoms, and claims the coordinator could not verify.
-
-When the result is `PASS`, return the evidence and allow an already-authorized enclosing release workflow to continue its normal release procedure without another QA confirmation. `PASS` does not itself authorize staging, commits, pushes, tags, or publication.
-
-For a full-mode result of `FINDINGS`, complete the current QA report first, then leave QA mode. The remediating agent (the single correction Executor under `release-handler`, or the Coordinator for standalone invocation) implements only the smallest safe fixes for the verified findings. Add or adjust focused regression coverage when the finding is executable, run only the focused checks needed to verify the edits, and preserve unrelated work. Do not broaden remediation into general hardening, accept speculative edge cases as new scope, update evidence documents merely to bind an intermediate candidate SHA, stage, commit, push, or start another QA pass.
-
-A confirmation-mode result never authorizes remediation; apply the stop and escalation rule in the confirmation contract instead.
-
-After remediation, report the findings, why each required correction, the exact files changed, focused checks and outcomes, remaining uncertainty, and current Git state. Then stop and ask for explicit user confirmation before preparing a new committed candidate or running release QA again. The original release request, prior confirmation, silence, or a successful focused check is not confirmation for another QA pass.
-
-When the result is `INCOMPLETE`, report the missing prerequisite or evidence and stop. Do not reinterpret incomplete coverage as a finding-remediation cycle and do not retry automatically.
-
-After the user explicitly confirms the one bounded confirmation review, prepare a clean exact candidate only through the enclosing repository workflow and begin one new release-qa invocation with the required confirmation manifest. Do not substitute another full pass or a looser delta review. If confirmation does not pass, stop under its escalation rule; never enter an automatic review-remediation loop.
-
-Version metadata may be committed before or after a passing QA run; its timing never narrows the original full-pass delta or substitutes for scenario evidence.
+## Mode Selection, Execution Matrices, and Helper Convergence
+
+1. **Mode selection**: Run `full` mode unless the enclosing release workflow supplies a verified `/tmp` confirmation manifest (`confirmation_attempt: 1`) matching the retained full-pass record. Admit confirmation only by running `<skill-directory>/scripts/manage_release_qa.py begin-confirmation --input <begin.json>` before dispatch, applying [confirmation-bindings.md](references/confirmation-bindings.md) and [convergence-and-reporting.md](references/convergence-and-reporting.md).
+2. **Design Gate and release-delta execution**: Follow [delta-and-disposables.md](references/delta-and-disposables.md) and [design-gates.md](../../references/design-gates.md) to verify Design Gate enrollment from reachable history, map every commit and material changed surface (and enrolled release notes under [release-notes.md](../../references/release-notes.md)) without using existing automated tests/validators as delta evidence, isolate all execution under a physical `mktemp -d /tmp/release-qa.XXXXXX` (`pwd -P`) root with [artifact cleanup](../../references/artifact-cleanup.md), and dispatch fresh subagents writing `aquarium-release-qa-cluster-result/v1` files.
+3. **Verdict convergence and helper persistence**: Follow [convergence-and-reporting.md](references/convergence-and-reporting.md) for overall verdict precedence (`INCOMPLETE` before `FINDINGS` before `PASS`), full-mode `<skill-directory>/scripts/manage_release_qa.py freeze-full --input <full-pass.json> --output <evidence-root>/confirmation-record.json`, confirmation-mode `<skill-directory>/scripts/manage_release_qa.py finish-confirmation --input <finish.json> --output <confirmation-root>/confirmation-result.json`, finding classification (`Critical`/`High`/`Medium`/`Low`), full-mode post-`FINDINGS` smallest remediation + explicit user confirmation stop, and confirmation-mode single-attempt stop rules. Version metadata timing never narrows the full-pass delta or substitutes for scenario evidence.

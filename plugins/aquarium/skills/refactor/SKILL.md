@@ -1,6 +1,7 @@
 ---
 name: refactor
 description: "Shape one major refactor or behavior-change epic with Ouroboros, without implementing it. Use when the user explicitly invokes $aquarium:refactor."
+disable-model-invocation: true
 ---
 
 # Refactor

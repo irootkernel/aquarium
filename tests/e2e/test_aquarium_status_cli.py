@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -10,7 +11,18 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "plugins/aquarium/tools/aquarium-status/aquarium_status.py"
-MANIFEST = ROOT / "plugins/aquarium/.codex-plugin/plugin.json"
+PLUGIN_ROOT = ROOT / "plugins/aquarium"
+
+
+def plugin_version() -> str:
+    spec = importlib.util.spec_from_file_location(
+        "aquarium_status_e2e_plugin_manifest",
+        ROOT / "plugins/aquarium/shared/plugin_manifest.py",
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.resolve_plugin_manifests(PLUGIN_ROOT).version
 
 
 def run_cli(
@@ -71,13 +83,7 @@ raise SystemExit(aquarium_status.main(["show", "--format", "json", "--refresh"])
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONNOUSERSITE": "1",
             "REFRESH_MODE": mode,
-            "RELEASE_RESPONSE": json.dumps(
-                {
-                    "tag_name": (
-                        f"v{json.loads(MANIFEST.read_text(encoding='utf-8'))['version']}"
-                    )
-                }
-            ),
+            "RELEASE_RESPONSE": json.dumps({"tag_name": f"v{plugin_version()}"}),
         }
     )
     return subprocess.run(
@@ -236,7 +242,7 @@ def row_digest(row: dict[str, Any]) -> str:
 def test_absent_show_is_exact_and_does_not_create_owned_state(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
-    version = f"v{json.loads(MANIFEST.read_text(encoding='utf-8'))['version']}"
+    version = f"v{plugin_version()}"
     expected = {
         "schema": "aquarium-production-status-report/v2",
         "status": "complete",
@@ -298,12 +304,18 @@ def test_refresh_and_exact_source_root_preserve_report_contract(tmp_path: Path) 
     assert unavailable["warnings"] == [{"code": "release_refresh_failed"}]
 
     source = init_repository(tmp_path / "source", home)
-    manifest = source / "plugins/aquarium/.codex-plugin/plugin.json"
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text(
-        json.dumps({"name": "aquarium", "version": "9.8.7"}) + "\n",
-        encoding="utf-8",
-    )
+    for rel in (
+        "plugins/aquarium/.antigravity-plugin/plugin.json",
+        "plugins/aquarium/.claude-plugin/plugin.json",
+        "plugins/aquarium/.codex-plugin/plugin.json",
+        "plugins/aquarium/.zcode-plugin/plugin.json",
+    ):
+        manifest = source / rel
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(
+            json.dumps({"name": "aquarium", "version": "9.8.7"}) + "\n",
+            encoding="utf-8",
+        )
     (source / "CHANGELOG.md").write_text(
         "# Changelog\n\n## v9.9.0 - Unreleased\n",
         encoding="utf-8",
@@ -329,6 +341,40 @@ def test_refresh_and_exact_source_root_preserve_report_contract(tmp_path: Path) 
         "status": "observed",
     }
     assert observed["warnings"] == []
+
+    (source / "plugins/aquarium/.claude-plugin/plugin.json").write_text(
+        json.dumps({"name": "aquarium", "version": "9.8.8"}) + "\n",
+        encoding="utf-8",
+    )
+    exact_error(
+        run_cli(
+            home,
+            "show",
+            "--format",
+            "json",
+            "--source-root",
+            str(source),
+        ),
+        2,
+        "invalid_source_root",
+    )
+
+    (source / "plugins/aquarium/.claude-plugin/plugin.json").unlink()
+    (source / "plugins/aquarium/.claude-plugin/plugin.json").symlink_to(
+        source / "plugins/aquarium/.codex-plugin/plugin.json"
+    )
+    exact_error(
+        run_cli(
+            home,
+            "show",
+            "--format",
+            "json",
+            "--source-root",
+            str(source),
+        ),
+        2,
+        "invalid_source_root",
+    )
 
 
 def test_record_replay_show_and_exit_classes_have_exact_streams(

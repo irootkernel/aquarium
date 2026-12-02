@@ -1,6 +1,7 @@
 ---
 name: war-room
 description: "Diagnose one difficult bug and shape the next work unit with Ouroboros, without implementing a fix. Use when the user explicitly invokes $aquarium:war-room."
+disable-model-invocation: true
 ---
 
 # War Room

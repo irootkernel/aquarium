@@ -1,12 +1,16 @@
 ---
 name: epic-squad
 description: "Coordinate one explicitly named roadmap Epic with a distinct Task Evaluator, continuous Epic Evaluator and native or explicitly profiled Herdr Task Operators. Supports execute, plan-only, plan-handoff and resume."
+disable-model-invocation: true
 ---
 
 # Epic Squad
 
 Use only for an explicit `$aquarium:epic-squad` request naming one Git
-repository, its canonical roadmap and one delivery Epic. Read the
+repository, its canonical roadmap and one delivery Epic. Read
+[skill-invocation-gating.md](../../references/skill-invocation-gating.md) for
+Class 1/2 invocation gating and direct-read handoffs to gated child skills
+(such as `new-feature` or `subagent-review`). Read the
 [collaboration contract](../../references/epic-squad-collaboration.md) for role
 scope, profiles, the Channel lifecycle and upstream evidence. Keep TE, the
 independent TO panel and the continuous non-author EE distinct. Read the

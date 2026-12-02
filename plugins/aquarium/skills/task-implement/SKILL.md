@@ -1,6 +1,7 @@
 ---
 name: task-implement
 description: "Implement the approved plan for one named roadmap task. Use when $aquarium:task-handler delegates implementation or when the user explicitly invokes $aquarium:task-implement to resume that phase with an approved plan and exact task identity."
+disable-model-invocation: true
 ---
 
 # Task Implement

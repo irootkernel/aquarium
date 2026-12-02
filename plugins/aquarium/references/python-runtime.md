@@ -26,8 +26,9 @@ artifacts, not a guessed permanent Python ceiling.
 
 Bootstrap and diagnosis use only the
 standard library, even when that Python cannot import YAML or `jsonschema`.
-Resolve `<plugin-root>` from the invoking installed skill, not a development
-checkout. Run:
+Resolve `<plugin-root>` as `<skill-directory>/../..` from the invoking
+installed skill directory, not a development checkout or the current working
+directory. Run:
 
 ```bash
 python3 -I <plugin-root>/tools/aquarium-python/runtime.py inspect
@@ -76,11 +77,28 @@ updates do not install or repair environments implicitly.
 
 ## Execute helpers
 
+Use `<plugin-root>` resolved as `<skill-directory>/../..` for all plugin-owned
+helper invocations:
+
+- **Shared helpers requiring the managed Aquarium Python runtime** (`PyYAML`,
+  `jsonschema`):
+
 ```bash
 python3 -I <plugin-root>/tools/aquarium-python/runtime.py run shared/manage_adaptive_procedure.py context <arguments>
 ```
 
-Use the same prefix for preparation, qualification, promotion and setup scripts,
+- **Skill-local standard-library scripts**: invoke by explicit skill-relative
+  path rather than bare `scripts/<name>.py` (which depends on CWD):
+
+```bash
+python3 -I <skill-directory>/scripts/<name>.py <arguments>
+```
+
+When one skill invokes another skill's script, resolve the target skill
+directory through `<plugin-root>/skills/<target-skill>/scripts/<name>.py`
+(for example `<release-qa-skill-directory>/scripts/manage_release_qa.py`).
+
+Use the `runtime.py run` prefix for preparation, qualification, promotion and setup scripts,
 passing their plugin-relative paths. `run` checks the environment matching the
 invoking plugin's requirements before executing. It isolates Python imports from
 project and user packages, preserves helper-local imports, and inherits the

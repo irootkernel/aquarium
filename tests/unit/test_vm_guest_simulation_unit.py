@@ -140,7 +140,7 @@ class SequenceSimulationTest(unittest.TestCase):
             plugin = target / "plugins/aquarium"
             (plugin / ".codex-plugin").mkdir(parents=True)
             (plugin / ".codex-plugin/plugin.json").write_text(
-                json.dumps({"version": version})
+                json.dumps({"name": "aquarium", "version": version})
             )
             status = plugin / "tools/aquarium-status"
             status.mkdir(parents=True)
@@ -184,7 +184,9 @@ class SequenceSimulationTest(unittest.TestCase):
         shutil.copytree(cls.candidate / ".agents", stub / ".agents")
         shutil.copytree(cls.candidate / "plugins", stub / "plugins")
         stub_plugin = stub / "plugins/aquarium/.codex-plugin/plugin.json"
-        stub_plugin.write_text(json.dumps({"version": "0.1.21"}, indent=2) + "\n")
+        stub_plugin.write_text(
+            json.dumps({"name": "aquarium", "version": "0.1.21"}, indent=2) + "\n"
+        )
         (stub / "Makefile").write_text(
             "test-vm:\n\tpython3 -B tests/vm/run_acceptance.py run\n"
         )
@@ -201,7 +203,11 @@ class SequenceSimulationTest(unittest.TestCase):
         shutil.copytree(stub / "plugins", cls.candidate / "plugins")
         final_plugin = cls.candidate / "plugins/aquarium/.codex-plugin/plugin.json"
         final_plugin.write_text(
-            json.dumps({"version": f"0.1.21-dev.{cls.git_sha[:12]}"}, indent=2) + "\n"
+            json.dumps(
+                {"name": "aquarium", "version": f"0.1.21-dev.{cls.git_sha[:12]}"},
+                indent=2,
+            )
+            + "\n"
         )
         cls.checkout_bundle = cls.work / "checkout.bundle"
         subprocess.run(
@@ -236,7 +242,7 @@ class SequenceSimulationTest(unittest.TestCase):
         plugin = foreign_root / "plugins/aquarium/.codex-plugin"
         plugin.mkdir(parents=True, exist_ok=True)
         (plugin / "plugin.json").write_text(
-            json.dumps({"version": "0.1.20-dev.63bbcf7e4db8"})
+            json.dumps({"name": "aquarium", "version": "0.1.20-dev.63bbcf7e4db8"})
         )
         registrations = [
             {

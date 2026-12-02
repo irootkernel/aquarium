@@ -612,18 +612,43 @@ def deny_payload(reason: str) -> dict[str, Any]:
     }
 
 
-def denial_reason(payload: dict[str, Any]) -> str | None:
-    command = payload.get("tool_input", {}).get("command")
-    if not isinstance(command, str):
-        return None
-    cwd_value = payload.get("cwd")
-    cwd = Path(cwd_value) if isinstance(cwd_value, str) else Path.cwd()
+def is_agy_payload(payload: dict[str, Any]) -> bool:
+    return isinstance(payload, dict) and isinstance(payload.get("toolCall"), dict)
 
+
+def _payload_command_and_cwd(payload: dict[str, Any]) -> tuple[str, Path] | None:
+    if not isinstance(payload, dict):
+        return None
+    if is_agy_payload(payload):
+        args = payload["toolCall"].get("args")
+        if not isinstance(args, dict):
+            return None
+        command = args.get("CommandLine")
+        if not isinstance(command, str) or not command:
+            command = args.get("command")
+        if not isinstance(command, str):
+            return None
+        cwd_value = args.get("Cwd")
+        if not isinstance(cwd_value, str) or not cwd_value:
+            cwd_value = payload.get("cwd")
+    else:
+        tool_input = payload.get("tool_input")
+        if not isinstance(tool_input, dict):
+            return None
+        command = tool_input.get("command")
+        if not isinstance(command, str):
+            return None
+        cwd_value = payload.get("cwd")
+    cwd = Path(cwd_value) if isinstance(cwd_value, str) and cwd_value else Path.cwd()
+    return command, cwd
+
+
+def _command_denial_reason(command: str, cwd: Path) -> str | None:
     heredoc_fragments = heredoc_substitution_fragments(command)
     command, fragments = executable_control_fragments(without_heredoc_bodies(command))
     fragments = heredoc_fragments + fragments
     for fragment in fragments:
-        reason = denial_reason({"tool_input": {"command": fragment}, "cwd": str(cwd)})
+        reason = _command_denial_reason(fragment, cwd)
         if reason is not None:
             return reason
 
@@ -671,6 +696,14 @@ def denial_reason(payload: dict[str, Any]) -> str | None:
     return None
 
 
+def denial_reason(payload: dict[str, Any]) -> str | None:
+    extracted = _payload_command_and_cwd(payload)
+    if extracted is None:
+        return None
+    command, cwd = extracted
+    return _command_denial_reason(command, cwd)
+
+
 def should_deny(payload: dict[str, Any]) -> bool:
     return denial_reason(payload) is not None
 
@@ -680,11 +713,13 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, OSError):
         return 0
-    if isinstance(payload, dict):
-        reason = denial_reason(payload)
-    else:
-        reason = None
+    if not isinstance(payload, dict):
+        return 0
+    reason = denial_reason(payload)
     if reason is not None:
+        if is_agy_payload(payload):
+            sys.stderr.write(f"{reason}\n")
+            return 2
         json.dump(deny_payload(reason), sys.stdout, separators=(",", ":"))
         sys.stdout.write("\n")
     return 0

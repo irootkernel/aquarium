@@ -71,7 +71,7 @@ Before changing version metadata, show the exact current release-candidate HEAD 
 A light release may change only release metadata: the plugin manifest version, its pinned validation expectation, and the CHANGELOG heading's publication state without changing entry text. Validate only that release delta locally:
 
 ```bash
-python3 -m json.tool plugins/aquarium/.codex-plugin/plugin.json >/dev/null
+python3 -B plugins/aquarium/tools/aquarium-status/plugin_manifest.py plugins/aquarium >/dev/null
 ruby -c tests/validate.rb
 RELEASE_TAG=v<version> ruby tests/validate.rb
 git --no-pager diff --check <previous-release-tag>

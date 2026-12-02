@@ -1,13 +1,14 @@
 ---
 name: task-review
 description: "Run and resolve one selected completion-review route for a complete roadmap task diff. Use when $aquarium:task-handler delegates review or when the user explicitly invokes $aquarium:task-review with exact task identity, current verification evidence, a selected route, and a safely isolatable review target."
+disable-model-invocation: true
 ---
 
 # Task Review
 
 Under an ordinary `task-handler`, follow [Task orchestration](../../references/task-orchestration.md). Return the node-specific `aquarium.executor-handoff/v3` with exact target, original requirements, actual results, available public handles, performed and omitted checks, authority and gaps. The Coordinator owns Podway records and Decisions; the independent Evaluator assesses coherent delivery phases. Admitted formal snapshots retain their original v1 contract. Direct invocation keeps this phase's existing authority.
 
-Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
+Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries. Read [skill-invocation-gating.md](../../references/skill-invocation-gating.md) for direct-read handoffs to gated skills (such as `subagent-review`).
 
 Read [review-routing-contract.md](../../references/review-routing-contract.md) for route selection, evidence combinations, recovery, and assessment ordinals. Read [review-intent-contract.md](../../references/review-intent-contract.md) for the shared Review Brief and criterion-level completion assessment. Always read [evidence-residency.md](../../references/evidence-residency.md) and [finding-disposition.md](../../references/finding-disposition.md).
 

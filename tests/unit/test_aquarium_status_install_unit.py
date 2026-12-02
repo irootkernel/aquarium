@@ -482,3 +482,36 @@ def test_installed_launcher_is_isolated_and_survives_plugin_removal(
     assert report["ledger"]["state"] == "absent"
     assert not marker.exists()
     assert len(offline_dependencies) == 1
+
+
+def test_source_identity_supports_four_matching_manifests_and_rejects_mismatch(
+    runtime_install, package, offline_dependencies
+):
+    plugin = package.parents[1]
+    assert "plugin_manifest.py" in runtime_install.PAYLOAD
+    for rel in (
+        ".antigravity-plugin/plugin.json",
+        ".claude-plugin/plugin.json",
+        ".zcode-plugin/plugin.json",
+    ):
+        target = plugin / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(plugin / ".codex-plugin/plugin.json", target)
+
+    result = install(runtime_install, package)
+    assert result["status"] == "current"
+
+    (plugin / ".claude-plugin/plugin.json").write_text(
+        json.dumps({"name": "aquarium", "version": "9.9.9"}), encoding="utf-8"
+    )
+    with pytest.raises(runtime_install.RuntimeFailure):
+        runtime_install.source_identity(package)
+    with pytest.raises(runtime_install.RuntimeFailure):
+        runtime_install.diagnose(package)
+
+    (plugin / ".claude-plugin/plugin.json").unlink()
+    (plugin / ".claude-plugin/plugin.json").symlink_to(
+        plugin / ".codex-plugin/plugin.json"
+    )
+    with pytest.raises(runtime_install.RuntimeFailure):
+        runtime_install.source_identity(package)

@@ -1,11 +1,12 @@
 ---
 name: dev-setup-bundle
 description: "Apply Aquarium global and repository development setup across explicit Git repositories. Use when the user explicitly invokes $aquarium:dev-setup-bundle with an aquarium.dev-setup-bundle/v2 manifest path. Do not use for one repository or implicit workspace discovery."
+disable-model-invocation: true
 ---
 
 # Development Setup Bundle
 
-Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
+Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries. Read [skill-invocation-gating.md](../../references/skill-invocation-gating.md) for direct-read handoffs when delegating to gated skills such as `dev-setup-global`.
 
 Normalize one explicit external manifest, prepare its user-global components once through `$aquarium:dev-setup-global`, and configure repository components in target order through `$aquarium:dev-setup`.
 

@@ -85,7 +85,10 @@ def test_guest_guard_uses_external_identity_without_hypervisor_model(monkeypatch
 
 
 def test_versions_use_each_native_public_contract(tmp_path, monkeypatch):
-    write_json(tmp_path / ".codex-plugin/plugin.json", {"version": "0.1.19"})
+    write_json(
+        tmp_path / ".codex-plugin/plugin.json",
+        {"name": "aquarium", "version": "0.1.19"},
+    )
     responses = {
         ("/tools/codex", "--version"): "codex-cli 0.162.1\n",
         ("/tools/podway", "--json", "version", "--identity"): json.dumps(
@@ -2034,3 +2037,15 @@ def test_fresh_v3_setup_windows_record_absent_sources(tmp_path):
     observed = gate.image_hashes(gate.managed_image(tmp_path, request), request)
     assert observed["aquarium-task-v3.yaml"] == gate.sha256(path)
     assert observed["aquarium-task-default-v3.yaml"] is None
+
+
+def test_verify_candidate_rejects_mismatched_host_manifests(candidate):
+    artifact = Path(candidate["artifact_root"])
+    claude_manifest = artifact / "plugins/aquarium/.claude-plugin/plugin.json"
+    write_json(claude_manifest, {"name": "aquarium", "version": "0.1.20"})
+    installed = Path(candidate["installed_plugin_root"])
+    shutil.rmtree(installed)
+    shutil.copytree(artifact / "plugins/aquarium", installed)
+    with pytest.raises(gate.GateError) as caught:
+        verify(candidate)
+    assert caught.value.outcome == "fail"

@@ -578,6 +578,14 @@ def test_cli_offline_with_empty_path_does_not_write(tmp_path):
     for target, source in (
         (script_copy, SCRIPT),
         (
+            package / "shared/plugin_manifest.py",
+            ROOT / "plugins/aquarium/shared/plugin_manifest.py",
+        ),
+        (
+            package / "tools/aquarium-status/plugin_manifest.py",
+            ROOT / "plugins/aquarium/tools/aquarium-status/plugin_manifest.py",
+        ),
+        (
             inspector_copy,
             ROOT / "plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py",
         ),
@@ -845,3 +853,34 @@ def test_herdr_zcode_skips_unselected_path_leaf_and_uses_safe_successor(
 
     monkeypatch.setattr(versions.subprocess, "run", run_safe)
     assert versions.local_cli("herdr-zcode")["status"] == "observed"
+
+
+def test_local_plugin_checks_all_present_host_manifests_and_fails_closed(tmp_path):
+    for rel in (
+        ".antigravity-plugin/plugin.json",
+        ".claude-plugin/plugin.json",
+        ".codex-plugin/plugin.json",
+        ".zcode-plugin/plugin.json",
+    ):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"name": "aquarium", "version": "1.2.3"}))
+
+    observed = versions.local_plugin(tmp_path)
+    assert observed["status"] == "observed"
+    assert observed["version"] == "1.2.3"
+
+    (tmp_path / ".zcode-plugin/plugin.json").write_text(
+        json.dumps({"name": "aquarium", "version": "1.2.4"})
+    )
+    mismatch = versions.local_plugin(tmp_path)
+    assert mismatch["status"] == "invalid_metadata"
+    assert mismatch["version"] is None
+
+    (tmp_path / ".zcode-plugin/plugin.json").unlink()
+    (tmp_path / ".zcode-plugin/plugin.json").symlink_to(
+        tmp_path / ".codex-plugin/plugin.json"
+    )
+    symlinked = versions.local_plugin(tmp_path)
+    assert symlinked["status"] == "invalid_metadata"
+    assert symlinked["version"] is None

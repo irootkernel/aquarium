@@ -143,10 +143,13 @@ PYTHON_FILES := \
 	plugins/aquarium/tools/aquarium-status/aquarium_status.py \
 	plugins/aquarium/tools/aquarium-status/language_inventory.py \
 	plugins/aquarium/tools/aquarium-status/install.py \
+	plugins/aquarium/tools/aquarium-status/plugin_manifest.py \
+	plugins/aquarium/shared/plugin_manifest.py \
 	plugins/aquarium/tools/aquarium-status/runtime_entry.py \
 	plugins/aquarium/tools/aquarium-status/status_contract.py \
 	plugins/aquarium/tools/aquarium-status/status_report.py \
 	plugins/aquarium/tools/aquarium-status/status_store.py \
+	tests/unit/test_plugin_manifest_unit.py \
 	plugins/aquarium/hooks/task_commit_gate.py \
 	plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py \
 	plugins/aquarium/skills/mulgae-review/scripts/prepare_requirements.py \
@@ -217,7 +220,7 @@ test-requirements:
 test-prepare: test-requirements
 	$(RUFF) format $(PYTHON_FILES)
 	$(RUFF) check $(PYTHON_FILES)
-	$(PYTHON) -m json.tool plugins/aquarium/.codex-plugin/plugin.json >/dev/null
+	$(PYTHON) -B plugins/aquarium/tools/aquarium-status/plugin_manifest.py plugins/aquarium >/dev/null
 	ruby -c tests/validate.rb
 	ruby tests/validate.rb
 	git --no-pager diff --check

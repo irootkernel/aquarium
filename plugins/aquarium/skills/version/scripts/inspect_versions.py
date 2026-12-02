@@ -19,18 +19,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _load_module(name, path):
+    module_spec = importlib.util.spec_from_file_location(name, path)
+    if module_spec is None or module_spec.loader is None:
+        raise ImportError(f"cannot load module {name}: {path}")
+    module = importlib.util.module_from_spec(module_spec)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        module_spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
+
+
+plugin_manifest = _load_module(
+    "aquarium_version_plugin_manifest", PLUGIN_ROOT / "shared/plugin_manifest.py"
+)
 # Reuse the bootstrap inspector's version syntax without running setup probes.
-spec = importlib.util.spec_from_file_location(
+parsers = _load_module(
     "aquarium_version_parsers",
     PLUGIN_ROOT / "skills/dev-setup/scripts/inspect_tools.py",
 )
-parsers = importlib.util.module_from_spec(spec)
-previous_bytecode = sys.dont_write_bytecode
-sys.dont_write_bytecode = True
-try:
-    spec.loader.exec_module(parsers)
-finally:
-    sys.dont_write_bytecode = previous_bytecode
 SEMVER = parsers.CANONICAL_SEMVER
 HERDR_ZCODE_REPOSITORY = "irootkernel/herdr-zcode"
 # Sources follow references/tool-catalog.md; no supported-version policy is copied here.
@@ -88,21 +100,21 @@ def ouroboros_version(output):
 
 
 def local_plugin(root):
-    path = root / ".codex-plugin/plugin.json"
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        value = (
-            valid_version(manifest.get("version"))
-            if manifest.get("name") == "aquarium"
-            else None
+        resolved = plugin_manifest.resolve_plugin_manifests(root)
+    except plugin_manifest.ManifestError as error:
+        status = (
+            "unavailable" if error.code == "missing_manifest" else "invalid_metadata"
         )
-        return {
-            "status": "observed" if value else "invalid_metadata",
-            "version": value,
-            "path": str(path),
-        }
+        return {"status": status, "version": None, "path": str(root)}
     except (OSError, ValueError, AttributeError):
-        return {"status": "unavailable", "version": None, "path": str(path)}
+        return {"status": "unavailable", "version": None, "path": str(root)}
+    value = valid_version(resolved.version) if resolved.name == "aquarium" else None
+    return {
+        "status": "observed" if value else "invalid_metadata",
+        "version": value,
+        "path": str(resolved.primary_path),
+    }
 
 
 def local_herdr_zcode():

@@ -1,6 +1,7 @@
 ---
 name: new-feature
 description: "Shape one feature epic for an existing project with Ouroboros, without implementing it. Use on an explicit $aquarium:new-feature request or an eligible pre-execution $aquarium:epic-handler or $aquarium:epic-squad design route."
+disable-model-invocation: true
 ---
 
 # New Feature

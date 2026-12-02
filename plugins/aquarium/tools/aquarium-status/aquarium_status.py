@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from language_inventory import SCAN_TIMEOUT_SECONDS, InventoryError, scan
+from plugin_manifest import resolve_plugin_manifests
 from status_contract import (
     ERROR_SCHEMA,
     FORGET_RECEIPT_SCHEMA,
@@ -52,9 +53,8 @@ def plugin_version() -> tuple[str, str]:
         value = json.loads(receipt.read_text(encoding="utf-8"))["plugin_version"]
         if isinstance(value, str):
             return value, "installed_runtime_receipt"
-    manifest = Path(__file__).resolve().parents[2] / ".codex-plugin/plugin.json"
-    value = json.loads(manifest.read_text(encoding="utf-8"))["version"]
-    return f"v{value}", "bundled_plugin_manifest"
+    manifest_resolved = resolve_plugin_manifests(Path(__file__).resolve().parents[2])
+    return f"v{manifest_resolved.version}", "bundled_plugin_manifest"
 
 
 def git_identity(raw: str, deadline: float | None = None) -> tuple[str, str]:
