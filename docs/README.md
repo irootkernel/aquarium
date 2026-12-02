@@ -87,14 +87,21 @@ Epic acceptance.
 
 ## Planned multi-host unification
 
+[EPIC-052](roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode)
+supersedes cancelled
 [EPIC-030](roadmap/README.md#epic-030-unify-aquarium-delivery-across-five-agent-hosts)
-plans one development and distribution repository for Codex, Claude Code, Grok,
-ZCode/GLM and AGY. The [temporary dossier](todo/TODO-MULTI-HOST-UNIFICATION.md)
-defines shared workflow instructions, host-specific invocation and packaging,
-initial five-host qualification and migration from separate editions. Current
-specifications describe implemented behavior; this plan establishes no installed
-support. Final closeout must replace this pointer with the
-accepted canonical outcomes before deleting the dossier.
+and plans one development and distribution repository for AGY (1st), Claude Code
+(2nd), Codex (3rd), and ZCode/GLM (4th), cleanly retiring separate
+`aquarium-for-*` repositories without mirrors or redirects and moving primary
+E2E/UTM VM verification to AGY ahead of `EPIC-045`. The
+[temporary dossier](todo/TODO-FOUR-HOST-UNIFICATION.md) defines upfront MCP and
+hook compatibility gates, shared workflow instructions (`< 24,000`-byte skill
+bodies), AGY 2-Track native delegation, per-host `dev-setup-global` required
+companions (`agy-fast` and `gemini-frontend-design` for AGY), host packaging,
+and four-host VM qualification. Current specifications describe implemented
+behavior; this plan establishes no installed support. Final closeout must
+replace this pointer with accepted canonical outcomes before deleting the
+dossier.
 
 ## Haepari adoption and planned release delivery
 

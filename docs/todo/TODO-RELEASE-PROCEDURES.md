@@ -2,7 +2,7 @@
 
 ## Main integration and release target
 
-Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks, EPIC-043 completed five Epic Procedure Tasks, and EPIC-044 completed four Squad Channel Tasks. EPIC-045 has 10 Planned Tasks. EPIC-046 has no v0.1.24 delivery commitment.
+Delivery target: Aquarium v0.1.24. EPIC-042 completed nine foundation Tasks, EPIC-043 completed five Epic Procedure Tasks, and EPIC-044 completed four Squad Channel Tasks. EPIC-045 has 10 Planned Tasks. EPIC-046 has no v0.1.24 delivery commitment. Planned `EPIC-052` (single-repo four-host unification for AGY, Claude Code, Codex, and ZCode, superseding cancelled `EPIC-030`) executes ahead of `EPIC-045`, and `EPIC-045` reconciles its Release Procedures and Release Squad outputs onto `EPIC-052`'s four-host package pipeline.
 
 The worktree draft identifiers map to main as follows: draft EPIC-037/038/039/040/041 become EPIC-042/043/044/045/046; draft TASK-189/190/191/192 become TASK-217/218/219/220. TASK-193 through TASK-216 keep their identities. Main's existing EPIC-037 and TASK-189 through TASK-192 still own Podway v0.2.17 adoption. Historical review reports keep their original source identities and scope; the mapping does not renew their approval.
 
@@ -295,7 +295,7 @@ the suite with TASK-212 scenario inputs for TASK-194.
 ### TASK-213: Compatible reference migration
 
 - **Files and inputs:** Consume TASK-199's inventory and the implemented owners from TASK-220/211/212/198/201. Remove or trim only replaced duplicate instructions.
-- **Implementation and output:** Keep legacy material reachable for admitted old sessions and explicit opt-out. Remove dead new-path loads; preserve other six consumers and reconcile EPIC-030 if it lands first.
+- **Implementation and output:** Keep legacy material reachable for admitted old sessions and explicit opt-out. Remove dead new-path loads; preserve other six consumers and reconcile EPIC-052 outputs that land ahead of `EPIC-045`.
 - **Evidence and dependency:** Check local links, inventory completeness, retained-source resume, opt-out and unchanged original obligations. Use behavior checks for shared helpers rather than asserting every shared file is byte-identical.
 - **Compatibility:** This is not the six-workflow redesign reserved for EPIC-046. Minimal shared compatibility maintenance is allowed; runtime evidence and unresolved active consumers prevent premature deletion.
 - **Bounded remainder:** Complete Release reference migration and only remaining changed shared-consumer links. Earlier Epics finish their own affected migration before acceptance; this Task does not repeat their inventories or defer their correctness.
@@ -308,8 +308,7 @@ to check those residual links. Preserve the retained v2, historical Goal and
 DF-004 references, and installed scenario evidence within their original scope.
 Check Goal Evaluator and Release QA handoffs, Task Commit attribution, supported
 review links, `task-document`, public and specification links, historical
-outcomes, and all six EPIC-046 workflows. Include EPIC-030 compatibility if it
-lands first. Remove an obsolete load only after every original consumer has a
+outcomes, and all six EPIC-046 workflows. Include EPIC-052 four-host compatibility because it lands ahead of `EPIC-045`. Remove an obsolete load only after every original consumer has a
 reachable owner, including active and explicit opt-out consumers. Check
 retained-source resume and opt-out behavior for changed shared helpers. Preserve
 historical evidence and original acceptance obligations.

@@ -19,13 +19,11 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
 - [Workflow review corrections dossier](TODO-WORKFLOW-REVIEW-CORRECTIONS.md) maps
   the 2026-09-25 review findings, Aquarium-owned corrections, producer requests,
   and acceptance for `EPIC-018` and `TASK-077` through `TASK-085`.
-- [Multi-host unification dossier](TODO-MULTI-HOST-UNIFICATION.md) defines shared
-  instructions, host packages, five-host qualification and the single-repository
-  migration for `EPIC-030` and `TASK-162` through `TASK-171`.
+- [Four-host unification dossier](TODO-FOUR-HOST-UNIFICATION.md) defines single-repository packaging, AGY-first E2E/VM verification, upfront MCP/hook compatibility probes, per-host companion contracts, and clean `aquarium-for-*` retirement for `EPIC-052` and `TASK-246` through `TASK-254` (sole consumer `EPIC-052`; supersedes cancelled `EPIC-030` and retires the prior five-host dossier).
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
 
-EPIC-045 remains Planned for v0.1.24 and depends on
+`EPIC-052` executes ahead of `EPIC-045`; EPIC-045 remains Planned for v0.1.24 and reconciles its Release Procedures and Release Squad outputs against `EPIC-052`'s four-host package pipeline alongside its dependencies on
 [EPIC-050](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
 (`Podway >=v0.2.19`, Procedure v3 + Execution Group v1) alongside the
 [EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),
