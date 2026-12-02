@@ -15,8 +15,18 @@ report-only boundary, [review intent](../../references/review-intent-contract.md
 also read [routing](../../references/review-routing-contract.md).
 
 Run one Subagent Review through fresh, similar-capability reviewers in the
-current Coordinator's native harness, such as Codex or Claude. It uses no Mulgae,
-Herdr or Dolgorae operation and is never an automatic fallback.
+current Coordinator's native harness, such as AGY, Claude Code, Codex, or ZCode.
+It uses no Mulgae, Herdr or Dolgorae operation and is never an automatic
+fallback.
+
+On Antigravity (AGY), dispatch every reviewer through Track A built-in
+`invoke_subagent(TypeName="research")` (never `define_subagent`, `--agent`,
+`.agents/agents/*`, `plugins/aquarium/agents/`, or `/teamwork`; see
+[aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md)). Because AGY's
+`research` subagent runs in an isolated read-only, no-shell, no-network sandbox,
+the Coordinator executes `inspect_review_target.py` and read-only `git diff`
+first and embeds the exact target diff, file list, and bounded Brief directly in
+each reviewer prompt.
 
 ## Bind the request
 

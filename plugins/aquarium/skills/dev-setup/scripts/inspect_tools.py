@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import tomllib
+
 try:
     import yaml
 except ModuleNotFoundError as error:
@@ -26,7 +28,28 @@ except ModuleNotFoundError as error:
         raise
     yaml = None  # type: ignore[assignment]
 
-SCHEMA_VERSION = "aquarium-dev-setup-inspection.v27"
+SCHEMA_VERSION = "aquarium-dev-setup-inspection.v28"
+SUPPORTED_HOSTS = ("agy", "claude", "codex", "zcode")
+CANONICAL_TRUSTED_SKILLS = (
+    "use-sanho",
+    "use-dolgorae",
+    "use-mulgae",
+    "use-herdr-zcode",
+    "use-gaori",
+    "use-gaori-status",
+    "use-sorage",
+    "start-exchange",
+    "join-exchange",
+    "use-podway",
+    "create-podway-procedure",
+    "use-haepari",
+    "lore-commits",
+    "lore-query",
+    "deslop",
+    "humanizer",
+    "humanize-korean",
+)
+AGY_GAORI_MCP_TIMEOUT_SEC = 1800
 DOLGORAE_INVOCATION_ID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 )
@@ -1555,13 +1578,291 @@ def managed_directory_tree_symlinked(path: Path, boundary: Path) -> bool:
     return False
 
 
+def backup_roots() -> dict[str, str]:
+    base = Path.home() / ".aquarium" / "backups"
+    return {
+        "skills": str(base / "skills"),
+        "plugins": str(base / "plugins"),
+    }
+
+
+def resolve_host_profile(explicit_host: str | None = None) -> str:
+    if explicit_host is not None:
+        if explicit_host not in SUPPORTED_HOSTS:
+            raise InspectionError(
+                "invalid_arguments",
+                f"--host must be one of {', '.join(SUPPORTED_HOSTS)}",
+            )
+        return explicit_host
+    env_hosts: list[str] = []
+    if os.environ.get("CODEX_HOME", "").strip():
+        env_hosts.append("codex")
+    if os.environ.get("CLAUDE_CONFIG_DIR", "").strip():
+        env_hosts.append("claude")
+    if len(env_hosts) == 1:
+        return env_hosts[0]
+    home = Path.home()
+    found_markers: list[str] = []
+    for candidate_host, marker in (
+        ("agy", home / ".gemini" / "config"),
+        ("claude", home / ".claude"),
+        ("codex", home / ".codex"),
+        ("zcode", home / ".zcode"),
+    ):
+        try:
+            if marker.exists():
+                found_markers.append(candidate_host)
+        except OSError:
+            continue
+    if len(found_markers) == 1:
+        return found_markers[0]
+    return "codex"
+
+
+def effective_claude_config_dir() -> Path:
+    raw = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    root = Path(raw).expanduser() if raw else Path.home() / ".claude"
+    return root if root.is_absolute() else Path.cwd() / root
+
+
+def inspect_claude_skill_links() -> dict[str, Any]:
+    skills_dir = effective_claude_config_dir() / "skills"
+    canonical_root = Path.home() / ".agents" / "skills"
+    backup_root = Path.home() / ".aquarium" / "backups" / "skills"
+    skills: dict[str, dict[str, Any]] = {}
+    for name in CANONICAL_TRUSTED_SKILLS:
+        link_path = skills_dir / name
+        expected_target = str(canonical_root / name)
+        raw_target: str | None = None
+        is_abs: bool | None = None
+        if link_path.is_symlink():
+            try:
+                raw_target = os.readlink(link_path)
+            except OSError:
+                raw_target = None
+            if raw_target is None:
+                state = "broken_symlink"
+            else:
+                is_abs = os.path.isabs(raw_target)
+                if not is_abs:
+                    state = "relative_symlink"
+                elif os.path.normpath(raw_target) != os.path.normpath(expected_target):
+                    state = "wrong_target_symlink"
+                elif not Path(raw_target).is_dir():
+                    state = "broken_symlink"
+                else:
+                    state = "linked"
+        elif link_path.exists():
+            state = "regular_copy"
+        else:
+            state = "missing"
+        skills[name] = {
+            "path": str(link_path),
+            "expected_target": expected_target,
+            "raw_target": raw_target,
+            "is_absolute": is_abs,
+            "state": state,
+            "backup_destination": str(backup_root),
+        }
+    if all(entry["state"] == "linked" for entry in skills.values()):
+        status = "configured"
+    elif all(entry["state"] == "missing" for entry in skills.values()):
+        status = "missing"
+    else:
+        status = "degraded"
+    return {
+        "host": "claude",
+        "skills_dir": str(skills_dir),
+        "canonical_root": str(canonical_root),
+        "backup_root": str(backup_root),
+        "status": status,
+        "skills": skills,
+    }
+
+
+def inspect_codex_hooks_feature(codex_home: Path | None = None) -> dict[str, Any]:
+    if codex_home is None:
+        raw_home = os.environ.get("CODEX_HOME", "").strip()
+        try:
+            home = Path(raw_home).expanduser() if raw_home else Path.home() / ".codex"
+            if not home.is_absolute():
+                home = Path.cwd() / home
+        except (OSError, ValueError, RuntimeError):
+            return {
+                "status": "unverifiable",
+                "reason": "home_resolution_failed",
+                "value": None,
+                "key": None,
+                "deprecated_key_present": False,
+            }
+    else:
+        home = codex_home
+    config_path = home / "config.toml"
+    if skill_root_symlinked(home) or config_path.is_symlink():
+        return {
+            "status": "unsafe",
+            "reason": "configuration_symlinked",
+            "config_path": str(config_path),
+            "value": None,
+            "key": None,
+            "deprecated_key_present": False,
+        }
+    if not config_path.exists():
+        return {
+            "status": "config_missing",
+            "config_path": str(config_path),
+            "value": None,
+            "key": None,
+            "deprecated_key_present": False,
+        }
+    if not config_path.is_file():
+        return {
+            "status": "unsafe",
+            "reason": "configuration_not_regular_file",
+            "config_path": str(config_path),
+            "value": None,
+            "key": None,
+            "deprecated_key_present": False,
+        }
+    try:
+        data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        return {
+            "status": "unverifiable",
+            "reason": "invalid_toml",
+            "config_path": str(config_path),
+            "value": None,
+            "key": None,
+            "deprecated_key_present": False,
+        }
+    features = data.get("features")
+    if not isinstance(features, dict):
+        return {
+            "status": "omitted",
+            "config_path": str(config_path),
+            "value": None,
+            "key": None,
+            "deprecated_key_present": False,
+        }
+    deprecated_present = "codex_hooks" in features
+    legacy_value = (
+        features.get("codex_hooks")
+        if isinstance(features.get("codex_hooks"), bool)
+        else None
+    )
+    if "hooks" in features:
+        hooks_value = features["hooks"]
+        if not isinstance(hooks_value, bool):
+            return {
+                "status": "degraded",
+                "reason": "invalid_hooks_value",
+                "config_path": str(config_path),
+                "value": None,
+                "key": "hooks",
+                "deprecated_key_present": deprecated_present,
+            }
+        return {
+            "status": "enabled" if hooks_value else "disabled",
+            "config_path": str(config_path),
+            "value": hooks_value,
+            "key": "hooks",
+            "deprecated_key_present": deprecated_present,
+            **(
+                {"legacy_value": legacy_value}
+                if deprecated_present and legacy_value is not None
+                else {}
+            ),
+        }
+    if deprecated_present:
+        return {
+            "status": "deprecated_key_only",
+            "reason": "deprecated_codex_hooks_key",
+            "config_path": str(config_path),
+            "value": None,
+            "legacy_value": legacy_value,
+            "key": "codex_hooks",
+            "deprecated_key_present": True,
+        }
+    return {
+        "status": "omitted",
+        "config_path": str(config_path),
+        "value": None,
+        "key": None,
+        "deprecated_key_present": False,
+    }
+
+
+def detect_sibling_dir_shadowing(root: Path, target_name: str) -> list[dict[str, str]]:
+    if skill_root_symlinked(root):
+        return []
+    collisions: list[dict[str, str]] = []
+    try:
+        root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return []
+    try:
+        with os.scandir(root_fd) as entries:
+            for entry in entries:
+                if not entry.name.startswith(".") or entry.name in {".", ".."}:
+                    continue
+                try:
+                    mode = entry.stat(follow_symlinks=False).st_mode
+                except OSError:
+                    continue
+                if not stat.S_ISDIR(mode):
+                    continue
+                try:
+                    child_fd = os.open(
+                        entry.name,
+                        os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                        dir_fd=root_fd,
+                    )
+                except OSError:
+                    continue
+                try:
+                    try:
+                        skill_fd = os.open(
+                            "SKILL.md",
+                            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                            dir_fd=child_fd,
+                        )
+                    except OSError:
+                        continue
+                    with os.fdopen(skill_fd, "rb") as stream:
+                        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                            continue
+                        content = stream.read(262_144).decode("utf-8", errors="strict")
+                except (OSError, UnicodeError):
+                    continue
+                finally:
+                    os.close(child_fd)
+                if frontmatter_name_from_text(content) == target_name:
+                    collisions.append(
+                        {
+                            "path": str(root / entry.name),
+                            "name": target_name,
+                            "root": str(root),
+                        }
+                    )
+    except OSError:
+        return []
+    finally:
+        os.close(root_fd)
+    return sorted(collisions, key=lambda item: item["path"])
+
+
 def inspect_agent_skill(
     name: str,
     required_files: tuple[str, ...],
     roots: tuple[Path, ...] | None = None,
 ) -> dict[str, Any]:
+    scanned_roots = list(roots) if roots is not None else skill_roots()
     installations: list[dict[str, Any]] = []
-    for root in roots if roots is not None else skill_roots():
+    shadowed: list[str] = []
+    for root in scanned_roots:
+        for collision in detect_sibling_dir_shadowing(root, name):
+            if collision["path"] not in shadowed:
+                shadowed.append(collision["path"])
         directory = root / name
         if skill_root_symlinked(root):
             installations.append(
@@ -1606,7 +1907,9 @@ def inspect_agent_skill(
                 "files": files,
             }
         )
-    if not installations:
+    if shadowed:
+        status = "degraded"
+    elif not installations:
         status = "missing"
     elif (
         len(installations) == 1
@@ -1618,12 +1921,16 @@ def inspect_agent_skill(
         status = "configured"
     else:
         status = "degraded"
-    return {
+    result: dict[str, Any] = {
         "status": status,
         "present": bool(installations),
         "duplicate": len(installations) > 1,
         "installations": installations,
+        "shadowed_by_sibling_dirs": sorted(shadowed),
     }
+    if shadowed:
+        result["reason"] = "shadowed_by_sibling_dir"
+    return result
 
 
 def inspect_sanho_skill() -> dict[str, Any]:
@@ -3368,8 +3675,23 @@ def assess_requested_mcp_scope(
 
 
 def inspect_mulgae_mcp(
-    repository: Path, mulgae_executable: str | None, timeout_seconds: float
+    repository: Path,
+    mulgae_executable: str | None,
+    timeout_seconds: float,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
+    if host == "agy":
+        return inspect_agy_scoped_mcp("mulgae", repository, mulgae_executable)
+    if host in {"claude", "zcode"}:
+        return {
+            "status": "missing",
+            "host": host,
+            "preferred_scope": "global",
+            "effective_scope": "none",
+            "local_confirmation_required": False,
+            "reason": "host_mcp_adapter_not_configured",
+        }
     project_config_present, project_config_symlinked = safe_managed_file_state(
         repository / ".codex" / "config.toml", repository
     )
@@ -3484,6 +3806,8 @@ def inspect_mulgae(
     require_mcp: bool = False,
     expected_mcp_scope: str | None = None,
     agent_skill: dict[str, Any] | None = None,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
     tool = base_tool("mulgae")
     tool["version_supported"] = False
@@ -3510,7 +3834,7 @@ def inspect_mulgae(
         configuration_entry(repository, ".codex/config.toml", timeout_seconds),
     ]
     tool["mcp_registration"] = inspect_mulgae_mcp(
-        repository, tool["executable"], timeout_seconds
+        repository, tool["executable"], timeout_seconds, host=host
     )
     unavailable_check = {"status": "not_applicable", "reason_codes": []}
     unavailable_readiness = {
@@ -3704,6 +4028,7 @@ def inspect_sorage(
     *,
     start_exchange_skill: dict[str, Any] | None = None,
     join_exchange_skill: dict[str, Any] | None = None,
+    host: str = "codex",
 ) -> dict[str, Any]:
     tool = base_tool("sorage")
     tool["version_supported"] = False
@@ -3738,7 +4063,7 @@ def inspect_sorage(
         else "degraded"
     )
     tool["mcp_registration"] = inspect_sorage_mcp(
-        repository, tool["executable"], timeout_seconds
+        repository, tool["executable"], timeout_seconds, host=host
     )
     configuration = configuration_entry(
         repository,
@@ -4019,12 +4344,412 @@ def classify_sorage_mcp_scope(
     }
 
 
+def load_agy_mcp_config(
+    config_path: Path, boundary: Path | None = None
+) -> tuple[dict[str, Any] | None, str | None, bool]:
+    if boundary is not None:
+        present, symlinked = safe_managed_file_state(config_path, boundary)
+        if symlinked:
+            return None, "configuration_symlinked", False
+        if not present:
+            return None, "registration_not_found", False
+    else:
+        if skill_root_symlinked(config_path.parent) or config_path.is_symlink():
+            return None, "configuration_symlinked", False
+        if not config_path.exists():
+            return None, "registration_not_found", False
+        if not config_path.is_file():
+            return None, "configuration_not_regular_file", False
+    try:
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return None, "invalid_json", False
+    if not isinstance(data, dict):
+        return None, "invalid_registration_result", False
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict):
+        return None, "invalid_registration_result", False
+    has_type_name = any(
+        isinstance(entry, dict) and "$typeName" in entry for entry in servers.values()
+    )
+    return servers, None, has_type_name
+
+
+def classify_agy_mcp_entry(
+    name: str,
+    server: Any,
+    executable: str | None,
+    repository: Path,
+    scope: str,
+    *,
+    config_path: Path,
+    config_has_type_name: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(server, dict):
+        return {
+            "status": "degraded",
+            "host": "agy",
+            "config_path": str(config_path),
+            "reason": "invalid_registration_result",
+        }
+    disabled = server.get("disabled") is True
+    if disabled:
+        return {
+            "status": "degraded",
+            "host": "agy",
+            "config_path": str(config_path),
+            "enabled": False,
+            "reason": "registration_disabled",
+            "preserves_type_name": config_has_type_name or "$typeName" in server,
+        }
+    resolved_command = resolve_mcp_command(server.get("command"))
+    binary_matches = bool(
+        resolved_command
+        and executable
+        and resolved_command == Path(executable).resolve()
+    )
+    args = server.get("args")
+    args_list = (
+        args
+        if isinstance(args, list) and all(isinstance(item, str) for item in args)
+        else None
+    )
+    raw_cwd = server.get("cwd")
+    env = server.get("env")
+    if env is None:
+        env = {}
+    if not isinstance(env, dict):
+        return {
+            "status": "degraded",
+            "host": "agy",
+            "config_path": str(config_path),
+            "reason": "invalid_registration_result",
+        }
+    lazy_flag = server.get("lazyLoad")
+    eager_flag = server.get("eager")
+    lazy_load = not (lazy_flag is False or eager_flag is True)
+    timeout = server.get("timeoutSeconds")
+    has_type_name = "$typeName" in server
+    base: dict[str, Any] = {
+        "status": "degraded",
+        "host": "agy",
+        "config_path": str(config_path),
+        "enabled": True,
+        "command_resolvable": resolved_command is not None,
+        "binary_matches_selected": binary_matches,
+        "lazy_load": lazy_load,
+        "timeout_seconds": timeout,
+        "has_type_name": has_type_name,
+        "preserves_type_name": config_has_type_name or has_type_name,
+    }
+    if name == "mulgae":
+        args_ok = False
+        cwd_ok = True
+        if args_list is not None:
+            if scope == "global":
+                args_ok = args_list == ["mcp"]
+                cwd_ok = raw_cwd in {None, ""}
+            else:
+                if args_list == ["mcp"]:
+                    args_ok = True
+                    try:
+                        cwd_ok = (
+                            raw_cwd in {None, ""}
+                            or isinstance(raw_cwd, str)
+                            and Path(raw_cwd).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        cwd_ok = False
+                elif len(args_list) == 3 and args_list[:2] == [
+                    "mcp",
+                    "--project-root",
+                ]:
+                    try:
+                        args_ok = (
+                            Path(args_list[2]).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        args_ok = False
+        env_vars = server.get("env_vars", server.get("envVars", []))
+        raw_haepari = env.get("HAEPARI_HOME")
+        haepari_env_valid = raw_haepari is None or (
+            isinstance(raw_haepari, str) and bool(raw_haepari.strip())
+        )
+        haepari_configured = bool(
+            (isinstance(raw_haepari, str) and raw_haepari.strip())
+            or (isinstance(env_vars, list) and "HAEPARI_HOME" in env_vars)
+        )
+        timeout_ok = finite_number(timeout) and timeout >= MULGAE_MCP_TOOL_TIMEOUT_SEC
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "cwd_bound": cwd_ok,
+                "haepari_home_configured": haepari_configured,
+                "timeout_sufficient": timeout_ok,
+            }
+        )
+        if (
+            binary_matches
+            and args_ok
+            and cwd_ok
+            and lazy_load
+            and timeout_ok
+            and haepari_env_valid
+        ):
+            base["status"] = "configured"
+        else:
+            base["reason"] = (
+                "lazy_load_disabled"
+                if not lazy_load
+                else "timeout_below_minimum"
+                if not timeout_ok
+                else "registration_mismatch"
+            )
+        return base
+    if name == "gaori":
+        args_ok = False
+        cwd_ok = True
+        if args_list is not None:
+            if scope == "global":
+                args_ok = args_list == ["mcp"]
+                cwd_ok = raw_cwd in {None, ""}
+            else:
+                if args_list == ["mcp"]:
+                    args_ok = True
+                    try:
+                        cwd_ok = (
+                            raw_cwd in {None, ""}
+                            or isinstance(raw_cwd, str)
+                            and Path(raw_cwd).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        cwd_ok = False
+                elif (
+                    len(args_list) == 3
+                    and args_list[0] == "--repo"
+                    and args_list[2] == "mcp"
+                ):
+                    try:
+                        args_ok = (
+                            Path(args_list[1]).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        args_ok = False
+        timeout_ok = timeout == -1 or (
+            finite_number(timeout) and timeout >= AGY_GAORI_MCP_TIMEOUT_SEC
+        )
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "cwd_bound": cwd_ok,
+                "timeout_sufficient": timeout_ok,
+            }
+        )
+        if binary_matches and args_ok and cwd_ok and lazy_load and timeout_ok:
+            base["status"] = "configured"
+        else:
+            base["reason"] = (
+                "lazy_load_disabled"
+                if not lazy_load
+                else "timeout_below_minimum"
+                if not timeout_ok
+                else "registration_mismatch"
+            )
+        return base
+    if name == "sorage":
+        args_ok = args_list == ["mcp"]
+        try:
+            expected_home = Path(
+                os.environ.get("SORAGE_HOME") or Path.home() / ".sorage"
+            ).expanduser()
+            raw_home = env.get("SORAGE_HOME")
+            home_matches = (
+                (repository / expected_home).resolve()
+                == (Path.home() / ".sorage").resolve()
+                if raw_home is None
+                else (
+                    isinstance(raw_home, str)
+                    and Path(raw_home).is_absolute()
+                    and Path(raw_home).resolve()
+                    == (repository / expected_home).resolve()
+                )
+            )
+        except (OSError, RuntimeError, ValueError):
+            home_matches = False
+        timeout_ok = (
+            timeout is None or timeout == -1 or (finite_number(timeout) and timeout > 0)
+        )
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "installation_matches_selected": home_matches,
+                "mandatory_lazy_load": True,
+            }
+        )
+        if binary_matches and args_ok and lazy_load and home_matches and timeout_ok:
+            base["status"] = "configured"
+        else:
+            base["reason"] = (
+                "lazy_load_required" if not lazy_load else "registration_mismatch"
+            )
+        return base
+    raise ValueError(f"unsupported AGY MCP component: {name}")
+
+
+def inspect_agy_global_mcp_scope(
+    name: str, executable: str | None, root: Path
+) -> dict[str, Any]:
+    config_path = Path.home() / ".gemini" / "config" / "mcp_config.json"
+    servers, error_reason, has_type_name = load_agy_mcp_config(config_path)
+    if error_reason is not None:
+        if error_reason == "registration_not_found":
+            return {
+                "status": "missing",
+                "host": "agy",
+                "config_path": str(config_path),
+                "reason": error_reason,
+            }
+        return {
+            "status": "unverifiable"
+            if error_reason == "configuration_symlinked"
+            else "degraded",
+            "host": "agy",
+            "config_path": str(config_path),
+            "reason": error_reason,
+        }
+    assert servers is not None
+    if name not in servers:
+        return {
+            "status": "missing",
+            "host": "agy",
+            "config_path": str(config_path),
+            "reason": "registration_not_found",
+            "preserves_type_name": has_type_name,
+        }
+    return classify_agy_mcp_entry(
+        name,
+        servers[name],
+        executable,
+        root,
+        "global",
+        config_path=config_path,
+        config_has_type_name=has_type_name,
+    )
+
+
+def inspect_agy_scoped_mcp(
+    name: str, repository: Path, executable: str | None
+) -> dict[str, Any]:
+    global_reg = inspect_agy_global_mcp_scope(name, executable, repository)
+    workspace_path = repository / ".agents" / "mcp_config.json"
+    workspace_present, workspace_symlinked = safe_managed_file_state(
+        workspace_path, repository
+    )
+    if workspace_symlinked:
+        local_reg: dict[str, Any] = {
+            "status": "unverifiable",
+            "host": "agy",
+            "config_path": str(workspace_path),
+            "reason": "project_configuration_symlinked",
+        }
+    elif not workspace_present:
+        local_reg = {
+            "status": "missing",
+            "host": "agy",
+            "config_path": str(workspace_path),
+            "reason": "project_configuration_missing",
+        }
+    else:
+        servers, error_reason, has_type_name = load_agy_mcp_config(
+            workspace_path, boundary=repository
+        )
+        if error_reason is not None:
+            local_reg = {
+                "status": "degraded",
+                "host": "agy",
+                "config_path": str(workspace_path),
+                "reason": error_reason,
+            }
+        elif servers is None or name not in servers:
+            local_reg = {
+                "status": "missing",
+                "host": "agy",
+                "config_path": str(workspace_path),
+                "reason": "registration_not_found",
+                "preserves_type_name": has_type_name,
+            }
+        else:
+            local_reg = classify_agy_mcp_entry(
+                name,
+                servers[name],
+                executable,
+                repository,
+                "local",
+                config_path=workspace_path,
+                config_has_type_name=has_type_name,
+            )
+    local_reg.update(
+        {
+            "project_config_present": workspace_present,
+            "project_config_symlinked": workspace_symlinked,
+        }
+    )
+    if workspace_symlinked:
+        status, effective_scope, reason = (
+            "unverifiable",
+            "unverifiable",
+            "project_configuration_symlinked",
+        )
+    elif local_reg["status"] != "missing":
+        status, effective_scope, reason = (
+            local_reg["status"],
+            "local",
+            local_reg.get("reason"),
+        )
+    elif global_reg["status"] != "missing":
+        status, effective_scope, reason = (
+            global_reg["status"],
+            "global",
+            global_reg.get("reason"),
+        )
+    else:
+        status, effective_scope, reason = (
+            "missing",
+            "none",
+            "registration_not_found",
+        )
+    result: dict[str, Any] = {
+        "status": status,
+        "host": "agy",
+        "preferred_scope": "global",
+        "effective_scope": effective_scope,
+        "local_confirmation_required": None
+        if workspace_symlinked
+        else local_reg["status"] != "missing",
+        "global": global_reg,
+        "local": local_reg,
+    }
+    if reason:
+        result["reason"] = reason
+    return result
+
+
 def inspect_global_mcp_scope(
     name: str,
     executable: str | None,
     root: Path,
     timeout_seconds: float,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
+    if host == "agy":
+        return inspect_agy_global_mcp_scope(name, executable, root)
+    if host in {"claude", "zcode"}:
+        return {
+            "status": "missing",
+            "host": host,
+            "reason": "host_mcp_adapter_not_configured",
+        }
     codex_executable = shutil.which("codex")
     if not codex_executable:
         return {"status": "unavailable", "reason": "codex_executable_missing"}
@@ -4147,16 +4872,46 @@ def inspect_scoped_mcp(
 
 
 def inspect_gaori_mcp(
-    repository: Path, executable: str | None, timeout_seconds: float
+    repository: Path,
+    executable: str | None,
+    timeout_seconds: float,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
+    if host == "agy":
+        return inspect_agy_scoped_mcp("gaori", repository, executable)
+    if host in {"claude", "zcode"}:
+        return {
+            "status": "missing",
+            "host": host,
+            "preferred_scope": "global",
+            "effective_scope": "none",
+            "local_confirmation_required": False,
+            "reason": "host_mcp_adapter_not_configured",
+        }
     return inspect_scoped_mcp(
         "gaori", classify_gaori_mcp_scope, repository, executable, timeout_seconds
     )
 
 
 def inspect_sorage_mcp(
-    repository: Path, executable: str | None, timeout_seconds: float
+    repository: Path,
+    executable: str | None,
+    timeout_seconds: float,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
+    if host == "agy":
+        return inspect_agy_scoped_mcp("sorage", repository, executable)
+    if host in {"claude", "zcode"}:
+        return {
+            "status": "missing",
+            "host": host,
+            "preferred_scope": "global",
+            "effective_scope": "none",
+            "local_confirmation_required": False,
+            "reason": "host_mcp_adapter_not_configured",
+        }
     return inspect_scoped_mcp(
         "sorage", classify_sorage_mcp_scope, repository, executable, timeout_seconds
     )
@@ -4166,6 +4921,8 @@ def inspect_gaori(
     repository: Path,
     timeout_seconds: float,
     agent_skill: dict[str, Any] | None = None,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
     tool = base_tool("gaori")
     tool["version_supported"] = False
@@ -4189,7 +4946,7 @@ def inspect_gaori(
         repository / ".gaori/tester/rules", repository
     )
     tool["mcp_registration"] = inspect_gaori_mcp(
-        repository, tool["executable"], timeout_seconds
+        repository, tool["executable"], timeout_seconds, host=host
     )
     if not tool["installed"]:
         tool["probes"]["version"] = skipped_probe("executable_missing")
@@ -4268,18 +5025,22 @@ def humanizer_expected_target() -> Path:
     return shared
 
 
+def frontmatter_name_from_text(content: str) -> str | None:
+    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", content, re.DOTALL)
+    if not match:
+        return None
+    name_match = re.search(
+        r"^name:\s*[\"']?([^\"'#\r\n]+?)[\"']?\s*$", match.group(1), re.MULTILINE
+    )
+    return name_match.group(1).strip() if name_match else None
+
+
 def frontmatter_name(skill_path: Path) -> str | None:
     try:
         content = skill_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return None
-    match = re.match(r"\A---\n(.*?)\n---(?:\n|\Z)", content, re.DOTALL)
-    if not match:
-        return None
-    name_match = re.search(
-        r"^name:\s*[\"']?([^\"'#\n]+?)[\"']?\s*$", match.group(1), re.MULTILINE
-    )
-    return name_match.group(1).strip() if name_match else None
+    return frontmatter_name_from_text(content)
 
 
 def frontmatter_version(skill_path: Path) -> str | None:
@@ -4396,7 +5157,7 @@ def inspect_writing_skill(
             version, tuple(map(int, minimum_version.split(".")))
         )
     ready = structurally_ready and (version_supported is not False)
-    return {
+    result = {
         "catalog_status": "active",
         "setup_supported": True,
         "installed": ready,
@@ -4422,6 +5183,9 @@ def inspect_writing_skill(
         "configuration": [],
         "probes": {},
     }
+    if agent_skill.get("reason") == "shadowed_by_sibling_dir":
+        result["reason"] = "shadowed_by_sibling_dir"
+    return result
 
 
 def inspect_humanizer() -> dict[str, Any]:
@@ -4435,14 +5199,19 @@ def inspect_humanizer() -> dict[str, Any]:
 
 
 def inspect_im_not_ai() -> dict[str, Any]:
+    canonical_root = Path.home() / ".agents/skills"
+    target = canonical_root / "humanize-korean"
+    codex_root: Path | None = None
+    codex_unresolvable = False
     try:
-        root = effective_codex_skill_root()
-        target = root / "humanize-korean"
-        shared_root = Path.home() / ".agents/skills"
-        roots = (root, shared_root) if root != shared_root else (root,)
+        codex_root = effective_codex_skill_root()
     except (OSError, ValueError, RuntimeError):
-        target = None
-        roots = None
+        codex_unresolvable = True
+    roots: tuple[Path, ...] = (
+        (canonical_root, codex_root)
+        if codex_root is not None and codex_root != canonical_root
+        else (canonical_root,)
+    )
     result = inspect_writing_skill(
         skill_name="humanize-korean",
         expected_files=HUMANIZE_KOREAN_SKILL_FILES,
@@ -4451,17 +5220,37 @@ def inspect_im_not_ai() -> dict[str, Any]:
         require_version=False,
         roots=roots,
     )
-    if target is None:
-        result["reason"] = "home_resolution_failed"
+    legacy_candidates = [
+        entry["path"]
+        for entry in result["agent_skill"]["installations"]
+        if entry["path"] != str(target)
+    ]
+    result["legacy_migration_candidates"] = legacy_candidates
+    if codex_unresolvable:
+        result["legacy_codex_home_unresolvable"] = True
+    if legacy_candidates and "reason" not in result:
+        result["reason"] = (
+            "duplicate_with_legacy_codex_home"
+            if any(
+                entry["path"] == str(target)
+                for entry in result["agent_skill"]["installations"]
+            )
+            else "legacy_codex_home_copy"
+        )
     return result
 
 
 def inspect_lora() -> dict[str, Any]:
     expected_names = ("lore-commits", "lore-query", "lore-setup")
     skills: dict[str, dict[str, Any]] = {}
+    scanned_roots = skill_roots()
     for name in expected_names:
         installations: list[dict[str, Any]] = []
-        for root in skill_roots():
+        shadowed: list[str] = []
+        for root in scanned_roots:
+            for collision in detect_sibling_dir_shadowing(root, name):
+                if collision["path"] not in shadowed:
+                    shadowed.append(collision["path"])
             skill_directory = root.joinpath(name)
             skill_path = skill_directory.joinpath("SKILL.md")
             if skill_root_symlinked(root):
@@ -4496,8 +5285,13 @@ def inspect_lora() -> dict[str, Any]:
             and all(entry["frontmatter_valid"] for entry in installations),
             "symlinked": any(entry["symlinked"] for entry in installations),
             "installations": installations,
+            "shadowed_by_sibling_dirs": sorted(shadowed),
         }
-    required_ready = all(
+    required_shadowed = any(
+        skills[name]["shadowed_by_sibling_dirs"]
+        for name in ("lore-commits", "lore-query")
+    )
+    required_ready = not required_shadowed and all(
         len(skills[name]["installations"]) == 1
         and skills[name]["installations"][0]["location"]
         == str(Path.home() / ".agents/skills" / name)
@@ -4507,7 +5301,7 @@ def inspect_lora() -> dict[str, Any]:
         for name in ("lore-commits", "lore-query")
     )
     any_present = any(skill["present"] for skill in skills.values())
-    return {
+    result: dict[str, Any] = {
         "catalog_status": "active",
         "setup_supported": True,
         "installed": required_ready,
@@ -4515,21 +5309,32 @@ def inspect_lora() -> dict[str, Any]:
         "verification_scope": "structure_only",
         "executable": None,
         "version": None,
-        "status": "unverifiable"
-        if required_ready
-        else ("degraded" if any_present else "missing"),
+        "status": "degraded"
+        if required_shadowed
+        else (
+            "unverifiable"
+            if required_ready
+            else ("degraded" if any_present else "missing")
+        ),
         "skills": skills,
         "lore_setup_present": skills["lore-setup"]["present"],
         "configuration": [],
         "probes": {},
     }
+    if required_shadowed:
+        result["reason"] = "shadowed_by_sibling_dir"
+    return result
 
 
 def inspect_deslop() -> dict[str, Any]:
     name = "deslop"
     expected_entries = {"SKILL.md", "LICENSE"}
     installations: list[dict[str, Any]] = []
+    shadowed: list[str] = []
     for root in skill_roots():
+        for collision in detect_sibling_dir_shadowing(root, name):
+            if collision["path"] not in shadowed:
+                shadowed.append(collision["path"])
         skill_directory = root.joinpath(name)
         skill_path = skill_directory.joinpath("SKILL.md")
         if skill_root_symlinked(root):
@@ -4574,7 +5379,8 @@ def inspect_deslop() -> dict[str, Any]:
         )
 
     ready = (
-        len(installations) == 1
+        not shadowed
+        and len(installations) == 1
         and installations[0]["location"] == str(Path.home() / ".agents/skills/deslop")
         and installations[0]["skill_file_present"]
         and installations[0]["license_file_present"]
@@ -4582,7 +5388,7 @@ def inspect_deslop() -> dict[str, Any]:
         and not installations[0]["symlinked"]
         and not installations[0]["unexpected_entries"]
     )
-    return {
+    result: dict[str, Any] = {
         "catalog_status": "active",
         "setup_supported": True,
         "installed": ready,
@@ -4590,17 +5396,23 @@ def inspect_deslop() -> dict[str, Any]:
         "verification_scope": "structure_only",
         "executable": None,
         "version": None,
-        "status": "unverifiable"
-        if ready
-        else ("degraded" if installations else "missing"),
+        "status": "degraded"
+        if shadowed
+        else (
+            "unverifiable" if ready else ("degraded" if installations else "missing")
+        ),
         "agent_skill": {
             "present": bool(installations),
             "duplicate": len(installations) > 1,
             "installations": installations,
+            "shadowed_by_sibling_dirs": sorted(shadowed),
         },
         "configuration": [],
         "probes": {},
     }
+    if shadowed:
+        result["reason"] = "shadowed_by_sibling_dir"
+    return result
 
 
 def inspect_ouroboros_cli(repository: Path, timeout_seconds: float) -> dict[str, Any]:
@@ -5634,7 +6446,9 @@ def inspect(
     include_haepari: bool = False,
     haepari_resource: str | None = None,
     include_project_toolchains: bool = False,
+    host: str | None = None,
 ) -> dict[str, Any]:
+    active_host = resolve_host_profile(host)
     repository = resolve_repository(requested_path, timeout_seconds)
     trusted_global_skills = {
         name: {
@@ -5660,7 +6474,7 @@ def inspect(
             "lore-query": Path.home() / ".agents/skills/lore-query",
             "deslop": Path.home() / ".agents/skills/deslop",
             "humanizer": humanizer_expected_target(),
-            "humanize-korean": effective_codex_skill_root() / "humanize-korean",
+            "humanize-korean": Path.home() / ".agents/skills/humanize-korean",
         }.items()
     }
     tools = {
@@ -5675,11 +6489,13 @@ def inspect(
             require_mcp=require_mulgae_mcp,
             expected_mcp_scope=expected_mulgae_mcp,
             agent_skill=trusted_global_skills.get("use-mulgae"),
+            host=active_host,
         ),
         "gaori": inspect_gaori(
             repository,
             timeout_seconds,
             agent_skill=trusted_global_skills.get("use-gaori"),
+            host=active_host,
         ),
         "sorage": inspect_sorage(
             repository,
@@ -5689,6 +6505,7 @@ def inspect(
             start_exchange_skill=trusted_global_skills.get("start-exchange"),
             join_exchange_skill=trusted_global_skills.get("join-exchange"),
             upgrade_preflight_complete=sorage_upgrade_preflight_complete,
+            host=active_host,
         ),
     }
     if include_podway:
@@ -5716,6 +6533,7 @@ def inspect(
     }
     return {
         "schema_version": SCHEMA_VERSION,
+        "host": active_host,
         "repository": repository_inventory(repository, timeout_seconds),
         **(
             {
@@ -5734,6 +6552,12 @@ def inspect(
 
 def parse_arguments() -> argparse.Namespace:
     parser = JsonArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--host",
+        choices=SUPPORTED_HOSTS,
+        default=None,
+        help="Target host profile (agy, claude, codex, zcode); auto-detected when omitted",
+    )
     parser.add_argument(
         "--include-project-toolchains",
         action="store_true",
@@ -5925,6 +6749,9 @@ def main() -> int:
             )
             emit(result)
             return 0 if result["selected_procedure"]["status"] == "ready" else 2
+        extra_kwargs: dict[str, Any] = {}
+        if arguments.host is not None:
+            extra_kwargs["host"] = arguments.host
         emit(
             inspect(
                 arguments.repository,
@@ -5939,6 +6766,7 @@ def main() -> int:
                 include_haepari=arguments.include_haepari,
                 haepari_resource=arguments.haepari_resource,
                 include_project_toolchains=arguments.include_project_toolchains,
+                **extra_kwargs,
             )
         )
         return 0

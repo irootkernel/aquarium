@@ -263,6 +263,7 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
         assert agy_report["findings"] == []
         assert agy_report["components"]["skills"] == 32
         assert agy_report["components"]["hooks"] == 1
+        assert agy_report["components"]["rules"] == 1
 
     if shutil.which("claude") is not None:
         claude_market = staged_roots["claude"]
@@ -333,6 +334,7 @@ def test_unified_source_root_passes_available_native_strict_validators(
         assert report["findings"] == []
         assert report["components"]["skills"] == 32
         assert report["components"]["hooks"] == 1
+        assert report["components"]["rules"] == 1
 
     if shutil.which("claude") is not None:
         for args in (

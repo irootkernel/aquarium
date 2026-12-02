@@ -155,6 +155,7 @@ PYTHON_FILES := \
 	plugins/aquarium/skills/mulgae-review/scripts/prepare_requirements.py \
 	tests/unit/test_mulgae_requirements_unit.py \
 	tests/unit/test_mulgae_adoption_unit.py \
+	tests/unit/test_host_profiles_and_companions_unit.py \
 	plugins/aquarium/skills/dev-setup-global/scripts/inspect_global_tools.py \
 	plugins/aquarium/skills/dev-setup-global/scripts/inspect_ouroboros.py \
 	plugins/aquarium/skills/dev-setup-bundle/scripts/normalize_manifest.py \

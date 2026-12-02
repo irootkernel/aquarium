@@ -9,11 +9,23 @@ managed update and compatible successor. Source alignment does not establish
 installed functionality or upgrade success.
 
 Operational roles use supported native subagents of the current Coordinator's
-harness: a Codex Coordinator uses Codex Executors and a Codex Evaluator; a Claude Coordinator
-uses Claude Executors and a Claude Evaluator. Preserve explicitly selected supported
-model options and otherwise use harness defaults. Unavailable internal model
-telemetry does not block ordinary work. Selected technical reviews keep their
-own provider and topology, including Claude through Herdr for a Codex workflow.
+harness: an AGY Coordinator uses AGY's Issue `#1890` two-track delegation
+(Track A built-in `invoke_subagent(TypeName="research")` for static reviews,
+isolated static first assessments, persistent static `EE`, and initial static
+`TE`/`EV`; Track B native `swarm` for shell evaluators/verifiers and concurrent
+Writers with `workspace: "share"`, keeping read-only evaluators/verifiers on
+`workspace: "inherit"`, calling `swarm{action:"models"}` before pinning
+non-default models, supplying self-contained worker briefs without mounted MCP,
+rules, or `SessionStart`, isolating independent swarm reports in dedicated
+`/tmp` files with completion notices only until collected, and prohibiting
+`define_subagent`, `--agent`, `.agents/agents/*`, `plugins/aquarium/agents/`,
+and `/teamwork`); a Claude Coordinator uses Claude Executors and a Claude
+Evaluator; a Codex Coordinator uses Codex Executors and a Codex Evaluator; and a
+ZCode Coordinator uses ZCode's built-in `Agent` delegation with shared skills
+and references. Preserve explicitly selected supported model options and
+otherwise use harness defaults. Unavailable internal model telemetry does not
+block ordinary work. Selected technical reviews keep their own provider and
+topology, including Claude through Herdr for a Codex workflow.
 
 The harness executes agents; ordinary Podway Actions record work and evidence
 without authenticating native calls. Declared formal delegation still requires
@@ -170,10 +182,15 @@ replace technical-provider coverage. A negative verdict grants no new effect.
 
 Reconnect known agents through supported native operations first. Reconcile an
 unknown dispatch, result or external effect before replay. Before replacing a
-mutating Executor, establish settlement of that Executor and relevant descendants.
-If public evidence cannot establish safe settlement, stop that mutation and name
-the concrete missing capability. Full transcripts, private executor history and
-configuration digests are not ordinary recovery prerequisites.
+mutating Executor, transferring Writer authority, or issuing a Podway `v3`
+Design Regression (`group replan`, Base `replan_decisions`, or `goal revise`),
+establish settlement of that Executor and all relevant descendants—including on
+AGY every active Track A `research` subagent and Track B `swarm` worker
+(`workspace: "share"` Writers landed/merged before `kill` and `workspace: "inherit"`
+evaluators/verifiers settled). If public evidence cannot establish safe
+settlement, stop that mutation and name the concrete missing capability. Full
+transcripts, private executor history and configuration digests are not ordinary
+recovery prerequisites.
 
 An Evaluator may reconnect or be replaced with a fresh independent agent supplied
 the original criteria, current artifacts, prior gaps and remaining authority.

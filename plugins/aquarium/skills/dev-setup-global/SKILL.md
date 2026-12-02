@@ -14,7 +14,7 @@ disclosed actions.
 
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 
-Own installation, exact-upstream freshness, upgrades, services, and global Codex integration for the supported components listed below without inspecting or changing repository configuration.
+Own installation, exact-upstream freshness, upgrades, services, and host-scoped global integration (`--host agy|claude|codex|zcode`) for the supported components below without inspecting or changing repository configuration. Read [host-companions.md](references/host-companions.md) for host-scoped profiles, AGY required companions (`agy-fast`, `gemini-frontend-design`), `$CLAUDE_CONFIG_DIR/skills/` absolute symlinks, externalized backup roots (`~/.aquarium/backups/{skills,plugins}/`), `shadowed_by_sibling_dir`, AGY/Codex MCP settings, and multi-host Ouroboros checks.
 
 Aquarium's Python helpers use the shared user-global `aquarium-python`
 environment. This skill owns its installation, diagnosis, update and repair.
@@ -34,9 +34,9 @@ Read the selected sections of [the shared tool catalog](../../references/tool-ca
 
 1. On a direct invocation without a component list, select every supported global component. On a scoped continuation, select only the named components and their direct prerequisites.
 2. A direct invocation authorizes disclosed read-only official release, tag, and commit metadata lookup for selected components. Only the paired-tool sources receive the catalog's complete-tree and commit-pinned raw-file freshness comparison; selected Lora or Deslop also includes official npm installer metadata. A scoped continuation selects only its named sources. Follow the catalog's exact lookup boundary; materialization, installation and execution remain separate actions.
-3. Resolve this skill's directory and run `python3 -I <skill-directory>/scripts/inspect_global_tools.py` on a direct unscoped invocation. For a scoped continuation, add one `--component <name>` argument for each selected component in catalog order and run no unselected component probe. Scoped Podway setup also selects `--component aquarium-python` as its direct prerequisite. The bootstrap inspector uses only the standard library; do not run it through an environment that is not yet prepared.
+3. Resolve this skill's directory and run `python3 -I <skill-directory>/scripts/inspect_global_tools.py --host <agy|claude|codex|zcode>` (always passing the active Coordinator's host, or an explicitly targeted host) on a direct unscoped invocation. For a scoped continuation, add one `--component <name>` argument for each selected component in catalog order and run no unselected component probe. Scoped Podway setup also selects `--component aquarium-python` as its direct prerequisite. The bootstrap inspector uses only the standard library; do not run it through an environment that is not yet prepared.
 
-   When Ouroboros is selected, also add `--verify-ouroboros-release`; pass any explicitly supplied extra homes with repeatable `--codex-home <path>`. Use the catalog's home discovery and per-home readiness contract.
+   When Ouroboros is selected, also add `--verify-ouroboros-release`; pass any explicitly supplied extra Codex homes with repeatable `--codex-home <path>` (under `--host codex`). Use the catalog and [host-companions.md](references/host-companions.md) for host-scoped MCP, companion, and home readiness contracts.
 
    For the [herdr-zcode component](../../references/tool-catalog.md#herdr-zcode), report the CLI, offline Desktop, Node/npm prerequisites, and paired skill separately. Use the official selected release and its complete tagged skill tree when present. Report a v0.2.0 local-source comparison with its own provenance.
 
@@ -59,11 +59,11 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
   against the selected installed binary without imposing a fixed version floor.
 
 - Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, and Haepari user-global CLIs.
-- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `start-exchange`, `join-exchange`, `use-podway`, `create-podway-procedure`, and `use-haepari` under `~/.agents/skills`.
-- Mulgae, Gaori, and Sorage user-global MCP registrations.
+- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `start-exchange`, `join-exchange`, `use-podway`, `create-podway-procedure`, `use-haepari`, `lore-commits`, `lore-query`, `deslop`, `humanizer`, and `humanize-korean` under `~/.agents/skills` (all `17` canonical trusted global skills; linked via absolute symlinks under `$CLAUDE_CONFIG_DIR/skills/` for `--host claude`).
+- Host-scoped global MCP registrations (Mulgae, Gaori, Sorage, and Ouroboros) and Codex `[features].hooks`.
+- Host-scoped required companions (`host_companions`, excluding Aquarium itself): `agy-fast` and `gemini-frontend-design` for `--host agy`; extensible empty `[]` slots for `claude`, `codex`, and `zcode`. Keep `herdr-zcode` in the shared global tool set.
 - Podway's single Direct CLI identity and Sorage's minimal user-global initialization.
-- Lora's `lore-commits` and `lore-query`, upstream Deslop, Humanizer, and im-not-ai's `humanize-korean` skill.
-- Ouroboros package version, Codex rules and skills, MCP runtime, effective global registration, and live exposure when safely observable.
+- Ouroboros package version, per-host MCP runtime (`uvx --from 'ouroboros-ai[mcp]' ouroboros mcp serve`), Codex rules/skills under `--host codex`, and live exposure when safely observable.
 - The `aquarium-python` shared virtual environment. Diagnose it by default and include it as a direct prerequisite of scoped Podway setup. Prepare it once for a setup bundle before manifest normalization.
 - The `aquarium-status` user-global reporter runtime bundled with Aquarium. Diagnose it by default. Install, update, or repair its private hash-pinned runtime and launcher only after a separate exact approval. It is setup-recording infrastructure, not a bundle manifest tool and not part of production-binary readiness.
 - Haepari's shared per-user release controller and capacity-one VM resource: the controller is selected only through its explicit `HAEPARI_HOME` root, its readiness is separate from CLI, paired-skill, and resource readiness, and registration or service installation stays with Haepari's native authority. Haepari is optional like Dolgorae and Sanho.
@@ -71,7 +71,7 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
 
 Do not install provider CLIs, authenticate, read credentials, contact providers, transmit repository source, initialize repository workspaces, change project MCP, edit repository guidance, start tests or reviews, or invoke Ouroboros workflows.
 
-`aquarium-dev-setup-global-inspection.v11` exposes multi-skill inventories for Podway and Sorage while retaining singular `paired_skill` aliases (`use-podway` and `use-sorage`):
+`aquarium-dev-setup-global-inspection.v12` exposes top-level `host`, `host_companions`, `skill_shadowing`, `host_skill_links`, `host_hooks`, and `backup_roots` alongside `tools`, while retaining multi-skill inventories and singular `paired_skill` aliases for Podway and Sorage:
 
 - For Podway, `tools.podway.paired_skills` exposes both trees (`use-podway`, `create-podway-procedure`). Verify the exact v0.2.19 commit, five and six file inventories, hashes and canonical targets independently of the selected supported CLI using the [catalog's Podway pins](../../references/tool-catalog.md#podway). Leave managed repository updates to `$aquarium:dev-setup`.
 - For Sorage (`v0.1.6+`), `tools.sorage.paired_skills` exposes `use-sorage`, `start-exchange`, and `join-exchange` with independent per-skill status visibility so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness. Select and copy only those three skill directories (`skills/use-sorage`, `skills/start-exchange`, `skills/join-exchange`) via `python3 -I <skill-directory>/scripts/inspect_skill_inventory.py --skill-path skills/<name>` against the selected `v0.1.6+` release tag commit, excluding orphan `skills/exchange-loop.md`, and install or update all three together under `--component sorage`. Reconnect Sorage MCP (`59` tools) after upgrades.
@@ -88,7 +88,7 @@ Apply this duplicate rule to shared-location skills. Resolve the target from the
 
 Ouroboros update diagnosis reports installed, latest stable, and latest supported versions. Its CLI is user-global; rules, skills, and MCP registration belong to each Codex home. Propose all discovered homes by default. Never install its skills into `~/.agents/skills` or classify valid copies in different homes as duplicates. A shared copy matching a selected package skill name or a same-name shared conflict prevents completed home readiness; inspect provenance before proposing removal. Keep current-home readiness, all-discovered-home readiness, package freshness, and live runtime evidence separate. Never install below the minimum supported version.
 
-im-not-ai's `humanize-korean` skill also belongs to the active Codex home. Use `<active CODEX_HOME>/skills/humanize-korean`, or `~/.codex/skills/humanize-korean` when unset. Do not install it in `~/.agents/skills`; copies in other Codex homes are independent, while a shared-root copy is a duplicate to report and resolve separately.
+im-not-ai's `humanize-korean` skill uses the canonical shared path `~/.agents/skills/humanize-korean` (shared by AGY, Codex, and ZCode, and linked by absolute symlink under `$CLAUDE_CONFIG_DIR/skills/humanize-korean` for Claude). Flag any legacy `$CODEX_HOME/skills/humanize-korean` copy as a migration candidate (or duplicate if both exist) and migrate it with externalized backup under `~/.aquarium/backups/skills/` after approval. Never store `.backup-*` directories inside skill or plugin roots; resolve any `shadowed_by_sibling_dir` collision under [host-companions.md](references/host-companions.md).
 
 ## Respect Host Mode and Approval Boundaries
 

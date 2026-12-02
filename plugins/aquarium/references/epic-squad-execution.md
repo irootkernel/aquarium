@@ -135,6 +135,12 @@ never relabels the report's global verdict as an Epic pass.
 
 For a mixed invocation, each original report retains its actual ordinary
 `assignment`, embedded or as the existing path/hash/size artifact reference.
+On Antigravity (AGY), Track B `swarm` assessors preserve first-assessment
+independence by writing their complete report to a dedicated `/tmp` path and
+posting only a completion notice on the shared board until the Coordinator
+collects every expected assessment; before Writer transfer or Podway `v3` Design
+Regression, the Coordinator verifies settlement of all active Track A `research`
+and Track B `swarm` workers (`workspace: "share"` landed before `kill`).
 Its original Squad owner, role/scope, target, originally approved profile pool and selected
 instance bind `target.role_execution`. The report carries that same requested
 configuration and its real `native.public_handle`. The consumer uses the original

@@ -36,9 +36,7 @@ checkout as a substitute. `aquarium-status` reporter versions describe
 that separately installed runtime's originating plugin, not the active plugin.
 
 CLI rows describe the executable selected on PATH, not attached MCP servers or
-running services. Skill rows inspect the active Codex home and shared skill root;
-missing version metadata or ambiguous copies remain version-unverifiable. Do not
-infer a version from presence, modification time or the upstream latest release.
+running services. Skill rows intentionally use host-neutral skill-root scanning across the canonical shared skill root (`~/.agents/skills`, including `humanizer` and unified `humanize-korean`) plus active Codex home fallback for legacy migration visibility (`15`-component `aquarium-version-report/v1` contract; host-specific companion/symlink checks live in `$aquarium:dev-setup-global`). Missing version metadata or ambiguous copies remain version-unverifiable. Do not infer a version from presence, modification time or the upstream latest release.
 
 In a neutral directory the Podway row runs
 `podway --contract-generation 2 version --json` and validates the reported

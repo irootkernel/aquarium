@@ -444,15 +444,21 @@ null action. Launcher state is `unsafe` before all other launcher states, then
 `unknown`, `missing`, `managed_outdated`, and `managed_current`.
 
 The global inspector advances to
-`aquarium-dev-setup-global-inspection.v11`. Following v10's Podway entry
+`aquarium-dev-setup-global-inspection.v12`. Following v10's Podway entry
 (`paired_skills` for both pinned trees and retained `paired_skill` for
-`use-podway`), v11 adds `tools.sorage.paired_skills` for `use-sorage`,
-`start-exchange`, and `join-exchange` with independent per-skill status
-visibility while retaining `tools.sorage.paired_skill` for `use-sorage`.
-Repository v27 (following v26 for Podway) expands `trusted_global_skills` to
-17 presence entries and exposes `tools.sorage.agent_skills`, `agent_skill`
-(`use-sorage`), and `global_skill_readiness` while preserving `use-sorage` as
-the sole skill gate for repository `readiness_status`.
+`use-podway`) and v11's `tools.sorage.paired_skills` (`use-sorage`,
+`start-exchange`, `join-exchange`), v12 adds host-scoped profiles
+(`--host agy|claude|codex|zcode`), top-level `host`, `host_companions`,
+`skill_shadowing`, `host_skill_links` (17 absolute symlinks under
+`$CLAUDE_CONFIG_DIR/skills/` for Claude), `backup_roots`
+(`~/.aquarium/backups/{skills,plugins}/`), AGY `mcp_config.json` and Codex
+`[features].hooks` checks, and host-scoped Ouroboros inspection.
+Repository v28 (following v26 for Podway and v27 for Sorage) adds `--host`,
+top-level `host`, and moves `humanize-korean`'s canonical path inside the
+17-entry `trusted_global_skills` to `~/.agents/skills/humanize-korean` while
+preserving `tools.sorage.agent_skills`, `agent_skill` (`use-sorage`), and
+`global_skill_readiness` with `use-sorage` as the sole skill gate for
+repository `readiness_status`.
 The ledger schema and recorder authority stay unchanged. Version 4 added the default-selected
 and explicitly selectable `tools.aquarium-status` member whose value is the
 runtime inspection envelope above. Version 5 removes Dolgorae's dedicated

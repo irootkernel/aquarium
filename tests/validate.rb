@@ -557,6 +557,21 @@ readme_words = read_file(plugin_readme).scan(/\b[\w'-]+\b/).length
 assert(readme_words >= 40, "plugins/aquarium/README.md must contain at least 40 words (#{readme_words})")
 LocalReferences.check(plugin_readme, PLUGIN)
 
+agy_rule_path = PLUGIN.join("rules/aquarium-agy-runtime.md")
+assert(!agy_rule_path.symlink? && local_path(agy_rule_path).file?,
+       "AGY runtime adapter rule must exist as a regular file: #{agy_rule_path}")
+agy_rule_content = read_file(agy_rule_path)
+agy_rule_frontmatter = agy_rule_content.match(/\A---\r?\n(.*?)\r?\n---(?:\r?\n|\z)/m)
+assert(agy_rule_frontmatter, "AGY runtime adapter rule is missing YAML frontmatter: #{agy_rule_path}")
+agy_rule_meta = YAML.safe_load(agy_rule_frontmatter[1], aliases: false)
+assert(agy_rule_meta.is_a?(Hash) && agy_rule_meta.fetch("trigger") == "model_decision",
+       "AGY runtime adapter rule must set trigger: model_decision")
+assert(nonempty_string(agy_rule_meta.fetch("description")),
+       "AGY runtime adapter rule description is missing")
+assert(!agy_rule_content.include?("~/.gemini/"),
+       "AGY runtime adapter rule must not hardcode ~/.gemini/ paths")
+LocalReferences.check(agy_rule_path, PLUGIN)
+
 # Check tracked documentation present in the working tree, including staged additions.
 # Untracked notes and ignored runtime evidence are not documentation authorities.
 output, status = Open3.capture2("git", "-C", ROOT.to_s, "ls-files", "--cached",

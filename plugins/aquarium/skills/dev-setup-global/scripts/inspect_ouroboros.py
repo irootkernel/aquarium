@@ -459,13 +459,420 @@ def inspect_home(
     return row
 
 
+def _ouroboros_uvx_command_matches(
+    command: Any, args: Any
+) -> tuple[bool, str | None, str]:
+    """Match uvx [--isolated] [--python ...] [--offline] --from ouroboros-ai[mcp][==ver] ouroboros mcp serve."""
+    if not isinstance(command, str) or not command.strip():
+        return False, None, "invalid_command"
+    base = Path(command).name
+    if base != "uvx":
+        return False, None, "not_uvx"
+    if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+        return False, None, "invalid_args"
+    if len(args) < 5:
+        return False, None, "args_too_short"
+    # Locate `--from <pkg>` and trailing `ouroboros mcp serve`
+    try:
+        from_index = args.index("--from")
+    except ValueError:
+        return False, None, "missing_from_flag"
+    if from_index + 1 >= len(args):
+        return False, None, "missing_package"
+    package_spec = args[from_index + 1]
+    match = re.fullmatch(
+        r"ouroboros-ai\[mcp\](?:==([0-9]+\.[0-9]+\.[0-9]+))?", package_spec
+    )
+    if not match:
+        return False, None, "missing_mcp_extra"
+    pinned_version = match.group(1)
+    remainder = args[from_index + 2 :]
+    if remainder[:3] != ["ouroboros", "mcp", "serve"]:
+        return False, None, "missing_mcp_serve"
+    return True, pinned_version, "uvx_isolated"
+
+
+def _ouroboros_direct_command_matches(
+    command: Any, args: Any, cli_executable: str | None
+) -> bool:
+    if not isinstance(command, str) or not command.strip():
+        return False
+    if not isinstance(args, list) or args[:2] != ["mcp", "serve"]:
+        return False
+    base = Path(command).name
+    if base in {"ooo", "ouroboros"}:
+        if cli_executable:
+            try:
+                if Path(command).is_absolute():
+                    return Path(command).resolve() == Path(cli_executable).resolve()
+            except OSError:
+                return False
+        return True
+    return False
+
+
+def _is_ouroboros_mcp_signature(server: Any) -> bool:
+    if not isinstance(server, dict) or server.get("disabled") is True:
+        return False
+    command = server.get("command")
+    args = server.get("args")
+    uvx_ok, _, _ = _ouroboros_uvx_command_matches(command, args)
+    if uvx_ok:
+        return True
+    return _ouroboros_direct_command_matches(command, args, None)
+
+
+def _read_ouroboros_global_config() -> dict[str, Any]:
+    config_path = Path.home() / ".ouroboros" / "config.yaml"
+    if config_path.is_symlink() or not config_path.is_file():
+        return {"present": False, "runtime_backend": None, "supports_llm": None}
+    try:
+        text = config_path.read_text(encoding="utf-8")[:65_536]
+    except (OSError, UnicodeError):
+        return {"present": False, "runtime_backend": None, "supports_llm": None}
+    backend_match = re.search(
+        r"^\s*runtime_backend\s*:\s*[\"']?([A-Za-z0-9_.-]+)[\"']?\s*$",
+        text,
+        re.MULTILINE,
+    )
+    supports_match = re.search(
+        r"^\s*supports_llm\s*:\s*(true|false)\s*$",
+        text,
+        re.MULTILINE | re.IGNORECASE,
+    )
+    return {
+        "present": True,
+        "runtime_backend": backend_match.group(1) if backend_match else None,
+        "supports_llm": (
+            supports_match.group(1).lower() == "true" if supports_match else None
+        ),
+    }
+
+
+def _inspect_non_codex_ouroboros_mcp(
+    inspector: Any, host: str, cli: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, str]]]:
+    runtime_package: dict[str, Any] = {"status": "unverifiable", "version": None}
+    duplicates: list[dict[str, str]] = []
+    candidate_entries: list[tuple[str, str, dict[str, Any]]] = []
+
+    if host == "agy":
+        config_path = Path.home() / ".gemini" / "config" / "mcp_config.json"
+        servers, error_reason, _ = inspector.load_agy_mcp_config(config_path)
+        if error_reason is not None:
+            status = (
+                "missing"
+                if error_reason == "registration_not_found"
+                else "unverifiable"
+                if error_reason == "configuration_symlinked"
+                else "degraded"
+            )
+            return (
+                {
+                    "status": status,
+                    "host": host,
+                    "config_path": str(config_path),
+                    "reason": error_reason,
+                },
+                runtime_package,
+                duplicates,
+            )
+        assert servers is not None
+        for key, server in servers.items():
+            if key == "ouroboros" or _is_ouroboros_mcp_signature(server):
+                candidate_entries.append((str(config_path), key, server))
+    elif host == "claude":
+        claude_dir = inspector.effective_claude_config_dir()
+        json_paths = (
+            Path.home() / ".claude.json",
+            claude_dir / "settings.json",
+            claude_dir / ".mcp.json",
+        )
+        for path in json_paths:
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError):
+                continue
+            if not isinstance(doc, dict):
+                continue
+            servers = doc.get("mcpServers")
+            if isinstance(servers, dict):
+                for key, server in servers.items():
+                    if (
+                        key == "ouroboros"
+                        or key == "plugin:ouroboros:ouroboros"
+                        or _is_ouroboros_mcp_signature(server)
+                    ):
+                        candidate_entries.append((str(path), key, server))
+            # Check enabled Ouroboros plugin declaration alongside user MCP
+            enabled_plugins = doc.get("enabledPlugins")
+            if isinstance(enabled_plugins, dict):
+                for plugin_key, enabled in enabled_plugins.items():
+                    if enabled is True and (
+                        plugin_key == "ouroboros" or plugin_key.startswith("ouroboros@")
+                    ):
+                        candidate_entries.append(
+                            (
+                                str(path),
+                                f"plugin:{plugin_key}",
+                                {"plugin": plugin_key, "enabled": True},
+                            )
+                        )
+    elif host == "zcode":
+        zcode_root = Path(
+            os.environ.get("ZCODE_STORAGE_DIR", "").strip()
+            or str(Path.home() / ".zcode")
+        ).expanduser()
+        settings_path = zcode_root / "settings.json"
+        if not settings_path.is_symlink() and settings_path.is_file():
+            try:
+                doc = json.loads(settings_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError):
+                doc = {}
+            if isinstance(doc, dict):
+                mcp_block = doc.get("mcp")
+                servers = (
+                    mcp_block.get("servers")
+                    if isinstance(mcp_block, dict)
+                    and isinstance(mcp_block.get("servers"), dict)
+                    else doc.get("mcpServers")
+                )
+                if isinstance(servers, dict):
+                    for key, server in servers.items():
+                        if key == "ouroboros" or _is_ouroboros_mcp_signature(server):
+                            candidate_entries.append((str(settings_path), key, server))
+
+    if not candidate_entries:
+        return (
+            {
+                "status": "missing",
+                "host": host,
+                "reason": "registration_not_found",
+            },
+            runtime_package,
+            duplicates,
+        )
+
+    if len(candidate_entries) > 1:
+        duplicates = [
+            {"source": source, "key": key} for source, key, _ in candidate_entries
+        ]
+        return (
+            {
+                "status": "degraded",
+                "host": host,
+                "reason": "duplicate_mcp_registration",
+                "duplicates": duplicates,
+            },
+            runtime_package,
+            duplicates,
+        )
+
+    source, key, server = candidate_entries[0]
+    if key.startswith("plugin:"):
+        return (
+            {
+                "status": "configured",
+                "host": host,
+                "config_path": source,
+                "launcher_kind": "plugin",
+                "entry_key": key,
+            },
+            {"status": "plugin_managed", "version": None},
+            duplicates,
+        )
+    if not isinstance(server, dict):
+        return (
+            {
+                "status": "degraded",
+                "host": host,
+                "config_path": source,
+                "reason": "registration_result_invalid",
+            },
+            runtime_package,
+            duplicates,
+        )
+    if server.get("disabled") is True:
+        return (
+            {
+                "status": "degraded",
+                "host": host,
+                "config_path": source,
+                "reason": "registration_disabled",
+            },
+            runtime_package,
+            duplicates,
+        )
+    uvx_ok, pinned_version, _ = _ouroboros_uvx_command_matches(
+        server.get("command"), server.get("args")
+    )
+    if uvx_ok:
+        if pinned_version is not None:
+            if not inspector.supported_ouroboros_version(pinned_version):
+                return (
+                    {
+                        "status": "degraded",
+                        "host": host,
+                        "config_path": source,
+                        "launcher_kind": "uvx_isolated",
+                        "reason": "unsupported_pinned_version",
+                    },
+                    {"status": "incompatible", "version": pinned_version},
+                    duplicates,
+                )
+            pkg_status = (
+                "different"
+                if cli.get("version") and pinned_version != cli.get("version")
+                else "pinned"
+            )
+            runtime_package = {"status": pkg_status, "version": pinned_version}
+        else:
+            runtime_package = {"status": "unverifiable", "version": None}
+        return (
+            {
+                "status": "configured",
+                "host": host,
+                "config_path": source,
+                "launcher_kind": "uvx_isolated",
+                "entry_key": key,
+            },
+            runtime_package,
+            duplicates,
+        )
+    if _ouroboros_direct_command_matches(
+        server.get("command"), server.get("args"), cli.get("executable")
+    ):
+        runtime_package = {
+            "status": "selected_cli",
+            "version": cli.get("version"),
+        }
+        return (
+            {
+                "status": "configured",
+                "host": host,
+                "config_path": source,
+                "launcher_kind": "direct_cli",
+                "entry_key": key,
+            },
+            runtime_package,
+            duplicates,
+        )
+    return (
+        {
+            "status": "degraded",
+            "host": host,
+            "config_path": source,
+            "reason": "registration_mismatch",
+        },
+        runtime_package,
+        duplicates,
+    )
+
+
 def inspect_ouroboros(
     inspector: Any,
     cwd: Path,
     timeout: float,
     explicit_homes: tuple[str, ...] = (),
     verify_release: bool = False,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
+    if host != "codex":
+        cli = inspector.inspect_ouroboros_cli(cwd, timeout)
+        freshness = (
+            release_freshness(inspector, cli, timeout)
+            if verify_release
+            else {"status": "not_checked", "source": PYPI_URL}
+        )
+        mcp_registration, runtime_package, duplicates = (
+            _inspect_non_codex_ouroboros_mcp(inspector, host, cli)
+        )
+        global_cfg = _read_ouroboros_global_config()
+        warnings: list[dict[str, str]] = []
+        if host == "agy" or (
+            global_cfg["present"]
+            and (
+                global_cfg["runtime_backend"] == "antigravity"
+                or global_cfg["supports_llm"] is False
+            )
+        ):
+            warnings.append(
+                {
+                    "code": "ouroboros_agy_supports_llm_false",
+                    "message": (
+                        "Upstream ouroboros-ai antigravity runtime writes only "
+                        "runtime_backend/antigravity_cli_path with supports_llm=False "
+                        "and installs no AGY skills, rules, or MCP."
+                    ),
+                }
+            )
+        if (
+            global_cfg["present"]
+            and global_cfg["runtime_backend"]
+            and (
+                (host == "zcode" and global_cfg["runtime_backend"] != "zcode")
+                or (
+                    host == "claude"
+                    and global_cfg["runtime_backend"]
+                    not in {"claude", "claude-sdk", "claude-cli"}
+                )
+            )
+        ):
+            warnings.append(
+                {
+                    "code": "ouroboros_global_config_runtime_mismatch",
+                    "message": (
+                        f"~/.ouroboros/config.yaml runtime_backend is "
+                        f"{global_cfg['runtime_backend']!r} while inspecting host {host!r}."
+                    ),
+                }
+            )
+        if not cli["installed"] and mcp_registration["status"] == "missing":
+            status = "missing"
+        elif (
+            (
+                cli["version_supported"]
+                or mcp_registration.get("launcher_kind") == "uvx_isolated"
+            )
+            and mcp_registration["status"] == "configured"
+            and not duplicates
+        ):
+            status = "configured"
+        else:
+            status = "degraded"
+        return {
+            "host": host,
+            "status": status,
+            "supported_range": SUPPORTED_RANGE,
+            "cli": {
+                **{
+                    key: cli[key]
+                    for key in (
+                        "installed",
+                        "executable",
+                        "version",
+                        "version_supported",
+                    )
+                },
+                "status": "missing"
+                if not cli["installed"]
+                else "installed"
+                if cli["version_supported"]
+                else "degraded",
+                "version_probe": cli["probes"]["version"],
+            },
+            "freshness": freshness,
+            "mcp_registration": mcp_registration,
+            "runtime_package": runtime_package,
+            "duplicate_mcp_registrations": duplicates,
+            "global_config": global_cfg,
+            "warnings": warnings,
+            "homes": [],
+        }
+
     current, homes, failures = discover_homes(explicit_homes)
     rows = []
     cli = inspector.inspect_ouroboros_cli(cwd, timeout)
@@ -494,6 +901,7 @@ def inspect_ouroboros(
         else {"status": "not_checked", "source": PYPI_URL}
     )
     return {
+        "host": "codex",
         "status": rows[0]["status"],
         "supported_range": SUPPORTED_RANGE,
         "cli": {

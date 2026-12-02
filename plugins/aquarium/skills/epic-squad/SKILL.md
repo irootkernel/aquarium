@@ -55,6 +55,8 @@ authorized. Material changes return to the affected approval boundary.
 
 ## Run the current Action
 
+On Antigravity (AGY), this skill explicitly authorizes Track B native `swarm` orchestration alongside Track A built-in `invoke_subagent(TypeName="research")` for isolated static first assessments and persistent static `EE` under [ordinary-agent-orchestration.md](../../references/ordinary-agent-orchestration.md) and [aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md): run `swarm{action:"models"}` before pinning non-default per-role models, assign concurrent writing/building Task Operators `workspace: "share"` (merge/land before `kill`) and read-only evaluators/verifiers `workspace: "inherit"`, pass self-contained worker briefs (AGY does not mount MCP, rules, or `SessionStart` into swarm workers), keep independent swarm assessments isolated in dedicated `/tmp` files with completion notices only until all expected reports arrive, and keep Podway/Sorage Exchange/Channel/commit mutations Coordinator-only. Never use `define_subagent`, `--agent`, `.agents/agents/*`, `plugins/aquarium/agents/`, or `/teamwork`.
+
 On the packaged path use
 [Squad execution](../../references/epic-squad-execution.md) and the exact
 current `manage_adaptive_procedure.py context --entrypoint epic-squad` result.

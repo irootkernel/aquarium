@@ -1013,7 +1013,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         name: str = "humanize-korean",
         include_license: bool = True,
     ) -> Path:
-        skill_directory = (root or self.codex_home / "skills") / "humanize-korean"
+        skill_directory = (root or self.home / ".agents/skills") / "humanize-korean"
         skill_directory.mkdir(parents=True)
         for relative_path in inspect_tools.HUMANIZE_KOREAN_SKILL_FILES:
             path = skill_directory / relative_path
@@ -1359,7 +1359,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertEqual(completed.stderr, "")
         self.assertEqual(before, after)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v27")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v28")
         self.assertEqual(
             payload["repository"]["worktree"],
             {"conflicted": 0, "staged": 0, "unstaged": 0, "untracked": 0},
@@ -3539,8 +3539,10 @@ else:
         self.assertFalse(deslop["installed"])
         self.assertTrue(deslop["agent_skill"]["installations"][0]["symlinked"])
 
-    def test_repository_trusts_korean_skill_presence_in_codex_home(self) -> None:
-        target = self.codex_home / "skills/humanize-korean"
+    def test_repository_trusts_korean_skill_presence_in_shared_agents_root(
+        self,
+    ) -> None:
+        target = self.home / ".agents/skills/humanize-korean"
         target.mkdir(parents=True)
 
         skill = json.loads(self.inspect().stdout)["trusted_global_skills"][
@@ -3580,7 +3582,7 @@ else:
         self.assertEqual(im_not_ai["supported_range"], ">=2.3.2")
         self.assertEqual(
             im_not_ai["expected_target"],
-            str(self.codex_home / "skills/humanize-korean"),
+            str(self.home / ".agents/skills/humanize-korean"),
         )
         self.assertEqual(
             im_not_ai["agent_skill"]["installations"][0]["unexpected_entries"],
@@ -3610,16 +3612,16 @@ else:
             [],
         )
 
-        shutil.rmtree(self.codex_home / "skills/humanize-korean")
+        shutil.rmtree(self.home / ".agents/skills/humanize-korean")
         self.install_im_not_ai_skill(include_license=False)
         im_not_ai = json.loads(self.inspect_global().stdout)["tools"]["im-not-ai"]
         self.assertEqual(im_not_ai["status"], "degraded")
         self.assertFalse(im_not_ai["installed"])
 
-        shutil.rmtree(self.codex_home / "skills/humanize-korean")
+        shutil.rmtree(self.home / ".agents/skills/humanize-korean")
         source = self.install_im_not_ai_skill(root=self.base / "source-skills")
-        (self.codex_home / "skills").mkdir(parents=True, exist_ok=True)
-        (self.codex_home / "skills/humanize-korean").symlink_to(
+        (self.home / ".agents/skills").mkdir(parents=True, exist_ok=True)
+        (self.home / ".agents/skills/humanize-korean").symlink_to(
             source, target_is_directory=True
         )
         im_not_ai = json.loads(self.inspect_global().stdout)["tools"]["im-not-ai"]
@@ -3655,8 +3657,12 @@ else:
         self.assertEqual(tools["humanizer"]["status"], "unverifiable")
         self.assertTrue(tools["humanizer"]["installed"])
         self.assertEqual(tools["humanizer"]["expected_target"], str(humanizer_target))
-        self.assertEqual(tools["im-not-ai"]["status"], "degraded")
-        self.assertFalse(tools["im-not-ai"]["installed"])
+        self.assertEqual(tools["im-not-ai"]["status"], "unverifiable")
+        self.assertTrue(tools["im-not-ai"]["installed"])
+        self.assertEqual(
+            tools["im-not-ai"]["expected_target"],
+            str(self.home / ".agents/skills/humanize-korean"),
+        )
 
         trusted = json.loads(self.inspect().stdout)["trusted_global_skills"][
             "humanizer"
@@ -3764,28 +3770,32 @@ else:
         self.assertFalse(humanizer["installed"])
         self.assertEqual(humanizer["status"], "degraded")
 
-    def test_im_not_ai_target_uses_active_codex_home(self) -> None:
+    def test_im_not_ai_target_uses_canonical_agents_root(self) -> None:
         self.install_im_not_ai_skill()
 
         im_not_ai = json.loads(self.inspect_global().stdout)["tools"]["im-not-ai"]
 
         self.assertEqual(
             im_not_ai["expected_target"],
-            str(self.codex_home / "skills/humanize-korean"),
+            str(self.home / ".agents/skills/humanize-korean"),
         )
         self.assertTrue(im_not_ai["installed"])
+        self.assertEqual(im_not_ai["legacy_migration_candidates"], [])
 
-    def test_im_not_ai_defaults_to_dot_codex_home(self) -> None:
-        self.install_im_not_ai_skill(root=self.home / ".codex/skills")
+    def test_im_not_ai_legacy_codex_home_copy_is_flagged_for_migration(self) -> None:
+        legacy = self.install_im_not_ai_skill(root=self.home / ".codex/skills")
         self.environment.pop("CODEX_HOME")
 
         im_not_ai = json.loads(self.inspect_global().stdout)["tools"]["im-not-ai"]
 
         self.assertEqual(
             im_not_ai["expected_target"],
-            str(self.home / ".codex/skills/humanize-korean"),
+            str(self.home / ".agents/skills/humanize-korean"),
         )
-        self.assertTrue(im_not_ai["installed"])
+        self.assertFalse(im_not_ai["installed"])
+        self.assertEqual(im_not_ai["status"], "degraded")
+        self.assertEqual(im_not_ai["reason"], "legacy_codex_home_copy")
+        self.assertEqual(im_not_ai["legacy_migration_candidates"], [str(legacy)])
 
     def test_im_not_ai_other_codex_home_is_independent(self) -> None:
         self.install_im_not_ai_skill()
@@ -3796,8 +3806,8 @@ else:
         self.assertTrue(im_not_ai["installed"])
         self.assertFalse(im_not_ai["agent_skill"]["duplicate"])
 
-    def test_im_not_ai_shared_copy_is_duplicate(self) -> None:
-        self.install_im_not_ai_skill()
+    def test_im_not_ai_active_codex_and_shared_copy_is_duplicate(self) -> None:
+        legacy = self.install_im_not_ai_skill(root=self.codex_home / "skills")
         self.install_im_not_ai_skill(root=self.home / ".agents/skills")
 
         im_not_ai = json.loads(self.inspect_global().stdout)["tools"]["im-not-ai"]
@@ -3805,10 +3815,12 @@ else:
         self.assertFalse(im_not_ai["installed"])
         self.assertEqual(im_not_ai["status"], "degraded")
         self.assertTrue(im_not_ai["agent_skill"]["duplicate"])
+        self.assertEqual(im_not_ai["reason"], "duplicate_with_legacy_codex_home")
+        self.assertEqual(im_not_ai["legacy_migration_candidates"], [str(legacy)])
 
-    def test_im_not_ai_target_resolves_relative_codex_home(self) -> None:
+    def test_im_not_ai_flags_relative_codex_home_legacy_copy(self) -> None:
         relative_home = Path("relative-codex")
-        self.install_im_not_ai_skill(root=self.base / relative_home / "skills")
+        legacy = self.install_im_not_ai_skill(root=self.base / relative_home / "skills")
         self.environment["CODEX_HOME"] = str(relative_home)
 
         with (
@@ -3819,10 +3831,11 @@ else:
 
         self.assertEqual(
             im_not_ai["expected_target"],
-            str(self.base / relative_home / "skills/humanize-korean"),
+            str(self.home / ".agents/skills/humanize-korean"),
         )
-        self.assertTrue(im_not_ai["installed"])
-        self.assertEqual(im_not_ai["status"], "unverifiable")
+        self.assertFalse(im_not_ai["installed"])
+        self.assertEqual(im_not_ai["status"], "degraded")
+        self.assertEqual(im_not_ai["legacy_migration_candidates"], [str(legacy)])
 
     def test_symlinked_writing_skill_root_is_not_walked(self) -> None:
         external_home = self.base / "external-codex"
@@ -3956,7 +3969,7 @@ else:
         self.assertEqual(inspection.returncode, 0, inspection.stderr)
         self.assertEqual(
             json.loads(inspection.stdout)["schema_version"],
-            "aquarium-dev-setup-inspection.v27",
+            "aquarium-dev-setup-inspection.v28",
         )
 
     def test_missing_pyyaml_degrades_only_podway_handler_checks(self) -> None:
@@ -6792,7 +6805,7 @@ else:
         self.assertEqual(completed.returncode, 2)
         self.assertEqual(completed.stderr, "")
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v27")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v28")
         self.assertEqual(payload["error"]["code"], "invalid_arguments")
         self.assertTrue(payload["error"]["message"].strip())
 

@@ -42,7 +42,13 @@ _inspect_ouroboros_module = _load_inspect_ouroboros()
 InvalidCodexHome = _inspect_ouroboros_module.InvalidCodexHome
 inspect_ouroboros = _inspect_ouroboros_module.inspect_ouroboros
 
-SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v11"
+SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v12"
+SUPPORTED_HOSTS = ("agy", "claude", "codex", "zcode")
+AGY_FAST_SOURCE = "https://github.com/INK-Q/agy-fast"
+GEMINI_FRONTEND_DESIGN_SOURCE = (
+    "https://github.com/google-gemini/demolab/tree/main/skills/gemini-frontend-design"
+)
+AGY_FAST_LOCAL_RULES_RELPATH = "rules/AGENTS.local.md"
 GLOBAL_COMPONENTS = (
     "mise",
     "sanho",
@@ -237,8 +243,16 @@ def inspect_global_mcp(
     executable: str | None,
     root: Path,
     timeout_seconds: float,
+    *,
+    host: str = "codex",
 ) -> dict[str, Any]:
-    return inspector.inspect_global_mcp_scope(name, executable, root, timeout_seconds)
+    if host == "codex":
+        return inspector.inspect_global_mcp_scope(
+            name, executable, root, timeout_seconds
+        )
+    return inspector.inspect_global_mcp_scope(
+        name, executable, root, timeout_seconds, host=host
+    )
 
 
 PODWAY_SKILL_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
@@ -752,6 +766,7 @@ def inspect_herdr_zcode_skill(inspector: Any) -> dict[str, Any]:
         "unexpected_entries": False,
         "frontmatter_valid": False,
         "files": list(files.values()),
+        "shadowed_by_sibling_dirs": [],
     }
     try:
         canonical = Path.home() / ".agents/skills"
@@ -759,7 +774,13 @@ def inspect_herdr_zcode_skill(inspector: Any) -> dict[str, Any]:
     except (OSError, RuntimeError, ValueError):
         return {**result, "status": "degraded", "unsafe_tree": True}
     copies = 0
+    shadowed: list[str] = []
     for root in roots:
+        for collision in inspector.detect_sibling_dir_shadowing(
+            root, "use-herdr-zcode"
+        ):
+            if collision["path"] not in shadowed:
+                shadowed.append(collision["path"])
         directory = root / "use-herdr-zcode"
         try:
             if inspector.skill_root_symlinked(root):
@@ -779,7 +800,11 @@ def inspect_herdr_zcode_skill(inspector: Any) -> dict[str, Any]:
         elif root == canonical:
             scan_herdr_zcode_skill(directory, result, files)
     result["duplicate"] = copies > 1
-    if copies or result["unsafe_tree"]:
+    result["shadowed_by_sibling_dirs"] = sorted(shadowed)
+    if shadowed:
+        result["status"] = "degraded"
+        result["reason"] = "shadowed_by_sibling_dir"
+    elif copies or result["unsafe_tree"]:
         result["status"] = (
             "configured"
             if result["canonical_present"]
@@ -844,6 +869,568 @@ def resolve_working_directory(requested_path: str | None) -> Path:
     return working_directory
 
 
+def _inspect_agy_plugin_list(
+    inspector: Any, neutral_cwd: Path, timeout_seconds: float
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]] | None]:
+    agy_bin = inspector.shutil.which("agy")
+    if not agy_bin:
+        return (
+            {
+                "status": "unverifiable",
+                "reason": "agy_executable_missing",
+                "probe": inspector.skipped_probe("executable_missing"),
+            },
+            None,
+        )
+    probe = inspector.json_probe(
+        [agy_bin, "plugin", "list", "--json"], neutral_cwd, timeout_seconds
+    )
+    normalized = inspector.normalized_probe(probe)
+    if not probe["ok"]:
+        return (
+            {
+                "status": "unverifiable",
+                "reason": "plugin_list_probe_failed",
+                "probe": normalized,
+            },
+            None,
+        )
+    payload = probe.get("result")
+    raw_items: Any = None
+    if isinstance(payload, list):
+        raw_items = payload
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("plugins"), list):
+            raw_items = payload["plugins"]
+        elif isinstance(payload.get("installed"), list):
+            raw_items = payload["installed"]
+    if not isinstance(raw_items, list):
+        return (
+            {
+                "status": "unverifiable",
+                "reason": "plugin_list_invalid",
+                "probe": normalized,
+            },
+            None,
+        )
+    plugins: dict[str, dict[str, Any]] = {}
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        plugin_id = item.get("name") or item.get("id")
+        if isinstance(plugin_id, str) and plugin_id.strip():
+            plugins[plugin_id.strip()] = item
+    return {"status": "observed", "probe": normalized}, plugins
+
+
+def _hash_directory_tree(
+    root: Path, *, exclude: set[str] | None = None
+) -> tuple[str | None, bool]:
+    """Compute deterministic tree SHA-256 over regular files; fail closed on symlinks."""
+    excluded = exclude or set()
+    if root.is_symlink() or not root.is_dir():
+        return None, True
+    rows: list[tuple[str, str]] = []
+    try:
+        for current, dirs, files, fd in os.fwalk(root, follow_symlinks=False):
+            rel_parent = Path(current).relative_to(root)
+            for name in list(dirs):
+                mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+                if not stat.S_ISDIR(mode):
+                    return None, True
+            for name in files:
+                rel = (
+                    (rel_parent / name).as_posix() if rel_parent != Path(".") else name
+                )
+                if rel in excluded:
+                    continue
+                mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+                if not stat.S_ISREG(mode):
+                    return None, True
+                file_fd = os.open(
+                    name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
+                )
+                with os.fdopen(file_fd, "rb") as stream:
+                    digest = hashlib.sha256(stream.read()).hexdigest()
+                rows.append((rel, digest))
+    except OSError:
+        return None, True
+    rows.sort(key=lambda pair: pair[0])
+    combined = hashlib.sha256()
+    for rel, digest in rows:
+        combined.update(f"{digest}  {rel}\n".encode())
+    return combined.hexdigest(), False
+
+
+def snapshot_agy_fast_local_rules(plugin_dir: Path) -> dict[str, Any]:
+    """Inspect rules/AGENTS.local.md safely without exposing its contents."""
+    local_rules = plugin_dir / AGY_FAST_LOCAL_RULES_RELPATH
+    backup_root = str(Path.home() / ".aquarium" / "backups" / "plugins")
+    result: dict[str, Any] = {
+        "path": str(local_rules),
+        "present": False,
+        "regular_file": False,
+        "symlinked": False,
+        "sha256": None,
+        "preserved_on_update": True,
+        "backup_root": backup_root,
+    }
+    try:
+        # Check ancestors inside plugin_dir for symlinks
+        if plugin_dir.is_symlink() or (plugin_dir / "rules").is_symlink():
+            result["symlinked"] = True
+            return result
+        info = local_rules.lstat()
+    except FileNotFoundError:
+        return result
+    except OSError:
+        return result
+    result["present"] = True
+    if stat.S_ISLNK(info.st_mode):
+        result["symlinked"] = True
+        return result
+    if not stat.S_ISREG(info.st_mode):
+        return result
+    result["regular_file"] = True
+    try:
+        fd = os.open(local_rules, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            result["sha256"] = hashlib.sha256(stream.read()).hexdigest()
+    except OSError:
+        result["regular_file"] = False
+    return result
+
+
+def verify_agy_fast_local_rules_snapshot(
+    plugin_dir: Path, expected_sha256: str | None
+) -> dict[str, Any]:
+    """Fail-closed post-restore check for agy-fast rules/AGENTS.local.md."""
+    current = snapshot_agy_fast_local_rules(plugin_dir)
+    if expected_sha256 is None:
+        ok = not current["present"] and not current["symlinked"]
+    else:
+        ok = (
+            current["present"]
+            and current["regular_file"]
+            and not current["symlinked"]
+            and current["sha256"] == expected_sha256
+        )
+    return {
+        "ok": ok,
+        "expected_sha256": expected_sha256,
+        "observed": current,
+        **({} if ok else {"reason": "local_rules_sha256_mismatch"}),
+    }
+
+
+def inspect_agy_fast_companion(
+    inspector: Any,
+    neutral_cwd: Path,
+    timeout_seconds: float,
+    plugin_list_info: dict[str, Any],
+    plugins: dict[str, dict[str, Any]] | None,
+) -> dict[str, Any]:
+    canonical_dir = Path.home() / ".gemini" / "config" / "plugins" / "agy-fast"
+    backup_root = str(Path.home() / ".aquarium" / "backups" / "plugins")
+    node_env = inspector.herdr_zcode_probe_environment()
+    node_selected, node_reason = inspector.herdr_zcode_find_on_path("node", node_env)
+    node_probe, node_output = inspector.herdr_zcode_probe(
+        node_selected,
+        ("--version",),
+        timeout_seconds,
+        node_env,
+        skip_reason=node_reason,
+        json_output=False,
+    )
+    node_version = inspector.herdr_zcode_semver(node_output)
+    node_supported = inspector.herdr_zcode_version_at_least(
+        node_version, HERDR_ZCODE_NODE_MINIMUM
+    )
+    node_prereq = {
+        "installed": node_selected is not None,
+        "version": node_version,
+        "supported": node_supported,
+        "minimum": "20.0.0",
+        "probe": node_probe,
+    }
+    listed = plugins.get("agy-fast") if plugins is not None else None
+    listed_enabled = listed.get("enabled") is not False if listed is not None else None
+    dir_symlinked = (
+        inspector.skill_root_symlinked(canonical_dir.parent)
+        or canonical_dir.is_symlink()
+    )
+    dir_present = not dir_symlinked and canonical_dir.is_dir()
+    local_rules = (
+        snapshot_agy_fast_local_rules(canonical_dir)
+        if dir_present
+        else {
+            "path": str(canonical_dir / AGY_FAST_LOCAL_RULES_RELPATH),
+            "present": False,
+            "regular_file": False,
+            "symlinked": dir_symlinked,
+            "sha256": None,
+            "preserved_on_update": True,
+            "backup_root": backup_root,
+        }
+    )
+    tree_sha256 = None
+    tree_unsafe = dir_symlinked
+    if dir_present:
+        tree_sha256, tree_unsafe = _hash_directory_tree(
+            canonical_dir, exclude={AGY_FAST_LOCAL_RULES_RELPATH}
+        )
+    validate_result: dict[str, Any] = {
+        "status": "not_checked",
+        "probe": inspector.skipped_probe("not_applicable"),
+    }
+    agy_bin = inspector.shutil.which("agy")
+    if dir_present and not tree_unsafe and agy_bin:
+        val_probe = inspector.json_probe(
+            [agy_bin, "plugin", "validate", "--strict", "--json", str(canonical_dir)],
+            neutral_cwd,
+            timeout_seconds,
+        )
+        findings = (
+            val_probe.get("result", {}).get("findings")
+            if isinstance(val_probe.get("result"), dict)
+            else None
+        )
+        valid_ok = val_probe["ok"] and findings == []
+        validate_result = {
+            "status": "valid" if valid_ok else "invalid",
+            "probe": inspector.normalized_probe(val_probe),
+        }
+    elif dir_present and not agy_bin:
+        validate_result = {
+            "status": "unverifiable",
+            "probe": inspector.skipped_probe("executable_missing"),
+        }
+
+    reason: str | None = None
+    if dir_symlinked or tree_unsafe:
+        status = "degraded"
+        reason = "unsafe_plugin_tree"
+    elif local_rules["present"] and (
+        local_rules["symlinked"] or not local_rules["regular_file"]
+    ):
+        status = "degraded"
+        reason = "unsafe_user_local_rules"
+    elif not dir_present and listed is None:
+        status = "missing"
+    elif not node_supported:
+        status = "degraded"
+        reason = "node_prerequisite_unmet"
+    elif listed is not None and listed_enabled is False:
+        status = "degraded"
+        reason = "plugin_disabled"
+    elif validate_result["status"] == "invalid":
+        status = "degraded"
+        reason = "plugin_validation_failed"
+    elif (
+        not dir_present
+        or plugin_list_info["status"] != "observed"
+        or validate_result["status"] != "valid"
+    ):
+        status = "unverifiable"
+        reason = (
+            "plugin_list_unverifiable"
+            if plugin_list_info["status"] != "observed"
+            else "plugin_validation_unverifiable"
+        )
+    else:
+        status = "configured"
+
+    entry: dict[str, Any] = {
+        "kind": "plugin",
+        "id": "agy-fast",
+        "source": AGY_FAST_SOURCE,
+        "pin": None,
+        "required_for": ["agy"],
+        "status": status,
+        "canonical_path": str(canonical_dir),
+        "backup_root": backup_root,
+        "installed": dir_present,
+        "listed_in_agy": listed is not None,
+        "enabled": listed_enabled,
+        "node_prerequisite": node_prereq,
+        "plugin_list": plugin_list_info,
+        "validation": validate_result,
+        "tree_sha256_excluding_local_rules": tree_sha256,
+        "user_local_rules": local_rules,
+        "verification_scope": "offline_local",
+    }
+    if reason is not None:
+        entry["reason"] = reason
+    return entry
+
+
+def inspect_gemini_frontend_design_companion(
+    inspector: Any,
+    plugin_list_info: dict[str, Any],
+    plugins: dict[str, dict[str, Any]] | None,
+) -> dict[str, Any]:
+    home = Path.home()
+    canonical_root = home / ".gemini" / "config" / "skills"
+    shared_root = home / ".agents" / "skills"
+    legacy_root = home / ".gemini" / "antigravity-cli" / "skills"
+    canonical_dir = canonical_root / "gemini-frontend-design"
+    demolab_dir = home / ".gemini" / "config" / "plugins" / "demolab"
+    backup_root = str(home / ".aquarium" / "backups" / "skills")
+
+    demolab_listed = plugins.get("demolab") if plugins is not None else None
+    demolab_dir_present = (
+        not inspector.skill_root_symlinked(demolab_dir.parent)
+        and not demolab_dir.is_symlink()
+        and demolab_dir.is_dir()
+    )
+    if demolab_listed is not None:
+        demolab_state = (
+            "disabled" if demolab_listed.get("enabled") is False else "enabled"
+        )
+    elif demolab_dir_present and plugin_list_info["status"] != "observed":
+        demolab_state = "unverifiable"
+    else:
+        demolab_state = "absent"
+
+    standalone_paths: list[dict[str, Any]] = []
+    shadowed: list[str] = []
+    for scope_name, root in (
+        ("agy_canonical", canonical_root),
+        ("cross_host_shared", shared_root),
+        ("agy_cli_legacy", legacy_root),
+    ):
+        for collision in inspector.detect_sibling_dir_shadowing(
+            root, "gemini-frontend-design"
+        ):
+            if collision["path"] not in shadowed:
+                shadowed.append(collision["path"])
+        target = root / "gemini-frontend-design"
+        if inspector.skill_root_symlinked(root):
+            standalone_paths.append(
+                {
+                    "scope": scope_name,
+                    "path": str(target),
+                    "symlinked": True,
+                    "frontmatter_valid": False,
+                }
+            )
+            continue
+        if not target.exists() and not target.is_symlink():
+            continue
+        present, symlinked = inspector.safe_skill_file_state(target, "SKILL.md")
+        standalone_paths.append(
+            {
+                "scope": scope_name,
+                "path": str(target),
+                "symlinked": symlinked,
+                "skill_file_present": present,
+                "frontmatter_valid": present
+                and inspector.frontmatter_name(target / "SKILL.md")
+                == "gemini-frontend-design",
+            }
+        )
+
+    satisfied_via: str | None = None
+    reason: str | None = None
+    if shadowed:
+        status = "degraded"
+        reason = "shadowed_by_sibling_dir"
+    elif demolab_state == "disabled":
+        status = "degraded"
+        reason = "disabled_plugin_conflict"
+    elif demolab_state == "enabled":
+        satisfied_via = "demolab"
+        if standalone_paths:
+            status = "degraded"
+            reason = "duplicate_with_plugin"
+        else:
+            status = "satisfied_via_plugin"
+    elif demolab_state == "unverifiable":
+        status = "unverifiable"
+        reason = "plugin_list_unverifiable"
+    else:
+        if not standalone_paths:
+            status = "missing"
+        elif any(item["scope"] == "cross_host_shared" for item in standalone_paths):
+            status = "degraded"
+            reason = "cross_host_skill_leak"
+        elif len(standalone_paths) > 1:
+            status = "degraded"
+            reason = "duplicate_standalone"
+        else:
+            sole = standalone_paths[0]
+            if (
+                sole["scope"] == "agy_canonical"
+                and not sole["symlinked"]
+                and sole.get("skill_file_present")
+                and sole["frontmatter_valid"]
+            ):
+                status = "configured"
+            else:
+                status = "degraded"
+                reason = (
+                    "non_canonical_location"
+                    if sole["scope"] != "agy_canonical"
+                    else "invalid_standalone_skill"
+                )
+
+    entry: dict[str, Any] = {
+        "kind": "skill",
+        "id": "gemini-frontend-design",
+        "source": GEMINI_FRONTEND_DESIGN_SOURCE,
+        "pin": None,
+        "required_for": ["agy"],
+        "status": status,
+        "canonical_path": str(canonical_dir),
+        "backup_root": backup_root,
+        "demolab_plugin": {
+            "state": demolab_state,
+            "path": str(demolab_dir),
+            "directory_present": demolab_dir_present,
+            "plugin_list": plugin_list_info,
+        },
+        "standalone_installations": standalone_paths,
+        "shadowed_by_sibling_dirs": sorted(shadowed),
+        "verification_scope": "offline_local",
+    }
+    if satisfied_via is not None:
+        entry["satisfied_via_plugin"] = satisfied_via
+    if reason is not None:
+        entry["reason"] = reason
+    return entry
+
+
+def inspect_host_companions(
+    inspector: Any,
+    host: str,
+    neutral_cwd: Path,
+    timeout_seconds: float,
+    *,
+    include_companions: bool,
+) -> dict[str, list[dict[str, Any]]]:
+    if host != "agy" or not include_companions:
+        return {host: []}
+    plugin_list_info, plugins = _inspect_agy_plugin_list(
+        inspector, neutral_cwd, timeout_seconds
+    )
+    return {
+        "agy": [
+            inspect_agy_fast_companion(
+                inspector, neutral_cwd, timeout_seconds, plugin_list_info, plugins
+            ),
+            inspect_gemini_frontend_design_companion(
+                inspector, plugin_list_info, plugins
+            ),
+        ]
+    }
+
+
+def collect_skill_shadowing(
+    tools: dict[str, Any], host_companions: dict[str, list[dict[str, Any]]]
+) -> dict[str, Any]:
+    collisions: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def record(skill_name: str, paths: Any) -> None:
+        if not isinstance(paths, list):
+            return
+        for path in paths:
+            if isinstance(path, str) and (skill_name, path) not in seen:
+                seen.add((skill_name, path))
+                collisions.append({"name": skill_name, "path": path})
+
+    paired_names = {
+        "sanho": "use-sanho",
+        "dolgorae": "use-dolgorae",
+        "mulgae": "use-mulgae",
+        "herdr-zcode": "use-herdr-zcode",
+        "gaori": "use-gaori",
+        "haepari": "use-haepari",
+    }
+    for tool_name, skill_name in paired_names.items():
+        entry = tools.get(tool_name)
+        if isinstance(entry, dict) and isinstance(entry.get("paired_skill"), dict):
+            record(skill_name, entry["paired_skill"].get("shadowed_by_sibling_dirs"))
+    if isinstance(tools.get("gaori"), dict) and isinstance(
+        tools["gaori"].get("status_skill"), dict
+    ):
+        record(
+            "use-gaori-status",
+            tools["gaori"]["status_skill"].get("shadowed_by_sibling_dirs"),
+        )
+    for multi_tool in ("podway", "sorage"):
+        entry = tools.get(multi_tool)
+        if isinstance(entry, dict) and isinstance(entry.get("paired_skills"), dict):
+            for skill_name, skill_data in entry["paired_skills"].items():
+                if isinstance(skill_data, dict):
+                    record(skill_name, skill_data.get("shadowed_by_sibling_dirs"))
+    if isinstance(tools.get("lora"), dict) and isinstance(
+        tools["lora"].get("skills"), dict
+    ):
+        for skill_name, skill_data in tools["lora"]["skills"].items():
+            if isinstance(skill_data, dict):
+                record(skill_name, skill_data.get("shadowed_by_sibling_dirs"))
+    for single_tool, skill_name in (
+        ("deslop", "deslop"),
+        ("humanizer", "humanizer"),
+        ("im-not-ai", "humanize-korean"),
+    ):
+        entry = tools.get(single_tool)
+        if isinstance(entry, dict) and isinstance(entry.get("agent_skill"), dict):
+            record(skill_name, entry["agent_skill"].get("shadowed_by_sibling_dirs"))
+    for entries in host_companions.values():
+        for companion in entries:
+            if isinstance(companion, dict) and isinstance(companion.get("id"), str):
+                record(companion["id"], companion.get("shadowed_by_sibling_dirs"))
+    collisions.sort(key=lambda item: (item["name"], item["path"]))
+    return {
+        "status": "degraded" if collisions else "clean",
+        "reason": "shadowed_by_sibling_dir" if collisions else None,
+        "collisions": collisions,
+    }
+
+
+def _local_backup_roots() -> dict[str, str]:
+    base = Path.home() / ".aquarium" / "backups"
+    return {
+        "skills": str(base / "skills"),
+        "plugins": str(base / "plugins"),
+    }
+
+
+def _resolve_host_profile(explicit_host: str | None = None) -> str:
+    if explicit_host is not None:
+        if explicit_host not in SUPPORTED_HOSTS:
+            raise InspectionError(
+                "invalid_arguments",
+                f"--host must be one of {', '.join(SUPPORTED_HOSTS)}",
+            )
+        return explicit_host
+    env_hosts: list[str] = []
+    if os.environ.get("CODEX_HOME", "").strip():
+        env_hosts.append("codex")
+    if os.environ.get("CLAUDE_CONFIG_DIR", "").strip():
+        env_hosts.append("claude")
+    if len(env_hosts) == 1:
+        return env_hosts[0]
+    home = Path.home()
+    found_markers: list[str] = []
+    for candidate_host, marker in (
+        ("agy", home / ".gemini" / "config"),
+        ("claude", home / ".claude"),
+        ("codex", home / ".codex"),
+        ("zcode", home / ".zcode"),
+    ):
+        try:
+            if marker.exists():
+                found_markers.append(candidate_host)
+        except OSError:
+            continue
+    if len(found_markers) == 1:
+        return found_markers[0]
+    return "codex"
+
+
 def inspect_global(
     repository: str | None,
     timeout_seconds: float,
@@ -852,8 +1439,15 @@ def inspect_global(
     codex_homes: tuple[str, ...] = (),
     verify_ouroboros_release: bool = False,
     sorage_upgrade_preflight_complete: bool = False,
+    host: str | None = None,
+    include_host_companions: bool | None = None,
 ) -> dict[str, Any]:
     inspector = load_inspector()
+    active_host = _resolve_host_profile(host)
+    unscoped = components is None or set(components) == set(GLOBAL_COMPONENTS)
+    probe_companions = (
+        include_host_companions if include_host_companions is not None else unscoped
+    )
     root = resolve_working_directory(repository)
     neutral_cwd = Path(root.anchor)
     requested_components = set(components or GLOBAL_COMPONENTS)
@@ -963,6 +1557,7 @@ def inspect_global(
             raw_tools[name]["executable"],
             root,
             timeout_seconds,
+            host=active_host,
         )
     tools: dict[str, Any] = {}
     if "herdr-zcode" in requested_components:
@@ -1035,13 +1630,23 @@ def inspect_global(
 
     if "ouroboros" in requested_components:
         try:
-            tools["ouroboros"] = inspect_ouroboros(
-                inspector,
-                neutral_cwd,
-                timeout_seconds,
-                codex_homes,
-                verify_ouroboros_release,
-            )
+            if active_host == "codex":
+                tools["ouroboros"] = inspect_ouroboros(
+                    inspector,
+                    neutral_cwd,
+                    timeout_seconds,
+                    codex_homes,
+                    verify_ouroboros_release,
+                )
+            else:
+                tools["ouroboros"] = inspect_ouroboros(
+                    inspector,
+                    neutral_cwd,
+                    timeout_seconds,
+                    codex_homes,
+                    verify_ouroboros_release,
+                    host=active_host,
+                )
         except InvalidCodexHome as error:
             raise InspectionError(
                 "invalid_codex_home", "Codex home is unavailable or invalid"
@@ -1065,9 +1670,32 @@ def inspect_global(
         spec.loader.exec_module(module)
         tools["aquarium-python"] = module.inspect()
     tools = {name: tools[name] for name in selected_components}
+    host_companions = inspect_host_companions(
+        inspector,
+        active_host,
+        neutral_cwd,
+        timeout_seconds,
+        include_companions=probe_companions,
+    )
+    host_skill_links = (
+        inspector.inspect_claude_skill_links()
+        if active_host == "claude" and (probe_companions or host == "claude")
+        else None
+    )
+    host_hooks = (
+        inspector.inspect_codex_hooks_feature()
+        if active_host == "codex" and (probe_companions or host == "codex")
+        else None
+    )
     return {
         "schema_version": SCHEMA_VERSION,
         "inspection_scope": "user_global",
+        "host": active_host,
+        "host_companions": host_companions,
+        "skill_shadowing": collect_skill_shadowing(tools, host_companions),
+        "host_skill_links": host_skill_links,
+        "host_hooks": host_hooks,
+        "backup_roots": _local_backup_roots(),
         "tools": tools,
     }
 
@@ -1075,6 +1703,18 @@ def inspect_global(
 def parse_arguments() -> argparse.Namespace:
     max_command_timeout_seconds = load_inspector().MAX_COMMAND_TIMEOUT_SECONDS
     parser = JsonArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--host",
+        choices=SUPPORTED_HOSTS,
+        default=None,
+        help="Target host profile (agy, claude, codex, zcode); auto-detected when omitted",
+    )
+    parser.add_argument(
+        "--include-host-companions",
+        action="store_true",
+        default=None,
+        help="Force host-scoped companion inspection even when --component filters tools",
+    )
     parser.add_argument(
         "--repository",
         help="Existing directory used only as a safe command working directory",
@@ -1158,6 +1798,11 @@ def emit(payload: dict[str, Any]) -> None:
 def main() -> int:
     try:
         arguments = parse_arguments()
+        extra_kwargs: dict[str, Any] = {}
+        if arguments.host is not None:
+            extra_kwargs["host"] = arguments.host
+        if arguments.include_host_companions is not None:
+            extra_kwargs["include_host_companions"] = arguments.include_host_companions
         emit(
             inspect_global(
                 arguments.repository,
@@ -1167,6 +1812,7 @@ def main() -> int:
                 tuple(arguments.codex_home),
                 arguments.verify_ouroboros_release,
                 arguments.sorage_upgrade_preflight_complete,
+                **extra_kwargs,
             )
         )
         return 0

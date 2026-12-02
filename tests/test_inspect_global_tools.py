@@ -192,6 +192,7 @@ def test_herdr_zcode_hardened_probe_contract(
         "unsafe_tree": False,
         "unexpected_entries": False,
         "frontmatter_valid": True,
+        "shadowed_by_sibling_dirs": [],
         "files": [
             {
                 "path": name,
@@ -782,6 +783,8 @@ class TestInspectGlobalTools:
         for path in (self.repository, self.home, self.codex_home, self.bin_directory):
             path.mkdir()
         self.environment = os.environ.copy()
+        for host_var in ("CLAUDE_CONFIG_DIR", "ZCODE_STORAGE_DIR"):
+            self.environment.pop(host_var, None)
         self.environment.update(
             {
                 "HOME": str(self.home),
@@ -853,7 +856,7 @@ class TestInspectGlobalTools:
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v11"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
         assert payload["inspection_scope"] == "user_global"
         assert "repository" not in payload
         for name in (
@@ -1151,6 +1154,7 @@ class TestInspectGlobalTools:
         }
 
         with (
+            mock.patch.dict(os.environ, self.environment, clear=True),
             mock.patch.object(
                 inspect_global_tools, "load_inspector", return_value=inspector
             ),
@@ -1228,6 +1232,7 @@ class TestInspectGlobalTools:
         }
 
         with (
+            mock.patch.dict(os.environ, self.environment, clear=True),
             mock.patch.object(
                 inspect_global_tools, "load_inspector", return_value=inspector
             ),
@@ -1436,7 +1441,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(PROJECT_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v27"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v28"
         assert "deslop" not in payload["tools"]
         assert "ouroboros" not in payload["tools"]
         assert payload["trusted_global_skills"]["deslop"] == {
@@ -1495,7 +1500,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(isolated_script)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v27"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v28"
         assert "error" not in payload
 
     def test_global_inventory_runs_outside_a_git_worktree_without_repository(
@@ -1700,7 +1705,7 @@ class TestInspectGlobalTools:
 
         assert completed.returncode == 2
         payload = json.loads(completed.stdout)
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v11"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
         assert payload["error"]["code"] == "invalid_arguments"
 
 
@@ -1718,6 +1723,8 @@ def ouroboros_homes(tmp_path, monkeypatch):
         path.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CODEX_HOME", str(current))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("ZCODE_STORAGE_DIR", raising=False)
     monkeypatch.setenv("PATH", str(bin_dir) + ":/usr/bin:/bin")
     log = tmp_path / "commands.jsonl"
     monkeypatch.setenv("PROBE_LOG", str(log))
@@ -2207,7 +2214,7 @@ def test_ouroboros_public_cli_accepts_extra_home_and_keeps_v3_shape(
     )
     assert completed.returncode == 0, completed.stdout
     payload = json.loads(completed.stdout)
-    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v11"
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
     result = payload["tools"]["ouroboros"]
     assert {row["home"] for row in result["homes"]} == {
         str(current),
@@ -2562,8 +2569,11 @@ def test_ouroboros_unresolvable_home_isolated_or_rejected(
         return
     assert completed.returncode == 0, completed.stdout
     assert "deslop" in payload["tools"]
-    assert payload["tools"]["im-not-ai"]["status"] == "unverifiable"
-    assert payload["tools"]["im-not-ai"]["expected_target"] is None
+    assert payload["tools"]["im-not-ai"]["status"] == "missing"
+    assert payload["tools"]["im-not-ai"]["expected_target"].endswith(
+        "/.agents/skills/humanize-korean"
+    )
+    assert payload["tools"]["im-not-ai"]["legacy_codex_home_unresolvable"] is True
     result = payload["tools"]["ouroboros"]
     assert result["current_home"] == invalid
     assert result["homes"][0]["reason"] == "home_resolution_failed"
