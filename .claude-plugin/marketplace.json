@@ -1,0 +1,18 @@
+{
+  "name": "root-kernel",
+  "owner": {
+    "name": "Root Kernel",
+    "email": "cs@rootkernel.xyz"
+  },
+  "metadata": {
+    "description": "Root Kernel plugins for AI Fleet engineering workflows."
+  },
+  "plugins": [
+    {
+      "name": "aquarium",
+      "source": "./plugins/aquarium",
+      "description": "AI Fleet engineering workflows for governed design, documentation, delivery, review, validation, testing, and release lifecycle management.",
+      "category": "Developer Tools"
+    }
+  ]
+}

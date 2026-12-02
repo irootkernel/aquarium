@@ -202,6 +202,7 @@ PYTHON_FILES := \
 	tests/unit/test_verify_podway_compatibility_unit.py \
 	tests/e2e/test_test_setup_cli.py \
 	tests/e2e/test_aquarium_status_cli.py \
+	tests/e2e/test_agy_plugin_package_cli.py \
 	tests/e2e/test_release_qa_confirmation_cli.py
 
 .PHONY: test test-requirements test-prepare test-unit test-int test-e2e test-podway-compat test-sanho-compat test-gaori-compat test-vm test-vm-host

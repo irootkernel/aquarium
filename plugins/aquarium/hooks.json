@@ -1,0 +1,17 @@
+{
+  "aquarium-task-commit-gate": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/task_commit_gate.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

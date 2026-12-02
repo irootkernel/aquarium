@@ -13,7 +13,8 @@ Aquarium is a declarative orchestration plugin. Most product behavior is express
 
 | Component | Location | Responsibility |
 | --- | --- | --- |
-| Plugin metadata | [`plugin.json`](../../plugins/aquarium/.codex-plugin/plugin.json) | Published identity, stable version, discovery metadata, and plugin interfaces |
+| Plugin manifests & catalogs | `.agents/plugins/marketplace.json`, `.claude-plugin/marketplace.json`, [AGY](../../plugins/aquarium/.antigravity-plugin/plugin.json), [Claude](../../plugins/aquarium/.claude-plugin/plugin.json), [Codex](../../plugins/aquarium/.codex-plugin/plugin.json), [ZCode](../../plugins/aquarium/.zcode-plugin/plugin.json) | Host-specific discovery metadata, synced version identity (`plugin_manifest.py`), and branding assets (`assets/logo.svg`, `.claude-plugin/icon.png`, [plugin overview](../../plugins/aquarium/README.md)) |
+| Isolated PreToolUse hooks | [`hooks.json`](../../plugins/aquarium/hooks.json), [`hosts/`](../../plugins/aquarium/hosts/), [`task_commit_gate.py`](../../plugins/aquarium/hooks/task_commit_gate.py) | Host-specific commit-gate hook bindings for AGY, Claude Code, Codex, and ZCode without a cross-host colliding default |
 | Workflow entrypoints | [`skills/`](../../plugins/aquarium/skills/) | Trigger rules, lifecycle steps, approvals, stop conditions, and handoffs |
 | Shared contracts | [`references/`](../../plugins/aquarium/references/) | Cross-skill review, evidence, design, documentation, Podway, Sorage collaboration, Ouroboros, and release rules |
 | Procedure assets | [`assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/), [`assets/adaptive/`](../../plugins/aquarium/assets/adaptive/) | Five managed v3 Base/Group pairs, four packaged Epic pairs and their v3 bindings, fragments and catalogs. Repository setup manages installed copies. |

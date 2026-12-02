@@ -42,6 +42,7 @@
     "documentation"
   ],
   "skills": "./skills/",
+  "hooks": "./hosts/codex/hooks.json",
   "interface": {
     "displayName": "Aquarium",
     "shortDescription": "Engineer reliable software with AI Fleets.",

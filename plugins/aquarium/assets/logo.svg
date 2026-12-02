@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Aquarium logo">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#0E2A33"/>
+      <stop offset="65%" stop-color="#081820"/>
+      <stop offset="100%" stop-color="#050D12"/>
+    </radialGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6AF0EB" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#10C4BE" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#10C4BE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ringStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6AF0EB"/>
+      <stop offset="50%" stop-color="#10C4BE"/>
+      <stop offset="100%" stop-color="#0A7E82"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)" stroke="#10C4BE" stroke-opacity="0.35" stroke-width="3"/>
+
+  <circle cx="128" cy="128" r="88" fill="none" stroke="#10C4BE" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 8"/>
+  <circle cx="128" cy="128" r="64" fill="none" stroke="url(#ringStroke)" stroke-width="5"/>
+  <circle cx="128" cy="128" r="46" fill="none" stroke="#10C4BE" stroke-opacity="0.4" stroke-width="2"/>
+
+  <g stroke="#10C4BE" stroke-width="4" stroke-linecap="round" stroke-opacity="0.85">
+    <line x1="128" y1="64" x2="128" y2="44"/>
+    <line x1="192" y1="128" x2="212" y2="128"/>
+    <line x1="128" y1="192" x2="128" y2="212"/>
+    <line x1="64" y1="128" x2="44" y2="128"/>
+  </g>
+
+  <g stroke="#10C4BE" stroke-width="2.5" stroke-opacity="0.5">
+    <line x1="82.7" y1="82.7" x2="66" y2="66"/>
+    <line x1="173.3" y1="82.7" x2="190" y2="66"/>
+    <line x1="173.3" y1="173.3" x2="190" y2="190"/>
+    <line x1="82.7" y1="173.3" x2="66" y2="190"/>
+  </g>
+
+  <circle cx="128" cy="128" r="38" fill="url(#coreGlow)"/>
+  <polygon points="128,94 157.4,111 157.4,145 128,162 98.6,145 98.6,111" fill="#071921" stroke="#6AF0EB" stroke-width="3.5" stroke-linejoin="round"/>
+  <polygon points="128,108 145.3,118 145.3,138 128,148 110.7,138 110.7,118" fill="#10C4BE"/>
+  <circle cx="128" cy="128" r="6" fill="#E6FFFD"/>
+
+  <g fill="#081820" stroke="#6AF0EB" stroke-width="3.5">
+    <circle cx="128" cy="36" r="11"/>
+    <circle cx="220" cy="128" r="11"/>
+    <circle cx="128" cy="220" r="11"/>
+    <circle cx="36" cy="128" r="11"/>
+  </g>
+  <g fill="#10C4BE">
+    <circle cx="128" cy="36" r="4.5"/>
+    <circle cx="220" cy="128" r="4.5"/>
+    <circle cx="128" cy="220" r="4.5"/>
+    <circle cx="36" cy="128" r="4.5"/>
+  </g>
+
+  <g fill="#10C4BE" fill-opacity="0.75">
+    <circle cx="62" cy="62" r="5"/>
+    <circle cx="194" cy="62" r="5"/>
+    <circle cx="194" cy="194" r="5"/>
+    <circle cx="62" cy="194" r="5"/>
+  </g>
+</svg>

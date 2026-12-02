@@ -42,6 +42,7 @@ def test_package_validator_supports_optional_mcp_but_validates_advertised_declar
 ):
     shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
     shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
     (tmp_path / "tests/support").mkdir(parents=True)
     shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
     shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
@@ -49,7 +50,7 @@ def test_package_validator_supports_optional_mcp_but_validates_advertised_declar
     plugin = tmp_path / "plugins/aquarium"
     manifest_path = plugin / ".codex-plugin/plugin.json"
     manifest = json.loads(manifest_path.read_text())
-    manifest["mcpServers"] = None if fault == "null" else "./.mcp.json"
+    manifest["mcpServers"] = None if fault == "null" else "./fixture-mcp.json"
     manifest_path.write_text(json.dumps(manifest))
     launcher = plugin / "fixture-launcher"
     launcher.write_text("#!/bin/sh\nexit 0\n")
@@ -62,7 +63,7 @@ def test_package_validator_supports_optional_mcp_but_validates_advertised_declar
     elif fault == "args":
         server["args"] = "invalid"
     if fault != "missing":
-        (plugin / ".mcp.json").write_text(
+        (plugin / "fixture-mcp.json").write_text(
             json.dumps({"mcpServers": [] if fault == "map" else {"fixture": server}})
         )
     result = subprocess.run(
@@ -72,6 +73,86 @@ def test_package_validator_supports_optional_mcp_but_validates_advertised_declar
         check=False,
     )
     assert (result.returncode == 0) is (fault is None), result.stderr
+
+
+@pytest.mark.parametrize(
+    "forbidden",
+    [
+        "hooks/hooks.json",
+        "agents",
+        "CLAUDE.md",
+        ".mcp.json",
+        "settings.json",
+        "commands",
+        "bin",
+    ],
+)
+def test_package_validator_rejects_forbidden_root_paths(tmp_path, forbidden):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    target = tmp_path / "plugins/aquarium" / forbidden
+    if forbidden in {"agents", "commands", "bin"}:
+        target.mkdir(parents=True)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("{}\n", encoding="utf-8")
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "forbidden plugin root path" in result.stderr
+
+
+def test_package_validator_rejects_oversized_skill_body(tmp_path):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    skill = tmp_path / "plugins/aquarium/skills/status/SKILL.md"
+    skill.write_text(
+        skill.read_text(encoding="utf-8") + ("x" * 24_000) + "\n", encoding="utf-8"
+    )
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "24000" in result.stderr or "24_000" in result.stderr
+
+
+def test_package_validator_rejects_empty_pretooluse_hook_group(tmp_path):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "plugins/aquarium/hosts/codex/hooks.json").write_text(
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": "^Bash$", "hooks": []}]}}),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "PreToolUse hook group has no command hooks" in result.stderr
 
 
 @pytest.mark.parametrize("target", ["../outside.md", "missing.md", "linked.md"])

@@ -1,4 +1,4 @@
-"""Build a committed Aquarium payload without the retired development channel."""
+"""Build committed Aquarium payloads without the retired development channel."""
 
 from __future__ import annotations
 
@@ -7,10 +7,83 @@ import importlib.util
 import json
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 MANIFEST_SCHEMA = "aquarium-dev-artifact-manifest/v1"
 TRACKED_ROOTS = (".agents/plugins/marketplace.json", "plugins/aquarium")
+PLUGIN_PREFIX = "plugins/aquarium/"
+SUPPORTED_HOSTS = ("agy", "claude", "codex", "zcode")
+HOST_MANIFEST_BY_HOST = {
+    "agy": ".antigravity-plugin/plugin.json",
+    "claude": ".claude-plugin/plugin.json",
+    "codex": ".codex-plugin/plugin.json",
+    "zcode": ".zcode-plugin/plugin.json",
+}
+HOST_CONFIG: dict[str, dict[str, Any]] = {
+    "agy": {
+        "artifact_path": "plugin",
+        "tracked_roots": ("plugins/aquarium",),
+        "required_root_files": (),
+        "strip_plugin_prefix": True,
+        "exclude_plugin_prefixes": (
+            ".claude-plugin/",
+            ".codex-plugin/",
+            ".zcode-plugin/",
+            "hosts/",
+        ),
+        "exclude_plugin_files": ("assets/hero.png",),
+        "exclude_skill_agents": True,
+    },
+    "claude": {
+        "artifact_path": "marketplace",
+        "tracked_roots": (".claude-plugin/marketplace.json", "plugins/aquarium"),
+        "required_root_files": (".claude-plugin/marketplace.json",),
+        "strip_plugin_prefix": False,
+        "exclude_plugin_prefixes": (
+            ".antigravity-plugin/",
+            ".codex-plugin/",
+            ".zcode-plugin/",
+            "rules/",
+            "hosts/codex/",
+            "hosts/zcode/",
+        ),
+        "exclude_plugin_files": ("hooks.json",),
+        "exclude_skill_agents": False,
+    },
+    "codex": {
+        "artifact_path": "marketplace",
+        "tracked_roots": (".agents/plugins/marketplace.json", "plugins/aquarium"),
+        "required_root_files": (".agents/plugins/marketplace.json",),
+        "strip_plugin_prefix": False,
+        "exclude_plugin_prefixes": (
+            ".antigravity-plugin/",
+            ".claude-plugin/",
+            ".zcode-plugin/",
+            "rules/",
+            "hosts/claude/",
+            "hosts/zcode/",
+        ),
+        "exclude_plugin_files": ("hooks.json",),
+        "exclude_skill_agents": False,
+    },
+    "zcode": {
+        "artifact_path": "marketplace",
+        "tracked_roots": (".claude-plugin/marketplace.json", "plugins/aquarium"),
+        "required_root_files": (".claude-plugin/marketplace.json",),
+        "strip_plugin_prefix": False,
+        "exclude_plugin_prefixes": (
+            ".antigravity-plugin/",
+            ".claude-plugin/",
+            ".codex-plugin/",
+            "rules/",
+            "hosts/claude/",
+            "hosts/codex/",
+        ),
+        "exclude_plugin_files": ("hooks.json",),
+        "exclude_skill_agents": True,
+    },
+}
 
 
 class ArtifactError(ValueError):
@@ -64,7 +137,7 @@ def artifact_digest(path: Path) -> str:
     return f"sha256:{digest.hexdigest()}"
 
 
-def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
+def _git_runner(repository: Path):
     def git(*arguments: str) -> bytes:
         result = subprocess.run(
             ["git", "-C", str(repository), *arguments], capture_output=True, check=False
@@ -73,6 +146,11 @@ def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
             raise ArtifactError(result.stderr.decode("utf-8", errors="replace").strip())
         return result.stdout
 
+    return git
+
+
+def _validate_inputs(repository: Path, git_sha: str, output: Path):
+    git = _git_runner(repository)
     root = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
     if root != repository.resolve() or not (root / ".git").is_dir():
         raise ArtifactError("build requires a canonical disposable Git clone")
@@ -97,9 +175,12 @@ def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
         )
     except plugin_manifest.ManifestError as error:
         raise ArtifactError(str(error)) from error
-    version = resolved.version
-    entries = []
-    for record in git("ls-tree", "-r", "-z", "HEAD", "--", *TRACKED_ROOTS).split(b"\0"):
+    return git, resolved
+
+
+def _committed_entries(git, roots: tuple[str, ...]) -> list[tuple[int, str]]:
+    entries: list[tuple[int, str]] = []
+    for record in git("ls-tree", "-r", "-z", "HEAD", "--", *roots).split(b"\0"):
         if not record:
             continue
         metadata, relative = record.split(b"\t", 1)
@@ -109,6 +190,29 @@ def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
         entries.append((int(mode, 8), relative.decode("utf-8")))
     if not entries:
         raise ArtifactError("committed payload is empty")
+    return entries
+
+
+def _is_excluded_for_host(relative: str, config: dict[str, Any]) -> bool:
+    if not relative.startswith(PLUGIN_PREFIX):
+        return False
+    plugin_rel = relative[len(PLUGIN_PREFIX) :]
+    if plugin_rel in config["exclude_plugin_files"]:
+        return True
+    for prefix in config["exclude_plugin_prefixes"]:
+        if plugin_rel.startswith(prefix):
+            return True
+    if config["exclude_skill_agents"]:
+        parts = PurePosixPath(plugin_rel).parts
+        if len(parts) >= 3 and parts[0] == "skills" and parts[2] == "agents":
+            return True
+    return False
+
+
+def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
+    git, resolved = _validate_inputs(repository, git_sha, output)
+    version = resolved.version
+    entries = _committed_entries(git, TRACKED_ROOTS)
     artifact = output / "marketplace"
     for mode, relative in entries:
         target = artifact / relative
@@ -128,5 +232,73 @@ def build(repository: Path, git_sha: str, output: Path) -> dict[str, str]:
         "development_version": f"v{version}-dev.{git_sha[:12]}",
         "artifact_kind": "codex-plugin",
         "artifact_path": "marketplace",
+        "sha256": artifact_digest(artifact),
+    }
+
+
+def build_host(
+    repository: Path, git_sha: str, output: Path, host: str
+) -> dict[str, str]:
+    if host not in HOST_CONFIG:
+        raise ArtifactError(
+            f"unsupported host {host!r}; expected one of {', '.join(SUPPORTED_HOSTS)}"
+        )
+    git, resolved = _validate_inputs(repository, git_sha, output)
+    target_manifest_rel = HOST_MANIFEST_BY_HOST[host]
+    if target_manifest_rel not in resolved.manifests:
+        raise ArtifactError(
+            f"committed payload is missing {host} manifest: {target_manifest_rel}"
+        )
+
+    config = HOST_CONFIG[host]
+    entries = _committed_entries(git, config["tracked_roots"])
+    present_paths = {relative for _mode, relative in entries}
+    for required_file in config["required_root_files"]:
+        if required_file not in present_paths:
+            raise ArtifactError(
+                f"committed payload is missing required {host} file: {required_file}"
+            )
+
+    filtered: list[tuple[int, str, str]] = []
+    for mode, relative in entries:
+        if _is_excluded_for_host(relative, config):
+            continue
+        if config["strip_plugin_prefix"]:
+            if not relative.startswith(PLUGIN_PREFIX):
+                continue
+            dest_rel = relative[len(PLUGIN_PREFIX) :]
+        else:
+            dest_rel = relative
+        filtered.append((mode, relative, dest_rel))
+    if not filtered:
+        raise ArtifactError(f"filtered {host} payload is empty")
+
+    version = resolved.version
+    artifact_path = config["artifact_path"]
+    artifact = output / artifact_path
+    for mode, source_rel, dest_rel in filtered:
+        target = artifact / dest_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(git("show", f"HEAD:{source_rel}"))
+        target.chmod(mode & 0o777)
+
+    stamped = dict(resolved.manifests[target_manifest_rel])
+    stamped["version"] = f"{version}-dev.{git_sha[:12]}"
+    manifest_dest = (
+        artifact / target_manifest_rel
+        if config["strip_plugin_prefix"]
+        else artifact / "plugins/aquarium" / target_manifest_rel
+    )
+    manifest_dest.write_text(
+        json.dumps(stamped, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "project_id": "aquarium",
+        "git_sha": git_sha,
+        "development_version": f"v{version}-dev.{git_sha[:12]}",
+        "artifact_kind": f"{host}-plugin",
+        "artifact_path": artifact_path,
         "sha256": artifact_digest(artifact),
     }

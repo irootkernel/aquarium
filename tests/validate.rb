@@ -3,11 +3,30 @@
 require "json"
 require "open3"
 require "pathname"
+require "tmpdir"
 require "yaml"
 require_relative "support/local_references"
 
 ROOT = Pathname.new(__dir__).parent.expand_path
 PLUGIN = ROOT.join("plugins/aquarium")
+MAX_SKILL_BODY_BYTES = 24_000
+HOST_MANIFESTS = {
+  "agy" => ".antigravity-plugin/plugin.json",
+  "claude" => ".claude-plugin/plugin.json",
+  "codex" => ".codex-plugin/plugin.json",
+  "zcode" => ".zcode-plugin/plugin.json"
+}.freeze
+FORBIDDEN_PLUGIN_PATHS = %w[
+  hooks/hooks.json
+  agents
+  CLAUDE.md
+  commands
+  .mcp.json
+  settings.json
+  bin
+  .lsp.json
+  output-styles
+].freeze
 
 def assert(condition, message)
   raise message unless condition
@@ -26,16 +45,72 @@ def nonempty_string(value)
   value.is_a?(String) && !value.strip.empty?
 end
 
+def assert_absent(path, message)
+  assert(!path.exist? && !path.symlink?, "#{message}: #{path}")
+end
+
+def assert_forbidden_keys(hash, keys, label)
+  present = keys.select { |key| hash.key?(key) }
+  assert(present.empty?, "#{label} must omit forbidden keys: #{present.join(', ')}")
+end
+
 # Keep this validator structural. Master separately verifies skill behavior.
-manifest = JSON.parse(read_file(PLUGIN.join(".codex-plugin/plugin.json")))
-assert(manifest.fetch("name") == "aquarium", "plugin name must be aquarium")
-assert(manifest.fetch("version") == "0.1.23", "plugin version must be 0.1.23")
+manifests = HOST_MANIFESTS.transform_values do |relative|
+  JSON.parse(read_file(PLUGIN.join(relative)))
+end
+manifest = manifests.fetch("codex")
+manifests.each do |host, data|
+  assert(data.is_a?(Hash), "#{host} manifest must be a JSON object")
+  assert(data.fetch("name") == "aquarium", "#{host} plugin name must be aquarium")
+  assert(data.fetch("version") == "0.1.23", "#{host} plugin version must be 0.1.23")
+  assert(nonempty_string(data.fetch("description")), "#{host} plugin description is missing")
+end
+assert(manifests.values.map { |data| data.fetch("name") }.uniq.length == 1,
+       "host manifests disagree on plugin name")
+assert(manifests.values.map { |data| data.fetch("version") }.uniq.length == 1,
+       "host manifests disagree on plugin version")
+
 release_tag = ENV.fetch("RELEASE_TAG", "")
 assert(release_tag.empty? || release_tag == "v#{manifest.fetch('version')}",
        "release tag must match plugin version v#{manifest.fetch('version')}")
-assert(nonempty_string(manifest.fetch("description")), "plugin description is missing")
+
+agy_manifest = manifests.fetch("agy")
+assert(agy_manifest.fetch("$schema") == "https://antigravity.google/schemas/v1/plugin.json",
+       "AGY manifest must declare v1 plugin schema")
+assert(nonempty_string(agy_manifest.fetch("displayName")), "AGY displayName is missing")
+assert(agy_manifest.fetch("logo") == "assets/logo.svg", "AGY manifest logo must be assets/logo.svg")
+assert(local_path(PLUGIN.join(agy_manifest.fetch("logo"))).file?, "AGY logo asset is missing")
+suggested_prompts = agy_manifest.fetch("suggestedPrompts")
+assert(suggested_prompts.is_a?(Array) && suggested_prompts.length.between?(1, 3) &&
+       suggested_prompts.all? { |prompt| nonempty_string(prompt) },
+       "AGY suggestedPrompts must have 1 to 3 nonempty strings")
+assert_forbidden_keys(agy_manifest, %w[icon skills interface hooks], "AGY manifest")
+
+claude_manifest = manifests.fetch("claude")
+assert(claude_manifest.fetch("hooks") == "./hosts/claude/hooks.json",
+       "Claude manifest hooks must point to ./hosts/claude/hooks.json")
+assert(local_path(PLUGIN.join(claude_manifest.fetch("hooks"))).file?, "Claude hooks file is missing")
+assert_forbidden_keys(
+  claude_manifest,
+  %w[skills interface agents mcpServers commands icon channels lspServers outputStyles settings],
+  "Claude manifest"
+)
+
 assert(local_path(PLUGIN.join(manifest.fetch("skills"))) == PLUGIN.join("skills"),
        "plugin skills path must resolve to its skill directory")
+assert(manifest.fetch("hooks") == "./hosts/codex/hooks.json",
+       "Codex manifest hooks must point to ./hosts/codex/hooks.json")
+assert(local_path(PLUGIN.join(manifest.fetch("hooks"))).file?, "Codex hooks file is missing")
+
+zcode_manifest = manifests.fetch("zcode")
+assert(zcode_manifest.fetch("hooks") == "./hosts/zcode/hooks.json",
+       "ZCode manifest hooks must point to ./hosts/zcode/hooks.json")
+assert(local_path(PLUGIN.join(zcode_manifest.fetch("hooks"))).file?, "ZCode hooks file is missing")
+assert_forbidden_keys(
+  zcode_manifest,
+  %w[agents channels lspServers outputStyles settings userConfig],
+  "ZCode manifest"
+)
 
 mcp_path = manifest["mcpServers"]
 if manifest.key?("mcpServers")
@@ -54,6 +129,10 @@ if manifest.key?("mcpServers")
   end
 end
 
+FORBIDDEN_PLUGIN_PATHS.each do |relative|
+  assert_absent(PLUGIN.join(relative), "forbidden plugin root path must be absent")
+end
+
 marketplace = JSON.parse(read_file(ROOT.join(".agents/plugins/marketplace.json")))
 entries = marketplace.fetch("plugins")
 assert(entries.is_a?(Array) && entries.length == 1, "marketplace must publish one plugin")
@@ -63,16 +142,52 @@ assert(entry.dig("source", "source") == "local", "marketplace plugin source must
 assert(local_path(ROOT.join(entry.fetch("source").fetch("path"))) == PLUGIN,
        "marketplace source must resolve to the plugin directory")
 
+claude_marketplace = JSON.parse(read_file(ROOT.join(".claude-plugin/marketplace.json")))
+assert(claude_marketplace.fetch("name") == "root-kernel",
+       "Claude/ZCode marketplace name must be root-kernel")
+owner = claude_marketplace.fetch("owner")
+assert(owner.is_a?(Hash) && nonempty_string(owner["name"]) && nonempty_string(owner["email"]),
+       "Claude/ZCode marketplace owner must include name and email")
+meta = claude_marketplace.fetch("metadata")
+assert(meta.is_a?(Hash) && nonempty_string(meta["description"]),
+       "Claude/ZCode marketplace metadata.description is missing")
+assert_forbidden_keys(
+  claude_marketplace,
+  %w[version strict hooks commands agents $schema description],
+  "Claude/ZCode marketplace"
+)
+claude_entries = claude_marketplace.fetch("plugins")
+assert(claude_entries.is_a?(Array) && claude_entries.length == 1,
+       "Claude/ZCode marketplace must publish one plugin")
+claude_entry = claude_entries.first
+assert(claude_entry.fetch("name") == manifest.fetch("name"),
+       "Claude/ZCode marketplace plugin name mismatch")
+assert(claude_entry.fetch("source") == "./plugins/aquarium",
+       "Claude/ZCode marketplace plugin source must be ./plugins/aquarium")
+assert(local_path(ROOT.join(claude_entry.fetch("source"))) == PLUGIN,
+       "Claude/ZCode marketplace source must resolve to the plugin directory")
+assert(nonempty_string(claude_entry.fetch("description")),
+       "Claude/ZCode marketplace plugin description is missing")
+assert_forbidden_keys(
+  claude_entry,
+  %w[version strict hooks commands agents],
+  "Claude/ZCode marketplace entry"
+)
+
 skill_directories = Dir[PLUGIN.join("skills/*")].sort.map { |path| Pathname.new(path) }
 assert(!skill_directories.empty?, "plugin has no skills")
 skill_directories.each do |directory|
   path = directory.join("SKILL.md")
-  frontmatter = read_file(path).match(/\A---\r?\n(.*?)\r?\n---(?:\r?\n|\z)/m)
+  content = read_file(path)
+  frontmatter = content.match(/\A---\r?\n(.*?)\r?\n---(?:\r?\n|\z)/m)
   assert(frontmatter, "missing skill frontmatter: #{path}")
   metadata = YAML.safe_load(frontmatter[1], aliases: false)
   assert(metadata.is_a?(Hash), "skill metadata must be a mapping: #{path}")
   assert(metadata.fetch("name") == directory.basename.to_s, "skill name/path mismatch: #{path}")
   assert(nonempty_string(metadata.fetch("description")), "skill description is missing: #{path}")
+  body_bytes = frontmatter.post_match.bytesize
+  assert(body_bytes < MAX_SKILL_BODY_BYTES,
+         "skill body must be under #{MAX_SKILL_BODY_BYTES} decimal bytes (#{body_bytes}): #{path}")
 
   ui_path = directory.join("agents/openai.yaml")
   ui = YAML.safe_load(read_file(ui_path), aliases: false)
@@ -101,14 +216,65 @@ Dir[PLUGIN.join("**/*.{json,yaml,yml}")].sort.each do |filename|
   path.extname == ".json" ? JSON.parse(content) : YAML.safe_load(content, aliases: false)
 end
 
-hooks = JSON.parse(read_file(PLUGIN.join("hooks/hooks.json")))
-hooks.fetch("hooks").fetch("PreToolUse").each do |hook_group|
+agy_hooks = JSON.parse(read_file(PLUGIN.join("hooks.json")))
+assert(agy_hooks.is_a?(Hash) && !agy_hooks.key?("hooks"),
+       "AGY root hooks.json must use named top-level hook entries")
+agy_gate = agy_hooks.fetch("aquarium-task-commit-gate")
+assert(agy_gate.is_a?(Hash) && agy_gate.fetch("enabled") == true,
+       "AGY aquarium-task-commit-gate hook must be enabled")
+agy_pretool = agy_gate.fetch("PreToolUse")
+assert(agy_pretool.is_a?(Array) && !agy_pretool.empty?, "AGY PreToolUse hooks are missing")
+agy_pretool.each do |hook_group|
+  assert(hook_group.fetch("matcher") == "run_command", "AGY hook matcher must be run_command")
   Regexp.new(hook_group.fetch("matcher"))
   hook_group.fetch("hooks").each do |hook|
-    assert(hook.fetch("type") == "command", "expected a command hook")
-    assert(nonempty_string(hook.fetch("command")), "hook command is missing")
-    hook.fetch("command").scan(/\$\{PLUGIN_ROOT\}\/([^"\s]+)/).each do |(relative)|
-      assert(local_path(PLUGIN.join(relative)).file?, "hook script is missing: #{relative}")
+    assert(hook.fetch("type") == "command", "expected a command hook in AGY hooks.json")
+    command = hook.fetch("command")
+    assert(nonempty_string(command), "AGY hook command is missing")
+    assert(!command.include?("${"), "AGY hook command must not use template variables")
+    assert(!hook.key?("statusMessage"), "AGY hook must omit statusMessage")
+    referenced = command.scan(/\.\/([^"\s]+)/).map(&:first)
+    assert(!referenced.empty?, "AGY hook command must reference a plugin-relative script")
+    referenced.each do |relative|
+      assert(local_path(PLUGIN.join(relative)).file?, "AGY hook script is missing: #{relative}")
+    end
+  end
+end
+
+HOST_HOOK_VARS = {
+  "hosts/claude/hooks.json" => "${CLAUDE_PLUGIN_ROOT}",
+  "hosts/codex/hooks.json" => "${PLUGIN_ROOT}",
+  "hosts/zcode/hooks.json" => "${ZCODE_PLUGIN_ROOT}"
+}.freeze
+ALL_HOOK_VARS = HOST_HOOK_VARS.values.freeze
+
+HOST_HOOK_VARS.each do |relative_path, expected_var|
+  hooks = JSON.parse(read_file(PLUGIN.join(relative_path)))
+  pretool = hooks.fetch("hooks").fetch("PreToolUse")
+  assert(pretool.is_a?(Array) && !pretool.empty?, "PreToolUse hooks are missing: #{relative_path}")
+  pretool.each do |hook_group|
+    matcher = hook_group.fetch("matcher")
+    assert(matcher == "^Bash$", "host hook matcher must be ^Bash$: #{relative_path}")
+    Regexp.new(matcher)
+    group_hooks = hook_group.fetch("hooks")
+    assert(group_hooks.is_a?(Array) && !group_hooks.empty?,
+           "PreToolUse hook group has no command hooks: #{relative_path}")
+    group_hooks.each do |hook|
+      assert(hook.fetch("type") == "command", "expected a command hook: #{relative_path}")
+      command = hook.fetch("command")
+      assert(nonempty_string(command), "hook command is missing: #{relative_path}")
+      assert(command.include?(expected_var),
+             "hook command must use #{expected_var}: #{relative_path}")
+      (ALL_HOOK_VARS - [expected_var]).each do |foreign_var|
+        assert(!command.include?(foreign_var),
+               "hook command must not reference #{foreign_var}: #{relative_path}")
+      end
+      escaped_var = Regexp.escape(expected_var)
+      targets = command.scan(/#{escaped_var}\/([^"\s]+)/).map(&:first)
+      assert(!targets.empty?, "hook command must reference a script under #{expected_var}: #{relative_path}")
+      targets.each do |target|
+        assert(local_path(PLUGIN.join(target)).file?, "hook script is missing: #{target}")
+      end
     end
   end
 end
@@ -368,6 +534,29 @@ bytes = hero.binread(24)
 assert(bytes.start_with?("\x89PNG\r\n\x1a\n".b), "hero asset must be PNG")
 assert(bytes.byteslice(16, 8)&.unpack("NN") == [2172, 724], "hero asset dimensions are incorrect")
 
+logo_svg = read_file(PLUGIN.join("assets/logo.svg"))
+assert(logo_svg.include?("<svg") && logo_svg.include?("</svg>"), "logo.svg must be a valid SVG document")
+viewbox_match = logo_svg.match(/viewBox="0 0 (\d+) (\d+)"/)
+assert(viewbox_match && viewbox_match[1] == viewbox_match[2] && viewbox_match[1].to_i >= 128,
+       "logo.svg must have a square 1:1 viewBox >= 128")
+width_match = logo_svg.match(/\bwidth="(\d+)"/)
+height_match = logo_svg.match(/\bheight="(\d+)"/)
+assert(width_match && height_match && width_match[1] == height_match[1] && width_match[1].to_i >= 128,
+       "logo.svg must have square 1:1 width and height >= 128")
+assert(logo_svg.downcase.include?("#10c4be"), "logo.svg must use Aquarium brand color #10C4BE")
+
+icon = local_path(PLUGIN.join(".claude-plugin/icon.png"))
+icon_bytes = icon.binread(24)
+assert(icon_bytes.start_with?("\x89PNG\r\n\x1a\n".b), "Claude directory icon must be PNG")
+icon_w, icon_h = icon_bytes.byteslice(16, 8)&.unpack("NN")
+assert(icon_w && icon_h && icon_w == icon_h && icon_w.between?(512, 2048),
+       "Claude directory icon must be a 512..2048px square PNG")
+
+plugin_readme = PLUGIN.join("README.md")
+readme_words = read_file(plugin_readme).scan(/\b[\w'-]+\b/).length
+assert(readme_words >= 40, "plugins/aquarium/README.md must contain at least 40 words (#{readme_words})")
+LocalReferences.check(plugin_readme, PLUGIN)
+
 # Check tracked documentation present in the working tree, including staged additions.
 # Untracked notes and ignored runtime evidence are not documentation authorities.
 output, status = Open3.capture2("git", "-C", ROOT.to_s, "ls-files", "--cached",
@@ -380,4 +569,46 @@ output.split("\0").each do |relative|
   LocalReferences.check(path, boundary)
 end
 
-puts "validated #{skill_directories.length} skill packages, metadata, local references, and procedure structure; skill behavior is not evaluated"
+if ENV["AQUARIUM_VALIDATE_NATIVE_CLIS"] == "1"
+  native_checks = [
+    ["agy", %w[plugin validate --strict --json], PLUGIN.to_s, lambda { |stdout|
+      report = JSON.parse(stdout)
+      assert(report.fetch("findings").empty?, "agy plugin validate reported findings: #{stdout}")
+    }],
+    ["claude", %w[plugin validate --strict --json], PLUGIN.to_s, lambda { |stdout|
+      report = JSON.parse(stdout)
+      assert(report.fetch("success") == true && report.dig("manifest", "errors").empty? &&
+             report.dig("manifest", "warnings").empty?, "claude plugin validate failed: #{stdout}")
+    }],
+    ["claude", %w[plugin validate --profile directory --strict --json], PLUGIN.to_s, lambda { |stdout|
+      report = JSON.parse(stdout)
+      assert(report.fetch("success") == true && report.dig("directory", "findings").empty?,
+             "claude directory validate failed: #{stdout}")
+    }],
+    ["claude", %w[plugin validate --strict --json], ROOT.to_s, lambda { |stdout|
+      report = JSON.parse(stdout)
+      assert(report.fetch("success") == true && report.dig("manifest", "errors").empty? &&
+             report.dig("manifest", "warnings").empty?, "claude marketplace validate failed: #{stdout}")
+    }],
+    ["zcode", %w[plugins validate], PLUGIN.to_s, ->(_stdout) {}],
+    ["zcode", %w[plugins validate], ROOT.join(".claude-plugin/marketplace.json").to_s, ->(_stdout) {}]
+  ]
+  native_checks.each do |binary, args, target, verifier|
+    _, which_status = Open3.capture2("which", binary)
+    next unless which_status.success?
+
+    if binary == "zcode"
+      Dir.mktmpdir("aquarium-validate-zcode") do |zcode_storage|
+        stdout, stderr, status = Open3.capture3({ "ZCODE_STORAGE_DIR" => zcode_storage }, binary, *args, target)
+        assert(status.success?, "#{binary} #{args.join(' ')} #{target} failed: #{stderr}#{stdout}")
+        verifier.call(stdout)
+      end
+    else
+      stdout, stderr, status = Open3.capture3(binary, *args, target)
+      assert(status.success?, "#{binary} #{args.join(' ')} #{target} failed: #{stderr}#{stdout}")
+      verifier.call(stdout)
+    end
+  end
+end
+
+puts "validated #{skill_directories.length} skill packages, 4 host manifests, isolated hooks, local references, and procedure structure; skill behavior is not evaluated"
