@@ -4471,12 +4471,19 @@ def main() -> int:
                 context, arguments.phase, arguments.fixture
             )
         release = context.inputs.get("podway_upgrade", {})
-        if release.get("extract_binary"):
+        extract_candidate = bool(release.get("extract_binary"))
+        extract_previous = bool(
+            (release.get("previous_release") or {}).get("extract_binary")
+        )
+        if extract_candidate or extract_previous:
             import podway_upgrade
 
             lib.guard(context.root)
             lib.verify_sealed_inputs(context.root)
-            podway_upgrade.materialize_candidate_binary(context.root, release)
+            if extract_candidate:
+                podway_upgrade.materialize_candidate_binary(context.root, release)
+            if extract_previous:
+                podway_upgrade.materialize_previous_binary(context.root, release)
         if arguments.suite == "project-setup":
             import project_setup
 

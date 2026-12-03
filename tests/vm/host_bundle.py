@@ -870,16 +870,20 @@ def mulgae_baseline(profile: dict[str, Any]) -> str:
     plugin = components.get("aquarium-plugin", {})
     cli = components.get("mulgae", {})
     skill = components.get("use-mulgae", {})
-    commit, _, skill_sha = MULGAE.RELEASES[MULGAE.OLD]
+    cli_tag = "v" + cli.get("version", "").removeprefix("v")
+    if cli_tag not in (MULGAE.OLD, MULGAE.NEW):
+        raise BundleError(
+            "Mulgae adoption needs the exact released Aquarium and Mulgae baseline"
+        )
+    commit, _, skill_sha = MULGAE.RELEASES[cli_tag]
     if (
         plugin.get("version") != "0.1.23"
         or plugin.get("provenance", {}).get("tag_commit")
         != "695fe30cd403daaea88c81156340c4aa546127f3"
         or plugin.get("skill_tree", {}).get("sha256")
         != "abf0156d80b7030755ed4aa0185701508d177ec206aa5a8724d39170fc702337"
-        or cli.get("version", "").removeprefix("v") != "0.1.27"
         or cli.get("role") != "guest"
-        or cli.get("provenance", {}).get("release_tag") != MULGAE.OLD
+        or cli.get("provenance", {}).get("release_tag") != cli_tag
         or cli.get("provenance", {}).get("tag_commit") != commit
         or skill.get("role") != "guest"
         or skill.get("pin", {}).get("commit") != commit
@@ -1439,6 +1443,10 @@ def build_bundle(
         copied, previous_skill = seal_previous_podway_release(
             podway_previous_release, bundle
         )
+        previous_prefix = (
+            f"dependencies/podway-{PODWAY_PREVIOUS_RELEASE_VERSION.removeprefix('v')}"
+        )
+        copied.remove(previous_prefix + "/bin/podway")
         dependency_files.extend(copied)
     if dependency_suites.intersection(names) and exact_previous:
         baseline_components = {row["name"]: row for row in stable_profile["components"]}
@@ -1570,8 +1578,10 @@ def build_bundle(
                 "version": PODWAY_PREVIOUS_RELEASE_VERSION,
                 "source_commit": PODWAY_PREVIOUS_RELEASE_COMMIT,
                 "contract_manifest_digest": PODWAY_PREVIOUS_RELEASE_MANIFEST,
+                "archive_sha256": PODWAY_PREVIOUS_RELEASE_FILES["archive.tar.gz"],
                 "binary_sha256": PODWAY_PREVIOUS_RELEASE_FILES["bin/podway"],
                 "contract_generation": 2,
+                "extract_binary": True,
             }
     (bundle / "harness/inputs.json").write_text(
         json.dumps(inputs, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

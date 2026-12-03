@@ -75,51 +75,55 @@ CONSOLIDATED_ROLE_PROCEDURE_GROUPS: dict[str, dict[str, str]] = {
 }
 
 
-def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
-    """Derive the pinned executable from the admitted official archive."""
-    relative = "dependencies/podway-0.2.19"
-    if release.get("payload_root") != relative:
-        raise lib.RecipeError("candidate release path differs from the sealed contract")
+def _materialize_binary(
+    root: Path,
+    relative: str,
+    archive_member: str,
+    archive_sha256: str | None,
+    binary_sha256: str | None,
+    label: str,
+) -> Path:
+    """Derive a pinned Podway executable from its admitted official archive."""
     payload = root / relative
     destination = payload / "bin/podway"
     archive = payload / "archive.tar.gz"
     for path in (root / "dependencies", payload, destination.parent):
         if path.is_symlink() or (path.exists() and not path.is_dir()):
-            raise lib.RecipeError("candidate release directory is unsafe")
+            raise lib.RecipeError(f"{label} release directory is unsafe")
     if archive.is_symlink() or not archive.is_file():
-        raise lib.RecipeError("candidate archive is not a regular sealed file")
-    if lib.sha256_file(archive) != release.get("archive_sha256"):
-        raise lib.RecipeError("candidate archive differs from its pinned hash")
+        raise lib.RecipeError(f"{label} archive is not a regular sealed file")
+    if lib.sha256_file(archive) != archive_sha256:
+        raise lib.RecipeError(f"{label} archive differs from its pinned hash")
     if destination.is_symlink():
-        raise lib.RecipeError("candidate executable must not be a symlink")
+        raise lib.RecipeError(f"{label} executable must not be a symlink")
     if destination.exists():
         if (
             not destination.is_file()
             or stat.S_IMODE(destination.stat().st_mode) != 0o755
-            or lib.sha256_file(destination) != release.get("binary_sha256")
+            or lib.sha256_file(destination) != binary_sha256
         ):
-            raise lib.RecipeError("existing candidate executable differs from its pin")
+            raise lib.RecipeError(f"existing {label} executable differs from its pin")
         return destination
     try:
         with tarfile.open(archive, "r:gz") as package:
             members = [
                 member
                 for member in package.getmembers()
-                if member.name == "podway-0.2.19-aarch64-apple-darwin/bin/podway"
+                if member.name == archive_member
             ]
             if len(members) != 1 or not members[0].isfile():
                 raise lib.RecipeError(
-                    "archive must contain one regular candidate executable"
+                    f"archive must contain one regular {label} executable"
                 )
             source = package.extractfile(members[0])
             if source is None:
-                raise lib.RecipeError("candidate executable cannot be read")
+                raise lib.RecipeError(f"{label} executable cannot be read")
             with source:
                 data = source.read()
     except tarfile.TarError as error:
-        raise lib.RecipeError("candidate archive cannot be decoded") from error
-    if hashlib.sha256(data).hexdigest() != release.get("binary_sha256"):
-        raise lib.RecipeError("extracted candidate executable differs from its pin")
+        raise lib.RecipeError(f"{label} archive cannot be decoded") from error
+    if hashlib.sha256(data).hexdigest() != binary_sha256:
+        raise lib.RecipeError(f"extracted {label} executable differs from its pin")
     destination.parent.mkdir(mode=0o755, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=".podway-", dir=destination.parent)
     try:
@@ -132,6 +136,37 @@ def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
     finally:
         os.unlink(temporary)
     return destination
+
+
+def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
+    """Derive the pinned candidate executable from the admitted official archive."""
+    relative = "dependencies/podway-0.2.19"
+    if release.get("payload_root") != relative:
+        raise lib.RecipeError("candidate release path differs from the sealed contract")
+    return _materialize_binary(
+        root,
+        relative,
+        "podway-0.2.19-aarch64-apple-darwin/bin/podway",
+        release.get("archive_sha256"),
+        release.get("binary_sha256"),
+        "candidate",
+    )
+
+
+def materialize_previous_binary(root: Path, release: dict[str, Any]) -> Path:
+    """Derive the pinned previous executable from the admitted official archive."""
+    relative = "dependencies/podway-0.2.17"
+    if release.get("previous_payload_root") != relative:
+        raise lib.RecipeError("previous release path differs from the sealed contract")
+    previous = release.get("previous_release") or {}
+    return _materialize_binary(
+        root,
+        relative,
+        "podway-0.2.17-aarch64-apple-darwin/bin/podway",
+        previous.get("archive_sha256"),
+        previous.get("binary_sha256"),
+        "previous",
+    )
 
 
 def observe_tools(context: Any, stage: str) -> dict[str, Any]:

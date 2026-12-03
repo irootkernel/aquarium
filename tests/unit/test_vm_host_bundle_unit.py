@@ -752,14 +752,18 @@ class HostBundleTest(unittest.TestCase):
                 "version": "v0.2.17",
                 "source_commit": self.module.PODWAY_PREVIOUS_RELEASE_COMMIT,
                 "contract_manifest_digest": self.module.PODWAY_PREVIOUS_RELEASE_MANIFEST,
+                "archive_sha256": hashes["archive.tar.gz"],
                 "binary_sha256": hashes["bin/podway"],
                 "contract_generation": 2,
+                "extract_binary": True,
             },
         )
         spec = json.loads((run_dir / "spec-0.json").read_text())
         prefix = upgrade["previous_payload_root"]
+        self.assertNotIn(prefix + "/bin/podway", spec["input"]["selected_files"])
         for relative in hashes:
-            self.assertIn(prefix + "/" + relative, spec["input"]["selected_files"])
+            if relative != "bin/podway":
+                self.assertIn(prefix + "/" + relative, spec["input"]["selected_files"])
 
     def test_all_keeps_podway_upgrade_profile_separate(self):
         registry = self.module.load_suites()["suites"]
@@ -1820,6 +1824,18 @@ def test_mulgae_baseline_gate_requires_plain_independent_profile(mulgae_input):
     ]
     assert host.mulgae_baseline(profile) == pins[mulgae.OLD]
     cli = next(row for row in profile["components"] if row["name"] == "mulgae")
+    new_commit, _, new_skill_sha = mulgae.RELEASES[mulgae.NEW]
+    cli.update(
+        version=mulgae.NEW,
+        executable_sha256="sha256:" + pins[mulgae.NEW],
+        provenance={"release_tag": mulgae.NEW, "tag_commit": new_commit},
+    )
+    use_mulgae = next(
+        row for row in profile["components"] if row["name"] == "use-mulgae"
+    )
+    use_mulgae["pin"]["commit"] = new_commit
+    use_mulgae["skill_tree"]["sha256"] = new_skill_sha
+    assert host.mulgae_baseline(profile) == pins[mulgae.NEW]
     cli["executable_sha256"] = "sha256:" + "A" * 64
     with pytest.raises(ValueError):
         host.mulgae_baseline(profile)

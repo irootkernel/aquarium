@@ -468,6 +468,8 @@ def agy_headless_argv(
             argv.append("--dangerously-skip-permissions")
     elif mode == "auto":
         argv.append("--mode=auto")
+        if allow_plan_mcp:
+            argv.append("--dangerously-skip-permissions")
     elif mode:
         argv.append(f"--mode={mode}")
     argv.extend(extra_args)

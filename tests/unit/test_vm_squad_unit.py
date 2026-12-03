@@ -255,6 +255,7 @@ def test_agy_native_observer_headless_syntax_fallback_redaction_and_db_refusal(
         "-p=inspect status",
         "--output-format=stream-json",
         "--mode=auto",
+        "--dangerously-skip-permissions",
     ]
 
     invocations = []
