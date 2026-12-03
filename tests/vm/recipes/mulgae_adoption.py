@@ -1752,20 +1752,22 @@ def run(context, phase, fixture=None):
         refuse("preserve the original phase receipt")
     if phase == "prepare":
         tools = installed_start(context)
+        baseline_info = context.inputs["mulgae_adoption"].get("baseline")
+        expected_version = payload.OLD if baseline_info is not None else payload.NEW
         expected = {
-            "version": payload.OLD,
+            "version": expected_version,
             "binary_sha256": context.inputs["mulgae_adoption"][
                 "baseline_binary_sha256"
             ],
-            "skill_tree_sha256": payload.RELEASES[payload.OLD][2],
+            "skill_tree_sha256": payload.RELEASES[expected_version][2],
         }
         status = (
             "verified"
             if tools == expected and plugin_verified(context, "stable")
             else "unobserved"
         )
-        retained = already_upgraded(
-            tools
+        retained = (
+            baseline_info is not None and already_upgraded(tools)
         ) or context.established_plugin_version() == context.dev_version.removeprefix(
             "v"
         )

@@ -1740,3 +1740,14 @@ def test_agy_primary_plugin_and_registration_without_codex(
     corrupt_manifest.write_text("{corrupt")
     with pytest.raises(suite.lib.RecipeError, match="manifest is unreadable"):
         suite.registration_snapshot(context)
+
+
+def test_prepare_accepts_v0_1_28_minimum_baseline_when_prior_is_absent(environment):
+    context, results, tools = environment
+    tools["version"] = p.NEW
+    context.inputs["mulgae_adoption"]["baseline"] = None
+    assert suite.run(context, "prepare") == 0
+    prepared = json.loads((results / "prepare.json").read_text())
+    assert prepared["status"] == "verified"
+    assert prepared["retained_only"] is False
+    assert prepared["tools"]["version"] == p.NEW
