@@ -2881,3 +2881,250 @@ def test_agy_1_5_22_brain_transcript_parsing_and_f3_reset(tmp_path, monkeypatch)
         with pytest.raises(gate.GateError, match="turn completion|active native turn"):
             gate.verify_settlement(fail_obs)
         gate.verify_settlement(fail_obs, allow_failed=True)
+
+
+def test_agy_1_5_23_subagent_brain_correlation_and_settlement(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    import native_observation
+
+    fixture_repo = tmp_path / "repo"
+    fixture_repo.mkdir()
+    isolated_home = tmp_path / "home"
+    brain_root = isolated_home / ".gemini/antigravity-cli/brain"
+    root_id = "root-1523-conv"
+    child_id = "child-1523-exec"
+    child_live_id = "child-1523-live"
+    child_followup_id = "child-1523-followup"
+
+    def write_brain(
+        cid: str,
+        records: list[dict],
+        *,
+        full_records: list[dict] | None = None,
+        subagents: dict[str, dict] | None = None,
+    ) -> None:
+        base = brain_root / cid / ".system_generated"
+        logs = base / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "transcript.jsonl").write_text(
+            "\n".join(json.dumps(rec) for rec in records) + "\n"
+        )
+        if full_records is not None:
+            (logs / "transcript_full.jsonl").write_text(
+                "\n".join(json.dumps(rec) for rec in full_records) + "\n"
+            )
+        if subagents:
+            sa_dir = base / "subagents"
+            sa_dir.mkdir(parents=True, exist_ok=True)
+            for name, payload in subagents.items():
+                (sa_dir / name).write_text(json.dumps(payload))
+
+    report_doc = {
+        "schema": "aquarium.executor-handoff/v3",
+        "status": "ready",
+        "target": {"files": {"CHANGELOG.md": "sha256:abc"}},
+    }
+    report_path = tmp_path / "executor-result.json"
+    report_path.write_text(json.dumps(report_doc, indent=2) + "\n")
+
+    write_brain(
+        root_id,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Run $aquarium:release-handler",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Completed startup.",
+            },
+        ],
+        subagents={
+            f"{child_id}.json": {
+                "conversationId": child_id,
+                "subagentDescriptor": {"typeName": "self", "role": "Executor"},
+                "state": "SUBAGENT_STATE_ALIVE",
+                "workspaceUris": [fixture_repo.as_uri()],
+            }
+        },
+    )
+    # Compact transcript truncates tool_calls.args.Message; full transcript retains verbatim JSON
+    write_brain(
+        child_id,
+        records=[
+            {
+                "step_index": 0,
+                "source": "SYSTEM",
+                "type": "SYSTEM_MESSAGE",
+                "status": "DONE",
+                "content": "Assignment details",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "thinking": "child-secret-thought",
+                "tool_calls": [
+                    {
+                        "name": "send_message",
+                        "args": {"Message": '"truncated...'},
+                    }
+                ],
+            },
+            {
+                "step_index": 2,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Sent report.",
+            },
+        ],
+        full_records=[
+            {
+                "step_index": 0,
+                "source": "SYSTEM",
+                "type": "SYSTEM_MESSAGE",
+                "status": "DONE",
+                "content": "Assignment details",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "thinking": "child-secret-thought",
+                "tool_calls": [
+                    {
+                        "name": "send_message",
+                        "args": {
+                            "Message": f"```json\n{json.dumps(report_doc, indent=2)}\n```"
+                        },
+                    }
+                ],
+            },
+            {
+                "step_index": 2,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Sent report.",
+            },
+        ],
+    )
+
+    obs = native_observation.collect_agy_observation(
+        root_id, cwd=fixture_repo, home=isolated_home
+    )
+    assert "child-secret-thought" not in json.dumps(obs)
+    child = gate.correlate_child(obs, child_id)
+    assert child["metadata"]["cwd"] == str(fixture_repo)
+    assert (
+        gate.returned_report(child, report_path, "aquarium.executor-handoff/v3")
+        == report_doc
+    )
+    gate.verify_settlement(obs)
+
+    # Negative 1: child subagent metadata exists with no brain transcript -> fails closed
+    root_live_id = "root-1523-live"
+    write_brain(
+        root_live_id,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Run",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Root done early.",
+            },
+        ],
+        subagents={
+            f"{child_live_id}.json": {
+                "conversationId": child_live_id,
+                "state": "SUBAGENT_STATE_ALIVE",
+                "workspaceUris": [fixture_repo.as_uri()],
+            }
+        },
+    )
+    live_obs = native_observation.collect_agy_observation(
+        root_live_id, cwd=fixture_repo, home=isolated_home
+    )
+    assert live_obs["descendants"][0]["turns"][-1]["status"] == "inProgress"
+    live_activities = [
+        item
+        for item in live_obs["root"]["items"]
+        if item.get("type") == "subAgentActivity"
+    ]
+    assert [a["kind"] for a in live_activities] == ["started"]
+    with pytest.raises(
+        gate.GateError, match="turn completion|active native turn|unsettled"
+    ):
+        gate.verify_settlement(live_obs)
+
+    # Negative 2: child received follow-up [Message] with no later PLANNER_RESPONSE DONE
+    root_followup_id = "root-1523-followup"
+    write_brain(
+        root_followup_id,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Run",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Done.",
+            },
+        ],
+        subagents={
+            f"{child_followup_id}.json": {
+                "conversationId": child_followup_id,
+                "state": "SUBAGENT_STATE_ALIVE",
+            }
+        },
+    )
+    write_brain(
+        child_followup_id,
+        records=[
+            {
+                "step_index": 0,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Initial answer",
+            },
+            {
+                "step_index": 1,
+                "source": "SYSTEM",
+                "type": "SYSTEM_MESSAGE",
+                "status": "DONE",
+                "content": "[Message] sender=root-1523-followup please re-emit",
+            },
+        ],
+    )
+    followup_obs = native_observation.collect_agy_observation(
+        root_followup_id, cwd=fixture_repo, home=isolated_home
+    )
+    assert followup_obs["descendants"][0]["turns"][-1]["status"] == "inProgress"
+    with pytest.raises(
+        gate.GateError, match="turn completion|active native turn|unsettled"
+    ):
+        gate.verify_settlement(followup_obs)

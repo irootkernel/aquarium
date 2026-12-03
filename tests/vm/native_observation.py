@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 OBSERVATION_SCHEMA = "aquarium.vm-native-observation/v1"
 AGY_REDACTED_KEYS = frozenset(
@@ -723,7 +724,10 @@ def parse_agy_stream_jsonl(log_path: Path) -> dict[str, Any]:
 
 
 def _normalize_agy_items(
-    records: list[Any], *, turn_prefix: str = "agy"
+    records: list[Any],
+    *,
+    turn_prefix: str = "agy",
+    include_send_message: bool = False,
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for idx, entry in enumerate(records):
@@ -834,6 +838,7 @@ def _normalize_agy_items(
                     "type": "subAgentActivity",
                     "kind": str(entry.get("kind", "")),
                     "agentThreadId": entry["agentThreadId"],
+                    "agentPath": str(entry.get("agentPath") or entry["agentThreadId"]),
                 }
             )
         elif (
@@ -876,12 +881,151 @@ def _normalize_agy_items(
                         "text": text,
                     }
                 )
+            if include_send_message and isinstance(entry.get("tool_calls"), list):
+                for tc_idx, tc in enumerate(entry["tool_calls"]):
+                    if not isinstance(tc, dict):
+                        continue
+                    if _norm_str(tc.get("name")) != "send_message":
+                        continue
+                    args = tc.get("args")
+                    if not isinstance(args, dict):
+                        continue
+                    raw_msg = args.get("Message") or args.get("message")
+                    msg_text = _extract_agy_text(raw_msg)
+                    if (
+                        len(msg_text) >= 2
+                        and msg_text.startswith('"')
+                        and msg_text.endswith('"')
+                    ):
+                        try:
+                            unwrapped = json.loads(msg_text)
+                        except json.JSONDecodeError:
+                            unwrapped = None
+                        if isinstance(unwrapped, str):
+                            msg_text = unwrapped
+                    if msg_text:
+                        items.append(
+                            {
+                                "id": f"{item_id}-send-{tc_idx}",
+                                "type": "agentMessage",
+                                "phase": "final_answer",
+                                "text": msg_text,
+                            }
+                        )
     return items
 
 
+def _load_agy_subagent_brain(
+    child_id: str, *, brain_root: Path | None, home: Path | None
+) -> tuple[list[Any], dict[str, Any]]:
+    if (
+        not isinstance(child_id, str)
+        or not child_id.strip()
+        or "/" in child_id
+        or "\\" in child_id
+        or child_id in {".", ".."}
+    ):
+        return [], {}
+    child_dir: Path | None = None
+    if brain_root is not None:
+        candidate = brain_root / child_id
+        if candidate.is_symlink():
+            raise ObservationError("AGY observation refuses symlinked brain directory")
+        if candidate.is_dir():
+            if not candidate.resolve().is_relative_to(brain_root.resolve()):
+                raise ObservationError("AGY brain directory escapes root")
+            if _is_sensitive_agy_path(candidate):
+                raise ObservationError("AGY observation refuses auth/history directory")
+            child_dir = candidate
+    elif home is not None:
+        child_dir = resolve_agy_brain_dir(child_id, home=home)
+    if child_dir is None:
+        return [], {}
+    transcript_path = _safe_agy_file(
+        child_dir, ".system_generated/logs/transcript_full.jsonl"
+    )
+    if transcript_path is None:
+        transcript_path = _safe_agy_file(
+            child_dir, ".system_generated/logs/transcript.jsonl"
+        )
+    records = (
+        _read_jsonl_redacted(transcript_path) if transcript_path is not None else []
+    )
+    nested_subagents: dict[str, Any] = {}
+    subagents_dir = child_dir / ".system_generated/subagents"
+    if subagents_dir.is_symlink():
+        raise ObservationError("AGY observation refuses symlinked subagents directory")
+    if subagents_dir.is_dir():
+        for child in sorted(subagents_dir.glob("*.json")):
+            safe = _safe_agy_file(child_dir, child.relative_to(child_dir).as_posix())
+            if safe is not None:
+                nested_subagents[safe.name] = _read_json_redacted(safe)
+    return records, nested_subagents
+
+
+def _attach_subagent_activities(
+    parent_items: list[dict[str, Any]],
+    parent_turns: list[dict[str, Any]],
+    parent_id: str,
+    descendants: list[dict[str, Any]],
+) -> None:
+    existing = {
+        (item.get("kind"), item.get("agentThreadId"))
+        for item in parent_items
+        if item.get("type") == "subAgentActivity"
+    }
+    turn_items = parent_turns[-1]["items"] if parent_turns else None
+    existing_turn = (
+        {
+            (item.get("kind"), item.get("agentThreadId"))
+            for item in turn_items
+            if item.get("type") == "subAgentActivity"
+        }
+        if turn_items is not None
+        else set()
+    )
+    for child in descendants:
+        meta = child.get("metadata") or {}
+        if meta.get("parentThreadId") != parent_id:
+            continue
+        cid = meta.get("id")
+        if not isinstance(cid, str) or not cid:
+            continue
+        turns = child.get("turns") or []
+        is_terminal = (
+            bool(turns)
+            and turns[-1].get("status") in {"completed", "failed", "interrupted"}
+            and (meta.get("status") or {}).get("type") != "active"
+        )
+        events = [("started", f"subagent-{cid}-started")]
+        if is_terminal:
+            events.append(("completed", f"subagent-{cid}-completed"))
+        for kind, act_id in events:
+            activity = {
+                "id": act_id,
+                "type": "subAgentActivity",
+                "kind": kind,
+                "agentThreadId": cid,
+                "agentPath": cid,
+            }
+            if (kind, cid) not in existing:
+                parent_items.append(activity)
+                existing.add((kind, cid))
+            if turn_items is not None and (kind, cid) not in existing_turn:
+                turn_items.append(dict(activity))
+                existing_turn.add((kind, cid))
+
+
 def _normalize_agy_descendants(
-    subagents: dict[str, Any], parent_id: str, cwd: Path
+    subagents: dict[str, Any],
+    parent_id: str,
+    cwd: Path,
+    *,
+    brain_root: Path | None = None,
+    home: Path | None = None,
+    visited: set[str] | None = None,
 ) -> list[dict[str, Any]]:
+    seen = set(visited or ()) | {parent_id}
     descendants: list[dict[str, Any]] = []
     for filename, payload in sorted(subagents.items()):
         if not isinstance(payload, dict):
@@ -889,31 +1033,70 @@ def _normalize_agy_descendants(
         child_id = str(
             payload.get("id")
             or payload.get("conversation_id")
+            or payload.get("conversationId")
             or filename.removesuffix(".json")
         )
-        child_status = _norm_str(payload.get("status")) or "completed"
-        if child_status in _AGY_ACTIVE_STATUSES:
-            turn_status = "inProgress"
-            meta_status = "active"
-        elif child_status in _AGY_FAILED_STATUSES:
-            turn_status = "failed"
-            meta_status = "idle"
-        elif child_status in _AGY_INTERRUPTED_STATUSES:
-            turn_status = "interrupted"
-            meta_status = "idle"
+        if child_id in seen:
+            continue
+        seen.add(child_id)
+        nested_subagents: dict[str, Any] = {}
+        if isinstance(payload.get("transcript"), list):
+            child_records = payload["transcript"]
+        elif isinstance(payload.get("items"), list):
+            child_records = payload["items"]
         else:
+            child_records, nested_subagents = _load_agy_subagent_brain(
+                child_id, brain_root=brain_root, home=home
+            )
+        default_tid = str(payload.get("turn_id") or f"{child_id}-turn-0")
+        raw_status = payload.get("status")
+        child_result = payload.get("result") or payload.get("response")
+        if raw_status is not None:
+            child_status = _norm_str(raw_status) or "completed"
+            if child_status in _AGY_ACTIVE_STATUSES:
+                turn_status = "inProgress"
+                meta_status = "active"
+            elif child_status in _AGY_FAILED_STATUSES:
+                turn_status = "failed"
+                meta_status = "idle"
+            elif child_status in _AGY_INTERRUPTED_STATUSES:
+                turn_status = "interrupted"
+                meta_status = "idle"
+            else:
+                turn_status = "completed"
+                meta_status = "idle"
+            child_turn_id = default_tid
+            turn_error = payload.get("error")
+        elif child_records:
+            child_turn_id, turn_status, turn_error = _brain_terminal_state(
+                child_records, default_turn_id=default_tid
+            )
+            meta_status = "active" if turn_status == "inProgress" else "idle"
+        elif child_result:
+            child_turn_id = default_tid
             turn_status = "completed"
             meta_status = "idle"
-        child_records = (
-            payload.get("transcript")
-            if isinstance(payload.get("transcript"), list)
-            else payload.get("items")
-            if isinstance(payload.get("items"), list)
-            else []
+            turn_error = payload.get("error")
+        else:
+            child_turn_id = default_tid
+            turn_status = "inProgress"
+            meta_status = "active"
+            turn_error = None
+
+        raw_cwd = payload.get("cwd")
+        if isinstance(raw_cwd, str) and raw_cwd:
+            child_cwd = raw_cwd
+        else:
+            child_cwd = str(cwd)
+            uris = payload.get("workspaceUris")
+            if isinstance(uris, list) and uris and isinstance(uris[0], str):
+                parsed_uri = urlparse(uris[0])
+                if parsed_uri.scheme == "file" and parsed_uri.path:
+                    child_cwd = unquote(parsed_uri.path)
+
+        child_items = _normalize_agy_items(
+            child_records, turn_prefix=child_turn_id, include_send_message=True
         )
-        child_turn_id = str(payload.get("turn_id") or f"{child_id}-turn-0")
-        child_items = _normalize_agy_items(child_records, turn_prefix=child_turn_id)
-        child_result = payload.get("result") or payload.get("response")
         if not child_items and isinstance(child_result, str) and child_result:
             child_items.append(
                 {
@@ -923,25 +1106,43 @@ def _normalize_agy_descendants(
                     "text": child_result,
                 }
             )
+        child_turns = [
+            {
+                "id": child_turn_id,
+                "status": turn_status,
+                "error": turn_error,
+                "items": list(child_items),
+            }
+        ]
+        grandchildren = (
+            _normalize_agy_descendants(
+                nested_subagents,
+                child_id,
+                Path(child_cwd),
+                brain_root=brain_root,
+                home=home,
+                visited=seen,
+            )
+            if nested_subagents
+            else []
+        )
+        if grandchildren:
+            _attach_subagent_activities(
+                child_items, child_turns, child_id, grandchildren
+            )
         descendants.append(
             {
                 "metadata": {
                     "id": child_id,
                     "parentThreadId": str(payload.get("parentThreadId") or parent_id),
-                    "cwd": str(payload.get("cwd") or cwd),
+                    "cwd": child_cwd,
                     "status": {"type": meta_status},
                 },
                 "items": child_items,
-                "turns": [
-                    {
-                        "id": child_turn_id,
-                        "status": turn_status,
-                        "error": payload.get("error"),
-                        "items": child_items,
-                    }
-                ],
+                "turns": child_turns,
             }
         )
+        descendants.extend(grandchildren)
     return descendants
 
 
@@ -975,6 +1176,10 @@ def _brain_terminal_state(
             or effective_type in _AGY_USER_RESET_TYPES
             or step in _AGY_USER_RESET_TYPES
             or source in {"user", "user_explicit"}
+            or (
+                effective_type == "system_message"
+                and "[Message]" in str(rec.get("content") or "")
+            )
         ):
             terminal_status = None
             terminal_error = None
@@ -1144,8 +1349,14 @@ def collect_agy_observation(
         all_items.extend(turn_items)
 
     descendants = _normalize_agy_descendants(
-        collected.get("subagents", {}), conv_id, cwd
+        collected.get("subagents", {}),
+        conv_id,
+        cwd,
+        brain_root=brain_dir.parent if brain_dir is not None else None,
+        home=home,
     )
+    if descendants:
+        _attach_subagent_activities(all_items, turns, conv_id, descendants)
     meta_status = (
         "active" if any(t["status"] == "inProgress" for t in turns) else "idle"
     )
