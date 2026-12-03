@@ -498,13 +498,22 @@ class HostBundleTest(unittest.TestCase):
                 inputs_doc = json.loads(
                     (run_dir / "bundle/harness/inputs.json").read_text()
                 )
-                for host in ("claude", "codex", "zcode"):
-                    self.assertIn(
-                        f"host-artifacts/{host}/marketplace/marker.txt",
-                        spec["input"]["selected_files"],
-                    )
                 for host in ("agy", "claude", "codex", "zcode"):
+                    archive_rel = f"host-artifacts/{host}.tar.gz"
+                    self.assertIn(archive_rel, spec["input"]["selected_files"])
+                    self.assertFalse(
+                        any(
+                            entry.startswith(f"host-artifacts/{host}/")
+                            for entry in spec["input"]["selected_files"]
+                        )
+                    )
                     self.assertIn(host, inputs_doc["host_artifact_tree_sha256"])
+                    self.assertIn(host, inputs_doc["host_artifact_archive_sha256"])
+                    archive_bytes = (run_dir / "bundle" / archive_rel).read_bytes()
+                    self.assertEqual(
+                        inputs_doc["host_artifact_archive_sha256"][host],
+                        hashlib.sha256(archive_bytes).hexdigest(),
+                    )
                 # F1: Prebuilt manifest host_artifacts `sha256` mismatch AND missing host entry fail closed.
                 bad_sha_manifest = {
                     **four_manifest,
@@ -584,6 +593,62 @@ class HostBundleTest(unittest.TestCase):
             self.build(
                 "install", artifact_dir=isolated, artifact_manifest=self.manifest
             )
+
+    def test_host_artifact_tar_gz_selection_determinism_and_unconditional_size_cap(
+        self,
+    ):
+        # 1. Neutral suite seals 0 host artifacts even when prebuilt host-artifacts/agy exists.
+        neutral_dir, _ = self.build("guard-failure-probe")
+        neutral_spec = json.loads((neutral_dir / "spec-0.json").read_text())
+        neutral_inputs = json.loads(
+            (neutral_dir / "bundle/harness/inputs.json").read_text()
+        )
+        self.assertFalse(
+            any(
+                entry.startswith("host-artifacts/")
+                for entry in neutral_spec["input"]["selected_files"]
+            )
+        )
+        self.assertNotIn("host_artifact_tree_sha256", neutral_inputs)
+        self.assertNotIn("host_artifact_archive_sha256", neutral_inputs)
+        self.assertFalse((neutral_dir / "bundle/host-artifacts").exists())
+
+        # 2. Single-host AGY suite seals ONLY host-artifacts/agy.tar.gz with deterministic bytes & digests.
+        agy_dir_1, _ = self.build("install")
+        agy_dir_2, _ = self.build("install")
+        spec_1 = json.loads((agy_dir_1 / "spec-0.json").read_text())
+        inputs_1 = json.loads((agy_dir_1 / "bundle/harness/inputs.json").read_text())
+        inputs_2 = json.loads((agy_dir_2 / "bundle/harness/inputs.json").read_text())
+        host_entries = [
+            entry
+            for entry in spec_1["input"]["selected_files"]
+            if entry.startswith("host-artifacts/")
+        ]
+        self.assertEqual(host_entries, ["host-artifacts/agy.tar.gz"])
+        self.assertEqual(list(inputs_1["host_artifact_tree_sha256"]), ["agy"])
+        self.assertEqual(list(inputs_1["host_artifact_archive_sha256"]), ["agy"])
+        self.assertEqual(
+            (agy_dir_1 / "bundle/host-artifacts/agy.tar.gz").read_bytes(),
+            (agy_dir_2 / "bundle/host-artifacts/agy.tar.gz").read_bytes(),
+        )
+        self.assertEqual(
+            inputs_1["host_artifact_archive_sha256"]["agy"],
+            inputs_2["host_artifact_archive_sha256"]["agy"],
+        )
+
+        # 3. build_bundle enforces require_selected_size unconditionally on non-Mulgae suites.
+        with (
+            mock.patch.object(
+                self.module,
+                "require_selected_size",
+                side_effect=self.module.BundleError(
+                    "install selected input is 50331649 bytes; native aggregate maximum is 50331648"
+                ),
+            ) as size_check,
+            self.assertRaisesRegex(self.module.BundleError, "50331648"),
+        ):
+            self.build("install")
+        size_check.assert_called_once()
 
     def test_build_seals_inputs_and_builds_v2_specs(self):
         run_dir, record = self.build()
@@ -1242,8 +1307,17 @@ class HostBundleTest(unittest.TestCase):
         self.assertTrue(
             (run_dir / "build-output/marketplace/plugins/aquarium").is_dir()
         )
-        # L1: AGY host artifact is required and built for guest_host=agy.
-        self.assertTrue((run_dir / "bundle/host-artifacts/agy/plugin").is_dir())
+        # L1: AGY host artifact is required, built alone, and sealed as `.tar.gz` for guest_host=agy.
+        self.assertTrue((run_dir / "bundle/host-artifacts/agy.tar.gz").is_file())
+        self.assertFalse((run_dir / "bundle/host-artifacts/agy").exists())
+        self.assertEqual(
+            sorted(p.name for p in (run_dir / "build-output/host-artifacts").iterdir()),
+            ["agy"],
+        )
+        self.assertEqual(
+            sorted(p.name for p in (run_dir / "bundle/host-artifacts").iterdir()),
+            ["agy.tar.gz"],
+        )
         # L1: If candidate_artifact.build_host fails for agy under guest_host=agy, build fails closed.
         broken_repo = self.work / "broken-agy-repo"
         shutil.copytree(self.repository, broken_repo)

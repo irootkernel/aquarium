@@ -3453,6 +3453,11 @@ class SequenceSimulationTest(unittest.TestCase):
         self.assertEqual(inst_doc["outcome"], "pass")
         self.assertEqual(inst_doc["consumer_cleanup"], "verified")
         self.assertEqual(inst_doc["cleanup_problems"], [])
+        self.assertFalse(installed_dir.exists())
+        self.assertEqual(
+            inst_doc["discovery_skills"],
+            ["aquarium:dev-setup", "aquarium:epic-handler", "aquarium:task-handler"],
+        )
 
         # 3. upgrade (AGY primary, AQUARIUM_GUEST_CODEX unset).
         upg = self.job_root("agy-upgrade")
@@ -3699,6 +3704,203 @@ class SequenceSimulationTest(unittest.TestCase):
         self.assertEqual(stale_doc["observation"]["outcome"], "duplication")
         self.assertTrue(stale_doc["restoration"]["verified"], stale_doc)
         self.assertFalse((self.home / ".gemini/config/skills/task-handler").exists())
+
+    def test_agy_legacy_codex_prior_baseline_upgrade_and_config_drift_fail_closed(self):
+        """Pre-v0.1.24 prior lacking .antigravity-plugin/plugin.json bridges to Codex prior."""
+        strict_agy = self._write_fake_agy()
+        strict_agy.write_text(
+            strict_agy.read_text().replace(
+                "    if not src.is_dir():\n        sys.exit(2)\n",
+                "    if not (src / '.antigravity-plugin/plugin.json').is_file():\n"
+                "        sys.stderr.write('Error: could not detect plugin structure\\n')\n"
+                "        sys.exit(1)\n",
+            )
+        )
+        strict_agy.chmod(0o755)
+
+        real_fake_codex = self.base_env()["AQUARIUM_GUEST_CODEX"]
+        codex_wrapper = self.test_work / "codex-config-writer"
+        codex_wrapper.write_text(
+            f"#!{sys.executable}\n"
+            "import os, subprocess, sys\n"
+            "from pathlib import Path\n"
+            f"real = {real_fake_codex!r}\n"
+            "argv = sys.argv[1:]\n"
+            "res = subprocess.run([real, *argv], check=False)\n"
+            "cfg = Path(os.environ['HOME']) / '.codex/config.toml'\n"
+            "if res.returncode == 0 and argv[:3] == ['plugin', 'marketplace', 'add']:\n"
+            "    cfg.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    existing = cfg.read_text() if cfg.is_file() else ''\n"
+            "    if '[marketplaces.root-kernel]' not in existing:\n"
+            "        existing += f'\\n[marketplaces.root-kernel]\\nsource = \"{argv[3]}\"\\n'\n"
+            "    if os.environ.get('INJECT_ROGUE_CODEX_KEY') == '1':\n"
+            '        existing += \'\\n[projects."/evil"]\\ntrust_level = "trusted"\\n\'\n'
+            "    cfg.write_text(existing)\n"
+            "elif res.returncode == 0 and argv[:2] == ['plugin', 'add']:\n"
+            "    cfg.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    existing = cfg.read_text() if cfg.is_file() else ''\n"
+            "    if 'plugins.\"aquarium@root-kernel\"' not in existing:\n"
+            "        existing += '\\n[plugins.\"aquarium@root-kernel\"]\\nenabled = true\\n'\n"
+            "    cfg.write_text(existing)\n"
+            "sys.exit(res.returncode)\n"
+        )
+        codex_wrapper.chmod(0o755)
+
+        def prepare_legacy_job(name: str, *, prior_has_agy: bool = False) -> Path:
+            job = self.job_root(name)
+            cand_agy = job / "artifact/plugins/aquarium/.antigravity-plugin"
+            cand_agy.mkdir(parents=True, exist_ok=True)
+            (cand_agy / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "name": "aquarium",
+                        "version": f"0.1.21-dev.{self.git_sha[:12]}",
+                    },
+                    indent=2,
+                )
+                + "\n"
+            )
+            prior_agy = job / "prior-artifact/plugins/aquarium/.antigravity-plugin"
+            if prior_has_agy:
+                prior_agy.mkdir(parents=True, exist_ok=True)
+                (prior_agy / "plugin.json").write_text(
+                    json.dumps({"name": "aquarium", "version": "0.1.21"}, indent=2)
+                    + "\n"
+                )
+            elif prior_agy.exists():
+                shutil.rmtree(prior_agy)
+            inputs_path = job / "harness/inputs.json"
+            inputs_doc = json.loads(inputs_path.read_text())
+            inputs_doc["candidate"]["artifact_tree_sha256"] = digest(job / "artifact")
+            inputs_doc["prior"]["artifact_tree_sha256"] = digest(job / "prior-artifact")
+            inputs_path.write_text(json.dumps(inputs_doc, indent=2) + "\n")
+            return job
+
+        codex_cfg = self.home / ".codex/config.toml"
+        codex_cfg.parent.mkdir(parents=True, exist_ok=True)
+        codex_cfg.write_text('model = "gpt-5.4"\n')
+        agy_installed = self.home / ".gemini/config/plugins/aquarium"
+
+        # 1. baseline: bridges pre-v0.1.24 prior to Codex while preserving non-Aquarium config.toml.
+        base = prepare_legacy_job("agy-legacy-base", prior_has_agy=False)
+        self.assertEqual(
+            self._run_agy_suite(
+                base,
+                "baseline",
+                fake_agy=strict_agy,
+                AQUARIUM_GUEST_CODEX=str(codex_wrapper),
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        base_doc = self.result_of(base, "baseline")
+        self.assertEqual(base_doc["outcome"], "pass")
+        self.assertEqual(base_doc["consumer_cleanup"], "verified")
+        self.assertFalse(agy_installed.exists())
+        preimage = json.loads(
+            (base / "results/baseline/pre-normalization.json").read_text()
+        )
+        self.assertIn("legacy_codex", preimage)
+        self.assertIn('model = "gpt-5.4"', codex_cfg.read_text())
+
+        # 2. install: installs AGY candidate and cleans it up without tripping on legacy Codex prior.
+        inst = prepare_legacy_job("agy-legacy-install", prior_has_agy=False)
+        self.assertEqual(
+            self._run_agy_suite(
+                inst,
+                "install",
+                fake_agy=strict_agy,
+                AQUARIUM_GUEST_CODEX=str(codex_wrapper),
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        inst_doc = self.result_of(inst, "install")
+        self.assertEqual(inst_doc["outcome"], "pass")
+        self.assertEqual(inst_doc["cleanup_problems"], [])
+        self.assertFalse(agy_installed.exists())
+
+        # 3. upgrade: legacy Codex prior -> AGY candidate -> restored back to legacy Codex prior.
+        upg = prepare_legacy_job("agy-legacy-upgrade", prior_has_agy=False)
+        self.assertEqual(
+            self._run_agy_suite(
+                upg,
+                "upgrade",
+                fake_agy=strict_agy,
+                AQUARIUM_GUEST_CODEX=str(codex_wrapper),
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        upg_doc = self.result_of(upg, "upgrade")
+        self.assertEqual(upg_doc["outcome"], "pass")
+        self.assertEqual(upg_doc["consumer_cleanup"], "verified")
+        self.assertFalse(agy_installed.exists())
+        self.assertFalse((self.home / ".aquarium-vm-marketplaces/artifact").exists())
+
+        # 4. migration-failure: passes and restores cleanly under legacy Codex prior.
+        mig = prepare_legacy_job("agy-legacy-migration", prior_has_agy=False)
+        self.assertEqual(
+            self._run_agy_suite(
+                mig,
+                "migration-failure",
+                fake_agy=strict_agy,
+                stage=10,
+                AQUARIUM_GUEST_CODEX=str(codex_wrapper),
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        mig_doc = self.result_of(mig, "migration-failure")
+        self.assertEqual(mig_doc["outcome"], "pass")
+        self.assertEqual(mig_doc["consumer_cleanup"], "verified")
+
+        # 5. Unrelated .codex/config.toml drift during baseline MUST fail closed.
+        codex_cfg.write_text('model = "gpt-5.4"\n')
+        drift = prepare_legacy_job("agy-legacy-drift", prior_has_agy=False)
+        self.assertEqual(
+            self._run_agy_suite(
+                drift,
+                "baseline",
+                fake_agy=strict_agy,
+                AQUARIUM_GUEST_CODEX=str(codex_wrapper),
+                INJECT_ROGUE_CODEX_KEY="1",
+            ),
+            1,
+            SEQUENCE_LOG[-1],
+        )
+        drift_doc = self.result_of(drift, "baseline")
+        self.assertEqual(drift_doc["outcome"], "fail")
+        self.assertEqual(drift_doc["consumer_cleanup"], "failed")
+        self.assertTrue(
+            any(".codex/config.toml" in item for item in drift_doc["violations"]),
+            drift_doc,
+        )
+
+        # 6. Pure AGY-to-AGY path runs untouched when prior-artifact includes .antigravity-plugin/plugin.json,
+        # even when AQUARIUM_GUEST_CODEX is configured.
+        codex_cfg.write_text('model = "gpt-5.4"\n')
+        pure_agy = prepare_legacy_job("agy-native-prior", prior_has_agy=True)
+        self.assertEqual(
+            self._run_agy_suite(
+                pure_agy,
+                "baseline",
+                fake_agy=strict_agy,
+                AQUARIUM_GUEST_CODEX=str(codex_wrapper),
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        pure_doc = self.result_of(pure_agy, "baseline")
+        self.assertEqual(pure_doc["outcome"], "pass")
+        self.assertTrue(agy_installed.is_dir())
+        self.assertEqual(
+            json.loads((agy_installed / ".antigravity-plugin/plugin.json").read_text())[
+                "version"
+            ],
+            "0.1.21",
+        )
+        self.assertEqual(codex_cfg.read_text(), 'model = "gpt-5.4"\n')
 
 
 class FakePythonRoutingTest(unittest.TestCase):

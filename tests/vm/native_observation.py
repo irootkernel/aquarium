@@ -34,6 +34,31 @@ AGY_SENSITIVE_SUFFIXES = (
 AGY_SENSITIVE_SEGMENTS = frozenset(
     {"auth", "tokens", "credentials", "history", "implicit"}
 )
+_AGY_SUCCESS_STATUSES = frozenset({"completed", "success", "done", "ok"})
+_AGY_FAILED_STATUSES = frozenset({"failed", "error"})
+_AGY_INTERRUPTED_STATUSES = frozenset({"interrupted", "cancelled", "canceled"})
+_AGY_FAILURE_STATUSES = _AGY_FAILED_STATUSES | _AGY_INTERRUPTED_STATUSES
+_AGY_ACTIVE_STATUSES = frozenset(
+    {"active", "running", "inprogress", "in_progress", "pending", "started"}
+)
+_AGY_TERMINAL_TYPES = frozenset({"result", "turn.completed", "done", "completed"})
+_AGY_ERROR_TYPES = frozenset({"error", "turn.failed"})
+_AGY_USER_TYPES = frozenset({"user", "usermessage", "user_input"})
+_AGY_USER_RESET_TYPES = _AGY_USER_TYPES | frozenset({"turn.started"})
+_AGY_COMMAND_TYPES = frozenset(
+    {"tool_use", "commandexecution", "command_execution", "run_command", "shell"}
+)
+_AGY_ASSISTANT_TYPES = frozenset(
+    {
+        "assistant",
+        "agentmessage",
+        "agent_response",
+        "planner_response",
+        "result",
+        "response",
+    }
+)
+_AGY_THINKING_TYPES = frozenset({"thinking", "thought", "reasoning"})
 
 
 class ObservationError(RuntimeError):
@@ -208,11 +233,104 @@ def collect(codex, cwd, thread_id):
     }
 
 
+def _norm_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.strip().lower()
+    return str(value).strip().lower()
+
+
+def _format_agy_error(
+    error: Any, fallback_message: Any = None, *, default: str = "AGY turn failed"
+) -> str:
+    if isinstance(error, dict):
+        for key in ("message", "detail", "error"):
+            msg = error.get(key)
+            if isinstance(msg, str) and msg.strip():
+                return msg
+    if error:
+        return str(error)
+    if isinstance(fallback_message, str) and fallback_message.strip():
+        return fallback_message
+    return default
+
+
+def _normalize_agy_status(status: Any, *, default: str = "completed") -> str:
+    norm = _norm_str(status)
+    if norm is None:
+        return default
+    if norm in _AGY_SUCCESS_STATUSES:
+        return "completed"
+    if norm in _AGY_FAILED_STATUSES:
+        return "failed"
+    if norm in _AGY_INTERRUPTED_STATUSES:
+        return "interrupted"
+    if norm in _AGY_ACTIVE_STATUSES:
+        return "inProgress"
+    return str(status)
+
+
+def _extract_agy_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        parts: list[str] = []
+        for part in value:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict):
+                piece = part.get("text") or part.get("content")
+                if isinstance(piece, str):
+                    parts.append(piece)
+        return "".join(parts)
+    if isinstance(value, dict):
+        for key in ("response", "text", "content", "text_delta"):
+            piece = value.get(key)
+            if isinstance(piece, str):
+                return piece
+    return ""
+
+
+def extract_agy_conversation_id(record: Any) -> str | None:
+    """Extract conversation/session/thread ID from flat or nested AGY records."""
+    if not isinstance(record, dict):
+        return None
+    for key in ("conversation_id", "session_id", "thread_id"):
+        val = record.get(key)
+        if isinstance(val, str) and val:
+            return val
+    for container_key in ("step_update", "result", "init", "metadata", "error"):
+        nested = record.get(container_key)
+        if isinstance(nested, dict):
+            for key in ("conversation_id", "session_id", "thread_id"):
+                val = nested.get(key)
+                if isinstance(val, str) and val:
+                    return val
+    return None
+
+
 def _redact_agy_value(value: Any) -> Any:
     """Strip internal thinking/reasoning fields recursively from AGY records."""
     if isinstance(value, dict):
-        if value.get("type") in {"thinking", "reasoning"}:
+        if _norm_str(value.get("type")) in _AGY_THINKING_TYPES:
             return {"type": value.get("type"), "redacted": True}
+        if _norm_str(value.get("step_type")) in _AGY_THINKING_TYPES:
+            redacted = {
+                k: v
+                for k, v in value.items()
+                if k.lower()
+                in {
+                    "conversation_id",
+                    "session_id",
+                    "thread_id",
+                    "step_index",
+                    "state",
+                    "step_type",
+                }
+            }
+            redacted["redacted"] = True
+            return redacted
         cleaned: dict[str, Any] = {}
         for key, item in value.items():
             if key.lower() in AGY_REDACTED_KEYS:
@@ -511,54 +629,88 @@ def parse_agy_stream_jsonl(log_path: Path) -> dict[str, Any]:
         if not isinstance(event, dict):
             continue
         if conv_id is None:
-            for key in ("conversation_id", "session_id", "thread_id"):
-                val = event.get(key)
-                if isinstance(val, str) and val:
-                    conv_id = val
-                    break
-        if isinstance(event.get("turn_id"), str) and event["turn_id"]:
-            explicit_turn_id = event["turn_id"]
-        etype = event.get("type")
-        status = event.get("status")
+            conv_id = extract_agy_conversation_id(event)
+        event_kind = _norm_str(event.get("event"))
+        etype = _norm_str(event.get("type"))
+        effective_type = etype or event_kind
+        payload: dict[str, Any] = {}
+        if event_kind == "result" and isinstance(event.get("result"), dict):
+            payload = event["result"]
+        elif event_kind == "step_update" and isinstance(event.get("step_update"), dict):
+            payload = event["step_update"]
+        elif event_kind == "error" and isinstance(event.get("error"), dict):
+            payload = event["error"]
+
+        turn_id_val = payload.get("turn_id") or event.get("turn_id")
+        if isinstance(turn_id_val, str) and turn_id_val:
+            explicit_turn_id = turn_id_val
+
+        if effective_type == "turn.started":
+            terminal_status = None
+            terminal_error = None
+            continue
+
+        # step_update events report per-step progress (including step state "DONE"),
+        # never turn-level terminal completion.
+        if event_kind == "step_update" and etype is None:
+            if event.get("is_error") is True:
+                terminal_status = "failed"
+                terminal_error = {
+                    "message": _format_agy_error(
+                        event.get("error") or payload.get("error"),
+                        event.get("message") or payload.get("message"),
+                    )
+                }
+            continue
+
+        status_raw = payload["status"] if "status" in payload else event.get("status")
+        status = _norm_str(status_raw)
+        err_val = payload.get("error") or (
+            payload
+            if event_kind == "error" and isinstance(event.get("error"), dict)
+            else event.get("error")
+        )
+        is_error = event.get("is_error") is True or payload.get("is_error") is True
+        event_id = payload.get("id") or event.get("id")
+
         if (
-            event.get("is_error") is True
-            or etype in {"error", "turn.failed"}
+            is_error
+            or effective_type in _AGY_ERROR_TYPES
             or (
-                etype in {"result", "turn.completed", "done", "completed"}
-                and (
-                    event.get("error")
-                    or status in {"failed", "error", "interrupted", "cancelled"}
-                )
+                effective_type in _AGY_TERMINAL_TYPES
+                and (bool(err_val) or status in _AGY_FAILURE_STATUSES)
             )
         ):
             terminal_status = (
-                "interrupted" if status in {"interrupted", "cancelled"} else "failed"
+                "interrupted" if status in _AGY_INTERRUPTED_STATUSES else "failed"
+            )
+            fallback_msg = (
+                payload.get("message")
+                or event.get("message")
+                or (
+                    f"AGY turn {status}"
+                    if status in _AGY_FAILURE_STATUSES
+                    else "AGY turn failed"
+                )
             )
             terminal_error = {
-                "message": str(
-                    event.get("error") or event.get("message") or "AGY turn failed"
+                "message": _format_agy_error(
+                    err_val, fallback_msg, default="AGY turn failed"
                 )
             }
-            if (
-                isinstance(event.get("id"), str)
-                and event["id"]
-                and explicit_turn_id is None
-            ):
-                explicit_turn_id = event["id"]
-        elif etype in {"result", "turn.completed", "done", "completed"} and status in {
+            if isinstance(event_id, str) and event_id and explicit_turn_id is None:
+                explicit_turn_id = event_id
+        elif effective_type in _AGY_TERMINAL_TYPES and status in {
             None,
-            "completed",
-            "success",
-            "ok",
+            *_AGY_SUCCESS_STATUSES,
         }:
             terminal_status = "completed"
             terminal_error = None
-            if (
-                isinstance(event.get("id"), str)
-                and event["id"]
-                and explicit_turn_id is None
-            ):
-                explicit_turn_id = event["id"]
+            if isinstance(event_id, str) and event_id and explicit_turn_id is None:
+                explicit_turn_id = event_id
+        elif effective_type in _AGY_TERMINAL_TYPES and status in _AGY_ACTIVE_STATUSES:
+            terminal_status = None
+            terminal_error = None
     return {
         "conversation_id": conv_id,
         "turn_id": explicit_turn_id or f"stream-{path.stem}",
@@ -576,24 +728,102 @@ def _normalize_agy_items(
         if not isinstance(entry, dict):
             continue
         item_id = str(entry.get("id") or f"{turn_prefix}-item-{idx}")
-        role = entry.get("role")
-        etype = entry.get("type")
-        if role == "user" or etype in {"user", "userMessage"}:
+        event_kind = _norm_str(entry.get("event"))
+        role = _norm_str(entry.get("role"))
+        etype = _norm_str(entry.get("type"))
+        step = _norm_str(entry.get("step") or entry.get("step_type"))
+        source = _norm_str(entry.get("source"))
+
+        # AGY 1.5.22 stream-json nested step_update envelope
+        if event_kind == "step_update" and isinstance(entry.get("step_update"), dict):
+            su = entry["step_update"]
+            su_type = _norm_str(su.get("step_type") or su.get("type"))
+            su_state = _norm_str(su.get("state") or su.get("status"))
+            if su_type in _AGY_THINKING_TYPES:
+                continue
+            if su_type in _AGY_USER_TYPES:
+                text = _extract_agy_text(
+                    su.get("text") or su.get("content") or su.get("text_delta") or ""
+                )
+                items.append(
+                    {
+                        "id": item_id,
+                        "type": "userMessage",
+                        "content": [{"type": "text", "text": text}],
+                    }
+                )
+            elif su.get("command") or su_type in _AGY_COMMAND_TYPES:
+                items.append(
+                    {
+                        "id": item_id,
+                        "type": "commandExecution",
+                        "command": str(su.get("command", "")),
+                        "status": _normalize_agy_status(su_state),
+                        "exitCode": su.get("exitCode", su.get("exit_code", 0)),
+                    }
+                )
+            elif su_type in _AGY_ASSISTANT_TYPES or su_type is None:
+                text = _extract_agy_text(
+                    su.get("response")
+                    or su.get("text")
+                    or su.get("content")
+                    or su.get("text_delta")
+                )
+                if text:
+                    phase = str(
+                        su.get("phase")
+                        or (
+                            "final_answer"
+                            if su_state in {None, *_AGY_SUCCESS_STATUSES}
+                            else "commentary"
+                        )
+                    )
+                    items.append(
+                        {
+                            "id": item_id,
+                            "type": "agentMessage",
+                            "phase": phase,
+                            "text": text,
+                        }
+                    )
+            continue
+
+        # AGY 1.5.22 stream-json nested result envelope
+        if event_kind == "result" and isinstance(entry.get("result"), dict):
+            res = entry["result"]
+            text = _extract_agy_text(
+                res.get("response") or res.get("text") or res.get("content")
+            )
+            if text:
+                items.append(
+                    {
+                        "id": item_id,
+                        "type": "agentMessage",
+                        "phase": str(
+                            res.get("phase") or entry.get("phase") or "final_answer"
+                        ),
+                        "text": text,
+                    }
+                )
+            continue
+
+        if etype in _AGY_THINKING_TYPES or step in _AGY_THINKING_TYPES:
+            continue
+        if (
+            role == "user"
+            or etype in _AGY_USER_TYPES
+            or step in _AGY_USER_TYPES
+            or source in {"user", "user_explicit"}
+        ):
+            text = _extract_agy_text(entry.get("text") or entry.get("content") or "")
             items.append(
                 {
                     "id": item_id,
                     "type": "userMessage",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": str(
-                                entry.get("text") or entry.get("content") or ""
-                            ),
-                        }
-                    ],
+                    "content": [{"type": "text", "text": text}],
                 }
             )
-        elif etype == "subAgentActivity" and isinstance(
+        elif entry.get("type") == "subAgentActivity" and isinstance(
             entry.get("agentThreadId"), str
         ):
             items.append(
@@ -604,24 +834,43 @@ def _normalize_agy_items(
                     "agentThreadId": entry["agentThreadId"],
                 }
             )
-        elif entry.get("command") or etype in {"tool_use", "commandExecution"}:
+        elif (
+            entry.get("command")
+            or etype in _AGY_COMMAND_TYPES
+            or step in _AGY_COMMAND_TYPES
+        ):
             items.append(
                 {
                     "id": item_id,
                     "type": "commandExecution",
                     "command": str(entry.get("command", "")),
-                    "status": str(entry.get("status", "completed")),
-                    "exitCode": entry.get("exitCode", 0),
+                    "status": _normalize_agy_status(entry.get("status")),
+                    "exitCode": entry.get("exitCode", entry.get("exit_code", 0)),
                 }
             )
-        elif role == "assistant" or etype in {"assistant", "agentMessage", "result"}:
-            text = entry.get("text") or entry.get("content") or entry.get("result")
-            if isinstance(text, str) and text:
+        elif (
+            role == "assistant"
+            or etype in _AGY_ASSISTANT_TYPES
+            or step in _AGY_ASSISTANT_TYPES
+            or (etype == "generic" and source == "model")
+        ):
+            raw_text = (
+                entry.get("text")
+                or entry.get("content")
+                or entry.get("response")
+                or (
+                    entry.get("result")
+                    if isinstance(entry.get("result"), str)
+                    else None
+                )
+            )
+            text = _extract_agy_text(raw_text)
+            if text:
                 items.append(
                     {
                         "id": item_id,
                         "type": "agentMessage",
-                        "phase": str(entry.get("phase", "final_answer")),
+                        "phase": str(entry.get("phase") or "final_answer"),
                         "text": text,
                     }
                 )
@@ -640,14 +889,14 @@ def _normalize_agy_descendants(
             or payload.get("conversation_id")
             or filename.removesuffix(".json")
         )
-        child_status = str(payload.get("status", "completed"))
-        if child_status in {"active", "running", "inProgress"}:
+        child_status = _norm_str(payload.get("status")) or "completed"
+        if child_status in _AGY_ACTIVE_STATUSES:
             turn_status = "inProgress"
             meta_status = "active"
-        elif child_status in {"failed", "error"}:
+        elif child_status in _AGY_FAILED_STATUSES:
             turn_status = "failed"
             meta_status = "idle"
-        elif child_status in {"interrupted", "cancelled"}:
+        elif child_status in _AGY_INTERRUPTED_STATUSES:
             turn_status = "interrupted"
             meta_status = "idle"
         else:
@@ -662,13 +911,14 @@ def _normalize_agy_descendants(
         )
         child_turn_id = str(payload.get("turn_id") or f"{child_id}-turn-0")
         child_items = _normalize_agy_items(child_records, turn_prefix=child_turn_id)
-        if not child_items and isinstance(payload.get("result"), str):
+        child_result = payload.get("result") or payload.get("response")
+        if not child_items and isinstance(child_result, str) and child_result:
             child_items.append(
                 {
                     "id": f"{child_turn_id}-result",
                     "type": "agentMessage",
                     "phase": "final_answer",
-                    "text": payload["result"],
+                    "text": child_result,
                 }
             )
         descendants.append(
@@ -708,32 +958,48 @@ def _brain_terminal_state(
             continue
         if isinstance(rec.get("turn_id"), str) and rec["turn_id"]:
             turn_id = rec["turn_id"]
-        role = rec.get("role")
-        etype = rec.get("type")
-        status = rec.get("status")
-        step = rec.get("step")
+        role = _norm_str(rec.get("role"))
+        etype = _norm_str(rec.get("type"))
+        event_kind = _norm_str(rec.get("event"))
+        effective_type = etype or event_kind
+        status = _norm_str(rec.get("status"))
+        step = _norm_str(rec.get("step") or rec.get("step_type"))
+        source = _norm_str(rec.get("source"))
         # F3: A new turn start or subsequent user prompt resets prior terminal
         # state so a resumed turn with partial output never inherits Turn 1's
         # `"completed"` status.
-        if role == "user" or etype in {"user", "userMessage", "turn.started"}:
+        if (
+            role == "user"
+            or effective_type in _AGY_USER_RESET_TYPES
+            or step in _AGY_USER_RESET_TYPES
+            or source in {"user", "user_explicit"}
+        ):
             terminal_status = None
             terminal_error = None
             continue
+        is_planner_response = (
+            effective_type == "planner_response" or step == "planner_response"
+        )
         if (
             rec.get("is_error") is True
-            or etype in {"error", "turn.failed"}
-            or status in {"failed", "error", "interrupted", "cancelled"}
+            or effective_type in _AGY_ERROR_TYPES
+            or status in _AGY_FAILURE_STATUSES
             or (
-                etype in {"result", "turn.completed", "done", "completed"}
+                (effective_type in _AGY_TERMINAL_TYPES or is_planner_response)
                 and bool(rec.get("error"))
             )
         ):
             terminal_status = (
-                "interrupted" if status in {"interrupted", "cancelled"} else "failed"
+                "interrupted" if status in _AGY_INTERRUPTED_STATUSES else "failed"
+            )
+            fallback_msg = rec.get("message") or (
+                f"AGY turn {status}"
+                if status in _AGY_FAILURE_STATUSES
+                else "AGY turn failed"
             )
             terminal_error = {
-                "message": str(
-                    rec.get("error") or rec.get("message") or "AGY turn failed"
+                "message": _format_agy_error(
+                    rec.get("error"), fallback_msg, default="AGY turn failed"
                 )
             }
             if (
@@ -742,10 +1008,13 @@ def _brain_terminal_state(
                 and turn_id == default_turn_id
             ):
                 turn_id = rec["id"]
+        elif status in _AGY_ACTIVE_STATUSES:
+            terminal_status = None
+            terminal_error = None
         elif (
-            etype in {"result", "turn.completed", "done", "completed"}
-            or (step == "PLANNER_RESPONSE" and status == "completed")
-        ) and status in {None, "completed", "success", "ok"}:
+            effective_type in _AGY_TERMINAL_TYPES
+            and status in {None, *_AGY_SUCCESS_STATUSES}
+        ) or (is_planner_response and status in _AGY_SUCCESS_STATUSES):
             terminal_status = "completed"
             terminal_error = None
             if (

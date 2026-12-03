@@ -57,25 +57,9 @@ def observe_host_binaries(context: Any) -> dict[str, dict[str, Any]]:
 def observe_sealed_host_artifacts(context: Any) -> dict[str, str]:
     """Pin each sealed host-specific candidate payload under host-artifacts/<host>."""
     digests: dict[str, str] = {}
-    expected_digests = context.inputs.get("host_artifact_tree_sha256")
     for host in HOST_NAMES:
-        root = context.root / "host-artifacts" / host
-        if not root.is_dir():
-            raise lib.RecipeError(
-                f"missing sealed {host} candidate artifact under host-artifacts/{host}",
-                "incomplete",
-            )
-        digest = lib.tree_sha256_from_directory(root)
-        if (
-            isinstance(expected_digests, dict)
-            and host in expected_digests
-            and digest != expected_digests[host]
-        ):
-            raise lib.RecipeError(
-                f"sealed {host} candidate artifact digest differs from inputs.json",
-                "incomplete",
-            )
-        digests[host] = digest
+        root = lib.ensure_host_artifact(context.root, host, context.inputs)
+        digests[host] = lib.tree_sha256_from_directory(root)
     return digests
 
 

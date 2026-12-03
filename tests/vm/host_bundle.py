@@ -9,6 +9,7 @@ labelled development snapshot whose tree digest is recorded with every suite.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -18,6 +19,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import uuid
 from pathlib import Path
@@ -524,6 +526,46 @@ def _load_candidate_artifact():
     return module
 
 
+def _pack_host_artifact_tar_gz(source_dir: Path, dest_tar_gz: Path) -> str:
+    """Pack a physical host-artifact directory into a deterministic `.tar.gz` archive."""
+    if source_dir.is_symlink() or not source_dir.is_dir():
+        raise BundleError(f"unsafe or missing host artifact source: {source_dir}")
+    entries: list[tuple[str, Path, int]] = []
+    for path in sorted(source_dir.rglob("*")):
+        rel_path = path.relative_to(source_dir)
+        if "__pycache__" in rel_path.parts:
+            continue
+        if path.is_symlink():
+            raise BundleError(f"symlink in sealed host artifact source: {path}")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise BundleError(f"nonregular sealed host artifact entry: {path}")
+        mode = stat.S_IMODE(path.stat().st_mode)
+        normalized_mode = 0o755 if mode & 0o111 else 0o644
+        entries.append((rel_path.as_posix(), path, normalized_mode))
+    entries.sort(key=lambda item: item[0])
+    dest_tar_gz.parent.mkdir(parents=True, exist_ok=True)
+    with (
+        dest_tar_gz.open("wb") as raw,
+        gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz,
+        tarfile.TarFile(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as archive,
+    ):
+        for rel_posix, file_path, normalized_mode in entries:
+            info = tarfile.TarInfo(name=rel_posix)
+            info.size = file_path.stat().st_size
+            info.mode = normalized_mode
+            info.uid = 0
+            info.gid = 0
+            info.uname = ""
+            info.gname = ""
+            info.mtime = 0
+            info.type = tarfile.REGTYPE
+            with file_path.open("rb") as stream:
+                archive.addfile(info, stream)
+    return hashlib.sha256(dest_tar_gz.read_bytes()).hexdigest()
+
+
 def build_candidate_artifact(
     repository: Path,
     git_sha: str,
@@ -557,7 +599,9 @@ def build_candidate_artifact(
     )
     host_manifests: dict[str, dict[str, str]] = {}
     host_root = output.resolve() / "host-artifacts"
-    for host in builder.SUPPORTED_HOSTS:
+    for host in sorted(mandatory_hosts):
+        if host not in builder.SUPPORTED_HOSTS:
+            raise BundleError(f"unsupported candidate host artifact: {host}")
         host_out = host_root / host
         host_out.mkdir(parents=True, exist_ok=True)
         try:
@@ -566,10 +610,9 @@ def build_candidate_artifact(
             )
         except ValueError as error:
             shutil.rmtree(host_out, ignore_errors=True)
-            if host in mandatory_hosts:
-                raise BundleError(
-                    f"candidate {host} artifact build failed: {error}"
-                ) from error
+            raise BundleError(
+                f"candidate {host} artifact build failed: {error}"
+            ) from error
     if host_manifests:
         manifest["host_artifacts"] = host_manifests
     elif host_root.exists():
@@ -1204,18 +1247,18 @@ def build_bundle(
         )
     manifest = artifact_manifest
     host_artifact_files: list[str] = []
+    required_hosts = (
+        SUPPORTED_GUEST_HOSTS
+        if four_host_selected
+        else ("agy",)
+        if context["guest_host"] == "agy"
+        and any(name not in HOST_NEUTRAL_SUITES for name in names)
+        else ()
+    )
     if artifact_dir is None:
         scratch = run_dir / "scratch"
         output = run_dir / "build-output"
         output.mkdir(parents=True, exist_ok=True)
-        required_hosts = (
-            SUPPORTED_GUEST_HOSTS
-            if four_host_selected
-            else ("agy",)
-            if context["guest_host"] == "agy"
-            and any(name not in HOST_NEUTRAL_SUITES for name in names)
-            else ()
-        )
         manifest = build_candidate_artifact(
             repository,
             git_sha,
@@ -1226,111 +1269,106 @@ def build_bundle(
         )
         artifact_source = output / manifest["artifact_path"]
         host_artifacts_src = output / "host-artifacts"
-        if host_artifacts_src.is_dir():
-            host_artifact_files = _copy_tree(
-                host_artifacts_src, bundle / "host-artifacts"
-            )
+        hosts_to_seal = sorted(required_hosts)
     else:
         artifact_source = artifact_dir
         if manifest is None:
             raise BundleError("a prebuilt artifact needs its manifest")
         if manifest.get("git_sha") != git_sha:
             raise BundleError("prebuilt artifact manifest does not bind the candidate")
-        required_prebuilt_hosts = (
-            SUPPORTED_GUEST_HOSTS
-            if four_host_selected
-            else ("agy",)
-            if context["guest_host"] == "agy"
-            and any(name not in HOST_NEUTRAL_SUITES for name in names)
-            else ()
-        )
         host_artifacts_src = artifact_dir.parent / "host-artifacts"
-        if host_artifacts_src.is_dir():
-            if required_prebuilt_hosts:
-                missing_dirs = [
-                    host
-                    for host in required_prebuilt_hosts
-                    if not (host_artifacts_src / host).is_dir()
-                ]
-                if missing_dirs:
-                    label = (
-                        "four-host-qualification requires sealed host-artifacts for all four hosts"
-                        if four_host_selected
-                        else "guest_host=agy requires sealed host-artifacts for agy"
-                    )
-                    raise BundleError(f"{label}; missing: {', '.join(missing_dirs)}")
-            host_artifact_files = _copy_tree(
-                host_artifacts_src, bundle / "host-artifacts"
-            )
-        elif required_prebuilt_hosts:
+        if required_hosts:
             label = (
                 "four-host-qualification requires sealed host-artifacts for all four hosts"
                 if four_host_selected
                 else "guest_host=agy requires sealed host-artifacts for agy"
             )
-            raise BundleError(label)
-    sealed_host_digests: dict[str, str] = {}
-    if host_artifact_files:
-        by_host: dict[str, list[str]] = {}
-        for rel in host_artifact_files:
-            host_name, _, sub = rel.partition("/")
-            if host_name and sub:
-                by_host.setdefault(host_name, []).append(sub)
-        for host_name, rels in sorted(by_host.items()):
-            sealed_host_digests[host_name] = tree_sha256(
-                bundle / "host-artifacts" / host_name, rels
-            )
+            if not host_artifacts_src.is_dir():
+                raise BundleError(label)
+            missing_dirs = [
+                host
+                for host in required_hosts
+                if not (host_artifacts_src / host).is_dir()
+            ]
+            if missing_dirs:
+                raise BundleError(f"{label}; missing: {', '.join(missing_dirs)}")
+            hosts_to_seal = sorted(required_hosts)
+        else:
+            hosts_to_seal = []
     declared_hosts = manifest.get("host_artifacts")
-    if artifact_dir is not None and required_prebuilt_hosts:
+    if artifact_dir is not None and required_hosts:
         if not isinstance(declared_hosts, dict):
             raise BundleError(
                 "prebuilt artifact manifest is missing host_artifacts entries for: "
-                + ", ".join(required_prebuilt_hosts)
+                + ", ".join(required_hosts)
             )
         missing_entries = [
-            h
-            for h in required_prebuilt_hosts
-            if not isinstance(declared_hosts.get(h), dict)
+            h for h in required_hosts if not isinstance(declared_hosts.get(h), dict)
         ]
         if missing_entries:
             raise BundleError(
                 "prebuilt artifact manifest is missing host_artifacts entries for: "
                 + ", ".join(missing_entries)
             )
-    if isinstance(declared_hosts, dict) and host_artifact_files:
-        builder = _load_candidate_artifact()
-        for host_name, entry in declared_hosts.items():
-            if not isinstance(entry, dict):
-                continue
-            expected_sha = entry.get("sha256")
-            rel_path = entry.get("artifact_path")
-            if isinstance(expected_sha, str) or isinstance(rel_path, str):
-                if (
-                    not isinstance(expected_sha, str)
-                    or not isinstance(rel_path, str)
-                    or not rel_path
-                    or Path(rel_path).is_absolute()
-                    or ".." in Path(rel_path).parts
-                ):
-                    raise BundleError(
-                        f"invalid host_artifacts manifest entry for {host_name}"
-                    )
-                host_target = bundle / "host-artifacts" / host_name / rel_path
-                if not host_target.is_dir():
-                    raise BundleError(
-                        f"sealed host-artifacts/{host_name}/{rel_path} is missing"
-                    )
-                if builder.artifact_digest(host_target) != expected_sha:
-                    raise BundleError(
-                        f"sealed host-artifacts/{host_name} digest differs from manifest"
-                    )
-            expected_tree = entry.get("tree_sha256")
-            if isinstance(expected_tree, str) and (
-                sealed_host_digests.get(host_name) != expected_tree
-            ):
-                raise BundleError(
-                    f"sealed host-artifacts/{host_name} digest differs from manifest"
+    sealed_host_digests: dict[str, str] = {}
+    sealed_host_archive_digests: dict[str, str] = {}
+    if hosts_to_seal:
+        builder = (
+            _load_candidate_artifact() if isinstance(declared_hosts, dict) else None
+        )
+        with tempfile.TemporaryDirectory(
+            prefix="host-artifact-stage-", dir=run_dir
+        ) as stage_parent:
+            stage_root = Path(stage_parent)
+            for host_name in hosts_to_seal:
+                src_dir = host_artifacts_src / host_name
+                if src_dir.is_symlink() or not src_dir.is_dir():
+                    raise BundleError(f"sealed host-artifacts/{host_name} is missing")
+                stage_dir = stage_root / host_name
+                rels = _copy_tree(src_dir, stage_dir)
+                tree_digest = tree_sha256(stage_dir, rels)
+                sealed_host_digests[host_name] = tree_digest
+                if isinstance(declared_hosts, dict):
+                    entry = declared_hosts.get(host_name)
+                    if isinstance(entry, dict):
+                        expected_sha = entry.get("sha256")
+                        rel_path = entry.get("artifact_path")
+                        if isinstance(expected_sha, str) or isinstance(rel_path, str):
+                            if (
+                                not isinstance(expected_sha, str)
+                                or not isinstance(rel_path, str)
+                                or not rel_path
+                                or Path(rel_path).is_absolute()
+                                or ".." in Path(rel_path).parts
+                            ):
+                                raise BundleError(
+                                    f"invalid host_artifacts manifest entry for {host_name}"
+                                )
+                            host_target = stage_dir / rel_path
+                            if not host_target.is_dir():
+                                raise BundleError(
+                                    f"sealed host-artifacts/{host_name}/{rel_path} is missing"
+                                )
+                            if (
+                                builder is not None
+                                and builder.artifact_digest(host_target) != expected_sha
+                            ):
+                                raise BundleError(
+                                    f"sealed host-artifacts/{host_name} digest differs from manifest"
+                                )
+                        expected_tree = entry.get("tree_sha256")
+                        if isinstance(expected_tree, str) and (
+                            tree_digest != expected_tree
+                        ):
+                            raise BundleError(
+                                f"sealed host-artifacts/{host_name} digest differs from manifest"
+                            )
+                archive_name = f"{host_name}.tar.gz"
+                archive_path = bundle / "host-artifacts" / archive_name
+                sealed_host_archive_digests[host_name] = _pack_host_artifact_tar_gz(
+                    stage_dir, archive_path
                 )
+                host_artifact_files.append(archive_name)
     artifact_files = _copy_tree(artifact_source, bundle / "artifact")
     prior_files = _materialize_tree_at(repository, prior_tag, bundle / "prior-artifact")
     if baseline_profile is not None:
@@ -1489,10 +1527,15 @@ def build_bundle(
         "harness_tree_sha256": harness_tree,
         "fixture_requirements": lock_relative,
     }
-    if manifest.get("host_artifacts"):
-        inputs["host_artifacts"] = manifest["host_artifacts"]
     if sealed_host_digests:
+        if isinstance(manifest.get("host_artifacts"), dict):
+            inputs["host_artifacts"] = {
+                host_name: manifest["host_artifacts"][host_name]
+                for host_name in sorted(sealed_host_digests)
+                if host_name in manifest["host_artifacts"]
+            }
         inputs["host_artifact_tree_sha256"] = sealed_host_digests
+        inputs["host_artifact_archive_sha256"] = sealed_host_archive_digests
     if mulgae_delivery is not None:
         inputs["mulgae_adoption"] = mulgae_delivery
         inputs["host_harness_sha256"] = {
@@ -1526,8 +1569,7 @@ def build_bundle(
     for name in selected:
         if (bundle / name).is_symlink() or not (bundle / name).is_file():
             raise BundleError(f"sealed input is missing or unsafe: {name}")
-    if mulgae_delivery is not None:
-        require_selected_size(bundle, selected, suites_selection)
+    require_selected_size(bundle, selected, suites_selection)
     for name in names:
         validate_suite(name, suite_map[name], set(selected))
     inventory_digest = tree_sha256(bundle, selected)

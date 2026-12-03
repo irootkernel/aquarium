@@ -2386,3 +2386,498 @@ def test_agy_primary_verify_candidate_gate_and_smoke_prompt(
     assert "native AGY three-agent Independent Review" in captured_prompts["agy"]
     assert "native Codex three-agent Independent Review" not in captured_prompts["agy"]
     assert "native Codex three-agent Independent Review" in captured_prompts["codex"]
+
+
+def test_agy_1_5_22_live_stream_json_parsing_and_fail_closed(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    import native_observation
+
+    fixture_repo = tmp_path / "repo"
+    fixture_repo.mkdir()
+    isolated_home = tmp_path / "home"
+    isolated_home.mkdir()
+    conv_id = "b795781b-1111-4222-8333-444455556666"
+
+    # 1. Real AGY 1.5.22 stream-json: thinking step_update + agent_response step_update + nested result SUCCESS
+    ok_log = tmp_path / "000.jsonl"
+    ok_log.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "conversation_id": conv_id,
+                            "step_index": 1,
+                            "state": "RUNNING",
+                            "step_type": "thinking",
+                            "text_delta": "super-secret-internal-thought",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "conversation_id": conv_id,
+                            "step_index": 2,
+                            "state": "RUNNING",
+                            "step_type": "agent_response",
+                            "text_delta": "Working...",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "conversation_id": conv_id,
+                            "step_index": 3,
+                            "state": "DONE",
+                            "step_type": "agent_response",
+                            "text_delta": "Step done text",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "result",
+                        "result": {
+                            "conversation_id": conv_id,
+                            "status": "SUCCESS",
+                            "response": "I have created the requested artifact.",
+                            "duration_seconds": 15.67,
+                            "num_turns": 1,
+                            "usage": {"input_tokens": 120, "output_tokens": 30},
+                        },
+                    }
+                ),
+            ]
+        )
+        + "\n"
+    )
+    parsed = native_observation.parse_agy_stream_jsonl(ok_log)
+    assert parsed["conversation_id"] == conv_id
+    assert parsed["terminal_status"] == "completed"
+    assert parsed["terminal_error"] is None
+    assert gate.thread_id(ok_log) == conv_id
+
+    obs = native_observation.collect_agy_observation(
+        conv_id, cwd=fixture_repo, home=isolated_home, stream_log=ok_log
+    )
+    assert obs["root"]["metadata"]["id"] == conv_id
+    assert obs["root"]["metadata"]["status"]["type"] == "idle"
+    assert obs["root"]["turns"][-1]["status"] == "completed"
+    assert obs["root"]["turns"][-1]["error"] is None
+    assert "super-secret-internal-thought" not in json.dumps(obs)
+    agent_msgs = [
+        item for item in obs["root"]["items"] if item.get("type") == "agentMessage"
+    ]
+    assert any(
+        msg["phase"] == "commentary" and msg["text"] == "Working..."
+        for msg in agent_msgs
+    )
+    assert any(
+        msg["phase"] == "final_answer"
+        and msg["text"] == "I have created the requested artifact."
+        for msg in agent_msgs
+    )
+    assert "I have created the requested artifact." in gate.final_text(obs["root"])
+    gate.verify_settlement(obs)
+
+    # 2. conversation_id extracted solely from nested result event + mismatch fails closed
+    result_only_log = tmp_path / "result-only.jsonl"
+    result_only_log.write_text(
+        json.dumps(
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "DONE",
+                    "response": "OK",
+                },
+            }
+        )
+        + "\n"
+    )
+    assert (
+        native_observation.parse_agy_stream_jsonl(result_only_log)["conversation_id"]
+        == conv_id
+    )
+    assert gate.thread_id(result_only_log) == conv_id
+    codex_log = tmp_path / "codex-started.jsonl"
+    codex_log.write_text(
+        json.dumps({"type": "thread.started", "thread_id": "codex-thread-99"}) + "\n"
+    )
+    assert gate.thread_id(codex_log) == "codex-thread-99"
+    empty_log = tmp_path / "no-handle.jsonl"
+    empty_log.write_text(json.dumps({"event": "heartbeat"}) + "\n")
+    assert gate.thread_id(empty_log, missing_ok=True) is None
+    with pytest.raises(gate.GateError, match="no public thread handle"):
+        gate.thread_id(empty_log)
+    with pytest.raises(
+        native_observation.ObservationError, match="conversation_id mismatch"
+    ):
+        native_observation.collect_agy_observation(
+            "wrong-conv-id",
+            cwd=fixture_repo,
+            home=isolated_home,
+            stream_log=result_only_log,
+        )
+
+    # 3. step_update with state=DONE alone (missing terminal result event) MUST fail closed as inProgress
+    truncated_log = tmp_path / "truncated.jsonl"
+    truncated_log.write_text(
+        json.dumps(
+            {
+                "event": "step_update",
+                "step_update": {
+                    "conversation_id": conv_id,
+                    "step_index": 3,
+                    "state": "DONE",
+                    "step_type": "agent_response",
+                    "text_delta": "partial without result",
+                },
+            }
+        )
+        + "\n"
+    )
+    trunc_obs = native_observation.collect_agy_observation(
+        conv_id, cwd=fixture_repo, home=isolated_home, stream_log=truncated_log
+    )
+    assert trunc_obs["root"]["turns"][-1]["status"] == "inProgress"
+    assert trunc_obs["root"]["metadata"]["status"]["type"] == "active"
+    with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+        gate.verify_settlement(trunc_obs)
+
+    # 4. Terminal failure / interrupted / error / non-terminal status variants fail closed
+    cases = [
+        (
+            "failed-status",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "FAILED",
+                    "error": "quota exceeded",
+                },
+            },
+            "failed",
+            "quota exceeded",
+        ),
+        (
+            "error-status",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "ERROR",
+                    "message": "tool crash",
+                },
+            },
+            "failed",
+            "tool crash",
+        ),
+        (
+            "cancelled-status",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "CANCELLED",
+                    "response": "",
+                },
+            },
+            "interrupted",
+            "cancelled",
+        ),
+        (
+            "interrupted-status",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "INTERRUPTED",
+                },
+            },
+            "interrupted",
+            "interrupted",
+        ),
+        (
+            "success-with-error",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "SUCCESS",
+                    "error": "hidden failure",
+                },
+            },
+            "failed",
+            "hidden failure",
+        ),
+        (
+            "top-level-error-event",
+            {
+                "event": "error",
+                "error": {
+                    "conversation_id": conv_id,
+                    "message": "transport lost",
+                },
+            },
+            "failed",
+            "transport lost",
+        ),
+        (
+            "non-terminal-result-status",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "IN_PROGRESS",
+                    "response": "still running",
+                },
+            },
+            "inProgress",
+            None,
+        ),
+        (
+            "empty-result-status",
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": conv_id,
+                    "status": "",
+                    "response": "ambiguous",
+                },
+            },
+            "inProgress",
+            None,
+        ),
+    ]
+    for name, payload, expected_status, expected_err in cases:
+        log = tmp_path / f"{name}.jsonl"
+        log.write_text(json.dumps(payload) + "\n")
+        case_obs = native_observation.collect_agy_observation(
+            conv_id, cwd=fixture_repo, home=isolated_home, stream_log=log
+        )
+        turn = case_obs["root"]["turns"][-1]
+        assert turn["status"] == expected_status, name
+        if expected_err is None:
+            assert turn["error"] is None, name
+        else:
+            assert expected_err in turn["error"]["message"].lower(), name
+        with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+            gate.verify_settlement(case_obs)
+        if expected_status in {"failed", "interrupted"}:
+            gate.verify_settlement(case_obs, allow_failed=True)
+
+
+def test_agy_1_5_22_brain_transcript_parsing_and_f3_reset(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    import native_observation
+
+    fixture_repo = tmp_path / "repo"
+    fixture_repo.mkdir()
+    isolated_home = tmp_path / "home"
+    brain_root = isolated_home / ".gemini/antigravity-cli/brain"
+
+    def write_brain(cid: str, records: list[dict]) -> None:
+        logs = brain_root / cid / ".system_generated/logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "transcript.jsonl").write_text(
+            "\n".join(json.dumps(rec) for rec in records) + "\n"
+        )
+
+    # 1. Real AGY 1.5.22 transcript: USER_INPUT (DONE) + PLANNER_RESPONSE (DONE)
+    cid_done = "conv-1522-done"
+    write_brain(
+        cid_done,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "created_at": "2026-12-03T06:00:00Z",
+                "content": "Invoke $aquarium:dev-setup",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "created_at": "2026-12-03T06:00:02Z",
+                "model": "gemini-4-neon-high",
+                "thinking": "must-be-redacted",
+                "content": "OK",
+            },
+        ],
+    )
+    done_obs = native_observation.collect_agy_observation(
+        cid_done, cwd=fixture_repo, home=isolated_home
+    )
+    assert done_obs["root"]["turns"][-1]["status"] == "completed"
+    assert done_obs["root"]["turns"][-1]["error"] is None
+    assert "must-be-redacted" not in json.dumps(done_obs)
+    user_items = [
+        item for item in done_obs["root"]["items"] if item["type"] == "userMessage"
+    ]
+    assert len(user_items) == 1
+    assert user_items[0]["content"] == [
+        {"type": "text", "text": "Invoke $aquarium:dev-setup"}
+    ]
+    assert gate.final_text(done_obs["root"]) == "OK"
+    gate.verify_settlement(done_obs)
+
+    # Mixed mode (real brain + real stream-json) preserves F4 brain item IDs
+    brain_only_ids = [item["id"] for item in done_obs["root"]["items"]]
+    stream_log = tmp_path / "mixed-1522.jsonl"
+    stream_log.write_text(
+        json.dumps(
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": cid_done,
+                    "status": "SUCCESS",
+                    "response": "OK",
+                },
+            }
+        )
+        + "\n"
+    )
+    mixed_obs = native_observation.collect_agy_observation(
+        cid_done, cwd=fixture_repo, home=isolated_home, stream_log=stream_log
+    )
+    assert [item["id"] for item in mixed_obs["root"]["items"]][
+        : len(brain_only_ids)
+    ] == brain_only_ids
+    gate.verify_settlement(mixed_obs)
+
+    # 2. USER_INPUT (DONE) alone MUST NOT count as completed
+    cid_user_only = "conv-1522-user-only"
+    write_brain(
+        cid_user_only,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Reply with exactly OK",
+            }
+        ],
+    )
+    user_only_obs = native_observation.collect_agy_observation(
+        cid_user_only, cwd=fixture_repo, home=isolated_home
+    )
+    assert user_only_obs["root"]["turns"][-1]["status"] == "inProgress"
+    with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+        gate.verify_settlement(user_only_obs)
+
+    # 3. F3 invariant: resumed USER_INPUT resets prior PLANNER_RESPONSE DONE to inProgress
+    cid_resumed = "conv-1522-resumed-partial"
+    write_brain(
+        cid_resumed,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Turn 1",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "content": "Turn 1 complete",
+            },
+            {
+                "step_index": 2,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Turn 2 follow-up",
+            },
+            {
+                "step_index": 3,
+                "source": "MODEL",
+                "type": "PLANNER_RESPONSE",
+                "status": "RUNNING",
+                "content": "Turn 2 partial",
+            },
+        ],
+    )
+    resumed_obs = native_observation.collect_agy_observation(
+        cid_resumed, cwd=fixture_repo, home=isolated_home
+    )
+    assert resumed_obs["root"]["turns"][-1]["status"] == "inProgress"
+    with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+        gate.verify_settlement(resumed_obs)
+
+    # 4. GENERIC (DONE) without PLANNER_RESPONSE stays inProgress; failed/cancelled PLANNER_RESPONSE fail closed
+    cid_generic_only = "conv-1522-generic-only"
+    write_brain(
+        cid_generic_only,
+        [
+            {
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "Run check",
+            },
+            {
+                "step_index": 1,
+                "source": "MODEL",
+                "type": "GENERIC",
+                "status": "DONE",
+                "content": "intermediate note",
+            },
+        ],
+    )
+    generic_obs = native_observation.collect_agy_observation(
+        cid_generic_only, cwd=fixture_repo, home=isolated_home
+    )
+    assert generic_obs["root"]["turns"][-1]["status"] == "inProgress"
+    assert any(
+        item["type"] == "agentMessage" and item["text"] == "intermediate note"
+        for item in generic_obs["root"]["items"]
+    )
+
+    for suffix, raw_status, expected_turn_status in (
+        ("failed", "FAILED", "failed"),
+        ("error", "ERROR", "failed"),
+        ("cancelled", "CANCELLED", "interrupted"),
+        ("interrupted", "INTERRUPTED", "interrupted"),
+    ):
+        cid = f"conv-1522-{suffix}"
+        write_brain(
+            cid,
+            [
+                {
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "content": "Do work",
+                },
+                {
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "status": raw_status,
+                    "content": "aborted",
+                },
+            ],
+        )
+        fail_obs = native_observation.collect_agy_observation(
+            cid, cwd=fixture_repo, home=isolated_home
+        )
+        assert fail_obs["root"]["turns"][-1]["status"] == expected_turn_status
+        assert fail_obs["root"]["turns"][-1]["error"] is not None
+        with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+            gate.verify_settlement(fail_obs)
+        gate.verify_settlement(fail_obs, allow_failed=True)

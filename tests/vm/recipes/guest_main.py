@@ -374,6 +374,45 @@ class Context:
         ).encode("utf-8")
         return hashlib.sha256(canonical).hexdigest()
 
+    @classmethod
+    def _codex_non_aquarium_config_digest(
+        cls, home: Path, marketplace: str
+    ) -> str | None:
+        """Semantic digest of `.codex/config.toml` excluding Aquarium's own entries."""
+        config_path = home / ".codex/config.toml"
+        if not os.path.lexists(config_path):
+            parsed: dict[str, Any] = {}
+        elif config_path.is_symlink() or not config_path.is_file():
+            return None
+        else:
+            try:
+                parsed = tomllib.loads(config_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, UnicodeDecodeError):
+                return None
+        cleaned = cls._strip_volatile_config(parsed)
+        if isinstance(cleaned, dict):
+            marketplaces = cleaned.get("marketplaces")
+            if isinstance(marketplaces, dict):
+                marketplaces = {
+                    k: v for k, v in marketplaces.items() if k != marketplace
+                }
+                if marketplaces:
+                    cleaned["marketplaces"] = marketplaces
+                else:
+                    cleaned.pop("marketplaces", None)
+            plugins = cleaned.get("plugins")
+            plugin_key = f"aquarium@{marketplace}"
+            if isinstance(plugins, dict):
+                plugins = {k: v for k, v in plugins.items() if k != plugin_key}
+                if plugins:
+                    cleaned["plugins"] = plugins
+                else:
+                    cleaned.pop("plugins", None)
+        canonical = json.dumps(
+            cleaned, sort_keys=True, separators=(",", ":"), default=str
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
     def inventory_entries(self) -> list[dict[str, Any]]:
         from tree_digest import TreeDigestError, inventory_entries
 
@@ -448,21 +487,51 @@ class Context:
     def is_agy(self) -> bool:
         return self.host == "agy"
 
+    def prior_supports_agy(self) -> bool:
+        return (
+            self.root / PRIOR_KIND / "plugins/aquarium/.antigravity-plugin/plugin.json"
+        ).is_file()
+
+    def uses_legacy_codex_prior(self) -> bool:
+        return self.is_agy() and not self.prior_supports_agy() and bool(self._codex)
+
     def installed_plugin_dir(self, version: str | None = None) -> Path:
-        host = "agy" if self.is_agy() else self.host
+        if self.is_agy():
+            if (
+                self.uses_legacy_codex_prior()
+                and lib.installed_aquarium_agy(self.require_host_binary("agy")) is None
+            ):
+                resolved = (
+                    version
+                    if version is not None
+                    else self.established_plugin_version()
+                )
+                return lib.installed_plugin_dir(
+                    self.home, "codex", self.marketplace, resolved
+                )
+            host = "agy"
+        else:
+            host = self.host
         resolved = version if version is not None else self.established_plugin_version()
         return lib.installed_plugin_dir(self.home, host, self.marketplace, resolved)
 
     def agy_source_dir(self, kind: str) -> Path:
-        if kind == CANDIDATE_KIND:
-            host_pkg = self.root / "host-artifacts/agy/plugin"
+        if kind == CANDIDATE_KIND and lib.has_sealed_host_artifact(
+            self.root, "agy", self.inputs
+        ):
+            host_pkg = (
+                lib.ensure_host_artifact(self.root, "agy", self.inputs) / "plugin"
+            )
             if host_pkg.is_dir():
                 return host_pkg
         return self.root / kind / "plugins/aquarium"
 
     def installed_aquarium_row(self) -> dict[str, Any] | None:
         if self.is_agy():
-            return lib.installed_aquarium_agy(self.require_host_binary("agy"))
+            row = lib.installed_aquarium_agy(self.require_host_binary("agy"))
+            if row is not None or not self.uses_legacy_codex_prior():
+                return row
+            return lib.installed_aquarium(self.codex, self.marketplace)
         return lib.installed_aquarium(self.codex, self.marketplace)
 
     def remove_installed_plugin(self) -> Any:
@@ -472,18 +541,28 @@ class Context:
 
     def primary_host_registration(self) -> str | dict[str, Any] | None:
         if self.is_agy():
-            version = self.established_plugin_version()
-            if version == self.dev_version.removeprefix(
-                "v"
-            ) and lib._harness_directory_owned(self.home, CANDIDATE_KIND):
-                return str(self.marketplace_path(CANDIDATE_KIND))
-            if version == self.inputs["prior"][
-                "version"
-            ] and lib._harness_directory_owned(self.home, PRIOR_KIND):
-                return str(self.marketplace_path(PRIOR_KIND))
-            row = self.installed_aquarium_row()
-            if isinstance(row, dict) and isinstance(row.get("source"), str):
-                return row["source"]
+            agy_row = lib.installed_aquarium_agy(self.require_host_binary("agy"))
+            if agy_row is not None:
+                version = (
+                    agy_row["version"]
+                    if isinstance(agy_row.get("version"), str)
+                    else None
+                )
+                if version == self.dev_version.removeprefix(
+                    "v"
+                ) and lib._harness_directory_owned(self.home, CANDIDATE_KIND):
+                    return str(self.marketplace_path(CANDIDATE_KIND))
+                if (
+                    not self.uses_legacy_codex_prior()
+                    and version == self.inputs["prior"]["version"]
+                    and lib._harness_directory_owned(self.home, PRIOR_KIND)
+                ):
+                    return str(self.marketplace_path(PRIOR_KIND))
+                if isinstance(agy_row.get("source"), str):
+                    return agy_row["source"]
+                return None
+            if self.uses_legacy_codex_prior():
+                return lib.marketplace_registrations(self.codex).get(self.marketplace)
             return None
         return lib.marketplace_registrations(self.codex).get(self.marketplace)
 
@@ -507,6 +586,48 @@ class Context:
     def ensure_prior_stable(
         self, ledger: lib.RunLedger, *, predecessors: tuple[str, ...] = ()
     ) -> dict[str, Any]:
+        if self.uses_legacy_codex_prior():
+            agy_bin = self.require_host_binary("agy")
+            if lib.installed_aquarium_agy(agy_bin) is not None:
+                result = self.remove_installed_plugin()
+                if result.returncode != 0:
+                    raise lib.RecipeError(
+                        f"AGY candidate plugin removal failed: {result.stderr[-300:]}"
+                    )
+            if lib._harness_directory_owned(self.home, CANDIDATE_KIND):
+                lib.remove_owned_agy_source(self.home, CANDIDATE_KIND, ledger)
+            lib.establish_marketplace(
+                self.codex,
+                self.home,
+                self.root / PRIOR_KIND,
+                PRIOR_KIND,
+                ledger,
+                self.marketplace,
+                declared_predecessors=predecessors,
+            )
+            if (
+                lib.installed_aquarium(self.codex, self.marketplace) is None
+                or self.established_plugin_version() != self.inputs["prior"]["version"]
+            ):
+                if lib.installed_aquarium(self.codex, self.marketplace) is not None:
+                    lib.plugin_remove(self.codex, "aquarium", self.marketplace)
+                result = lib.plugin_add(self.codex, "aquarium", self.marketplace)
+                if result.returncode != 0:
+                    raise lib.RecipeError(
+                        f"plugin installation failed: {result.stderr[-400:]}"
+                    )
+            if self.established_plugin_version() != self.inputs["prior"]["version"]:
+                raise lib.RecipeError(
+                    f"prior stable {self.inputs['prior']['version']} is not installed"
+                )
+            observation = lib.observe_install(
+                self.python, self.prior_source, self.home, ledger
+            )
+            return {
+                "prior_version": self.inputs["prior"]["version"],
+                "prior_host": "codex",
+                "runtime_observation": observation,
+            }
         if self.is_agy():
             staged_prior = lib.establish_agy_source(
                 self.home, self.agy_source_dir(PRIOR_KIND), PRIOR_KIND, ledger
@@ -560,7 +681,7 @@ class Context:
             staged_candidate = lib.establish_agy_source(
                 self.home, self.agy_source_dir(CANDIDATE_KIND), CANDIDATE_KIND, ledger
             )
-            if self.installed_aquarium_row() is not None:
+            if lib.installed_aquarium_agy(self.require_host_binary("agy")) is not None:
                 self.remove_installed_plugin()
             self.install_plugin(source=staged_candidate, kind=CANDIDATE_KIND)
             if self.established_plugin_version() != self.dev_version.removeprefix("v"):
@@ -591,7 +712,8 @@ class Context:
         if self.is_agy():
             if (
                 lib._harness_directory_owned(self.home, CANDIDATE_KIND)
-                and self.installed_aquarium_row() is not None
+                and lib.installed_aquarium_agy(self.require_host_binary("agy"))
+                is not None
             ):
                 result = self.remove_installed_plugin()
                 report["plugin_removed"] = result.returncode == 0
@@ -652,6 +774,13 @@ def normalize_foreign_registration(context: Context) -> dict[str, Any]:
     if context.is_agy():
         agy_bin = context.require_host_binary("agy")
         evidence = lib.record_foreign_agy_registration(agy_bin, context.home)
+        legacy_codex = (
+            lib.record_foreign_registration(context.codex, context.marketplace)
+            if context.uses_legacy_codex_prior()
+            else None
+        )
+        if legacy_codex is not None:
+            evidence["legacy_codex"] = legacy_codex
         preimage = lib.write_document(
             lib.results_directory("baseline") / "pre-normalization.json", evidence
         )
@@ -662,6 +791,23 @@ def normalize_foreign_registration(context: Context) -> dict[str, Any]:
                     raise lib.RecipeError(
                         f"normalization plugin removal failed: {result.stderr[-300:]}"
                     )
+            if legacy_codex is not None:
+                if legacy_codex["installed_row"] is not None:
+                    result = lib.plugin_remove(
+                        context.codex, "aquarium", context.marketplace
+                    )
+                    if result.returncode != 0:
+                        raise lib.RecipeError(
+                            f"normalization legacy Codex plugin removal failed: {result.stderr[-300:]}"
+                        )
+                if legacy_codex["source"] is not None:
+                    result = lib.marketplace_unregister(
+                        context.codex, context.marketplace
+                    )
+                    if result.returncode != 0:
+                        raise lib.RecipeError(
+                            f"normalization legacy Codex marketplace removal failed: {result.stderr[-300:]}"
+                        )
         except lib.RecipeError:
             raise lib.RecipeError(
                 "normalization of the recorded pre-normalization.json target failed: "
@@ -671,6 +817,8 @@ def normalize_foreign_registration(context: Context) -> dict[str, Any]:
             raise lib.RecipeError(
                 "AGY aquarium plugin is still installed after normalization"
             )
+        if legacy_codex is not None:
+            lib.assert_registration(context.codex, context.marketplace, None)
         return evidence
     evidence = lib.record_foreign_registration(context.codex, context.marketplace)
     preimage = lib.write_document(
@@ -764,6 +912,12 @@ def run_baseline(context: Context) -> int:
                 consumer_cleanup="unverified",
             )
     before = context.snapshot("baseline", "before", profile="stable")
+    uses_legacy_codex = context.uses_legacy_codex_prior()
+    codex_cfg_before = (
+        Context._codex_non_aquarium_config_digest(context.home, context.marketplace)
+        if uses_legacy_codex
+        else None
+    )
     normalization = normalize_foreign_registration(context)
     try:
         # Every failure after normalization references the persisted
@@ -779,15 +933,36 @@ def run_baseline(context: Context) -> int:
                 != context.inputs["prior"]["version"]
             ):
                 raise lib.RecipeError("AGY prior stable plugin is not installed")
+            if uses_legacy_codex:
+                expected_reg = str(context.marketplace_path(PRIOR_KIND))
+                actual_reg = context.primary_host_registration()
+                if actual_reg != expected_reg:
+                    raise lib.RecipeError(
+                        f"legacy Codex prior stable registration differs from {expected_reg}: {actual_reg}"
+                    )
         else:
             lib.assert_registration(
                 context.codex,
                 context.marketplace,
                 str(context.marketplace_path(PRIOR_KIND)),
             )
-        violations = lib.postcondition_violations(
-            before, after, allowed_runtime_changes
+        codex_cfg_after = (
+            Context._codex_non_aquarium_config_digest(context.home, context.marketplace)
+            if uses_legacy_codex
+            else None
         )
+        allow_codex_config = (
+            uses_legacy_codex
+            and codex_cfg_before is not None
+            and codex_cfg_after == codex_cfg_before
+        )
+
+        def baseline_allowed(scope: str, path: str) -> bool:
+            if allow_codex_config and path == ".codex/config.toml":
+                return True
+            return allowed_runtime_changes(scope, path)
+
+        violations = lib.postcondition_violations(before, after, baseline_allowed)
     except lib.RecipeError as error:
         return lib.finish(
             "baseline",
@@ -871,7 +1046,12 @@ def install_cleanup_problems(
     preserved.
     """
     problems: list[str] = []
-    if _ctx_installed_aquarium_row(context) is not None:
+    installed_row = (
+        lib.installed_aquarium_agy(context.require_host_binary("agy"))
+        if _ctx_is_agy(context)
+        else _ctx_installed_aquarium_row(context)
+    )
+    if installed_row is not None:
         problems.append(f"candidate plugin still installed for {context.marketplace}")
     if not _ctx_is_agy(context):
         try:
@@ -933,15 +1113,6 @@ def run_install(context: Context) -> int:
         installed_cache,
     )
     discovery_observation = discovery(context, context.root / "install-fixture")
-    context.install_candidate_runtime(ledger)
-    ledger.save()
-    context.snapshot("install", "candidate")
-    cleanup = context.remove_candidate_state(ledger)
-    cleanup_problems = install_cleanup_problems(context, ledger, cleanup)
-    after = context.snapshot("install", "post_cleanup")
-    violations = lib.postcondition_violations(before, after, allowed_runtime_changes)
-    outcome = "pass" if not violations and not cleanup_problems else "fail"
-    consumer_cleanup = "failed" if violations or cleanup_problems else "verified"
     if context.is_agy():
         skills_dir = installed_cache / "skills"
         discovery_skills = (
@@ -962,6 +1133,15 @@ def run_install(context: Context) -> int:
             for skill in row.get("skills", [])
             if skill.get("name", "").startswith("aquarium:")
         )
+    context.install_candidate_runtime(ledger)
+    ledger.save()
+    context.snapshot("install", "candidate")
+    cleanup = context.remove_candidate_state(ledger)
+    cleanup_problems = install_cleanup_problems(context, ledger, cleanup)
+    after = context.snapshot("install", "post_cleanup")
+    violations = lib.postcondition_violations(before, after, allowed_runtime_changes)
+    outcome = "pass" if not violations and not cleanup_problems else "fail"
+    consumer_cleanup = "failed" if violations or cleanup_problems else "verified"
     return lib.finish(
         "install",
         outcome,

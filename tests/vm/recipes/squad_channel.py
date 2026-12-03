@@ -87,10 +87,24 @@ def observe_environment(context, phase):
             "Installed Aquarium skill tree differs from its seal", "incomplete"
         )
     host = getattr(context, "host", "codex")
-    host_bundle_dir = context.root / "host-artifacts" / host
-    if candidate and host == "agy" and (host_bundle_dir / "plugin").is_dir():
+    host_bundle_dir = (
+        lib.ensure_host_artifact(context.root, host, context.inputs)
+        if candidate
+        and lib.has_sealed_host_artifact(context.root, host, context.inputs)
+        else None
+    )
+    if (
+        candidate
+        and host == "agy"
+        and host_bundle_dir is not None
+        and (host_bundle_dir / "plugin").is_dir()
+    ):
         bundle = host_bundle_dir / "plugin"
-    elif candidate and (host_bundle_dir / "marketplace/plugins/aquarium").is_dir():
+    elif (
+        candidate
+        and host_bundle_dir is not None
+        and (host_bundle_dir / "marketplace/plugins/aquarium").is_dir()
+    ):
         bundle = host_bundle_dir / "marketplace/plugins/aquarium"
     else:
         bundle = (

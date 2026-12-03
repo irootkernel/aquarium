@@ -13,12 +13,14 @@ import importlib.util
 import json
 import os
 import platform
+import posixpath
 import re
 import shutil
 import signal
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -41,6 +43,7 @@ EVIDENCE_ARCHIVE_SCHEMA = "aquarium.vm-evidence-archive/v1"
 EVIDENCE_ARCHIVE_BYTES_BOUND = 32 * 1024 * 1024
 EVIDENCE_TOTAL_BYTES_BOUND = 256 * 1024 * 1024
 SKILL_TREE_DIGEST_ALGORITHM = "aquarium-skill-tree-sha256/v1"
+SUPPORTED_HOST_ARTIFACTS = frozenset({"agy", "claude", "codex", "zcode"})
 
 
 class RecipeError(RuntimeError):
@@ -247,6 +250,197 @@ def guard(
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def has_sealed_host_artifact(
+    root: Path, host: str, inputs: dict[str, Any] | None = None
+) -> bool:
+    """Return True if a sealed host artifact (dir, archive, or inputs pin) exists."""
+    if host not in SUPPORTED_HOST_ARTIFACTS:
+        return False
+    artifacts_root = Path(root) / "host-artifacts"
+    if os.path.lexists(artifacts_root / host) or os.path.lexists(
+        artifacts_root / f"{host}.tar.gz"
+    ):
+        return True
+    if isinstance(inputs, dict):
+        for key in ("host_artifact_archive_sha256", "host_artifact_tree_sha256"):
+            mapping = inputs.get(key)
+            if isinstance(mapping, dict) and host in mapping:
+                return True
+    return False
+
+
+def ensure_host_artifact(
+    root: Path, host: str, inputs: dict[str, Any] | None = None
+) -> Path:
+    """Verify and (when sealed as `.tar.gz`) safely unpack `host-artifacts/<host>`."""
+    root_path = Path(root)
+    if root_path.is_symlink() or not root_path.is_dir():
+        raise RecipeError(
+            f"unsafe or missing host-artifacts root: {root_path}", "incomplete"
+        )
+    if not isinstance(host, str) or host not in SUPPORTED_HOST_ARTIFACTS:
+        raise RecipeError(f"unsupported host artifact name: {host!r}", "incomplete")
+    artifacts_root = root_path / "host-artifacts"
+    if artifacts_root.is_symlink() or (
+        artifacts_root.exists() and not artifacts_root.is_dir()
+    ):
+        raise RecipeError("unsafe host-artifacts directory", "incomplete")
+    target = artifacts_root / host
+    tar_path = artifacts_root / f"{host}.tar.gz"
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        raise RecipeError(
+            f"unsafe {host} host artifact directory: {target}", "incomplete"
+        )
+    if tar_path.is_symlink():
+        raise RecipeError(
+            f"unsafe symlinked {host} host artifact archive: {tar_path}", "incomplete"
+        )
+    expected_tree = (
+        inputs.get("host_artifact_tree_sha256", {}).get(host)
+        if isinstance(inputs, dict)
+        and isinstance(inputs.get("host_artifact_tree_sha256"), dict)
+        else None
+    )
+
+    def _verify_tree(directory: Path) -> None:
+        try:
+            actual_tree = tree_sha256_from_directory(directory)
+        except TreeDigestError as error:
+            raise RecipeError(
+                f"sealed {host} candidate artifact tree is unsafe: {error}",
+                "incomplete",
+            ) from error
+        if expected_tree is not None and actual_tree != expected_tree:
+            raise RecipeError(
+                f"sealed {host} candidate artifact digest differs from inputs.json",
+                "incomplete",
+            )
+
+    # Case A: unpacked directory already present.
+    if target.is_dir():
+        if not target.resolve().is_relative_to(root_path.resolve()):
+            raise RecipeError(
+                f"unsafe {host} host artifact path escapes root: {target}", "incomplete"
+            )
+        _verify_tree(target)
+        return target
+
+    # Case B: sealed `.tar.gz` archive present.
+    if tar_path.is_file():
+        if not tar_path.resolve().is_relative_to(root_path.resolve()):
+            raise RecipeError(
+                f"unsafe {host} host artifact archive escapes root: {tar_path}",
+                "incomplete",
+            )
+        expected_archive = (
+            inputs.get("host_artifact_archive_sha256", {}).get(host)
+            if isinstance(inputs, dict)
+            and isinstance(inputs.get("host_artifact_archive_sha256"), dict)
+            else None
+        )
+        if not isinstance(expected_archive, str) or not expected_archive:
+            raise RecipeError(
+                f"missing host_artifact_archive_sha256 pin for sealed {host} archive",
+                "incomplete",
+            )
+        if sha256_file(tar_path) != expected_archive:
+            raise RecipeError(
+                f"sealed {host} archive digest differs from inputs.json",
+                "incomplete",
+            )
+        stage = Path(
+            tempfile.mkdtemp(prefix=f".{host}-extract-", dir=str(artifacts_root))
+        )
+        try:
+            try:
+                with tarfile.open(tar_path, mode="r:gz") as archive:
+                    for member in archive.getmembers():
+                        if (
+                            member.issym()
+                            or member.islnk()
+                            or member.isdev()
+                            or member.ischr()
+                            or member.isblk()
+                            or member.isfifo()
+                            or not (member.isdir() or member.isreg())
+                        ):
+                            raise RecipeError(
+                                f"unsafe non-regular member in {host} archive: {member.name}",
+                                "incomplete",
+                            )
+                        raw_name = member.name
+                        if (
+                            not raw_name
+                            or "\x00" in raw_name
+                            or "\\" in raw_name
+                            or raw_name.startswith("/")
+                        ):
+                            raise RecipeError(
+                                f"unsafe member path in {host} archive: {raw_name}",
+                                "incomplete",
+                            )
+                        if ".." in raw_name.split("/"):
+                            raise RecipeError(
+                                f"path traversal in {host} archive: {raw_name}",
+                                "incomplete",
+                            )
+                        norm = posixpath.normpath(raw_name)
+                        if member.isdir() and norm == ".":
+                            continue
+                        if (
+                            norm in {".", ".."}
+                            or norm.startswith(("/", "../"))
+                            or "__pycache__" in norm.split("/")
+                        ):
+                            raise RecipeError(
+                                f"unsafe normalized path in {host} archive: {raw_name}",
+                                "incomplete",
+                            )
+                        dest = stage / norm
+                        if not dest.resolve().is_relative_to(stage.resolve()):
+                            raise RecipeError(
+                                f"member escapes extraction root in {host} archive: {raw_name}",
+                                "incomplete",
+                            )
+                        if member.isdir():
+                            dest.mkdir(parents=True, exist_ok=True)
+                        else:
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            extracted = archive.extractfile(member)
+                            if extracted is None:
+                                raise RecipeError(
+                                    f"unreadable member in {host} archive: {raw_name}",
+                                    "incomplete",
+                                )
+                            with extracted, dest.open("wb") as out:
+                                shutil.copyfileobj(extracted, out)
+                            dest.chmod(0o755 if (member.mode & 0o111) else 0o644)
+            except (tarfile.TarError, OSError) as error:
+                raise RecipeError(
+                    f"failed to extract sealed {host} archive: {error}", "incomplete"
+                ) from error
+            _verify_tree(stage)
+            try:
+                os.rename(stage, target)
+            except OSError:
+                if target.is_symlink() or not target.is_dir():
+                    raise RecipeError(
+                        f"cannot place extracted {host} host artifact at {target}",
+                        "incomplete",
+                    ) from None
+                _verify_tree(target)
+        finally:
+            if stage.exists():
+                shutil.rmtree(stage, ignore_errors=True)
+        return target
+
+    # Case C: neither unpacked dir nor archive present.
+    raise RecipeError(
+        f"missing sealed {host} candidate artifact under host-artifacts/{host}",
+        "incomplete",
+    )
 
 
 def verify_sealed_inputs(root: Path) -> dict[str, Any]:

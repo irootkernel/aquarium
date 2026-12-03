@@ -785,8 +785,14 @@ def plugin_verified(context, profile_name):
     path = lib.installed_plugin_dir(context.home, host, context.marketplace, version)
     payload.physical(path)
     relative = "prior-artifact" if profile_name == "stable" else "artifact"
-    agy_sealed = context.root / "host-artifacts/agy/plugin"
-    if profile_name != "stable" and host == "agy" and agy_sealed.is_dir():
+    agy_sealed = (
+        lib.ensure_host_artifact(context.root, "agy", context.inputs) / "plugin"
+        if profile_name != "stable"
+        and host == "agy"
+        and lib.has_sealed_host_artifact(context.root, "agy", context.inputs)
+        else None
+    )
+    if agy_sealed is not None and agy_sealed.is_dir():
         sealed = agy_sealed
     else:
         sealed = context.root / relative / "plugins/aquarium"
@@ -916,10 +922,15 @@ def approved_marketplace(context, kind):
         if callable(getattr(context, "agy_source_dir", None)):
             expected_source = context.agy_source_dir(kind)
         else:
-            host_pkg = context.root / "host-artifacts/agy/plugin"
+            host_pkg = (
+                lib.ensure_host_artifact(context.root, "agy", context.inputs) / "plugin"
+                if kind == "artifact"
+                and lib.has_sealed_host_artifact(context.root, "agy", context.inputs)
+                else None
+            )
             expected_source = (
                 host_pkg
-                if kind == "artifact" and host_pkg.is_dir()
+                if host_pkg is not None and host_pkg.is_dir()
                 else sealed_envelope / "plugins/aquarium"
             )
         if not expected_source.is_dir():

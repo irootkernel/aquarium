@@ -989,18 +989,37 @@ def oracle(python, repository, *, uppercase=True, repeat=False):
     return outcomes
 
 
+def _load_native_observation():
+    try:
+        import native_observation
+
+        return native_observation
+    except ModuleNotFoundError:
+        sibling = Path(__file__).resolve().with_name("native_observation.py")
+        spec = importlib.util.spec_from_file_location(
+            "aquarium_acceptance_native_observation", sibling
+        )
+        if spec is None or spec.loader is None:
+            raise GateError(f"native_observation module unavailable: {sibling}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+
 def thread_id(log, *, missing_ok=False):
+    extract = _load_native_observation().extract_agy_conversation_id
     for line in Path(log).read_text().splitlines():
         try:
             item = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if not isinstance(item, dict):
+            continue
         if item.get("type") == "thread.started" and item.get("thread_id"):
             return item["thread_id"]
-        for key in ("conversation_id", "session_id", "thread_id"):
-            value = item.get(key)
-            if isinstance(value, str) and value:
-                return value
+        value = extract(item)
+        if value:
+            return value
     if missing_ok:
         return None
     raise GateError(f"native invocation has no public thread handle: {log}")

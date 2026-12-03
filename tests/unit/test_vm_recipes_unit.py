@@ -5175,3 +5175,162 @@ def test_migrated_handoff_assertions_haepari_env_and_document_update_discovery(
     # 4) Real document-update skill discovery via guest_main._declared_skill_name.
     doc_update_dir = REPOSITORY / "plugins/aquarium/skills/document-update"
     assert guest_main._declared_skill_name(doc_update_dir) == "document-update"
+
+
+def test_ensure_host_artifact_tar_gz_extraction_and_fail_closed(tmp_path, monkeypatch):
+    import gzip
+    import io
+    import stat
+    import tarfile
+    from types import SimpleNamespace
+
+    import four_host_qualification as fhq
+    import recipe_lib as lib
+
+    spec = importlib.util.spec_from_file_location(
+        "vm_host_bundle_for_recipes", REPOSITORY / "tests/vm/host_bundle.py"
+    )
+    assert spec is not None and spec.loader is not None
+    host_bundle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(host_bundle)
+
+    # 1. Deterministic pack -> safe extract preserves modes and matches tree_sha256.
+    src_dir = tmp_path / "src/agy"
+    (src_dir / "plugin/scripts").mkdir(parents=True)
+    (src_dir / "plugin/manifest.json").write_text('{"name":"aquarium"}\n')
+    script = src_dir / "plugin/scripts/run.sh"
+    script.write_text("#!/bin/sh\necho ok\n")
+    script.chmod(0o755)
+    expected_tree = lib.tree_sha256_from_directory(src_dir)
+
+    root = tmp_path / "job-root"
+    tar_path = root / "host-artifacts/agy.tar.gz"
+    archive_sha = host_bundle._pack_host_artifact_tar_gz(src_dir, tar_path)
+    inputs = {
+        "host_artifact_archive_sha256": {"agy": archive_sha},
+        "host_artifact_tree_sha256": {"agy": expected_tree},
+    }
+
+    extracted = lib.ensure_host_artifact(root, "agy", inputs)
+    assert extracted == root / "host-artifacts/agy"
+    assert (extracted / "plugin/manifest.json").read_text() == '{"name":"aquarium"}\n'
+    assert stat.S_IMODE((extracted / "plugin/scripts/run.sh").stat().st_mode) == 0o755
+    assert stat.S_IMODE((extracted / "plugin/manifest.json").stat().st_mode) == 0o644
+    assert lib.tree_sha256_from_directory(extracted) == expected_tree
+    # Subsequent call hits Case A (already extracted dir) and verifies tree digest cleanly.
+    assert lib.ensure_host_artifact(root, "agy", inputs) == extracted
+
+    # Case A mismatch fails closed.
+    with pytest.raises(lib.RecipeError, match="differs from inputs.json"):
+        lib.ensure_host_artifact(
+            root, "agy", {"host_artifact_tree_sha256": {"agy": "0" * 64}}
+        )
+
+    # Case B: missing archive pin and archive digest mismatch fail closed.
+    root_bad_pin = tmp_path / "job-bad-pin"
+    host_bundle._pack_host_artifact_tar_gz(
+        src_dir, root_bad_pin / "host-artifacts/agy.tar.gz"
+    )
+    with pytest.raises(lib.RecipeError, match="missing host_artifact_archive_sha256"):
+        lib.ensure_host_artifact(root_bad_pin, "agy", {})
+    with pytest.raises(lib.RecipeError, match="archive digest differs"):
+        lib.ensure_host_artifact(
+            root_bad_pin,
+            "agy",
+            {"host_artifact_archive_sha256": {"agy": "0" * 64}},
+        )
+    with pytest.raises(lib.RecipeError, match="differs from inputs.json"):
+        lib.ensure_host_artifact(
+            root_bad_pin,
+            "agy",
+            {
+                "host_artifact_archive_sha256": {"agy": archive_sha},
+                "host_artifact_tree_sha256": {"agy": "0" * 64},
+            },
+        )
+    assert not (root_bad_pin / "host-artifacts/agy").exists()
+
+    # Case B: malicious tar members (symlink, hardlink, .., absolute path) fail closed.
+    def make_malicious_tar(dest: Path, builder_fn) -> str:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with (
+            dest.open("wb") as raw,
+            gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz,
+            tarfile.TarFile(fileobj=gz, mode="w") as tf,
+        ):
+            builder_fn(tf)
+        return lib.sha256_file(dest)
+
+    def add_symlink(tf):
+        info = tarfile.TarInfo("plugin/link")
+        info.type = tarfile.SYMTYPE
+        info.linkname = "/etc/passwd"
+        tf.addfile(info)
+
+    def add_hardlink(tf):
+        info = tarfile.TarInfo("plugin/hard")
+        info.type = tarfile.LNKTYPE
+        info.linkname = "plugin/manifest.json"
+        tf.addfile(info)
+
+    def add_traversal(tf):
+        info = tarfile.TarInfo("../escape.txt")
+        info.size = 3
+        tf.addfile(info, io.BytesIO(b"bad"))
+
+    def add_absolute(tf):
+        info = tarfile.TarInfo("/tmp/escape.txt")
+        info.size = 3
+        tf.addfile(info, io.BytesIO(b"bad"))
+
+    for label, fn, pattern in (
+        ("symlink", add_symlink, "unsafe non-regular member"),
+        ("hardlink", add_hardlink, "unsafe non-regular member"),
+        ("traversal", add_traversal, "path traversal"),
+        ("absolute", add_absolute, "unsafe member path"),
+    ):
+        mal_root = tmp_path / f"mal-{label}"
+        mal_tar = mal_root / "host-artifacts/agy.tar.gz"
+        mal_sha = make_malicious_tar(mal_tar, fn)
+        with pytest.raises(lib.RecipeError, match=pattern):
+            lib.ensure_host_artifact(
+                mal_root,
+                "agy",
+                {"host_artifact_archive_sha256": {"agy": mal_sha}},
+            )
+        assert not (mal_root / "host-artifacts/agy").exists()
+
+    # Symlinked archive file and missing artifact fail closed.
+    sym_root = tmp_path / "sym-archive"
+    (sym_root / "host-artifacts").mkdir(parents=True)
+    (sym_root / "host-artifacts/agy.tar.gz").symlink_to(tar_path)
+    with pytest.raises(lib.RecipeError, match="unsafe symlinked"):
+        lib.ensure_host_artifact(sym_root, "agy", inputs)
+
+    empty_root = tmp_path / "empty-root"
+    empty_root.mkdir()
+    with pytest.raises(lib.RecipeError, match="missing sealed agy"):
+        lib.ensure_host_artifact(empty_root, "agy", {})
+
+    # four_host_qualification.observe_sealed_host_artifacts unpacks all 4 `.tar.gz` archives cleanly.
+    fhq_root = tmp_path / "fhq-tar-root"
+    fhq_inputs: dict[str, dict[str, str]] = {
+        "host_artifact_archive_sha256": {},
+        "host_artifact_tree_sha256": {},
+    }
+    for host in fhq.HOST_NAMES:
+        h_src = tmp_path / f"fhq-src/{host}"
+        h_src.mkdir(parents=True)
+        (h_src / "marker.txt").write_text(f"sealed-{host}\n")
+        fhq_inputs["host_artifact_tree_sha256"][host] = lib.tree_sha256_from_directory(
+            h_src
+        )
+        fhq_inputs["host_artifact_archive_sha256"][host] = (
+            host_bundle._pack_host_artifact_tar_gz(
+                h_src, fhq_root / "host-artifacts" / f"{host}.tar.gz"
+            )
+        )
+    observed = fhq.observe_sealed_host_artifacts(
+        SimpleNamespace(root=fhq_root, inputs=fhq_inputs)
+    )
+    assert observed == fhq_inputs["host_artifact_tree_sha256"]

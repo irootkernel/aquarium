@@ -699,8 +699,17 @@ def run(context, phase, case=None):
                 installed = lib.installed_plugin_dir(
                     context.home, host, context.marketplace, version
                 )
-                agy_bundle = context.root / "host-artifacts/agy/plugin"
-                if active and host == "agy" and agy_bundle.is_dir():
+                agy_bundle = (
+                    lib.ensure_host_artifact(context.root, "agy", context.inputs)
+                    / "plugin"
+                    if active
+                    and host == "agy"
+                    and lib.has_sealed_host_artifact(
+                        context.root, "agy", context.inputs
+                    )
+                    else None
+                )
+                if agy_bundle is not None and agy_bundle.is_dir():
                     bundle = agy_bundle
                 else:
                     bundle = (
