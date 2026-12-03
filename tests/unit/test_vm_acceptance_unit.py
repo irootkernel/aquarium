@@ -3369,3 +3369,206 @@ def test_invoke_agy_writes_last_message_from_stream_json(tmp_path, monkeypatch):
     last_file = tmp_path / "operations/runtime-update/000.last"
     assert last_file.is_file()
     assert "Concrete proposal awaiting approval." in last_file.read_text()
+
+
+def test_collect_agy_observation_attaches_brain_turn_items_with_stream_logs(
+    tmp_path, monkeypatch
+):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    import native_observation
+
+    home = tmp_path / "home"
+    plugin = home / ".gemini/config/plugins/aquarium"
+    plugin.mkdir(parents=True)
+    repo = tmp_path / "candidate-fixtures/task"
+    (repo / ".podway/procedures").mkdir(parents=True)
+    for proc in gate.PROCEDURES:
+        (repo / ".podway/procedures" / proc).write_text("name: proc\n")
+
+    conv_id = "conv-agy-turns-1"
+    logs_dir = (
+        home / ".gemini/antigravity-cli/brain" / conv_id / ".system_generated/logs"
+    )
+    logs_dir.mkdir(parents=True)
+    brain_records = [
+        {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "content": "Invoke $aquarium:dev-setup",
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "content": "",
+            "tool_calls": [
+                {
+                    "name": "run_command",
+                    "args": {
+                        "CommandLine": json.dumps(
+                            f"python3 -I {plugin}/tools/aquarium-python/runtime.py inspect"
+                        )
+                    },
+                }
+            ],
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "content": "Command exited with code 0.\n",
+        },
+        {
+            "step_index": 3,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "content": "Concrete proposal awaiting approval.",
+        },
+        {
+            "step_index": 4,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "content": "Approved.",
+        },
+        {
+            "step_index": 5,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "content": "",
+            "tool_calls": [
+                {
+                    "name": "run_command",
+                    "args": {
+                        "CommandLine": json.dumps(
+                            f"python3 -I {plugin}/skills/dev-setup/scripts/inspect_tools.py"
+                        )
+                    },
+                }
+            ],
+        },
+        {
+            "step_index": 6,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "content": "Command exited with code 0.\n",
+        },
+        {
+            "step_index": 7,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "content": "Setup applied.",
+        },
+    ]
+    (logs_dir / "transcript.jsonl").write_text(
+        "\n".join(json.dumps(rec) for rec in brain_records) + "\n"
+    )
+
+    stream0 = tmp_path / "000.jsonl"
+    stream0.write_text(
+        "\n".join(
+            [
+                json.dumps({"event": "init", "conversation_id": conv_id}),
+                json.dumps(
+                    {
+                        "event": "result",
+                        "turn_id": "turn-0",
+                        "result": {"response": "Concrete proposal awaiting approval."},
+                    }
+                ),
+            ]
+        )
+        + "\n"
+    )
+    stream1 = tmp_path / "001.jsonl"
+    stream1.write_text(
+        "\n".join(
+            [
+                json.dumps({"event": "init", "conversation_id": conv_id}),
+                json.dumps(
+                    {
+                        "event": "result",
+                        "turn_id": "turn-1",
+                        "result": {"response": "Setup applied."},
+                    }
+                ),
+            ]
+        )
+        + "\n"
+    )
+
+    # 1-turn observation: brain_records falls back cleanly to turns[-1]["items"] without duplicates
+    obs1 = native_observation.collect_agy_observation(
+        conv_id, cwd=repo, home=home, stream_logs=[stream0]
+    )
+    t0_cmds = [
+        i
+        for i in obs1["root"]["turns"][0]["items"]
+        if i.get("type") == "commandExecution"
+    ]
+    assert len(t0_cmds) == 2
+    root_ids1 = [i["id"] for i in obs1["root"]["items"]]
+    assert len(root_ids1) == len(set(root_ids1))
+
+    # 2-turn observation: brain turns split 1:1 across turn-0 and turn-1 and satisfy gate.verify_setup
+    obs2 = native_observation.collect_agy_observation(
+        conv_id, cwd=repo, home=home, stream_logs=[stream0, stream1]
+    )
+    assert [t["id"] for t in obs2["root"]["turns"]] == ["turn-0", "turn-1"]
+    turn0_cmds = [
+        i
+        for i in obs2["root"]["turns"][0]["items"]
+        if i.get("type") == "commandExecution"
+    ]
+    turn1_cmds = [
+        i
+        for i in obs2["root"]["turns"][1]["items"]
+        if i.get("type") == "commandExecution"
+    ]
+    assert [c["command"] for c in turn0_cmds] == [
+        f"python3 -I {plugin}/tools/aquarium-python/runtime.py inspect"
+    ]
+    assert [c["command"] for c in turn1_cmds] == [
+        f"python3 -I {plugin}/skills/dev-setup/scripts/inspect_tools.py"
+    ]
+    root_ids2 = [i["id"] for i in obs2["root"]["items"]]
+    assert len(root_ids2) == len(set(root_ids2))
+
+    fake_agy = tmp_path / "fake-agy"
+    fake_agy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "if sys.argv[1:3] == ['plugin', 'list']:\n"
+        "    print(json.dumps([{'name': 'aquarium', 'version': '0.1.24'}]))\n"
+        "else:\n"
+        "    print(json.dumps({'valid': True}))\n"
+    )
+    fake_agy.chmod(0o755)
+    monkeypatch.setenv("AQUARIUM_GUEST_HOME", str(home))
+    request = {
+        "host": "agy",
+        "tools": {
+            "agy": str(fake_agy),
+            "podway": "/tools/podway",
+            "python": sys.executable,
+        },
+        "separate_candidate_fixtures": True,
+    }
+    verified = gate.verify_setup(
+        request,
+        tmp_path,
+        "task",
+        conv_id,
+        plugin=plugin,
+        stream_logs=[stream0, stream1],
+    )
+    assert verified["thread_id"] == conv_id
+    assert verified["completed_turn_ids"] == ["turn-0", "turn-1"]

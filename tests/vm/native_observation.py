@@ -1316,6 +1316,22 @@ def _brain_terminal_state(
     return turn_id, terminal_status, terminal_error
 
 
+def _split_agy_brain_item_turns(
+    items: list[dict[str, Any]],
+) -> list[list[dict[str, Any]]]:
+    turns: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    for item in items:
+        if item.get("type") == "userMessage" and current:
+            turns.append(current)
+            current = [item]
+        else:
+            current.append(item)
+    if current:
+        turns.append(current)
+    return turns
+
+
 def collect_agy_observation(
     identifier: str,
     *,
@@ -1390,16 +1406,26 @@ def collect_agy_observation(
     seen_turn_ids: set[str] = set()
     brain_prefix = f"brain-{brain_dir.name}" if brain_dir is not None else "brain-log"
     if parsed_streams:
-        if brain_records:
-            all_items.extend(
-                _normalize_agy_items(brain_records, turn_prefix=brain_prefix)
-            )
+        brain_items = (
+            _normalize_agy_items(brain_records, turn_prefix=brain_prefix)
+            if brain_records
+            else []
+        )
+        brain_chunks = _split_agy_brain_item_turns(brain_items) if brain_items else []
+        matched_chunks = bool(brain_chunks) and len(brain_chunks) == len(parsed_streams)
+        if brain_items and not matched_chunks:
+            all_items.extend(brain_items)
         for index, stream in enumerate(parsed_streams):
             tid = stream["turn_id"]
             if tid in seen_turn_ids:
                 tid = f"{tid}-{index}"
             seen_turn_ids.add(tid)
-            turn_items = _normalize_agy_items(stream["events"], turn_prefix=tid)
+            stream_turn_items = _normalize_agy_items(stream["events"], turn_prefix=tid)
+            turn_items = (
+                [*brain_chunks[index], *stream_turn_items]
+                if matched_chunks
+                else stream_turn_items
+            )
             turn_status = stream["terminal_status"] or "inProgress"
             turn_error = (
                 stream["terminal_error"] if turn_status != "completed" else None
@@ -1413,6 +1439,8 @@ def collect_agy_observation(
                 }
             )
             all_items.extend(turn_items)
+        if brain_items and not matched_chunks and turns:
+            turns[-1]["items"] = [*brain_items, *turns[-1]["items"]]
     else:
         default_tid = f"{brain_prefix}-0"
         tid, turn_status, turn_error = _brain_terminal_state(
