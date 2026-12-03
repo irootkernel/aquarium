@@ -9,9 +9,12 @@ publication and recovery follow [gate convergence](gate-convergence.md) and
 
 Finish active releases with their installed workflow before updating. Start new
 invocations under the updated contract; old Coordinator summaries do not replace
-independent assessments. Current source ships the Codex edition. Development
-teams using other CLIs establish no additional shipped host support or installed
-qualification. TASK-175/176 retain integrated scenarios and installed observations.
+independent assessments. Current source ships a single-repository four-host
+plugin (AGY, Claude Code, Codex, and ZCode manifests and isolated hooks from
+`plugins/aquarium/`), using AGY-primary installed VM qualification. Development
+CLI participation still establishes no additional shipped host support or
+installed qualification beyond verified qualification evidence. TASK-175/176
+retain integrated scenarios and installed observations.
 
 ## Route intent and establish roles
 

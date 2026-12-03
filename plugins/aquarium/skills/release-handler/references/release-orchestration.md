@@ -326,13 +326,9 @@ remain separate.
 This contract adds no blanket ban on publishing an Epic member before all members
 finish; apply existing release requirements to its actual candidate and effects.
 
-The current output is one Codex plugin. The marketplace declaration at `.agents/plugins/marketplace.json` selects `plugins/aquarium`; its [manifest](../../../.codex-plugin/plugin.json) owns version and skills, with no bundled MCP declaration. The payload includes skills, references, assets, hooks, helpers and tools. The source repository's host-only committed builder copies marketplace/plugin bytes as `artifact_kind: codex-plugin` with a development-version stamp. That artifact does not establish distribution readiness.
+The current output is one single-repository four-host plugin rooted at `plugins/aquarium/` with synchronized host manifests at `.{antigravity,claude,codex,zcode}-plugin/plugin.json` (each declaring `name: "aquarium"` and matching `version`, checked by `plugin_manifest.py` and `tests/validate.rb`, with no bundled MCP declaration), marketplace indexes at `.agents/plugins/marketplace.json` (Codex) and `.claude-plugin/marketplace.json` (Claude Code and ZCode catalog index) alongside AGY direct/Partner Marketplace distribution, and isolated PreToolUse hook files at root `hooks.json` (AGY) and `hosts/{claude,codex,zcode}/hooks.json` pointing to shared `hooks/task_commit_gate.py` (with no shared default `hooks/hooks.json` or root `plugins/aquarium/agents/`). The shared payload includes skills, references, assets, hooks, helpers, and tools. The source repository's host-only committed builder (`tests/vm/candidate_artifact.py`) produces deterministic per-host packages from `git ls-tree HEAD` stamped with a development version; that build does not establish distribution readiness.
 
-The selected installed qualification claim is the Codex edition only. Generic
-ordinary Codex/Claude semantics and development Herdr participation by other CLIs
-establish no additional shipped host coverage. EPIC-030 owns broader packaging
-and qualification; whichever Epic lands second reconciles current outputs, shared
-release contracts and scenarios without assuming support or adding a dependency.
+Installed VM qualification defaults to AGY primary (`AQUARIUM_GUEST_HOST=agy`) with optional `SUITE=four-host-qualification MODE=manual` for cross-host packaging, hook, or runtime changes. Development Herdr participation by other CLIs establishes no additional shipped host coverage beyond verified qualification evidence, and unrequested host expansion or `EPIC-032`/`033` successor work is not silently added.
 TASK-172's unintegrated contract has an intentional no-note decision; operational
 wiring owns the breaking user-action entry. Revisit that decision if the candidate
 activates behavior. TASK-175/176 retain scenario preparation and actual installed

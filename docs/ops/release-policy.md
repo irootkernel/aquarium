@@ -45,7 +45,7 @@ Complete applicable functional verification during development, before release p
 
 ## Managed Installed-VM Gate
 
-Release QA keeps its offline disposable-scenario contract. After it passes, Aquarium's managed installed-VM gate uses `make test-vm-host` with `SUITE=release-acceptance` and `MODE=manual`, the selected shared `HAEPARI_HOME` and registered `utm-macos` resource. TASK-090 qualified this managed path against its exact installed candidate. Each release still requires its own exact-candidate VM result and final distribution identity checks. The [VM guide](../../tests/vm/README.md#host-submitted-managed-vm-suites) and [operations runbook](haepari-vm-verification.md) own invocation and recovery.
+Release QA keeps its offline disposable-scenario contract. After it passes, Aquarium's managed installed-VM gate uses `make test-vm-host` with `SUITE=release-acceptance` and `MODE=manual`, the selected shared `HAEPARI_HOME` and registered `utm-macos` resource. Under the four-host unification cutover (`EPIC-052`), managed VM execution defaults to AGY primary (`AQUARIUM_GUEST_HOST=agy`); `AQUARIUM_VM_BASELINE_PROFILE` must pin the guest `agy` component alongside `aquarium-plugin`, `codex`, and `podway` (including when bridging from a pre-AGY baseline such as `v0.1.23`). When a candidate modifies cross-host packaging, hooks, or host-runtime contracts, also run the optional `SUITE=four-host-qualification MODE=manual` gate under explicit VM-test authority. TASK-090 qualified the managed host-submission path against its exact installed candidate. Each release still requires its own exact-candidate VM result and final distribution identity checks. The [VM guide](../../tests/vm/README.md#host-submitted-managed-vm-suites) and [operations runbook](haepari-vm-verification.md) own invocation and recovery.
 
 One Job holds the VM from baseline observation through candidate installation, manual cases, evidence staging, verified consumer cleanup, revision-fenced manual completion and native collection/cleanup. Observe meaningful state under the released combination before upgrading. Verify preservation, separately authorized runtime and managed-file updates, fresh native skill discovery, and actual Task/Epic handler startup with initial Executor/Evaluator progression plus bounded release-handler plan readiness, stopping before its settlement commit, pre-QA checks, QA or publication. Retain original case evidence and the declared final consumer inventory. The dedicated test VM retains the tested Aquarium candidate, official Podway v0.2.19 CLI, both exact v0.2.19 skill trees and approved candidate status runtime; consumer cleanup settles run-owned temporary effects and verifies that upgraded state rather than reinstalling the prior release. Supply the sealed `AQUARIUM_VM_PODWAY_RELEASE` input and, for an authentic v0.2.17 baseline, `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`; use fresh Gen2 Store 16 workspaces with Procedure v3 Base and Group v1 while retaining original Store 15 fixtures and session evidence. Rehearse original-writer settlement and separately approved discard or managed update only in the dedicated VM. Master verifies actual skill discovery, readiness and workflow behavior separately. Bind the result to the exact committed pre-metadata candidate and installed combination. In light mode, prior test confirmation must cover this SHA; in full mode, complete the gate before changing version metadata.
 
@@ -55,20 +55,20 @@ Reusable `tests/vm/` scenarios and the guest-side `make test-vm` retain their ca
 
 ## Full Release
 
-Update the plugin manifest version, its pinned validation expectation, and only the CHANGELOG heading from `Unreleased` to the publication date, then run the complete applicable local release gate:
+Synchronize the version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), update the pinned validation expectation in `tests/validate.rb`, and change only the CHANGELOG heading from `Unreleased` to the publication date, then run the complete applicable local release gate (which verifies four-host manifest parity via `plugin_manifest.py` and `RELEASE_TAG=v<version> ruby tests/validate.rb`, plus optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1` and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py`, which do not produce distributable release artifacts):
 
 ```bash
 RELEASE_TAG=v<version> make test
 git --no-pager diff --check <previous-release-tag>
 ```
 
-Also verify that a deliberately mismatched `RELEASE_TAG` is rejected, and run any additional repository-required or change-specific checks. Do not commit or publish when a required check fails or cannot be completed.
+Also verify that a deliberately mismatched `RELEASE_TAG` is rejected, and run any additional repository-required or change-specific checks (such as `AQUARIUM_VALIDATE_NATIVE_CLIS=1 RELEASE_TAG=v<version> ruby tests/validate.rb` when native host validators are installed). Do not commit or publish when a required check fails or cannot be completed.
 
 ## Light Release
 
 Before changing version metadata, show the exact current release-candidate HEAD SHA and ask whether Master has confirmed the required test results for that SHA. Proceed only after an explicit positive answer. If HEAD or functional code changes after that confirmation, obtain confirmation again or switch to a full release.
 
-A light release may change only release metadata: the plugin manifest version, its pinned validation expectation, and the CHANGELOG heading's publication state without changing entry text. Validate only that release delta locally:
+A light release may change only release metadata: the synchronized version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), its pinned validation expectation, and the CHANGELOG heading's publication state without changing entry text. Validate only that release delta locally (with optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1` and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py` when requested; those builds do not establish distribution readiness):
 
 ```bash
 python3 -B plugins/aquarium/tools/aquarium-status/plugin_manifest.py plugins/aquarium >/dev/null
@@ -86,3 +86,5 @@ After the selected local gate passes, create one `[REL] Release v<version>` comm
 After publication is verified, ask Master for the next planned stable version. Opening its empty `Unreleased` section is a separate non-release commit and push with separate approval. If approval is withheld, leave the published release complete and stop later enrolled commits until one open target exists.
 
 The selected local gate is the release validation authority; this repository does not use GitHub Actions. Do not rewrite or delete a published tag without explicit authorization from Master. A light release reduces duplicated local execution but does not weaken its required local checks or publication-order safeguards.
+
+For the planned `v0.1.24` four-host release cutover checklist and legacy repository retirement plan (currently `Planned` and not yet executed), see [`EPIC-053`](../roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories) and the [Aquarium v0.1.24 release dossier](../todo/TODO-RELEASE-V0.1.24.md).

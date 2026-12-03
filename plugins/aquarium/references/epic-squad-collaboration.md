@@ -182,8 +182,9 @@ requires explicit nonblank `model` and `effort` before any default applies. Reje
 six recognized profile keys. Reject the exact wrapper under `Evaluator`,
 `Epic Evaluator`, `Task Evaluator`, `Task Operator` and `Task Operators`, including
 TOs who fill independent review seats. `Coordinator` is an unknown profile key.
-This boundary applies to the external Herdr wrapper and leaves native ZCode
-host roles to EPIC-030 TASK-167.
+This boundary applies to the external Herdr wrapper (`herdr-zcode`); native ZCode
+host sessions use built-in `Agent` role routing under
+`plugins/aquarium/.zcode-plugin/plugin.json` without root `plugins/aquarium/agents/`.
 
 The existing Squad consumer's `resolve_profiles` reads structured profiles from
 `target.squad.profiles`. Use the role keys above without trailing colons, with

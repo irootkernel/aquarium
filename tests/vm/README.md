@@ -2823,7 +2823,9 @@ plugins/` is empty (zero shipped plugin-byte changes), and changes after
 `2f80e7a1` touch documentation/reference prose only, keeping earlier
 `e30670df` product/core results valid for `2f80e7a1`. On `2026-12-03`, Master
 approved closing `TASK-252` `Completed` on this achieved scope and handing
-pre-publication `SUITE=release-acceptance` to `TASK-253` under
+pre-publication `SUITE=release-acceptance` to `TASK-253` (subsequently moved to
+planned [`EPIC-053`](../../docs/roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)
+on `2026-12-04`) under
 [docs/ops/release-policy.md](../../docs/ops/release-policy.md).
 
 ### TASK-252 installed four-host and AGY-primary observations
@@ -2861,7 +2863,7 @@ identities remain in private runtime storage outside Git.
 | `sorage-adoption` | `090b9d10` | `INCOMPLETE` | `8/12` pass, `4/12` `unobserved` (`upgrade-preservation`, `rollback`, `v014-upgrade`, `v015-upgrade`) | `verified` / `verified` | Verified `sorage v0.1.6` binary + 3 skills, handoff/memo/fallback/exchange-plan-mode, and live AGY `--mode=plan --dangerously-skip-permissions` `memo_add` on initialized scratch `SORAGE_HOME`. Prior `v0.1.4`/`v0.1.5` drills were previously qualified under Codex-primary `TASK-245`, not re-staged here. |
 | `squad-channel` | `2f80e7a1` | `INCOMPLETE` | `3/15` pass (`native-packaged-squad`, `plan-mode-allow`, `retained-and-opt-out-upgrade`), `12/15` `unobserved` (incl. `mixed-channel-delivery`) | `verified` / `verified` | Live AGY Squad, Plan Mode allow, and retained/opt-out upgrade passed; remaining 12 cases stayed `unobserved`. |
 | `herdr-runtimes` | `2f80e7a1` | `INCOMPLETE` | `3/10` pass (`standalone-core`, `mixed-squad`, `restoration`), `7/10` `unobserved` in Haepari (`6` `unverified` in `case-evidence.json` + `1` omitted `zcode-role-refusal`) | `verified` / `verified` | Verified `herdr 0.9.5` Core review (`standalone-core`), AGY Plan Mode `/aquarium:herdr-review` (`mixed-squad`), and `restoration`; `zcode-core-support` (`herdr-zcode --runtime core`, `90s` timeout before turn completion) along with `standalone-tui`, `handler-checkpoints`, `repeat-continuity`, `observer-timeout`, and `caller-refusal` recorded `unverified` (`6` cases in `case-evidence.json`), and `zcode-role-refusal` was omitted. |
-| `release-acceptance` | `2f80e7a1` | `INCOMPLETE` | Stopped cleanly in `machine-prepare` | `verified` / N/A | Pre-`v0.1.24` released baseline profile `baseline-v0.1.23.json` does not pin `agy`; handed to `TASK-253` as a pre-publication managed VM gate per `docs/ops/release-policy.md`. |
+| `release-acceptance` | `2f80e7a1` | `INCOMPLETE` | Stopped cleanly in `machine-prepare` | `verified` / N/A | Pre-`v0.1.24` released baseline profile `baseline-v0.1.23.json` does not pin `agy`; handed to `TASK-253` (and moved to planned `EPIC-053` on `2026-12-04`) as a pre-publication managed VM gate per `docs/ops/release-policy.md`. |
 | `release-orchestration` | `2f80e7a1` | `INCOMPLETE` | `3/13` pass (`released-baseline`, `installed-discovery` live AGY `release-handler` startup check, `consumer-restoration`), `10/13` multi-phase publication/rollback cases `unobserved` (`35` exported files) | `verified` / `verified` | Initial post-probe `consumer-cleanup` exited `2` cleanly before a repeat `consumer-cleanup` exited `0` (`consumer_cleanup: verified`); `stage-evidence` verified the 3 executed archives. |
 | `mulgae-adoption` | N/A | `unexecuted` | Prior binary upgrade (`v0.1.27` -> `v0.1.28`) not executed in VM | N/A | Guest already ran `mulgae v0.1.28` with no staged `v0.1.27` binary; AGY global `mcp_config.json` `mulgae v0.1.28` (`timeoutSeconds: 7501` + `HAEPARI_HOME`) was checked via the ad-hoc guest probe below (`mulgae_adoption.py` unit tests provide offline non-VM coverage only). |
 
@@ -2911,8 +2913,9 @@ Scope limits, Master approval (`2026-12-03`), and separate gates:
   `sorage-adoption`, `12 of 15` in `squad-channel`, `7 of 10` in
   `herdr-runtimes`, `10 of 13` in `release-orchestration`); unexecuted
   `mulgae-adoption` `v0.1.27` upgrade drill; and pre-publication
-  `SUITE=release-acceptance` handed to `TASK-253` under
+  `SUITE=release-acceptance` handed to `TASK-253` (subsequently moved to
+  planned `EPIC-053` on `2026-12-04`) under
   [docs/ops/release-policy.md](../../docs/ops/release-policy.md).
 - Master's separate manual skill verification, overall `EPIC-052` acceptance,
-  host installation, and `TASK-253` pre-publication release acceptance remain
-  separate.
+  host installation, and `TASK-253` / planned `EPIC-053` pre-publication release
+  acceptance remain separate.

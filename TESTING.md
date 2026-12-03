@@ -210,14 +210,24 @@ failure propagation and recovery without providers; they do not verify skills.
 
 Invoke that gate only through release-handler or Master's explicit VM-test
 request. Keep it outside ordinary `make test` and automatic Task/Epic checks.
-For EPIC-024, operate the dedicated UTM VM manually and verify Codex only;
-Haepari is not a prerequisite for that historical guest gate, which runs in the
-guest using candidate-matched test sources while the host release workflow
-guides preparation and collects the result. Under the managed policy cutover qualified by TASK-090, Aquarium's release gate
-submits one outer-boundary manual Job (`make test-vm-host` with
-`SUITE=release-acceptance` and `MODE=manual`) over the shared release controller
-(`HAEPARI_HOME`) and registered `utm-macos` resource, invoking the reusable
-guest scenarios inside that held Job without recursive resource acquisition.
+Historically under `EPIC-024`, the dedicated UTM VM ran manually against Codex
+only without Haepari, using candidate-matched test sources inside the guest
+while the host release workflow guided preparation and collected the result.
+Under the managed policy cutover qualified by TASK-090 and the `EPIC-052`
+four-host unification cutover, Aquarium's release gate submits one
+outer-boundary manual Job (`make test-vm-host` with `SUITE=release-acceptance`
+and `MODE=manual`) over the shared release controller (`HAEPARI_HOME`) and
+registered `utm-macos` resource, defaulting to AGY primary
+(`AQUARIUM_GUEST_HOST=agy`) and invoking the reusable guest scenarios inside
+that held Job without recursive resource acquisition. When cross-host
+packaging, hook, or host-runtime contracts change, run the optional
+`SUITE=four-host-qualification MODE=manual` gate under explicit VM-test
+authority. Locally, `RELEASE_TAG=v<version> ruby tests/validate.rb` (alongside
+`plugin_manifest.py` and optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1`) validates
+synchronized metadata across all four host manifests
+(`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), while
+`tests/vm/candidate_artifact.py` checks deterministic `-dev.<sha12>` per-host
+candidate directories without producing distributable release bundles.
 
 Observe meaningful released-version state before upgrading. Release acceptance
 checks the exact candidate upgrade, state preservation, managed-file updates,
@@ -246,16 +256,21 @@ meaningful application artifacts are required; success sentences are insufficien
 
 ## Host-submitted managed VM suites
 
-Release acceptance requires `AQUARIUM_VM_BASELINE_PROFILE` for the host's
-installed released combination and the sealed `AQUARIUM_VM_PODWAY_RELEASE`
-input for v0.2.19 and both fixed skill trees. A v0.2.17 baseline also requires
+Release acceptance defaults to AGY primary (`AQUARIUM_GUEST_HOST=agy`) and
+requires `AQUARIUM_VM_BASELINE_PROFILE` for the host's installed released
+combination—pinning the guest `agy` component alongside `aquarium-plugin`,
+`codex`, and `podway` (including when bridging from a pre-AGY baseline such as
+`v0.1.23`)—plus the sealed `AQUARIUM_VM_PODWAY_RELEASE` input for v0.2.19 and
+both fixed skill trees. A v0.2.17 baseline also requires
 `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
 The host refuses missing or mismatched writer inputs before Job submission.
 The suite uses `podway-candidate`. Its successful final state retains the tested Aquarium,
 Podway v0.2.19, both pinned skills and candidate status runtime in the dedicated VM.
 Original baseline fixtures remain separate from fresh generation-2 candidate
 workspaces. Consumer cleanup verifies the retained installation and settles
-run-owned temporary effects. Other suites keep their declared cleanup contracts.
+run-owned temporary effects. Other suites keep their declared cleanup contracts;
+run the optional `SUITE=four-host-qualification MODE=manual` gate when
+cross-host packaging, hooks, or runtime behavior changes.
 
 TASK-088 adds the separate `make test-vm-host HAEPARI=<absolute CLI>
 RESOURCE=<registered id> MODE=auto|manual RUN_DIR=<private 0700 physical
