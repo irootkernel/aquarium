@@ -477,6 +477,9 @@ def test_legacy_assignment_requires_every_explicit_id(native_case, role):
         ("smoke_criteria", {"": "Original requirement"}),
         ("smoke_criteria", {"uppercase-default": ""}),
         ("success_criteria", None),
+        ("success_criteria", [{"id": None}]),
+        ("success_criteria", [{"id": ""}]),
+        ("success_criteria", [123]),
     ],
 )
 def test_malformed_criterion_declaration_cannot_fall_back_to_legacy_ids(
@@ -3649,3 +3652,31 @@ def test_verify_setup_allows_absent_v0_2_19_scoped_procedures_on_turn_zero(
             "conv-v0219-turn0",
             plugin=plugin,
         )
+
+
+def test_assignment_success_criteria_accepts_structured_criterion_records(native_case):
+    observation, evidence, repository, case_root = native_case
+    for role in ("executor", "evaluator"):
+        path = Path(evidence[role + "_assignment"])
+        assignment = gate.read_json(path)
+        assignment["success_criteria"] = [
+            {
+                "id": key,
+                "source": "docs/todo/TODO-GREETING-OPTIONS.md",
+                "meaning": meaning,
+            }
+            for key, meaning in gate.CRITERIA.items()
+        ]
+        write_json(path, assignment)
+    assert gate.validate_native_case(observation, evidence, repository, case_root) == {
+        "executor_thread": "executor",
+        "evaluator_thread": "evaluator",
+    }
+
+    path = Path(evidence["executor_assignment"])
+    assignment = gate.read_json(path)
+    assignment["success_criteria"].pop()
+    write_json(path, assignment)
+    with pytest.raises(gate.GateError) as caught:
+        gate.validate_native_case(observation, evidence, repository, case_root)
+    assert caught.value.outcome == "incomplete"

@@ -1854,11 +1854,17 @@ def assignment_criterion_ids(assignment):
         )
         identifiers.update(mapping)
     legacy = assignment.get("success_criteria")
-    require(
-        isinstance(legacy, list) and all(isinstance(value, str) for value in legacy),
-        "assignment success criteria are invalid",
-    )
-    return identifiers | set(legacy)
+    require(isinstance(legacy, list), "assignment success criteria are invalid")
+    for entry in legacy:
+        if isinstance(entry, str):
+            identifiers.add(entry)
+        elif (
+            isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]
+        ):
+            identifiers.add(entry["id"])
+        else:
+            raise GateError("assignment success criteria are invalid")
+    return identifiers
 
 
 def validate_native_case(observation, evidence, repository, case_root):
