@@ -1311,6 +1311,7 @@ def build_bundle(
                 + ", ".join(missing_entries)
             )
     sealed_host_digests: dict[str, str] = {}
+    sealed_host_skill_digests: dict[str, str] = {}
     sealed_host_archive_digests: dict[str, str] = {}
     if hosts_to_seal:
         builder = (
@@ -1328,6 +1329,15 @@ def build_bundle(
                 rels = _copy_tree(src_dir, stage_dir)
                 tree_digest = tree_sha256(stage_dir, rels)
                 sealed_host_digests[host_name] = tree_digest
+                for skills_candidate in (
+                    stage_dir / "plugin/skills",
+                    stage_dir / "marketplace/plugins/aquarium/skills",
+                ):
+                    if skills_candidate.is_dir():
+                        sealed_host_skill_digests[host_name] = (
+                            skill_tree_digest_from_directory(skills_candidate)
+                        )
+                        break
                 if isinstance(declared_hosts, dict):
                     entry = declared_hosts.get(host_name)
                     if isinstance(entry, dict):
@@ -1403,8 +1413,9 @@ def build_bundle(
     (bundle / "profile/stable.json").write_bytes(stable_bytes)
     development_version = manifest["development_version"]
     candidate_digest = tree_sha256(bundle / "artifact", artifact_files)
-    candidate_skill_digest = skill_tree_digest_from_directory(
-        bundle / "artifact/plugins/aquarium/skills"
+    candidate_skill_digest = sealed_host_skill_digests.get(
+        context["guest_host"],
+        skill_tree_digest_from_directory(bundle / "artifact/plugins/aquarium/skills"),
     )
     candidate_profile = derive_candidate_profile(
         stable_profile, candidate_digest, development_version, candidate_skill_digest

@@ -1059,6 +1059,50 @@ class HostBundleTest(unittest.TestCase):
                 name,
             )
 
+    def test_agy_host_artifact_pins_host_filtered_skill_tree(self):
+        custom_root = Path(tempfile.mkdtemp(prefix="vm-agy-pin-", dir=str(self.work)))
+        self.addCleanup(shutil.rmtree, custom_root, True)
+        marketplace = custom_root / "marketplace"
+        shutil.copytree(self.artifact, marketplace)
+        extra_agents = marketplace / "plugins/aquarium/skills/task-handler/agents"
+        extra_agents.mkdir(parents=True, exist_ok=True)
+        (extra_agents / "openai.yaml").write_text("interface:\n  display_name: T\n")
+        agy_prebuilt = custom_root / "host-artifacts/agy/plugin"
+        shutil.copytree(
+            self.artifact.parent / "host-artifacts/agy/plugin", agy_prebuilt
+        )
+
+        builder = self.module._load_candidate_artifact()
+        manifest = {
+            **self.manifest,
+            "host_artifacts": {
+                "agy": {
+                    **self.manifest["host_artifacts"]["agy"],
+                    "sha256": builder.artifact_digest(agy_prebuilt),
+                }
+            },
+        }
+        expected_agy_skills = self.module.skill_tree_digest_from_directory(
+            agy_prebuilt / "skills"
+        )
+        expected_codex_skills = self.module.skill_tree_digest_from_directory(
+            marketplace / "plugins/aquarium/skills"
+        )
+        self.assertNotEqual(expected_agy_skills, expected_codex_skills)
+
+        run_dir, _ = self.build(
+            suite="podway-upgrade",
+            mode="manual",
+            artifact_dir=marketplace,
+            artifact_manifest=manifest,
+        )
+        for profile_name in ("profile/candidate.json", "profile/podway-candidate.json"):
+            profile = json.loads((run_dir / "bundle" / profile_name).read_text())
+            plugin = next(
+                c for c in profile["components"] if c["name"] == "aquarium-plugin"
+            )
+            self.assertEqual(plugin["skill_tree"]["sha256"], expected_agy_skills)
+
     def test_release_acceptance_spec_declares_the_fixed_contract(self):
         run_dir, _record = self.build(suite="release-acceptance", mode="manual")
         spec = json.loads((run_dir / "spec-0.json").read_text())
