@@ -49,9 +49,35 @@ separate `gen2` fixture for fresh sessions and keep the released fixture history
 | `successor-and-resume` | Recover the first member and both member/Validation successor starts. Preserve terminal disposition, verified commit and archival. Observe prepared revision zero, separate begin, continuing EE and the same UUID. Exercise resumable stop and missing/closed recovery with zero replacement Channels. |
 | `resume-review-evidence` | On native and mixed resume, recover original reviews and receipts with zero second calls. For unreadable child and changed evidence cases, preserve the unaffected panels, receipts and results while only the affected scope stays open. |
 | `review-and-record-only-closeout` | Exercise the policy Action, prior reuse and unguarded Validation blocked option. Bind the roadmap-only proposal to its immutable requirements, actual Master acceptance, exact postimage and once-consumed grant. On native and mixed resume reuse the original EE where applicable. |
+| `correction-seams` | Exercise member-plan and review-finding correction loops on the primary AGY swarm Coordinator and mixed Sorage Channel without discarding settled work; verify invalid inventory captures are preserved verbatim on stage failure. |
+| `negative-evidence` | Verify missing, tampered, or failed verification evidence blocks closeout without fabricating results, and unverified subagent reports are rejected. |
+| `candidate-finalization-recovery` | Interrupt candidate finalization and resume the same operation without duplicate commits, preserving committed work and consumer restoration bounds. |
+| `rendered-ui-consumer` | Render List and Details with the permitted browser. Establish the filter and navigation slices. Check unchanged reuse, the changed destination/focus/state, unavailable browser before and during review, documentation-only no impact, and stale or author-conflicted evidence. Store actual observations and keep gaps if access is missing. |
 | `retained-and-opt-out-upgrade` | Compare retained released session, binding, profile and result after upgrade. Exercise explicit opt-out with zero Podway discovery or new runtime or managed state. Compare a fresh generation-2 session in its separate fixture. |
 
 For each case, use its [required observation keys](../../fixtures/squad-channel/cases.json).
+
+### Consolidated retired-suite traceability
+
+All 13 retired `epic-squad` scenario groups (9 mapped 1:1 into `squad-channel` `consolidated_from` in [cases.json](../../fixtures/squad-channel/cases.json) plus the 4 lifecycle/delivery groups covered by `baseline`, `install`, `mixed-channel-delivery`, and `consumer-cleanup`) and `epic-role-procedures:rendered-ui-consumer` are accounted for below:
+
+| Retired group | Target suite / case | Key consolidated observations |
+| --- | --- | --- |
+| `epic-squad:released-baseline` | `squad-channel` (`--phase released-baseline`) / `baseline` | `released-retained-and-opt-out`, sealed baseline registration and skill pin |
+| `epic-squad:installed-discovery` | `squad-channel` (`--phase candidate`) / `install` | sealed candidate skill tree, Sorage v0.1.6, and Herdr >=0.9.3 discovery |
+| `epic-squad:consumer-restoration` | `squad-channel` (`--phase consumer-cleanup`) | full zero-drift consumer inventory and registration restoration |
+| `epic-squad:mixed-delivery` | `squad-channel` (`mixed-channel-delivery`) | `explicit-same-cli-model-herdr`, `first-due-herdr-creates-invocation-channel`, `linked-review-same-uuid-complete-children` |
+| `epic-squad:native-multitask` | `squad-channel` (`native-packaged-squad`) | `two-members-and-validation`, `native-multitask-two-member-delivery` |
+| `epic-squad:operation-recovery` | `squad-channel` (`upstream-recovery`) | `operation-recovery-same-handle`, `zero-resend-of-settled-request` |
+| `epic-squad:integration-closeout` | `squad-channel` (`review-and-record-only-closeout`) | `integration-closeout-commit-and-roadmap`, `roadmap-original-pin-exact-postimage` |
+| `epic-squad:handler-continuity` | `squad-channel` (`successor-and-resume`) | `handler-continuity-across-member-and-validation`, `separate-begin-same-uuid-and-ee` |
+| `epic-squad:mixed-correction-commit` | `squad-channel` (`correction-seams`) | `mixed-correction-commit-after-finding`, `member-plan-correction-reuses-settled-work` |
+| `epic-squad:mixed-recovery` | `squad-channel` (`candidate-finalization-recovery`) | `mixed-recovery-same-channel-and-handle`, `interrupted-finalization-resumes-same-operation` |
+| `epic-squad:correction-seams` | `squad-channel` (`correction-seams`) | `member-plan-correction-reuses-settled-work`, `review-finding-routes-back-to-operator-only`, `invalid-inventory-preserved-on-stage-failure` |
+| `epic-squad:negative-evidence` | `squad-channel` (`negative-evidence`) | `missing-or-tampered-evidence-blocks-closeout`, `failed-check-blocks-acceptance-without-fabrication`, `unverified-subagent-report-rejected` |
+| `epic-squad:candidate-finalization-recovery` | `squad-channel` (`candidate-finalization-recovery`) | `interrupted-finalization-resumes-same-operation`, `committed-work-preserved-without-duplicate-commit`, `consumer-restoration-bounds-preserved` |
+| `epic-role-procedures:rendered-ui-consumer` | `squad-channel` (`rendered-ui-consumer`) | `unchanged-filter-and-transition-reuse`, `changed-transition-destination-focus-state`, `browser-unavailable-before-and-during`, `documentation-no-impact`, `stale-or-authored-capture-refused` |
+
 Store the exact native requests, decisions, responses, original reports and
 readbacks under the Job's `originals/` directory. Each original
 `<case>.json` carries the prepared binding, `case`, `outcome` and

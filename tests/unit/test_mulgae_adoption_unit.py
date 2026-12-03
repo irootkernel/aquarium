@@ -1652,3 +1652,91 @@ def test_materialize_history_refuses_symlinked_ancestor(
         suite.materialize_history(root, ledger, source, fixture)
     assert list(external.iterdir()) == [] and external.stat().st_mtime_ns == before
     assert not (project / ".mulgae/first.json").exists()
+
+
+def test_agy_primary_plugin_and_registration_without_codex(
+    environment, monkeypatch, tmp_path
+):
+    context, _, _ = environment
+    monkeypatch.delenv("AQUARIUM_GUEST_CODEX", raising=False)
+    fake_agy = tmp_path / "fake-agy"
+    version = context.dev_version.removeprefix("v")
+    agy_plugin = context.home / ".gemini/config/plugins/aquarium"
+    shutil.copytree(context.root / "artifact/plugins/aquarium", agy_plugin)
+    helper = agy_plugin / "skills/dev-setup/scripts/echo_ok.py"
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    helper.write_text("print('agy-helper-ok')\n")
+    # Sync sealed artifact to include the helper file for exact inventory match.
+    sealed_helper = (
+        context.root / "artifact/plugins/aquarium/skills/dev-setup/scripts/echo_ok.py"
+    )
+    sealed_helper.parent.mkdir(parents=True, exist_ok=True)
+    sealed_helper.write_text("print('agy-helper-ok')\n")
+    # Rebind candidate profile skill pin to include the added helper script.
+    profile_path = context.root / f"profile/{p.PROFILE}.json"
+    prof = json.loads(profile_path.read_text())
+    for comp in prof["components"]:
+        if comp["name"] == "aquarium-plugin":
+            comp["skill_tree"]["sha256"] = p.skill_digest(
+                agy_plugin, "skills", p.inventory(agy_plugin / "skills")
+            )
+    profile_path.write_text(json.dumps(prof))
+
+    fake_agy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "assert sys.argv[1:] == ['plugin', 'list', '--json']\n"
+        f"print(json.dumps([{{'name': 'aquarium', 'version': {version!r}, 'installed': True, 'enabled': True, 'source': {str(agy_plugin)!r}}}]))\n"
+    )
+    fake_agy.chmod(0o755)
+    monkeypatch.setenv("AQUARIUM_GUEST_HOST", "agy")
+    monkeypatch.setenv("AQUARIUM_GUEST_AGY", str(fake_agy))
+    context.host = "agy"
+    context.agy = str(fake_agy)
+    context._codex = ""
+    context.codex_called = False
+
+    snap = suite.registration_snapshot(context)
+    assert snap["plugin_enabled"] is True
+    assert snap["source"] == str(agy_plugin)
+    assert suite.plugin_verified(context, p.PROFILE) is True
+    res = suite.installed_helper(context, "dev-setup", "echo_ok.py")
+    assert res.returncode == 0 and res.stdout.strip() == "agy-helper-ok"
+
+    # Rebind sealed candidate envelope digest after adding echo_ok.py, then verify
+    # approved_marketplace() and upgrade_violations() with AGY staged sources.
+    context.inputs["candidate"]["artifact_tree_sha256"] = (
+        suite.lib.tree_sha256_from_directory(context.root / "artifact")
+    )
+    ledger = suite.lib.RunLedger(context.root / "ledger.json")
+    before = {
+        "inventory": guest_main.Context.inventory_entries(context),
+        "registration": snap,
+    }
+    staged = suite.lib.establish_agy_source(
+        context.home, context.agy_source_dir("artifact"), "artifact", ledger
+    )
+    assert suite.approved_marketplace(context, "artifact") is True
+    after_inventory = guest_main.Context.inventory_entries(context)
+    after_reg = {**snap, "source": str(staged), "configured_source": str(staged)}
+    assert (
+        suite.upgrade_violations(
+            context, before, after_inventory, after_reg, "artifact"
+        )
+        == []
+    )
+    # Tampering with the staged AGY source fails approved_marketplace and upgrade_violations.
+    (staged / "tampered.txt").write_text("drift\n")
+    assert suite.approved_marketplace(context, "artifact") is False
+    assert (
+        suite.upgrade_violations(
+            context, before, after_inventory, after_reg, "artifact"
+        )
+        != []
+    )
+    # L7 nit: corrupt installed AGY manifest raises typed RecipeError.
+    corrupt_manifest = agy_plugin / ".antigravity-plugin/plugin.json"
+    corrupt_manifest.parent.mkdir(parents=True, exist_ok=True)
+    corrupt_manifest.write_text("{corrupt")
+    with pytest.raises(suite.lib.RecipeError, match="manifest is unreadable"):
+        suite.registration_snapshot(context)

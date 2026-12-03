@@ -62,7 +62,8 @@ custody="$HOME/.local/state/aquarium-vm/mulgae-adoption/$job_id-$lease_generatio
 ~~~
 
 Run the phases from the managed `harness` using the saved workload environment
-and private `operator-parent-context.json`. Reserve mutable projects under
+(including the inherited shared `HAEPARI_HOME`, `HAEPARI_LOCK_GRANT`, and
+`HAEPARI_PARENT_CONTEXT`) and private `operator-parent-context.json`. Reserve mutable projects under
 `fixtures/` and npm cache under `scratch/` before use. Keep pending inputs and
 recovery originals under `recovery/` and refusal receipts under `receipts/`.
 Never copy host credentials or start a second controller against the shared

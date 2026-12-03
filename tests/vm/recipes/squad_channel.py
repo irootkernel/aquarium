@@ -3,7 +3,7 @@
 import re
 import shutil
 
-import epic_role_procedures
+import manual_cases
 import recipe_lib as lib
 from sorage_adoption import observe_installation
 
@@ -23,6 +23,10 @@ CASE_IDS = (
     "successor-and-resume",
     "resume-review-evidence",
     "review-and-record-only-closeout",
+    "correction-seams",
+    "negative-evidence",
+    "candidate-finalization-recovery",
+    "rendered-ui-consumer",
     "retained-and-opt-out-upgrade",
 )
 
@@ -46,14 +50,12 @@ def observe_herdr():
 
 def verify_installed_payload(bundle, installed):
     """Match each sealed plugin file in the installed cache."""
-    from guest_main import _role_foundations_file
-
     fingerprint = lib.inventory_tree_sha256_from_directory(bundle)
     for source in sorted(bundle.rglob("*")):
         if source.is_dir():
             continue
         relative = source.relative_to(bundle).as_posix()
-        actual = _role_foundations_file(installed, relative)
+        actual = lib.physical_file(installed, relative)
         if lib.sha256_file(actual) != lib.sha256_file(source) or bool(
             actual.stat().st_mode & 0o111
         ) != bool(source.stat().st_mode & 0o111):
@@ -84,21 +86,25 @@ def observe_environment(context, phase):
         raise lib.RecipeError(
             "Installed Aquarium skill tree differs from its seal", "incomplete"
         )
-    bundle = (
-        context.root
-        / ("artifact" if candidate else "prior-artifact")
-        / "plugins/aquarium"
-    )
-    installed = (
-        context.home
-        / ".codex/plugins/cache"
-        / context.marketplace
-        / "aquarium"
-        / version
+    host = getattr(context, "host", "codex")
+    host_bundle_dir = context.root / "host-artifacts" / host
+    if candidate and host == "agy" and (host_bundle_dir / "plugin").is_dir():
+        bundle = host_bundle_dir / "plugin"
+    elif candidate and (host_bundle_dir / "marketplace/plugins/aquarium").is_dir():
+        bundle = host_bundle_dir / "marketplace/plugins/aquarium"
+    else:
+        bundle = (
+            context.root
+            / ("artifact" if candidate else "prior-artifact")
+            / "plugins/aquarium"
+        )
+    installed = lib.installed_plugin_dir(
+        context.home, host, context.marketplace, version
     )
     fingerprint = verify_installed_payload(bundle, installed)
     result = {
         "aquarium": {
+            "host": host,
             "version": version,
             "skill_tree_sha256": tree["sha256"],
             "payload_tree_sha256": fingerprint,
@@ -114,7 +120,7 @@ def observe_environment(context, phase):
 
 
 def run(context, phase, case=None):
-    return epic_role_procedures.run(
+    return manual_cases.run(
         context,
         phase,
         case,

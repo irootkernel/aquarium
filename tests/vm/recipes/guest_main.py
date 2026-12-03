@@ -15,13 +15,7 @@ import json
 import os
 import re
 import shutil
-import sqlite3
-import stat
 import sys
-import tempfile
-import uuid
-from contextlib import closing
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +34,8 @@ def allowed_runtime_changes(_scope: str, path: str) -> bool:
     return (
         path.startswith(
             (
+                ".gemini/config/plugins/aquarium/",
+                ".gemini/antigravity-cli/plugin_data/aquarium/",
                 ".codex/plugins/cache/root-kernel/",
                 ".aquarium/status-runtime",
                 ".aquarium-vm-marketplaces/",
@@ -143,11 +139,48 @@ class Context:
         self.identity = lib.verify_guest_identity()
         self.job = lib.job_identity()
         self.home = Path(lib.context_value("AQUARIUM_GUEST_HOME"))
-        self.codex = lib.context_value("AQUARIUM_GUEST_CODEX")
+        explicit_host = lib.optional_context_value("AQUARIUM_GUEST_HOST")
+        self.agy = lib.optional_context_value("AQUARIUM_GUEST_AGY")
+        self.claude = lib.optional_context_value("AQUARIUM_GUEST_CLAUDE")
+        self._codex = lib.optional_context_value("AQUARIUM_GUEST_CODEX")
+        self.zcode = lib.optional_context_value("AQUARIUM_GUEST_ZCODE")
+        if explicit_host:
+            self.host = explicit_host
+        elif self._codex and not self.agy:
+            self.host = "codex"
+        else:
+            self.host = "agy"
         self.python = lib.context_value("AQUARIUM_GUEST_PYTHON")
         self.marketplace = lib.context_value("AQUARIUM_MARKETPLACE_NAME")
         self._checkout: Path | None = None
         self.dev_version = self.inputs["candidate"]["development_version"]
+
+    @property
+    def codex(self) -> str:
+        if not self._codex:
+            raise lib.RecipeError(
+                "guest context variable AQUARIUM_GUEST_CODEX is required"
+            )
+        return self._codex
+
+    @codex.setter
+    def codex(self, value: str) -> None:
+        self._codex = value
+
+    def require_host_binary(self, host: str | None = None) -> str:
+        selected = host or self.host
+        mapping = {
+            "agy": (self.agy, "AQUARIUM_GUEST_AGY"),
+            "claude": (self.claude, "AQUARIUM_GUEST_CLAUDE"),
+            "codex": (self._codex, "AQUARIUM_GUEST_CODEX"),
+            "zcode": (self.zcode, "AQUARIUM_GUEST_ZCODE"),
+        }
+        value, env_name = mapping.get(
+            selected, ("", f"AQUARIUM_GUEST_{selected.upper()}")
+        )
+        if not value:
+            raise lib.RecipeError(f"guest context variable {env_name} is required")
+        return value
 
     @property
     def checkout(self) -> Path:
@@ -173,13 +206,12 @@ class Context:
         return lib.sha256_file(self.root / f"profile/{name}.json")
 
     def scope_roots(self) -> list[tuple[str, Path, str]]:
-        # The plugin-cache scope covers every marketplace's cache under
-        # `.codex/plugins/cache` only: Codex-internal state beside it (for
-        # example `.plugin-appserver` or `.remote-plugin-install-staging`)
-        # belongs to the Codex component and stays out of the inventory.
-        # The codex-home-skills scope covers the active per-home skills the
-        # native client can load, so a planted or shadowing copy there is
-        # visible to every snapshot and comparison.
+        # Expanded zero-drift inventory covering AGY, shared skills, Claude,
+        # Codex, and ZCode Aquarium/config surfaces while explicitly excluding
+        # macOS Keychain, AGY auth/history/conversation DBs (`brain/`,
+        # `conversations/`, `implicit/`), and unrelated companions (`agy-fast`,
+        # `demolab`, `AGENTS.local.md`).
+        marketplace = getattr(self, "marketplace", "root-kernel")
         return [
             (
                 "user-global",
@@ -188,35 +220,184 @@ class Context:
             ),
             ("user-global", self.home / ".aquarium", ".aquarium"),
             (
-                "codex-plugin-cache",
-                self.home / ".codex/plugins/cache",
-                ".codex/plugins/cache",
-            ),
-            (
                 "shared-agents-skills",
                 self.home / ".agents/skills",
                 ".agents/skills",
+            ),
+            (
+                "agy-plugin-cache",
+                self.home / ".gemini/config/plugins/aquarium",
+                ".gemini/config/plugins/aquarium",
+            ),
+            (
+                "agy-home-skills",
+                self.home / ".gemini/config/skills",
+                ".gemini/config/skills",
+            ),
+            (
+                "agy-config",
+                self.home / ".gemini/config/config.json",
+                ".gemini/config/config.json",
+            ),
+            (
+                "agy-config",
+                self.home / ".gemini/config/mcp_config.json",
+                ".gemini/config/mcp_config.json",
+            ),
+            (
+                "agy-config",
+                self.home / ".gemini/antigravity-cli/settings.json",
+                ".gemini/antigravity-cli/settings.json",
+            ),
+            (
+                "agy-plugin-cache",
+                self.home / ".gemini/antigravity-cli/plugin_data/aquarium",
+                ".gemini/antigravity-cli/plugin_data/aquarium",
+            ),
+            (
+                "claude-home-plugins",
+                self.home / ".claude/plugins/installed_plugins.json",
+                ".claude/plugins/installed_plugins.json",
+            ),
+            (
+                "claude-home-plugins",
+                self.home / ".claude/plugins/known_marketplaces.json",
+                ".claude/plugins/known_marketplaces.json",
+            ),
+            (
+                "claude-home-plugins",
+                self.home / ".claude/plugins/cache" / marketplace / "aquarium",
+                f".claude/plugins/cache/{marketplace}/aquarium",
+            ),
+            (
+                "claude-home-plugins",
+                self.home / ".claude/plugins/marketplaces" / marketplace,
+                f".claude/plugins/marketplaces/{marketplace}",
+            ),
+            (
+                "claude-home-skills",
+                self.home / ".claude/skills",
+                ".claude/skills",
+            ),
+            (
+                "codex-plugin-cache",
+                self.home / ".codex/plugins/cache",
+                ".codex/plugins/cache",
             ),
             (
                 "codex-home-skills",
                 self.home / ".codex/skills",
                 ".codex/skills",
             ),
+            (
+                "codex-rules",
+                self.home / ".codex/rules",
+                ".codex/rules",
+            ),
+            (
+                "codex-config",
+                self.home / ".codex/config.toml",
+                ".codex/config.toml",
+            ),
+            (
+                "zcode-home-plugins",
+                self.home / ".zcode/cli/plugins",
+                ".zcode/cli/plugins",
+            ),
+            (
+                "zcode-home-skills",
+                self.home / ".zcode/skills",
+                ".zcode/skills",
+            ),
+            (
+                "zcode-config",
+                self.home / ".zcode/cli/config.json",
+                ".zcode/cli/config.json",
+            ),
+            (
+                "zcode-config",
+                self.home / ".zcode/security",
+                ".zcode/security",
+            ),
         ]
+
+    # Strip only genuinely volatile runtime timestamps and ephemeral notices;
+    # keep trust settings (`trusted_folders`, `[projects."..."].trust_level`)
+    # tracked so candidate trust mutations cannot hide from zero-drift restore.
+    _VOLATILE_CONFIG_KEYS = frozenset(
+        {
+            "last_updated",
+            "lastUpdated",
+            "updated_at",
+            "updatedAt",
+            "last_checked_at",
+            "lastCheckedAt",
+            "timestamp",
+            "notice",
+        }
+    )
+    _SEMANTIC_CONFIG_PATHS = frozenset(
+        {
+            ".codex/config.toml",
+            ".gemini/antigravity-cli/settings.json",
+            ".zcode/cli/config.json",
+        }
+    )
+
+    @classmethod
+    def _strip_volatile_config(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                k: cls._strip_volatile_config(v)
+                for k, v in sorted(value.items())
+                if k not in cls._VOLATILE_CONFIG_KEYS
+            }
+        if isinstance(value, list):
+            return [cls._strip_volatile_config(item) for item in value]
+        return value
+
+    @classmethod
+    def _semantic_config_digest(cls, path: Path) -> str | None:
+        try:
+            raw = path.read_text(encoding="utf-8")
+            if path.suffix == ".toml":
+                parsed = tomllib.loads(raw)
+            elif path.suffix == ".json":
+                parsed = json.loads(raw)
+            else:
+                return None
+        except (OSError, ValueError, UnicodeDecodeError):
+            return None
+        cleaned = cls._strip_volatile_config(parsed)
+        canonical = json.dumps(
+            cleaned, sort_keys=True, separators=(",", ":"), default=str
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
 
     def inventory_entries(self) -> list[dict[str, Any]]:
         from tree_digest import TreeDigestError, inventory_entries
 
         entries: list[dict[str, Any]] = []
         for scope, root, base in self.scope_roots():
-            if not root.exists():
+            if not os.path.lexists(root):
                 continue
             try:
-                entries += inventory_entries(root, scope, base)
+                scoped = inventory_entries(root, scope, base)
             except TreeDigestError as error:
                 raise lib.RecipeError(
                     f"unsafe inventoried scope ({scope}): {error}"
                 ) from error
+            if (
+                base in Context._SEMANTIC_CONFIG_PATHS
+                and root.is_file()
+                and not root.is_symlink()
+            ):
+                semantic = Context._semantic_config_digest(root)
+                if semantic is not None:
+                    for item in scoped:
+                        if item.get("relative_path") == base and "sha256" in item:
+                            item["sha256"] = semantic
+            entries += scoped
         _runtime, launcher = lib.runtime_locations(self.home)
         if launcher.is_file() and not launcher.is_symlink():
             entries.append(
@@ -264,20 +445,87 @@ class Context:
             )
         return document["entries"]
 
+    def is_agy(self) -> bool:
+        return self.host == "agy"
+
+    def installed_plugin_dir(self, version: str | None = None) -> Path:
+        host = "agy" if self.is_agy() else self.host
+        resolved = version if version is not None else self.established_plugin_version()
+        return lib.installed_plugin_dir(self.home, host, self.marketplace, resolved)
+
+    def agy_source_dir(self, kind: str) -> Path:
+        if kind == CANDIDATE_KIND:
+            host_pkg = self.root / "host-artifacts/agy/plugin"
+            if host_pkg.is_dir():
+                return host_pkg
+        return self.root / kind / "plugins/aquarium"
+
+    def installed_aquarium_row(self) -> dict[str, Any] | None:
+        if self.is_agy():
+            return lib.installed_aquarium_agy(self.require_host_binary("agy"))
+        return lib.installed_aquarium(self.codex, self.marketplace)
+
+    def remove_installed_plugin(self) -> Any:
+        if self.is_agy():
+            return lib.agy_plugin_remove(self.require_host_binary("agy"), "aquarium")
+        return lib.plugin_remove(self.codex, "aquarium", self.marketplace)
+
+    def primary_host_registration(self) -> str | dict[str, Any] | None:
+        if self.is_agy():
+            version = self.established_plugin_version()
+            if version == self.dev_version.removeprefix(
+                "v"
+            ) and lib._harness_directory_owned(self.home, CANDIDATE_KIND):
+                return str(self.marketplace_path(CANDIDATE_KIND))
+            if version == self.inputs["prior"][
+                "version"
+            ] and lib._harness_directory_owned(self.home, PRIOR_KIND):
+                return str(self.marketplace_path(PRIOR_KIND))
+            row = self.installed_aquarium_row()
+            if isinstance(row, dict) and isinstance(row.get("source"), str):
+                return row["source"]
+            return None
+        return lib.marketplace_registrations(self.codex).get(self.marketplace)
+
     def established_plugin_version(self) -> str | None:
-        row = lib.installed_aquarium(self.codex, self.marketplace)
+        row = self.installed_aquarium_row()
         if row is None or not isinstance(row.get("version"), str):
             return None
         return row["version"]
 
-    def install_plugin(self) -> None:
-        result = lib.plugin_add(self.codex, "aquarium", self.marketplace)
+    def install_plugin(
+        self, source: Path | None = None, *, kind: str = CANDIDATE_KIND
+    ) -> None:
+        if self.is_agy():
+            target = source or self.agy_source_dir(kind)
+            result = lib.agy_plugin_install(self.require_host_binary("agy"), target)
+        else:
+            result = lib.plugin_add(self.codex, "aquarium", self.marketplace)
         if result.returncode != 0:
             raise lib.RecipeError(f"plugin installation failed: {result.stderr[-400:]}")
 
     def ensure_prior_stable(
         self, ledger: lib.RunLedger, *, predecessors: tuple[str, ...] = ()
     ) -> dict[str, Any]:
+        if self.is_agy():
+            staged_prior = lib.establish_agy_source(
+                self.home, self.agy_source_dir(PRIOR_KIND), PRIOR_KIND, ledger
+            )
+            if self.established_plugin_version() != self.inputs["prior"]["version"]:
+                if self.installed_aquarium_row() is not None:
+                    self.remove_installed_plugin()
+                self.install_plugin(source=staged_prior, kind=PRIOR_KIND)
+            if self.established_plugin_version() != self.inputs["prior"]["version"]:
+                raise lib.RecipeError(
+                    f"prior stable {self.inputs['prior']['version']} is not installed"
+                )
+            observation = lib.observe_install(
+                self.python, self.prior_source, self.home, ledger
+            )
+            return {
+                "prior_version": self.inputs["prior"]["version"],
+                "runtime_observation": observation,
+            }
         lib.establish_marketplace(
             self.codex,
             self.home,
@@ -290,7 +538,7 @@ class Context:
         if self.established_plugin_version() != self.inputs["prior"]["version"]:
             if lib.installed_aquarium(self.codex, self.marketplace) is not None:
                 lib.plugin_remove(self.codex, "aquarium", self.marketplace)
-            self.install_plugin()
+            self.install_plugin(kind=PRIOR_KIND)
         if self.established_plugin_version() != self.inputs["prior"]["version"]:
             raise lib.RecipeError(
                 f"prior stable {self.inputs['prior']['version']} is not installed"
@@ -308,6 +556,16 @@ class Context:
     ) -> None:
         if self.established_plugin_version() == self.dev_version.removeprefix("v"):
             return
+        if self.is_agy():
+            staged_candidate = lib.establish_agy_source(
+                self.home, self.agy_source_dir(CANDIDATE_KIND), CANDIDATE_KIND, ledger
+            )
+            if self.installed_aquarium_row() is not None:
+                self.remove_installed_plugin()
+            self.install_plugin(source=staged_candidate, kind=CANDIDATE_KIND)
+            if self.established_plugin_version() != self.dev_version.removeprefix("v"):
+                raise lib.RecipeError("candidate plugin installation did not bind")
+            return
         lib.establish_marketplace(
             self.codex,
             self.home,
@@ -319,7 +577,7 @@ class Context:
         )
         if lib.installed_aquarium(self.codex, self.marketplace) is not None:
             lib.plugin_remove(self.codex, "aquarium", self.marketplace)
-        self.install_plugin()
+        self.install_plugin(kind=CANDIDATE_KIND)
         if self.established_plugin_version() != self.dev_version.removeprefix("v"):
             raise lib.RecipeError("candidate plugin installation did not bind")
 
@@ -330,6 +588,22 @@ class Context:
 
     def remove_candidate_state(self, ledger: lib.RunLedger) -> dict[str, Any]:
         report: dict[str, Any] = {}
+        if self.is_agy():
+            if (
+                lib._harness_directory_owned(self.home, CANDIDATE_KIND)
+                and self.installed_aquarium_row() is not None
+            ):
+                result = self.remove_installed_plugin()
+                report["plugin_removed"] = result.returncode == 0
+                if result.returncode != 0:
+                    raise lib.RecipeError(
+                        f"candidate plugin removal failed: {result.stderr[-300:]}"
+                    )
+            report["marketplace"] = lib.remove_owned_agy_source(
+                self.home, CANDIDATE_KIND, ledger
+            )
+            report["runtime"] = lib.remove_runtime(self.home, ledger)
+            return report
         candidate_dir = self.marketplace_path(CANDIDATE_KIND)
         active = lib.marketplace_registrations(self.codex).get(self.marketplace)
         registered_dir = Path(active) if isinstance(active, str) else None
@@ -357,1403 +631,15 @@ class Context:
 
 
 def discovery(context: Context, repository: Path) -> dict[str, Any]:
-    from native_observation import discover
+    from native_observation import discover, discover_agy
 
+    if context.is_agy():
+        return discover_agy(
+            context.require_host_binary("agy"),
+            repository,
+            plugin_target=context.installed_plugin_dir(),
+        )
     return discover(context.codex, repository)
-
-
-def _role_foundations_file(root: Path, relative: str) -> Path:
-    path = root / relative
-    if (
-        not path.is_relative_to(root)
-        or ".." in path.parts
-        or path.resolve() != path
-        or not path.is_file()
-    ):
-        raise lib.RecipeError(f"unsafe or missing role-foundations file: {path}")
-    return path
-
-
-ROLE_FOUNDATIONS_CASES = {
-    "released-legacy-baseline": "legacy-baseline.json",
-    "legacy-non-regression": "legacy-non-regression.json",
-    "document-update-discovery": "document-update-discovery.json",
-    "installed-role-helper": "installed-role-helper.json",
-    "scoped-design": "scoped-design.json",
-}
-ROLE_FOUNDATIONS_RETAINED = "retained-design.yaml"
-ROLE_FOUNDATIONS_PROTECTED = (ROLE_FOUNDATIONS_RETAINED, "README.md")
-
-
-def _role_foundations_command(argv, repository, home, request=None):
-    stdin = None if request is None else json.dumps(request, ensure_ascii=False)
-    result = lib.run(
-        argv,
-        cwd=repository,
-        env={**os.environ, "HOME": str(home)},
-        input_text=stdin,
-        timeout=60,
-    )
-    try:
-        output = json.loads(result.stdout)
-    except ValueError:
-        output = None
-    return {
-        "argv": argv,
-        "cwd": str(repository),
-        "home": str(home),
-        "stdin": stdin,
-        "exit_code": result.returncode,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-        "output": output,
-    }
-
-
-def _role_fixture_state(repository, home, revision, protected_files, published):
-    from tree_digest import TreeDigestError, inventory_tree_sha256_from_directory
-
-    git_dir = repository / ".git"
-    if git_dir.resolve() != git_dir or not git_dir.is_dir():
-        raise lib.RecipeError("legacy comparison requires a physical Git fixture")
-    git = lib.run(
-        [
-            "git",
-            "--no-optional-locks",
-            "rev-parse",
-            "--show-toplevel",
-            "--absolute-git-dir",
-            "HEAD^{commit}",
-        ],
-        cwd=repository,
-        env={
-            **{
-                key: value
-                for key, value in os.environ.items()
-                if not key.startswith("GIT_")
-            },
-            "HOME": str(home),
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": os.devnull,
-        },
-        timeout=60,
-    )
-    if git.returncode != 0 or git.stdout.splitlines() != [
-        str(repository),
-        str(git_dir),
-        revision,
-    ]:
-        raise lib.RecipeError("legacy Git fixture or expected revision differs")
-
-    def identity(path):
-        info = path.stat()
-        return {
-            "path": str(published / path.relative_to(repository)),
-            "device": info.st_dev,
-            "inode": info.st_ino,
-            "birth_time": getattr(info, "st_birthtime", None),
-        }
-
-    try:
-        protected = {}
-        for name in protected_files:
-            path = _role_foundations_file(repository, name)
-            protected[name] = {**identity(path), "sha256": lib.sha256_file(path)}
-        return {
-            "fixture": {
-                "worktree": identity(repository),
-                "git_dir": identity(git_dir),
-                "head": revision,
-                "sha256": inventory_tree_sha256_from_directory(repository),
-            },
-            "protected": protected,
-        }
-    except TreeDigestError as error:
-        raise lib.RecipeError(f"unsafe legacy fixture state: {error}") from error
-
-
-def _legacy_fixture_state(context, repository, revision, legacy_files):
-    """Capture the real account and the opt-out's managed observation paths."""
-    home = context.home
-    uid = os.getuid()
-    if (
-        home.resolve() != home
-        or not home.is_dir()
-        or Path.home() != home
-        or os.geteuid() != uid
-    ):
-        raise lib.RecipeError(
-            "legacy comparison requires the current physical guest home and UID"
-        )
-    state = _role_fixture_state(repository, home, revision, legacy_files, repository)
-    cache = Path(".codex/plugins/cache") / context.marketplace / "aquarium"
-    roots = (
-        Path(".aquarium-vm-marketplaces"),
-        Path(".aquarium"),
-        Path(".podway"),
-        cache,
-        Path(".agents/skills"),
-        Path(".codex/skills"),
-        Path(".codex/rules"),
-    )
-    managed = {}
-    for base in roots:
-        path = home / base
-        if not path.is_relative_to(home) or path.resolve() != path:
-            raise lib.RecipeError(f"unsafe legacy managed root: {base}")
-        try:
-            mode = path.lstat().st_mode
-        except FileNotFoundError:
-            managed[str(base)] = None
-            continue
-        if not stat.S_ISDIR(mode):
-            raise lib.RecipeError(f"unsafe legacy managed root: {base}")
-        entries = _scope_entries(path, "legacy-managed-home", str(base))
-        if entries is None:
-            raise lib.RecipeError(f"legacy managed root disappeared: {base}")
-        managed[str(base)] = hashlib.sha256(
-            json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
-
-    _runtime, launcher = lib.runtime_locations(home)
-    files = {
-        "codex-config": home / ".codex/config.toml",
-        "aquarium-status": launcher,
-        "podway-executable": Path(lib.context_value("AQUARIUM_GUEST_PODWAY")),
-    }
-    tool_files = {}
-    for name, path in files.items():
-        if not path.is_absolute() or path.parent.resolve() != path.parent:
-            raise lib.RecipeError(f"unsafe legacy managed file: {name}")
-        try:
-            mode = path.lstat().st_mode
-        except FileNotFoundError:
-            tool_files[name] = None
-            continue
-        if stat.S_ISLNK(mode) and name == "aquarium-status":
-            tool_files[name] = {"symlink": os.readlink(path)}
-        elif stat.S_ISREG(mode):
-            tool_files[name] = {
-                "sha256": lib.sha256_file(path),
-                "mode": stat.S_IMODE(mode),
-            }
-        else:
-            raise lib.RecipeError(f"unsafe legacy managed file: {name}")
-
-    return {
-        **state,
-        "account": {"home": str(home), "uid": uid},
-        "managed": managed,
-        "tool_files": tool_files,
-    }
-
-
-def _role_foundations_scoped_design(context, installed):
-    """Start an independent Store 16 Design fixture and admit a read-only scoped role."""
-    import podway_upgrade
-
-    tools = podway_upgrade.observe_tools(context, "candidate")
-    if tools["identity"]["result"]["version"] != "v0.2.19":
-        raise lib.RecipeError("scoped Design requires the sealed Store 16 writer")
-    fixture = context.root / "fixtures/role-foundations-store16"
-    if fixture.resolve() != fixture:
-        raise lib.RecipeError("scoped Design fixture path is not physical")
-    catalog = lib.read_json_safe(installed("assets/adaptive/known-sources-v3.json"))
-    [pair] = [
-        row["binding"]
-        for row in catalog["sources"]
-        if row["base"]["id"] == "aquarium-design-v3"
-    ]
-    base = installed("assets/podway/procedures/aquarium-design-v3.yaml")
-    group = installed("assets/podway/procedures/aquarium-design-default-v3.yaml")
-    lib.seed_fixture(context.checkout, fixture)
-    before = lib.sha256_file(fixture / "README.md")
-    shutil.copyfile(base, fixture / base.name)
-    evidence = fixture / "design-fixture-evidence.json"
-    evidence.write_text('{"scope":"disposable Design role-foundations fixture"}\n')
-    executable = lib.context_value("AQUARIUM_GUEST_PODWAY")
-
-    def native(*words, request=None):
-        receipt = _role_foundations_command(
-            [
-                executable,
-                "--contract-generation",
-                "2",
-                "--worktree",
-                str(fixture),
-                "--json",
-                *words,
-            ],
-            fixture,
-            context.home,
-            request,
-        )
-        body = receipt["output"]
-        if (
-            receipt["exit_code"] != 0
-            or not isinstance(body, dict)
-            or body.get("schema") != "podway.output/v4"
-        ):
-            raise lib.RecipeError(f"scoped Design native operation failed: {words[0]}")
-        return body
-
-    def key(label):
-        return f"role-foundations-{label}-{uuid.uuid4()}"
-
-    def observe():
-        envelope = native("observe")
-        if envelope["result"]["schema"] != "podway.observation-result/v8":
-            raise lib.RecipeError("scoped Design requires observation v8")
-        return envelope
-
-    def scope(envelope, label):
-        cursor = envelope["result"]["cursor"]
-        return {
-            "workspace_uuid": envelope["workspace"]["uuid"],
-            "cursor": {
-                name: value for name, value in cursor.items() if name != "session"
-            },
-            "idempotency_key": key(label),
-        }
-
-    native("init", "--idempotency-key", key("init"))
-    native(
-        "start",
-        "--procedure",
-        base.name,
-        "--expect-procedure-digest",
-        pair["base"]["digest"],
-        "--task",
-        "Verify installed scoped Design role",
-        "--idempotency-key",
-        key("start"),
-    )
-    prepared = observe()
-    native(
-        "begin",
-        "--goal",
-        "Verify scoped Design role authority.",
-        "--criterion",
-        "role=Admit the current Design role.",
-        "--if-workspace-uuid",
-        prepared["workspace"]["uuid"],
-        "--if-cursor",
-        json.dumps(prepared["result"]["cursor"]),
-        "--idempotency-key",
-        key("begin"),
-    )
-    anchor = observe()
-    parents = anchor["result"]["cursor"]
-    if parents["attempt"]["node"] != "capture-context":
-        raise lib.RecipeError("scoped Design did not reach its Base Anchor")
-    native(
-        "record",
-        "--stdin",
-        request={
-            "schema": "podway.scoped-item-record-many-input/v1",
-            "context": scope(anchor, "record"),
-            "operations": [
-                {
-                    "item_id": item,
-                    "expected_item_revision": 0,
-                    "record": {
-                        "type": "artifact",
-                        "path": evidence.name,
-                        "media_type": "application/json",
-                    },
-                }
-                for item in ("scope-evidence", "team-roster", "baseline-evidence")
-            ],
-        },
-    )
-    anchor = observe()
-    plans = [
-        row
-        for row in anchor["result"]["mutation_templates"]
-        if row["command"] == "group.activate"
-    ]
-    if len(plans) != 1:
-        raise lib.RecipeError(
-            "scoped Design Anchor did not expose an exact activation template"
-        )
-    native(
-        "group",
-        "activate",
-        "--stdin",
-        request={
-            "schema": "podway.group-activate-input/v1",
-            "context": scope(anchor, "activate"),
-            "source": {
-                "kind": "document",
-                "format": "yaml",
-                "source": group.read_text(),
-            },
-            "expected_definition": pair["group"]["digest"],
-            "plan": json.loads(plans[0]["stdin_template"])["plan"],
-            "working_copy_basis": {
-                "descriptor": "Original Design fixture",
-                "digest": "sha256:" + before,
-            },
-            "prior_work": [],
-        },
-    )
-    selected = observe()["result"]
-    database = fixture / ".podway/runtime/state.sqlite3"
-    if not database.is_file() or database.is_symlink():
-        raise lib.RecipeError("scoped Design Store file is missing")
-    with closing(
-        sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
-    ) as connection:
-        [store_generation] = connection.execute("pragma user_version").fetchone()
-    if store_generation != 16:
-        raise lib.RecipeError("scoped Design fixture did not use Store 16")
-    attempt = selected["cursor"]["attempt"]
-    if (
-        selected["base"]["digest"] != pair["base"]["digest"]
-        or attempt["node"] != "discover"
-        or attempt["scope"]["definition_digest"] != pair["group"]["digest"]
-        or attempt["scope"]["group_execution_id"]
-        != selected["cursor"]["selected_group"]
-    ):
-        raise lib.RecipeError(
-            "installed Design pair or selected Group differs from the seal"
-        )
-    checked = _role_foundations_scoped_reserve(
-        context, installed, fixture, {"binding": pair, "observation": selected}
-    )
-    if (
-        checked["exit_code"] != 0
-        or checked["output"].get("stale_attempt") != "authority-required"
-    ):
-        raise lib.RecipeError(
-            "scoped Design role reservation did not bind its live Group attempt"
-        )
-    if lib.sha256_file(fixture / "README.md") != before:
-        raise lib.RecipeError("read-only Design role changed its original fixture")
-    return {
-        "outcome": "pass",
-        "scoped_fixture": str(fixture),
-        "store_generation": store_generation,
-        "pair": pair["base"] | {"group": pair["group"]},
-        "cursor": selected["cursor"],
-        "role_checks": checked["output"],
-        "read_only_preimage": before,
-    }
-
-
-def _role_foundations_scoped_reserve(context, installed, fixture, request):
-    runner = installed("tools/aquarium-python/runtime.py")
-    installed("tools/aquarium-python/requirements.txt")
-    runtime = _role_foundations_command(
-        [context.python, "-I", str(runner), "inspect"], fixture, context.home
-    )
-    runtime_info = runtime["output"]
-    interpreter = (
-        runtime_info.get("interpreter") if isinstance(runtime_info, dict) else None
-    )
-    if (
-        runtime["exit_code"] != 0
-        or not isinstance(interpreter, str)
-        or not Path(interpreter).is_absolute()
-        or runtime_info.get("status") != "current"
-    ):
-        raise lib.RecipeError(
-            "scoped Design requires the verified Aquarium Python runtime"
-        )
-    module = installed("shared/adaptive_execution.py")
-    return _role_foundations_command(
-        [
-            interpreter,
-            "-B",
-            "-I",
-            "-c",
-            _ROLE_FOUNDATIONS_SCOPED_RESERVE,
-            str(module.parent),
-        ],
-        fixture,
-        context.home,
-        request,
-    )
-
-
-_ROLE_FOUNDATIONS_SCOPED_RESERVE = """
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from adaptive_bundles import BundleError, sha256
-from adaptive_definitions import canonical_json
-from adaptive_execution import scoped_role_dispatch
-payload = json.load(sys.stdin)
-observation = payload["observation"]
-cursor = observation["cursor"]
-attempt = cursor["attempt"]
-binding = payload["binding"]
-entry = binding["nodes"]["group"][attempt["node"]]
-candidate = sha256(canonical_json(binding))
-operation = {"digest": sha256(canonical_json(entry)), "role": entry["role"]}
-assignment = {"role": "executor", "target": {}, "authority": {"effects": []}}
-actor = {"route": "native", "runtime_session": "fixture-design", "public_handle": "fixture-role"}
-frame = {"workspace": observation["workspace"], "attempt": attempt, "goal_revision": cursor["goal_revision"],
-         "candidate": candidate, "operation_digest": operation["digest"], "role": entry["role"]}
-reference = "fixture-design-discovery"
-issued = {"assignment": assignment, "actor": actor, "frame": frame, "operation": reference}
-reservation = {"assignment": assignment, "instance": actor, "scoped_frame": frame,
-               "request": {"reference": reference, "bytes": canonical_json(issued).decode()}}
-packet = {"candidate": candidate, "_retained_roles": {"workspace": observation["workspace"],
-          "reservations": {reference: reservation}}}
-if scoped_role_dispatch(observation, packet, operation, reference) != issued:
-    raise ValueError("reservation differs from the original request")
-reservation["scoped_frame"] = frame | {"attempt": attempt | {"attempt": "00000000-0000-4000-8000-000000000000"}}
-try:
-    scoped_role_dispatch(observation, packet, operation, reference)
-except BundleError as refusal:
-    if refusal.code != "authority-required":
-        raise
-    print(json.dumps({"reservation": "accepted-current", "role": entry["role"], "stale_attempt": refusal.code}))
-else:
-    raise ValueError("foreign attempt reused the current reservation")
-"""
-
-
-def role_foundations_case(
-    context: Context,
-    repository: Path,
-    case: str,
-    *,
-    legacy_files: tuple[str, str] | None = None,
-    legacy_revision: str | None = None,
-    request: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Capture one role-foundations observation."""
-    expected_legacy = {
-        "status": "podway-inapplicable",
-        "reason": "explicit-opt-out",
-        "entrypoint": "new-feature",
-        "dispatch": None,
-        "next_owner": "Coordinator",
-        "document_write_mode": "scoped-worktree",
-        "requirements": [
-            "Original entrypoint artifacts and independent grouped assessment",
-            "Approved upstream leaves and separate PM clipboard authority",
-            "Actual document scope, current target snapshots, same-scope corrections and final applied-content acceptance",
-            "Separate delivery-input commit authority; no product implementation",
-        ],
-    }
-    if case not in ROLE_FOUNDATIONS_CASES:
-        raise lib.RecipeError("unknown role-foundations case")
-    job = lib.job_identity()
-    fixture_root = context.root / "fixtures"
-    if (
-        not repository.is_relative_to(fixture_root)
-        or repository == fixture_root
-        or repository.resolve() != repository
-        or not repository.is_dir()
-    ):
-        raise lib.RecipeError("role-foundations requires a physical Job-owned fixture")
-    results = lib.results_directory("role-foundations")
-    output = results / ROLE_FOUNDATIONS_CASES[case]
-    if (
-        results != context.root / "results/role-foundations"
-        or output.resolve() != output
-        or output.exists()
-    ):
-        raise lib.RecipeError("unsafe or already captured role-foundations result")
-    lib.guard(context.root)
-    lib.verify_sealed_inputs(context.root)
-
-    released = case == "released-legacy-baseline"
-    version = (
-        context.inputs["prior"]["version"]
-        if released
-        else context.dev_version.removeprefix("v")
-    )
-    if (
-        not re.fullmatch(r"[0-9][a-zA-Z0-9.-]*", version)
-        or context.established_plugin_version() != version
-    ):
-        raise lib.RecipeError("installed Aquarium differs from the selected profile")
-    plugin = context.home / ".codex/plugins/cache" / context.marketplace / "aquarium"
-    plugin = plugin / version
-    artifact = context.root / (PRIOR_KIND if released else CANDIDATE_KIND)
-
-    def installed(relative):
-        actual = _role_foundations_file(plugin, relative)
-        sealed = _role_foundations_file(artifact / "plugins/aquarium", relative)
-        if lib.sha256_file(actual) != lib.sha256_file(sealed):
-            raise lib.RecipeError(
-                f"installed content differs from sealed input: {relative}"
-            )
-        return actual
-
-    document = {
-        "case": case,
-        "job": job,
-        "candidate": context.inputs["candidate"],
-        "released": context.inputs["prior"],
-        "installed_version": version,
-        "fixture": str(repository),
-    }
-    if case in {"released-legacy-baseline", "legacy-non-regression"}:
-        if not legacy_files or len(legacy_files) != 2 or len(set(legacy_files)) != 2:
-            raise lib.RecipeError("supply a retained source and an unrelated sentinel")
-        if not isinstance(legacy_revision, str) or not re.fullmatch(
-            r"[0-9a-f]{40}|[0-9a-f]{64}", legacy_revision
-        ):
-            raise lib.RecipeError("supply the exact legacy Git fixture revision")
-        installed("shared/adaptive_entrypoint.py")
-        argv = [
-            context.python,
-            "-E",
-            "-s",
-            "-B",
-            str(installed("shared/manage_adaptive_procedure.py")),
-            "context",
-            "--repository",
-            str(repository),
-            "--entrypoint",
-            "new-feature",
-            "--podway-opt-out",
-        ]
-        before = _legacy_fixture_state(
-            context, repository, legacy_revision, legacy_files
-        )
-        baseline = None
-        if not released:
-            baseline_path = _role_foundations_file(results, "legacy-baseline.json")
-            baseline = lib.read_json_safe(baseline_path)
-            if (
-                not isinstance(baseline, dict)
-                or any(
-                    baseline.get(key) != document[key]
-                    for key in (
-                        "job",
-                        "candidate",
-                        "released",
-                        "fixture",
-                    )
-                )
-                or baseline.get("case") != "released-legacy-baseline"
-                or baseline.get("outcome") != "pass"
-                or baseline.get("installed_version")
-                != context.inputs["prior"]["version"]
-                or not isinstance(baseline.get("state_after"), dict)
-                or baseline.get("state_before") != baseline["state_after"]
-                or baseline["state_after"].get("account") != before["account"]
-                or not isinstance(baseline["state_after"].get("managed"), dict)
-                or baseline["state_after"]["managed"].keys() != before["managed"].keys()
-                or any(
-                    digest is not None
-                    and (
-                        not isinstance(digest, str)
-                        or not re.fullmatch(r"[0-9a-f]{64}", digest)
-                    )
-                    for digest in baseline["state_after"]["managed"].values()
-                )
-                or not isinstance(baseline["state_after"].get("tool_files"), dict)
-                or baseline["state_after"]["tool_files"].keys()
-                != before["tool_files"].keys()
-                or baseline["state_after"].get("fixture") != before["fixture"]
-                or baseline["state_after"].get("protected") != before["protected"]
-                or not isinstance(baseline.get("command"), dict)
-                or baseline["command"].get("home") != str(context.home)
-                or baseline["command"].get("exit_code") != 0
-                or baseline["command"].get("output") != expected_legacy
-                or any(
-                    not isinstance(baseline["command"].get(key), str)
-                    for key in ("stdout", "stderr")
-                )
-            ):
-                raise lib.RecipeError(
-                    "legacy baseline evidence is missing or mismatched"
-                )
-            document["baseline_sha256"] = lib.sha256_file(baseline_path)
-        command = _role_foundations_command(argv, repository, context.home)
-        after = _legacy_fixture_state(
-            context, repository, legacy_revision, legacy_files
-        )
-        passed = (
-            command["exit_code"] == 0
-            and command["output"] == expected_legacy
-            and (
-                baseline is None
-                or all(
-                    command[key] == baseline["command"].get(key)
-                    for key in ("stdout", "stderr")
-                )
-            )
-            and before == after
-        )
-        document.update(command=command, state_before=before, state_after=after)
-    elif case == "scoped-design":
-        document.update(_role_foundations_scoped_design(context, installed))
-        passed = True
-    elif case == "document-update-discovery":
-        skill = installed("skills/document-update/SKILL.md")
-        observed = discovery(context, repository)
-        data = observed.get("data") if isinstance(observed, dict) else None
-        rows = [
-            entry
-            for row in (data if isinstance(data, list) else [])
-            if isinstance(row, dict) and isinstance(row.get("skills"), list)
-            for entry in row["skills"]
-            if isinstance(entry, dict)
-            and entry.get("name") == "aquarium:document-update"
-        ]
-        passed = (
-            bool(data)
-            and len(data) == 1
-            and len(rows) == 1
-            and rows[0].get("path") == str(skill)
-            and rows[0].get("enabled") is True
-        )
-        document.update(
-            discovery_request={
-                "method": "skills/list",
-                "params": {"cwds": [str(repository)], "forceReload": True},
-            },
-            observation=observed,
-            expected_path=str(skill),
-        )
-    else:
-        if (
-            not isinstance(request, dict)
-            or set(request) != {"assignment", "context", "instance", "request"}
-            or not all(isinstance(value, dict) for value in request.values())
-            or not isinstance(request["assignment"].get("work"), dict)
-            or request["assignment"].get("work", {}).get("repository")
-            != str(repository)
-            or request["context"].get("pending_operations") != []
-            or not isinstance(request["request"].get("bytes"), str)
-            or not request["request"]["bytes"].strip()
-        ):
-            raise lib.RecipeError("reserve requires a fresh disposable fixture request")
-        runner = installed("tools/aquarium-python/runtime.py")
-        installed("shared/adaptive_roles.py")
-        argv = [
-            context.python,
-            "-I",
-            str(runner),
-            "run",
-            "shared/adaptive_roles.py",
-            "reserve",
-        ]
-        initial = _role_foundations_command(argv, repository, context.home, request)
-        document["commands"] = {"initial": initial}
-        observed = initial["output"]
-        passed = False
-        if (
-            initial["exit_code"] == 0
-            and isinstance(observed, dict)
-            and observed.get("status") == "reserved"
-            and isinstance(observed.get("reservation"), dict)
-            and observed["reservation"].get("request") == request["request"]
-            and observed["reservation"].get("assignment") == request["assignment"]
-        ):
-            original = observed["reservation"]
-            pending = {**request["context"], "pending_operations": [original]}
-            repeat = _role_foundations_command(
-                argv, repository, context.home, {**request, "context": pending}
-            )
-            conflict_request = {
-                **request["request"],
-                "bytes": request["request"]["bytes"] + " ",
-            }
-            conflict = _role_foundations_command(
-                argv,
-                repository,
-                context.home,
-                {**request, "request": conflict_request, "context": pending},
-            )
-            stale = _role_foundations_command(
-                argv,
-                repository,
-                context.home,
-                {
-                    **request,
-                    "context": {**request["context"], "observation_basis": "lookup"},
-                },
-            )
-            document["commands"].update(repeat=repeat, conflict=conflict, stale=stale)
-            passed = (
-                repeat["exit_code"] == conflict["exit_code"] == stale["exit_code"] == 0
-                and repeat["output"]
-                == {"status": "recover-original", "reservation": original}
-                and conflict["output"]
-                == {
-                    "status": "held",
-                    "reason": "conflicting-pending-operation",
-                    "pending_operations": [original],
-                }
-                and stale["output"]
-                == {
-                    "status": "held",
-                    "reason": "current-worker-assignment-unverified",
-                    "pending_operations": [],
-                }
-            )
-    document["outcome"] = "pass" if passed else "fail"
-    results.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="utf-8") as stream:
-        stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
-    return document
-
-
-def role_foundations_request(repository: Path) -> dict[str, Any]:
-    """Build inert caller inputs for the installed reserve helper."""
-    role = "Task Operator"
-    scope = "deliver-work"
-    workflow = "fixture-workflow"
-    operation = "fixture-initialization"
-    configuration = "current-coordinator"
-    work = {"repository": str(repository), "epic": "EPIC-042", "task": "TASK-193"}
-    profile = {
-        "display_role": role,
-        "scope": scope,
-        "instance": 0,
-        "route": "native",
-        "configuration": configuration,
-        "profile_index": None,
-        "requested": None,
-    }
-    status = {
-        "session": {"id": workflow, "lifecycle": "running", "revision": 19},
-        "procedure": {"id": "fixture-goal", "version": "1", "digest": "fixture-source"},
-        "current": {
-            "node": {
-                "graph_node_id": scope,
-                "node_definition_id": "fixture-definition",
-                "node_type": "action",
-            },
-            "attempt": {"attempt_id": "fixture-attempt", "attempt_number": 1},
-        },
-    }
-    assignment = {
-        "schema": "aquarium.assignment/v3",
-        "role": "executor",
-        "checkpoint": scope,
-        "procedure": {"node": scope, "native": status},
-        "work": {
-            **work,
-            "workflow_owner": "aquarium:epic-squad",
-            "display_role": role,
-            "assignment_scope": scope,
-        },
-        "authority": {"effects": [], "excluded": ["dispatch"]},
-        "target": {
-            "active_operation": {"type": "action"},
-            "role_execution": profile,
-            "plan": "fixture-plan",
-        },
-    }
-    instance = {
-        "display_role": role,
-        "work_scope": work,
-        "public_handle": "fixture-worker",
-        "runtime_session": "fixture-runtime",
-    }
-    fences = {
-        "session_id": workflow,
-        "session_revision": status["session"]["revision"],
-        "attempt_id": status["current"]["attempt"]["attempt_id"],
-        "item_revision": 0,
-    }
-    return {
-        "assignment": assignment,
-        "context": {
-            "status": "dispatch-ready",
-            "role": "executor",
-            "observation_basis": "fresh-observe",
-            "procedure": status,
-            "dispatches": [assignment],
-            "pending_operations": [],
-            "mutation_templates": [{"command": "item.set", "preconditions": fences}],
-        },
-        "instance": {
-            "expected": {**instance, "workflow_session": workflow, "profile": profile},
-            "observation": {
-                **instance,
-                "route": "native",
-                "operation": {"reference": operation, "settled": True},
-                "initialization_settled": True,
-                "ready": True,
-                "settings": {
-                    "requested": profile,
-                    "applied": {
-                        "configuration": configuration,
-                        "permission": "assignment-read-only",
-                    },
-                    "observed": {"cli": "codex", "model": None},
-                    "unconfirmed": ["private model telemetry"],
-                    "profile_status": "unconfirmed",
-                    "required_control_gaps": [],
-                    "basis": "Inert fixture for installed helper verification",
-                },
-            },
-            "original_operation": operation,
-        },
-        "request": {
-            "reference": "fixture-request",
-            "bytes": '{ "value": "original" }\n',
-            "command": "item.set",
-            "idempotency_key": "fixture-request-key",
-            "fences": fences,
-            "response_mode": "plain",
-        },
-    }
-
-
-def _write_role_evidence(
-    path: Path, document: dict[str, Any], *, exclusive: bool = False
-) -> None:
-    if path.is_symlink():
-        raise lib.RecipeError("unsafe role-foundations evidence path")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=path.parent) as temporary:
-        pending = lib.write_document(Path(temporary) / path.name, document)
-        if exclusive:
-            os.link(pending, path)
-        else:
-            pending.replace(path)
-
-
-def _finish_role_foundations(
-    context: Context, outcome: str, documents: dict[str, Any], *, consumer_cleanup: str
-) -> int:
-    results = lib.results_directory("role-foundations")
-    if (
-        results != context.root / "results/role-foundations"
-        or results.resolve() != results
-    ):
-        raise lib.RecipeError("unsafe role-foundations results directory")
-    result = {
-        "schema": lib.RESULT_SCHEMA,
-        "suite": "role-foundations",
-        "outcome": outcome,
-        "consumer_cleanup": consumer_cleanup,
-        "candidate": context.inputs["candidate"],
-        **documents,
-    }
-    output = results / "result.json"
-    prior = None if output.is_symlink() else lib.read_json_safe(output)
-    if not (
-        outcome != "pass"
-        and isinstance(prior, dict)
-        and prior.get("candidate") == result["candidate"]
-        and prior.get("consumer_cleanup") == "verified"
-    ):
-        _write_role_evidence(output, result)
-    print(json.dumps(result, ensure_ascii=False))
-    return lib.OUTCOME_EXITS[outcome]
-
-
-def _capture_role_installation(
-    context: Context, phase: str, results: Path, binding: dict[str, Any]
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Validate the installed state and build the phase's inventory and receipt."""
-    import podway_upgrade
-
-    release = context.inputs.get("podway_upgrade")
-    if not isinstance(release, dict) or release.get("contract_generation") != 2:
-        raise lib.RecipeError(
-            "manual Podway upgrade requires its sealed release input", "incomplete"
-        )
-    aggregate_path = results / "inventories.json"
-    aggregate = {
-        "schema": "aquarium.vm-suite-inventories/v1",
-        **binding,
-        "inventories": {},
-    }
-    if aggregate_path.exists() or aggregate_path.is_symlink():
-        previous = lib.read_json_safe(
-            _role_foundations_file(results, "inventories.json")
-        )
-        if (
-            not isinstance(previous, dict)
-            or any(previous.get(key) != aggregate[key] for key in ("schema", *binding))
-            or not isinstance(previous.get("inventories"), dict)
-            or any(
-                not isinstance(capture, dict)
-                or capture.get("schema") != lib.INVENTORY_SCHEMA
-                or capture.get("phase") != name
-                or not isinstance(capture.get("entries"), list)
-                for name, capture in previous["inventories"].items()
-            )
-            or not isinstance(previous.get("failed_cleanup_observations", []), list)
-        ):
-            raise lib.RecipeError(
-                "preserve the invalid role-foundations inventory history", "incomplete"
-            )
-        aggregate = previous
-    inventories = aggregate["inventories"]
-    if phase != "prepare":
-        baseline = lib.read_json_safe(_role_foundations_file(results, "prepared.json"))
-        if (
-            not isinstance(baseline, dict)
-            or baseline.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
-            or "before" not in inventories
-            or baseline.get("inventory") != inventories["before"].get("entries")
-        ):
-            raise lib.RecipeError(
-                "restoration lacks the original candidate-bound baseline", "incomplete"
-            )
-    if phase == "consumer-cleanup":
-        candidate = lib.read_json_safe(
-            _role_foundations_file(results, "candidate.json")
-        )
-        if (
-            not isinstance(candidate, dict)
-            or candidate.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
-            or "candidate" not in inventories
-            or candidate.get("inventory") != inventories["candidate"].get("entries")
-        ):
-            raise lib.RecipeError(
-                "capture the installed candidate before restoration", "incomplete"
-            )
-
-    stage = "candidate" if phase == "candidate" else "prior"
-    capture = {
-        "prepare": "before",
-        "candidate": "candidate",
-        "consumer-cleanup": "post_cleanup",
-    }[phase]
-    profile = "podway-candidate" if stage == "candidate" else "stable"
-    tools = podway_upgrade.observe_tools(context, stage)
-    skills = skill_identity_document(
-        context, stage, candidate_profile="podway-candidate"
-    )
-    if skills.get("comparisons", {}).get("all_passed") is not True:
-        raise lib.RecipeError(
-            "installed skill identity comparison failed", "incomplete"
-        )
-    current_state = podway_upgrade.restoration_state(skills)
-    entries = context.inventory_entries()
-    results.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=results) as temporary:
-        inventory = lib.write_inventory(
-            Path(temporary) / "inventory.json",
-            capture,
-            entries,
-            context.profile_digest(profile),
-            lib.sha256_file(Path(__file__)),
-        )
-    document = {
-        "candidate_sha": context.inputs["candidate"]["git_sha"],
-        "phase": phase,
-        "tools": tools,
-        "skills": skills,
-        "inventory": entries,
-        "functional_cases": "unverified; supply original observations through native manual completion",
-    }
-    if phase == "consumer-cleanup":
-
-        def codex_cache(scope: str, path: str) -> bool:
-            prefix = ".codex/plugins/cache/"
-            marketplace = path.removeprefix(prefix).split("/", 1)[0]
-            return (
-                scope == "codex-plugin-cache"
-                and path.startswith(prefix)
-                and bool(marketplace)
-                and marketplace != context.marketplace
-            )
-
-        all_changes = lib.postcondition_violations(
-            baseline["inventory"], entries, lambda _scope, _path: False
-        )
-        problems = lib.postcondition_violations(
-            baseline["inventory"], entries, codex_cache
-        )
-        document["codex_owned_cache_observations"] = [
-            change for change in all_changes if change not in set(problems)
-        ]
-        if podway_upgrade.restoration_state(baseline["skills"]) != current_state:
-            problems.append(
-                "effective configuration, native registration or Codex rules differ from the baseline"
-            )
-        for key in ("binary_sha256", "skill_tree_sha256"):
-            if baseline["tools"].get(key) != tools.get(key):
-                problems.append(f"restored {key} differs from the baseline")
-        if problems:
-            aggregate.setdefault("failed_cleanup_observations", []).append(
-                {**document, "violations": problems}
-            )
-            _write_role_evidence(aggregate_path, aggregate)
-            raise lib.RecipeError(
-                "consumer restoration failed: " + "; ".join(problems), "incomplete"
-            )
-        document["consumer_cleanup"] = "verified"
-    if capture in inventories and inventories[capture] != inventory:
-        raise lib.RecipeError(
-            "preserve the existing role-foundations inventory capture"
-        )
-    inventories[capture] = inventory
-    if phase != "prepare":
-        _write_role_evidence(aggregate_path, aggregate)
-    return document, aggregate
-
-
-def _prepare_role_fixture(
-    context: Context, results: Path, repository: Path, binding: dict[str, Any]
-) -> None:
-    if context.established_plugin_version() != context.inputs["prior"]["version"]:
-        raise lib.RecipeError("start with the released Aquarium installation")
-    source = _role_foundations_file(
-        context.root / PRIOR_KIND,
-        "plugins/aquarium/assets/podway/procedures/aquarium-design-v2.yaml",
-    )
-    sentinel = _role_foundations_file(
-        context.checkout, "tests/vm/fixtures/greeting/README.md"
-    )
-    protected = {
-        ROLE_FOUNDATIONS_RETAINED: lib.sha256_file(source),
-        "README.md": lib.sha256_file(sentinel),
-    }
-    sealed = sha256(json.dumps(context.inputs, sort_keys=True).encode()).hexdigest()
-    journal_path = results / "prepare-publication.json"
-    journal_binding = {
-        "schema": "aquarium.vm-role-prepare/v1",
-        **binding,
-        "sealed_inputs_sha256": sealed,
-        "phase": "prepare",
-    }
-    inventory_path = results / "inventories.json"
-    fixture_path = results / "fixture.json"
-    prepared_path = results / "prepared.json"
-
-    if journal_path.exists() or journal_path.is_symlink():
-        journal = lib.read_json_safe(_role_foundations_file(results, journal_path.name))
-        if not isinstance(journal, dict) or any(
-            journal.get(key) != value for key, value in journal_binding.items()
-        ):
-            raise lib.RecipeError("role-foundations preparation belongs to another run")
-    else:
-        if repository.exists() or any(
-            path.exists() or path.is_symlink()
-            for path in (inventory_path, fixture_path, prepared_path)
-        ):
-            raise lib.RecipeError(
-                "role-foundations preparation has no owned publication"
-            )
-        repository.parent.mkdir(parents=True, exist_ok=True)
-        pending = repository.with_name(f".role-foundations-{uuid.uuid4().hex}")
-        lib.seed_fixture(context.checkout, pending)
-        shutil.copyfile(source, pending / ROLE_FOUNDATIONS_RETAINED)
-        for argv in (
-            ["git", "add", "--", ROLE_FOUNDATIONS_RETAINED],
-            ["git", "commit", "-qm", "[TEST] Retain released Design procedure"],
-            ["git", "rev-parse", "HEAD"],
-        ):
-            result = lib.run(argv, cwd=pending, timeout=60)
-            if result.returncode != 0:
-                raise lib.RecipeError(
-                    f"role-foundations fixture setup failed: {result.stderr}"
-                )
-        head = result.stdout.strip()
-        state = _role_fixture_state(
-            pending, context.home, head, ROLE_FOUNDATIONS_PROTECTED, repository
-        )
-        if any(
-            state["protected"][name]["sha256"] != digest
-            for name, digest in protected.items()
-        ):
-            raise lib.RecipeError(
-                "role-foundations fixture has a different protected seed"
-            )
-        prepared, aggregate = _capture_role_installation(
-            context, "prepare", results, binding
-        )
-        journal = {
-            **journal_binding,
-            "pending": pending.name,
-            "fixture_state": state,
-            "fixture": {
-                **binding,
-                "fixture": str(repository),
-                "head": head,
-                "retained_source_sha256": protected[ROLE_FOUNDATIONS_RETAINED],
-                "protected_files": list(ROLE_FOUNDATIONS_PROTECTED),
-            },
-            "prepared": prepared,
-            "inventory": aggregate,
-        }
-        _write_role_evidence(journal_path, journal, exclusive=True)
-
-    pending_name = journal.get("pending")
-    fixture = journal.get("fixture")
-    prepared = journal.get("prepared")
-    aggregate = journal.get("inventory")
-    inventory = aggregate.get("inventories") if isinstance(aggregate, dict) else None
-    before = inventory.get("before") if isinstance(inventory, dict) else None
-    if (
-        not isinstance(pending_name, str)
-        or not re.fullmatch(r"\.role-foundations-[0-9a-f]{32}", pending_name)
-        or not isinstance(fixture, dict)
-        or any(
-            fixture.get(key) != value
-            for key, value in {
-                **binding,
-                "fixture": str(repository),
-                "retained_source_sha256": protected[ROLE_FOUNDATIONS_RETAINED],
-                "protected_files": list(ROLE_FOUNDATIONS_PROTECTED),
-            }.items()
-        )
-        or not isinstance(fixture.get("head"), str)
-        or not isinstance(prepared, dict)
-        or prepared.get("candidate_sha") != binding["candidate"]["git_sha"]
-        or prepared.get("phase") != "prepare"
-        or not isinstance(prepared.get("tools"), dict)
-        or not isinstance(prepared.get("skills"), dict)
-        or prepared["skills"].get("comparisons", {}).get("all_passed") is not True
-        or not isinstance(before, dict)
-        or not isinstance(before.get("entries"), list)
-        or prepared.get("inventory") != before["entries"]
-        or before.get("phase") != "before"
-        or before.get("schema") != lib.INVENTORY_SCHEMA
-        or before.get("profile_digest") != context.profile_digest("stable")
-        or before.get("recipe_digest") != lib.sha256_file(Path(__file__))
-        or aggregate
-        != {
-            "schema": "aquarium.vm-suite-inventories/v1",
-            **binding,
-            "inventories": {"before": before},
-        }
-    ):
-        raise lib.RecipeError("invalid role-foundations preparation evidence")
-
-    pending = repository.with_name(pending_name)
-    installed = repository.exists()
-    current = repository if installed else pending
-    if (
-        current.resolve() != current
-        or not current.is_dir()
-        or (installed and (pending.exists() or pending.is_symlink()))
-    ):
-        raise lib.RecipeError("role-foundations preparation lacks its physical fixture")
-    state = _role_fixture_state(
-        current, context.home, fixture["head"], ROLE_FOUNDATIONS_PROTECTED, repository
-    )
-    if state != journal.get("fixture_state") or any(
-        state["protected"][name]["sha256"] != digest
-        for name, digest in protected.items()
-    ):
-        raise lib.RecipeError(
-            "role-foundations prepared fixture identity or seed differs"
-        )
-
-    missing = []
-    for path, document in (
-        (inventory_path, aggregate),
-        (fixture_path, fixture),
-        (prepared_path, prepared),
-    ):
-        if not (path.exists() or path.is_symlink()):
-            missing.append((path, document))
-        elif (
-            not installed
-            or missing
-            or lib.read_json_safe(_role_foundations_file(results, path.name))
-            != document
-        ):
-            raise lib.RecipeError(
-                f"inconsistent role-foundations preparation receipt: {path}"
-            )
-    if not installed:
-        if repository.exists() or repository.is_symlink():
-            raise lib.RecipeError("preserve the existing role-foundations fixture")
-        pending.rename(repository)
-    for path, document in missing:
-        _write_role_evidence(path, document, exclusive=True)
-
-
-def run_role_foundations(context: Context, phase: str) -> int:
-    suite = "role-foundations"
-    if phase not in {
-        "prepare",
-        "candidate",
-        "consumer-cleanup",
-        "stage-evidence",
-        *ROLE_FOUNDATIONS_CASES,
-    }:
-        raise lib.RecipeError(f"unknown role-foundations phase: {phase}")
-    if context.inputs["candidate"].get("dirty_harness_snapshot") is not False:
-        raise lib.RecipeError("role-foundations requires a committed matching harness")
-    lib.guard(context.root)
-    lib.verify_sealed_inputs(context.root)
-    results = lib.results_directory(suite)
-    repository = context.root / "fixtures" / suite
-    if results != context.root / "results" / suite or results.resolve() != results:
-        raise lib.RecipeError("unsafe role-foundations results directory")
-    if repository.resolve() != repository:
-        raise lib.RecipeError("unsafe role-foundations fixture directory")
-    binding = {"job": lib.job_identity(), "candidate": context.inputs["candidate"]}
-
-    if phase == "prepare":
-        _prepare_role_fixture(context, results, repository, binding)
-        return 0
-
-    candidate_path = results / "candidate.json"
-    if phase == "candidate" and (
-        candidate_path.exists() or candidate_path.is_symlink()
-    ):
-        raise lib.RecipeError(
-            "preserve the existing phase observation; do not recapture it", "incomplete"
-        )
-
-    fixture = lib.read_json_safe(_role_foundations_file(results, "fixture.json"))
-    if not isinstance(fixture, dict) or any(
-        fixture.get(key) != value
-        for key, value in {**binding, "fixture": str(repository)}.items()
-    ):
-        raise lib.RecipeError("role-foundations fixture belongs to another run")
-    prepared = lib.read_json_safe(_role_foundations_file(results, "prepared.json"))
-    if (
-        not isinstance(prepared, dict)
-        or prepared.get("phase") != "prepare"
-        or prepared.get("candidate_sha") != binding["candidate"]["git_sha"]
-    ):
-        raise lib.RecipeError("role-foundations requires a completed preparation")
-
-    def receipt(case: str) -> tuple[str, str | None]:
-        filename = ROLE_FOUNDATIONS_CASES[case]
-        path = results / filename
-        if path.resolve() != path or not path.is_file():
-            return "unobserved", None
-        document = lib.read_json_safe(path)
-        if (
-            not isinstance(document, dict)
-            or any(
-                document.get(key) != value
-                for key, value in {
-                    **binding,
-                    "case": case,
-                    "fixture": str(repository),
-                }.items()
-            )
-            or document.get("outcome") not in ("pass", "fail")
-        ):
-            return "unobserved", None
-        if (
-            case == "scoped-design"
-            and document["outcome"] == "pass"
-            and (
-                document.get("store_generation") != 16
-                or document.get("scoped_fixture")
-                != str(context.root / "fixtures/role-foundations-store16")
-                or document.get("role_checks")
-                != {
-                    "reservation": "accepted-current",
-                    "role": "executor",
-                    "stale_attempt": "authority-required",
-                }
-            )
-        ):
-            return "unobserved", None
-        return document["outcome"], filename
-
-    if phase == "candidate":
-        if receipt("released-legacy-baseline")[0] != "pass":
-            raise lib.RecipeError(
-                "capture a passing released opt-out before installation"
-            )
-        if context.established_plugin_version() != context.dev_version.removeprefix(
-            "v"
-        ):
-            raise lib.RecipeError("install the sealed Aquarium candidate first")
-        document, _ = _capture_role_installation(context, phase, results, binding)
-        _write_role_evidence(results / "candidate.json", document)
-        return 0
-    if phase == "consumer-cleanup":
-        cleanup = results / "consumer-cleanup.json"
-        prior = None
-        if cleanup.exists() or cleanup.is_symlink():
-            prior = lib.read_json_safe(_role_foundations_file(results, cleanup.name))
-            if (
-                not isinstance(prior, dict)
-                or prior.get("consumer_cleanup") != "verified"
-                or prior.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
-            ):
-                raise lib.RecipeError(
-                    "preserve the existing role-foundations cleanup receipt"
-                )
-            result_path = results / "result.json"
-            result = (
-                None if result_path.is_symlink() else lib.read_json_safe(result_path)
-            )
-            if (
-                isinstance(result, dict)
-                and result.get("candidate") == context.inputs["candidate"]
-                and result.get("consumer_cleanup") == "verified"
-            ):
-                raise lib.RecipeError(
-                    "preserve the existing phase observation; do not recapture it",
-                    "incomplete",
-                )
-        document, _ = _capture_role_installation(context, phase, results, binding)
-        if prior is None:
-            _write_role_evidence(cleanup, document)
-        elif prior.get("inventory") != document["inventory"]:
-            raise lib.RecipeError(
-                "preserve the existing role-foundations cleanup inventory"
-            )
-        return _finish_role_foundations(
-            context,
-            "pass",
-            {
-                "phase": phase,
-                "scope": "consumer restoration only",
-                "functional_cases": "not assessed; native manual completion owns their verdict",
-            },
-            consumer_cleanup="verified",
-        )
-    if phase == "stage-evidence":
-        scenarios = []
-        digests = {}
-        for case in ROLE_FOUNDATIONS_CASES:
-            if case == "released-legacy-baseline":
-                continue
-            status, filename = receipt(case)
-            names = [filename] if filename else []
-            if case == "legacy-non-regression":
-                baseline_status, baseline_name = receipt("released-legacy-baseline")
-                if baseline_name:
-                    names.insert(0, baseline_name)
-                if baseline_status == "fail":
-                    status = "fail"
-                elif status == "pass" and baseline_status != "pass":
-                    status = "unobserved"
-            references = [f"results/{suite}/{name}" for name in names]
-            digests.update(
-                {ref: lib.sha256_file(context.root / ref) for ref in references}
-            )
-            scenarios.append(
-                {"id": case, "status": status, "evidence_references": references}
-            )
-        stage = results / "stage-evidence.json"
-        if stage.resolve() != stage:
-            raise lib.RecipeError("unsafe role-foundations evidence path")
-        lib.write_document(
-            stage, {**binding, "scenarios": scenarios, "sha256": digests}
-        )
-        return 0
-
-    if phase != "released-legacy-baseline":
-        candidate = lib.read_json_safe(
-            _role_foundations_file(results, "candidate.json")
-        )
-        if (
-            not isinstance(candidate, dict)
-            or candidate.get("candidate_sha") != context.inputs["candidate"]["git_sha"]
-        ):
-            raise lib.RecipeError("capture the installed candidate identity first")
-    document = role_foundations_case(
-        context,
-        repository,
-        phase,
-        legacy_revision=fixture.get("head"),
-        legacy_files=ROLE_FOUNDATIONS_PROTECTED,
-        request=role_foundations_request(repository)
-        if phase == "installed-role-helper"
-        else None,
-    )
-    return lib.OUTCOME_EXITS[document["outcome"]]
 
 
 def normalize_foreign_registration(context: Context) -> dict[str, Any]:
@@ -1763,6 +649,29 @@ def normalize_foreign_registration(context: Context) -> dict[str, Any]:
     required evidence BEFORE either removal, so a later failure still hands
     off the original source and installed row.
     """
+    if context.is_agy():
+        agy_bin = context.require_host_binary("agy")
+        evidence = lib.record_foreign_agy_registration(agy_bin, context.home)
+        preimage = lib.write_document(
+            lib.results_directory("baseline") / "pre-normalization.json", evidence
+        )
+        try:
+            if evidence["installed_row"] is not None:
+                result = lib.agy_plugin_remove(agy_bin, "aquarium")
+                if result.returncode != 0:
+                    raise lib.RecipeError(
+                        f"normalization plugin removal failed: {result.stderr[-300:]}"
+                    )
+        except lib.RecipeError:
+            raise lib.RecipeError(
+                "normalization of the recorded pre-normalization.json target failed: "
+                + str(preimage)
+            ) from None
+        if lib.installed_aquarium_agy(agy_bin) is not None:
+            raise lib.RecipeError(
+                "AGY aquarium plugin is still installed after normalization"
+            )
+        return evidence
     evidence = lib.record_foreign_registration(context.codex, context.marketplace)
     preimage = lib.write_document(
         lib.results_directory("baseline") / "pre-normalization.json", evidence
@@ -1791,10 +700,21 @@ def normalize_foreign_registration(context: Context) -> dict[str, Any]:
 
 def run_baseline(context: Context) -> int:
     ledger = lib.run_ledger("baseline")
-    identities = {
-        "codex": lib.codex_component_identity(context.codex, context.home),
-        "installed_plugin": lib.installed_aquarium(context.codex, context.marketplace),
-    }
+    if context.is_agy():
+        identities: dict[str, Any] = {
+            "host": "agy",
+            "agy": lib.agy_component_identity(
+                context.require_host_binary("agy"), context.home
+            ),
+            "installed_plugin": context.installed_aquarium_row(),
+        }
+    else:
+        identities = {
+            "codex": lib.codex_component_identity(context.codex, context.home),
+            "installed_plugin": lib.installed_aquarium(
+                context.codex, context.marketplace
+            ),
+        }
     try:
         identities["runtime"] = dict(
             zip(("generation", "receipt"), lib.read_current_generation(context.home))
@@ -1802,22 +722,47 @@ def run_baseline(context: Context) -> int:
     except lib.RecipeError:
         identities["runtime"] = None
     stable = context.profile("stable")
-    pinned_codex = next(
-        component["version"]
-        for component in stable["components"]
-        if component["name"] == "codex"
-    )
-    if identities["codex"]["version"] != f"codex-cli {pinned_codex}":
-        return lib.finish(
-            "baseline",
-            "fail",
-            {
-                "identities": identities,
-                "problem": f"guest Codex {identities['codex']['version']} differs "
-                f"from the aligned pin {pinned_codex}",
-            },
-            consumer_cleanup="unverified",
+    if not context.is_agy():
+        pinned_codex = next(
+            component["version"]
+            for component in stable["components"]
+            if component["name"] == "codex"
         )
+        if identities["codex"]["version"] != f"codex-cli {pinned_codex}":
+            return lib.finish(
+                "baseline",
+                "fail",
+                {
+                    "identities": identities,
+                    "problem": f"guest Codex {identities['codex']['version']} differs "
+                    f"from the aligned pin {pinned_codex}",
+                },
+                consumer_cleanup="unverified",
+            )
+    else:
+        pinned_agy = next(
+            (
+                component["version"]
+                for component in stable["components"]
+                if component["name"] == "agy"
+                and isinstance(component.get("version"), str)
+            ),
+            None,
+        )
+        if pinned_agy and identities["agy"]["version"] not in {
+            pinned_agy,
+            f"agy {pinned_agy}",
+        }:
+            return lib.finish(
+                "baseline",
+                "fail",
+                {
+                    "identities": identities,
+                    "problem": f"guest AGY {identities['agy']['version']} differs "
+                    f"from the aligned pin {pinned_agy}",
+                },
+                consumer_cleanup="unverified",
+            )
     before = context.snapshot("baseline", "before", profile="stable")
     normalization = normalize_foreign_registration(context)
     try:
@@ -1828,11 +773,18 @@ def run_baseline(context: Context) -> int:
         context.ensure_prior_stable(ledger, predecessors=(CANDIDATE_KIND,))
         ledger.save()
         after = context.snapshot("baseline", "candidate", profile="stable")
-        lib.assert_registration(
-            context.codex,
-            context.marketplace,
-            str(context.marketplace_path(PRIOR_KIND)),
-        )
+        if _ctx_is_agy(context):
+            if (
+                context.established_plugin_version()
+                != context.inputs["prior"]["version"]
+            ):
+                raise lib.RecipeError("AGY prior stable plugin is not installed")
+        else:
+            lib.assert_registration(
+                context.codex,
+                context.marketplace,
+                str(context.marketplace_path(PRIOR_KIND)),
+            )
         violations = lib.postcondition_violations(
             before, after, allowed_runtime_changes
         )
@@ -1881,6 +833,34 @@ def run_baseline(context: Context) -> int:
     )
 
 
+def _ctx_is_agy(context: Any) -> bool:
+    return getattr(context, "host", None) == "agy"
+
+
+def _ctx_installed_plugin_dir(context: Any, version: str | None = None) -> Path:
+    if isinstance(context, Context):
+        return context.installed_plugin_dir(version)
+    host = "agy" if _ctx_is_agy(context) else "codex"
+    resolved = version
+    if resolved is None and hasattr(context, "established_plugin_version"):
+        resolved = context.established_plugin_version()
+    return lib.installed_plugin_dir(context.home, host, context.marketplace, resolved)
+
+
+def _ctx_installed_aquarium_row(context: Any) -> dict[str, Any] | None:
+    if isinstance(context, Context):
+        return context.installed_aquarium_row()
+    if _ctx_is_agy(context):
+        return lib.installed_aquarium_agy(context.require_host_binary("agy"))
+    return lib.installed_aquarium(context.codex, context.marketplace)
+
+
+def _ctx_primary_host_registration(context: Any) -> str | dict[str, Any] | None:
+    if isinstance(context, Context):
+        return context.primary_host_registration()
+    return lib.marketplace_registrations(context.codex).get(context.marketplace)
+
+
 def install_cleanup_problems(
     context: Context, ledger: lib.RunLedger, cleanup: dict[str, Any]
 ) -> list[str]:
@@ -1891,12 +871,13 @@ def install_cleanup_problems(
     preserved.
     """
     problems: list[str] = []
-    if lib.installed_aquarium(context.codex, context.marketplace) is not None:
+    if _ctx_installed_aquarium_row(context) is not None:
         problems.append(f"candidate plugin still installed for {context.marketplace}")
-    try:
-        lib.assert_registration(context.codex, context.marketplace, None)
-    except lib.RecipeError as error:
-        problems.append(str(error))
+    if not _ctx_is_agy(context):
+        try:
+            lib.assert_registration(context.codex, context.marketplace, None)
+        except lib.RecipeError as error:
+            problems.append(str(error))
     # Every absence check below is type-independent: os.path.lexists counts
     # a dangling symlink, a regular file or a directory as present residue.
     directory = context.marketplace_path(CANDIDATE_KIND)
@@ -1941,15 +922,13 @@ def run_install(context: Context) -> int:
     import run_acceptance
 
     version = context.established_plugin_version()
-    installed_cache = (
-        context.home
-        / ".codex/plugins/cache"
-        / context.marketplace
-        / "aquarium"
-        / (version or "")
-    )
+    installed_cache = context.installed_plugin_dir(version)
+    active_host = "agy" if context.is_agy() else context.host
     native_row = run_acceptance.installed_plugin(
-        {"tools": {"codex": context.codex}},
+        {
+            "host": active_host,
+            "tools": {active_host: context.require_host_binary(active_host)},
+        },
         context.marketplace_path(CANDIDATE_KIND),
         installed_cache,
     )
@@ -1963,18 +942,33 @@ def run_install(context: Context) -> int:
     violations = lib.postcondition_violations(before, after, allowed_runtime_changes)
     outcome = "pass" if not violations and not cleanup_problems else "fail"
     consumer_cleanup = "failed" if violations or cleanup_problems else "verified"
+    if context.is_agy():
+        skills_dir = installed_cache / "skills"
+        discovery_skills = (
+            sorted(
+                f"aquarium:{_declared_skill_name(entry) or entry.name}"
+                for entry in skills_dir.iterdir()
+                if entry.is_dir()
+            )
+            if skills_dir.is_dir()
+            and discovery_observation.get("plugin_list", {}).get("exit_code") == 0
+            and discovery_observation.get("plugin_validate", {}).get("exit_code") == 0
+            else []
+        )
+    else:
+        discovery_skills = sorted(
+            skill["name"]
+            for row in discovery_observation.get("data", [])
+            for skill in row.get("skills", [])
+            if skill.get("name", "").startswith("aquarium:")
+        )
     return lib.finish(
         "install",
         outcome,
         {
             "fixture": fixture,
             "installed_plugin_version": native_row.get("version"),
-            "discovery_skills": sorted(
-                skill["name"]
-                for row in discovery_observation.get("data", [])
-                for skill in row.get("skills", [])
-                if skill.get("name", "").startswith("aquarium:")
-            ),
+            "discovery_skills": discovery_skills,
             "pre_cleanup": pre_cleanup,
             "cleanup": cleanup,
             "cleanup_problems": cleanup_problems,
@@ -2079,7 +1073,12 @@ def run_upgrade(context: Context) -> int:
                 key: update[key] for key in ("selected", "created", "reused")
             },
             "runtime_receipt": receipt,
-            "restart_discovery": bool(restart.get("data")),
+            "restart_discovery": (
+                restart.get("plugin_list", {}).get("exit_code") == 0
+                and restart.get("plugin_validate", {}).get("exit_code") == 0
+                if context.is_agy()
+                else bool(restart.get("data"))
+            ),
             "runtime_diagnose": diagnose,
             "regression_assertions": regression,
             "functional_violations": functional,
@@ -2258,7 +1257,7 @@ def run_manual_hold(context: Context, phase: str) -> int:
         # retained problem; the hold does not begin, and nothing is
         # deleted, unregistered or installed to repair it.
         prior_version = context.inputs["prior"]["version"]
-        plugin_row = lib.installed_aquarium(context.codex, context.marketplace)
+        plugin_row = context.installed_aquarium_row()
         if plugin_row is None:
             retained_problems.append("prior plugin is not installed")
         elif plugin_row.get("version") != prior_version:
@@ -2266,9 +1265,7 @@ def run_manual_hold(context: Context, phase: str) -> int:
                 f"prior plugin version is {plugin_row.get('version')}, "
                 f"expected {prior_version}"
             )
-        registration = lib.marketplace_registrations(context.codex).get(
-            context.marketplace
-        )
+        registration = context.primary_host_registration()
         if registration != str(context.marketplace_path(PRIOR_KIND)):
             retained_problems.append(
                 f"marketplace registration is {registration!r}, expected the "
@@ -2415,16 +1412,14 @@ def run_manual_hold(context: Context, phase: str) -> int:
         if not isinstance(baseline_prior, dict):
             baseline_prior = None
         prior_version = context.inputs["prior"]["version"]
-        plugin_row = lib.installed_aquarium(context.codex, context.marketplace)
+        plugin_row = context.installed_aquarium_row()
         if plugin_row is None:
             problems.append("prior plugin no longer installed")
         elif plugin_row.get("version") != prior_version:
             problems.append(
                 f"prior plugin version changed to {plugin_row.get('version')}"
             )
-        registration = lib.marketplace_registrations(context.codex).get(
-            context.marketplace
-        )
+        registration = context.primary_host_registration()
         if registration != str(context.marketplace_path(PRIOR_KIND)):
             problems.append(f"marketplace registration changed to {registration!r}")
         runtime_root, _launcher = lib.runtime_locations(context.home)
@@ -2546,8 +1541,10 @@ ARCHIVE_BYTES_BOUND = lib.EVIDENCE_ARCHIVE_BYTES_BOUND
 ARCHIVE_TOTAL_BYTES_BOUND = lib.EVIDENCE_TOTAL_BYTES_BOUND
 
 
-def baseline_combination_from_profile(stable: dict[str, Any]) -> dict[str, str]:
-    """Driver-reported shapes: bare aquarium/codex, `v`-prefixed Podway."""
+def baseline_combination_from_profile(
+    stable: dict[str, Any], *, host: str = "codex"
+) -> dict[str, str]:
+    """Driver-reported shapes: bare aquarium/<host>, `v`-prefixed Podway."""
 
     def component_version(name: str) -> str:
         for component in stable.get("components", []):
@@ -2562,7 +1559,7 @@ def baseline_combination_from_profile(stable: dict[str, Any]) -> dict[str, str]:
     podway_version = component_version("podway")
     return {
         "aquarium": component_version("aquarium-plugin"),
-        "codex": component_version("codex"),
+        host: component_version(host),
         "podway": podway_version
         if podway_version.startswith("v")
         else "v" + podway_version,
@@ -2602,6 +1599,30 @@ def podway_identity_record(context: Context) -> dict[str, Any]:
         "profile_pin": pinned,
         "match": True,
         "version_json": reported,
+    }
+
+
+def agy_identity_record(context: Context) -> dict[str, Any]:
+    """Non-secret AGY identity, recorded before any model turn."""
+    agy_bin = context.require_host_binary("agy")
+    version = lib.run([agy_bin, "--version"]).stdout.strip()
+    config_model = "installation-default"
+    settings_path = context.home / ".gemini/antigravity-cli/settings.json"
+    if settings_path.is_file():
+        try:
+            parsed = json.loads(settings_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            parsed = {}
+        if (
+            isinstance(parsed, dict)
+            and isinstance(parsed.get("model"), str)
+            and parsed["model"]
+        ):
+            config_model = parsed["model"]
+    return {
+        "host": "agy",
+        "version": version,
+        "model": config_model,
     }
 
 
@@ -2739,15 +1760,26 @@ def effective_configuration_record(context: Context) -> dict[str, Any]:
     absent and `parse_error` recorded when `config.toml` cannot be parsed.
     """
     config = context.home / ".codex/config.toml"
-    document: dict[str, Any] = {
-        "provenance": "~/.codex/config.toml (secret values redacted by name)",
-        "marketplaces": {
+    marketplaces: dict[str, Any] = {}
+    installed_plugin: dict[str, Any] | None = None
+    if getattr(context, "is_agy", lambda: False)():
+        if getattr(context, "agy", None):
+            installed_plugin = lib.installed_aquarium_agy(context.agy)
+    elif getattr(context, "_codex", None):
+        marketplaces = {
             name: source
             for name, source in sorted(
                 lib.marketplace_registrations(context.codex).items()
             )
-        },
-        "installed_plugin": lib.installed_aquarium(context.codex, context.marketplace),
+        }
+        installed_plugin = lib.installed_aquarium(context.codex, context.marketplace)
+    elif getattr(context, "agy", None):
+        installed_plugin = lib.installed_aquarium_agy(context.agy)
+    document: dict[str, Any] = {
+        "provenance": "~/.codex/config.toml (secret values redacted by name)",
+        "marketplaces": marketplaces,
+        "installed_plugin": installed_plugin,
+        "codex_hooks_feature": lib.inspect_codex_hooks_config(context.home),
         "enabled_plugins": {},
         "settings": {},
         "features": {},
@@ -2869,21 +1901,25 @@ def skill_identity_document(
                 "scope": skill_tree.get("installation_scope"),
             }
     installed_root: Path | None = None
-    plugin_cache = (
-        context.home
-        / ".codex/plugins/cache"
-        / context.marketplace
-        / "aquarium"
-        / (context.established_plugin_version() or "")
-    )
+    plugin_cache = _ctx_installed_plugin_dir(context)
     if plugin_cache.is_dir():
         installed_root = plugin_cache / "skills"
     scopes: list[dict[str, Any]] = []
-    for scope, root, base in (
+    scope_specs = [
         ("shared-agents-skills", context.home / ".agents/skills", ".agents/skills"),
         ("codex-home-skills", context.home / ".codex/skills", ".codex/skills"),
         ("codex-rules", context.home / ".codex/rules", ".codex/rules"),
-    ):
+    ]
+    if _ctx_is_agy(context):
+        scope_specs.insert(
+            1,
+            (
+                "agy-home-skills",
+                context.home / ".gemini/config/skills",
+                ".gemini/config/skills",
+            ),
+        )
+    for scope, root, base in scope_specs:
         entries = _scope_entries(root, scope, base)
         scopes.append(
             {
@@ -2974,6 +2010,8 @@ def skill_identity_document(
         directory = (
             ".codex/skills"
             if pinned["scope"] == "codex-home-skills"
+            else ".gemini/config/skills"
+            if pinned["scope"] == "agy-home-skills"
             else ".agents/skills"
         )
         tree = context.home / directory / name
@@ -3011,6 +2049,7 @@ def skill_identity_document(
             for name in (_declared_skill_name(entry),)
         }
     for label, root in (
+        ("agy-home-skills", context.home / ".gemini/config/skills"),
         ("codex-home-skills", context.home / ".codex/skills"),
         ("shared-agents-skills", context.home / ".agents/skills"),
         ("project-discovery:candidate-checkout", context.checkout / ".agents/skills"),
@@ -3070,8 +2109,9 @@ def acceptance_request(context: Context) -> Path:
     request_path = context.root / "acceptance/request.json"
     if request_path.is_file():
         return request_path
+    active_host = "agy" if _ctx_is_agy(context) else getattr(context, "host", "codex")
     stable = context.profile("stable")
-    combination = baseline_combination_from_profile(stable)
+    combination = baseline_combination_from_profile(stable, host=active_host)
     baseline_podway = next(
         component for component in stable["components"] if component["name"] == "podway"
     )
@@ -3097,31 +2137,29 @@ def acceptance_request(context: Context) -> Path:
     import run_acceptance as driver
 
     driver.podway_generation_options({"podway_contract_generation": generation})
-    request = {
+    if isinstance(context, Context):
+        active_binary = context.require_host_binary(active_host)
+    elif active_host == "agy":
+        active_binary = getattr(context, "agy", "") or lib.context_value(
+            "AQUARIUM_GUEST_AGY"
+        )
+    else:
+        active_binary = context.codex
+    tools_map: dict[str, str] = {
+        active_host: active_binary,
+        "podway": lib.context_value("AQUARIUM_GUEST_PODWAY"),
+        "python": context.python,
+    }
+    request: dict[str, Any] = {
         "schema": "aquarium.vm-acceptance-request/v1",
+        "host": active_host,
         "expected_guest_uuid": lib.context_value("AQUARIUM_EXPECTED_GUEST_UUID"),
         "run_root": str(context.root / "acceptance-run"),
         "released_plugin_root": str(
-            context.home
-            / ".codex/plugins/cache"
-            / context.marketplace
-            / "aquarium"
-            / context.inputs["prior"]["version"]
+            _ctx_installed_plugin_dir(context, context.inputs["prior"]["version"])
         ),
         "released_marketplace_root": str(context.marketplace_path(PRIOR_KIND)),
-        "tools": {
-            "codex": context.codex,
-            "podway": lib.context_value("AQUARIUM_GUEST_PODWAY"),
-            "python": context.python,
-        },
-        "codex_args": [
-            "--sandbox",
-            "workspace-write",
-            "--add-dir",
-            str(context.home / ".aquarium"),
-            "--add-dir",
-            str(context.home / ".local/bin"),
-        ],
+        "tools": tools_map,
         "baseline_combination": combination,
         "podway_contract_generation": generation,
         "podway_version": combination["podway"],
@@ -3132,6 +2170,17 @@ def acceptance_request(context: Context) -> Path:
         },
         "baseline_setup": {},
     }
+    if active_host == "agy":
+        request["agy_args"] = []
+    else:
+        request["codex_args"] = [
+            "--sandbox",
+            "workspace-write",
+            "--add-dir",
+            str(context.home / ".aquarium"),
+            "--add-dir",
+            str(context.home / ".local/bin"),
+        ]
     lib.write_document(request_path, request)
     return request_path
 
@@ -3152,13 +2201,16 @@ def abort_preimage(context: Context) -> dict[str, Any]:
     `ensure_prior_stable` or any deletion runs, so a mid-loop failure still
     hands over the original receipts.
     """
-    planted = context.home / ".codex/skills" / STALE_SKILL_NAME
-    if planted.exists() or planted.is_symlink():
-        raise lib.RecipeError(
-            f"stale-skill residue exists outside the Job root: {planted}; "
-            "it is preserved and the successor refuses to start",
-            "incomplete",
-        )
+    for planted in (
+        context.home / ".gemini/config/skills" / STALE_SKILL_NAME,
+        context.home / ".codex/skills" / STALE_SKILL_NAME,
+    ):
+        if planted.exists() or planted.is_symlink():
+            raise lib.RecipeError(
+                f"stale-skill residue exists outside the Job root: {planted}; "
+                "it is preserved and the successor refuses to start",
+                "incomplete",
+            )
     leftover = context.home / PROBE_LEFTOVER
     if leftover.exists() or leftover.is_symlink():
         raise lib.RecipeError(
@@ -3204,9 +2256,7 @@ def abort_preimage(context: Context) -> dict[str, Any]:
         "runtime_selection_at_preimage": current,
         "runtime_generations": generations,
         "foreign_dev_generations_preserved": foreign_preserved,
-        "marketplace_registration_before": lib.marketplace_registrations(
-            context.codex
-        ).get(context.marketplace),
+        "marketplace_registration_before": _ctx_primary_host_registration(context),
     }
     # Durable before any effect: a crash in the removal loop still leaves
     # the original receipts for the abort settlement. The preparation log
@@ -3251,9 +2301,7 @@ def finish_abort_normalization(
     record["runtime_generations_removed"] = removed
     record["runtime_generations_already_absent"] = already_absent
     record["runtime_selection_after"] = current
-    record["marketplace_registration_after"] = lib.marketplace_registrations(
-        context.codex
-    ).get(context.marketplace)
+    record["marketplace_registration_after"] = _ctx_primary_host_registration(context)
     record["marketplace_predecessor_normalized"] = record[
         "marketplace_registration_after"
     ] == str(context.marketplace_path(PRIOR_KIND)) and record[
@@ -3729,13 +2777,14 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
 
     def runtime_request_json() -> dict[str, Any]:
         document = request_json()
-        # The approved installer retrieves pinned wheels inside this turn.
-        # Keep its network permission out of other calls and saved settings.
-        document["codex_args"] = [
-            *document.get("codex_args", []),
-            "-c",
-            "sandbox_workspace_write.network_access=true",
-        ]
+        if not _ctx_is_agy(context):
+            # The approved installer retrieves pinned wheels inside this turn.
+            # Keep its network permission out of other calls and saved settings.
+            document["codex_args"] = [
+                *document.get("codex_args", []),
+                "-c",
+                "sandbox_workspace_write.network_access=true",
+            ]
         return document
 
     def save_request(document: dict[str, Any]) -> None:
@@ -3771,7 +2820,11 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
         locked = lib.pip_install_locked(venv, context.root / lock)
         if locked["exit"] != 0:
             raise lib.RecipeError("hash-locked fixture dependencies failed")
-        identity = codex_identity_record(context)
+        identity = (
+            agy_identity_record(context)
+            if context.is_agy()
+            else codex_identity_record(context)
+        )
         before = context.snapshot(
             "release-acceptance", "before", profile="stable", capture="prior-baseline"
         )
@@ -3875,30 +2928,38 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
         document = request_json()
         marketplace_dir = context.marketplace_path(CANDIDATE_KIND)
         version = context.established_plugin_version()
-        installed_root = (
-            context.home
-            / ".codex/plugins/cache"
-            / context.marketplace
-            / "aquarium"
-            / (version or "")
-        )
+        installed_root = context.installed_plugin_dir(version)
         try:
             row = driver_module.installed_plugin(
-                {"tools": document["tools"]}, marketplace_dir, installed_root
+                {
+                    "host": document.get("host")
+                    or ("agy" if context.is_agy() else context.host),
+                    "tools": document["tools"],
+                },
+                marketplace_dir,
+                installed_root,
             )
         except Exception as error:
             raise lib.RecipeError(
                 f"installed plugin verification failed: {str(error)[-800:]}",
                 "incomplete",
             ) from error
-        document["candidate"] = {
+        candidate_doc: dict[str, Any] = {
             "git_sha": context.inputs["candidate"]["git_sha"],
             "source_root": str(context.checkout),
-            "artifact_root": str(marketplace_dir),
+            "artifact_root": str(
+                context.root / CANDIDATE_KIND if context.is_agy() else marketplace_dir
+            ),
             "artifact_manifest": str(context.root / "artifact-manifest.json"),
             "installed_plugin_root": str(installed_root),
             "marketplace_root": str(marketplace_dir),
         }
+        if context.is_agy():
+            candidate_doc["host"] = "agy"
+            candidate_doc["host_artifact_root"] = str(
+                context.agy_source_dir(CANDIDATE_KIND)
+            )
+        document["candidate"] = candidate_doc
         save_request(document)
         context.snapshot(
             "release-acceptance",
@@ -4381,7 +3442,11 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             )
         return release_orchestration.startup(context, results, run_root)
     if phase == "stale-skill":
-        planted = context.home / ".codex/skills" / STALE_SKILL_NAME
+        planted = (
+            context.home / ".gemini/config/skills" / STALE_SKILL_NAME
+            if context.is_agy()
+            else context.home / ".codex/skills" / STALE_SKILL_NAME
+        )
         source = (
             context.root / f"{PRIOR_KIND}/plugins/aquarium/skills" / STALE_SKILL_NAME
         )
@@ -4396,7 +3461,11 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
                 "the sealed prior artifact lacks the task-handler skill tree",
                 "incomplete",
             )
-        registrations_before = lib.marketplace_registrations(context.codex)
+        registrations_before = (
+            {context.marketplace: context.primary_host_registration()}
+            if context.is_agy()
+            else lib.marketplace_registrations(context.codex)
+        )
         config_before = effective_configuration_record(context)
         rules_before = _scope_entries(
             context.home / ".codex/rules", "codex-rules", ".codex/rules"
@@ -4422,34 +3491,37 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
         lib.write_document(
             run_root / "stale-skill-originals/skills-list.json", observation
         )
-        installed_root = (
-            context.home
-            / ".codex/plugins/cache"
-            / context.marketplace
-            / "aquarium"
-            / (context.established_plugin_version() or "")
-        ).resolve()
+        installed_root = context.installed_plugin_dir().resolve()
         planted_resolved = planted.resolve()
-        rows = [
-            skill
-            for row in observation.get("data", [])
-            for skill in row.get("skills", [])
-        ]
-        planted_rows = [
-            skill
-            for skill in rows
-            if Path(str(skill.get("path", "")))
-            .resolve()
-            .is_relative_to(planted_resolved)
-        ]
-        shadowed = [
-            skill
-            for skill in rows
-            if skill.get("name", "").startswith("aquarium:")
-            and not Path(str(skill.get("path", "")))
-            .resolve()
-            .is_relative_to(installed_root)
-        ]
+        if _ctx_is_agy(context):
+            planted_rows = (
+                [{"name": STALE_SKILL_NAME, "path": str(planted_resolved)}]
+                if planted_resolved.is_dir()
+                and observation.get("plugin_list", {}).get("exit_code") == 0
+                else []
+            )
+            shadowed = []
+        else:
+            rows = [
+                skill
+                for row in observation.get("data", [])
+                for skill in row.get("skills", [])
+            ]
+            planted_rows = [
+                skill
+                for skill in rows
+                if Path(str(skill.get("path", "")))
+                .resolve()
+                .is_relative_to(planted_resolved)
+            ]
+            shadowed = [
+                skill
+                for skill in rows
+                if skill.get("name", "").startswith("aquarium:")
+                and not Path(str(skill.get("path", "")))
+                .resolve()
+                .is_relative_to(installed_root)
+            ]
         if shadowed:
             outcome = "shadowing"
             decision = (
@@ -4459,9 +3531,10 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             )
         elif planted_rows:
             outcome = "duplication"
+            scope_label = "agy-home-skills" if context.is_agy() else "codex-home-skills"
             decision = (
                 "the planted un-namespaced copy is loadable beside the "
-                "installed namespaced skill; the codex-home-skills scope "
+                f"installed namespaced skill; the {scope_label} scope "
                 "comparison is the observed failure"
             )
         else:
@@ -4483,7 +3556,11 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             profile="podway-candidate",
             capture="stale-post",
         )
-        registrations_after = lib.marketplace_registrations(context.codex)
+        registrations_after = (
+            {context.marketplace: context.primary_host_registration()}
+            if context.is_agy()
+            else lib.marketplace_registrations(context.codex)
+        )
 
         # Full-identity restoration over all Aquarium-relevant scopes plus the
         # relevant rules and normalized configuration: path, sha256,
@@ -4505,10 +3582,15 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
             )
 
         all_inventory_diffs = lib.postcondition_violations(
-            before, after, lambda _scope, _path: False
+            before, after, lambda scope, _path: scope == "codex-config"
         )
         restoration_problems = lib.postcondition_violations(
-            before, after, _is_non_aquarium_marketplace_cache
+            before,
+            after,
+            lambda scope, path: (
+                scope == "codex-config"
+                or _is_non_aquarium_marketplace_cache(scope, path)
+            ),
         )
         codex_owned_cache_observations = [
             item
@@ -4830,11 +3912,19 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
                 violations.append(
                     f"a prior shared Python environment was removed: {name}"
                 )
-        lib.assert_registration(
-            context.codex,
-            context.marketplace,
-            str(context.marketplace_path(CANDIDATE_KIND)),
-        )
+        if _ctx_is_agy(context):
+            if context.established_plugin_version() != context.dev_version.removeprefix(
+                "v"
+            ):
+                violations.append(
+                    "the retained AGY plugin does not match the candidate version"
+                )
+        else:
+            lib.assert_registration(
+                context.codex,
+                context.marketplace,
+                str(context.marketplace_path(CANDIDATE_KIND)),
+            )
         after = context.snapshot(
             "release-acceptance",
             "post_cleanup",
@@ -4845,7 +3935,7 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
         def allowed_upgrade(scope: str, path: str) -> bool:
             return (
                 allowed_runtime_changes(scope, path)
-                or scope == "codex-plugin-cache"
+                or scope in {"codex-plugin-cache", "agy-plugin-cache"}
                 or (
                     scope == "user-global"
                     and path in {".aquarium/status.yaml", ".aquarium/status.lock"}
@@ -5135,13 +4225,12 @@ def main() -> int:
         return 2
     finish_options = (
         {"preserve_invalid_inventory": True}
-        if (arguments.suite == "epic-squad" and arguments.phase == "stage-evidence")
-        or arguments.suite
+        if arguments.suite
         in {
+            "squad-channel",
             "sorage-adoption",
             "mulgae-adoption",
             "release-orchestration",
-            "haepari-combination",
             "project-setup",
         }
         else {}
@@ -5149,8 +4238,8 @@ def main() -> int:
 
     def finish_error(outcome: str, problem: str) -> int:
         if arguments.suite in {
-            "epic-role-procedures",
             "squad-channel",
+            "four-host-qualification",
             "mulgae-adoption",
             "herdr-runtimes",
         }:
@@ -5169,17 +4258,6 @@ def main() -> int:
                 )
             )
             return lib.OUTCOME_EXITS[outcome]
-        if arguments.suite == "role-foundations":
-            try:
-                return _finish_role_foundations(
-                    context,
-                    outcome,
-                    {"problem": problem},
-                    consumer_cleanup="unverified",
-                )
-            except (OSError, lib.RecipeError) as error:
-                print(f"{problem}; cannot record result: {error}", file=sys.stderr)
-                return lib.OUTCOME_EXITS[outcome]
         return lib.finish(
             arguments.suite,
             outcome,
@@ -5193,6 +4271,12 @@ def main() -> int:
             import mulgae_adoption
 
             return mulgae_adoption.run(context, arguments.phase, arguments.fixture)
+        if arguments.suite == "four-host-qualification":
+            import four_host_qualification
+
+            return four_host_qualification.run(
+                context, arguments.phase, arguments.fixture
+            )
         release = context.inputs.get("podway_upgrade", {})
         if release.get("extract_binary"):
             import podway_upgrade
@@ -5204,10 +4288,6 @@ def main() -> int:
             import project_setup
 
             return project_setup.run(context, arguments.phase, arguments.capture)
-        if arguments.suite == "haepari-combination":
-            import haepari_combination
-
-            return haepari_combination.run(context, arguments.phase)
         if arguments.suite == "release-orchestration":
             import release_orchestration
 
@@ -5220,12 +4300,6 @@ def main() -> int:
             return sorage_adoption.run(context, arguments.phase)
         if arguments.suite == "manual-hold":
             return run_manual_hold(context, arguments.phase)
-        if arguments.suite == "role-foundations":
-            return run_role_foundations(context, arguments.phase)
-        if arguments.suite == "epic-role-procedures":
-            import epic_role_procedures
-
-            return epic_role_procedures.run(context, arguments.phase, arguments.fixture)
         if arguments.suite == "squad-channel":
             import squad_channel
 
@@ -5234,7 +4308,7 @@ def main() -> int:
             import herdr_runtimes
 
             return herdr_runtimes.run(context, arguments.phase, arguments.fixture)
-        if arguments.suite in {"podway-upgrade", "epic-squad"}:
+        if arguments.suite == "podway-upgrade":
             import podway_upgrade
 
             return podway_upgrade.run(

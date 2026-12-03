@@ -838,5 +838,64 @@ def test_t232_herdr_runtimes_uses_sealed_podway_candidate(tmp_path):
     )
 
 
+def test_four_host_installation_scopes_and_single_file_inventory(tmp_path):
+    validator = load_validator()
+    document = load_json(INVENTORY_BEFORE)
+    for idx, scope in enumerate(
+        (
+            "agy-plugin-cache",
+            "agy-home-skills",
+            "agy-config",
+            "claude-home-plugins",
+            "claude-home-skills",
+            "codex-rules",
+            "codex-config",
+            "zcode-home-plugins",
+            "zcode-home-skills",
+            "zcode-config",
+        )
+    ):
+        document["entries"].append(
+            {
+                "relative_path": f"host-scope-{idx}/config.json",
+                "executable": False,
+                "sha256": f"{idx:064x}",
+                "installation_scope": scope,
+            }
+        )
+    assert validator.validate_inventory(document) == []
+
+    spec = importlib.util.spec_from_file_location(
+        "vm_tree_digest_profiles", REPOSITORY / "tests/vm/recipes/tree_digest.py"
+    )
+    assert spec is not None and spec.loader is not None
+    tree_digest = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = tree_digest
+    spec.loader.exec_module(tree_digest)
+
+    config_file = tmp_path / "settings.json"
+    config_file.write_text('{"mode":"plan"}\n', encoding="utf-8")
+    entries = tree_digest.inventory_entries(
+        config_file, "agy-config", ".gemini/antigravity-cli/settings.json"
+    )
+    assert entries == [
+        {
+            "installation_scope": "agy-config",
+            "relative_path": ".gemini/antigravity-cli/settings.json",
+            "executable": False,
+            "sha256": hashlib.sha256(config_file.read_bytes()).hexdigest(),
+        }
+    ]
+    link_file = tmp_path / "linked-skill"
+    os.symlink("/abs/target/skill", link_file)
+    link_entries = tree_digest.inventory_entries(
+        link_file, "claude-home-skills", ".claude/skills/aquarium"
+    )
+    assert len(link_entries) == 1
+    assert link_entries[0]["installation_scope"] == "claude-home-skills"
+    assert link_entries[0]["relative_path"] == ".claude/skills/aquarium"
+    assert link_entries[0]["executable"] is False
+
+
 if __name__ == "__main__":
     unittest.main()

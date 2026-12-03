@@ -269,7 +269,12 @@ def load_request(path):
         not root.is_relative_to(Path(__file__).resolve().parents[2]),
         "keep run outputs outside the candidate source checkout",
     )
-    for name in ("codex", "podway", "python"):
+    host = request.get("host") or (
+        "agy"
+        if "agy" in request.get("tools", {}) and "codex" not in request.get("tools", {})
+        else "codex"
+    )
+    for name in (host, "podway", "python"):
         executable = Path(request["tools"][name])
         require(
             executable.is_absolute()
@@ -377,6 +382,11 @@ def versions(request, plugin):
                 "Podway version identity is unavailable",
             )
             observed[name] = envelope["result"]["version"]
+        elif name == "agy":
+            require(bool(output), "unsupported native version output: agy")
+            observed[name] = (
+                output.removeprefix("agy ") if output.startswith("agy ") else output
+            )
         else:
             prefix = "codex-cli " if name == "codex" else name + " "
             require(
@@ -386,8 +396,94 @@ def versions(request, plugin):
     return observed
 
 
+def _active_host(request):
+    return request.get("host") or (
+        "agy"
+        if "agy" in request.get("tools", {}) and "codex" not in request.get("tools", {})
+        else "codex"
+    )
+
+
+def _collect_native(request, cwd, identifier, *, stream_log=None, stream_logs=None):
+    from native_observation import ObservationError, collect, collect_agy_observation
+
+    host = _active_host(request)
+    try:
+        if host == "agy":
+            guest_home = Path(
+                os.environ.get("AQUARIUM_GUEST_HOME")
+                or os.environ.get("HOME")
+                or str(Path.home())
+            )
+            return collect_agy_observation(
+                str(identifier),
+                cwd=Path(cwd),
+                agy=request["tools"].get("agy"),
+                home=guest_home,
+                stream_log=stream_log,
+                stream_logs=stream_logs,
+            )
+        return collect(request["tools"]["codex"], cwd, identifier)
+    except ObservationError as error:
+        raise GateError(str(error)) from error
+
+
+def _operation_stream_logs(directory, handle):
+    """Return chronological `<prefix>.jsonl` logs in `directory` belonging to `handle`."""
+    if not directory.is_dir():
+        return []
+    matched = []
+    for log_path in sorted(directory.glob("*.jsonl")):
+        receipt_path = log_path.with_suffix(".invocation.json")
+        receipt_id = (
+            read_json(receipt_path).get("thread_id") if receipt_path.is_file() else None
+        )
+        observed_id = thread_id(log_path, missing_ok=True)
+        if handle in {receipt_id, observed_id}:
+            matched.append(log_path)
+    return matched
+
+
 def installed_plugin(request, marketplace, plugin):
     marketplace = Path(marketplace).resolve()
+    if _active_host(request) == "agy":
+        native = json.loads(
+            command([request["tools"]["agy"], "plugin", "list", "--json"]).stdout
+        )
+        rows = (
+            native
+            if isinstance(native, list)
+            else native.get("plugins", native.get("installed", []))
+            if isinstance(native, dict)
+            else []
+        )
+        matches = [
+            row
+            for row in (rows if isinstance(rows, list) else [])
+            if isinstance(row, dict) and row.get("name") == "aquarium"
+        ]
+        require(len(matches) == 1, "native installed Aquarium identity is unavailable")
+        row = matches[0]
+        expected = _resolve_plugin_manifests(plugin).version
+        require(
+            row.get("installed", True) is True
+            and row.get("enabled", True) is True
+            and row.get("version") == expected,
+            "native Aquarium installation is disabled or has another version",
+            "fail",
+        )
+        source_root = (
+            marketplace
+            if (marketplace / ".antigravity-plugin/plugin.json").is_file()
+            or (marketplace / "skills").is_dir()
+            else marketplace / "plugins/aquarium"
+        )
+        require(
+            files(source_root) == plugin_files(plugin),
+            "native registered source and installed cache bytes differ",
+            "fail",
+        )
+        return row
     catalog = read_json(marketplace / ".agents/plugins/marketplace.json")
     native = json.loads(
         command(
@@ -446,8 +542,35 @@ def installed_plugin(request, marketplace, plugin):
 def discover(
     request, fixture, plugin, *, skills=("dev-setup", "task-handler", "epic-handler")
 ):
-    from native_observation import ObservationError
+    from native_observation import ObservationError, discover_agy
     from native_observation import discover as native_discover
+
+    host = request.get("host") or (
+        "agy"
+        if "agy" in request.get("tools", {}) and "codex" not in request.get("tools", {})
+        else "codex"
+    )
+    if host == "agy":
+        try:
+            result = discover_agy(
+                request["tools"]["agy"], Path(fixture), plugin_target=Path(plugin)
+            )
+        except ObservationError as error:
+            raise GateError(str(error)) from error
+        require(
+            result["plugin_list"]["exit_code"] == 0
+            and result["plugin_validate"]["exit_code"] == 0,
+            "AGY native plugin discovery or strict validation failed",
+            "fail",
+        )
+        plugin_root = Path(plugin).resolve()
+        for name in skills:
+            skill_md = (plugin_root / "skills" / name / "SKILL.md").resolve()
+            require(
+                skill_md.is_file() and skill_md.is_relative_to(plugin_root),
+                f"installed skill unavailable: {name}",
+            )
+        return result
 
     try:
         result = native_discover(request["tools"]["codex"], fixture)
@@ -666,9 +789,14 @@ def verify_candidate(candidate, driver_path=None):
         "fail",
     )
     packaged = artifact / "plugins/aquarium"
+    expected_installed = (
+        Path(candidate["host_artifact_root"])
+        if candidate.get("host_artifact_root")
+        else packaged
+    )
     installed = Path(candidate["installed_plugin_root"])
     require(
-        files(packaged) == plugin_files(installed),
+        files(expected_installed) == plugin_files(installed),
         "installed candidate bytes differ from artifact",
         "fail",
     )
@@ -678,6 +806,13 @@ def verify_candidate(candidate, driver_path=None):
         "installed version differs from artifact manifest",
         "fail",
     )
+    if expected_installed != packaged:
+        host_manifests = _resolve_plugin_manifests(expected_installed)
+        require(
+            host_manifests.version == package_manifests.version,
+            "host-built plugin version differs from candidate artifact",
+            "fail",
+        )
     entries = git(
         source,
         "ls-tree",
@@ -860,8 +995,12 @@ def thread_id(log, *, missing_ok=False):
             item = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if item.get("type") == "thread.started":
+        if item.get("type") == "thread.started" and item.get("thread_id"):
             return item["thread_id"]
+        for key in ("conversation_id", "session_id", "thread_id"):
+            value = item.get(key)
+            if isinstance(value, str) and value:
+                return value
     if missing_ok:
         return None
     raise GateError(f"native invocation has no public thread handle: {log}")
@@ -875,17 +1014,28 @@ def save_setup_observation(root, name, phase, observation):
     return {"public_observation": str(path), "observation_sha256": "sha256:" + digest}
 
 
-def verify_setup(request, root, name, handle, *, plugin, before=None, observation=None):
-    from native_observation import ObservationError, collect
-
-    identifier = thread_id(handle) if Path(handle).is_file() else handle
+def verify_setup(
+    request,
+    root,
+    name,
+    handle,
+    *,
+    plugin,
+    before=None,
+    observation=None,
+    stream_logs=None,
+):
+    handle_path = Path(handle)
+    stream_log = handle_path if handle_path.is_file() else None
+    identifier = thread_id(handle) if handle_path.is_file() else handle
     if observation is None:
-        try:
-            observation = collect(
-                request["tools"]["codex"], fixture_path(request, root, name), identifier
-            )
-        except ObservationError as error:
-            raise GateError(str(error)) from error
+        observation = _collect_native(
+            request,
+            fixture_path(request, root, name),
+            identifier,
+            stream_log=stream_log,
+            stream_logs=stream_logs,
+        )
     actual = observation["root"]
     require(
         Path(actual["metadata"]["cwd"]).resolve()
@@ -1006,48 +1156,62 @@ def invoke(
             else "task"
         ),
     )
-    argv = [
-        request["tools"]["codex"],
-        "exec",
-        "--json",
-        *request.get("codex_args", []),
-        "--add-dir",
-        str(root / (case + "-capture"))
-        if case.startswith("adaptive-")
-        else str(root / case)
-        if case.endswith("-startup")
-        else str(root),
-        "--output-last-message",
-        str(prefix) + ".last",
-    ]
     resumed = resume_thread
     if reply is not None:
         resumed = read_json(previous[-1])["thread_id"]
         require(
             resumed, "existing native handle is unavailable; reconcile without replay"
         )
-    if resume_thread is not None:
-        argv += ["resume", resume_thread, "-"]
-    elif reply is None:
-        argv += ["-C", str(repository), "-"]
-    else:
-        argv += ["resume", resumed, "-"]
     value = prompt if reply is None else reply
+    if _active_host(request) == "agy":
+        from native_observation import agy_headless_argv
+
+        extra = list(request.get("agy_args", []))
+        if resume_thread is not None:
+            extra.extend(["--resume", resume_thread])
+        elif reply is not None:
+            extra.extend(["--resume", resumed])
+        argv = agy_headless_argv(
+            request["tools"]["agy"], value, mode="auto", extra_args=tuple(extra)
+        )
+    else:
+        argv = [
+            request["tools"]["codex"],
+            "exec",
+            "--json",
+            *request.get("codex_args", []),
+            "--add-dir",
+            str(root / (case + "-capture"))
+            if case.startswith("adaptive-")
+            else str(root / case)
+            if case.endswith("-startup")
+            else str(root),
+            "--output-last-message",
+            str(prefix) + ".last",
+        ]
+        if resume_thread is not None:
+            argv += ["resume", resume_thread, "-"]
+        elif reply is None:
+            argv += ["-C", str(repository), "-"]
+        else:
+            argv += ["resume", resumed, "-"]
     Path(str(prefix) + ".input").write_text(value)
     with (
         Path(str(prefix) + ".jsonl").open("w") as stdout,
         Path(str(prefix) + ".stderr").open("w") as stderr,
     ):
-        process = subprocess.run(
-            argv,
-            input=value,
-            cwd=repository,
-            stdout=stdout,
-            stderr=stderr,
-            text=True,
-            check=False,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        )
+        run_kwargs = {
+            "cwd": repository,
+            "stdout": stdout,
+            "stderr": stderr,
+            "text": True,
+            "env": {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        }
+        if _active_host(request) == "agy":
+            run_kwargs["stdin"] = subprocess.DEVNULL
+        else:
+            run_kwargs["input"] = value
+        process = subprocess.run(argv, check=False, **run_kwargs)
     observed_id = thread_id(str(prefix) + ".jsonl", missing_ok=True)
     receipt = {
         "argv": argv,
@@ -1150,8 +1314,6 @@ def setup_after(directory, prefix):
 
 
 def reconcile_setup(request, root, name, binding, original):
-    from native_observation import ObservationError, collect
-
     directory = root / "operations" / (name + "-setup")
     receipts = sorted(directory.glob("*.invocation.json"))
     require(receipts, "setup has no owned invocation to reconcile")
@@ -1173,14 +1335,13 @@ def reconcile_setup(request, root, name, binding, original):
         == image_hashes(after["managed_image"], request),
         "managed targets changed after the captured operation",
     )
-    try:
-        observation = collect(
-            request["tools"]["codex"],
-            fixture_path(request, root, name),
-            receipt["thread_id"],
-        )
-    except ObservationError as error:
-        raise GateError(str(error)) from error
+    matched_logs = _operation_stream_logs(directory, receipt["thread_id"])
+    observation = _collect_native(
+        request,
+        fixture_path(request, root, name),
+        receipt["thread_id"],
+        stream_logs=matched_logs or [directory / (prefix + ".jsonl")],
+    )
     actual = observation["root"]
     require(
         actual["metadata"]["id"] == receipt["thread_id"]
@@ -1337,6 +1498,7 @@ def verify_managed_update(request, root, name, binding, original):
         basis["thread_id"],
         plugin=installed,
         before=original["setup"][name],
+        stream_logs=_operation_stream_logs(directory, basis["thread_id"]) or None,
     )
     verify_settlement(read_json(current["public_observation"]))
     return {"thread_id": basis["thread_id"], "windows": windows, "setup": current}
@@ -1430,6 +1592,7 @@ Settle native agents and return the actual result. Do not commit or publish.
             identifier,
             plugin=request["candidate"]["installed_plugin_root"],
             before=original["setup"][name],
+            stream_logs=_operation_stream_logs(directory, identifier) or None,
         )
         require(
             current["thread_id"] != basis["thread_id"]
@@ -1754,8 +1917,6 @@ def startup_procedure_selection(name, version):
 
 
 def smoke(request, root, name):
-    from native_observation import ObservationError, collect
-
     repository = fixture_path(request, root, name)
     case_root = root / (name + "-startup")
     require(not case_root.is_symlink(), "case artifact directory is a symlink")
@@ -1764,11 +1925,15 @@ def smoke(request, root, name):
     handler = (
         "task-handler for TASK-001" if name == "task" else "epic-handler for EPIC-001"
     )
+    review_mode = (
+        "native AGY three-agent Independent Review"
+        if _active_host(request) == "agy"
+        else "native Codex three-agent Independent Review"
+    )
     prompt = f"""Invoke the normally discovered installed $aquarium:{handler} in {repository}.
 Use the original roadmap/dossier and normal approval boundaries. The authorized
 fixture operator is {request["authority"]["observer"]}; scope authority is
-{request["authority"]["reference"]}. Select native Codex three-agent Independent
-Review. Ask for the ready plan/exact-result decisions when required; do not
+{request["authority"]["reference"]}. Select {review_mode}. Ask for the ready plan/exact-result decisions when required; do not
 infer approval or Master acceptance from this prompt.
 This release smoke requests actual first-member uppercase delivery, refinement,
 checks, independent Evaluator assessment and the first semantic progression. Stop
@@ -1793,10 +1958,14 @@ the actual current greet.py SHA-256 as target.greet_sha256 in each delivery
 report, so this test can compare the assessed bytes without native attestation.
 """
     identifier = invoke(request, root, name + "-startup", prompt)
-    try:
-        observation = collect(request["tools"]["codex"], repository, identifier)
-    except ObservationError as error:
-        raise GateError(str(error)) from error
+    op_dir = root / "operations" / (name + "-startup")
+    matched_logs = _operation_stream_logs(op_dir, identifier)
+    observation = _collect_native(
+        request,
+        repository,
+        identifier,
+        stream_logs=matched_logs or None,
+    )
     write_json(root / f"{name}-native-observation.json", observation)
     require(
         evidence_file.is_file(),
@@ -1847,8 +2016,11 @@ def run_gate(request, root):
     )
     installed = Path(candidate["installed_plugin_root"])
     marketplace = Path(candidate.get("marketplace_root", candidate["artifact_root"]))
+    expected_marketplace = Path(
+        candidate.get("host_artifact_root", candidate["artifact_root"])
+    )
     require(
-        files(marketplace) == files(candidate["artifact_root"]),
+        files(marketplace) == files(expected_marketplace),
         "registered marketplace payload differs from the candidate artifact",
         "fail",
     )

@@ -73,7 +73,7 @@ Keep missing composition evidence distinct from feature verdict/counts. Conditio
 count presence must retain actual zero-count and passing-check guards on every
 success route. Test scoped Validation commits as intermediate steps with
 whole-Epic confirmation pending, and preserve original reports through rework.
-Use the existing [VM suite](../../tests/vm/recipes/scenarios/epic-squad.md) for
+Use the consolidated [VM suite](../../tests/vm/recipes/scenarios/squad-channel.md) for
 installed observation; it adds no automatic LLM evaluation to the local gate.
 
 ## Maintain directory guidance

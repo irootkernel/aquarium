@@ -13,25 +13,9 @@ against its exact installed candidate; the [VM guide](../../tests/vm/README.md#q
 records the observed outcomes and limits. Each release retains its own
 exact-candidate verification and distribution identity requirements.
 
-## EPIC-033 combination Job
+## Historical EPIC-033 combination Job (retired in `TASK-251`)
 
-Use the existing managed adapter with `SUITE=haepari-combination MODE=manual`
-under the approved EPIC-033 VM scope. Before submission, bind the observed shared
-controller/resource and guest identity. Supply the actual host-installed released
-baseline profile, private existing-schema target profile and complete immutable
-artifact/skill tree through `AQUARIUM_VM_BASELINE_PROFILE`,
-`AQUARIUM_VM_COMBINATION_PROFILE` and `AQUARIUM_VM_COMBINATION_INPUT`. Select
-the exact committed payload with `AQUARIUM_VM_CANDIDATE_SHA`. The adapter seals
-the development recipe snapshot separately and records the host-only harness
-file hashes. Keep the official current/previous Podway release inputs distinct.
-
-The [scenario](../../tests/vm/recipes/scenarios/haepari-combination.md) supplies
-the finite phases, native prior-plugin transition, isolated clean home and
-complete original case/output map. Preserve history and use fresh
-generation-2 workspaces. Read tool versions from the private target profile;
-do not substitute stale guest defaults for actual host baseline observations.
-
-Keep P's selected input below 48MiB. Use the scenario's finite delivery record:
+Historical note: `SUITE=haepari-combination` (and its legacy `AQUARIUM_VM_COMBINATION_PROFILE` / `AQUARIUM_VM_COMBINATION_INPUT` inputs, no longer read by `host_wrapper.py`) were retired in `TASK-251`. Haepari job/lock environment inheritance, lock exclusions, and recovery assertions are preserved across [Mulgae adoption](../../tests/vm/recipes/scenarios/mulgae-adoption.md), `guard-failure-probe`, and `tests/unit/` Haepari tests, and [Four-host qualification](../../tests/vm/recipes/scenarios/four-host-qualification.md) covers multi-host coexistence and cleanup. Historically in EPIC-033, the scenario supplied the finite phases, native prior-plugin transition, isolated clean home, and case map (with P's selected input kept below 48MiB).
 pinned official Sorage/Haepari downloads and complete unpublished executables in
 whole archives or verified guest custody. A separate custody Job installs no
 baseline tools. Retain its original receipt and artifacts until last-consumer
@@ -190,8 +174,12 @@ RUN_DIR="$CASE_ROOT/run"
 
 Supply the private `aquarium.vm-guest-context/v1` JSON file. Its required fields
 are `expected_guest_uuid`, `guest_home`, `guest_path`, `guest_python`,
-`guest_codex`, `guest_podway` and `guest_marketplace_name`; optional `driver_python`
-defaults to `guest_python`. Keep the file private and its values out of tracked
+`guest_podway`, `guest_marketplace_name`, and the active primary host binary
+(`guest_agy` when `guest_host` defaults to `"agy"`, or `guest_codex` when
+`guest_host` is `"codex"`); optional fields are `driver_python` (defaults to
+`guest_python`), `guest_host`, `guest_claude`, `guest_codex`, `guest_zcode`
+(only active host binary required for single-host suites; all four
+`guest_{agy,claude,codex,zcode}` required for `SUITE=four-host-qualification`). Keep the file private and its values out of tracked
 documents. SSH settings remain in Haepari's resource configuration.
 
 For the declared suite set, the queue budget must be at least
@@ -225,7 +213,7 @@ Select suites explicitly. `baseline`, `install`, `upgrade` and
 product-absent state, while upgrade restores its declared prior stable.
 `guard-failure-probe` intentionally fails and leaves a declared residue.
 `manual-hold` intentionally retains an unobserved discovery case.
-`SUITE=all` omits `epic-role-procedures`, `squad-channel` and `mulgae-adoption`. Select each by name in manual mode. It runs the remaining suites alphabetically in their first
+`SUITE=all` omits `four-host-qualification`, `squad-channel`, `mulgae-adoption` and `herdr-runtimes`. Select each by name in manual mode. It runs the remaining suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
 
 ## Manual occupancy and completion
@@ -274,7 +262,7 @@ after first-member delivery and semantic progression, with later criteria open.
 
 Stage original case evidence incrementally at case checkpoints and before
 restoration or an authorized cancellation/deadline/abort checkpoint. The
-[epic-squad scenario](../../tests/vm/recipes/scenarios/epic-squad.md#incremental-evidence-and-abnormal-checkpoints)
+[Squad Channel scenario](../../tests/vm/recipes/scenarios/squad-channel.md)
 uses its declared fixed archives even while staging is INCOMPLETE. Its six-hour
 manual window and evidence/cleanup reserve are planning assumptions; actual
 sufficiency and immutable Job pin fit remain installed-verification observations.
@@ -381,7 +369,7 @@ observer's actual response for that Job, profile, workspace, revision and origin
 deadline. Verify native Mulgae lock acquisition and return for the selected
 installation using the applicable combination scenario and retain its original
 observations. See the [release acceptance](../../tests/vm/recipes/scenarios/release-acceptance.md)
-and [combination](../../tests/vm/recipes/scenarios/haepari-combination.md) scenarios.
+and [Mulgae adoption](../../tests/vm/recipes/scenarios/mulgae-adoption.md) (`HAEPARI_HOME`, lock exclusions, and recovery) and [Four-host qualification](../../tests/vm/recipes/scenarios/four-host-qualification.md) scenarios.
 
 ## Shared controller relocation
 

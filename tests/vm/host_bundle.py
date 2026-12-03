@@ -115,11 +115,27 @@ GUEST_CONTEXT_REQUIRED = (
     "guest_home",
     "guest_path",
     "guest_python",
-    "guest_codex",
     "guest_podway",
     "guest_marketplace_name",
 )
-CONTEXT_TOKENS = frozenset(GUEST_CONTEXT_REQUIRED) | {"driver_python"}
+SUPPORTED_GUEST_HOSTS = ("agy", "claude", "codex", "zcode")
+PRIMARY_GUEST_HOSTS = ("agy", "codex")
+HOST_BINARY_FIELDS = {
+    "agy": "guest_agy",
+    "claude": "guest_claude",
+    "codex": "guest_codex",
+    "zcode": "guest_zcode",
+}
+OPTIONAL_HOST_TOKENS = frozenset(HOST_BINARY_FIELDS.values())
+HOST_NEUTRAL_SUITES = frozenset(
+    {"guard-failure-probe", "immutability-probe", "vm-blocked-probe"}
+)
+FOUR_HOST_SUITE = "four-host-qualification"
+CONTEXT_TOKENS = (
+    frozenset(GUEST_CONTEXT_REQUIRED)
+    | {"driver_python", "guest_host"}
+    | OPTIONAL_HOST_TOKENS
+)
 UUID_RE = re.compile(
     r"^[0-9A-Za-z]{8}-[0-9A-Za-z]{4}-[0-9A-Za-z]{4}-[0-9A-Za-z]{4}-[0-9A-Za-z]{12}$"
 )
@@ -292,9 +308,24 @@ def load_guest_context(path: Path) -> dict[str, str]:
             raise BundleError(f"guest context field {field} is required")
     if not UUID_RE.fullmatch(context["expected_guest_uuid"]):
         raise BundleError("guest context expected_guest_uuid must be a UUID")
-    for field in ("guest_home", "guest_python", "guest_codex", "guest_podway"):
+    for field in ("guest_home", "guest_python", "guest_podway"):
         if not context[field].startswith("/"):
             raise BundleError(f"guest context {field} must be absolute")
+    host = context.get("guest_host", "agy")
+    if not isinstance(host, str) or host not in PRIMARY_GUEST_HOSTS:
+        raise BundleError(
+            "guest context guest_host must be one of: "
+            + ", ".join(PRIMARY_GUEST_HOSTS)
+            + " (Claude and ZCode are qualified via four-host-qualification)"
+        )
+    context["guest_host"] = host
+    for field in HOST_BINARY_FIELDS.values():
+        if field in context and context[field] is not None:
+            value = context[field]
+            if not isinstance(value, str) or not value or not value.startswith("/"):
+                raise BundleError(f"guest context {field} must be absolute")
+        else:
+            context.pop(field, None)
     if "driver_python" not in context:
         context["driver_python"] = context["guest_python"]
     elif not context["driver_python"].startswith("/"):
@@ -348,7 +379,6 @@ def validate_suite(name: str, suite: Any, selected_files: set[str]) -> None:
         "stable",
         "candidate",
         "podway-candidate",
-        "combination-candidate",
         MULGAE.PROFILE,
         "retained",
     }:
@@ -431,6 +461,8 @@ def resolve_tokens(value: str, context: dict[str, str]) -> str:
     field = token[1]
     if field not in CONTEXT_TOKENS:
         raise BundleError(f"unknown guest context token: {value}")
+    if field in OPTIONAL_HOST_TOKENS and field not in context:
+        return ""
     return context[field]
 
 
@@ -480,8 +512,26 @@ def _load_plugin_manifest():
     return module
 
 
+def _load_candidate_artifact():
+    builder_path = Path(__file__).with_name("candidate_artifact.py")
+    spec = importlib.util.spec_from_file_location(
+        "aquarium_candidate_artifact", builder_path
+    )
+    if spec is None or spec.loader is None:
+        raise BundleError(f"candidate artifact builder is unavailable: {builder_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def build_candidate_artifact(
-    repository: Path, git_sha: str, scratch: Path, output: Path
+    repository: Path,
+    git_sha: str,
+    scratch: Path,
+    output: Path,
+    *,
+    require_all_hosts: bool = False,
+    required_hosts: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     subprocess.run(
         ["git", "clone", "--no-hardlinks", "--quiet", str(repository), str(scratch)],
@@ -492,12 +542,7 @@ def build_candidate_artifact(
     status = _git(scratch, "status", "--porcelain=v1")
     if status.strip():
         raise BundleError("scratch clone at the candidate is not clean")
-    builder_path = Path(__file__).with_name("candidate_artifact.py")
-    spec = importlib.util.spec_from_file_location(
-        "aquarium_candidate_artifact", builder_path
-    )
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
+    builder = _load_candidate_artifact()
     try:
         manifest = builder.build(scratch.resolve(), git_sha, output.resolve())
     except ValueError as error:
@@ -507,6 +552,28 @@ def build_candidate_artifact(
         or manifest.get("git_sha") != git_sha
     ):
         raise BundleError("candidate artifact manifest does not bind the candidate")
+    mandatory_hosts = (
+        set(builder.SUPPORTED_HOSTS) if require_all_hosts else set(required_hosts)
+    )
+    host_manifests: dict[str, dict[str, str]] = {}
+    host_root = output.resolve() / "host-artifacts"
+    for host in builder.SUPPORTED_HOSTS:
+        host_out = host_root / host
+        host_out.mkdir(parents=True, exist_ok=True)
+        try:
+            host_manifests[host] = builder.build_host(
+                scratch.resolve(), git_sha, host_out, host
+            )
+        except ValueError as error:
+            shutil.rmtree(host_out, ignore_errors=True)
+            if host in mandatory_hosts:
+                raise BundleError(
+                    f"candidate {host} artifact build failed: {error}"
+                ) from error
+    if host_manifests:
+        manifest["host_artifacts"] = host_manifests
+    elif host_root.exists():
+        shutil.rmtree(host_root, ignore_errors=True)
     return manifest
 
 
@@ -755,257 +822,6 @@ def _check_fixture_lock(path: Path) -> None:
             )
 
 
-COMBINATION_BINARIES = {
-    "mulgae": "bin/mulgae",
-    "gaori": "bin/gaori",
-    "sorage": "official/sorage-v0.1.4/sorage-v0.1.4-darwin-arm64",
-    "sanho": "bin/sanho",
-    "seongge": "bin/seongge",
-    "schema-decode": "bin/schema-decode",
-    "gaebokchi": "bin/gaebokchi",
-}
-COMBINATION_SKILLS = (
-    "use-haepari",
-    "use-mulgae",
-    "use-gaori",
-    "use-gaori-status",
-    "use-sorage",
-    "use-sanho",
-    "use-seongge",
-    "use-gaebokchi",
-)
-
-
-HAEPARI_COMBINATION_VERSIONS = ("0.1.0", "0.1.1")
-SORAGE_COMBINATION_URL = "https://github.com/irootkernel/sorage/releases/download/v0.1.4/sorage-v0.1.4-darwin-arm64"
-
-
-def combination_binary_paths(haepari_version: str) -> dict[str, str]:
-    return {
-        "haepari": f"official/haepari-v{haepari_version}/haepari",
-        **COMBINATION_BINARIES,
-    }
-
-
-def combination_document(path: Path) -> dict:
-    try:
-        document = json.loads(path.read_text())
-    except (OSError, ValueError) as error:
-        raise BundleError(f"unreadable combination JSON: {path.name}") from error
-    if not isinstance(document, dict):
-        raise BundleError(f"combination JSON object required: {path.name}")
-    return document
-
-
-def combination_delivery(
-    source: Path, components: dict, files: dict, haepari_version: str
-) -> dict | None:
-    path = source / "delivery.json"
-    if not path.exists():
-        return None
-    delivery = combination_document(path)
-    if set(delivery) != {"haepari", *COMBINATION_BINARIES}:
-        raise BundleError(
-            "delivery must name exactly the existing combination executables"
-        )
-    haepari_archive = f"haepari-{haepari_version}-darwin-arm64"
-    official = {
-        "haepari": (
-            f"https://github.com/irootkernel/haepari/releases/download/v{haepari_version}/{haepari_archive}.tar.gz",
-            f"{haepari_archive}/haepari",
-            components["haepari"].get("archive_sha256"),
-        ),
-        "sorage": (
-            SORAGE_COMBINATION_URL,
-            None,
-            components["sorage"].get("executable_sha256", "").removeprefix("sha256:"),
-        ),
-    }
-    for name, row in delivery.items():
-        component = components[name]
-        expected = component.get("executable_sha256", "").removeprefix("sha256:")
-        provenance = component.get("provenance", {})
-        source_commit = (
-            provenance.get("tag_commit")
-            or provenance.get("build_revision")
-            or component.get("pin", {}).get("commit")
-        )
-        if (
-            not isinstance(row, dict)
-            or not expected
-            or not source_commit
-            or row.get("binary_sha256") != expected
-            or row.get("source_commit") != source_commit
-            or not isinstance(row.get("binary_bytes"), int)
-            or isinstance(row["binary_bytes"], bool)
-            or row["binary_bytes"] <= 0
-        ):
-            raise BundleError(f"delivery executable/source pin differs: {name}")
-        mode = row.get("mode")
-        if name in official and mode != "official-download":
-            raise BundleError(
-                f"selected official tool requires its pinned download: {name}"
-            )
-        common = {"mode", "binary_sha256", "binary_bytes", "source_commit"}
-        if mode == "official-download":
-            allowed = common | {"url", "checksum_url", "download_sha256", "member"}
-            if (
-                name not in official
-                or set(row) != allowed
-                or (row["url"], row["member"], row["download_sha256"]) != official[name]
-                or row["checksum_url"] != row["url"] + ".sha256"
-            ):
-                raise BundleError(f"official delivery pin differs: {name}")
-        elif mode == "whole-archive":
-            if (
-                set(row) != common | {"archive", "archive_sha256", "member"}
-                or row["member"] != name
-                or not isinstance(row["archive"], str)
-                or files.get(row["archive"]) != row["archive_sha256"]
-            ):
-                raise BundleError(f"whole archive is not sealed: {name}")
-        elif mode == "guest-custody":
-            if (
-                set(row)
-                != common | {"custody_root", "manifest_file", "manifest_sha256"}
-                or not isinstance(row["manifest_file"], str)
-                or not isinstance(row["custody_root"], str)
-                or files.get(row["manifest_file"]) != row["manifest_sha256"]
-            ):
-                raise BundleError(f"custody manifest is not sealed: {name}")
-            custody = Path(row["custody_root"])
-            if (
-                not custody.is_absolute()
-                or ".." in custody.parts
-                or custody.parent.name != "haepari-artifact-custody"
-                or not custody.name.startswith("task100-")
-            ):
-                raise BundleError(
-                    "custody root is outside the disclosed Task-owned domain"
-                )
-            manifest = combination_document(source / row["manifest_file"])
-            tools = manifest.get("tools")
-            selected = tools.get(name) if isinstance(tools, dict) else None
-            if (
-                not isinstance(selected, dict)
-                or manifest.get("custody_root") != str(custody)
-                or any(
-                    selected.get(k) != row[k]
-                    for k in ("binary_sha256", "binary_bytes", "source_commit")
-                )
-            ):
-                raise BundleError(f"custody declaration differs: {name}")
-        else:
-            raise BundleError(f"unsupported combination delivery: {name}")
-    allowed_prefixes = ("skills/", "archives/")
-    allowed_records = {"delivery.json", "case-requirements.json"} | {
-        row["manifest_file"]
-        for row in delivery.values()
-        if row["mode"] == "guest-custody"
-    }
-    if any(
-        name not in allowed_records and not name.startswith(allowed_prefixes)
-        for name in files
-    ):
-        raise BundleError(
-            "slim combination root contains undeclared payload/provenance copies"
-        )
-    return delivery
-
-
-def load_combination(profile_path: Path, source: Path) -> dict[str, Any]:
-    """Validate the finite TASK-100 input against existing profile identities."""
-    if (
-        not profile_path.is_absolute()
-        or profile_path != profile_path.resolve()
-        or not profile_path.is_file()
-    ):
-        raise BundleError(
-            "combination profile must be a physical absolute regular file"
-        )
-    profile_bytes = profile_path.read_bytes()
-    try:
-        profile = json.loads(profile_bytes)
-    except ValueError as error:
-        raise BundleError("combination profile is invalid JSON") from error
-    errors = _PROFILE_VALIDATOR.validate_profile(profile)
-    if errors:
-        raise BundleError("invalid combination profile: " + "; ".join(errors))
-    components = {row["name"]: row for row in profile["components"]}
-    required = (
-        set(COMBINATION_BINARIES)
-        | (set(COMBINATION_SKILLS) - {"use-haepari"})
-        | {
-            "haepari",
-            "aquarium-plugin",
-            "codex",
-            "guest-python",
-            "podway",
-            *PODWAY_SKILLS,
-        }
-    )
-    if not required <= set(components):
-        raise BundleError("combination profile lacks complete tool/skill components")
-    haepari = components["haepari"]
-    haepari_version = haepari.get("version", "").removeprefix("v")
-    provenance = haepari.get("provenance", {})
-    if (
-        haepari_version not in HAEPARI_COMBINATION_VERSIONS
-        or provenance.get("release_tag") != f"v{haepari_version}"
-        or not provenance.get("tag_commit")
-        or not haepari.get("archive_sha256")
-        or provenance.get("archive_sha256", haepari["archive_sha256"])
-        != haepari["archive_sha256"]
-    ):
-        raise BundleError("combination profile requires a pinned Haepari release")
-    if not source.is_absolute() or source != source.resolve() or not source.is_dir():
-        raise BundleError("combination input must be a physical absolute directory")
-    files = {}
-    for path in source.rglob("*"):
-        if path.is_symlink() or not (path.is_dir() or path.is_file()):
-            raise BundleError("combination input contains unsafe members")
-        if path.is_file():
-            files[path.relative_to(source).as_posix()] = hashlib.sha256(
-                path.read_bytes()
-            ).hexdigest()
-    delivery = combination_delivery(source, components, files, haepari_version)
-    bindings = {}
-    for name, relative in combination_binary_paths(haepari_version).items():
-        if delivery is not None:
-            bindings[name] = {"delivery": name}
-            continue
-        expected = components[name].get("executable_sha256", "").removeprefix("sha256:")
-        if (
-            not expected
-            or files.get(relative) != expected
-            or not os.access(source / relative, os.X_OK)
-        ):
-            raise BundleError(f"combination executable differs or is missing: {name}")
-        bindings[name] = {"binary": relative}
-    for name in COMBINATION_SKILLS:
-        component = components["haepari" if name == "use-haepari" else name]
-        skill = component.get("skill_tree", {})
-        relative = f"skills/{name}"
-        tree = source / relative
-        if not tree.is_dir() or not (tree / "SKILL.md").is_file():
-            raise BundleError(f"combination complete skill is missing: {name}")
-        try:
-            digest = skill_tree_digest_from_directory(tree)
-        except ValueError as error:
-            raise BundleError(f"unsafe combination skill: {name}") from error
-        if skill.get("name") != name or digest != skill.get("sha256"):
-            raise BundleError(f"combination complete skill differs: {name}")
-        bindings[name] = {"skill": relative}
-    return {
-        "profile": profile,
-        "profile_bytes": profile_bytes,
-        "components": components,
-        "files": files,
-        "bindings": bindings,
-        "delivery": delivery,
-    }
-
-
 def mulgae_baseline(profile: dict[str, Any]) -> str:
     components = {row["name"]: row for row in profile["components"]}
     plugin = components.get("aquarium-plugin", {})
@@ -1199,23 +1015,21 @@ def build_bundle(
     podway_release: Path | None = None,
     podway_previous_release: Path | None = None,
     baseline_profile: Path | None = None,
-    combination_profile: Path | None = None,
-    combination_input: Path | None = None,
     mulgae_adoption_input: str | None = None,
     use_herdr_zcode_source: str | None = None,
 ) -> dict[str, Any]:
     context = load_guest_context(context_path)
     declarations = load_suites()
     suite_map = declarations["suites"]
-    # Role procedure qualification requires explicit manual selection.
+    # Explicit manual qualification suites are excluded from SUITE=all.
     names = (
         sorted(
             set(suite_map)
             - {
-                "epic-role-procedures",
                 "squad-channel",
                 MULGAE.SUITE,
                 HERDR_RUNTIMES.SUITE,
+                FOUR_HOST_SUITE,
             }
         )
         if suites_selection == "all"
@@ -1225,6 +1039,26 @@ def build_bundle(
     )
     if not names:
         raise BundleError("select a consumer-declared suite or all")
+    four_host_selected = FOUR_HOST_SUITE in names
+    if four_host_selected:
+        missing_hosts = [
+            field for field in HOST_BINARY_FIELDS.values() if field not in context
+        ]
+        if missing_hosts:
+            raise BundleError(
+                "four-host-qualification requires all four host binaries: "
+                + ", ".join(missing_hosts)
+            )
+        if baseline_profile is None:
+            raise BundleError(
+                "four-host-qualification requires an explicit matching released baseline profile"
+            )
+    elif any(name not in HOST_NEUTRAL_SUITES for name in names):
+        active_field = HOST_BINARY_FIELDS[context["guest_host"]]
+        if active_field not in context:
+            raise BundleError(
+                f"guest context field {active_field} is required for guest_host={context['guest_host']}"
+            )
     mulgae_selected = MULGAE.SUITE in names
     if mulgae_selected:
         if baseline_profile is None or not mulgae_adoption_input:
@@ -1244,11 +1078,10 @@ def build_bundle(
             "Mulgae adoption inputs require explicit mulgae-adoption selection"
         )
     exact_suites = {
-        "role-foundations",
-        "epic-role-procedures",
         "squad-channel",
         MULGAE.SUITE,
         HERDR_RUNTIMES.SUITE,
+        FOUR_HOST_SUITE,
     } & set(names)
     exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
@@ -1262,31 +1095,11 @@ def build_bundle(
         candidate_sha = head
     dependency_suites = {
         "podway-upgrade",
-        "epic-squad",
         "release-acceptance",
         "release-orchestration",
-        "haepari-combination",
-        "role-foundations",
-        "epic-role-procedures",
         "squad-channel",
         HERDR_RUNTIMES.SUITE,
     }
-    combination = None
-    if "haepari-combination" in names:
-        if combination_profile is None or combination_input is None:
-            raise BundleError(
-                "haepari-combination requires its profile and complete input root"
-            )
-        combination = load_combination(combination_profile, combination_input)
-        for row in (combination["delivery"] or {}).values():
-            if (
-                row["mode"] == "guest-custody"
-                and Path(row["custody_root"]).parent
-                != Path(context["guest_home"]) / "haepari-artifact-custody"
-            ):
-                raise BundleError("custody root differs from selected guest home")
-    elif combination_profile is not None or combination_input is not None:
-        raise BundleError("combination inputs require the haepari-combination suite")
     if dependency_suites.intersection(names) and baseline_profile is None:
         raise BundleError(
             "Podway upgrade suites require an explicit matching released baseline profile"
@@ -1349,7 +1162,6 @@ def build_bundle(
         baseline_podway = baseline_components["podway"]
         version = baseline_podway["version"].removeprefix("v")
         historical = version == "0.2.14" and not {
-            "epic-role-procedures",
             "squad-channel",
             HERDR_RUNTIMES.SUITE,
         }.intersection(names)
@@ -1362,26 +1174,6 @@ def build_bundle(
         if not historical and not exact_previous:
             raise BundleError(
                 "release baseline requires its matching sealed Podway input"
-            )
-    if combination is not None:
-        baseline_components = {row["name"]: row for row in stable_profile["components"]}
-        for name in ("haepari", "codex", "guest-python"):
-            if (
-                name in baseline_components
-                and baseline_components[name] != combination["components"][name]
-            ):
-                raise BundleError(
-                    f"combination must preserve the observed {name} baseline identity"
-                )
-        baseline_podway = (
-            baseline_components.get("podway", {}).get("version", "").removeprefix("v")
-        )
-        if (
-            baseline_podway == PODWAY_PREVIOUS_RELEASE_VERSION.removeprefix("v")
-            and podway_previous_release is None
-        ):
-            raise BundleError(
-                "combination baseline requires its original Podway writer input"
             )
     suite_modes: dict[str, str] = {}
     for name in names:
@@ -1411,18 +1203,134 @@ def build_bundle(
             repository, HARNESS_ROOT, bundle / "harness" / harness_path
         )
     manifest = artifact_manifest
+    host_artifact_files: list[str] = []
     if artifact_dir is None:
         scratch = run_dir / "scratch"
         output = run_dir / "build-output"
         output.mkdir(parents=True, exist_ok=True)
-        manifest = build_candidate_artifact(repository, git_sha, scratch, output)
+        required_hosts = (
+            SUPPORTED_GUEST_HOSTS
+            if four_host_selected
+            else ("agy",)
+            if context["guest_host"] == "agy"
+            and any(name not in HOST_NEUTRAL_SUITES for name in names)
+            else ()
+        )
+        manifest = build_candidate_artifact(
+            repository,
+            git_sha,
+            scratch,
+            output,
+            require_all_hosts=four_host_selected,
+            required_hosts=required_hosts,
+        )
         artifact_source = output / manifest["artifact_path"]
+        host_artifacts_src = output / "host-artifacts"
+        if host_artifacts_src.is_dir():
+            host_artifact_files = _copy_tree(
+                host_artifacts_src, bundle / "host-artifacts"
+            )
     else:
         artifact_source = artifact_dir
         if manifest is None:
             raise BundleError("a prebuilt artifact needs its manifest")
         if manifest.get("git_sha") != git_sha:
             raise BundleError("prebuilt artifact manifest does not bind the candidate")
+        required_prebuilt_hosts = (
+            SUPPORTED_GUEST_HOSTS
+            if four_host_selected
+            else ("agy",)
+            if context["guest_host"] == "agy"
+            and any(name not in HOST_NEUTRAL_SUITES for name in names)
+            else ()
+        )
+        host_artifacts_src = artifact_dir.parent / "host-artifacts"
+        if host_artifacts_src.is_dir():
+            if required_prebuilt_hosts:
+                missing_dirs = [
+                    host
+                    for host in required_prebuilt_hosts
+                    if not (host_artifacts_src / host).is_dir()
+                ]
+                if missing_dirs:
+                    label = (
+                        "four-host-qualification requires sealed host-artifacts for all four hosts"
+                        if four_host_selected
+                        else "guest_host=agy requires sealed host-artifacts for agy"
+                    )
+                    raise BundleError(f"{label}; missing: {', '.join(missing_dirs)}")
+            host_artifact_files = _copy_tree(
+                host_artifacts_src, bundle / "host-artifacts"
+            )
+        elif required_prebuilt_hosts:
+            label = (
+                "four-host-qualification requires sealed host-artifacts for all four hosts"
+                if four_host_selected
+                else "guest_host=agy requires sealed host-artifacts for agy"
+            )
+            raise BundleError(label)
+    sealed_host_digests: dict[str, str] = {}
+    if host_artifact_files:
+        by_host: dict[str, list[str]] = {}
+        for rel in host_artifact_files:
+            host_name, _, sub = rel.partition("/")
+            if host_name and sub:
+                by_host.setdefault(host_name, []).append(sub)
+        for host_name, rels in sorted(by_host.items()):
+            sealed_host_digests[host_name] = tree_sha256(
+                bundle / "host-artifacts" / host_name, rels
+            )
+    declared_hosts = manifest.get("host_artifacts")
+    if artifact_dir is not None and required_prebuilt_hosts:
+        if not isinstance(declared_hosts, dict):
+            raise BundleError(
+                "prebuilt artifact manifest is missing host_artifacts entries for: "
+                + ", ".join(required_prebuilt_hosts)
+            )
+        missing_entries = [
+            h
+            for h in required_prebuilt_hosts
+            if not isinstance(declared_hosts.get(h), dict)
+        ]
+        if missing_entries:
+            raise BundleError(
+                "prebuilt artifact manifest is missing host_artifacts entries for: "
+                + ", ".join(missing_entries)
+            )
+    if isinstance(declared_hosts, dict) and host_artifact_files:
+        builder = _load_candidate_artifact()
+        for host_name, entry in declared_hosts.items():
+            if not isinstance(entry, dict):
+                continue
+            expected_sha = entry.get("sha256")
+            rel_path = entry.get("artifact_path")
+            if isinstance(expected_sha, str) or isinstance(rel_path, str):
+                if (
+                    not isinstance(expected_sha, str)
+                    or not isinstance(rel_path, str)
+                    or not rel_path
+                    or Path(rel_path).is_absolute()
+                    or ".." in Path(rel_path).parts
+                ):
+                    raise BundleError(
+                        f"invalid host_artifacts manifest entry for {host_name}"
+                    )
+                host_target = bundle / "host-artifacts" / host_name / rel_path
+                if not host_target.is_dir():
+                    raise BundleError(
+                        f"sealed host-artifacts/{host_name}/{rel_path} is missing"
+                    )
+                if builder.artifact_digest(host_target) != expected_sha:
+                    raise BundleError(
+                        f"sealed host-artifacts/{host_name} digest differs from manifest"
+                    )
+            expected_tree = entry.get("tree_sha256")
+            if isinstance(expected_tree, str) and (
+                sealed_host_digests.get(host_name) != expected_tree
+            ):
+                raise BundleError(
+                    f"sealed host-artifacts/{host_name} digest differs from manifest"
+                )
     artifact_files = _copy_tree(artifact_source, bundle / "artifact")
     prior_files = _materialize_tree_at(repository, prior_tag, bundle / "prior-artifact")
     if baseline_profile is not None:
@@ -1494,62 +1402,6 @@ def build_bundle(
             raise BundleError(
                 f"{suite_label} baseline Podway skill differs from its matching sealed release"
             )
-    if combination is not None:
-        combined = derive_candidate_profile(
-            combination["profile"],
-            candidate_digest,
-            development_version,
-            candidate_skill_digest,
-        )
-        combined["starting_states"] = [
-            {"kind": "product_absent"},
-            {
-                "kind": "prior_version",
-                "aquarium": manifest_stable_version(stable_profile),
-            },
-        ]
-        errors = _PROFILE_VALIDATOR.validate_profile(combined)
-        if errors:
-            raise BundleError(
-                "invalid derived combination profile: " + "; ".join(errors)
-            )
-        # The released Podway input is independently sealed above. Do not silently
-        # replace a mismatching declaration with the desired release identity.
-        sealed_podway = {row["name"]: row for row in podway_profile["components"]}
-        for name in ("podway", *PODWAY_SKILLS):
-            declared = combination["components"][name]
-            if name == "podway":
-                if (
-                    declared.get("executable_sha256")
-                    != sealed_podway[name]["executable_sha256"]
-                    or declared.get("archive_sha256")
-                    != PODWAY_RELEASE_FILES["archive.tar.gz"]
-                    or declared.get("provenance", {}).get("tag_commit")
-                    != PODWAY_RELEASE_COMMIT
-                ):
-                    raise BundleError(
-                        "combination Podway declaration differs from the official sealed release"
-                    )
-            elif declared.get("skill_tree") != sealed_podway[name].get(
-                "skill_tree"
-            ) or declared.get("pin") != sealed_podway[name].get("pin"):
-                raise BundleError(
-                    "combination Podway skill differs from the official sealed release"
-                )
-        prefix = "dependencies/combination"
-        copied = seal_release_files(
-            combination_input, bundle, prefix, combination["files"]
-        )
-        dependency_files.extend(copied)
-        (bundle / "profile/combination-original.json").write_bytes(
-            combination["profile_bytes"]
-        )
-        (bundle / "profile/combination-candidate.json").write_text(
-            json.dumps(combined, indent=2) + "\n"
-        )
-        dependency_files.extend(
-            ["profile/combination-original.json", "profile/combination-candidate.json"]
-        )
     mulgae_delivery = None
     if mulgae_selected:
         try:
@@ -1608,6 +1460,7 @@ def build_bundle(
         "checkout.bundle",
         "artifact-manifest.json",
         *(f"artifact/{name}" for name in artifact_files),
+        *(f"host-artifacts/{name}" for name in host_artifact_files),
         *(f"prior-artifact/{name}" for name in prior_files),
         "profile/stable.json",
         "profile/candidate.json",
@@ -1636,9 +1489,12 @@ def build_bundle(
         "harness_tree_sha256": harness_tree,
         "fixture_requirements": lock_relative,
     }
+    if manifest.get("host_artifacts"):
+        inputs["host_artifacts"] = manifest["host_artifacts"]
+    if sealed_host_digests:
+        inputs["host_artifact_tree_sha256"] = sealed_host_digests
     if mulgae_delivery is not None:
         inputs["mulgae_adoption"] = mulgae_delivery
-    if combination is not None or mulgae_delivery is not None:
         inputs["host_harness_sha256"] = {
             name: hashlib.sha256(
                 (Path(__file__).parent / name).read_bytes()
@@ -1650,18 +1506,6 @@ def build_bundle(
                 "candidate_artifact.py",
             )
         }
-    if combination is not None:
-        inputs["combination"] = {
-            "payload_root": "dependencies/combination",
-            "candidate_profile_sha256": hashlib.sha256(
-                (bundle / "profile/combination-candidate.json").read_bytes()
-            ).hexdigest(),
-            "profile_sha256": hashlib.sha256(combination["profile_bytes"]).hexdigest(),
-            "files": combination["files"],
-            "bindings": combination["bindings"],
-        }
-        if combination["delivery"] is not None:
-            inputs["combination"]["delivery"] = combination["delivery"]
     if podway_upgrade is not None:
         inputs["podway_upgrade"] = podway_upgrade
         if podway_previous_release is not None:
@@ -1682,16 +1526,22 @@ def build_bundle(
     for name in selected:
         if (bundle / name).is_symlink() or not (bundle / name).is_file():
             raise BundleError(f"sealed input is missing or unsafe: {name}")
-    if combination is not None or mulgae_delivery is not None:
+    if mulgae_delivery is not None:
         require_selected_size(bundle, selected, suites_selection)
     for name in names:
         validate_suite(name, suite_map[name], set(selected))
     inventory_digest = tree_sha256(bundle, selected)
 
-    common_env = {
-        key: resolve_tokens(value, context)
-        for key, value in declarations["common_env"].items()
-    }
+    common_env: dict[str, str] = {}
+    for key, value in declarations["common_env"].items():
+        token = re.fullmatch(r"\{([a-z_]+)\}", value)
+        if (
+            token is not None
+            and token[1] in OPTIONAL_HOST_TOKENS
+            and token[1] not in context
+        ):
+            continue
+        common_env[key] = resolve_tokens(value, context)
     jobs: list[dict[str, Any]] = []
     run_id = uuid.uuid4().hex
     for index, name in enumerate(names):
@@ -1802,8 +1652,6 @@ def main() -> int:
     parser.add_argument("--podway-release")
     parser.add_argument("--podway-previous-release")
     parser.add_argument("--baseline-profile", type=Path)
-    parser.add_argument("--combination-profile", type=Path)
-    parser.add_argument("--combination-input", type=Path)
     parser.add_argument("--mulgae-adoption-input")
     parser.add_argument("--use-herdr-zcode-source")
     arguments = parser.parse_args()
@@ -1831,8 +1679,6 @@ def main() -> int:
             if arguments.podway_release
             else None,
             baseline_profile=arguments.baseline_profile,
-            combination_profile=arguments.combination_profile,
-            combination_input=arguments.combination_input,
             mulgae_adoption_input=arguments.mulgae_adoption_input,
             use_herdr_zcode_source=arguments.use_herdr_zcode_source,
         )

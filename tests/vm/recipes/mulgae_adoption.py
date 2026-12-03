@@ -768,6 +768,10 @@ def guest_prerequisites(context):
     }
 
 
+def _active_host(context):
+    return "agy" if getattr(context, "host", None) == "agy" else "codex"
+
+
 def plugin_verified(context, profile_name):
     expected = next(
         component
@@ -777,16 +781,15 @@ def plugin_verified(context, profile_name):
     version = expected["version"].removeprefix("v")
     if context.established_plugin_version() != version:
         return False
-    path = (
-        context.home
-        / ".codex/plugins/cache"
-        / context.marketplace
-        / "aquarium"
-        / version
-    )
+    host = _active_host(context)
+    path = lib.installed_plugin_dir(context.home, host, context.marketplace, version)
     payload.physical(path)
     relative = "prior-artifact" if profile_name == "stable" else "artifact"
-    sealed = context.root / relative / "plugins/aquarium"
+    agy_sealed = context.root / "host-artifacts/agy/plugin"
+    if profile_name != "stable" and host == "agy" and agy_sealed.is_dir():
+        sealed = agy_sealed
+    else:
+        sealed = context.root / relative / "plugins/aquarium"
     return (
         lib.skill_tree_digest(context.checkout, path / "skills")
         == expected["skill_tree"]["sha256"]
@@ -800,12 +803,9 @@ def plugin_verified(context, profile_name):
 
 def installed_helper(context, skill, script, *arguments):
     version = context.dev_version.removeprefix("v")
-    directory = (
-        context.home
-        / ".codex/plugins/cache"
-        / context.marketplace
-        / "aquarium"
-        / version
+    host = _active_host(context)
+    directory = lib.installed_plugin_dir(
+        context.home, host, context.marketplace, version
     )
     executable = payload.physical(
         directory / "skills" / skill / "scripts" / script, directory=False
@@ -906,20 +906,95 @@ def approved_marketplace(context, kind):
     payload.physical(target)
     identity_row = context.inputs["candidate" if kind == "artifact" else "prior"]
     owner = lib.read_owner_sidecar(context.home, kind)
+    if _active_host(context) == "agy":
+        sealed_envelope = context.root / kind
+        if (
+            lib.tree_sha256_from_directory(sealed_envelope)
+            != identity_row["artifact_tree_sha256"]
+        ):
+            return False
+        if callable(getattr(context, "agy_source_dir", None)):
+            expected_source = context.agy_source_dir(kind)
+        else:
+            host_pkg = context.root / "host-artifacts/agy/plugin"
+            expected_source = (
+                host_pkg
+                if kind == "artifact" and host_pkg.is_dir()
+                else sealed_envelope / "plugins/aquarium"
+            )
+        if not expected_source.is_dir():
+            return False
+        expected_digest = lib.tree_sha256_from_directory(expected_source)
+    else:
+        expected_digest = identity_row["artifact_tree_sha256"]
     return (
         owner
         == {
             "schema": lib.OWNERSHIP_SCHEMA,
             "kind": kind,
             "job_id": context.job["job_id"],
-            "artifact_tree_sha256": identity_row["artifact_tree_sha256"],
+            "artifact_tree_sha256": expected_digest,
         }
-        and lib.tree_sha256_from_directory(target)
-        == identity_row["artifact_tree_sha256"]
+        and lib.tree_sha256_from_directory(target) == expected_digest
     )
 
 
 def registration_snapshot(context):
+    if _active_host(context) == "agy":
+        agy_bin = getattr(context, "agy", "") or lib.optional_context_value(
+            "AQUARIUM_GUEST_AGY"
+        )
+        installed_row = lib.installed_aquarium_agy(agy_bin) if agy_bin else None
+        agy_dir = context.home / ".gemini/config"
+        config_data: dict[str, object] = {}
+        for name in ("config.json", "mcp_config.json"):
+            if os.path.lexists(agy_dir / name):
+                config_data[name] = json.loads(payload.read(agy_dir, name)[0].decode())
+        protected = json.dumps({"host": "agy", "config": config_data}, sort_keys=True)
+        plugin_root = lib.agy_plugin_root(context.home)
+        source = (
+            installed_row.get("source")
+            if isinstance(installed_row, dict)
+            and isinstance(installed_row.get("source"), str)
+            else str(plugin_root)
+            if plugin_root.is_dir()
+            else None
+        )
+        # Derive source_type and last_updated_sha256 from actual observed local
+        # ownership sidecar and installed plugin manifest rather than fixed constants.
+        source_type = None
+        if isinstance(source, str) and source.startswith("/"):
+            source_type = "local"
+        observed_stamp: dict[str, object] = {}
+        for kind in ("artifact", "prior-artifact"):
+            sidecar = lib.read_owner_sidecar(context.home, kind)
+            if sidecar is not None:
+                observed_stamp[f"owner:{kind}"] = sidecar
+        for manifest_rel in (
+            ".antigravity-plugin/plugin.json",
+            ".codex-plugin/plugin.json",
+        ):
+            manifest_path = plugin_root / manifest_rel
+            if manifest_path.is_file() and not manifest_path.is_symlink():
+                try:
+                    observed_stamp[manifest_rel] = json.loads(
+                        manifest_path.read_text(encoding="utf-8")
+                    )
+                except (OSError, UnicodeError, ValueError) as error:
+                    raise lib.RecipeError(
+                        f"installed AGY plugin manifest is unreadable ({manifest_rel}): {error}"
+                    ) from error
+        last_updated_digest = payload.digest(
+            json.dumps(observed_stamp, sort_keys=True).encode()
+        )
+        return {
+            "protected_sha256": payload.digest(protected.encode()),
+            "source": source,
+            "configured_source": source,
+            "source_type": source_type,
+            "last_updated_sha256": last_updated_digest,
+            "plugin_enabled": installed_row is not None,
+        }
     rows = lib.marketplace_registrations(context.codex, strict=True)
     selected = rows.pop(context.marketplace, None)
     if selected is not None and not isinstance(selected, str):
@@ -992,11 +1067,13 @@ def upgrade_violations(context, before, inventory, registration, kind):
 
 
 def allowed_upgrade(context, scope, path, marketplace_kind):
+    host = _active_host(context)
     plugin_dir = f".codex/plugins/cache/{context.marketplace}/aquarium/"
     versions = {"0.1.23", context.dev_version.removeprefix("v")}
-    for version in versions:
-        if path.startswith(plugin_dir + version + "/"):
-            return True
+    if host == "codex":
+        for version in versions:
+            if path.startswith(plugin_dir + version + "/"):
+                return True
     return (
         path in {".local/bin/mulgae", ".local/bin/herdr-zcode"}
         or path.startswith(
@@ -1010,6 +1087,8 @@ def allowed_upgrade(context, scope, path, marketplace_kind):
         and (
             path.startswith(f".aquarium-vm-marketplaces/{marketplace_kind}/")
             or path == f".aquarium-vm-marketplaces/{marketplace_kind}.owner.json"
+            or (host == "agy" and path.startswith(".gemini/config/plugins/aquarium/"))
+            or (host == "codex" and path == ".codex/config.toml")
         )
     )
 

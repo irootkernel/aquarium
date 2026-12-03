@@ -95,8 +95,8 @@ the bound Sorage Channel. See the [collaboration contract](plugins/aquarium/refe
 [Sorage collaboration contract](plugins/aquarium/references/sorage-collaboration.md),
 the [native Squad observations](tests/vm/README.md#native-squad-installed-cases),
 and the [installed TASK-233 observations](tests/vm/README.md#task-233-installed-herdr-runtime-observations).
-The [historical Epic Squad scenario](tests/vm/recipes/scenarios/epic-squad.md)
-preserves the original native and mixed cases. The [Squad Channel scenario](tests/vm/recipes/scenarios/squad-channel.md)
+The retired `epic-squad` scenario was consolidated into the
+[Squad Channel scenario](tests/vm/recipes/scenarios/squad-channel.md), which
 covers the packaged workflows against Sorage `v0.1.6+`, including default-policy Plan Mode.
 
 If an Epic needs a dossier before delivery, an executing `epic-handler` continues with `new-feature` in the same conversation for that Epic. The design still needs its own approvals and Podway session. Once its documents and any required commit are complete, start `epic-handler` in a new conversation using the updated roadmap.

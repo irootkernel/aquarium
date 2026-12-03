@@ -3297,6 +3297,409 @@ class SequenceSimulationTest(unittest.TestCase):
             rk_stale["restoration"]["problems"],
         )
 
+    def _write_fake_agy(self) -> Path:
+        script = self.test_work / "fake_agy.py"
+        state = self.test_work / "agy-state.json"
+        script.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, shutil, sys\n"
+            "from pathlib import Path\n"
+            f"STATE = Path({str(state)!r})\n"
+            "HOME = Path(os.environ['HOME'])\n"
+            "INSTALLED = HOME / '.gemini/config/plugins/aquarium'\n"
+            "argv = sys.argv[1:]\n"
+            "def _version(root):\n"
+            "    for rel in ('.antigravity-plugin/plugin.json', '.codex-plugin/plugin.json'):\n"
+            "        p = root / rel\n"
+            "        if p.is_file():\n"
+            "            return json.loads(p.read_text()).get('version')\n"
+            "    return None\n"
+            "if argv == ['--version']:\n"
+            "    print('agy 2.0.0')\n"
+            "elif argv[:3] == ['plugin', 'list', '--json']:\n"
+            "    if INSTALLED.is_dir():\n"
+            "        info = json.loads(STATE.read_text()) if STATE.is_file() else {}\n"
+            "        print(json.dumps([{'name': 'aquarium', 'version': _version(INSTALLED), 'installed': True, 'enabled': True, 'source': info.get('source', str(INSTALLED))}]))\n"
+            "    else:\n"
+            "        print('[]')\n"
+            "elif len(argv) >= 3 and argv[:2] == ['plugin', 'install']:\n"
+            "    src = Path(argv[2])\n"
+            "    if not src.is_dir():\n"
+            "        sys.exit(2)\n"
+            "    if INSTALLED.exists():\n"
+            "        shutil.rmtree(INSTALLED)\n"
+            "    INSTALLED.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    shutil.copytree(src, INSTALLED)\n"
+            "    STATE.write_text(json.dumps({'source': str(src)}))\n"
+            "elif len(argv) >= 3 and argv[:2] in (['plugin', 'uninstall'], ['plugin', 'remove']):\n"
+            "    if INSTALLED.exists():\n"
+            "        shutil.rmtree(INSTALLED)\n"
+            "    if STATE.exists():\n"
+            "        STATE.unlink()\n"
+            "elif len(argv) >= 3 and argv[:2] == ['plugin', 'validate']:\n"
+            "    target = Path(argv[2])\n"
+            "    if not target.is_dir():\n"
+            "        sys.exit(2)\n"
+            "    print(json.dumps({'valid': True}))\n"
+            "elif any(a.startswith('-p=') for a in argv):\n"
+            "    print(json.dumps({'type': 'init', 'conversation_id': 'agy-sim-001'}))\n"
+            "    print(json.dumps({'type': 'result', 'status': 'completed', 'text': 'ok'}))\n"
+            "else:\n"
+            "    sys.stderr.write(f'unsupported fake_agy argv: {argv}\\n')\n"
+            "    sys.exit(2)\n"
+        )
+        script.chmod(0o755)
+        return script
+
+    def _run_agy_suite(
+        self,
+        job: Path,
+        suite: str,
+        *extra: str,
+        fake_agy: Path | None = None,
+        stage: int = 0,
+        **extra_env: str,
+    ) -> int:
+        environment = self.base_env()
+        environment.pop("AQUARIUM_GUEST_CODEX", None)
+        environment["AQUARIUM_GUEST_HOST"] = "agy"
+        if fake_agy is not None:
+            environment["AQUARIUM_GUEST_AGY"] = str(fake_agy)
+        else:
+            environment.pop("AQUARIUM_GUEST_AGY", None)
+        environment.update({key: str(value) for key, value in extra_env.items()})
+        environment.update(
+            {
+                "HAEPARI_PARENT_CONTEXT": json.dumps(
+                    [
+                        {
+                            "job_id": f"sim-agy-{suite}",
+                            "lease_generation": 1,
+                            "nonce": "ab" * 32,
+                        }
+                    ]
+                ),
+                "AQUARIUM_VM_JOB_ID": f"sim-agy-{suite}",
+                "AQUARIUM_VM_LEASE_GENERATION": "1",
+                "FAKE_INSTALLER_STAGE_SECONDS": str(stage),
+            }
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(LAUNCHER),
+                str(self.identity),
+                str(job / "harness"),
+                "--suite",
+                suite,
+                *extra,
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=900,
+            check=False,
+        )
+        SEQUENCE_LOG.append(
+            {
+                "suite": f"agy:{suite}",
+                "extra": list(extra),
+                "exit": result.returncode,
+                "stdout": result.stdout[-2000:],
+                "stderr": result.stderr[-500:],
+            }
+        )
+        return result.returncode
+
+    def test_agy_primary_core_suites_and_neutral_probes_without_codex(self):
+        fake_agy = self._write_fake_agy()
+        installed_dir = self.home / ".gemini/config/plugins/aquarium"
+
+        # Host-neutral probes must run with neither AGY nor Codex configured.
+        for probe in ("immutability-probe", "vm-blocked-probe"):
+            job = self.job_root(f"neutral-{probe}")
+            self.assertEqual(
+                self._run_agy_suite(job, probe, fake_agy=None),
+                0,
+                SEQUENCE_LOG[-1],
+            )
+            self.assertEqual(self.result_of(job, probe)["outcome"], "pass")
+
+        # 1. baseline (AGY primary, AQUARIUM_GUEST_CODEX unset): installs prior 0.1.21, NOT candidate.
+        base = self.job_root("agy-base")
+        self.assertEqual(
+            self._run_agy_suite(base, "baseline", fake_agy=fake_agy),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        base_doc = self.result_of(base, "baseline")
+        self.assertEqual(base_doc["outcome"], "pass")
+        self.assertEqual(base_doc["consumer_cleanup"], "verified")
+        self.assertTrue(installed_dir.is_dir())
+        installed_manifest = json.loads(
+            (installed_dir / ".codex-plugin/plugin.json").read_text()
+        )
+        self.assertEqual(installed_manifest["version"], "0.1.21")
+
+        # 2. install (AGY primary, AQUARIUM_GUEST_CODEX unset).
+        inst = self.job_root("agy-install")
+        self.assertEqual(
+            self._run_agy_suite(inst, "install", fake_agy=fake_agy),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        inst_doc = self.result_of(inst, "install")
+        self.assertEqual(inst_doc["outcome"], "pass")
+        self.assertEqual(inst_doc["consumer_cleanup"], "verified")
+        self.assertEqual(inst_doc["cleanup_problems"], [])
+
+        # 3. upgrade (AGY primary, AQUARIUM_GUEST_CODEX unset).
+        upg = self.job_root("agy-upgrade")
+        self.assertEqual(
+            self._run_agy_suite(upg, "upgrade", fake_agy=fake_agy),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        upg_doc = self.result_of(upg, "upgrade")
+        self.assertEqual(upg_doc["outcome"], "pass")
+        self.assertEqual(upg_doc["consumer_cleanup"], "verified")
+
+        # 4. migration-failure (AGY primary, AQUARIUM_GUEST_CODEX unset).
+        mig = self.job_root("agy-migration")
+        self.assertEqual(
+            self._run_agy_suite(mig, "migration-failure", fake_agy=fake_agy, stage=10),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        mig_doc = self.result_of(mig, "migration-failure")
+        self.assertEqual(mig_doc["outcome"], "pass")
+        self.assertEqual(mig_doc["consumer_cleanup"], "verified")
+
+        # 4b. guard-failure-probe (host-neutral: neither AGY nor Codex configured).
+        guard = self.job_root("neutral-guard-failure-probe")
+        self.assertEqual(
+            self._run_agy_suite(guard, "guard-failure-probe", fake_agy=None),
+            1,
+            SEQUENCE_LOG[-1],
+        )
+        guard_doc = self.result_of(guard, "guard-failure-probe")
+        self.assertTrue(guard_doc["guard_rejected"])
+        self.assertTrue((self.home / ".aquarium-vm-probe-leftover").is_file())
+
+        # 5. manual-hold (smoke + consumer-cleanup, AGY primary, AQUARIUM_GUEST_CODEX unset).
+        hold = self.job_root("agy-hold")
+        self.assertEqual(
+            self._run_agy_suite(
+                hold, "manual-hold", "--phase", "smoke", fake_agy=fake_agy
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        self.assertEqual(
+            self._run_agy_suite(
+                hold,
+                "manual-hold",
+                "--phase",
+                "consumer-cleanup",
+                fake_agy=fake_agy,
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        hold_doc = self.result_of(hold, "manual-hold")
+        self.assertEqual(hold_doc["outcome"], "pass")
+        self.assertEqual(hold_doc["consumer_cleanup"], "verified")
+
+        # 6. release-acceptance (machine-prepare + baseline capture + candidate-install + verify_candidate + stale-skill, AGY primary).
+        rel = self.job_root("agy-release")
+        for prof_name in ("stable", "candidate", "podway-candidate"):
+            prof_path = rel / f"profile/{prof_name}.json"
+            prof_doc = json.loads(prof_path.read_text())
+            prof_doc["components"].append(
+                {"name": "agy", "role": "guest", "version": "2.0.0"}
+            )
+            prof_path.write_text(json.dumps(prof_doc, indent=2) + "\n")
+        self.assertEqual(
+            self._run_agy_suite(
+                rel,
+                "release-acceptance",
+                "--phase",
+                "machine-prepare",
+                fake_agy=fake_agy,
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        req_doc = json.loads((rel / "acceptance/request.json").read_text())
+        self.assertEqual(req_doc["host"], "agy")
+        self.assertIn("agy", req_doc["tools"])
+        self.assertNotIn("codex", req_doc["tools"])
+        self.assertNotIn("codex_args", req_doc)
+        self.assertIn("agy_args", req_doc)
+        self.assertEqual(
+            req_doc["baseline_combination"],
+            {"aquarium": "0.1.21", "agy": "2.0.0", "podway": "v0.2.14"},
+        )
+        self.assertEqual(
+            Path(req_doc["released_plugin_root"]),
+            installed_dir,
+        )
+        skill_doc = json.loads(
+            (rel / "results/release-acceptance/skill-identity.json").read_text()
+        )
+        self.assertTrue(skill_doc["comparisons"]["all_passed"], skill_doc)
+        self.assertEqual(
+            Path(skill_doc["skill_trees"]["installed-plugin-skills"]["root"]),
+            installed_dir / "skills",
+        )
+        # Exercise run_acceptance.baseline() under AGY primary (versions == baseline_combination).
+        import importlib.util
+
+        vm_dir = str(REPOSITORY / "tests/vm")
+        if vm_dir not in sys.path:
+            sys.path.insert(0, vm_dir)
+        spec = importlib.util.spec_from_file_location(
+            "agy_sim_run_acceptance", rel / "checkout/tests/vm/run_acceptance.py"
+        )
+        assert spec is not None and spec.loader is not None
+        driver_mod = importlib.util.module_from_spec(spec)
+        prev_bytecode = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec.loader.exec_module(driver_mod)
+        finally:
+            sys.dont_write_bytecode = prev_bytecode
+        run_root = rel / "acceptance-run"
+        for fix_name in ("task", "epic", "preservation"):
+            fix_repo = run_root / fix_name
+            proc_dir = fix_repo / ".podway/procedures"
+            proc_dir.mkdir(parents=True, exist_ok=True)
+            for proc in driver_mod.PROCEDURES:
+                (proc_dir / proc).write_text(f"procedure: {proc}\n")
+            conv_dir = rel / f"agy-setup-{fix_name}"
+            logs_dir = conv_dir / ".system_generated/logs"
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            (logs_dir / "transcript.jsonl").write_text(
+                "\n".join(
+                    [
+                        json.dumps(
+                            {
+                                "type": "user",
+                                "id": f"u-{fix_name}",
+                                "text": "Invoke $aquarium:dev-setup",
+                            }
+                        ),
+                        json.dumps(
+                            {
+                                "type": "tool_use",
+                                "id": f"c-{fix_name}",
+                                "command": f"python3 {installed_dir}/tools/setup.py",
+                                "exitCode": 0,
+                            }
+                        ),
+                        json.dumps(
+                            {
+                                "type": "assistant",
+                                "id": f"a-{fix_name}",
+                                "text": "setup complete",
+                            }
+                        ),
+                        json.dumps(
+                            {
+                                "type": "result",
+                                "id": f"r-{fix_name}",
+                                "status": "completed",
+                            }
+                        ),
+                    ]
+                )
+                + "\n"
+            )
+            req_doc["baseline_setup"][fix_name] = str(conv_dir)
+        self._preservation_prerequisites(rel)
+        (rel / "acceptance/request.json").write_text(
+            json.dumps(req_doc, indent=2) + "\n"
+        )
+        orig_env_codex = os.environ.pop("AQUARIUM_GUEST_CODEX", None)
+        orig_fake_podway = os.environ.get("FAKE_PODWAY_STATE")
+        orig_home = os.environ.get("HOME")
+        os.environ["FAKE_PODWAY_STATE"] = str(self.podway_state)
+        os.environ["HOME"] = str(self.home)
+        try:
+            baseline_res = driver_mod.baseline(req_doc, run_root)
+            self.assertEqual(baseline_res["outcome"], "baseline-captured")
+            captured = json.loads((run_root / "baseline.json").read_text())
+            self.assertEqual(
+                captured["combination"],
+                {"aquarium": "0.1.21", "agy": "2.0.0", "podway": "v0.2.14"},
+            )
+        finally:
+            if orig_home is not None:
+                os.environ["HOME"] = orig_home
+            if orig_env_codex is not None:
+                os.environ["AQUARIUM_GUEST_CODEX"] = orig_env_codex
+            if orig_fake_podway is None:
+                os.environ.pop("FAKE_PODWAY_STATE", None)
+            else:
+                os.environ["FAKE_PODWAY_STATE"] = orig_fake_podway
+        # Exercise candidate-install + verify_candidate() under AGY primary (no Codex).
+        (rel / "acceptance-run/candidate-fixtures/task").mkdir(
+            parents=True, exist_ok=True
+        )
+        req_doc["separate_candidate_fixtures"] = True
+        req_doc["podway_contract_generation"] = 2
+        req_doc["podway_version"] = "v0.2.17"
+        (rel / "acceptance/request.json").write_text(
+            json.dumps(req_doc, indent=2) + "\n"
+        )
+        (rel / "results/release-acceptance/podway-upgrade.json").write_text(
+            json.dumps({"identity": {"result": {"version": "v0.2.17"}}})
+        )
+        self.assertEqual(
+            self._run_agy_suite(
+                rel,
+                "release-acceptance",
+                "--phase",
+                "candidate-install",
+                fake_agy=fake_agy,
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        req_after = json.loads((rel / "acceptance/request.json").read_text())
+        cand_doc = req_after["candidate"]
+        self.assertEqual(cand_doc["host"], "agy")
+        self.assertEqual(Path(cand_doc["artifact_root"]), rel / "artifact")
+        self.assertEqual(
+            Path(cand_doc["host_artifact_root"]), rel / "artifact/plugins/aquarium"
+        )
+        binding = driver_mod.verify_candidate(
+            cand_doc, driver_path=rel / "checkout/tests/vm/run_acceptance.py"
+        )
+        self.assertEqual(binding["git_sha"], self.git_sha)
+        self.assertEqual(
+            driver_mod.files(cand_doc["marketplace_root"]),
+            driver_mod.files(cand_doc["host_artifact_root"]),
+        )
+        self.assertEqual(
+            self._run_agy_suite(
+                rel,
+                "release-acceptance",
+                "--phase",
+                "stale-skill",
+                fake_agy=fake_agy,
+            ),
+            0,
+            SEQUENCE_LOG[-1],
+        )
+        stale_doc = json.loads(
+            (rel / "results/release-acceptance/stale-skill.json").read_text()
+        )
+        self.assertEqual(stale_doc["observation"]["outcome"], "duplication")
+        self.assertTrue(stale_doc["restoration"]["verified"], stale_doc)
+        self.assertFalse((self.home / ".gemini/config/skills/task-handler").exists())
+
 
 class FakePythonRoutingTest(unittest.TestCase):
     def test_created_environment_keeps_pip_offline_and_runs_normal_python(self):

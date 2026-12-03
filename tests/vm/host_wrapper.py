@@ -171,40 +171,6 @@ def validate_record(record: dict[str, Any], args: Any) -> None:
             or source.read_bytes() != sealed.read_bytes()
         ):
             raise Refusal("resume requires the original sealed baseline profile")
-    supplied_combination = getattr(args, "combination_profile", None)
-    if supplied_combination:
-        source = Path(supplied_combination)
-        sealed = Path(args.run_dir) / "bundle/profile/combination-original.json"
-        if (
-            source != source.resolve()
-            or not source.is_file()
-            or source.read_bytes() != sealed.read_bytes()
-        ):
-            raise Refusal("resume requires the original sealed combination profile")
-    supplied_input = getattr(args, "combination_input", None)
-    if supplied_input:
-        root = Path(supplied_input)
-        inputs = json.loads(
-            (Path(args.run_dir) / "bundle/harness/inputs.json").read_text()
-        )
-        expected = inputs.get("combination", {}).get("files", {})
-        if root != root.resolve() or not root.is_dir() or not expected:
-            raise Refusal("resume requires the original combination input")
-        members = list(root.rglob("*"))
-        if any(
-            path.is_symlink() or not (path.is_dir() or path.is_file())
-            for path in members
-        ):
-            raise Refusal("resume combination input contains unsafe members")
-        actual = {
-            path.relative_to(root).as_posix(): hashlib.sha256(
-                path.read_bytes()
-            ).hexdigest()
-            for path in members
-            if path.is_file()
-        }
-        if actual != expected:
-            raise Refusal("resume combination input differs from the sealed original")
     for key in ("resource", "suite"):
         if record.get(key) != getattr(args, key):
             raise Refusal(
@@ -865,8 +831,15 @@ def _valid_listed_entry(item: Any) -> bool:
     )
 
 
-def _verify_squad_channel_originals(
-    directory, manifest, case_receipts, baseline, digest
+def _verify_manual_case_originals(
+    directory,
+    manifest,
+    case_receipts,
+    baseline,
+    digest,
+    *,
+    suite,
+    strip_env_keys=("aquarium", "podway_release"),
 ):
     records = manifest.get("members")
     if (
@@ -879,7 +852,7 @@ def _verify_squad_channel_originals(
         or len(records) > 256
     ):
         return False
-    prefix = "results/squad-channel/originals/"
+    prefix = f"results/{suite}/originals/"
     expected = {}
     for row in records:
         if (
@@ -903,9 +876,7 @@ def _verify_squad_channel_originals(
 
     receipts = {prefix + case + ".json": body for case, body in case_receipts.items()}
     receipts[prefix + "released-baseline.json"] = {
-        key: value
-        for key, value in baseline.items()
-        if key not in {"aquarium", "podway_release"}
+        key: value for key, value in baseline.items() if key not in set(strip_env_keys)
     }
     referenced = set()
     try:
@@ -942,16 +913,16 @@ def _verify_squad_channel_originals(
         return False
 
 
-def _verify_epic_role_outputs(
+def _verify_manual_case_outputs(
     destination: Path,
     required_outputs: list[str],
     declared: dict[str, dict[str, Any]],
     consumed: dict[str, Any],
     terminal: dict[str, Any],
     *,
-    suite: str = "epic-role-procedures",
+    suite: str,
 ) -> bool:
-    """Reconcile the suite's frozen evidence with the native-collected bytes."""
+    """Reconcile a manual-case suite's frozen evidence with native-collected bytes."""
     prefix = f"results/{suite}/"
     receipts = {
         "prepared.json",
@@ -1034,31 +1005,30 @@ def _verify_epic_role_outputs(
         or {prefix + name + ".json" for name in cases} != case_paths
     ):
         return False
-    if suite == "squad-channel":
-        fixture_root = consumed["fixture"]
-        if (
-            not isinstance(fixture_root, str)
-            or not fixture_root.startswith("/")
-            or posixpath.normpath(fixture_root) != fixture_root
-            or not fixture_root.endswith("/fixtures/squad-channel")
-            or consumed.get("fixture_paths")
-            != {
-                "released": f"{fixture_root}/released",
-                "generation_2": f"{fixture_root}/gen2",
-            }
-        ):
-            return False
-        expected = {
-            key: consumed[key]
-            for key in (
-                "job",
-                "candidate",
-                "fixture",
-                "fixture_paths",
-                "fixture_sha256",
-                "profile_sha256",
-            )
+    fixture_root = consumed["fixture"]
+    if (
+        not isinstance(fixture_root, str)
+        or not fixture_root.startswith("/")
+        or posixpath.normpath(fixture_root) != fixture_root
+        or not fixture_root.endswith(f"/fixtures/{suite}")
+        or consumed.get("fixture_paths")
+        != {
+            "released": f"{fixture_root}/released",
+            "generation_2": f"{fixture_root}/gen2",
         }
+    ):
+        return False
+    expected = {
+        key: consumed[key]
+        for key in (
+            "job",
+            "candidate",
+            "fixture",
+            "fixture_paths",
+            "fixture_sha256",
+            "profile_sha256",
+        )
+    }
     states = set()
     case_receipts = {}
     for name, row in cases.items():
@@ -1070,76 +1040,87 @@ def _verify_epic_role_outputs(
         ):
             return False
         states.add(row["outcome"])
-        if suite == "squad-channel":
-            try:
-                body = receipt(name + ".json")
-            except (OSError, ValueError, KeyError):
-                return False
-            bound = {**expected, "case": name, "outcome": row["outcome"]}
-            if (
-                not isinstance(body, dict)
-                or any(body.get(key) != value for key, value in bound.items())
-                or row["outcome"] == "unobserved"
-                and body != bound
-            ):
-                return False
-            if row["outcome"] != "unobserved":
-                case_receipts[name] = body
-    if suite == "squad-channel":
         try:
-            # Check the four frozen receipts by their semantic names.
-            prepared = receipt("prepared.json")
-            fixture = receipt("fixture.json")
-            baseline = receipt("released-baseline.json")
-            candidate = receipt("candidate.json")
-            inventories = receipt("inventories.json")
-            manifest = receipt("originals.manifest.json")
-            for row in (stage, cleanup, prepared, fixture, baseline, candidate):
-                if not isinstance(row, dict) or any(
-                    row.get(key) != value for key, value in expected.items()
-                ):
-                    return False
-            if (
-                not isinstance(manifest, dict)
-                or not isinstance(inventories, dict)
-                or inventories.get("before") != prepared.get("inventory")
-                or inventories.get("candidate") != candidate.get("inventory")
-                or prepared.get("aquarium") != baseline.get("aquarium")
-                or not _verify_squad_channel_originals(
-                    destination / "artifacts" / prefix,
-                    manifest,
-                    case_receipts,
-                    baseline,
-                    archive_pins["archive_sha256"],
-                )
-            ):
-                return False
-            if cleanup.get("consumer_cleanup") == "verified" and (
-                cleanup.get("aquarium") != baseline.get("aquarium")
-                or inventories.get("after") != inventories.get("before")
-                or any(
-                    cleanup["podway_tools"][key] != baseline["podway_release"][key]
-                    for key in ("binary_sha256", "skill_tree_sha256")
-                )
-            ):
-                return False
-        except (OSError, ValueError, KeyError, TypeError):
+            body = receipt(name + ".json")
+        except (OSError, ValueError, KeyError):
             return False
+        bound = {**expected, "case": name, "outcome": row["outcome"]}
+        if (
+            not isinstance(body, dict)
+            or any(body.get(key) != value for key, value in bound.items())
+            or row["outcome"] == "unobserved"
+            and body != bound
+        ):
+            return False
+        if row["outcome"] != "unobserved":
+            case_receipts[name] = body
+    strip_env_keys = (
+        ("aquarium", "hosts")
+        if suite == "four-host-qualification"
+        else ("aquarium", "podway_release")
+    )
+    try:
+        # Check the four frozen receipts by their semantic names.
+        prepared = receipt("prepared.json")
+        fixture = receipt("fixture.json")
+        baseline = receipt("released-baseline.json")
+        candidate = receipt("candidate.json")
+        inventories = receipt("inventories.json")
+        manifest = receipt("originals.manifest.json")
+        for row in (stage, cleanup, prepared, fixture, baseline, candidate):
+            if not isinstance(row, dict) or any(
+                row.get(key) != value for key, value in expected.items()
+            ):
+                return False
+        if (
+            not isinstance(manifest, dict)
+            or not isinstance(inventories, dict)
+            or inventories.get("before") != prepared.get("inventory")
+            or inventories.get("candidate") != candidate.get("inventory")
+            or prepared.get("aquarium") != baseline.get("aquarium")
+            or not _verify_manual_case_originals(
+                destination / "artifacts" / prefix,
+                manifest,
+                case_receipts,
+                baseline,
+                archive_pins["archive_sha256"],
+                suite=suite,
+                strip_env_keys=strip_env_keys,
+            )
+        ):
+            return False
+        if cleanup.get("consumer_cleanup") == "verified":
+            if cleanup.get("aquarium") != baseline.get("aquarium") or inventories.get(
+                "after"
+            ) != inventories.get("before"):
+                return False
+            if suite == "four-host-qualification":
+                if prepared.get("hosts") != baseline.get("hosts") or cleanup.get(
+                    "hosts"
+                ) != baseline.get("hosts"):
+                    return False
+            elif any(
+                cleanup["podway_tools"][key] != baseline["podway_release"][key]
+                for key in ("binary_sha256", "skill_tree_sha256")
+            ):
+                return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
     restoration = cleanup.get("consumer_cleanup")
     if (
         restoration not in ("verified", "unverified")
         or consumed.get("consumer_cleanup") != restoration
     ):
         return False
-    expected = (
+    expected_outcome = (
         "fail"
         if restoration == "unverified" or "fail" in states
         else "pass"
         if states == {"pass"}
         else "incomplete"
     )
-    return consumed.get("outcome") == expected and (
-        terminal.get("final_verdict") != "PASS" or expected == "pass"
+    return consumed.get("outcome") == expected_outcome and (
+        terminal.get("final_verdict") != "PASS" or expected_outcome == "pass"
     )
 
 
@@ -1438,9 +1419,9 @@ def _verify_export(
     ):
         return None
     if entry["suite"] in {
-        "epic-role-procedures",
         "squad-channel",
-    } and not _verify_epic_role_outputs(
+        host_bundle.FOUR_HOST_SUITE,
+    } and not _verify_manual_case_outputs(
         destination,
         required_outputs,
         declared,
@@ -2387,12 +2368,6 @@ def main() -> int:
                 podway_release=Path(args.podway_release)
                 if getattr(args, "podway_release", None)
                 else None,
-                combination_profile=Path(args.combination_profile)
-                if getattr(args, "combination_profile", None)
-                else None,
-                combination_input=Path(args.combination_input)
-                if getattr(args, "combination_input", None)
-                else None,
                 baseline_profile=Path(args.baseline_profile)
                 if getattr(args, "baseline_profile", None)
                 else None,
@@ -2489,12 +2464,6 @@ def parse_arguments() -> Any:
     )
     arguments.use_herdr_zcode_source = os.environ.get(
         "AQUARIUM_VM_USE_HERDR_ZCODE_SOURCE"
-    )
-    arguments.combination_profile = (
-        os.environ.get("AQUARIUM_VM_COMBINATION_PROFILE") or None
-    )
-    arguments.combination_input = (
-        os.environ.get("AQUARIUM_VM_COMBINATION_INPUT") or None
     )
     if arguments.probe and arguments.probe not in PROBE_KINDS:
         raise Refusal(f"unknown probe kind: {arguments.probe}")

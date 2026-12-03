@@ -60,860 +60,6 @@ raise SystemExit(1)
 """
 
 
-class CombinationRecipeTest(unittest.TestCase):
-    def setUp(self):
-        import types
-
-        self.work = Path(tempfile.mkdtemp(prefix="vm-combination-")).resolve()
-        self.addCleanup(shutil.rmtree, self.work, True)
-        self.module = load_module(
-            "vm_combination_recipe_unit", RECIPES_ROOT / "haepari_combination.py"
-        )
-        self.results = self.work / "results/haepari-combination"
-        self.results.mkdir(parents=True)
-        self.context = types.SimpleNamespace(
-            root=self.work,
-            home=self.work / "login-home",
-            checkout=REPOSITORY,
-            job={"job_id": "p-original", "lease_generation": "1"},
-            inputs={"candidate": {"git_sha": "a" * 40}},
-            profile_digest=lambda _name: "b" * 64,
-            profile=lambda _name: {"profile_id": "combination-unit", "components": []},
-        )
-
-    def index(self, status="pass"):
-        module = self.module
-        document = {**module.binding(self.context), "cases": {}}
-        for name, variants in module.CASES.items():
-            path = self.results / "originals" / name / "original.txt"
-            path.parent.mkdir(parents=True)
-            path.write_text(
-                "actual-shaped fixture original including negative outcomes"
-            )
-            document["cases"][name] = {
-                "observations": [
-                    {
-                        "variant": variant,
-                        "status": status,
-                        "evidence_class": "native-installed",
-                        "decision_reference": "unit-operator",
-                        "required": [path.relative_to(self.work).as_posix()],
-                    }
-                    for variant, _native in variants
-                ]
-            }
-        module.lib.write_document(self.results / "case-index.json", document)
-        for name in (
-            "baseline",
-            "target",
-            "clean-home-ready",
-            "clean-install",
-            "transition-upgrade",
-            "tools",
-            "busy",
-            "locks",
-            "assessments",
-            "resource-p",
-            "consumer-cleanup",
-            "inventory-post-cleanup",
-        ):
-            module.lib.write_document(
-                self.results / (name + ".json"), {"fixture": True}
-            )
-        return document
-
-    def archive(self, name="mulgae", data=b"exact executable", kind=None):
-        path = self.work / (name.replace("/", "-") + ".tar.gz")
-        with tarfile.open(path, "w:gz") as handle:
-            item = tarfile.TarInfo(name)
-            item.mode = 0o755
-            if kind is None:
-                item.size = len(data)
-                handle.addfile(item, io.BytesIO(data))
-            else:
-                item.type = kind
-                item.linkname = "../foreign"
-                handle.addfile(item)
-        row = {
-            "archive_sha256": self.module.lib.sha256_file(path),
-            "member": "mulgae",
-            "binary_bytes": len(data),
-            "binary_sha256": hashlib.sha256(data).hexdigest(),
-        }
-        return path, row
-
-    def test_whole_archive_extracts_exact_executable_only(self):
-        path, row = self.archive()
-        target = self.work / "owned/bin/mulgae"
-        self.module.extract_executable(path, target, row, whole=True)
-        self.assertEqual(b"exact executable", target.read_bytes())
-        self.assertTrue(target.stat().st_mode & 0o111)
-        with self.assertRaises(FileExistsError):
-            self.module.extract_executable(path, target, row, whole=True)
-
-    def test_archive_refuses_traversal_links_wrong_size_and_hash(self):
-        for fault in ("traversal", "symlink", "hardlink", "size", "hash"):
-            with self.subTest(fault=fault):
-                name = "../mulgae" if fault == "traversal" else "mulgae"
-                kind = (
-                    tarfile.SYMTYPE
-                    if fault == "symlink"
-                    else tarfile.LNKTYPE
-                    if fault == "hardlink"
-                    else None
-                )
-                path, row = self.archive(name=name, kind=kind)
-                if fault == "size":
-                    row["binary_bytes"] += 1
-                if fault == "hash":
-                    row["binary_sha256"] = "a" * 64
-                target = self.work / ("refused-" + fault)
-                with self.assertRaises(self.module.lib.RecipeError):
-                    self.module.extract_executable(path, target, row, whole=True)
-        self.assertFalse((self.work.parent / "mulgae").exists())
-
-    def test_guest_materializes_selected_haepari_archive_and_checks_full_skill(self):
-        archive_root = "haepari-0.1.1-darwin-arm64"
-        binary = b"exact executable"
-        skill = b"---\nname: use-haepari\n---\n"
-        for fault in (None, "sidecar", "skill"):
-            with self.subTest(fault=fault):
-                root = self.work / (fault or "match")
-                payload = root / "payload"
-                skill_path = payload / "skills/use-haepari/SKILL.md"
-                skill_path.parent.mkdir(parents=True)
-                skill_path.write_bytes(skill)
-                results = root / "results"
-                results.mkdir()
-                archive = io.BytesIO()
-                member = f"{archive_root}/haepari"
-                with tarfile.open(fileobj=archive, mode="w:gz") as handle:
-                    for name, data, mode in (
-                        (member, binary, 0o755),
-                        (f"{archive_root}/skill/use-haepari/SKILL.md", skill, 0o644),
-                    ):
-                        entry = tarfile.TarInfo(name)
-                        entry.size, entry.mode = len(data), mode
-                        handle.addfile(entry, io.BytesIO(data))
-                    if fault == "skill":
-                        handle.addfile(
-                            tarfile.TarInfo(
-                                f"{archive_root}/skill/use-haepari/extra.md"
-                            )
-                        )
-                filename = f"{archive_root}.tar.gz"
-                url = f"https://github.com/irootkernel/haepari/releases/download/v0.1.1/{filename}"
-                digest = hashlib.sha256(archive.getvalue()).hexdigest()
-                delivery = {
-                    "haepari": {
-                        "mode": "official-download",
-                        "member": member,
-                        "url": url,
-                        "checksum_url": url + ".sha256",
-                        "download_sha256": digest,
-                        "source_commit": "a" * 40,
-                        "binary_bytes": len(binary),
-                        "binary_sha256": hashlib.sha256(binary).hexdigest(),
-                    }
-                }
-                self.context.root = root
-                self.context.inputs["combination"] = {
-                    "payload_root": "payload",
-                    "delivery": delivery,
-                }
-                self.module.lib.write_document(payload / "delivery.json", delivery)
-                self.module.lib.write_document(
-                    results / "baseline.json", self.module.binding(self.context)
-                )
-                downloads = {
-                    url: archive.getvalue(),
-                    url
-                    + ".sha256": f"{digest}  {'wrong.tar.gz' if fault == 'sidecar' else filename}\n".encode(),
-                }
-
-                def download(argv, *, assets=downloads, **_kwargs):
-                    Path(argv[-2]).write_bytes(assets[argv[-1]])
-                    return subprocess.CompletedProcess(argv, 0, "", "")
-
-                with mock.patch.object(self.module.lib, "run", side_effect=download):
-                    if fault:
-                        with self.assertRaises(self.module.lib.RecipeError):
-                            self.module.materialize(self.context, results)
-                    else:
-                        self.assertEqual(
-                            self.module.materialize(self.context, results), 0
-                        )
-                        report = json.loads(
-                            (results / "materialization.json").read_text()
-                        )
-                        self.assertTrue(
-                            report["binaries"]["haepari"][
-                                "archive_skill_matches_sealed"
-                            ]
-                        )
-
-    def test_custody_receipt_and_actual_binary_must_both_match(self):
-        root = self.context.home / "haepari-artifact-custody/task100-unit"
-        (root / "bin").mkdir(parents=True)
-        binary = root / "bin/mulgae"
-        binary.write_bytes(b"exact")
-        digest = self.module.lib.sha256_file(binary)
-        row = {
-            "custody_root": str(root),
-            "manifest_sha256": "a" * 64,
-            "binary_sha256": digest,
-            "binary_bytes": 5,
-        }
-        receipt = {
-            "custody_root": str(root),
-            "manifest_sha256": "a" * 64,
-            "complete": True,
-            "native_job": {
-                "installation_id": "unit-installation",
-                "job_id": "custody-original",
-                "lease_generation": 4,
-            },
-            "tools": {"mulgae": {"sha256": digest}},
-        }
-        marker = root.with_name(root.name + ".owner.json")
-        self.module.lib.write_document(
-            marker,
-            {
-                "custody_root": str(root),
-                "native_job": receipt["native_job"],
-                "input_manifest_sha256": "a" * 64,
-                "current_last_consumer": "TASK-102",
-                "cleanup_owner": "CO",
-                "cleanup_state": "intentionally retained; not removed",
-            },
-        )
-        receipt["ownership_marker"] = str(marker)
-        receipt["ownership_sha256"] = self.module.lib.sha256_file(marker)
-        path = root / "custody-receipt.json"
-        self.module.lib.write_document(path, receipt)
-        with mock.patch.dict(
-            os.environ,
-            {
-                "HAEPARI_PARENT_CONTEXT": json.dumps(
-                    [
-                        {
-                            "installation_id": "unit-installation",
-                            "job_id": "p-original",
-                            "lease_generation": 1,
-                            "nonce": "c" * 64,
-                        }
-                    ]
-                )
-            },
-        ):
-            self.assertEqual(
-                binary, self.module.custody_binary(self.context, "mulgae", row)
-            )
-            self.context.inputs["combination"] = {
-                "delivery": {"mulgae": {**row, "mode": "guest-custody"}}
-            }
-            retained = self.module.retained_custody(self.context)
-            self.assertEqual(str(root), retained[0]["custody_root"])
-            self.assertEqual("custody-original", retained[0]["native_job"]["job_id"])
-            self.assertEqual(
-                self.module.lib.sha256_file(marker), retained[0]["ownership_sha256"]
-            )
-            self.assertEqual("TASK-102", retained[0]["current_last_consumer"])
-            receipt["manifest_sha256"] = "b" * 64
-            self.module.lib.write_document(path, receipt)
-            with self.assertRaisesRegex(self.module.lib.RecipeError, "receipt/pin"):
-                self.module.custody_binary(self.context, "mulgae", row)
-            receipt["manifest_sha256"] = "a" * 64
-            self.module.lib.write_document(path, receipt)
-            binary.write_bytes(b"other")
-            with self.assertRaisesRegex(
-                self.module.lib.RecipeError, "executable differs"
-            ):
-                self.module.custody_binary(self.context, "mulgae", row)
-
-    def custody_fixture(self, suffix="six"):
-        root = self.context.home / "haepari-artifact-custody" / ("task100-" + suffix)
-        payload = self.work / ("custody-input-" + suffix)
-        payload.mkdir()
-        tools = {}
-        for name in (
-            "mulgae",
-            "gaori",
-            "sanho",
-            "seongge",
-            "schema-decode",
-            "gaebokchi",
-        ):
-            data = name.encode()
-            path = payload / (name + ".tar.gz")
-            with tarfile.open(path, "w:gz") as handle:
-                item = tarfile.TarInfo(name)
-                item.size = len(data)
-                item.mode = 0o755
-                handle.addfile(item, io.BytesIO(data))
-            tools[name] = {
-                "archive": path.name,
-                "archive_sha256": self.module.lib.sha256_file(path),
-                "member": name,
-                "binary_bytes": len(data),
-                "binary_sha256": hashlib.sha256(data).hexdigest(),
-                "source_commit": "a" * 40,
-            }
-        manifest = payload / "manifest.json"
-        manifest.write_text(
-            json.dumps(
-                {
-                    "custody_root": str(root),
-                    "expected_guest_uuid": "unit-uuid",
-                    "tools": tools,
-                }
-            )
-        )
-        parent = [
-            {
-                "installation_id": "unit-installation",
-                "job_id": "custody-original",
-                "lease_generation": 4,
-                "nonce": "c" * 64,
-            }
-        ]
-        return root, payload, tools, manifest, parent
-
-    def test_six_whole_archives_create_custody_without_installing_baseline(self):
-        root, payload, tools, manifest, parent = self.custody_fixture()
-        extract = self.module.extract_executable
-
-        def owned_extract(archive, target, row, *, whole):
-            marker = root.with_name(root.name + ".owner.json")
-            self.assertTrue(marker.is_file())
-            owner = json.loads(marker.read_text())
-            self.assertEqual("custody-original", owner["native_job"]["job_id"])
-            self.assertEqual(
-                self.module.lib.sha256_file(manifest), owner["input_manifest_sha256"]
-            )
-            self.assertNotIn("nonce", owner["native_job"])
-            self.assertEqual("d" * 64, owner["declared_selected_input_digest"])
-            self.assertNotIn("native_selected_input_digest", owner)
-            return extract(archive, target, row, whole=whole)
-
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.dict(
-                os.environ,
-                {
-                    "HAEPARI_PARENT_CONTEXT": json.dumps(parent),
-                    "AQUARIUM_CUSTODY_INPUT_DIGEST": "d" * 64,
-                },
-            ),
-            mock.patch.object(
-                self.module, "extract_executable", side_effect=owned_extract
-            ),
-        ):
-            receipt = self.module.prepare_artifact_custody(
-                manifest, payload, self.context.home
-            )
-        self.assertTrue(receipt["complete"])
-        self.assertFalse(receipt["installed_tools"])
-        self.assertEqual(set(tools), set(receipt["tools"]))
-        self.assertFalse((self.context.home / ".local").exists())
-        for name, row in tools.items():
-            self.assertEqual(
-                row["binary_sha256"], self.module.lib.sha256_file(root / "bin" / name)
-            )
-
-    def test_malformed_custody_inputs_refuse_before_persistent_root(self):
-        for fault in ("json", "object", "tools", "row", "size", "hash", "parent"):
-            with self.subTest(fault=fault):
-                root, payload, _tools, manifest, parent = self.custody_fixture(fault)
-                document = json.loads(manifest.read_text())
-                if fault == "json":
-                    manifest.write_text("{")
-                elif fault == "object":
-                    manifest.write_text("[]")
-                else:
-                    if fault == "tools":
-                        document["tools"] = []
-                    elif fault == "row":
-                        document["tools"]["mulgae"] = []
-                    elif fault == "size":
-                        document["tools"]["mulgae"]["binary_bytes"] = None
-                    elif fault == "hash":
-                        document["tools"]["mulgae"]["archive_sha256"] = "not-a-digest"
-                    manifest.write_text(json.dumps(document))
-                with (
-                    mock.patch.object(
-                        self.module.lib, "verify_guest_identity"
-                    ) as guard,
-                    mock.patch.dict(
-                        os.environ,
-                        {
-                            "HAEPARI_PARENT_CONTEXT": "{"
-                            if fault == "parent"
-                            else json.dumps(parent)
-                        },
-                    ),
-                    self.assertRaises(self.module.lib.RecipeError),
-                ):
-                    self.module.prepare_artifact_custody(
-                        manifest, payload, self.context.home
-                    )
-                guard.assert_not_called()
-                self.assertFalse(root.exists())
-                self.assertFalse(root.with_name(root.name + ".owner.json").exists())
-
-    def test_extraction_failure_retains_owned_partial_root_and_original_facts(self):
-        root, payload, _tools, manifest, parent = self.custody_fixture("partial")
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.dict(os.environ, {"HAEPARI_PARENT_CONTEXT": json.dumps(parent)}),
-            mock.patch.object(
-                self.module,
-                "extract_executable",
-                side_effect=self.module.lib.RecipeError("original fixture fault"),
-            ),
-            self.assertRaisesRegex(self.module.lib.RecipeError, "tracked partial root"),
-        ):
-            self.module.prepare_artifact_custody(manifest, payload, self.context.home)
-        self.assertTrue(root.is_dir())
-        marker = root.with_name(root.name + ".owner.json")
-        self.assertTrue(marker.is_file())
-        failure = json.loads((root / "custody-failure.json").read_text())
-        self.assertFalse(failure["complete"])
-        self.assertEqual("original fixture fault", failure["error"])
-        self.assertEqual(
-            self.module.lib.sha256_file(marker), failure["ownership_sha256"]
-        )
-        self.assertEqual("TASK-102", failure["retention"]["current_last_consumer"])
-        self.assertEqual(
-            "CO after verified last-consumer settlement",
-            failure["retention"]["cleanup_owner"],
-        )
-
-    def test_official_download_records_manifest_and_rejects_empty_checksum(self):
-        import types
-
-        for fault in ("none", "checksum", "manifest", "signature"):
-            with self.subTest(fault=fault):
-                folder = self.work / ("download-" + fault)
-                results = folder / "results"
-                results.mkdir(parents=True)
-                payload = folder / "payload"
-                payload.mkdir()
-                data = b"official binary fixture"
-                sha = hashlib.sha256(data).hexdigest()
-                row = {
-                    "mode": "official-download",
-                    "url": "https://github.com/irootkernel/sorage/releases/download/v0.1.4/sorage-v0.1.4-darwin-arm64",
-                    "checksum_url": "https://github.com/irootkernel/sorage/releases/download/v0.1.4/sorage-v0.1.4-darwin-arm64.sha256",
-                    "download_sha256": sha,
-                    "binary_sha256": sha,
-                    "binary_bytes": len(data),
-                    "source_commit": "a" * 40,
-                    "member": None,
-                }
-                delivery = {"sorage": row}
-                (payload / "delivery.json").write_text(json.dumps(delivery))
-                self.context.root = folder
-                self.context.inputs["combination"] = {
-                    "payload_root": "payload",
-                    "delivery": delivery,
-                }
-                self.module.lib.write_document(
-                    results / "baseline.json", self.module.binding(self.context)
-                )
-
-                def native(argv, *, fault=fault, sha=sha, data=data, **_kwargs):
-                    if argv[0] == "/usr/bin/codesign":
-                        return types.SimpleNamespace(
-                            returncode=1 if fault == "signature" else 0,
-                            stdout="",
-                            stderr="retained signature negative"
-                            if fault == "signature"
-                            else "",
-                        )
-                    target = Path(argv[argv.index("--output") + 1])
-                    url = argv[-1]
-                    if url.endswith(".sha256"):
-                        target.write_text(
-                            ""
-                            if fault == "checksum"
-                            else sha + "  sorage-v0.1.4-darwin-arm64\n"
-                        )
-                    elif url.endswith(".manifest.json"):
-                        target.write_text(
-                            json.dumps(
-                                {
-                                    "version": "0.1.4",
-                                    "revision": ("b" if fault == "manifest" else "a")
-                                    * 40,
-                                    "target": "darwin-arm64",
-                                    "binary": "sorage-v0.1.4-darwin-arm64",
-                                    "sha256": sha,
-                                    "signature": "ad-hoc",
-                                }
-                            )
-                        )
-                    else:
-                        target.write_bytes(data)
-                    return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-
-                with mock.patch.object(self.module.lib, "run", side_effect=native):
-                    if fault != "none":
-                        with self.assertRaisesRegex(
-                            self.module.lib.RecipeError,
-                            {
-                                "checksum": "checksum differs",
-                                "manifest": "manifest differs",
-                                "signature": "signature verification failed",
-                            }[fault],
-                        ):
-                            self.module.materialize(self.context, results)
-                    else:
-                        self.assertEqual(
-                            0, self.module.materialize(self.context, results)
-                        )
-                        observed = json.loads(
-                            (results / "materialization.json").read_text()
-                        )
-                        self.assertEqual(sha, observed["binaries"]["sorage"]["sha256"])
-                        signature = json.loads(
-                            (
-                                results
-                                / "originals/identity/delivery/sorage-signature.json"
-                            ).read_text()
-                        )
-                        self.assertEqual(0, signature["exit_code"])
-
-    def test_native_case_cannot_pass_with_stub_or_missing_original(self):
-        index = self.index()
-        entry = index["cases"]["clean-install"]
-        self.assertTrue(self.module.case_complete(self.context, "clean-install", entry))
-        entry["observations"][0]["evidence_class"] = "fixture-helper"
-        self.assertFalse(
-            self.module.case_complete(self.context, "clean-install", entry)
-        )
-        entry["observations"][0]["evidence_class"] = "native-installed"
-        entry["observations"][0]["required"] = ["missing-original"]
-        self.assertFalse(
-            self.module.case_complete(self.context, "clean-install", entry)
-        )
-
-    def test_duplicate_coverage_and_unbound_reuse_are_incomplete(self):
-        index = self.index()
-        entry = index["cases"]["locks"]
-        entry["observations"][0]["evidence_class"] = "reused-with-applicability"
-        self.assertFalse(self.module.case_complete(self.context, "locks", entry))
-        entry["observations"][0]["applicability"] = {"binary_sha256": "c" * 64}
-        self.assertTrue(self.module.case_complete(self.context, "locks", entry))
-        entry["observations"].append(entry["observations"][0])
-        self.assertFalse(self.module.case_complete(self.context, "locks", entry))
-
-    def test_evidence_traversal_and_symlinks_refused(self):
-        target = self.work / "original"
-        target.write_text("preserve")
-        (self.work / "link").symlink_to(target)
-        for relative in ("../outside", "/outside", "link"):
-            with (
-                self.subTest(relative=relative),
-                self.assertRaises(self.module.lib.RecipeError),
-            ):
-                self.module.regular_member(self.work, relative)
-        self.assertEqual("preserve", target.read_text())
-
-    def test_fresh_home_never_reuses_login_or_foreign_home(self):
-        self.context.home.mkdir()
-        sentinel = self.context.home / "history"
-        sentinel.write_text("preserve runtime history")
-        home = self.module.fresh_home(self.context)
-        self.assertNotEqual(home, self.context.home)
-        self.assertEqual([], list(home.iterdir()))
-        self.assertEqual(home, self.module.fresh_home(self.context))
-        owner = home.parent / "haepari-combination-clean-home.owner.json"
-        owner.write_text("{}")
-        with self.assertRaises(self.module.lib.RecipeError):
-            self.module.fresh_home(self.context)
-        self.assertEqual("preserve runtime history", sentinel.read_text())
-
-    def test_clean_install_cannot_borrow_ambient_tool(self):
-        component = {
-            "name": "gaori",
-            "role": "guest",
-            "executable_sha256": "sha256:" + "a" * 64,
-        }
-        self.context.profile = lambda _name: {"components": [component]}
-        home = self.module.fresh_home(self.context)
-        with mock.patch.object(
-            self.module.shutil, "which", return_value="/bin/sh"
-        ) as lookup:
-            with self.assertRaises(self.module.lib.RecipeError):
-                self.module.observe_tools(self.context, home, self.module.PROFILE)
-            lookup.assert_not_called()
-
-    def test_installed_plugin_metadata_and_complete_skill_bytes_are_observed(self):
-        self.context.marketplace = "unit-market"
-        cache = self.context.home / ".codex/plugins/cache/unit-market/aquarium/0.1.22"
-        (cache / "skills/example").mkdir(parents=True)
-        (cache / "skills/example/SKILL.md").write_text("complete installed fixture")
-        (cache / ".codex-plugin").mkdir()
-        metadata = cache / ".codex-plugin/plugin.json"
-        metadata.write_text('{"version":"0.1.22"}')
-        digest = self.module.lib.skill_tree_digest(REPOSITORY, cache / "skills")
-        component = {
-            "name": "aquarium-plugin",
-            "role": "guest",
-            "version": "0.1.22",
-            "skill_tree": {"sha256": digest},
-        }
-        self.context.profile = lambda _name: {"components": [component]}
-        observed = self.module.observe_tools(self.context, self.context.home, "stable")
-        self.assertEqual(digest, observed["aquarium-plugin"]["skill_tree_sha256"])
-        metadata.write_text('{"version":"0.1.21"}')
-        with self.assertRaisesRegex(self.module.lib.RecipeError, "metadata differs"):
-            self.module.observe_tools(self.context, self.context.home, "stable")
-
-    def test_staging_carries_failures_and_all_fixed_archive_pairs(self):
-        self.index(status="fail")
-        with mock.patch.object(
-            self.module.lib, "results_directory", return_value=self.results
-        ):
-            result = self.module.stage(self.context, self.results)
-        self.assertEqual(2, result)
-        for name in self.module.CASES:
-            archive = self.results / "evidence" / (name + ".tar")
-            manifest = json.loads(archive.with_suffix(".manifest.json").read_text())
-            self.assertFalse(manifest["case_complete"])
-            with tarfile.open(archive) as handle:
-                self.assertTrue(
-                    any("/originals/" in item.name for item in handle.getmembers())
-                )
-        self.assertFalse(
-            json.loads((self.results / "stage-evidence.json").read_text())["ok"]
-        )
-
-    def test_completion_requires_cleanup_and_current_archive_bytes(self):
-        self.index()
-        with mock.patch.object(
-            self.module.lib, "results_directory", return_value=self.results
-        ):
-            self.assertEqual(0, self.module.stage(self.context, self.results))
-        with self.assertRaises(self.module.lib.RecipeError):
-            self.module.complete_template(self.context, self.results)
-        self.module.lib.write_document(
-            self.results / "consumer-cleanup.json",
-            {
-                **self.module.binding(self.context),
-                "consumer_cleanup": "verified",
-            },
-        )
-        with self.assertRaises(self.module.lib.RecipeError):
-            self.module.complete_template(self.context, self.results)
-        with mock.patch.object(
-            self.module.lib, "results_directory", return_value=self.results
-        ):
-            self.assertEqual(0, self.module.stage(self.context, self.results))
-        self.module.complete_template(self.context, self.results)
-        template = json.loads(
-            (self.results / "manual-complete-template.json").read_text()
-        )
-        self.assertEqual("p-original", template["job_id"])
-        self.assertEqual(
-            set(self.module.CASES), {row["id"] for row in template["scenarios"]}
-        )
-        (self.results / "evidence/locks.tar").write_text("changed after staging")
-        with self.assertRaises(self.module.lib.RecipeError):
-            self.module.complete_template(self.context, self.results)
-
-    def test_payload_verification_refuses_extra_files_or_profile_drift(self):
-        payload = self.work / "dependencies/combination"
-        payload.mkdir(parents=True)
-        (payload / "binary").write_text("selected")
-        original = self.work / "profile/combination-original.json"
-        original.parent.mkdir()
-        original.write_text("{}")
-        self.context.inputs["combination"] = {
-            "payload_root": "dependencies/combination",
-            "candidate_profile_sha256": "b" * 64,
-            "profile_sha256": self.module.lib.sha256_file(original),
-            "files": {"binary": self.module.lib.sha256_file(payload / "binary")},
-        }
-        self.module.verify_payload(self.context)
-        (payload / "extra").write_text("unsealed")
-        with self.assertRaisesRegex(self.module.lib.RecipeError, "membership differs"):
-            self.module.verify_payload(self.context)
-        (payload / "extra").unlink()
-        self.context.profile_digest = lambda _name: "c" * 64
-        with self.assertRaisesRegex(self.module.lib.RecipeError, "profile differs"):
-            self.module.verify_payload(self.context)
-
-    def test_unsettled_cleanup_preserves_owned_home(self):
-        self.index(status="unobserved")
-        (self.results / "consumer-cleanup.json").unlink()
-        (self.results / "inventory-post-cleanup.json").unlink()
-        home = self.module.fresh_home(self.context)
-        (home / "runtime-history").write_text("original")
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.object(self.module.lib, "verify_sealed_inputs"),
-            mock.patch.object(self.module.lib, "guard"),
-            mock.patch.object(self.module, "verify_payload"),
-            mock.patch.object(
-                self.module.lib, "results_directory", return_value=self.results
-            ),
-            self.assertRaisesRegex(self.module.lib.RecipeError, "settlement/cleanup"),
-        ):
-            self.module.run(self.context, "consumer-cleanup")
-        self.assertEqual("original", (home / "runtime-history").read_text())
-
-    def test_cleanup_preserves_real_snapshot_and_keeps_custody_separate(self):
-        import copy
-
-        driver = load_module("vm_combination_snapshot_unit", MAIN_PATH)
-        self.index()
-        (self.results / "consumer-cleanup.json").unlink()
-        (self.results / "inventory-post-cleanup.json").unlink()
-        root, payload, tools, manifest, parent = self.custody_fixture("snapshot")
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.dict(os.environ, {"HAEPARI_PARENT_CONTEXT": json.dumps(parent)}),
-        ):
-            self.module.prepare_artifact_custody(manifest, payload, self.context.home)
-        self.context.inputs["combination"] = {
-            "delivery": {
-                name: {
-                    **row,
-                    "mode": "guest-custody",
-                    "custody_root": str(root),
-                    "manifest_sha256": self.module.lib.sha256_file(manifest),
-                }
-                for name, row in tools.items()
-            }
-        }
-        self.context.inputs["harness_tree_sha256"] = "e" * 64
-        clean_home = self.module.fresh_home(self.context)
-        clean_home.rmdir()
-        installed = self.context.home / ".agents/skills/example"
-        installed.mkdir(parents=True)
-        (installed / "SKILL.md").write_text("original installed skill fixture")
-        self.context.scope_roots = lambda: [
-            ("shared-agents-skills", installed, ".agents/skills/example")
-        ]
-        prior = {"phase": "before", "original": True}
-        aggregate_path = self.results / "inventories.json"
-        self.module.lib.write_document(
-            aggregate_path,
-            {
-                "schema": "aquarium.vm-suite-inventories/v1",
-                "inventories": {"before": prior},
-            },
-        )
-        observed = {}
-
-        def snapshot(*args, **kwargs):
-            entries = driver.Context.snapshot(self.context, *args, **kwargs)
-            observed["snapshot"] = (
-                self.results / "inventory-post-cleanup.json"
-            ).read_bytes()
-            observed["aggregate"] = aggregate_path.read_bytes()
-            observed["recorded"] = copy.deepcopy(self.module.lib.RECORDED_INVENTORIES)
-            return entries
-
-        self.context.snapshot = snapshot
-        parent[0]["job_id"] = self.context.job["job_id"]
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.object(self.module.lib, "verify_sealed_inputs"),
-            mock.patch.object(self.module.lib, "guard"),
-            mock.patch.object(self.module, "verify_payload"),
-            mock.patch.object(self.module, "observe_tools", return_value={}),
-            mock.patch.object(
-                self.module.lib, "results_directory", return_value=self.results
-            ),
-            mock.patch.dict(
-                self.module.lib.RECORDED_INVENTORIES,
-                {self.module.SUITE: {"before": prior}},
-                clear=True,
-            ),
-            mock.patch.dict(os.environ, {"HAEPARI_PARENT_CONTEXT": json.dumps(parent)}),
-        ):
-            self.assertEqual(0, self.module.run(self.context, "consumer-cleanup"))
-            self.assertEqual(observed["recorded"], self.module.lib.RECORDED_INVENTORIES)
-        self.assertEqual(
-            observed["snapshot"],
-            (self.results / "inventory-post-cleanup.json").read_bytes(),
-        )
-        self.assertEqual(observed["aggregate"], aggregate_path.read_bytes())
-        snapshot_document = json.loads(observed["snapshot"])
-        aggregate = json.loads(aggregate_path.read_text())
-        self.assertEqual(snapshot_document, aggregate["inventories"]["post-cleanup"])
-        self.assertEqual(
-            self.module.lib.sha256_file(MAIN_PATH), snapshot_document["recipe_digest"]
-        )
-        self.assertNotEqual(
-            self.context.inputs["harness_tree_sha256"],
-            snapshot_document["recipe_digest"],
-        )
-        cleanup = json.loads((self.results / "consumer-cleanup.json").read_text())
-        self.assertEqual(snapshot_document["entries"], cleanup["inventory"])
-        retained = cleanup["intentionally_retained_custody"][0]
-        self.assertEqual(str(root), retained["custody_root"])
-        self.assertEqual("custody-original", retained["native_job"]["job_id"])
-        self.assertEqual(
-            self.module.lib.sha256_file(Path(retained["ownership_marker"])),
-            retained["ownership_sha256"],
-        )
-        self.assertEqual(set(tools), set(retained["binaries"]))
-        self.assertEqual("TASK-102", retained["current_last_consumer"])
-
-    def test_ready_holds_manual_job_without_claiming_functional_pass(self):
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.object(self.module.lib, "verify_sealed_inputs"),
-            mock.patch.object(self.module.lib, "guard"),
-            mock.patch.object(self.module, "verify_payload"),
-            mock.patch.object(
-                self.module.lib, "results_directory", return_value=self.results
-            ),
-        ):
-            self.context.inputs["combination"] = {"fixture": "only"}
-            self.assertEqual(0, self.module.run(self.context, "ready"))
-        result = json.loads((self.results / "result.json").read_text())
-        self.assertEqual("incomplete", result["outcome"])
-        self.assertEqual("unverified", result["consumer_cleanup"])
-        index = json.loads((self.results / "case-index.json").read_text())
-        self.assertTrue(
-            all(
-                row["status"] == "unobserved"
-                for entry in index["cases"].values()
-                for row in entry["observations"]
-            )
-        )
-
-    def test_repeated_phase_refuses_before_replacing_inventory(self):
-        (self.results / "baseline.json").write_text('{"original":"failed"}')
-        with (
-            mock.patch.object(self.module.lib, "verify_guest_identity"),
-            mock.patch.object(self.module.lib, "verify_sealed_inputs"),
-            mock.patch.object(self.module.lib, "guard"),
-            mock.patch.object(self.module, "verify_payload"),
-            mock.patch.object(
-                self.module.lib, "results_directory", return_value=self.results
-            ),
-            mock.patch.object(self.module, "observe_tools") as observe,
-        ):
-            with self.assertRaisesRegex(
-                self.module.lib.RecipeError, "preserve original phase"
-            ):
-                self.module.run(self.context, "baseline")
-            observe.assert_not_called()
-
-    def test_original_phase_is_never_overwritten(self):
-        path = self.results / "baseline.json"
-        self.module.write_once(path, {"original": "failed"})
-        with self.assertRaises(FileExistsError):
-            self.module.write_once(path, {"original": "pass"})
-        self.assertEqual({"original": "failed"}, json.loads(path.read_text()))
-
-
 class TreeDigestVectorTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -2119,476 +1265,6 @@ class GuestMainTest(unittest.TestCase):
         self.assertEqual(problems, [f"run-owned generation remains: {name}"])
 
 
-@pytest.fixture
-def role_foundations_fixture(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
-    import guest_main
-
-    job_root = tmp_path.resolve()
-    repository = job_root / "fixtures/disposable"
-    repository.mkdir(parents=True)
-    (repository / "retained.yaml").write_text("retained source")
-    (repository / "sentinel").write_text("unrelated")
-    context = SimpleNamespace(
-        root=job_root,
-        home=job_root / "home",
-        marketplace="root-kernel",
-        python="/fixture/python3",
-        inputs={
-            "candidate": {"git_sha": "candidate-sha"},
-            "prior": {"version": "0.1.23", "tag_commit": "release-sha"},
-        },
-        dev_version="v0.1.24-dev.fixture",
-        established_plugin_version=mock.Mock(return_value="0.1.24-dev.fixture"),
-    )
-    plugin = context.home / ".codex/plugins/cache/root-kernel/aquarium"
-    for artifact, version in (
-        ("prior-artifact", "0.1.23"),
-        ("artifact", "0.1.24-dev.fixture"),
-    ):
-        for relative in (
-            "shared/manage_adaptive_procedure.py",
-            "shared/adaptive_entrypoint.py",
-            "tools/aquarium-python/runtime.py",
-            "shared/adaptive_roles.py",
-            "skills/document-update/SKILL.md",
-        ):
-            for root in (
-                job_root / artifact / "plugins/aquarium",
-                plugin / version,
-            ):
-                path = root / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(f"{version} {relative}\n")
-    monkeypatch.setenv("HOME", str(context.home))
-    podway = context.home / ".local/bin/podway"
-    podway.parent.mkdir(parents=True)
-    podway.write_bytes(b"fixture podway")
-    monkeypatch.setenv("AQUARIUM_GUEST_PODWAY", str(podway))
-    monkeypatch.setattr(guest_main.lib, "job_root", lambda: job_root)
-    monkeypatch.setattr(guest_main.lib, "guard", mock.Mock())
-    monkeypatch.setattr(guest_main.lib, "verify_sealed_inputs", mock.Mock())
-    monkeypatch.setattr(
-        guest_main.lib,
-        "job_identity",
-        lambda: {"job_id": "fixture", "lease_generation": "1"},
-    )
-    monkeypatch.setattr(
-        guest_main.lib,
-        "run",
-        mock.Mock(side_effect=AssertionError("unexpected command")),
-    )
-    return guest_main, context, repository, plugin / "0.1.24-dev.fixture"
-
-
-@pytest.mark.parametrize(
-    "fault",
-    [
-        None,
-        "non-git",
-        "replacement",
-        "revision",
-        "baseline-scope-missing",
-        "baseline-scope-invalid",
-        "baseline-scope-changed",
-        "baseline-home-wrong-path",
-        "baseline-uid-changed",
-        "installed-helper-changed",
-        "managed-write",
-        "native-write",
-        "tool-write",
-        "stderr",
-        "response",
-    ],
-)
-def test_role_foundations_legacy_preserves_released_comparison(
-    role_foundations_fixture, monkeypatch, fault
-):
-    module, context, repository, plugin = role_foundations_fixture
-    context.python = sys.executable
-    podway = context.home / ".local/bin/podway"
-    protected_branch = context.home / "unrelated-protected"
-    protected_branch.mkdir()
-    (protected_branch / "foreign.log").write_text("outside observation")
-    native_listdir = os.listdir
-    native_open = Path.open
-
-    def listdir(path):
-        if not isinstance(path, int) and (
-            Path(path) == context.home or Path(path).is_relative_to(protected_branch)
-        ):
-            raise PermissionError("outside the managed observation roots")
-        return native_listdir(path)
-
-    def open_path(path, *args, **kwargs):
-        if path.is_relative_to(protected_branch):
-            raise PermissionError("unrelated file bytes are unreadable")
-        return native_open(path, *args, **kwargs)
-
-    monkeypatch.setattr(os, "listdir", listdir)
-    monkeypatch.setattr(Path, "open", open_path)
-    git_env = {
-        **{
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith("GIT_")
-        },
-        "HOME": str(context.home),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-    }
-
-    def git(*argv):
-        return subprocess.check_output(
-            ["git", *argv], cwd=repository, env=git_env, text=True
-        ).strip()
-
-    git("init", "-q")
-    git("add", "--", "retained.yaml")
-    git(
-        "-c",
-        "user.name=Fixture",
-        "-c",
-        "user.email=fixture@example.invalid",
-        "commit",
-        "-qm",
-        "Fixture baseline",
-    )
-    revision = git("rev-parse", "HEAD")
-    args = {"legacy_files": ("retained.yaml", "sentinel"), "legacy_revision": revision}
-    for artifact, version in (("prior-artifact", "0.1.23"), ("artifact", plugin.name)):
-        for name in ("adaptive_entrypoint.py", "manage_adaptive_procedure.py"):
-            source = REPOSITORY / "plugins/aquarium/shared" / name
-            for root in (
-                context.root / artifact / "plugins/aquarium",
-                plugin.parent / version,
-            ):
-                shutil.copyfile(source, root / "shared" / name)
-
-    def run(argv, *, cwd, env, input_text=None, timeout):
-        return subprocess.run(
-            argv,
-            cwd=cwd,
-            env=env,
-            input=input_text,
-            timeout=timeout,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-
-    module.lib.run.side_effect = run
-    with pytest.raises(module.lib.RecipeError, match="legacy-baseline.json"):
-        module.role_foundations_case(
-            context, repository, "legacy-non-regression", **args
-        )
-    assert all(call.args[0][0] == "git" for call in module.lib.run.call_args_list)
-    context.established_plugin_version.return_value = "0.1.23"
-    baseline = module.role_foundations_case(
-        context, repository, "released-legacy-baseline", **args
-    )
-    assert baseline["outcome"] == "pass"
-    assert baseline["state_before"] == baseline["state_after"]
-    assert baseline["state_before"]["fixture"]["head"] == revision
-    assert baseline["state_before"]["fixture"]["git_dir"]["path"] == str(
-        repository / ".git"
-    )
-    context.established_plugin_version.return_value = plugin.name
-    if fault in ("non-git", "replacement"):
-        old = repository.rename(repository.with_name("original"))
-        ignore = shutil.ignore_patterns(".git") if fault == "non-git" else None
-        shutil.copytree(old, repository, ignore=ignore)
-        for name in args["legacy_files"]:
-            assert (repository / name).read_bytes() == (old / name).read_bytes()
-        if fault == "replacement":
-            assert git("rev-parse", "HEAD") == revision
-    elif fault == "revision":
-        args["legacy_revision"] = "0" * len(revision)
-    elif fault and fault.startswith("baseline-"):
-        if fault == "baseline-home-wrong-path":
-            baseline["command"]["home"] = str(context.root / "other-home")
-        elif fault == "baseline-scope-changed":
-            baseline["state_after"]["managed"][".aquarium"] = "0" * 64
-        else:
-            for state in ("state_before", "state_after"):
-                if fault == "baseline-scope-missing":
-                    del baseline[state]["managed"][".aquarium"]
-                elif fault == "baseline-scope-invalid":
-                    baseline[state]["managed"][".aquarium"] = "g" * 64
-                else:
-                    baseline[state]["account"]["uid"] = os.getuid() + 1
-        baseline_path = context.root / "results/role-foundations/legacy-baseline.json"
-        baseline_path.write_text(json.dumps(baseline))
-    elif fault == "installed-helper-changed":
-        (plugin / "shared/adaptive_entrypoint.py").write_text("unsealed")
-    elif fault is None:
-        (plugin / "candidate-marker").write_text("candidate installation payload")
-    refusals = {
-        "non-git": "physical Git fixture",
-        "replacement": "baseline evidence is missing or mismatched",
-        "revision": "expected revision differs",
-        "installed-helper-changed": "installed content differs from sealed input",
-    }
-    if fault and fault.startswith("baseline-"):
-        refusals[fault] = refusals["replacement"]
-    if fault in refusals:
-        module.lib.run.reset_mock()
-        with pytest.raises(module.lib.RecipeError, match=refusals[fault]):
-            module.role_foundations_case(
-                context, repository, "legacy-non-regression", **args
-            )
-        assert all(call.args[0][0] == "git" for call in module.lib.run.call_args_list)
-        return
-
-    def observe(argv, **kwargs):
-        outcome = run(argv, **kwargs)
-        if argv[0] != "git":
-            assert kwargs["env"]["HOME"] == str(context.home)
-            if fault in ("managed-write", "native-write"):
-                root = repository if fault == "managed-write" else context.home
-                state = root / ".podway/session.json"
-                state.parent.mkdir()
-                state.write_text("{}")
-            elif fault == "tool-write":
-                podway.write_bytes(b"changed podway")
-            elif fault == "stderr":
-                outcome.stderr = "changed stderr"
-            elif fault == "response":
-                output = json.loads(outcome.stdout)
-                output["requirements"] = []
-                outcome.stdout = json.dumps(output)
-        return outcome
-
-    module.lib.run.side_effect = observe
-    result = module.role_foundations_case(
-        context, repository, "legacy-non-regression", **args
-    )
-    assert result["outcome"] == ("pass" if fault is None else "fail")
-    assert result["command"]["argv"] == [
-        context.python,
-        "-E",
-        "-s",
-        "-B",
-        str(plugin / "shared/manage_adaptive_procedure.py"),
-        "context",
-        "--repository",
-        str(repository),
-        "--entrypoint",
-        "new-feature",
-        "--podway-opt-out",
-    ]
-    assert result["state_before"]["fixture"] == baseline["state_after"]["fixture"]
-    assert result["state_before"]["protected"] == baseline["state_after"]["protected"]
-    assert result["state_after"]["protected"] == baseline["state_after"]["protected"]
-    if fault is None:
-        assert result["state_before"]["managed"] != baseline["state_after"]["managed"]
-    assert (result["state_before"] == result["state_after"]) == (
-        fault not in ("managed-write", "native-write", "tool-write")
-    )
-    assert (
-        result["state_before"]["account"]
-        == baseline["state_after"]["account"]
-        == {"home": str(context.home), "uid": os.getuid()}
-    )
-    assert (result["command"]["output"] == baseline["command"]["output"]) == (
-        fault != "response"
-    )
-    path = context.root / "results/role-foundations/legacy-non-regression.json"
-    assert json.loads(path.read_bytes()) == result
-    with pytest.raises(module.lib.RecipeError, match="already captured"):
-        module.role_foundations_case(
-            context, repository, "legacy-non-regression", **args
-        )
-
-
-@pytest.mark.parametrize(
-    "observation, expected",
-    [
-        ("installed", "pass"),
-        ("disabled", "fail"),
-        ("missing-enabled", "fail"),
-        ("missing", "fail"),
-        ("duplicate", "fail"),
-        ("checkout", "fail"),
-    ],
-)
-def test_role_foundations_discovery_requires_unique_installed_identity(
-    role_foundations_fixture, monkeypatch, observation, expected
-):
-    module, context, repository, plugin = role_foundations_fixture
-    skill = "skills/document-update/SKILL.md"
-    row = {
-        "name": "aquarium:document-update",
-        "path": str(plugin / skill),
-        "enabled": True,
-    }
-    rows = {
-        "installed": [row],
-        "disabled": [{**row, "enabled": False}],
-        "missing-enabled": [{"name": row["name"], "path": row["path"]}],
-        "missing": [],
-        "duplicate": [row, row],
-        "checkout": [{**row, "path": str(repository / skill)}],
-    }[observation]
-    discovery = mock.Mock(return_value={"data": [{"skills": rows}]})
-    monkeypatch.setattr(module, "discovery", discovery)
-    result = module.role_foundations_case(
-        context, repository, "document-update-discovery"
-    )
-    discovery.assert_called_once_with(context, repository)
-    assert result["outcome"] == expected
-    assert (
-        json.loads(
-            (
-                context.root / "results/role-foundations/document-update-discovery.json"
-            ).read_bytes()
-        )
-        == result
-    )
-
-
-@pytest.mark.parametrize("fault", [None, "conflict", "stale"])
-def test_role_foundations_reserve_uses_installed_runner_and_original_request(
-    role_foundations_fixture, fault
-):
-    from test_adaptive_roles_unit import reservation_case, reserve
-
-    module, context, repository, plugin = role_foundations_fixture
-    request = reservation_case("native")
-    request["assignment"]["work"]["repository"] = str(repository)
-    request["context"]["dispatches"][0]["work"]["repository"] = str(repository)
-    for field in ("expected", "observation"):
-        request["instance"][field]["work_scope"]["repository"] = str(repository)
-
-    def run(argv, *, input_text, **_):
-        value = reserve(**json.loads(input_text))
-        reason = {
-            "conflict": "conflicting-pending-operation",
-            "stale": "current-worker-assignment-unverified",
-        }.get(fault)
-        if reason is not None and value.get("reason") == reason:
-            value["status"] = "reserved"
-        return subprocess.CompletedProcess(argv, 0, json.dumps(value), "")
-
-    module.lib.run.side_effect = run
-    result = module.role_foundations_case(
-        context, repository, "installed-role-helper", request=request
-    )
-    assert result["outcome"] == ("pass" if fault is None else "fail")
-    assert list(result["commands"]) == ["initial", "repeat", "conflict", "stale"]
-    for call in module.lib.run.call_args_list:
-        assert call.args[0] == [
-            context.python,
-            "-I",
-            str(plugin / "tools/aquarium-python/runtime.py"),
-            "run",
-            "shared/adaptive_roles.py",
-            "reserve",
-        ]
-        assert call.kwargs["cwd"] == repository
-    initial, repeat, conflict, stale = [
-        json.loads(call.kwargs["input_text"]) for call in module.lib.run.call_args_list
-    ]
-    original = result["commands"]["initial"]["output"]["reservation"]
-    assert initial == request
-    assert repeat["request"] == request["request"]
-    assert repeat["context"]["pending_operations"] == [original]
-    assert conflict["request"] == {
-        **request["request"],
-        "bytes": request["request"]["bytes"] + " ",
-    }
-    assert conflict["context"]["pending_operations"] == [original]
-    assert stale == {
-        **request,
-        "context": {**request["context"], "observation_basis": "lookup"},
-    }
-    assert stale["context"]["pending_operations"] == []
-    assert result["commands"]["stale"]["output"] == {
-        "status": "reserved" if fault == "stale" else "held",
-        "reason": "current-worker-assignment-unverified",
-        "pending_operations": [],
-    }
-
-
-@pytest.mark.parametrize(
-    "fault", ["fixture-link", "result-link", "installed-bytes", "wrong-version"]
-)
-def test_role_foundations_refuses_unsafe_scope_before_capture(
-    role_foundations_fixture, monkeypatch, fault
-):
-    module, context, repository, plugin = role_foundations_fixture
-    discover = mock.Mock()
-    monkeypatch.setattr(module, "discovery", discover)
-    expected = {
-        "fixture-link": "physical Job-owned fixture",
-        "result-link": "unsafe or already captured",
-        "installed-bytes": "differs from sealed input",
-        "wrong-version": "differs from the selected profile",
-    }[fault]
-    if fault == "fixture-link":
-        alias = repository.with_name("alias")
-        alias.symlink_to(repository)
-        repository = alias
-    elif fault == "result-link":
-        (context.root / "results").symlink_to(repository)
-    elif fault == "installed-bytes":
-        (plugin / "skills/document-update/SKILL.md").write_text("different bytes")
-    else:
-        context.established_plugin_version.return_value = "0.0.0"
-    with pytest.raises(module.lib.RecipeError, match=expected):
-        module.role_foundations_case(context, repository, "document-update-discovery")
-    discover.assert_not_called()
-    assert not (repository / "role-foundations").exists()
-
-
-@pytest.mark.parametrize("runtime_ready", [True, False])
-def test_scoped_design_reservation_uses_verified_shared_python(
-    role_foundations_fixture, monkeypatch, runtime_ready
-):
-    module, context, repository, plugin = role_foundations_fixture
-    runner = plugin / "tools/aquarium-python/runtime.py"
-    interpreter = str(context.home / ".aquarium/python-runtime/selected/bin/python")
-    request = {"binding": {}, "observation": {}}
-    inspect = {
-        "exit_code": 0 if runtime_ready else 2,
-        "output": {
-            "status": "current" if runtime_ready else "missing-prerequisite",
-            "interpreter": interpreter,
-        },
-    }
-    reserved = {"exit_code": 0, "output": {"stale_attempt": "authority-required"}}
-    run = mock.Mock(side_effect=[inspect, reserved])
-    monkeypatch.setattr(module, "_role_foundations_command", run)
-    args = (context, lambda path: plugin / path, repository, request)
-    if runtime_ready:
-        assert module._role_foundations_scoped_reserve(*args) == reserved
-        assert run.call_args_list[1] == mock.call(
-            [
-                interpreter,
-                "-B",
-                "-I",
-                "-c",
-                module._ROLE_FOUNDATIONS_SCOPED_RESERVE,
-                str(plugin / "shared"),
-            ],
-            repository,
-            context.home,
-            request,
-        )
-    else:
-        with pytest.raises(
-            module.lib.RecipeError, match="verified Aquarium Python runtime"
-        ):
-            module._role_foundations_scoped_reserve(*args)
-        assert run.call_count == 1
-    assert run.call_args_list[0] == mock.call(
-        [context.python, "-I", str(runner), "inspect"],
-        repository,
-        context.home,
-    )
-
-
 def test_podway_upgrade_install_failure_leaves_no_candidate_and_retries(
     tmp_path, monkeypatch
 ):
@@ -2665,333 +1341,6 @@ def test_podway_upgrade_install_failure_leaves_no_candidate_and_retries(
         assert (run_root / "candidate-fixtures" / name / ".venv/installed").is_file()
         assert not (run_root / name / ".venv").exists()
     assert not list(run_root.glob(".candidate-fixtures-*"))
-
-
-def test_role_foundations_guest_dispatch_and_fixture_lifecycle(
-    role_foundations_fixture, monkeypatch
-):
-    import podway_upgrade
-    from test_adaptive_roles_unit import reserve
-
-    module, context, _, plugin = role_foundations_fixture
-    suite = "role-foundations"
-    repository = context.root / "fixtures" / suite
-    results = context.root / "results" / suite
-    context.checkout = REPOSITORY
-    context.inputs["candidate"]["dirty_harness_snapshot"] = False
-    context.inputs["podway_upgrade"] = {"contract_generation": 2}
-    context.established_plugin_version.return_value = "0.1.23"
-    retained = (
-        context.root
-        / "prior-artifact/plugins/aquarium/assets/podway/procedures"
-        / "aquarium-design-v2.yaml"
-    )
-    retained.parent.mkdir(parents=True)
-    retained.write_text("retained: fixture\n")
-    monkeypatch.setenv("HAEPARI_PARENT_CONTEXT", "offline-stub")
-    monkeypatch.setattr(module.lib, "verify_guest_identity", mock.Mock())
-    observer = mock.Mock(
-        side_effect=lambda _context, stage: {
-            "binary_sha256": f"{stage}-binary",
-            "skill_tree_sha256": f"{stage}-skill",
-        }
-    )
-    monkeypatch.setattr(podway_upgrade, "observe_tools", observer)
-    skill_observation = {
-        "comparisons": {"all_passed": True},
-        "effective_configuration": {"marketplaces": {}, "installed_plugin": {}},
-        "scopes": [{"scope": "codex-rules"}],
-    }
-
-    def discover(_context, _repository):
-        return {
-            "data": [
-                {
-                    "skills": [
-                        {
-                            "name": "aquarium:document-update",
-                            "path": str(plugin / "skills/document-update/SKILL.md"),
-                            "enabled": True,
-                        }
-                    ]
-                }
-            ],
-        }
-
-    expected = {
-        "status": "podway-inapplicable",
-        "reason": "explicit-opt-out",
-        "entrypoint": "new-feature",
-        "dispatch": None,
-        "next_owner": "Coordinator",
-        "document_write_mode": "scoped-worktree",
-        "requirements": [
-            "Original entrypoint artifacts and independent grouped assessment",
-            "Approved upstream leaves and separate PM clipboard authority",
-            "Actual document scope, current target snapshots, same-scope corrections and final applied-content acceptance",
-            "Separate delivery-input commit authority; no product implementation",
-        ],
-    }
-
-    def run(argv, *, cwd=None, env=None, input_text=None, timeout=1800):
-        if argv[0] == "git":
-            return subprocess.run(
-                argv,
-                cwd=cwd,
-                env=env,
-                timeout=timeout,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        assert argv[0] == context.python
-        if input_text:
-            assert argv[3:] == ["run", "shared/adaptive_roles.py", "reserve"]
-            output = reserve(**json.loads(input_text))
-        else:
-            assert argv[-1] == "--podway-opt-out"
-            output = expected
-        return subprocess.CompletedProcess(argv, 0, json.dumps(output), "")
-
-    module.lib.run.side_effect = run
-
-    def dispatch(phase, interrupted_receipt=None):
-        driver = load_module("vm_role_foundations_phase", MAIN_PATH)
-        with monkeypatch.context() as patches:
-
-            def init(phase_context):
-                phase_context.__dict__.update(vars(context))
-                phase_context._checkout = REPOSITORY
-
-            patches.setattr(driver.Context, "__init__", init)
-            patches.setattr(
-                driver.Context, "profile_digest", lambda _self, profile: profile
-            )
-            patches.setattr(driver, "discovery", discover)
-            patches.setattr(
-                driver,
-                "_role_foundations_scoped_design",
-                lambda owner, _installed: {
-                    "outcome": "pass",
-                    "scoped_fixture": str(
-                        owner.root / "fixtures/role-foundations-store16"
-                    ),
-                    "store_generation": 16,
-                    "role_checks": {
-                        "reservation": "accepted-current",
-                        "role": "executor",
-                        "stale_attempt": "authority-required",
-                    },
-                },
-            )
-            patches.setattr(
-                driver,
-                "skill_identity_document",
-                lambda *_args, **_kw: skill_observation,
-            )
-            patches.setattr(driver.lib, "RECORDED_INVENTORIES", {})
-            write = driver._write_role_evidence
-
-            def write_with_interruption(path, document, **options):
-                if path == results / interrupted_receipt:
-                    assert repository.is_dir()
-                    assert (results / "prepare-publication.json").is_file()
-                    raise OSError(f"interrupted publication of {path.name}")
-                return write(path, document, **options)
-
-            if interrupted_receipt is not None:
-                patches.setattr(driver, "_write_role_evidence", write_with_interruption)
-            patches.setattr(
-                sys, "argv", ["guest_main.py", "--suite", suite, "--phase", phase]
-            )
-            return driver.main()
-
-    marker = context.home / ".agents/skills/installed/SKILL.md"
-    marker.parent.mkdir(parents=True)
-    marker.write_text("released inventory fixture")
-
-    seed = module.lib.seed_fixture
-
-    def interrupted_seed(checkout, pending):
-        seed(checkout, pending)
-        raise OSError("interrupted fixture creation")
-
-    with monkeypatch.context() as patches:
-        patches.setattr(module.lib, "seed_fixture", interrupted_seed)
-        assert dispatch("prepare") == 2
-    assert not repository.exists()
-    assert not (results / "prepare-publication.json").exists()
-    observer.assert_not_called()
-
-    assert dispatch("prepare", "fixture.json") == 2
-    aggregate_path = results / "inventories.json"
-    original_aggregate = aggregate_path.read_bytes()
-    original_journal = (results / "prepare-publication.json").read_bytes()
-    assert not (results / "fixture.json").exists()
-    assert not (results / "prepared.json").exists()
-    physical = repository.stat()
-    git = repository / ".git"
-    git_physical = git.stat()
-    observer.assert_called_once()
-
-    with monkeypatch.context() as patches:
-        patches.setattr(
-            module.lib, "seed_fixture", mock.Mock(side_effect=AssertionError("reseed"))
-        )
-        mismatched = json.loads(original_aggregate)
-        mismatched["inventories"]["before"]["phase"] = "candidate"
-        aggregate_path.write_text(json.dumps(mismatched))
-        mismatched_bytes = aggregate_path.read_bytes()
-        assert dispatch("prepare") != 0
-        assert aggregate_path.read_bytes() == mismatched_bytes
-        assert not (results / "fixture.json").exists()
-        aggregate_path.write_bytes(original_aggregate)
-
-        owned = repository.with_name("saved-owned-fixture")
-        repository.rename(owned)
-        shutil.copytree(owned, repository)
-        foreign = repository.stat()
-        assert dispatch("prepare") != 0
-        assert os.path.samestat(foreign, repository.stat())
-        assert not (results / "fixture.json").exists()
-        repository.rename(repository.with_name("saved-foreign-fixture"))
-        owned.rename(repository)
-
-        assert dispatch("prepare", "prepared.json") == 2
-        original_fixture = (results / "fixture.json").read_bytes()
-        assert not (results / "prepared.json").exists()
-        assert dispatch("released-legacy-baseline") != 0
-        assert not (results / "legacy-baseline.json").exists()
-        assert dispatch("prepare") == 0
-        module.lib.seed_fixture.assert_not_called()
-    observer.assert_called_once()
-    assert os.path.samestat(physical, repository.stat())
-    assert os.path.samestat(git_physical, git.stat())
-    assert aggregate_path.read_bytes() == original_aggregate
-    assert (results / "fixture.json").read_bytes() == original_fixture
-    assert (results / "prepare-publication.json").read_bytes() == original_journal
-    assert (
-        json.loads((results / "prepared.json").read_text())
-        == json.loads(original_journal)["prepared"]
-    )
-
-    before = json.loads(aggregate_path.read_text())["inventories"]["before"]
-    assert before["profile_digest"] == "stable"
-    fixture = json.loads((results / "fixture.json").read_text())
-    assert fixture["fixture"] == str(repository)
-    assert (
-        repository / module.ROLE_FOUNDATIONS_RETAINED
-    ).read_bytes() == retained.read_bytes()
-    assert dispatch("candidate") != 0
-    assert not (results / "candidate.json").exists()
-    assert dispatch("released-legacy-baseline") == 0
-    assert dispatch("stage-evidence") == 0
-    partial = json.loads((results / "stage-evidence.json").read_text())
-    assert [row["status"] for row in partial["scenarios"]] == ["unobserved"] * 4
-    context.established_plugin_version.return_value = context.dev_version.removeprefix(
-        "v"
-    )
-    marker.write_text("candidate inventory fixture")
-    for phase in (
-        "candidate",
-        "legacy-non-regression",
-        "document-update-discovery",
-        "installed-role-helper",
-        "scoped-design",
-        "stage-evidence",
-    ):
-        assert dispatch(phase) == 0
-    stage = json.loads((results / "stage-evidence.json").read_text())
-    assert [row["status"] for row in stage["scenarios"]] == ["pass"] * 4
-    design = json.loads((results / "scoped-design.json").read_text())
-    assert design["fixture"] == str(repository)
-    assert design["scoped_fixture"] != design["fixture"]
-    assert design["store_generation"] == 16
-    for path, digest in stage["sha256"].items():
-        assert module.lib.sha256_file(context.root / path) == digest
-    assert dispatch("consumer-cleanup") == 2
-    failed_bytes = aggregate_path.read_bytes()
-    failed = json.loads(failed_bytes)
-    assert set(failed["inventories"]) == {"before", "candidate"}
-    candidate = failed["inventories"]["candidate"]
-    assert candidate["profile_digest"] == "podway-candidate"
-    for capture, phase, body in (
-        (before, "prepared", b"released inventory fixture"),
-        (candidate, "candidate", b"candidate inventory fixture"),
-    ):
-        assert (
-            capture["entries"]
-            == json.loads((results / f"{phase}.json").read_text())["inventory"]
-        )
-        assert (
-            next(
-                row["sha256"]
-                for row in capture["entries"]
-                if row["relative_path"] == ".agents/skills/installed/SKILL.md"
-            )
-            == hashlib.sha256(body).hexdigest()
-        )
-    history = failed["failed_cleanup_observations"]
-    assert len(history) == 1
-    assert history[0]["violations"]
-    marker.write_text("released inventory fixture")
-    replace = Path.replace
-
-    def interrupt_pending_write(source, destination):
-        if destination == aggregate_path:
-            assert json.loads(source.read_text())["inventories"]["post_cleanup"]
-            raise OSError("interrupted inventory publication")
-        return replace(source, destination)
-
-    with monkeypatch.context() as patches:
-        patches.setattr(Path, "replace", interrupt_pending_write)
-        assert dispatch("consumer-cleanup") == 2
-    assert aggregate_path.read_bytes() == failed_bytes
-    assert not (results / "consumer-cleanup.json").exists()
-    assert (
-        json.loads((results / "result.json").read_text())["consumer_cleanup"]
-        == "unverified"
-    )
-
-    def interrupt_result_write(source, destination):
-        if (
-            destination == results / "result.json"
-            and json.loads(source.read_text())["consumer_cleanup"] == "verified"
-        ):
-            raise OSError("interrupted cleanup result publication")
-        return replace(source, destination)
-
-    with monkeypatch.context() as patches:
-        patches.setattr(Path, "replace", interrupt_result_write)
-        assert dispatch("consumer-cleanup") == 2
-    cleanup_path = results / "consumer-cleanup.json"
-    cleanup_bytes = cleanup_path.read_bytes()
-    assert (
-        json.loads((results / "result.json").read_text())["consumer_cleanup"]
-        == "unverified"
-    )
-    assert dispatch("consumer-cleanup") == 0
-    assert cleanup_path.read_bytes() == cleanup_bytes
-    final = json.loads(aggregate_path.read_text())
-    assert final["inventories"] == {
-        "before": before,
-        "candidate": candidate,
-        "post_cleanup": {**before, "phase": "post_cleanup"},
-    }
-    assert final["failed_cleanup_observations"] == history
-    receipt = json.loads((results / "consumer-cleanup.json").read_text())
-    assert receipt["consumer_cleanup"] == "verified"
-    assert receipt["inventory"] == final["inventories"]["post_cleanup"]["entries"]
-    assert (
-        json.loads((results / "result.json").read_text())["consumer_cleanup"]
-        == "verified"
-    )
-    required = json.loads((REPOSITORY / "tests/vm/host_suites.json").read_text())[
-        "suites"
-    ][suite]["required_outputs"]
-    assert len(required) == 12
-    assert f"results/{suite}/scoped-design.json" in required
-    assert all((context.root / path).is_file() for path in required)
 
 
 class ReleaseAcceptanceUnitTest(unittest.TestCase):
@@ -3620,6 +1969,19 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
             self.guest_main.baseline_combination_from_profile(stable),
             {"aquarium": "0.1.21", "codex": "0.164.0", "podway": "v0.2.14"},
         )
+        agy_stable = {
+            "components": [
+                {"name": "aquarium-plugin", "version": "0.1.21"},
+                {"name": "agy", "version": "2.0.0"},
+                {"name": "podway", "version": "0.2.14"},
+            ]
+        }
+        self.assertEqual(
+            self.guest_main.baseline_combination_from_profile(agy_stable, host="agy"),
+            {"aquarium": "0.1.21", "agy": "2.0.0", "podway": "v0.2.14"},
+        )
+        with self.assertRaises(self.guest_main.lib.RecipeError):
+            self.guest_main.baseline_combination_from_profile(stable, host="agy")
         broken = {"components": [{"name": "podway", "version": "0.2.14"}]}
         with self.assertRaises(self.guest_main.lib.RecipeError):
             self.guest_main.baseline_combination_from_profile(broken)
@@ -5443,13 +3805,14 @@ if __name__ == "__main__":
 
 
 @pytest.fixture
-def epic_role_procedures_fixture(tmp_path, monkeypatch):
+def manual_cases_fixture(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    import epic_role_procedures as recipe
+    import manual_cases as recipe
 
     root = tmp_path.resolve()
-    content = (REPOSITORY / recipe.MANIFEST).read_text()
+    manifest_rel = "tests/vm/fixtures/squad-channel/cases.json"
+    content = (REPOSITORY / manifest_rel).read_text()
     candidate = {"git_sha": "a" * 40, "dirty_harness_snapshot": False}
     context = SimpleNamespace(
         root=root,
@@ -5469,7 +3832,7 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
         profile_digest=lambda name: "fixture-profile",
         inventory_entries=list,
     )
-    manifest = context.checkout / recipe.MANIFEST
+    manifest = context.checkout / manifest_rel
     manifest.parent.mkdir(parents=True)
     manifest.write_text(content)
     monkeypatch.setattr(recipe.lib, "guard", lambda _: None)
@@ -5539,7 +3902,7 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
     tool_argv = []
 
     def native_fixture(argv, **kwargs):
-        if argv == ["git", "show", f"{candidate['git_sha']}:{recipe.MANIFEST}"]:
+        if argv == ["git", "show", f"{candidate['git_sha']}:{manifest_rel}"]:
             assert kwargs["cwd"] == context.checkout
             return SimpleNamespace(returncode=0, stdout=content)
         tool_argv.append(argv)
@@ -5572,413 +3935,6 @@ def epic_role_procedures_fixture(tmp_path, monkeypatch):
 
     monkeypatch.setattr(recipe.lib, "run", native_fixture)
     return recipe, context, manifest, binary, skill, tool_argv
-
-
-def test_epic_role_procedures_scenario_preparation(epic_role_procedures_fixture):
-    recipe, context, manifest, _, _, tool_argv = epic_role_procedures_fixture
-    root = context.root
-    content = manifest.read_text()
-    candidate = context.inputs["candidate"]
-    assert recipe.run(context, "prepare") == 0
-    assert recipe.run(context, "prepare") == 0
-    result = root / "results" / recipe.SUITE
-    prepared = json.loads((result / "prepared.json").read_bytes())
-    assert prepared["candidate"] == candidate
-    assert len(tool_argv) == 1
-    assert prepared["fixture_sha256"] == hashlib.sha256(content.encode()).hexdigest()
-    assert not (result / "result.json").exists()
-    released = Path(prepared["fixture_paths"]["released"])
-    successor = Path(prepared["fixture_paths"]["generation_2"])
-    assert (released / "list.html").is_file()
-    assert released != successor and not successor.exists()
-    with pytest.raises(recipe.lib.RecipeError, match="Missing or foreign original"):
-        recipe.run(context, "stage-evidence")
-    manifest.write_text(content + "\n")
-    with pytest.raises(
-        recipe.lib.RecipeError, match="differs from the sealed candidate"
-    ):
-        recipe.run(context, "prepare")
-
-
-def test_epic_role_procedures_rejects_foreign_case_evidence(tmp_path):
-    import epic_role_procedures as recipe
-
-    root = tmp_path.resolve()
-    relative = f"results/{recipe.SUITE}/originals/native.json"
-    path = root / relative
-    path.parent.mkdir(parents=True)
-    path.write_text('{"command":"session.observe"}\n')
-    ref = {
-        "path": relative,
-        "bytes": path.stat().st_size,
-        "sha256": recipe.lib.sha256_file(path),
-    }
-    receipt = {
-        "outcome": "pass",
-        "observations": {"exact": {"status": "pass", "evidence": [ref]}},
-    }
-    recipe.verify_case(root, receipt, ["exact"])
-    path.write_text('{"command":"outcome.lookup"}\n')
-    with pytest.raises(recipe.lib.RecipeError, match="differs from its pin"):
-        recipe.verify_case(root, receipt, ["exact"])
-
-
-@pytest.mark.parametrize(
-    ("fault", "cleanup", "outcome"),
-    [
-        ("none", "verified", "pass"),
-        ("failed-case", "verified", "fail"),
-        ("unobserved-case", "verified", "incomplete"),
-        ("dispatch-before-cleanup", "verified", "pass"),
-        ("dispatch-after-cleanup", "verified", "pass"),
-        ("receipt-before-cleanup", "verified", "pass"),
-        ("stage-before-cleanup", "verified", "pass"),
-        ("receipt-after-cleanup", "verified", "pass"),
-        ("stage-after-cleanup", "verified", "pass"),
-        ("candidate-binary-left", "unverified", "fail"),
-        ("candidate-skill-left", "unverified", "fail"),
-    ],
-)
-def test_epic_role_procedures_collects_originals_and_checks_restoration(
-    epic_role_procedures_fixture, monkeypatch, capsys, fault, cleanup, outcome
-):
-    recipe, context, manifest, binary, skill, tool_argv = epic_role_procedures_fixture
-    assert recipe.run(context, "prepare") == 0
-    results = context.root / "results" / recipe.SUITE
-    prepared = json.loads((results / "prepared.json").read_bytes())
-    binding = {
-        key: prepared[key]
-        for key in (
-            "job",
-            "candidate",
-            "fixture",
-            "fixture_sha256",
-            "profile_sha256",
-            "fixture_paths",
-        )
-    }
-    originals = results / "originals"
-    originals.mkdir()
-    expected = {}
-
-    def write_original(name, data):
-        path = originals / name
-        path.write_bytes(data)
-        relative = path.relative_to(context.root).as_posix()
-        expected[relative] = data
-        return {
-            "path": relative,
-            "bytes": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
-        }
-
-    def receipt(case, checks, *, failed=False):
-        native_id = f"fixture-native-{case}"
-        evidence = write_original(f"{case}.log", f"{native_id}\n".encode())
-        states = {
-            check: {"status": "fail" if failed else "pass", "evidence": [evidence]}
-            for check in checks
-        }
-        row = {
-            **binding,
-            "case": case,
-            "native_receipt_id": native_id,
-            "outcome": "fail" if failed else "pass",
-            "observations": states,
-        }
-        write_original(f"{case}.json", (json.dumps(row, indent=4) + "\n").encode())
-
-    def refuse_capture(case, problem):
-        import guest_main
-
-        harness = context.root / "harness"
-        harness.mkdir()
-        (harness / "inputs.json").write_text(
-            json.dumps({"schema": recipe.lib.INPUTS_SCHEMA, **context.inputs})
-        )
-        with monkeypatch.context() as patch:
-            patch.chdir(harness)
-            patch.setenv("HAEPARI_PARENT_CONTEXT", "[{}]")
-            patch.setattr(guest_main, "Context", lambda: context)
-            patch.setattr(
-                sys,
-                "argv",
-                [
-                    "guest_main.py",
-                    "--suite",
-                    recipe.SUITE,
-                    "--phase",
-                    "capture",
-                    "--fixture",
-                    case,
-                ],
-            )
-            assert guest_main.main() == 1
-
-        diagnostic = json.loads(capsys.readouterr().out)
-        assert diagnostic["schema"] == recipe.lib.RESULT_SCHEMA
-        assert diagnostic["suite"] == recipe.SUITE
-        assert diagnostic["outcome"] == "fail"
-        assert diagnostic["consumer_cleanup"] == "unverified"
-        assert diagnostic["candidate"] == binding["candidate"]
-        assert diagnostic["problem"] == problem
-
-    receipt("released-baseline", ["released-retained-and-opt-out"])
-    assert recipe.run(context, "released-baseline") == 0
-    context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.19")
-    skill.write_bytes(b"fixture paired skill v0.2.19")
-    assert recipe.run(context, "candidate") == 0
-    if fault == "dispatch-before-cleanup":
-        case = recipe.CASE_IDS[0]
-        refuse_capture(case, f"Missing or foreign original receipt: {case}.json")
-    for case, checks in json.loads(manifest.read_bytes())["cases"].items():
-        if fault == "unobserved-case" and case == recipe.CASE_IDS[0]:
-            continue
-        receipt(
-            case, checks, failed=fault == "failed-case" and case == recipe.CASE_IDS[0]
-        )
-        assert recipe.run(context, "capture", case) == 0
-
-    if fault == "none":
-        for limit, value in (
-            ("MAX_ORIGINAL_FILES", 1),
-            ("MAX_ORIGINAL_BYTES", max(map(len, expected.values()))),
-        ):
-            with monkeypatch.context() as m:
-                m.setattr(recipe, limit, value)
-                with pytest.raises(recipe.lib.RecipeError, match="suite export bounds"):
-                    recipe.run(context, "stage-evidence")
-                assert not (results / "originals.tar").exists()
-                assert not (results / "stage-evidence.json").exists()
-
-    assert recipe.run(context, "stage-evidence") == 0
-    assert recipe.run(context, "stage-evidence") == 0
-    registry = json.loads((REPOSITORY / "tests/vm/host_suites.json").read_bytes())
-    declared = registry["suites"][recipe.SUITE]["required_outputs"]
-    with tarfile.open(
-        context.root
-        / next(path for path in declared if path.endswith("/originals.tar")),
-        "r:",
-    ) as handle:
-        assert {row.name for row in handle} == set(expected)
-        for name, data in expected.items():
-            with handle.extractfile(name) as content:
-                assert content.read() == data
-    manifest_path = context.root / next(
-        path for path in declared if path.endswith("/originals.manifest.json")
-    )
-    export = json.loads(manifest_path.read_bytes())
-    assert {row["path"]: row["sha256"] for row in export["members"]} == {
-        name: hashlib.sha256(data).hexdigest() for name, data in expected.items()
-    }
-
-    if fault != "candidate-binary-left":
-        binary.write_bytes(b"fixture CLI v0.2.17")
-    if fault != "candidate-skill-left":
-        skill.write_bytes(b"fixture paired skill v0.2.17")
-    target = results / f"{recipe.CASE_IDS[0]}.json"
-
-    def substitute_receipt():
-        original = target.read_bytes()
-        replacement = json.loads(original)
-        replacement["native_receipt_id"] = "substituted-fixture-receipt"
-        target.write_text(json.dumps(replacement))
-        return original
-
-    def substitute_stage():
-        path = results / "stage-evidence.json"
-        original = path.read_bytes()
-        stage = json.loads(original)
-        stage["cases"][recipe.CASE_IDS[0]]["sha256"] = recipe.lib.sha256_file(target)
-        path.write_text(json.dumps(stage))
-        return path, original
-
-    if fault in {"receipt-before-cleanup", "stage-before-cleanup"}:
-        intact = substitute_receipt()
-        changed_stage = substitute_stage() if fault == "stage-before-cleanup" else None
-        with pytest.raises(
-            recipe.lib.RecipeError,
-            match="differs from its archived original"
-            if changed_stage
-            else "differs from its pin",
-        ):
-            recipe.run(context, "consumer-cleanup")
-        assert not (results / "result.json").exists()
-        target.write_bytes(intact)
-        if changed_stage:
-            path, original = changed_stage
-            path.write_bytes(original)
-
-    assert recipe.run(context, "consumer-cleanup") == recipe.lib.OUTCOME_EXITS[outcome]
-    result = json.loads((results / "result.json").read_bytes())
-    actual_cleanup = json.loads((results / "consumer-cleanup.json").read_bytes())
-    assert result["outcome"] == outcome
-    assert actual_cleanup["consumer_cleanup"] == cleanup
-    assert len(tool_argv) == (3 if cleanup == "verified" else 2)
-    if cleanup == "verified":
-        assert (
-            actual_cleanup["podway_tools"]["identity"]["result"]["version"] == "v0.2.17"
-        )
-    else:
-        expected_problem = (
-            "installed Podway differs"
-            if fault == "candidate-binary-left"
-            else "installed use-podway tree differs"
-        )
-        assert expected_problem in actual_cleanup["violations"][0]
-    assert all((context.root / name).is_file() for name in declared)
-    if fault == "unobserved-case":
-        staged = json.loads((results / "stage-evidence.json").read_bytes())
-        marker = json.loads(target.read_bytes())
-        assert marker == {
-            **binding,
-            "case": recipe.CASE_IDS[0],
-            "outcome": "unobserved",
-        }
-        assert staged["cases"][recipe.CASE_IDS[0]] == {
-            "outcome": "unobserved",
-            "sha256": recipe.lib.sha256_file(target),
-        }
-        raw_receipt = f"results/{recipe.SUITE}/originals/{target.name}"
-        assert raw_receipt not in export["required"]
-
-    if fault == "dispatch-after-cleanup":
-        outputs = [context.root / name for name in declared]
-        before = {path: path.read_bytes() for path in outputs}
-        refuse_capture("unknown-case", "Select one declared Epic Handler manual case")
-        assert [
-            path.name for path, data in before.items() if path.read_bytes() != data
-        ] == []
-
-    if fault in {"receipt-after-cleanup", "stage-after-cleanup"}:
-        substitute_receipt()
-        if fault == "stage-after-cleanup":
-            substitute_stage()
-
-    # Model native collection of Workload.RequiredOutputs, then use the actual
-    # host export verifier. No fixture terminal result has native authority.
-    if cleanup == "verified":
-        monkeypatch.syspath_prepend(str(REPOSITORY / "tests/vm"))
-        wrapper = load_module(
-            "epic_role_fixture_host_wrapper", REPOSITORY / "tests/vm/host_wrapper.py"
-        )
-        destination = context.root / f"export-{recipe.SUITE}"
-        artifacts, listed = [], []
-        for relative in declared:
-            source = context.root / relative
-            delivered = destination / "artifacts" / relative
-            delivered.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, delivered)
-            pin = {
-                "size_bytes": source.stat().st_size,
-                "sha256": recipe.lib.sha256_file(source),
-            }
-            artifacts.append({"path": relative, **pin})
-            listed.append({"path": f"artifacts/{relative}", **pin})
-        log = b"offline fixture export\n"
-        (destination / "output.log").write_bytes(log)
-        log_entry = {
-            "path": "output.log",
-            "size_bytes": len(log),
-            "sha256": hashlib.sha256(log).hexdigest(),
-        }
-        listed.append(log_entry)
-        job_id = context.job["job_id"]
-        terminal = {
-            "schema": "haepari.result/v2",
-            "job_id": job_id,
-            "artifacts": artifacts,
-            "logs": [log_entry],
-            "final_verdict": outcome.upper(),
-            "workload_outcome": "inconclusive" if outcome == "incomplete" else outcome,
-            "evidence_completeness": "partial"
-            if outcome == "incomplete"
-            else "complete",
-            "cleanup_outcome": "verified",
-        }
-        if outcome == "incomplete":
-            terminal["evidence_gaps"] = [
-                {
-                    "path": registry["suites"][recipe.SUITE]["manual"][
-                        "scenario_document"
-                    ],
-                    "reason": "manual_observation_unobserved",
-                }
-            ]
-        (destination / "result.json").write_text(json.dumps(terminal))
-        (destination / "manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema": "haepari.artifact-manifest/v1",
-                    "job_id": job_id,
-                    "result": terminal,
-                    "files": listed,
-                }
-            )
-        )
-        raw_spec = json.dumps(
-            {
-                "resource_id": "fixture-resource",
-                "workload": {"required_outputs": declared},
-            }
-        ).encode()
-        (context.root / "spec.json").write_bytes(raw_spec)
-        entry = {
-            "job_id": job_id,
-            "suite": recipe.SUITE,
-            "spec": "spec.json",
-            "spec_sha256": hashlib.sha256(raw_spec).hexdigest(),
-        }
-        sealed = binding["candidate"]
-        record = {
-            "jobs": [entry],
-            "installation_binding": {"candidate_git_sha": sealed["git_sha"]},
-        }
-        substituted = fault in {"receipt-after-cleanup", "stage-after-cleanup"}
-        verified = wrapper._verify_export(
-            destination, entry, declared, sealed, terminal
-        )
-        assert verified == (None if substituted else (False, result))
-
-        def export_fixture(*args, **kwargs):
-            assert substituted and args[1:4] == ("export", job_id, "--to")
-            shutil.copytree(destination, args[4])
-            return 0, {"ok": True}
-
-        monkeypatch.setattr(wrapper, "invoke", export_fixture)
-        verdict = terminal["final_verdict"]
-        settled = wrapper.settle_suite_result(
-            "offline-fixture",
-            context.root,
-            record,
-            entry,
-            verdict,
-            wrapper.VERDICT_EXITS[verdict],
-            terminal,
-        )
-        assert settled == (
-            ("ACCEPTANCE-BLOCKED", 3)
-            if substituted
-            else (verdict, wrapper.VERDICT_EXITS[verdict])
-        )
-        assert entry["observation"]["consumer_cleanup"] == (
-            "unverified" if substituted else "verified"
-        )
-        if substituted:
-            return
-        if outcome == "incomplete":
-            assert entry["observation"]["evidence_gaps"] == terminal["evidence_gaps"]
-            assert (
-                destination / "artifacts" / target.relative_to(context.root)
-            ).read_bytes() == target.read_bytes()
-        (destination / "artifacts" / f"results/{recipe.SUITE}/originals.tar").unlink()
-        assert (
-            wrapper._verify_export(
-                destination, entry, declared, binding["candidate"], terminal
-            )
-            is None
-        )
 
 
 @pytest.mark.parametrize(
@@ -6091,7 +4047,7 @@ def test_task244_squad_channel_candidate_requires_sorage_v016_and_three_skills(
 
 
 def test_task211_squad_channel_shares_original_case_validation(tmp_path):
-    import epic_role_procedures as recipe
+    import manual_cases as recipe
 
     suite = "squad-channel"
     scope = tmp_path / "results" / suite
@@ -6116,7 +4072,7 @@ def test_task211_squad_channel_shares_original_case_validation(tmp_path):
     }
     assert recipe.verify_case(tmp_path, receipt, ["native"], suite=suite)
     with pytest.raises(recipe.lib.RecipeError, match="this Job"):
-        recipe.verify_case(tmp_path, receipt, ["native"])
+        recipe.verify_case(tmp_path, receipt, ["native"], suite="other-suite")
     path.write_bytes(b"tampered")
     with pytest.raises(recipe.lib.RecipeError, match="differs from its pin"):
         recipe.verify_case(tmp_path, receipt, ["native"], suite=suite)
@@ -6128,12 +4084,12 @@ def test_task211_squad_channel_shares_original_case_validation(tmp_path):
 
 
 def test_task211_squad_channel_guest_keeps_case_and_final_receipt(
-    epic_role_procedures_fixture, monkeypatch, capsys
+    manual_cases_fixture, monkeypatch, capsys
 ):
     import guest_main
     import squad_channel
 
-    recipe, context, _, _, _, _ = epic_role_procedures_fixture
+    recipe, context, _, _, _, _ = manual_cases_fixture
     harness = context.root / "harness"
     harness.mkdir()
     (harness / "inputs.json").write_text(
@@ -6172,12 +4128,12 @@ def test_task211_squad_channel_guest_keeps_case_and_final_receipt(
 
 
 def test_task211_squad_channel_collects_same_job_and_requires_restoration(
-    epic_role_procedures_fixture,
+    manual_cases_fixture,
     monkeypatch,
 ):
     import squad_channel
 
-    recipe, context, _, binary, skill, _ = epic_role_procedures_fixture
+    recipe, context, _, binary, skill, _ = manual_cases_fixture
     manifest = json.loads(
         (REPOSITORY / "tests/vm/fixtures/squad-channel/cases.json").read_bytes()
     )
@@ -6261,11 +4217,11 @@ def test_task211_squad_channel_collects_same_job_and_requires_restoration(
 
 
 def test_squad_channel_same_job_resumes_git_seed_after_init_and_before_receipt(
-    epic_role_procedures_fixture, monkeypatch
+    manual_cases_fixture, monkeypatch
 ):
     import squad_channel
 
-    recipe, context, _, binary, skill, _ = epic_role_procedures_fixture
+    recipe, context, _, binary, skill, _ = manual_cases_fixture
     manifest = json.loads(
         (REPOSITORY / "tests/vm/fixtures/squad-channel/cases.json").read_bytes()
     )
@@ -6348,12 +4304,12 @@ def test_squad_channel_same_job_resumes_git_seed_after_init_and_before_receipt(
 
 
 @pytest.fixture
-def t232_runtime_guest(epic_role_procedures_fixture, monkeypatch):
+def t232_runtime_guest(manual_cases_fixture, monkeypatch):
     import guest_main
     import herdr_runtimes as recipe
     import squad_channel
 
-    existing, context, _, binary, skill, calls = epic_role_procedures_fixture
+    existing, context, _, binary, skill, calls = manual_cases_fixture
     lib = existing.lib
     context.inputs["podway_upgrade"]["contract_generation"] = 2
     context.marketplace = "fixture"
@@ -6921,3 +4877,301 @@ def test_squad_channel_payload_ignores_extra_cache_metadata_and_refuses_changed_
     selected.unlink()
     with pytest.raises(squad_channel.lib.RecipeError, match="unsafe or missing"):
         squad_channel.verify_installed_payload(bundle, installed)
+
+
+def test_codex_hooks_config_inspector_distinguishes_all_states(tmp_path):
+    import recipe_lib as lib
+
+    assert lib.inspect_codex_hooks_config(tmp_path)["status"] == "config_missing"
+    cfg = tmp_path / ".codex/config.toml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text('model = "gpt-5"\n', encoding="utf-8")
+    assert lib.inspect_codex_hooks_config(tmp_path)["status"] == "omitted"
+    cfg.write_text("[features]\nhooks = false\n", encoding="utf-8")
+    disabled = lib.inspect_codex_hooks_config(tmp_path)
+    assert (disabled["status"], disabled["key"], disabled["value"]) == (
+        "disabled",
+        "hooks",
+        False,
+    )
+    cfg.write_text("[features]\nhooks = true\n", encoding="utf-8")
+    enabled = lib.inspect_codex_hooks_config(tmp_path)
+    assert (enabled["status"], enabled["key"], enabled["value"]) == (
+        "enabled",
+        "hooks",
+        True,
+    )
+    cfg.write_text("[features]\ncodex_hooks = true\n", encoding="utf-8")
+    deprecated = lib.inspect_codex_hooks_config(tmp_path)
+    assert deprecated["status"] == "deprecated_codex_hooks"
+    assert deprecated["deprecated_codex_hooks_present"] is True
+
+
+def test_expanded_four_host_zero_drift_inventory_and_exclusions(tmp_path):
+    from types import SimpleNamespace
+
+    import guest_main
+
+    home = tmp_path / "home"
+    included_files = {
+        ".gemini/config/plugins/aquarium/.antigravity-plugin/plugin.json": "agy-plugin",
+        ".gemini/config/config.json": '{"theme":"dark"}\n',
+        ".gemini/config/mcp_config.json": '{"mcpServers":{}}\n',
+        ".gemini/config/skills/custom/SKILL.md": "custom-agy-skill",
+        ".gemini/antigravity-cli/settings.json": '{"mode":"plan"}\n',
+        ".gemini/antigravity-cli/plugin_data/aquarium/state.json": "{}\n",
+        ".agents/skills/use-podway/SKILL.md": "podway-skill",
+        ".claude/plugins/installed_plugins.json": "{}\n",
+        ".claude/plugins/known_marketplaces.json": "{}\n",
+        ".claude/plugins/cache/root-kernel/aquarium/0.1.24/plugin.json": "{}\n",
+        ".codex/config.toml": "[features]\nhooks = true\n",
+        ".codex/rules/default.rules": "# rules\n",
+        ".zcode/cli/config.json": "{}\n",
+        ".zcode/security/workspace-hook-trust-v1.json": "{}\n",
+    }
+    for rel, body in included_files.items():
+        path = home / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+
+    # Symlink-aware Claude skill target.
+    claude_skills = home / ".claude/skills"
+    claude_skills.mkdir(parents=True)
+    os.symlink("/abs/shared/skills/aquarium", claude_skills / "aquarium")
+
+    # Excluded surfaces: unrelated AGY companions, unrelated Claude caches, & auth/history/DBs.
+    excluded_files = (
+        ".gemini/config/plugins/agy-fast/plugin.json",
+        ".gemini/config/plugins/demolab/plugin.json",
+        ".gemini/antigravity-cli/brain/conv-1/transcript.jsonl",
+        ".gemini/antigravity-cli/conversations/history.sqlite3",
+        ".gemini/antigravity-cli/implicit/tokens.db",
+        ".claude/plugins/cache/other-marketplace/unrelated/plugin.json",
+    )
+    for rel in excluded_files:
+        path = home / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("excluded", encoding="utf-8")
+
+    context = SimpleNamespace(home=home, marketplace="root-kernel")
+    context.scope_roots = lambda: guest_main.Context.scope_roots(context)
+    entries = guest_main.Context.inventory_entries(context)
+    paths = {row["relative_path"] for row in entries}
+    for rel in included_files:
+        assert rel in paths
+    assert ".claude/skills/aquarium" in paths
+    for rel in excluded_files:
+        assert rel not in paths
+    # L5: Volatile timestamps do not trigger drift, whereas real trust mutations DO trigger drift.
+    before_settings = next(
+        r["sha256"]
+        for r in entries
+        if r["relative_path"] == ".gemini/antigravity-cli/settings.json"
+    )
+    (home / ".gemini/antigravity-cli/settings.json").write_text(
+        '{"mode":"plan","last_updated":"2026-12-03T12:00:00Z"}\n', encoding="utf-8"
+    )
+    after_ts = next(
+        r["sha256"]
+        for r in guest_main.Context.inventory_entries(context)
+        if r["relative_path"] == ".gemini/antigravity-cli/settings.json"
+    )
+    assert after_ts == before_settings
+    (home / ".gemini/antigravity-cli/settings.json").write_text(
+        '{"mode":"plan","trusted_folders":["/tmp/untrusted"]}\n', encoding="utf-8"
+    )
+    after_trust = next(
+        r["sha256"]
+        for r in guest_main.Context.inventory_entries(context)
+        if r["relative_path"] == ".gemini/antigravity-cli/settings.json"
+    )
+    assert after_trust != before_settings
+
+
+def test_four_host_qualification_recipe_lifecycle_and_binary_gates(
+    manual_cases_fixture, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import four_host_qualification as recipe_mod
+
+    recipe, context, _, _, _, _ = manual_cases_fixture
+    manifest = json.loads(
+        (
+            REPOSITORY / "tests/vm/fixtures/four-host-qualification/cases.json"
+        ).read_bytes()
+    )
+    monkeypatch.setattr(
+        recipe,
+        "load_cases",
+        lambda *args, **kwargs: (manifest, "verified-four-host-digest"),
+    )
+    monkeypatch.setattr(recipe, "seed_squad_fixture", recipe.seed)
+    context.host = "agy"
+    for host in recipe_mod.HOST_NAMES:
+        binary = context.root / "bin" / host
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.write_text("#!/bin/sh\necho ok\n")
+        binary.chmod(0o755)
+        setattr(context, host, str(binary))
+        host_dir = context.root / "host-artifacts" / host
+        host_dir.mkdir(parents=True, exist_ok=True)
+        (host_dir / "payload.txt").write_text(f"{host}-sealed\n")
+
+    monkeypatch.setattr(
+        recipe_mod.lib,
+        "run",
+        lambda argv, **kwargs: SimpleNamespace(
+            returncode=0, stdout=f"{Path(argv[0]).name} 1.0.0\n", stderr=""
+        ),
+    )
+    assert recipe_mod.run(context, "prepare") == 0
+    results = context.root / "results" / recipe_mod.SUITE
+    prepared = json.loads((results / "prepared.json").read_bytes())
+    assert set(prepared["hosts"]) == set(recipe_mod.HOST_NAMES)
+    binding = {
+        key: prepared[key]
+        for key in (
+            "job",
+            "candidate",
+            "fixture",
+            "fixture_paths",
+            "fixture_sha256",
+            "profile_sha256",
+        )
+    }
+    originals = results / "originals"
+    originals.mkdir()
+    evidence = originals / "four-host.txt"
+    evidence.write_bytes(b"original")
+    pin = {
+        "path": evidence.relative_to(context.root).as_posix(),
+        "bytes": 8,
+        "sha256": hashlib.sha256(b"original").hexdigest(),
+    }
+
+    def emit_original(name, checks, *, case=None):
+        recipe.publish(
+            originals / f"{name}.json",
+            {
+                **binding,
+                **({"case": case} if case else {}),
+                "outcome": "pass",
+                "observations": {
+                    key: {"status": "pass", "evidence": [pin]} for key in checks
+                },
+            },
+        )
+
+    emit_original("released-baseline", ["four-host-baseline"])
+    assert recipe_mod.run(context, "released-baseline") == 0
+    context.installed_version = context.dev_version.removeprefix("v")
+    assert recipe_mod.run(context, "candidate") == 0
+    candidate_doc = json.loads((results / "candidate.json").read_bytes())
+    assert set(candidate_doc["host_artifacts"]) == set(recipe_mod.HOST_NAMES)
+    for case_id, checks in manifest["cases"].items():
+        emit_original(case_id, checks, case=case_id)
+        assert recipe_mod.run(context, "capture", case_id) == 0
+    assert recipe_mod.run(context, "stage-evidence") == 0
+    context.installed_version = "0.1.23"
+    assert recipe_mod.run(context, "consumer-cleanup") == 0
+    result = json.loads((results / "result.json").read_bytes())
+    assert (result["outcome"], result["consumer_cleanup"]) == ("pass", "verified")
+
+    # L2: Sealed host-artifact digest mismatch fails closed in observe_sealed_host_artifacts.
+    context.inputs["host_artifact_tree_sha256"] = {"agy": "0" * 64}
+    with pytest.raises(recipe_mod.lib.RecipeError, match="differs from inputs.json"):
+        recipe_mod.observe_sealed_host_artifacts(context)
+    context.inputs.pop("host_artifact_tree_sha256", None)
+
+    # Missing any host binary fails closed.
+    context.zcode = ""
+    monkeypatch.delenv("AQUARIUM_GUEST_ZCODE", raising=False)
+    with pytest.raises(recipe_mod.lib.RecipeError, match="AQUARIUM_GUEST_ZCODE"):
+        recipe_mod.observe_host_binaries(context)
+
+
+def test_migrated_handoff_assertions_haepari_env_and_document_update_discovery(
+    monkeypatch, tmp_path
+):
+    from copy import deepcopy
+
+    import guest_main
+    import recipe_lib as lib
+
+    # M1 / haepari-combination behavioral handoff:
+    # 1) Wrong-UUID guest identity fails closed with IdentityError.
+    monkeypatch.setenv(
+        "AQUARIUM_EXPECTED_GUEST_UUID", "11111111-2222-3333-4444-555555555555"
+    )
+    monkeypatch.setattr(lib.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(
+        lib.subprocess,
+        "run",
+        lambda argv, **_kwargs: subprocess.CompletedProcess(
+            argv,
+            0,
+            "1\n"
+            if "sysctl" in argv[0]
+            else '"IOPlatformUUID" = "99999999-8888-7777-6666-555555555555"\n',
+            "",
+        ),
+    )
+    with pytest.raises(lib.IdentityError, match="dedicated guest identity mismatch"):
+        lib.verify_guest_identity()
+    monkeypatch.undo()
+
+    # 2) Haepari job_identity requires managed Job identity and preserves HAEPARI_* env.
+    monkeypatch.delenv("AQUARIUM_VM_JOB_ID", raising=False)
+    monkeypatch.delenv("AQUARIUM_VM_LEASE_GENERATION", raising=False)
+    with pytest.raises(lib.RecipeError, match="Job identity is required"):
+        lib.job_identity()
+    monkeypatch.setenv("HAEPARI_HOME", str(tmp_path / "haepari-home"))
+    monkeypatch.setenv("HAEPARI_LOCK_GRANT", "grant-123")
+    monkeypatch.setenv("AQUARIUM_VM_JOB_ID", "job-1")
+    monkeypatch.setenv("AQUARIUM_VM_LEASE_GENERATION", "1")
+    monkeypatch.setenv(
+        "HAEPARI_PARENT_CONTEXT",
+        json.dumps([{"job_id": "job-1", "lease_generation": 1}]),
+    )
+    ident = lib.job_identity()
+    assert ident["job_id"] == "job-1" and ident["lease_generation"] == "1"
+    completed = lib.run(
+        [
+            sys.executable,
+            "-c",
+            "import json, os; print(json.dumps({k: os.environ.get(k) for k in ('HAEPARI_HOME', 'HAEPARI_LOCK_GRANT', 'HAEPARI_PARENT_CONTEXT')}))",
+        ],
+        timeout=30,
+    )
+    assert completed.returncode == 0
+    inherited = json.loads(completed.stdout)
+    assert inherited["HAEPARI_HOME"] == str(tmp_path / "haepari-home")
+    assert inherited["HAEPARI_LOCK_GRANT"] == "grant-123"
+
+    # M1 / role-foundations behavioral handoff:
+    # 3) Real adaptive_roles.reserve exercises reserved -> recover-original -> held conflict.
+    monkeypatch.syspath_prepend(str(REPOSITORY / "plugins/aquarium/shared"))
+    monkeypatch.syspath_prepend(str(REPOSITORY / "tests/unit"))
+    from adaptive_roles import reserve
+    from test_adaptive_roles_unit import reservation_case
+
+    args = reservation_case("native")
+    args["instance"]["observation"]["initialization_settled"] = True
+    first = reserve(**args)
+    assert first["status"] == "reserved"
+    pending = [first["reservation"]]
+    args["context"]["pending_operations"] = pending
+    args["context"]["observation_basis"] = "lookup"
+    assert reserve(**args) == {"status": "recover-original", "reservation": pending[0]}
+    conflicting = deepcopy(args)
+    conflicting["request"]["idempotency_key"] = "conflicting-key"
+    assert reserve(**conflicting) == {
+        "status": "held",
+        "reason": "conflicting-pending-operation",
+        "pending_operations": pending,
+    }
+
+    # 4) Real document-update skill discovery via guest_main._declared_skill_name.
+    doc_update_dir = REPOSITORY / "plugins/aquarium/skills/document-update"
+    assert guest_main._declared_skill_name(doc_update_dir) == "document-update"

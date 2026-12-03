@@ -304,8 +304,12 @@ outcome, evidence completeness, native cleanup, consumer cleanup and manual
 observations remain separate.
 
 `SUITE=all` selects aggregate-eligible suites alphabetically in their first
-declared mode, regardless of `MODE`. A nonzero result skips later suites.
-Select `epic-role-procedures`, `squad-channel`, `herdr-runtimes` or `mulgae-adoption` by name in manual mode.
+declared mode, regardless of `MODE` (omitting explicit manual `four-host-qualification`,
+`squad-channel`, `herdr-runtimes`, and `mulgae-adoption`). A nonzero result skips later suites.
+Select `four-host-qualification`, `squad-channel`, `herdr-runtimes` or `mulgae-adoption` by name in manual mode.
+Primary guest execution defaults to `AQUARIUM_GUEST_HOST=agy` (`AQUARIUM_GUEST_AGY`, optional
+`AQUARIUM_GUEST_{CLAUDE,CODEX,ZCODE}`, using `[features].hooks` on Codex); the 3 host-neutral
+probes (`guard-failure-probe`, `immutability-probe`, `vm-blocked-probe`) require zero host CLIs.
 Select explicit suites for a passing batch and retain deliberate failures or
 unobserved cases. Offline unit tests exercise the wrapper, sealing, recipes and
 queue/probe classification with native-envelope fakes, without a controller, VM,
@@ -316,17 +320,17 @@ and [Haepari VM operations](docs/ops/haepari-vm-verification.md).
 
 ### Role foundations
 
-`make test-vm-host SUITE=role-foundations MODE=manual` runs the three
-EPIC-042 foundation cases on the dedicated guest. Use the clean, exact
-committed candidate, the matching released baseline profile and the sealed
-Podway release inputs. One Job holds the resource from the released opt-out
+The historical `role-foundations` EPIC-042 cases are now consolidated into
+[Podway upgrade](tests/vm/recipes/scenarios/podway-upgrade.md),
+[Release acceptance](tests/vm/recipes/scenarios/release-acceptance.md)
+(`aquarium:document-update` discovery), and `tests/unit/` (`adaptive_roles.py reserve`
+checks). Previously, `role-foundations` ran under the legacy Codex harness on the dedicated guest:
+One Job held the resource from the released opt-out
 through candidate discovery, the reserve helper checks and restoration of the
 released installation. The opt-out keeps the guest account and HOME and
 compares the fixture and scoped managed state around each call. The registry
 and guest dispatch tests run offline.
-Installed results require the three original case receipts, verified consumer
-restoration and the native Haepari result. Follow the
-[operator scenario](tests/vm/recipes/scenarios/role-foundations.md).
+Retained historical receipts keep their exact scope under the consolidated destinations.
 
 ## Directory guidance verification
 
@@ -630,12 +634,7 @@ applicable Task evidence and executes only changed or missing required checks.
 
 ## EPIC-033 combined installed verification
 
-Use the `haepari-combination` manual suite through the existing managed
-`make test-vm-host` route. Its [scenario](tests/vm/recipes/scenarios/haepari-combination.md)
-defines the complete case/output map: identities, clean installation, transition
-and upgrade, seven-tool behavior, busy preservation, locks, assessment boundaries,
-P-local contention and consumer cleanup. Q executes only after P's native release;
-the host joins both Jobs afterward. Q completion is not a required output of P.
+Historical `haepari-combination` assertions from EPIC-033 are retired as a standalone suite in `TASK-251` and distributed cleanly: Haepari `HAEPARI_HOME` / lock inheritance, exclusion, and recovery checks live in [Mulgae adoption](tests/vm/recipes/scenarios/mulgae-adoption.md), `guard-failure-probe`, and `tests/unit/` Haepari checks; multi-host installation, transition, and clean restoration live in `install`, `upgrade`, and [Four-host qualification](tests/vm/recipes/scenarios/four-host-qualification.md); and queue/immutability gates remain in `immutability-probe` and `host_wrapper.py` tests.
 
 Supply explicit actual-host released baseline and current combination profiles,
 the complete selected artifact/skill input root, official Podway release inputs
@@ -1021,12 +1020,14 @@ and commit, including absent or unrecognized states and conflicting optional
 markers.
 Explicit optional advice, supported settlements and attributed future findings
 remain usable.
-VM adapter tests keep the new manual `epic-squad` suite on the existing sealed
-official Podway profile and consumer-restoration path while preserving old suites.
+VM adapter tests consolidate `epic-squad` assertions into the manual
+`squad-channel` suite on the AGY-primary sealed official Podway profile and
+expanded four-host consumer-restoration path while retiring redundant Codex suites.
 
-The [installed scenario](tests/vm/recipes/scenarios/epic-squad.md) and
-[original-row inventory](tests/vm/fixtures/squad/cases.json) own reusable methods
-for TASK-151. Unit/source checks prove no actual role assessment, native runtime
+The [Squad Channel scenario](tests/vm/recipes/scenarios/squad-channel.md) and
+[case inventory](tests/vm/fixtures/squad-channel/cases.json) own the consolidated
+Squad assertions (including `correction-seams`, `negative-evidence`,
+`candidate-finalization-recovery`, and `invalid_inventory` preservation). Unit/source checks prove no actual role assessment, native runtime
 progression, installed functional behavior or overall user acceptance. Those
 remain candidate/harness-specific observations under explicit dedicated-VM
 authority.
@@ -1403,12 +1404,13 @@ acceptance. No VM suite or automated LLM evaluation runs inside ordinary
 
 ## Epic Handler role procedures
 
-`epic-role-procedures` is a manual installed gate for EPIC-043.
-Its [scenario](tests/vm/recipes/scenarios/epic-role-procedures.md) defines the
-sealed inputs, Handler cases, original evidence archive and Podway restoration
-checks. The named production route carries Master's authorization for one
-manual Job. Offline checks exercise the production registry and evidence
-helpers. The [installed EPIC-043 observations](tests/vm/README.md#epic-043-installed-handler-observations)
+`epic-role-procedures` (and Codex `0.171.0` `p04_*` capture) was retired in `TASK-251`
+with its Handler Podway `v3` lifecycle and retained/opt-out assertions consolidated into
+[Podway upgrade](tests/vm/recipes/scenarios/podway-upgrade.md) and
+[Release acceptance](tests/vm/recipes/scenarios/release-acceptance.md); see also
+[Four-host qualification](tests/vm/recipes/scenarios/four-host-qualification.md) for the
+`20 -> 17` AGY-primary suite portfolio. Historical references below preserve EPIC-043 context.
+The [installed EPIC-043 observations](tests/vm/README.md#epic-043-installed-handler-observations)
 record the candidate-bound UTM outcomes, consumer restoration and exact scope
 limits; Master's separate skill functional verification, overall Epic
 acceptance and release acceptance (`SUITE=release-acceptance`) remain separate.

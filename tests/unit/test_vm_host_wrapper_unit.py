@@ -81,7 +81,11 @@ GUEST_CONTEXT = {
     "guest_home": "/Users/synthetic",
     "guest_path": "/Users/synthetic/.local/bin:/usr/bin:/bin",
     "guest_python": "/Users/synthetic/.local/bin/python3.14",
+    "guest_host": "agy",
+    "guest_agy": "/Users/synthetic/.local/bin/agy",
+    "guest_claude": "/Users/synthetic/.local/bin/claude",
     "guest_codex": "/Users/synthetic/.local/bin/codex",
+    "guest_zcode": "/Users/synthetic/.local/bin/zcode",
     "guest_podway": "/Users/synthetic/.local/bin/podway",
     "guest_marketplace_name": "synthetic-market",
 }
@@ -570,11 +574,40 @@ class HostWrapperTest(unittest.TestCase):
         (cls.artifact / ".agents/plugins/marketplace.json").write_text(
             '{"name": "synthetic-market"}\n'
         )
+        agy_prebuilt = cls.artifact.parent / "host-artifacts/agy/plugin"
+        shutil.copytree(cls.artifact / "plugins/aquarium", agy_prebuilt)
+        (agy_prebuilt / ".antigravity-plugin").mkdir(parents=True, exist_ok=True)
+        (agy_prebuilt / ".antigravity-plugin/plugin.json").write_text(
+            json.dumps(
+                {"name": "aquarium", "version": f"0.1.21-dev.{cls.git_sha[:12]}"},
+                indent=2,
+            )
+            + "\n"
+        )
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "vm_host_wrapper_candidate_artifact",
+            REPOSITORY / "tests/vm/candidate_artifact.py",
+        )
+        assert spec is not None and spec.loader is not None
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
         cls.manifest = {
             "schema": "aquarium-dev-artifact-manifest/v1",
             "git_sha": cls.git_sha,
             "development_version": f"v0.1.21-dev.{cls.git_sha[:12]}",
             "artifact_path": "marketplace",
+            "host_artifacts": {
+                "agy": {
+                    "schema": "aquarium-dev-artifact-manifest/v1",
+                    "git_sha": cls.git_sha,
+                    "development_version": f"v0.1.21-dev.{cls.git_sha[:12]}",
+                    "artifact_kind": "agy-plugin",
+                    "artifact_path": "plugin",
+                    "sha256": builder.artifact_digest(agy_prebuilt),
+                }
+            },
         }
         cls.manifest_path = cls.work / "artifact-manifest.json"
         cls.manifest_path.write_text(json.dumps(cls.manifest))
@@ -3622,76 +3655,197 @@ class HostWrapperTest(unittest.TestCase):
         ):
             self.assertEqual(module.parse_arguments().baseline_profile, str(source))
 
-    def test_combination_resume_preserves_original_profile_and_input(self):
-        module = self._load_host_wrapper_module("hw_combination_profile")
-        root = Path(tempfile.mkdtemp(dir=self.work)).resolve()
-        source = root / "input"
-        source.mkdir()
-        binary = source / "gaori"
-        binary.write_text("selected current bytes")
-        profile = root / "combination.json"
-        profile.write_text('{"immutable":"explicit profile"}')
-        sealed = root / "bundle/profile/combination-original.json"
-        sealed.parent.mkdir(parents=True)
-        sealed.write_bytes(profile.read_bytes())
-        inputs = root / "bundle/harness/inputs.json"
-        inputs.parent.mkdir(parents=True)
-        inputs.write_text(
-            json.dumps(
-                {
-                    "combination": {
-                        "files": {
-                            "gaori": hashlib.sha256(binary.read_bytes()).hexdigest()
-                        }
+    def test_four_host_qualification_export_reconciles_hosts_and_cleanup(self):
+        module = self._load_host_wrapper_module("hw_four_host_export")
+        suite = "four-host-qualification"
+        for fault in (
+            "none",
+            "host-restore",
+            "aquarium-restore",
+            "inventory-restore",
+        ):
+            with self.subTest(fault=fault):
+                destination, entry, _, sealed = self._real_layout_export(fault, suite)
+                prefix = f"results/{suite}"
+                directory = destination / "artifacts" / prefix
+                (directory / "inventory-before.json").unlink()
+
+                def write(name, body, target_dir=directory):
+                    path = target_dir / name
+                    path.write_text(json.dumps(body))
+                    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+                case = "four-host-coexistence-discovery"
+                fixture = f"/guest/job/fixtures/{suite}"
+                binding = {
+                    "job": {"job_id": entry["job_id"]},
+                    "candidate": sealed,
+                    "fixture": fixture,
+                    "fixture_paths": {
+                        "released": fixture + "/released",
+                        "generation_2": fixture + "/gen2",
+                    },
+                    "fixture_sha256": "3" * 64,
+                    "profile_sha256": "4" * 64,
+                }
+                aquarium = {"primary_host": "agy", "version": "0.1.23"}
+                hosts = {
+                    "agy": {"version": "agy 1.0"},
+                    "claude": {"version": "claude 1.0"},
+                    "codex": {"version": "codex-cli 0.172.0"},
+                    "zcode": {"version": "zcode 0.18.0"},
+                }
+                before, after_upgrade = [{"path": "original"}], [{"path": "upgraded"}]
+                paths = f"{prefix}/originals"
+                evidence = b"original four-host evidence"
+                evidence_ref = {
+                    "path": f"{paths}/evidence.log",
+                    "bytes": len(evidence),
+                    "sha256": hashlib.sha256(evidence).hexdigest(),
+                }
+                observations = {
+                    "captured": {"status": "pass", "evidence": [evidence_ref]}
+                }
+                baseline = {**binding, "outcome": "pass", "observations": observations}
+                case_receipt = {**baseline, "case": case}
+                receipts = {
+                    "prepared.json": write(
+                        "prepared.json",
+                        {
+                            **binding,
+                            "aquarium": aquarium,
+                            "hosts": hosts,
+                            "inventory": before,
+                        },
+                    ),
+                    "fixture.json": write("fixture.json", binding),
+                    "released-baseline.json": write(
+                        "released-baseline.json",
+                        {**baseline, "aquarium": aquarium, "hosts": hosts},
+                    ),
+                    "candidate.json": write(
+                        "candidate.json",
+                        {**binding, "inventory": after_upgrade},
+                    ),
+                }
+                case_sha = write(f"{case}.json", case_receipt)
+                originals = {
+                    f"{paths}/released-baseline.json": json.dumps(baseline).encode(),
+                    f"{paths}/{case}.json": json.dumps(case_receipt).encode(),
+                    evidence_ref["path"]: evidence,
+                }
+                members = [
+                    {
+                        "path": name,
+                        "size": len(raw),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
                     }
-                }
-            )
-        )
-        args = types.SimpleNamespace(
-            resource="r",
-            suite="haepari-combination",
-            mode="manual",
-            run_dir=str(root),
-            combination_profile=str(profile),
-            combination_input=str(source),
-        )
-        record = {
-            "resource": "r",
-            "suite": args.suite,
-            "mode": "manual",
-            "declared_suites": [args.suite],
-            "jobs": [
-                {
-                    "suite": args.suite,
-                    "spec": "spec-0.json",
-                    "request_key": "original-p",
-                    "submission_started": True,
-                    "spec_sha256": "a" * 64,
-                }
-            ],
-        }
-        module.validate_record(record, args)
-        binary.write_text("changed bytes")
-        with self.assertRaisesRegex(module.Refusal, "input differs"):
-            module.validate_record(record, args)
-        binary.write_text("selected current bytes")
-        profile.write_text(profile.read_text() + " ")
-        with self.assertRaisesRegex(
-            module.Refusal, "original sealed combination profile"
-        ):
-            module.validate_record(record, args)
-        with mock.patch.dict(
-            os.environ,
-            {
-                "AQUARIUM_VM_COMBINATION_PROFILE": str(profile),
-                "AQUARIUM_VM_COMBINATION_INPUT": str(source),
-                "AQUARIUM_VM_MODE": "manual",
-                "AQUARIUM_VM_SUITE": args.suite,
-            },
-        ):
-            parsed = module.parse_arguments()
-        self.assertEqual(str(profile), parsed.combination_profile)
-        self.assertEqual(str(source), parsed.combination_input)
+                    for name, raw in originals.items()
+                ]
+                archive = directory / "originals.tar"
+                with tarfile.open(archive, "w") as payload:
+                    for name, raw in originals.items():
+                        info = tarfile.TarInfo(name)
+                        info.size = len(raw)
+                        payload.addfile(info, io.BytesIO(raw))
+                archive_sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+                manifest_sha = write(
+                    "originals.manifest.json",
+                    {
+                        "schema": "aquarium.vm-evidence-archive/v1",
+                        "archive": "originals.tar",
+                        "archive_present": True,
+                        "sha256": archive_sha,
+                        "members": members,
+                        "missing_required": [],
+                        "required": sorted(row["path"] for row in members),
+                    },
+                )
+                stage_sha = write(
+                    "stage-evidence.json",
+                    {
+                        **binding,
+                        "receipts": receipts,
+                        "originals": {
+                            "archive_sha256": archive_sha,
+                            "manifest_sha256": manifest_sha,
+                        },
+                        "cases": {case: {"outcome": "pass", "sha256": case_sha}},
+                    },
+                )
+                cleanup_sha = write(
+                    "consumer-cleanup.json",
+                    {
+                        **binding,
+                        "stage_evidence_sha256": stage_sha,
+                        "consumer_cleanup": "verified",
+                        "aquarium": aquarium
+                        if fault != "aquarium-restore"
+                        else {"primary_host": "agy", "version": "candidate"},
+                        "hosts": hosts
+                        if fault != "host-restore"
+                        else {**hosts, "zcode": {"version": "drifted"}},
+                    },
+                )
+                inventories_sha = write(
+                    "inventories.json",
+                    {
+                        "before": before,
+                        "candidate": after_upgrade,
+                        "after": before
+                        if fault != "inventory-restore"
+                        else after_upgrade,
+                    },
+                )
+                write(
+                    "result.json",
+                    {
+                        **binding,
+                        "schema": "aquarium.vm-suite-result/v1",
+                        "suite": suite,
+                        "outcome": "pass",
+                        "consumer_cleanup": "verified",
+                        "evidence_sha256": {
+                            "stage-evidence.json": stage_sha,
+                            "consumer-cleanup.json": cleanup_sha,
+                            "inventories.json": inventories_sha,
+                        },
+                    },
+                )
+                native_manifest = json.loads(
+                    (destination / "manifest.json").read_bytes()
+                )
+                native = native_manifest["result"]
+                artifacts = [
+                    {
+                        "path": f"{prefix}/{file.name}",
+                        "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+                        "size_bytes": file.stat().st_size,
+                    }
+                    for file in sorted(directory.iterdir())
+                ]
+                native["artifacts"] = artifacts
+                native_manifest["files"] = [
+                    *(
+                        {**artifact, "path": "artifacts/" + artifact["path"]}
+                        for artifact in artifacts
+                    ),
+                    *native["logs"],
+                ]
+                (destination / "result.json").write_text(json.dumps(native))
+                (destination / "manifest.json").write_text(json.dumps(native_manifest))
+                result = module._verify_export(
+                    destination,
+                    entry,
+                    [artifact["path"] for artifact in artifacts],
+                    sealed,
+                    native,
+                )
+                if fault == "none":
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result[1]["outcome"], "pass")
+                else:
+                    self.assertIsNone(result)
 
     def test_c35_run_dir_symlink_and_wrong_mode_refused(self):
         module = self._load_host_wrapper_module("hw_refusal_rundir")

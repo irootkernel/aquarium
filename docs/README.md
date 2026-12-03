@@ -76,9 +76,9 @@ Epic Evaluator. Retained bindings, machine report identities and the independent
 Validator follow their original contracts. The
 [roadmap](roadmap/README.md) owns delivery status. The
 [installed native observations](../tests/vm/README.md#task-151-candidate-observations)
-retain their exact scope; source checks and the
-[mixed manual scenario](../tests/vm/recipes/scenarios/epic-squad.md) define checks
-and future execution. The [installed mixed observations](../tests/vm/README.md#task-156-candidate-observations)
+and [Squad Channel scenario](../tests/vm/recipes/scenarios/squad-channel.md)
+define checks and consolidated execution (incorporating the former `epic-squad`
+manual cases). The [installed mixed observations](../tests/vm/README.md#task-156-candidate-observations)
 record named same-CLI role arrangements on the committed TASK-155 payload and
 matching harness, with original recovery and correction evidence. Unavailable
 CLIs and remaining scenario gaps stay explicit. The Coordinator's native-only

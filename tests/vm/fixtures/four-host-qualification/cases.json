@@ -1,0 +1,47 @@
+{
+  "schema": "aquarium.four-host-qualification-cases/v1",
+  "cases": {
+    "four-host-coexistence-discovery": [
+      "agy-plugin-install-and-strict-validate",
+      "claude-marketplace-and-plugin-discovery",
+      "codex-marketplace-and-plugin-discovery",
+      "zcode-marketplace-and-plugin-discovery",
+      "document-update-discovery-all-hosts",
+      "unrelated-companions-untouched"
+    ],
+    "prior-edition-replacement": [
+      "claude-legacy-aquarium-for-claude-replaced",
+      "zcode-legacy-aquarium-for-glm-and-orphan-marketplace-cleaned",
+      "agy-v0123-root-plugin-json-migrated",
+      "codex-root-kernel-upgraded"
+    ],
+    "commit-gate-enforcement": [
+      "agy-run-command-allow-and-deny",
+      "claude-bash-allow-and-deny",
+      "codex-features-hooks-retrust-allow-and-deny",
+      "zcode-hooks-trust-allow-and-deny"
+    ],
+    "direct-execution": [
+      "agy-headless-plan-and-auto-fallback",
+      "claude-direct-skill-execution",
+      "codex-direct-skill-execution",
+      "zcode-direct-skill-execution"
+    ],
+    "delegated-execution": [
+      "agy-two-track-delegation",
+      "claude-agent-delegation",
+      "codex-subagent-delegation",
+      "zcode-delegated-execution"
+    ],
+    "zero-drift-restoration": [
+      "all-four-hosts-uninstalled-or-restored",
+      "zcode-force-uninstall-verified",
+      "zero-drift-inventory-matched",
+      "keychain-auth-history-and-companions-excluded"
+    ]
+  },
+  "fixture": {
+    "docs/roadmap/README.md": "# Roadmap\n\n## Status Definitions\n\n- Planned: Approved work that has yet to start.\n- In Progress: Work currently underway.\n- Completed: Accepted work with its completion evidence.\n\n## Epic Summary\n\n| Epic | Title | Status |\n| --- | --- | --- |\n| EPIC-001 | [Four-host smoke](#epic-001-four-host-smoke) | Planned |\n\n## EPIC-001: Four-host smoke\n\nStatus: Planned\n\nFour-host qualification fixture.\n\n| Task | Scope | Status |\n| --- | --- | --- |\n| TASK-001 | Four-host direct and delegated verification | Planned |\n",
+    "checks.json": "{\n  \"hosts\": [\n    \"agy\",\n    \"claude\",\n    \"codex\",\n    \"zcode\"\n  ],\n  \"authorized_delta\": [\n    \"docs/roadmap/README.md\"\n  ]\n}\n"
+  }
+}

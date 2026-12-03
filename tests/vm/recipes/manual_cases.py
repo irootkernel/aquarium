@@ -1,4 +1,6 @@
-"""Prepare and collect the manual Epic Handler qualification cases."""
+"""Shared manual case preparation, capture, staging and restoration helpers."""
+
+from __future__ import annotations
 
 import hashlib
 import json
@@ -11,8 +13,6 @@ import recipe_lib as lib
 from podway_upgrade import observe_tools
 from release_orchestration import publish_archive_pair, recover_archive_pair
 
-SUITE = "epic-role-procedures"
-MANIFEST = "tests/vm/fixtures/epic-role-procedures/cases.json"
 MAX_ORIGINAL_FILES = 256
 MAX_ORIGINAL_BYTES = 64 * 1024 * 1024
 STAGED_RECEIPTS = (
@@ -21,34 +21,38 @@ STAGED_RECEIPTS = (
     "released-baseline.json",
     "candidate.json",
 )
-CASE_IDS = (
-    "handler-admission-and-roles",
-    "planning-member-validation",
-    "criteria-and-roadmap-promotion",
-    "verification-and-review-reuse",
-    "rendered-ui-consumer",
-    "retained-and-opt-out-upgrade",
+DEFAULT_FIXTURE_FILES = frozenset(
+    {"docs/roadmap/README.md", "checks.json", "list.html", "details.html"}
 )
 
 
-def load_cases(checkout, revision, *, suite=SUITE, case_ids=CASE_IDS):
+def load_cases(
+    checkout,
+    revision,
+    *,
+    suite,
+    case_ids,
+    required_fixture_files=DEFAULT_FIXTURE_FILES,
+):
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise lib.RecipeError("The fixture requires the sealed candidate Git identity")
     manifest_path = f"tests/vm/fixtures/{suite}/cases.json"
-    original = lib.run(["git", "show", f"{revision}:{manifest_path}"], cwd=checkout)
+    original_blob = lib.run(
+        ["git", "show", f"{revision}:{manifest_path}"], cwd=checkout
+    )
     file = checkout / manifest_path
     if (
-        original.returncode
+        original_blob.returncode
         or file.resolve() != file
-        or file.read_bytes() != original.stdout.encode()
+        or file.read_bytes() != original_blob.stdout.encode()
     ):
         raise lib.RecipeError("The fixture manifest differs from the sealed candidate")
-    manifest = json.loads(original.stdout)
+    manifest = json.loads(original_blob.stdout)
     cases = manifest.get("cases", {})
     fixture = manifest.get("fixture", {})
     if (
         manifest.get("schema") != f"aquarium.{suite}-cases/v1"
-        or tuple(cases) != case_ids
+        or tuple(cases) != tuple(case_ids)
         or any(
             not isinstance(checks, list)
             or not checks
@@ -57,17 +61,20 @@ def load_cases(checkout, revision, *, suite=SUITE, case_ids=CASE_IDS):
             for checks in cases.values()
         )
         or not isinstance(fixture, dict)
-        or set(fixture)
-        != {"docs/roadmap/README.md", "checks.json", "list.html", "details.html"}
+        or (
+            required_fixture_files is not None
+            and set(fixture) != set(required_fixture_files)
+        )
+        or not fixture
         or any(not isinstance(body, str) or not body for body in fixture.values())
     ):
-        raise lib.RecipeError("Invalid Epic Handler case matrix")
+        raise lib.RecipeError(f"Invalid {suite} case matrix")
     return manifest, hashlib.sha256(file.read_bytes()).hexdigest()
 
 
 def physical(path):
     if path.resolve() != path:
-        raise lib.RecipeError(f"Unsafe Epic Handler fixture or evidence path: {path}")
+        raise lib.RecipeError(f"Unsafe manual fixture or evidence path: {path}")
     return path
 
 
@@ -79,7 +86,7 @@ def seed(directory, files):
         file.parent.mkdir(parents=True, exist_ok=True)
         if file.exists():
             if not file.is_file() or file.read_bytes() != contents.encode():
-                raise lib.RecipeError("Preserve the existing Epic Handler fixture")
+                raise lib.RecipeError("Preserve the existing manual fixture")
         else:
             with file.open("x", encoding="utf-8") as stream:
                 stream.write(contents)
@@ -160,7 +167,7 @@ def original(path, binding):
     return value
 
 
-def verify_case(root, receipt, checks, *, suite=SUITE):
+def verify_case(root, receipt, checks, *, suite):
     rows = receipt.get("observations")
     if (
         not isinstance(rows, dict)
@@ -175,7 +182,10 @@ def verify_case(root, receipt, checks, *, suite=SUITE):
             not isinstance(refs, list)
             or (
                 not refs
-                and (suite != "squad-channel" or row.get("status") != "unobserved")
+                and (
+                    suite not in {"squad-channel", "four-host-qualification"}
+                    or row.get("status") != "unobserved"
+                )
             )
             or row.get("status") not in {"pass", "fail", "unobserved"}
             or (receipt["outcome"] == "pass" and row["status"] != "pass")
@@ -208,7 +218,7 @@ def verify_case(root, receipt, checks, *, suite=SUITE):
     return originals
 
 
-def case_originals(root, results, name, binding, checks, *, suite=SUITE):
+def case_originals(root, results, name, binding, checks, *, suite):
     path = physical(results / "originals" / f"{name}.json")
     if path.is_file() and path.stat().st_size > MAX_ORIGINAL_BYTES:
         raise lib.RecipeError("Original receipt exceeds the suite export bounds")
@@ -259,7 +269,15 @@ def stage_originals(root, results, files):
     }
 
 
-def staged_outcomes(results, staged, binding, *, suite=SUITE, case_ids=CASE_IDS):
+def check_staged_pin(path, pin):
+    path = physical(path)
+    if not path.is_file() or lib.sha256_file(path) != pin:
+        raise lib.RecipeError(
+            f"Staged manual suite output differs from its pin: {path.name}"
+        )
+
+
+def staged_outcomes(results, staged, binding, *, suite, case_ids):
     cases = staged.get("cases")
     receipts = staged.get("receipts")
     archives = staged.get("originals")
@@ -271,7 +289,7 @@ def staged_outcomes(results, staged, binding, *, suite=SUITE, case_ids=CASE_IDS)
         or not isinstance(archives, dict)
         or archives.keys() != {"archive_sha256", "manifest_sha256"}
     ):
-        raise lib.RecipeError("Staged Epic Handler output inventory differs")
+        raise lib.RecipeError("Staged manual suite output inventory differs")
     for name, pin in {
         **receipts,
         "originals.tar": archives["archive_sha256"],
@@ -315,31 +333,32 @@ def staged_outcomes(results, staged, binding, *, suite=SUITE, case_ids=CASE_IDS)
     return states
 
 
-def check_staged_pin(path, pin):
-    path = physical(path)
-    if not path.is_file() or lib.sha256_file(path) != pin:
-        raise lib.RecipeError(
-            f"Staged Epic Handler output differs from its pin: {path.name}"
-        )
-
-
 def run(
     context,
     phase,
     case=None,
     *,
-    suite=SUITE,
-    case_ids=CASE_IDS,
+    suite,
+    case_ids,
     observe_environment=None,
+    profile_name="podway-candidate",
+    require_podway=True,
+    baseline_check="released-retained-and-opt-out",
+    required_fixture_files=DEFAULT_FIXTURE_FILES,
+    env_identity_keys=("aquarium", "podway_release"),
 ):
-    label = "Epic Handler" if suite == SUITE else suite
+    label = suite
     lib.guard(context.root)
     lib.verify_sealed_inputs(context.root)
     candidate = context.inputs["candidate"]
     if candidate.get("dirty_harness_snapshot") is not False:
         raise lib.RecipeError(f"{label} qualification requires the clean candidate")
     cases, manifest_digest = load_cases(
-        context.checkout, candidate["git_sha"], suite=suite, case_ids=case_ids
+        context.checkout,
+        candidate["git_sha"],
+        suite=suite,
+        case_ids=case_ids,
+        required_fixture_files=required_fixture_files,
     )
     results = physical(context.root / "results" / suite)
     fixture = physical(context.root / "fixtures" / suite)
@@ -348,9 +367,12 @@ def run(
         "candidate": candidate,
         "fixture": str(fixture),
         "fixture_sha256": manifest_digest,
-        "profile_sha256": context.profile_digest("podway-candidate"),
+        "profile_sha256": context.profile_digest(profile_name),
     }
-    scoped = context.inputs["podway_upgrade"]["version"] == "v0.2.19"
+    scoped = (
+        require_podway
+        and context.inputs.get("podway_upgrade", {}).get("version") == "v0.2.19"
+    )
     separate_fixtures = scoped or observe_environment is not None
     baseline_fixture = fixture / "released" if separate_fixtures else fixture
     candidate_fixture = fixture / "gen2" if separate_fixtures else fixture
@@ -368,7 +390,7 @@ def run(
             original(prepared, binding)
             original(results / "fixture.json", binding)
             return 0
-        tools = observe_tools(context, "prior")
+        tools = observe_tools(context, "prior") if require_podway else None
         environment = (
             observe_environment(context, "released-baseline")
             if observe_environment
@@ -379,16 +401,15 @@ def run(
         publish(
             results / "fixture.json", {**binding, "paths": sorted(cases["fixture"])}
         )
-        publish(
-            prepared,
-            {
-                **binding,
-                "phase": phase,
-                "inventory": context.inventory_entries(),
-                "podway_tools": tools,
-                **environment,
-            },
-        )
+        prepared_doc = {
+            **binding,
+            "phase": phase,
+            "inventory": context.inventory_entries(),
+            **environment,
+        }
+        if tools is not None:
+            prepared_doc["podway_tools"] = tools
+        publish(prepared, prepared_doc)
         return 0
 
     baseline = original(prepared, binding)
@@ -405,30 +426,28 @@ def run(
             results,
             phase,
             binding,
-            ["released-retained-and-opt-out"],
+            [baseline_check],
             suite=suite,
         )
         if observations["outcome"] != "pass":
-            raise lib.RecipeError("Released Handler baseline was not established")
+            raise lib.RecipeError(f"Released {label} baseline was not established")
         if observe_environment:
-            prior_tools = observe_tools(context, "prior")
-            current = {
-                **observe_environment(context, phase),
-                "podway_release": {
+            current = {**observe_environment(context, phase)}
+            if require_podway:
+                prior_tools = observe_tools(context, "prior")
+                current["podway_release"] = {
                     key: prior_tools[key]
                     for key in ("binary_sha256", "skill_tree_sha256")
-                },
-            }
-            original_identity = {
-                **baseline,
-                "podway_release": {
+                }
+            original_identity = {**baseline}
+            if require_podway:
+                original_identity["podway_release"] = {
                     key: baseline["podway_tools"][key]
                     for key in current["podway_release"]
-                },
-            }
-            if any(current[key] != original_identity[key] for key in current):
+                }
+            if any(current[key] != original_identity.get(key) for key in current):
                 raise lib.RecipeError(
-                    "Released Aquarium or Podway changed before baseline capture"
+                    "Released Aquarium or host tool identity changed before baseline capture"
                 )
             observations = {**observations, **current}
         publish(results / "released-baseline.json", observations)
@@ -444,23 +463,22 @@ def run(
         ):
             raise lib.RecipeError("The sealed candidate installation is not observed")
         environment = observe_environment(context, phase) if observe_environment else {}
-        tools = observe_tools(context, "candidate")
+        tools = observe_tools(context, "candidate") if require_podway else None
         if observe_environment:
             seed_squad_fixture(candidate_fixture, cases["fixture"])
         elif scoped:
             if (candidate_fixture / ".podway/runtime").exists():
                 raise lib.RecipeError("Preserve the existing candidate runtime fixture")
             seed(candidate_fixture, cases["fixture"])
-        publish(
-            results / "candidate.json",
-            {
-                **binding,
-                "phase": phase,
-                "inventory": context.inventory_entries(),
-                "podway_tools": tools,
-                **environment,
-            },
-        )
+        candidate_doc = {
+            **binding,
+            "phase": phase,
+            "inventory": context.inventory_entries(),
+            **environment,
+        }
+        if tools is not None:
+            candidate_doc["podway_tools"] = tools
+        publish(results / "candidate.json", candidate_doc)
         return 0
 
     candidate_receipt = original(results / "candidate.json", binding)
@@ -484,7 +502,7 @@ def run(
             results,
             "released-baseline",
             binding,
-            ["released-retained-and-opt-out"],
+            [baseline_check],
             suite=suite,
         )
         released = original(results / "released-baseline.json", binding)
@@ -492,7 +510,7 @@ def run(
             released = {
                 key: value
                 for key, value in released.items()
-                if key not in {"aquarium", "podway_release"}
+                if key not in set(env_identity_keys)
             }
         if receipt != released:
             raise lib.RecipeError("Released baseline original differs from its capture")
@@ -549,37 +567,41 @@ def run(
             baseline["inventory"], actual, lambda *_: False
         )
         tools = None
-        try:
-            tools = observe_tools(context, "prior")
-        except (lib.RecipeError, OSError, ValueError, SubprocessError) as error:
-            problems.append(f"Restored Podway identity could not be verified: {error}")
-        if tools is not None:
-            # Native identity envelopes carry fresh request IDs and timestamps.
-            for key in ("binary_sha256", "skill_tree_sha256"):
-                if tools[key] != baseline["podway_tools"][key]:
-                    problems.append(f"Restored Podway {key} differs from the baseline")
+        if require_podway:
+            try:
+                tools = observe_tools(context, "prior")
+            except (lib.RecipeError, OSError, ValueError, SubprocessError) as error:
+                problems.append(
+                    f"Restored Podway identity could not be verified: {error}"
+                )
+            if tools is not None:
+                # Native identity envelopes carry fresh request IDs and timestamps.
+                for key in ("binary_sha256", "skill_tree_sha256"):
+                    if tools[key] != baseline["podway_tools"][key]:
+                        problems.append(
+                            f"Restored Podway {key} differs from the baseline"
+                        )
         restored = {}
         if observe_environment:
             try:
                 restored = observe_environment(context, phase)
-                if any(restored[key] != baseline[key] for key in restored):
+                if any(restored[key] != baseline.get(key) for key in restored):
                     problems.append(
-                        "Restored Aquarium or Podway registration differs from the baseline"
+                        "Restored Aquarium or host registration differs from the baseline"
                     )
             except (lib.RecipeError, OSError, ValueError, SubprocessError) as error:
                 problems.append(f"Restored installation could not be verified: {error}")
         cleanup = "verified" if not problems else "unverified"
-        publish(
-            results / "consumer-cleanup.json",
-            {
-                **binding,
-                "consumer_cleanup": cleanup,
-                "stage_evidence_sha256": stage_pin,
-                "violations": problems,
-                "podway_tools": tools,
-                **restored,
-            },
-        )
+        cleanup_doc = {
+            **binding,
+            "consumer_cleanup": cleanup,
+            "stage_evidence_sha256": stage_pin,
+            "violations": problems,
+            **restored,
+        }
+        if require_podway:
+            cleanup_doc["podway_tools"] = tools
+        publish(results / "consumer-cleanup.json", cleanup_doc)
         publish(
             results / "inventories.json",
             {

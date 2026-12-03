@@ -302,9 +302,13 @@ assert(agy_gate.is_a?(Hash) && agy_gate.fetch("enabled") == true,
 agy_pretool = agy_gate.fetch("PreToolUse")
 assert(agy_pretool.is_a?(Array) && !agy_pretool.empty?, "AGY PreToolUse hooks are missing")
 agy_pretool.each do |hook_group|
+  assert(hook_group.is_a?(Hash), "AGY PreToolUse hook group must be an object")
   assert(hook_group.fetch("matcher") == "run_command", "AGY hook matcher must be run_command")
   Regexp.new(hook_group.fetch("matcher"))
-  hook_group.fetch("hooks").each do |hook|
+  agy_group_hooks = hook_group.fetch("hooks")
+  assert(agy_group_hooks.is_a?(Array) && !agy_group_hooks.empty?,
+         "AGY PreToolUse hook group must contain at least one command hook")
+  agy_group_hooks.each do |hook|
     assert(hook.fetch("type") == "command", "expected a command hook in AGY hooks.json")
     command = hook.fetch("command")
     assert(nonempty_string(command), "AGY hook command is missing")

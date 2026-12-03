@@ -43,7 +43,9 @@ def test_registry_has_fixed_case_outputs_and_original_coverage():
         "release-startup"
         in suites["release-acceptance"]["manual"]["required_scenarios"]
     )
-    assert "release-startup" not in suites["epic-squad"]["manual"]["required_scenarios"]
+    assert (
+        "release-startup" not in suites["squad-channel"]["manual"]["required_scenarios"]
+    )
 
 
 @pytest.fixture
@@ -1198,3 +1200,58 @@ def test_cleanup_preserves_failed_observation_and_requires_actual_restoration(
         ]
         == history["failed_cleanup_observations"]
     )
+
+
+def test_agy_primary_invoke_and_reconcile_without_codex(context, monkeypatch):
+    import run_acceptance as driver
+
+    ctx, results = context
+    monkeypatch.delenv("AQUARIUM_GUEST_CODEX", raising=False)
+    world = ctx.root / "world"
+    fixture.seed(world, order="before", baseline="previous", mode="full")
+    fake_agy = ctx.root / "synthetic-agy"
+    fake_agy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "argv = sys.argv[1:]\n"
+        "assert any(a.startswith('-p=') for a in argv), argv\n"
+        "assert '--output-format=stream-json' in argv, argv\n"
+        "assert '--mode=auto' in argv, argv\n"
+        "# L6: prompt must not be duplicated on stdin.\n"
+        "assert sys.stdin.read() == ''\n"
+        "print(json.dumps({'type': 'init', 'conversation_id': 'agy-conv-rel-001'}))\n"
+        "print(json.dumps({'type': 'result', 'status': 'completed', 'text': 'done'}))\n"
+    )
+    fake_agy.chmod(0o700)
+    ctx.host = "agy"
+    ctx.agy = str(fake_agy)
+    ctx._codex = ""
+    ctx.codex = "/nonexistent/codex-must-not-be-called"
+    directory = results / "agy-case"
+    directory.mkdir(parents=True)
+    receipt = release.invoke(ctx, world, directory, "start release", None)
+    assert receipt["thread_id"] == "agy-conv-rel-001"
+    assert any(arg.startswith("-p=") for arg in receipt["argv"])
+    assert "--output-format=stream-json" in receipt["argv"]
+    assert "--mode=auto" in receipt["argv"]
+    settlement, observed = release.reconcile(ctx, directory, world)
+    assert settlement["settled"] is True
+    assert settlement["thread_id"] == "agy-conv-rel-001"
+    assert observed is not None and observed["host"] == "agy"
+    assert observed["root"]["turns"][-1]["status"] == "completed"
+    release.require_settlement(directory, world, ctx.inputs["candidate"]["git_sha"])
+
+    # H1: A killed AGY invocation with no terminal stream event must fail settlement (never fabricate completed).
+    killed_agy = ctx.root / "synthetic-agy-killed"
+    killed_agy.write_text(
+        f"#!{sys.executable}\n"
+        "import json\n"
+        "print(json.dumps({'type': 'init', 'conversation_id': 'agy-conv-killed'}))\n"
+    )
+    killed_agy.chmod(0o700)
+    ctx.agy = str(killed_agy)
+    killed_dir = results / "agy-killed-case"
+    killed_dir.mkdir(parents=True)
+    release.invoke(ctx, world, killed_dir, "start killed", None)
+    with pytest.raises(driver.GateError, match="turn completion|active native turn"):
+        release.reconcile(ctx, killed_dir, world)

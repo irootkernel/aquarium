@@ -2049,3 +2049,340 @@ def test_verify_candidate_rejects_mismatched_host_manifests(candidate):
     with pytest.raises(gate.GateError) as caught:
         verify(candidate)
     assert caught.value.outcome == "fail"
+
+
+def test_agy_primary_dispatch_works_without_codex(tmp_path, monkeypatch):
+    fake_agy = tmp_path / "fake-agy"
+    fake_agy.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "argv = sys.argv[1:]\n"
+        "if argv == ['--version']:\n"
+        "    print('agy 2.0.0')\n"
+        "elif argv[:3] == ['plugin', 'list', '--json']:\n"
+        "    print(json.dumps([{'name': 'aquarium', 'version': '0.1.24', 'installed': True, 'enabled': True}]))\n"
+        "elif argv[:2] == ['plugin', 'validate']:\n"
+        "    print(json.dumps({'valid': True}))\n"
+        "elif any(a.startswith('-p=') for a in argv):\n"
+        "    assert '--output-format=stream-json' in argv\n"
+        "    assert '--mode=auto' in argv\n"
+        "    assert sys.stdin.read() == ''\n"
+        "    print(json.dumps({'type': 'init', 'conversation_id': 'conv-agy-001'}))\n"
+        "    print(json.dumps({'type': 'result', 'status': 'completed', 'text': 'ok'}))\n"
+        "else:\n"
+        "    sys.exit(2)\n"
+    )
+    fake_agy.chmod(0o755)
+    fake_podway = tmp_path / "fake-podway"
+    fake_podway.write_text(
+        f"#!{sys.executable}\n"
+        "import json\n"
+        "print(json.dumps({'schema': 'podway.output/v4', 'result': {'schema': 'podway.version-result/v2', 'version': 'v0.2.19'}}))\n"
+    )
+    fake_podway.chmod(0o755)
+
+    plugin = tmp_path / "installed/aquarium"
+    write_json(
+        plugin / ".antigravity-plugin/plugin.json",
+        {"name": "aquarium", "version": "0.1.24"},
+    )
+    for skill in ("dev-setup", "task-handler", "epic-handler"):
+        p = plugin / "skills" / skill / "SKILL.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"# aquarium:{skill}\n")
+    marketplace = tmp_path / "source"
+    shutil.copytree(plugin, marketplace / "plugins/aquarium")
+    fixture_repo = tmp_path / "run/task"
+    fixture_repo.mkdir(parents=True)
+
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    monkeypatch.delenv("AQUARIUM_GUEST_CODEX", raising=False)
+    request = {
+        "host": "agy",
+        "podway_version": "v0.2.19",
+        "podway_contract_generation": 2,
+        "authority": {"observer": "test-observer"},
+        "tools": {
+            "agy": str(fake_agy),
+            "podway": str(fake_podway),
+            "python": sys.executable,
+        },
+    }
+    assert gate._active_host(request) == "agy"
+    assert gate.versions(request, plugin) == {
+        "aquarium": "0.1.24",
+        "agy": "2.0.0",
+        "podway": "v0.2.19",
+    }
+    row = gate.installed_plugin(request, marketplace, plugin)
+    assert row["name"] == "aquarium" and row["version"] == "0.1.24"
+    disc = gate.discover(request, fixture_repo, plugin)
+    assert disc["plugin_list"]["exit_code"] == 0
+    assert disc["plugin_validate"]["exit_code"] == 0
+    conv_id = gate.invoke(request, tmp_path / "run", "task", "run smoke")
+    assert conv_id == "conv-agy-001"
+    # H1: Missing brain dir AND missing stream log must fail closed (never fabricate completion).
+    monkeypatch.setenv("AQUARIUM_GUEST_HOME", str(tmp_path / "isolated-home"))
+    with pytest.raises(gate.GateError, match="AGY observation unavailable"):
+        gate._collect_native(request, fixture_repo, "conv-nonexistent")
+    # Real stream-json log succeeds with per-invocation turn ID and passes verify_settlement().
+    stream_log = tmp_path / "run/operations/task/000.jsonl"
+    observed = gate._collect_native(
+        request, fixture_repo, conv_id, stream_log=stream_log
+    )
+    assert observed["host"] == "agy"
+    assert observed["root"]["metadata"]["id"] == "conv-agy-001"
+    assert observed["root"]["metadata"]["cwd"] == str(fixture_repo)
+    assert observed["root"]["turns"][-1]["id"] == "stream-000"
+    assert observed["root"]["turns"][-1]["status"] == "completed"
+    gate.verify_settlement(observed)
+    # N1: Mismatched conversation_id in stream fails closed.
+    with pytest.raises(gate.GateError, match="conversation_id mismatch"):
+        gate._collect_native(request, fixture_repo, "conv-other", stream_log=stream_log)
+    # N1: Resumed multi-invocation AGY setup produces distinct per-invocation turn & item IDs
+    # so verify_setup(..., before=first, stream_logs=[log0, log1]) advances cleanly.
+    resumed_dir = tmp_path / "run/operations/task-setup"
+    resumed_dir.mkdir(parents=True)
+    proc_dir = fixture_repo / ".podway/procedures"
+    proc_dir.mkdir(parents=True)
+    for proc in gate.SCOPED_PROCEDURES:
+        (proc_dir / proc).write_text("procedure: stub\n")
+    log0 = resumed_dir / "000.jsonl"
+    log0.write_text(
+        "\n".join(
+            [
+                json.dumps({"type": "init", "conversation_id": "conv-resumed"}),
+                json.dumps({"role": "user", "text": "Invoke $aquarium:dev-setup"}),
+                json.dumps(
+                    {
+                        "type": "tool_use",
+                        "command": f"python3 {plugin.resolve()}/tools/setup.py",
+                        "exitCode": 0,
+                    }
+                ),
+                json.dumps(
+                    {"type": "result", "status": "completed", "text": "initial ok"}
+                ),
+            ]
+        )
+        + "\n"
+    )
+    first_setup = gate.verify_setup(
+        request,
+        tmp_path / "run",
+        "task",
+        "conv-resumed",
+        plugin=plugin,
+        stream_logs=[log0],
+    )
+    assert first_setup["completed_turn_ids"] == ["stream-000"]
+    log1 = resumed_dir / "001.jsonl"
+    log1.write_text(
+        "\n".join(
+            [
+                json.dumps({"type": "init", "conversation_id": "conv-resumed"}),
+                json.dumps(
+                    {"role": "user", "text": "Continue $aquarium:dev-setup approval"}
+                ),
+                json.dumps(
+                    {
+                        "type": "tool_use",
+                        "command": f"python3 {plugin.resolve()}/tools/setup.py --apply",
+                        "exitCode": 0,
+                    }
+                ),
+                json.dumps(
+                    {"type": "result", "status": "completed", "text": "resumed ok"}
+                ),
+            ]
+        )
+        + "\n"
+    )
+    second_setup = gate.verify_setup(
+        request,
+        tmp_path / "run",
+        "task",
+        "conv-resumed",
+        plugin=plugin,
+        before=first_setup,
+        stream_logs=[log0, log1],
+    )
+    assert second_setup["completed_turn_ids"] == ["stream-000", "stream-001"]
+    assert set(second_setup["completed_turn_ids"]) - set(
+        first_setup["completed_turn_ids"]
+    ) == {"stream-001"}
+    # N1: Brain-only transcript MUST carry an explicit terminal completion record;
+    # assistant text alone stays inProgress and fails settlement.
+    brain_incomplete = (
+        tmp_path / "isolated-home/.gemini/antigravity-cli/brain/conv-agy-no-terminal"
+    )
+    (brain_incomplete / ".system_generated/logs").mkdir(parents=True)
+    (brain_incomplete / ".system_generated/logs/transcript.jsonl").write_text(
+        json.dumps({"role": "assistant", "text": "partial without terminal event"})
+        + "\n"
+    )
+    inc_obs = gate._collect_native(request, fixture_repo, "conv-agy-no-terminal")
+    assert inc_obs["root"]["turns"][-1]["status"] == "inProgress"
+    with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+        gate.verify_settlement(inc_obs)
+    # Real AGY brain dir WITH explicit terminal record works and passes settlement.
+    brain_dir = tmp_path / "isolated-home/.gemini/antigravity-cli/brain/conv-agy-brain"
+    logs_dir = brain_dir / ".system_generated/logs"
+    logs_dir.mkdir(parents=True)
+    (logs_dir / "transcript.jsonl").write_text(
+        json.dumps({"role": "user", "text": "Invoke $aquarium:dev-setup"})
+        + "\n"
+        + json.dumps({"role": "assistant", "text": "done", "thinking": "secret"})
+        + "\n"
+        + json.dumps({"type": "result", "status": "completed"})
+        + "\n"
+    )
+    brain_obs = gate._collect_native(request, fixture_repo, "conv-agy-brain")
+    assert brain_obs["root"]["turns"][-1]["status"] == "completed"
+    assert brain_obs["root"]["turns"][-1]["id"] != "turn-0"
+    assert "secret" not in json.dumps(brain_obs)
+    gate.verify_settlement(brain_obs)
+    # F4: Brain fallback item IDs match identically between brain-only and mixed (brain + stream) modes.
+    brain_only_ids = [item["id"] for item in brain_obs["root"]["items"]]
+    mixed_log = tmp_path / "mixed-brain.jsonl"
+    mixed_log.write_text(
+        json.dumps({"type": "init", "conversation_id": "conv-agy-brain"})
+        + "\n"
+        + json.dumps({"type": "result", "status": "completed", "text": "mixed ok"})
+        + "\n"
+    )
+    mixed_obs = gate._collect_native(
+        request, fixture_repo, "conv-agy-brain", stream_log=mixed_log
+    )
+    mixed_ids = [item["id"] for item in mixed_obs["root"]["items"]]
+    assert mixed_ids[: len(brain_only_ids)] == brain_only_ids
+    # F3: Resumed brain transcript [turn1 completed, turn2 user + partial text] resets to inProgress.
+    brain_resumed = (
+        tmp_path
+        / "isolated-home/.gemini/antigravity-cli/brain/conv-agy-resumed-partial"
+    )
+    (brain_resumed / ".system_generated/logs").mkdir(parents=True)
+    (brain_resumed / ".system_generated/logs/transcript.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps({"role": "user", "text": "turn 1"}),
+                json.dumps({"role": "assistant", "text": "turn 1 done"}),
+                json.dumps({"type": "result", "status": "completed"}),
+                json.dumps({"role": "user", "text": "turn 2 follow-up"}),
+                json.dumps({"role": "assistant", "text": "turn 2 partial"}),
+            ]
+        )
+        + "\n"
+    )
+    resumed_obs = gate._collect_native(
+        request, fixture_repo, "conv-agy-resumed-partial"
+    )
+    assert resumed_obs["root"]["turns"][-1]["status"] == "inProgress"
+    with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+        gate.verify_settlement(resumed_obs)
+    # H1: A killed/truncated AGY stream with NO terminal result event stays inProgress and fails settlement.
+    killed_log = tmp_path / "killed.jsonl"
+    killed_log.write_text(
+        json.dumps({"type": "init", "conversation_id": "conv-killed"}) + "\n"
+    )
+    killed_obs = gate._collect_native(
+        request, fixture_repo, "conv-killed", stream_log=killed_log
+    )
+    assert killed_obs["root"]["turns"][-1]["status"] == "inProgress"
+    with pytest.raises(gate.GateError, match="turn completion|active native turn"):
+        gate.verify_settlement(killed_obs)
+    # H1 + L4: `conversations/` parent is allowed; `.pb`/sensitive paths refused; corrupt JSON raises ObservationError.
+    import native_observation
+
+    conv_parent = tmp_path / "conversations/conv-1"
+    (conv_parent / ".system_generated/logs").mkdir(parents=True)
+    (conv_parent / ".system_generated/logs/transcript.jsonl").write_text(
+        json.dumps({"role": "assistant", "text": "ok"}) + "\n"
+    )
+    assert native_observation.collect_agy(conv_parent)["host"] == "agy"
+    pb_file = tmp_path / "state.pb"
+    pb_file.write_bytes(b"binary")
+    assert native_observation._is_sensitive_agy_path(pb_file) is True
+    (conv_parent / ".system_generated/subagents").mkdir(parents=True)
+    (conv_parent / ".system_generated/subagents/bad.json").write_text("{corrupt")
+    with pytest.raises(native_observation.ObservationError, match="cannot parse AGY"):
+        native_observation.collect_agy(conv_parent)
+
+
+def test_agy_primary_verify_candidate_gate_and_smoke_prompt(
+    candidate, tmp_path, monkeypatch
+):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    monkeypatch.delenv("AQUARIUM_GUEST_CODEX", raising=False)
+    artifact = Path(candidate["artifact_root"])
+    dev_version = json.loads(
+        (artifact / "plugins/aquarium/.codex-plugin/plugin.json").read_text()
+    )["version"]
+    # Build a distinct AGY host-artifact payload carrying only .antigravity-plugin/plugin.json
+    host_pkg = tmp_path / "host-artifacts/agy/plugin"
+    shutil.copytree(artifact / "plugins/aquarium", host_pkg)
+    shutil.rmtree(host_pkg / ".codex-plugin")
+    write_json(
+        host_pkg / ".antigravity-plugin/plugin.json",
+        {"name": "aquarium", "version": dev_version},
+    )
+    (host_pkg / "agy-host-marker.txt").write_text("agy-built\n")
+    installed = tmp_path / "home/.gemini/config/plugins/aquarium"
+    shutil.copytree(host_pkg, installed)
+    staged_marketplace = tmp_path / "home/.aquarium-vm-marketplaces/artifact"
+    shutil.copytree(host_pkg, staged_marketplace)
+
+    agy_candidate = {
+        **candidate,
+        "host": "agy",
+        "host_artifact_root": str(host_pkg),
+        "installed_plugin_root": str(installed),
+        "marketplace_root": str(staged_marketplace),
+    }
+    binding = verify(agy_candidate)
+    assert binding["git_sha"] == candidate["git_sha"]
+    assert binding["installed_plugin_root"] == str(installed)
+    assert gate.files(staged_marketplace) == gate.files(host_pkg)
+
+    # Tampering with installed bytes or host_artifact_root version must fail closed.
+    (installed / "agy-host-marker.txt").write_text("tampered\n")
+    with pytest.raises(gate.GateError) as caught:
+        verify(agy_candidate)
+    assert caught.value.outcome == "fail"
+    (installed / "agy-host-marker.txt").write_text("agy-built\n")
+
+    write_json(
+        host_pkg / ".antigravity-plugin/plugin.json",
+        {"name": "aquarium", "version": "0.0.1-wrong"},
+    )
+    shutil.rmtree(installed)
+    shutil.copytree(host_pkg, installed)
+    with pytest.raises(gate.GateError, match="host-built plugin version"):
+        verify(agy_candidate)
+
+    # smoke() prompt must be host-aware (AGY when host == agy, Codex when codex).
+    captured_prompts: dict[str, str] = {}
+
+    def fake_invoke(request, root, case, prompt, **_kwargs):
+        captured_prompts[request["host"]] = prompt
+        raise gate.GateError("stop-after-prompt")
+
+    monkeypatch.setattr(gate, "invoke", fake_invoke)
+    for host_name in ("agy", "codex"):
+        run_root = tmp_path / f"smoke-{host_name}"
+        (run_root / "task").mkdir(parents=True)
+        req = {
+            "host": host_name,
+            "podway_version": "v0.2.19",
+            "authority": {"observer": "obs", "reference": "ref"},
+            "tools": {
+                host_name: "/fake/bin",
+                "podway": "/fake/p",
+                "python": "/fake/py",
+            },
+        }
+        with pytest.raises(gate.GateError, match="stop-after-prompt"):
+            gate.smoke(req, run_root, "task")
+    assert "native AGY three-agent Independent Review" in captured_prompts["agy"]
+    assert "native Codex three-agent Independent Review" not in captured_prompts["agy"]
+    assert "native Codex three-agent Independent Review" in captured_prompts["codex"]

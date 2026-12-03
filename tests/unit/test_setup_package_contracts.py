@@ -155,6 +155,37 @@ def test_package_validator_rejects_empty_pretooluse_hook_group(tmp_path):
     assert "PreToolUse hook group has no command hooks" in result.stderr
 
 
+def test_package_validator_rejects_empty_agy_pretooluse_hook_group(tmp_path):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "plugins/aquarium/hooks.json").write_text(
+        json.dumps(
+            {
+                "aquarium-task-commit-gate": {
+                    "enabled": True,
+                    "PreToolUse": [{"matcher": "run_command", "hooks": []}],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "AGY PreToolUse hook group must contain at least one command hook" in (
+        result.stderr
+    )
+
+
 @pytest.mark.parametrize(
     "mutation,expected_error",
     [

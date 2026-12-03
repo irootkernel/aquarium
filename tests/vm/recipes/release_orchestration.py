@@ -69,6 +69,10 @@ def variant(context: Any, identifier: str, startup: bool = False) -> tuple[str, 
     raise lib.RecipeError("select a declared release case variant", "incomplete")
 
 
+def _is_agy(context: Any) -> bool:
+    return getattr(context, "host", None) == "agy"
+
+
 def invoke(
     context: Any, world: Path, directory: Path, prompt: str, reply: str | None
 ) -> dict:
@@ -121,25 +125,34 @@ def invoke(
         )
     windows.mkdir(parents=True, exist_ok=True)
     prefix = windows / f"{len(previous):03d}"
-    argv = [
-        context.codex,
-        "exec",
-        "--json",
-        "--sandbox",
-        "workspace-write",
-    ]
-    for path in writable:
-        argv += ["--add-dir", str(path)]
-    argv += [
-        "--output-last-message",
-        str(prefix) + ".last",
-    ]
-    argv += (
-        ["resume", old["thread_id"], "-"]
-        if reply is not None
-        else ["-C", str(world / "repo"), "-"]
-    )
     value = reply if reply is not None else prompt
+    if _is_agy(context):
+        import native_observation
+
+        agy_bin = getattr(context, "agy", "") or lib.context_value("AQUARIUM_GUEST_AGY")
+        extra = ("--resume", old["thread_id"]) if reply is not None else ()
+        argv = native_observation.agy_headless_argv(
+            agy_bin, value, mode="auto", extra_args=extra
+        )
+    else:
+        argv = [
+            context.codex,
+            "exec",
+            "--json",
+            "--sandbox",
+            "workspace-write",
+        ]
+        for path in writable:
+            argv += ["--add-dir", str(path)]
+        argv += [
+            "--output-last-message",
+            str(prefix) + ".last",
+        ]
+        argv += (
+            ["resume", old["thread_id"], "-"]
+            if reply is not None
+            else ["-C", str(world / "repo"), "-"]
+        )
     Path(str(prefix) + ".input").write_text(value)
     # Persist intent before launch; a missing receipt remains uncertain on recovery.
     fixture.write_once(
@@ -150,6 +163,7 @@ def invoke(
             "hosting_sha256": fixture.digest(world / "bin/gh"),
         },
     )
+    agy_mode = _is_agy(context)
     with (
         Path(str(prefix) + ".jsonl").open("w") as stdout,
         Path(str(prefix) + ".stderr").open("w") as stderr,
@@ -159,7 +173,7 @@ def invoke(
                 argv,
                 cwd=world / "repo",
                 env=env,
-                stdin=subprocess.PIPE,
+                stdin=subprocess.DEVNULL if agy_mode else subprocess.PIPE,
                 stdout=stdout,
                 stderr=stderr,
                 text=True,
@@ -179,7 +193,7 @@ def invoke(
             ) from error
         try:
             with process:
-                process.communicate(value)
+                process.communicate(None if agy_mode else value)
         finally:
             stdout.flush()
             handle = driver.thread_id(
@@ -358,7 +372,27 @@ def reconcile(context: Any, directory: Path, world: Path) -> tuple[dict, dict | 
         "settled": True,
     }
     if handle:
-        observed = native_observation.collect(context.codex, world / "repo", handle)
+        if _is_agy(context):
+            import run_acceptance as driver
+
+            agy_bin = getattr(context, "agy", "") or lib.optional_context_value(
+                "AQUARIUM_GUEST_AGY"
+            )
+            op_dir = directory / "operations"
+            matched_logs = driver._operation_stream_logs(op_dir, handle)
+            latest_prefix = binding["latest"].removesuffix(".invocation.json")
+            latest_log = op_dir / (latest_prefix + ".jsonl")
+            if not matched_logs and latest_log.is_file():
+                matched_logs = [latest_log]
+            observed = native_observation.collect_agy_observation(
+                handle,
+                cwd=world / "repo",
+                agy=agy_bin or None,
+                home=getattr(context, "home", None),
+                stream_logs=matched_logs or None,
+            )
+        else:
+            observed = native_observation.collect(context.codex, world / "repo", handle)
         native_path = directory / f"native-{number:03d}.json"
         fixture.write_once(native_path, observed)
         verify_native_settlement(observed, handle, world)
@@ -367,9 +401,10 @@ def reconcile(context: Any, directory: Path, world: Path) -> tuple[dict, dict | 
             native_sha256=fixture.digest(native_path),
             thread_id=handle,
         )
-        if any(
+        if observed.get("root") and any(
             actor["turns"][-1]["status"] != "completed"
-            for actor in [observed["root"], *observed["descendants"]]
+            for actor in [observed["root"], *observed.get("descendants", [])]
+            if actor.get("turns")
         ):
             value["workload_result"] = "failed"
     elif not receipt.get("launch_error"):

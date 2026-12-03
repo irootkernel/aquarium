@@ -78,6 +78,23 @@ def context_value(name: str) -> str:
     return value
 
 
+def optional_context_value(name: str, default: str = "") -> str:
+    return os.environ.get(name, "").strip() or default
+
+
+def physical_file(root: Path, relative: str) -> Path:
+    """Resolve one physical regular file under root without symlink escape."""
+    path = root / relative
+    if (
+        not path.is_relative_to(root)
+        or ".." in path.parts
+        or path.resolve() != path
+        or not path.is_file()
+    ):
+        raise RecipeError(f"unsafe or missing physical file: {path}")
+    return path
+
+
 def job_identity() -> dict[str, str]:
     """The managed runner's Job identity, exported by the guest entrypoint."""
     job_id = os.environ.get("AQUARIUM_VM_JOB_ID", "")
@@ -688,6 +705,188 @@ def codex_plugin_list(codex: str, marketplace: str) -> dict[str, Any]:
         return json.loads(result.stdout)
     except ValueError:
         return {"exit": result.returncode, "error": result.stderr[-800:]}
+
+
+def agy_plugin_list(agy: str) -> dict[str, Any]:
+    result = run([agy, "plugin", "list", "--json"], timeout=300)
+    try:
+        return json.loads(result.stdout)
+    except ValueError:
+        return {"exit": result.returncode, "error": result.stderr[-800:]}
+
+
+def agy_plugin_install(agy: str, source: Path) -> subprocess.CompletedProcess:
+    return run([agy, "plugin", "install", str(source)], timeout=600)
+
+
+def agy_plugin_remove(
+    agy: str, plugin: str = "aquarium"
+) -> subprocess.CompletedProcess:
+    return run([agy, "plugin", "uninstall", plugin], timeout=300)
+
+
+def agy_plugin_root(home: Path) -> Path:
+    return home / ".gemini/config/plugins/aquarium"
+
+
+def installed_plugin_dir(
+    home: Path, host: str, marketplace: str, version: str | None
+) -> Path:
+    if host == "agy":
+        return agy_plugin_root(home)
+    if host == "claude":
+        return (
+            home / ".claude/plugins/cache" / marketplace / "aquarium" / (version or "")
+        )
+    if host == "zcode":
+        return (
+            home
+            / ".zcode/cli/plugins/cache"
+            / marketplace
+            / "aquarium"
+            / (version or "")
+        )
+    return home / ".codex/plugins/cache" / marketplace / "aquarium" / (version or "")
+
+
+def agy_component_identity(agy: str, home: Path) -> dict[str, Any]:
+    """Record AGY as a component identity without reading auth/history DBs."""
+    return {
+        "version": run([agy, "--version"]).stdout.strip(),
+        "installed_plugin": installed_aquarium_agy(agy),
+        "plugin_dir": str(agy_plugin_root(home)),
+    }
+
+
+def record_foreign_agy_registration(agy: str, home: Path) -> dict[str, Any]:
+    """Evidence for J-BASE's declared one-time normalization on AGY."""
+    return {
+        "host": "agy",
+        "installed_row": installed_aquarium_agy(agy),
+        "source": str(agy_plugin_root(home))
+        if agy_plugin_root(home).exists()
+        else None,
+    }
+
+
+def establish_agy_source(
+    home: Path, sealed_dir: Path, kind: str, ledger: RunLedger
+) -> Path:
+    """Publish a sealed AGY plugin directory under the harness path with sidecar."""
+    target = marketplace_dir(home, kind)
+    if target.exists():
+        if not _harness_directory_owned(home, kind):
+            raise RecipeError(
+                "foreign harness marketplace preserved "
+                "(sidecar missing or digest mismatch): " + str(target),
+                "incomplete",
+            )
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(sealed_dir, target)
+    try:
+        copied_digest = tree_sha256_from_directory(target)
+    except TreeDigestError as error:
+        raise RecipeError(
+            f"copied {kind} marketplace is unsafe: {error}", "incomplete"
+        ) from error
+    sidecar = {
+        "schema": OWNERSHIP_SCHEMA,
+        "kind": kind,
+        "artifact_tree_sha256": copied_digest,
+        "job_id": job_identity()["job_id"],
+    }
+    owner_sidecar_path(home, kind).write_text(
+        json.dumps(sidecar, indent=2, ensure_ascii=False) + "\n"
+    )
+    ledger.record_marketplace(kind)
+    ledger.save()
+    return target
+
+
+def remove_owned_agy_source(home: Path, kind: str, ledger: RunLedger) -> dict[str, Any]:
+    """Remove a harness-staged AGY source directory only when owned."""
+    target = marketplace_dir(home, kind)
+    report: dict[str, Any] = {"kind": kind, "removed": False}
+    if not target.exists():
+        return report
+    if not _harness_directory_owned(home, kind):
+        report["preserved"] = "foreign or mutated harness directory"
+        return report
+    if not ledger.owns("marketplaces", kind):
+        report["preserved"] = "not owned by this run ledger"
+        return report
+    shutil.rmtree(target)
+    owner_sidecar_path(home, kind).unlink(missing_ok=True)
+    report["removed"] = True
+    return report
+
+
+def installed_aquarium_agy(agy: str) -> dict[str, Any] | None:
+    listing = agy_plugin_list(agy)
+    rows = (
+        listing
+        if isinstance(listing, list)
+        else listing.get("plugins", listing.get("installed", []))
+        if isinstance(listing, dict)
+        else []
+    )
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and row.get("name") == "aquarium":
+            return row
+    return None
+
+
+def inspect_codex_hooks_config(home: Path) -> dict[str, Any]:
+    """Inspect Codex `[features].hooks` cleanly (distinguishing omitted, false, true, deprecated)."""
+    import tomllib
+
+    config_path = home / ".codex/config.toml"
+    if not config_path.is_file() or config_path.is_symlink():
+        return {
+            "status": "config_missing",
+            "key": None,
+            "value": None,
+            "deprecated_codex_hooks_present": False,
+        }
+    try:
+        parsed = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {
+            "status": "parse_error",
+            "key": None,
+            "value": None,
+            "deprecated_codex_hooks_present": False,
+        }
+    features = parsed.get("features") if isinstance(parsed, dict) else None
+    if not isinstance(features, dict):
+        return {
+            "status": "omitted",
+            "key": None,
+            "value": None,
+            "deprecated_codex_hooks_present": False,
+        }
+    deprecated_present = "codex_hooks" in features
+    if "hooks" in features and isinstance(features["hooks"], bool):
+        return {
+            "status": "enabled" if features["hooks"] else "disabled",
+            "key": "hooks",
+            "value": features["hooks"],
+            "deprecated_codex_hooks_present": deprecated_present,
+        }
+    if deprecated_present and isinstance(features["codex_hooks"], bool):
+        return {
+            "status": "deprecated_codex_hooks",
+            "key": "codex_hooks",
+            "value": features["codex_hooks"],
+            "deprecated_codex_hooks_present": True,
+        }
+    return {
+        "status": "omitted",
+        "key": None,
+        "value": None,
+        "deprecated_codex_hooks_present": deprecated_present,
+    }
 
 
 def marketplace_register(codex: str, directory: Path) -> subprocess.CompletedProcess:

@@ -151,8 +151,46 @@ def inventory_tree_sha256_from_directory(root: Path) -> str:
     return digest.hexdigest()
 
 
+def inventory_file_entry(
+    path: Path, scope: str, relative_path: str
+) -> dict[str, Any] | None:
+    """Return one symlink-aware inventory entry for a single file or symlink."""
+    path = Path(path)
+    if os.path.islink(path):
+        content = _symlink_content(path)
+        digest = hashlib.sha256(content).digest()
+        return {
+            "installation_scope": scope,
+            "relative_path": relative_path,
+            "executable": False,
+            "sha256": digest.hex(),
+        }
+    if not os.path.lexists(path):
+        return None
+    if os.path.isfile(path):
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+        _size, content_digest = _file_entry(path)
+        return {
+            "installation_scope": scope,
+            "relative_path": relative_path,
+            "executable": bool(mode & 0o111),
+            "sha256": content_digest.hex(),
+        }
+    raise TreeDigestError(f"special file inside inventory scope: {path}")
+
+
 def inventory_entries(root: Path, scope: str, base: str) -> list[dict[str, Any]]:
-    """Inventory entries whose identities are relative to the scoped base."""
+    """Inventory entries whose identities are relative to the scoped base.
+
+    Handles both directory trees and single regular-file or symlink targets
+    (such as host configuration JSON/TOML files).
+    """
+    root = Path(root)
+    if not root.is_dir():
+        if os.path.islink(root) or os.path.lexists(root):
+            entry = inventory_file_entry(root, scope, base or root.name)
+            return [entry] if entry is not None else []
+        return []
     entries: list[dict[str, Any]] = []
     for relative, executable, _size, content_digest in inventory_walk(root):
         entries.append(

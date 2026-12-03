@@ -18,6 +18,62 @@ from typing import Any
 
 import recipe_lib as lib
 
+# Complete 1:1 accounting of all 6 retired `epic-role-procedures` groups (36 keys):
+# the 4 core role/procedure groups (26 keys) consolidated into `podway-upgrade` +
+# adaptive unit checks, plus the 2 cross-suite groups (`rendered-ui-consumer` 5 keys
+# and `retained-and-opt-out-upgrade` 5 keys) consolidated into `squad-channel` /
+# `podway-upgrade` Store 15/16 + `consumer-cleanup`.
+CONSOLIDATED_ROLE_PROCEDURE_GROUPS: dict[str, dict[str, str]] = {
+    "handler-admission-and-roles": {
+        "exact-packaged-both": "podway-upgrade:skill-discovery",
+        "independent-te-continuity-ee": "podway-upgrade:epic-startup",
+        "bounded-to-so": "podway-upgrade:task-startup",
+        "no-task-phase": "podway-upgrade:task-startup",
+        "host-denial-held": "podway-upgrade:skill-discovery",
+        "foreign-and-busy-refused": "podway-upgrade:skill-discovery",
+    },
+    "planning-member-validation": {
+        "exact-approved-start-and-begin": "podway-upgrade:task-startup",
+        "uncertain-begin-no-double-start": "podway-upgrade:skill-discovery",
+        "exact-member-commit": "podway-upgrade:task-startup",
+        "substantive-roster-gate": "podway-upgrade:epic-startup",
+        "qualified-validation-successor": "podway-upgrade:epic-startup",
+        "actual-closeout-acceptance": "podway-upgrade:epic-startup",
+    },
+    "criteria-and-roadmap-promotion": {
+        "superseded-citation-refused": "podway-upgrade:epic-startup",
+        "resolved-current-citation": "podway-upgrade:epic-startup",
+        "roadmap-only-git-original": "podway-upgrade:epic-startup",
+        "exact-postimage-record-commit": "podway-upgrade:epic-startup",
+        "unchanged-ee-zero-dispatch": "podway-upgrade:epic-startup",
+        "verified-live-and-historical-proof": "podway-upgrade:epic-startup",
+        "unexpected-drift-held": "podway-upgrade:epic-startup",
+    },
+    "verification-and-review-reuse": {
+        "first-independent-integration": "podway-upgrade:task-startup",
+        "selected-technical-route": "podway-upgrade:task-startup",
+        "same-target-no-repeat": "podway-upgrade:task-startup",
+        "changed-missing-unknown-due": "podway-upgrade:epic-startup",
+        "receipt-input-delta": "podway-upgrade:epic-startup",
+        "shared-identity-checked": "podway-upgrade:skill-discovery",
+        "herdr-original-ordinal-recovery": "podway-upgrade:epic-startup",
+    },
+    "rendered-ui-consumer": {
+        "unchanged-filter-and-transition-reuse": "squad-channel:rendered-ui-consumer",
+        "changed-transition-destination-focus-state": "squad-channel:rendered-ui-consumer",
+        "browser-unavailable-before-and-during": "squad-channel:rendered-ui-consumer",
+        "documentation-no-impact": "squad-channel:rendered-ui-consumer",
+        "stale-or-authored-capture-refused": "squad-channel:rendered-ui-consumer",
+    },
+    "retained-and-opt-out-upgrade": {
+        "released-retained-baseline": "squad-channel:retained-and-opt-out-upgrade",
+        "preserved-retained-role-and-source": "squad-channel:retained-and-opt-out-upgrade",
+        "opt-out-no-podway": "squad-channel:retained-and-opt-out-upgrade",
+        "isolated-fresh-gen2": "squad-channel:retained-and-opt-out-upgrade",
+        "consumer-restoration": "podway-upgrade:consumer-restoration",
+    },
+}
+
 
 def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
     """Derive the pinned executable from the admitted official archive."""
@@ -202,8 +258,6 @@ def run(
         )
     lib.guard(context.root)
     results = lib.results_directory(suite)
-    if suite == "epic-squad" and phase == "stage-evidence":
-        return stage_squad_evidence(context, results)
     targets = {
         "prepare": "prepared.json",
         "candidate": "candidate.json",
@@ -302,6 +356,10 @@ def run(
         "tools": tools,
         "skills": skills,
         "inventory": inventory,
+        "consolidated_role_procedure_groups": {
+            group: dict(checks)
+            for group, checks in CONSOLIDATED_ROLE_PROCEDURE_GROUPS.items()
+        },
         "functional_cases": "unverified; supply original observations through native manual completion",
     }
     if phase == "consumer-cleanup":
@@ -345,7 +403,7 @@ def run(
         )
     lib.write_document(target, document)
     if phase == "consumer-cleanup":
-        outcome = lib.finish(
+        return lib.finish(
             suite,
             "pass",
             {
@@ -355,193 +413,5 @@ def run(
                 "functional_cases": "not assessed; native manual completion owns their verdict",
             },
             consumer_cleanup="verified",
-            **({"inputs": context.inputs} if suite == "epic-squad" else {}),
         )
-        if suite == "epic-squad" and outcome == 0:
-            receipt = results / "consumer-result.json"
-            if not receipt.exists():
-                with receipt.open("xb") as stream:
-                    stream.write((results / "result.json").read_bytes())
-        return outcome
     return 0
-
-
-def stage_squad_evidence(context: Any, results: Path) -> int:
-    """Stage original case files as fixed outputs before native collection."""
-    cases = json.loads(
-        (context.checkout / "tests/vm/fixtures/squad/cases.json").read_bytes()
-    )["cases"]
-    index = lib.read_json_safe(results / "case-evidence.json")
-    declared = index.get("cases", {}) if isinstance(index, dict) else {}
-    if not isinstance(declared, dict):
-        declared = {}
-    problems = []
-    candidate = context.inputs["candidate"]["git_sha"]
-    if not isinstance(index, dict) or index.get("candidate_sha") != candidate:
-        problems.append(
-            "case evidence index is missing or belongs to another candidate"
-        )
-    if set(declared) != set(cases):
-        problems.append("case evidence index must inventory every declared case")
-    cleanup = lib.read_json_safe(results / "consumer-cleanup.json")
-    restored = (
-        isinstance(cleanup, dict)
-        and cleanup.get("candidate_sha") == candidate
-        and cleanup.get("consumer_cleanup") == "verified"
-    )
-    if not restored:
-        problems.append("capture actual verified consumer cleanup before staging")
-    receipt = results / "consumer-result.json"
-    original_result = lib.read_json_safe(receipt)
-    receipt_current = (
-        isinstance(original_result, dict)
-        and original_result.get("outcome") == "pass"
-        and original_result.get("consumer_cleanup") == "verified"
-        and isinstance(original_result.get("candidate"), dict)
-        and original_result["candidate"].get("git_sha") == candidate
-    )
-    if not receipt_current:
-        problems.append("the original consumer result is missing or not current")
-    aggregate_path = results / "inventories.json"
-    aggregate = lib.read_json_safe(aggregate_path)
-    invalid_inventory = aggregate_path.exists() and (
-        not isinstance(aggregate, dict)
-        or aggregate.get("schema") != "aquarium.vm-suite-inventories/v1"
-        or not isinstance(aggregate.get("inventories"), dict)
-        or not isinstance(aggregate.get("failed_cleanup_observations", []), list)
-    )
-    if invalid_inventory:
-        problems.append("preserve the invalid cleanup history")
-    history_path = results / "stage-evidence.json"
-    previous = lib.read_json_safe(history_path)
-    history = previous.get("attempts", []) if isinstance(previous, dict) else []
-    current = {
-        "ok": False,
-        "state": "in-progress",
-        "candidate_sha": candidate,
-        "collection_limits_owner": "haepari",
-        "archives": [],
-        "problems": problems,
-    }
-    # Persist the attempt before any archive write. Its partial facts survive retry.
-    history = [*history, current]
-
-    def persist():
-        pending_history = history_path.with_suffix(".json.partial")
-        lib.write_document(pending_history, {**current, "attempts": history})
-        pending_history.replace(history_path)
-
-    persist()
-    total = 0
-    try:
-        for case in cases:
-            directory = results / "originals" / case
-            members = []
-            gaps = []
-            required = (
-                declared.get(case, {}).get("required", [])
-                if isinstance(declared.get(case), dict)
-                else []
-            )
-            if not isinstance(required, list) or not required:
-                gaps.append("complete required original artifact inventory is missing")
-                required = []
-            safe_required = []
-            for name in required:
-                if (
-                    not isinstance(name, str)
-                    or not name
-                    or name == "."
-                    or Path(name).is_absolute()
-                    or ".." in Path(name).parts
-                    or Path(name).as_posix() != name
-                ):
-                    gaps.append("required original artifact path is unsafe")
-                else:
-                    safe_required.append(f"originals/{case}/{name}")
-            if (results / "originals").is_symlink() or directory.is_symlink():
-                gaps.append("original case directory is a symlink")
-            elif directory.is_dir():
-                for path in directory.rglob("*"):
-                    if path.is_symlink() or not (path.is_file() or path.is_dir()):
-                        gaps.append(f"unsafe original: {path.relative_to(results)}")
-                    elif path.is_file():
-                        members.append(path.relative_to(results).as_posix())
-            automatic = {
-                "released-baseline": ["prepared.json"],
-                "installed-discovery": ["candidate.json"],
-                "consumer-restoration": [
-                    "consumer-cleanup.json",
-                    "consumer-result.json",
-                    "inventories.json",
-                    "case-evidence.json",
-                ],
-            }.get(case, [])
-            required = safe_required + automatic
-            archive = results / f"evidence/{case}.tar"
-            temporary = archive.with_suffix(".tar.partial")
-            current["current_case"] = case
-            persist()
-            document = lib.stage_evidence_archive(
-                temporary, results, members + automatic, required
-            )
-            size = temporary.stat().st_size
-            document["gaps"] = gaps
-            pending_manifest = archive.with_suffix(".manifest.json.partial")
-            lib.write_document(pending_manifest, document)
-            current["publishing"] = {"case": case, **document}
-            persist()
-            temporary.replace(archive)
-            pending_manifest.replace(archive.with_suffix(".manifest.json"))
-            total += size
-            current["archives"].append({"case": case, **document})
-            current.pop("publishing", None)
-            if gaps or document["missing_required"]:
-                problems.append(f"{case}: original evidence is incomplete")
-            persist()
-    except BaseException as error:
-        current["state"] = "error"
-        current["problems"].append(f"{case}: {type(error).__name__}: {error}")
-        temporary = results / f"evidence/{case}.tar.partial"
-        current["partial_archive"] = {
-            "path": temporary.relative_to(results).as_posix(),
-            "bytes": temporary.stat().st_size if temporary.is_file() else None,
-            "sha256": lib.sha256_file(temporary) if temporary.is_file() else None,
-        }
-        persist()
-        raise
-    current.pop("current_case", None)
-    current.update(
-        state="completed",
-        ok=not problems,
-        total_archive_bytes=total,
-        case_index_sha256=lib.sha256_file(results / "case-evidence.json")
-        if (results / "case-evidence.json").is_file()
-        else None,
-    )
-    persist()
-    if invalid_inventory:
-        result = {
-            "schema": lib.RESULT_SCHEMA,
-            "suite": "epic-squad",
-            "outcome": "incomplete",
-            "consumer_cleanup": "unverified",
-            "candidate": context.inputs["candidate"],
-            "evidence_staging": False,
-            "functional_cases": "not assessed; native manual completion owns their verdict",
-            "problem": "preserve the invalid cleanup history",
-        }
-        lib.write_document(results / "result.json", result)
-        print(json.dumps(result))
-        return lib.OUTCOME_EXITS["incomplete"]
-    return lib.finish(
-        "epic-squad",
-        "pass" if current["ok"] else "incomplete",
-        {
-            "scope": "consumer restoration and original evidence staging only",
-            "evidence_staging": current["ok"],
-            "functional_cases": "not assessed; native manual completion owns their verdict",
-        },
-        consumer_cleanup="verified" if restored else "unverified",
-        inputs=context.inputs,
-    )

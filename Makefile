@@ -38,7 +38,8 @@ PYTHON_FILES := \
 	tests/unit/test_vm_release_orchestration_unit.py \
 	tests/e2e/test_release_orchestration_fixture_cli.py \
 	tests/vm/recipes/sorage_adoption.py \
-	tests/vm/recipes/epic_role_procedures.py \
+	tests/vm/recipes/manual_cases.py \
+	tests/vm/recipes/four_host_qualification.py \
 	tests/vm/recipes/squad_channel.py \
 	tests/vm/recipes/herdr_runtimes.py \
 	tests/vm/recipes/mulgae_adoption.py \
@@ -108,8 +109,6 @@ PYTHON_FILES := \
 	tests/unit/test_adaptive_supersede_v3_unit.py \
 	tests/vm/run_acceptance.py \
 	tests/vm/native_observation.py \
-	tests/vm/p04_followup.py \
-	tests/vm/p04_transport.py \
 	tests/vm/profiles/validate_profiles.py \
 	tests/vm/host_wrapper.py \
 	tests/vm/host_bundle.py \
@@ -122,8 +121,6 @@ PYTHON_FILES := \
 	tests/unit/test_vm_host_bundle_unit.py \
 	tests/unit/test_vm_recipes_unit.py \
 	tests/unit/test_vm_acceptance_unit.py \
-	tests/unit/test_vm_p04_followup_unit.py \
-	tests/unit/test_vm_p04_transport_unit.py \
 	tests/vm/fixtures/greeting/greet.py \
 	tests/vm/fixtures/greeting/tests/unit/test_greet.py \
 	tests/vm/fixtures/greeting/tests/integration/test_cli.py \

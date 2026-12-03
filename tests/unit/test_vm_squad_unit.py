@@ -3,6 +3,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import test_podway_upgrade_unit as podway_tests
@@ -12,47 +13,171 @@ upgrade = podway_tests.upgrade
 
 VM = Path(__file__).resolve().parents[1] / "vm"
 sys.path.insert(0, str(VM))
+sys.path.insert(0, str(VM / "recipes"))
+import manual_cases
 import native_observation
 import run_acceptance
 
 
-def test_squad_uses_original_observation_and_restoration_recipe(
+def test_squad_channel_registry_carries_migrated_squad_cases_and_17_suite_total():
+    suites = json.loads((VM / "host_suites.json").read_text())["suites"]
+    assert len(suites) == 17
+    for retired in (
+        "haepari-combination",
+        "role-foundations",
+        "epic-squad",
+        "epic-role-procedures",
+    ):
+        assert retired not in suites
+    assert "four-host-qualification" in suites
+    channel_cases = json.loads((VM / "fixtures/squad-channel/cases.json").read_bytes())
+    suite = suites["squad-channel"]
+    assert suite["modes"] == ["manual"]
+    assert suite["environment_profile"] == "podway-candidate"
+    assert set(suite["manual"]["required_scenarios"]) == set(channel_cases["cases"])
+    for migrated in (
+        "correction-seams",
+        "negative-evidence",
+        "candidate-finalization-recovery",
+        "rendered-ui-consumer",
+        "resume-review-evidence",
+    ):
+        assert migrated in channel_cases["cases"]
+        assert f"results/squad-channel/{migrated}.json" in suite["required_outputs"]
+    assert channel_cases["cases"]["rendered-ui-consumer"] == [
+        "unchanged-filter-and-transition-reuse",
+        "changed-transition-destination-focus-state",
+        "browser-unavailable-before-and-during",
+        "documentation-no-impact",
+        "stale-or-authored-capture-refused",
+    ]
+    assert (
+        "invalid-inventory-preserved-on-stage-failure"
+        in channel_cases["cases"]["correction-seams"]
+    )
+    assert (
+        "native-ee-no-channel-before-herdr"
+        in channel_cases["cases"]["mixed-channel-delivery"]
+    )
+    assert (
+        "first-due-herdr-creates-invocation-channel"
+        in channel_cases["cases"]["mixed-channel-delivery"]
+    )
+    assert (
+        "results/podway-upgrade/result.json"
+        in suites["podway-upgrade"]["required_outputs"]
+    )
+    # M1: Verify 1:1 structured traceability for all retired epic-squad + epic-role-procedures groups.
+    consolidated = channel_cases["consolidated_from"]
+    for retired_group in (
+        "epic-squad:native-multitask",
+        "epic-squad:operation-recovery",
+        "epic-squad:integration-closeout",
+        "epic-squad:handler-continuity",
+        "epic-squad:mixed-correction-commit",
+        "epic-squad:mixed-recovery",
+        "epic-squad:correction-seams",
+        "epic-squad:negative-evidence",
+        "epic-squad:candidate-finalization-recovery",
+        "epic-role-procedures:rendered-ui-consumer",
+    ):
+        assert retired_group in consolidated
+        entry = consolidated[retired_group]
+        assert entry["case"] in channel_cases["cases"]
+        assert set(entry["checks"]) <= set(channel_cases["cases"][entry["case"]])
+    # F2: Verify 100% 1:1 accounting of all 6 retired epic-role-procedures groups (36 exact original keys).
+    expected_role_groups = {
+        "handler-admission-and-roles": {
+            "exact-packaged-both",
+            "independent-te-continuity-ee",
+            "bounded-to-so",
+            "no-task-phase",
+            "host-denial-held",
+            "foreign-and-busy-refused",
+        },
+        "planning-member-validation": {
+            "exact-approved-start-and-begin",
+            "uncertain-begin-no-double-start",
+            "exact-member-commit",
+            "substantive-roster-gate",
+            "qualified-validation-successor",
+            "actual-closeout-acceptance",
+        },
+        "criteria-and-roadmap-promotion": {
+            "superseded-citation-refused",
+            "resolved-current-citation",
+            "roadmap-only-git-original",
+            "exact-postimage-record-commit",
+            "unchanged-ee-zero-dispatch",
+            "verified-live-and-historical-proof",
+            "unexpected-drift-held",
+        },
+        "verification-and-review-reuse": {
+            "first-independent-integration",
+            "selected-technical-route",
+            "same-target-no-repeat",
+            "changed-missing-unknown-due",
+            "receipt-input-delta",
+            "shared-identity-checked",
+            "herdr-original-ordinal-recovery",
+        },
+        "rendered-ui-consumer": {
+            "unchanged-filter-and-transition-reuse",
+            "changed-transition-destination-focus-state",
+            "browser-unavailable-before-and-during",
+            "documentation-no-impact",
+            "stale-or-authored-capture-refused",
+        },
+        "retained-and-opt-out-upgrade": {
+            "released-retained-baseline",
+            "preserved-retained-role-and-source",
+            "opt-out-no-podway",
+            "isolated-fresh-gen2",
+            "consumer-restoration",
+        },
+    }
+    assert set(upgrade.CONSOLIDATED_ROLE_PROCEDURE_GROUPS) == set(expected_role_groups)
+    total_keys = 0
+    for group, expected_keys in expected_role_groups.items():
+        actual_map = upgrade.CONSOLIDATED_ROLE_PROCEDURE_GROUPS[group]
+        assert set(actual_map) == expected_keys
+        assert all(isinstance(v, str) and ":" in v for v in actual_map.values())
+        total_keys += len(actual_map)
+    assert total_keys == 36
+
+
+def test_podway_upgrade_preserves_invalid_inventory_on_consumer_cleanup(
     environment, monkeypatch
 ):
     context, _state, binary, results, _run, skills = environment
     monkeypatch.setattr(upgrade.lib, "finish", podway_tests.finish)
     monkeypatch.setattr(upgrade.lib, "RECORDED_INVENTORIES", {})
-    assert upgrade.run(context, "prepare", skills, suite="epic-squad") == 0
+    assert upgrade.run(context, "prepare", skills, suite="podway-upgrade") == 0
     binary.write_bytes(b"candidate")
-    assert upgrade.run(context, "candidate", skills, suite="epic-squad") == 0
-    binary.write_bytes(b"prior")
-    assert upgrade.run(context, "consumer-cleanup", skills, suite="epic-squad") == 0
+    assert upgrade.run(context, "candidate", skills, suite="podway-upgrade") == 0
+    invalid = b'{"inventories": {"original-failed-cleanup":'
+    (results / "inventories.json").write_bytes(invalid)
     assert (
-        json.loads((results / "consumer-cleanup.json").read_text())["consumer_cleanup"]
-        == "verified"
+        upgrade.run(
+            context,
+            "consumer-cleanup",
+            lambda _stage: pytest.fail(
+                "invalid history must be refused before writer observation"
+            ),
+            suite="podway-upgrade",
+        )
+        == 2
     )
-    assert (
-        json.loads((results / "consumer-result.json").read_bytes())["consumer_cleanup"]
-        == "verified"
-    )
+    assert (results / "inventories.json").read_bytes() == invalid
 
 
-def test_suite_requires_every_original_group_without_synthetic_functional_pass():
-    suites = json.loads((VM / "host_suites.json").read_text())["suites"]
-    inventory = json.loads((VM / "fixtures/squad/cases.json").read_text())
-    suite = suites["epic-squad"]
-    assert suite["modes"] == ["manual"]
-    assert suite["environment_profile"] == "podway-candidate"
-    assert set(suite["manual"]["required_scenarios"]) == set(inventory["cases"])
-    assert all(
-        row["case"] in inventory["cases"] and row["observed"] is False
-        for row in inventory["original_scenarios"]
-    )
-    assert "results/epic-squad/case-evidence.json" in suite["required_outputs"]
-    assert (
-        "results/podway-upgrade/result.json"
-        in suites["podway-upgrade"]["required_outputs"]
-    )
+def test_manual_cases_publish_preserves_malformed_inventory_file(tmp_path):
+    invalid = b'{"inventories": {"original":'
+    target = tmp_path / "inventories.json"
+    target.write_bytes(invalid)
+    with pytest.raises(manual_cases.lib.RecipeError, match="Preserve the original"):
+        manual_cases.publish(target, {"before": [], "candidate": [], "after": []})
+    assert target.read_bytes() == invalid
 
 
 def test_existing_handle_capture_uses_public_reader_and_preserves_original(
@@ -109,475 +234,93 @@ def test_existing_handle_capture_uses_public_reader_and_preserves_original(
     )  # Second call verifies guest identity, but never reads another operation.
 
 
-@pytest.fixture
-def staging(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
-    cases = json.loads((VM / "fixtures/squad/cases.json").read_text())["cases"]
-    results = tmp_path / "results/epic-squad"
-    results.mkdir(parents=True)
-    candidate = "a" * 40
-    index = {"candidate_sha": candidate, "cases": {}}
-    for case in cases:
-        directory = results / "originals" / case
-        directory.mkdir(parents=True)
-        (directory / "report.json").write_text(
-            json.dumps({"case": case, "original": True})
-        )
-        (directory / "native.jsonl").write_bytes(b'{"actual":"public capture"}\n')
-        index["cases"][case] = {"required": ["report.json", "native.jsonl"]}
-    for name, document in {
-        "prepared.json": {"candidate_sha": candidate},
-        "candidate.json": {"candidate_sha": candidate},
-        "consumer-cleanup.json": {
-            "candidate_sha": candidate,
-            "consumer_cleanup": "verified",
-        },
-        "inventories.json": {
-            "schema": "aquarium.vm-suite-inventories/v1",
-            "inventories": {"actual-restoration": {"original": True}},
-        },
-        "consumer-result.json": {
-            "scope": "consumer restoration only",
-            "outcome": "pass",
-            "consumer_cleanup": "verified",
-            "candidate": {"git_sha": candidate},
-        },
-        "case-evidence.json": index,
-    }.items():
-        upgrade.lib.write_document(results / name, document)
-    monkeypatch.setattr(upgrade.lib, "results_directory", lambda suite: results)
-    monkeypatch.setattr(upgrade.lib, "RECORDED_INVENTORIES", {})
-    context = SimpleNamespace(
-        checkout=VM.parents[1],
-        root=tmp_path,
-        inputs={
-            "candidate": {"git_sha": candidate},
-            "podway_upgrade": {"contract_generation": 2},
-        },
+def test_agy_native_observer_headless_syntax_fallback_redaction_and_db_refusal(
+    tmp_path, monkeypatch
+):
+    argv_plan = native_observation.agy_headless_argv(
+        "/usr/local/bin/agy", "inspect status", mode="plan", allow_plan_mcp=True
     )
-    return context, results, index
-
-
-def test_staging_collects_complete_originals_and_actual_restoration_receipt(staging):
-    import hashlib
-    import tarfile
-
-    context, results, _index = staging
-    original_cleanup = (results / "consumer-cleanup.json").read_bytes()
-    original_result = (results / "consumer-result.json").read_bytes()
-    original_inventory = (results / "inventories.json").read_bytes()
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    summary = json.loads((results / "stage-evidence.json").read_bytes())
-    assert summary["ok"] is True
-    assert len(summary["archives"]) == len(
-        json.loads((VM / "fixtures/squad/cases.json").read_text())["cases"]
+    assert argv_plan == [
+        "/usr/local/bin/agy",
+        "-p=inspect status",
+        "--output-format=stream-json",
+        "--mode=plan",
+        "--dangerously-skip-permissions",
+    ]
+    argv_auto = native_observation.agy_headless_argv(
+        "/usr/local/bin/agy", "inspect status", mode="auto"
     )
-    for case in summary["archives"]:
-        archive = results / "evidence" / case["archive"]
-        assert case["sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest()
-        with tarfile.open(archive) as reader:
-            assert (
-                reader.extractfile(f"originals/{case['case']}/report.json").read()
-                == (results / f"originals/{case['case']}/report.json").read_bytes()
+    assert argv_auto == [
+        "/usr/local/bin/agy",
+        "-p=inspect status",
+        "--output-format=stream-json",
+        "--mode=auto",
+    ]
+
+    invocations = []
+
+    def fake_run(argv, **kwargs):
+        invocations.append(argv)
+        if "--mode=plan" in argv:
+            return SimpleNamespace(
+                returncode=1,
+                stdout="",
+                stderr="plan mode blocked",
             )
-            for record in case["members"]:
-                assert (
-                    hashlib.sha256(
-                        reader.extractfile(record["path"]).read()
-                    ).hexdigest()
-                    == record["sha256"]
-                )
-    with tarfile.open(results / "evidence/consumer-restoration.tar") as reader:
-        assert reader.extractfile("consumer-cleanup.json").read() == original_cleanup
-        assert reader.extractfile("consumer-result.json").read() == original_result
-        assert reader.extractfile("inventories.json").read() == original_inventory
-    assert (results / "consumer-cleanup.json").read_bytes() == original_cleanup
-    assert (results / "consumer-result.json").read_bytes() == original_result
-    assert (
-        json.loads((results / "result.json").read_bytes())["evidence_staging"] is True
-    )
-
-
-def test_staging_preserves_large_originals_for_native_collection(staging, monkeypatch):
-    import hashlib
-    import tarfile
-
-    context, results, index = staging
-    case = "native-multitask"
-    original = results / f"originals/{case}/large-original.bin"
-    with original.open("wb") as stream:
-        stream.truncate(33 * 1024 * 1024)
-    index["cases"][case]["required"].append(original.name)
-    upgrade.lib.write_document(results / "case-evidence.json", index)
-    # Release-acceptance limits do not own Squad's native collection budget.
-    monkeypatch.setattr(upgrade.lib, "EVIDENCE_TOTAL_BYTES_BOUND", 32 * 1024 * 1024)
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    summary = json.loads((results / "stage-evidence.json").read_bytes())
-    assert summary["ok"] is True
-    assert len(summary["archives"]) == len(
-        json.loads((VM / "fixtures/squad/cases.json").read_text())["cases"]
-    )
-    with tarfile.open(results / f"evidence/{case}.tar") as reader:
-        member = reader.getmember(f"originals/{case}/{original.name}")
-        assert member.size == original.stat().st_size
-        digest = hashlib.file_digest(reader.extractfile(member), "sha256").hexdigest()
-        assert digest == upgrade.lib.sha256_file(original)
-
-
-@pytest.mark.parametrize(
-    "fault",
-    [
-        "missing",
-        "inventory",
-        "traversal",
-        "symlink",
-        "cleanup",
-        "candidate",
-        "receipt",
-        "wrong-receipt",
-    ],
-)
-def test_staging_failure_preserves_every_other_case_and_never_claims_pass(
-    staging, fault
-):
-    context, results, index = staging
-    case = "native-multitask"
-    report = results / f"originals/{case}/report.json"
-    if fault == "missing":
-        report.unlink()
-    elif fault == "inventory":
-        index["cases"][case].pop("required")
-    elif fault == "traversal":
-        index["cases"][case]["required"] = ["../outside.json"]
-    elif fault == "symlink":
-        report.unlink()
-        report.symlink_to(results / f"originals/{case}/native.jsonl")
-    elif fault == "cleanup":
-        (results / "consumer-cleanup.json").unlink()
-    elif fault == "candidate":
-        index["candidate_sha"] = "b" * 40
-    elif fault == "receipt":
-        (results / "consumer-result.json").unlink()
-    elif fault == "wrong-receipt":
-        upgrade.lib.write_document(
-            results / "consumer-result.json",
-            {
-                "outcome": "pass",
-                "consumer_cleanup": "verified",
-                "candidate": {"git_sha": "b" * 40},
-            },
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"type": "result", "thinking": "secret", "ok": True})
+            + "\n",
+            stderr="",
         )
-    upgrade.lib.write_document(results / "case-evidence.json", index)
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    summary = json.loads((results / "stage-evidence.json").read_bytes())
-    assert summary["ok"] is False
-    assert len(summary["archives"]) == len(
-        json.loads((VM / "fixtures/squad/cases.json").read_text())["cases"]
+
+    monkeypatch.setattr(native_observation.subprocess, "run", fake_run)
+    outcome = native_observation.run_agy_headless(
+        "/usr/local/bin/agy", tmp_path, "run smoke"
     )
-    assert json.loads((results / "result.json").read_bytes())["outcome"] == "incomplete"
-    assert all(row["archive_present"] is True for row in summary["archives"])
-    assert all(
-        (results / "evidence" / row["archive"]).is_file() for row in summary["archives"]
+    assert outcome["effective_mode"] == "auto"
+    assert outcome["exit_code"] == 0
+    assert len(invocations) == 2
+    assert outcome["fallback"]["events"] == [{"type": "result", "ok": True}]
+
+    conv = tmp_path / "conv-123"
+    (conv / ".system_generated/logs").mkdir(parents=True)
+    (conv / ".system_generated/subagents").mkdir(parents=True)
+    (conv / ".system_generated/swarm").mkdir(parents=True)
+    (conv / ".system_generated/logs/transcript.jsonl").write_text(
+        json.dumps({"role": "assistant", "thinking": "hidden", "text": "visible"})
+        + "\n"
+        + json.dumps({"type": "thinking", "text": "private"})
+        + "\n",
+        encoding="utf-8",
     )
-    assert (
-        results / f"originals/{case}/native.jsonl"
-    ).read_bytes() == b'{"actual":"public capture"}\n'
-
-
-def test_missing_original_recovery_retains_previous_failure_and_cleanup(staging):
-    context, results, _index = staging
-    target = results / "originals/operation-recovery/report.json"
-    original = target.read_bytes()
-    cleanup = (results / "consumer-cleanup.json").read_bytes()
-    target.unlink()
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    first = json.loads((results / "stage-evidence.json").read_bytes())["attempts"][0]
-    receipt = (results / "consumer-result.json").read_bytes()
-    target.write_bytes(original)
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    current = json.loads((results / "stage-evidence.json").read_bytes())
-    assert current["attempts"][0] == first
-    assert current["attempts"][0]["ok"] is False
-    assert current["ok"] is True
-    assert (results / "consumer-cleanup.json").read_bytes() == cleanup
-    assert (results / "consumer-result.json").read_bytes() == receipt
-
-
-def test_managed_stage_phase_reads_checkout_and_never_runs_an_installed_writer(
-    staging, monkeypatch
-):
-    context, results, _index = staging
-    observed = []
-    monkeypatch.setattr(
-        upgrade.lib, "verify_guest_identity", lambda: observed.append("identity")
+    (conv / ".system_generated/subagents/sub-1.json").write_text(
+        json.dumps({"id": "sub-1", "reasoning": "hidden", "status": "done"}),
+        encoding="utf-8",
     )
-    monkeypatch.setattr(
-        upgrade.lib, "verify_sealed_inputs", lambda root: observed.append("sealed")
+    (conv / ".system_generated/swarm/swarm.json").write_text(
+        json.dumps({"id": "swarm-1", "thought": "hidden"}),
+        encoding="utf-8",
     )
-    monkeypatch.setattr(upgrade.lib, "guard", lambda root: observed.append("guard"))
-
-    def unexpected(*_args, **_kwargs):
-        pytest.fail("staging must not execute the restored or candidate writer")
-
-    monkeypatch.setattr(upgrade, "observe_tools", unexpected)
-    assert upgrade.run(context, "stage-evidence", unexpected, suite="epic-squad") == 0
-    assert observed == ["identity", "sealed", "guard"]
-    assert json.loads((results / "stage-evidence.json").read_bytes())["ok"] is True
-
-
-def test_staging_persists_interrupted_attempt_and_keeps_last_complete_archive(
-    staging, monkeypatch
-):
-    context, results, _index = staging
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    archive = results / "evidence/native-multitask.tar"
-    before = archive.read_bytes()
-    original = upgrade.lib.stage_evidence_archive
-
-    def interrupt(path, *args):
-        if path.name == "native-multitask.tar.partial":
-            path.write_bytes(b"partial attempt")
-            raise OSError("injected staging write failure")
-        return original(path, *args)
-
-    monkeypatch.setattr(upgrade.lib, "stage_evidence_archive", interrupt)
-    with pytest.raises(OSError):
-        upgrade.stage_squad_evidence(context, results)
-    assert archive.read_bytes() == before
-    failed = json.loads((results / "stage-evidence.json").read_bytes())
-    assert len(failed["attempts"]) == 2
-    assert failed["attempts"][-1]["ok"] is False
-    assert failed["attempts"][-1]["archives"]
-    assert "injected staging write failure" in str(failed["attempts"][-1]["problems"])
-    monkeypatch.setattr(upgrade.lib, "stage_evidence_archive", original)
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    recovered = json.loads((results / "stage-evidence.json").read_bytes())
-    assert recovered["attempts"][:2] == failed["attempts"]
-
-
-def test_cleanup_seals_receipt_before_refused_phase_generic_handler(
-    environment, monkeypatch
-):
-    import guest_main
-
-    context, _state, binary, results, _run, skills = environment
-    monkeypatch.setattr(upgrade.lib, "finish", podway_tests.finish)
-    monkeypatch.setattr(upgrade.lib, "load_inputs", lambda: context.inputs)
-    monkeypatch.setattr(upgrade.lib, "RECORDED_INVENTORIES", {})
-    assert upgrade.run(context, "prepare", skills, suite="epic-squad") == 0
-    binary.write_bytes(b"candidate")
-    assert upgrade.run(context, "candidate", skills, suite="epic-squad") == 0
-    binary.write_bytes(b"prior")
-    assert upgrade.run(context, "consumer-cleanup", skills, suite="epic-squad") == 0
-    receipt = (results / "consumer-result.json").read_bytes()
-    monkeypatch.setenv("HAEPARI_PARENT_CONTEXT", "fixture")
-    monkeypatch.setattr(guest_main, "Context", lambda: context)
-    monkeypatch.setattr(
-        sys, "argv", ["guest_main.py", "--suite", "epic-squad", "--phase", "mistyped"]
+    (conv / ".system_generated/swarm/board.jsonl").write_text(
+        json.dumps({"seq": 1, "agent": "to-1", "text": "done"}) + "\n",
+        encoding="utf-8",
     )
-    assert guest_main.main() != 0
-    assert json.loads((results / "result.json").read_bytes())["outcome"] != "pass"
-    assert (results / "consumer-result.json").read_bytes() == receipt
-    context.checkout = VM.parents[1]
-    cases = json.loads((VM / "fixtures/squad/cases.json").read_bytes())["cases"]
-    index = {"candidate_sha": context.inputs["candidate"]["git_sha"], "cases": {}}
-    for case in cases:
-        original = results / "originals" / case / "observed.json"
-        upgrade.lib.write_document(original, {"case": case})
-        index["cases"][case] = {"required": ["observed.json"]}
-    upgrade.lib.write_document(results / "case-evidence.json", index)
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    assert (results / "consumer-result.json").read_bytes() == receipt
+    observed = native_observation.collect_agy(conv)
+    assert observed["host"] == "agy"
+    assert observed["transcript"] == [
+        {"role": "assistant", "text": "visible"},
+        {"type": "thinking", "redacted": True},
+    ]
+    assert observed["subagents"] == {"sub-1.json": {"id": "sub-1", "status": "done"}}
+    assert observed["swarm"]["swarm.json"] == {"id": "swarm-1"}
+    assert observed["swarm"]["board.jsonl"] == [
+        {"seq": 1, "agent": "to-1", "text": "done"}
+    ]
 
-
-def test_incremental_checkpoint_stages_originals_before_cleanup_without_pass(staging):
-    import tarfile
-
-    context, results, _index = staging
-    cleanup = (results / "consumer-cleanup.json").read_bytes()
-    receipt = (results / "consumer-result.json").read_bytes()
-    (results / "consumer-cleanup.json").unlink()
-    (results / "consumer-result.json").unlink()
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    checkpoint = json.loads((results / "stage-evidence.json").read_bytes())
-    assert checkpoint["ok"] is False
-    assert len(checkpoint["archives"]) == len(
-        json.loads((VM / "fixtures/squad/cases.json").read_text())["cases"]
-    )
-    with tarfile.open(results / "evidence/native-multitask.tar") as archive:
-        assert (
-            archive.extractfile("originals/native-multitask/report.json").read()
-            == (results / "originals/native-multitask/report.json").read_bytes()
-        )
-    (results / "consumer-cleanup.json").write_bytes(cleanup)
-    (results / "consumer-result.json").write_bytes(receipt)
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    assert (
-        json.loads((results / "stage-evidence.json").read_bytes())["attempts"][0]
-        == checkpoint["attempts"][0]
-    )
-
-
-def test_manifest_failure_keeps_prior_archive_until_complete_replacement(
-    staging, monkeypatch
-):
-    context, results, _index = staging
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    archive = results / "evidence/native-multitask.tar"
-    before = archive.read_bytes()
-    (results / "originals/native-multitask/report.json").write_text(
-        "changed public observation"
-    )
-    original = upgrade.lib.write_document
-
-    def fail_manifest(path, document):
-        if path.name == "native-multitask.manifest.json.partial":
-            raise OSError("injected manifest write failure")
-        return original(path, document)
-
-    monkeypatch.setattr(upgrade.lib, "write_document", fail_manifest)
-    with pytest.raises(OSError):
-        upgrade.stage_squad_evidence(context, results)
-    assert archive.read_bytes() == before
-    history = json.loads((results / "stage-evidence.json").read_bytes())
-    assert "injected manifest write failure" in str(history["attempts"][-1]["problems"])
-    monkeypatch.setattr(upgrade.lib, "write_document", original)
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    assert archive.read_bytes() != before
-
-
-@pytest.mark.parametrize("invalid", [b'{"inventories":', b'{"inventories":[]}'])
-def test_staging_preserves_invalid_restoration_inventory_across_retry(staging, invalid):
-    import tarfile
-
-    context, results, _index = staging
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    (results / "inventories.json").write_bytes(invalid)
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    assert (results / "inventories.json").read_bytes() == invalid
-    with tarfile.open(results / "evidence/consumer-restoration.tar") as archive:
-        assert archive.extractfile("inventories.json").read() == invalid
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    assert (results / "inventories.json").read_bytes() == invalid
-
-
-def test_invalid_inventory_refuses_cleanup_and_staging_without_erasing_history(
-    staging, monkeypatch
-):
-    import tarfile
-
-    context, results, _index = staging
-    assert upgrade.stage_squad_evidence(context, results) == 0
-    invalid = b'{"inventories": {"original-failed-cleanup":'
-    (results / "inventories.json").write_bytes(invalid)
-    (results / "consumer-cleanup.json").unlink()
-    monkeypatch.setattr(upgrade.lib, "verify_guest_identity", dict)
-    monkeypatch.setattr(upgrade.lib, "verify_sealed_inputs", lambda root: {})
-    monkeypatch.setattr(upgrade.lib, "guard", lambda root: {})
-    assert (
-        upgrade.run(
-            context,
-            "consumer-cleanup",
-            lambda _stage: pytest.fail(
-                "invalid history must be refused before writer observation"
-            ),
-            suite="epic-squad",
-        )
-        == 2
-    )
-    assert (results / "inventories.json").read_bytes() == invalid
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    assert (results / "inventories.json").read_bytes() == invalid
-    with tarfile.open(results / "evidence/consumer-restoration.tar") as archive:
-        assert archive.extractfile("inventories.json").read() == invalid
-    assert upgrade.stage_squad_evidence(context, results) == 2
-    with tarfile.open(results / "evidence/consumer-restoration.tar") as archive:
-        assert archive.extractfile("inventories.json").read() == invalid
-
-
-@pytest.mark.parametrize(
-    "failure", ["first-persist", "archive", "structured", "decode"]
-)
-@pytest.mark.parametrize(
-    "invalid", [b'{"inventories": {"original":', b'{"inventories": []}']
-)
-def test_driver_staging_failure_preserves_invalid_original_inventory(
-    staging, monkeypatch, failure, invalid
-):
-    import guest_main
-
-    context, results, _index = staging
-    monkeypatch.setenv("HAEPARI_PARENT_CONTEXT", "fixture")
-    monkeypatch.setattr(guest_main, "Context", lambda: context)
-    monkeypatch.setitem(sys.modules, "podway_upgrade", upgrade)
-    monkeypatch.setattr(upgrade.lib, "finish", podway_tests.finish)
-    monkeypatch.setattr(upgrade.lib, "load_inputs", lambda: context.inputs)
-    monkeypatch.setattr(upgrade.lib, "verify_guest_identity", dict)
-    monkeypatch.setattr(upgrade.lib, "verify_sealed_inputs", lambda root: {})
-    monkeypatch.setattr(upgrade.lib, "guard", lambda root: {})
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["guest_main.py", "--suite", "epic-squad", "--phase", "stage-evidence"],
-    )
-    assert guest_main.main() == 0
-    (results / "inventories.json").write_bytes(invalid)
-    original_write = upgrade.lib.write_document
-    original_archive = upgrade.lib.stage_evidence_archive
-
-    def fail_write(path, value):
-        if Path(path).name == "stage-evidence.json.partial":
-            raise OSError("first staging persist interrupted")
-        return original_write(path, value)
-
-    def fail_archive(*args, **kwargs):
-        if failure == "structured":
-            raise upgrade.lib.RecipeError("structured staging refusal")
-        if failure == "decode":
-            raise ValueError("staging decode refusal")
-        raise OSError("archive interrupted")
-
-    if failure == "first-persist":
-        monkeypatch.setattr(upgrade.lib, "write_document", fail_write)
-    else:
-        monkeypatch.setattr(upgrade.lib, "stage_evidence_archive", fail_archive)
-    assert guest_main.main() == 2
-    assert (results / "inventories.json").read_bytes() == invalid
-    result = json.loads((results / "result.json").read_bytes())
-    assert result["outcome"] == "incomplete"
-    assert result["consumer_cleanup"] == "unverified"
-    monkeypatch.setattr(upgrade.lib, "write_document", original_write)
-    monkeypatch.setattr(upgrade.lib, "stage_evidence_archive", original_archive)
-    assert guest_main.main() == 2
-    assert (results / "inventories.json").read_bytes() == invalid
-    assert (
-        upgrade.run(
-            context,
-            "consumer-cleanup",
-            lambda stage: pytest.fail("invalid history must refuse observation"),
-            suite="epic-squad",
-        )
-        == 2
-    )
-    assert (results / "inventories.json").read_bytes() == invalid
-
-
-def test_task211_historical_squad_case_inventory_keeps_its_own_suite():
-    historical = json.loads((VM / "fixtures/squad/cases.json").read_bytes())
-    channel = json.loads((VM / "fixtures/squad-channel/cases.json").read_bytes())
-    assert historical["schema"] != channel["schema"]
-    assert "resume-review-evidence" in channel["cases"]
-    assert (
-        "native-ee-no-channel-before-herdr"
-        in channel["cases"]["mixed-channel-delivery"]
-    )
-    assert (
-        "first-due-herdr-creates-invocation-channel"
-        in channel["cases"]["mixed-channel-delivery"]
-    )
-    registry = json.loads((VM / "host_suites.json").read_bytes())["suites"]
-    assert set(registry["epic-squad"]["manual"]["required_scenarios"]) == set(
-        historical["cases"]
-    )
-    assert registry["epic-squad"]["argv"] != registry["squad-channel"]["argv"]
+    auth_dir = tmp_path / "auth"
+    auth_dir.mkdir()
+    with pytest.raises(native_observation.ObservationError, match="auth/history"):
+        native_observation.collect_agy(auth_dir)
+    with pytest.raises(native_observation.ObservationError, match="auth/history"):
+        native_observation._safe_agy_file(conv, "history.sqlite3")

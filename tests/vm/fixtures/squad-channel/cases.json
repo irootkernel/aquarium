@@ -5,6 +5,7 @@
       "omitted-profiles-native",
       "both-exact-squad-packages",
       "two-members-and-validation",
+      "native-multitask-two-member-delivery",
       "te-to-panels",
       "single-ee-contribution",
       "native-result-recovery",
@@ -38,6 +39,7 @@
     "upstream-recovery": [
       "uncertain-post-original-readback",
       "uncertain-ack-original-readback",
+      "operation-recovery-same-handle",
       "body-pending-holds",
       "warning-committed-post-original-sequence",
       "zero-resend-of-settled-request",
@@ -52,6 +54,7 @@
       "first-member-pending-start-recovery",
       "member-successor-pending-start-recovery",
       "validation-successor-pending-start-recovery",
+      "handler-continuity-across-member-and-validation",
       "predecessor-archival-and-prepared-revision-zero",
       "separate-begin-same-uuid-and-ee",
       "resumable-stop-keeps-channel",
@@ -69,9 +72,34 @@
       "not-required-policy-placement-current-issues",
       "prior-applies-zero-new-provider-calls",
       "unguarded-validation-blocked",
+      "integration-closeout-commit-and-roadmap",
       "roadmap-original-pin-exact-postimage",
       "master-acceptance-conditional-grant-consumed-once",
       "native-and-mixed-reuse-original-ee"
+    ],
+    "correction-seams": [
+      "member-plan-correction-reuses-settled-work",
+      "mixed-correction-commit-after-finding",
+      "review-finding-routes-back-to-operator-only",
+      "invalid-inventory-preserved-on-stage-failure"
+    ],
+    "negative-evidence": [
+      "missing-or-tampered-evidence-blocks-closeout",
+      "failed-check-blocks-acceptance-without-fabrication",
+      "unverified-subagent-report-rejected"
+    ],
+    "candidate-finalization-recovery": [
+      "interrupted-finalization-resumes-same-operation",
+      "mixed-recovery-same-channel-and-handle",
+      "committed-work-preserved-without-duplicate-commit",
+      "consumer-restoration-bounds-preserved"
+    ],
+    "rendered-ui-consumer": [
+      "unchanged-filter-and-transition-reuse",
+      "changed-transition-destination-focus-state",
+      "browser-unavailable-before-and-during",
+      "documentation-no-impact",
+      "stale-or-authored-capture-refused"
     ],
     "retained-and-opt-out-upgrade": [
       "released-retained-session-binding-profile-results",
@@ -79,6 +107,84 @@
       "opt-out-zero-podway-and-managed-effects",
       "separate-fresh-gen2-fixture"
     ]
+  },
+  "consolidated_from": {
+    "epic-squad:native-multitask": {
+      "case": "native-packaged-squad",
+      "checks": [
+        "two-members-and-validation",
+        "native-multitask-two-member-delivery"
+      ]
+    },
+    "epic-squad:operation-recovery": {
+      "case": "upstream-recovery",
+      "checks": [
+        "operation-recovery-same-handle",
+        "zero-resend-of-settled-request"
+      ]
+    },
+    "epic-squad:integration-closeout": {
+      "case": "review-and-record-only-closeout",
+      "checks": [
+        "integration-closeout-commit-and-roadmap",
+        "roadmap-original-pin-exact-postimage"
+      ]
+    },
+    "epic-squad:handler-continuity": {
+      "case": "successor-and-resume",
+      "checks": [
+        "handler-continuity-across-member-and-validation",
+        "separate-begin-same-uuid-and-ee"
+      ]
+    },
+    "epic-squad:mixed-correction-commit": {
+      "case": "correction-seams",
+      "checks": [
+        "mixed-correction-commit-after-finding",
+        "member-plan-correction-reuses-settled-work"
+      ]
+    },
+    "epic-squad:mixed-recovery": {
+      "case": "candidate-finalization-recovery",
+      "checks": [
+        "mixed-recovery-same-channel-and-handle",
+        "interrupted-finalization-resumes-same-operation"
+      ]
+    },
+    "epic-squad:correction-seams": {
+      "case": "correction-seams",
+      "checks": [
+        "member-plan-correction-reuses-settled-work",
+        "review-finding-routes-back-to-operator-only",
+        "invalid-inventory-preserved-on-stage-failure"
+      ]
+    },
+    "epic-squad:negative-evidence": {
+      "case": "negative-evidence",
+      "checks": [
+        "missing-or-tampered-evidence-blocks-closeout",
+        "failed-check-blocks-acceptance-without-fabrication",
+        "unverified-subagent-report-rejected"
+      ]
+    },
+    "epic-squad:candidate-finalization-recovery": {
+      "case": "candidate-finalization-recovery",
+      "checks": [
+        "interrupted-finalization-resumes-same-operation",
+        "committed-work-preserved-without-duplicate-commit",
+        "consumer-restoration-bounds-preserved"
+      ]
+    },
+    "epic-role-procedures:rendered-ui-consumer": {
+      "case": "rendered-ui-consumer",
+      "checks": [
+        "unchanged-filter-and-transition-reuse",
+        "changed-transition-destination-focus-state",
+        "browser-unavailable-before-and-during",
+        "documentation-no-impact",
+        "stale-or-authored-capture-refused"
+      ]
+    }
   },
   "fixture": {
     "docs/roadmap/README.md": "# Roadmap\n\n## Status Definitions\n\n- Planned: Approved work that has yet to start.\n- In Progress: Work currently underway.\n- Completed: Accepted work with its completion evidence.\n\n## Epic Summary\n\n| Epic | Title | Status |\n| --- | --- | --- |\n| EPIC-001 | [List and details](#epic-001-list-and-details) | Planned |\n\n## EPIC-001: List and details\n\nStatus: Planned\n\nThe List filter limits the visible names. Details opens the selected destination and shows the corresponding name.\n\n| Task | Scope | Status |\n| --- | --- | --- |\n| TASK-001 | List filter | Planned |\n| TASK-002 | Details navigation | Planned |\n| TASK-003 | Record-only closeout | Planned |\n",

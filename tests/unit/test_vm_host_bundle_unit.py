@@ -27,7 +27,11 @@ GUEST_CONTEXT = {
     "guest_home": "/Users/synthetic",
     "guest_path": "/Users/synthetic/.local/bin:/usr/bin:/bin",
     "guest_python": "/Users/synthetic/.local/share/uv/python/synthetic/bin/python3.14",
+    "guest_host": "agy",
+    "guest_agy": "/Users/synthetic/.local/bin/agy",
+    "guest_claude": "/Users/synthetic/.local/bin/claude",
     "guest_codex": "/Users/synthetic/.local/bin/codex",
+    "guest_zcode": "/Users/synthetic/.local/bin/zcode",
     "guest_podway": "/Users/synthetic/.local/bin/podway",
     "guest_marketplace_name": "synthetic-market",
 }
@@ -70,6 +74,11 @@ class HostBundleTest(unittest.TestCase):
         (plugin / "plugin.json").write_text(
             '{"name": "aquarium", "version": "0.1.21"}\n'
         )
+        agy_plugin = cls.repository / "plugins/aquarium/.antigravity-plugin"
+        agy_plugin.mkdir(parents=True)
+        (agy_plugin / "plugin.json").write_text(
+            '{"name": "aquarium", "version": "0.1.21"}\n'
+        )
         status = cls.repository / "plugins/aquarium/tools/aquarium-status"
         status.mkdir(parents=True)
         (status / "install.py").write_text("# synthetic installer\n")
@@ -92,16 +101,12 @@ class HostBundleTest(unittest.TestCase):
         (cls.harness / "scenarios/sorage-adoption.md").write_text("Sorage cases\n")
         (cls.harness / "scenarios/mulgae-adoption.md").write_text("Mulgae cases\n")
         (cls.harness / "scenarios/project-setup.md").write_text("Project setup cases\n")
-        (cls.harness / "scenarios/haepari-combination.md").write_text(
-            "Combination cases\n"
-        )
-        (cls.harness / "scenarios/epic-squad.md").write_text("native Squad cases\n")
         (cls.harness / "herdr_runtimes.py").write_text("# sealed Herdr recipe\n")
         (cls.harness / "scenarios/herdr-runtimes.md").write_text("Herdr cases\n")
-        (cls.harness / "scenarios/epic-role-procedures.md").write_text(
-            "Handler cases\n"
+        (cls.harness / "scenarios/squad-channel.md").write_text("Squad channel cases\n")
+        (cls.harness / "scenarios/four-host-qualification.md").write_text(
+            "Four-host qualification cases\n"
         )
-        (cls.harness / "scenarios/role-foundations.md").write_text("foundation cases\n")
         (cls.harness / "scenarios/release-orchestration.md").write_text(
             "release role cases\n"
         )
@@ -148,14 +153,32 @@ class HostBundleTest(unittest.TestCase):
             json.dumps({"name": "aquarium", "version": f"0.1.21-dev.{sha12}"}, indent=2)
             + "\n"
         )
+        agy_prebuilt = cls.artifact.parent / "host-artifacts/agy/plugin"
+        shutil.copytree(cls.artifact / "plugins/aquarium", agy_prebuilt)
+        (agy_prebuilt / ".antigravity-plugin").mkdir(parents=True, exist_ok=True)
+        (agy_prebuilt / ".antigravity-plugin/plugin.json").write_text(
+            json.dumps({"name": "aquarium", "version": f"0.1.21-dev.{sha12}"}, indent=2)
+            + "\n"
+        )
+        cls.module = load_module("vm_host_bundle_unit", BUNDLE_PATH)
+        cls.module.HARNESS_ROOT = cls.harness
+        builder = cls.module._load_candidate_artifact()
         cls.manifest = {
             "schema": "aquarium-dev-artifact-manifest/v1",
             "git_sha": cls.git_sha,
             "development_version": f"v0.1.21-dev.{sha12}",
             "artifact_path": "marketplace",
+            "host_artifacts": {
+                "agy": {
+                    "schema": "aquarium-dev-artifact-manifest/v1",
+                    "git_sha": cls.git_sha,
+                    "development_version": f"v0.1.21-dev.{sha12}",
+                    "artifact_kind": "agy-plugin",
+                    "artifact_path": "plugin",
+                    "sha256": builder.artifact_digest(agy_prebuilt),
+                }
+            },
         }
-        cls.module = load_module("vm_host_bundle_unit", BUNDLE_PATH)
-        cls.module.HARNESS_ROOT = cls.harness
         cls.context_path = cls.work / "guest-context.json"
         cls.context_path.write_text(json.dumps(GUEST_CONTEXT))
 
@@ -179,12 +202,9 @@ class HostBundleTest(unittest.TestCase):
             in {
                 "all",
                 "podway-upgrade",
-                "epic-squad",
-                "epic-role-procedures",
                 "release-acceptance",
                 "release-orchestration",
-                "haepari-combination",
-                "role-foundations",
+                "four-host-qualification",
             }
             and "baseline_profile" not in overrides
         ):
@@ -196,18 +216,14 @@ class HostBundleTest(unittest.TestCase):
                     "PODWAY_RELEASE_FILES",
                     {
                         "podway-upgrade",
-                        "epic-squad",
-                        "epic-role-procedures",
                         "release-acceptance",
                         "release-orchestration",
-                        "haepari-combination",
-                        "role-foundations",
                     },
                 ),
                 (
                     "podway_previous_release",
                     "PODWAY_PREVIOUS_RELEASE_FILES",
-                    {"podway-upgrade", "all", "epic-role-procedures"},
+                    {"podway-upgrade", "all"},
                 ),
             ):
                 if suite not in suites or argument in overrides:
@@ -221,397 +237,8 @@ class HostBundleTest(unittest.TestCase):
                     hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
                 parameters[argument] = release
                 patches.enter_context(mock.patch.object(self.module, inventory, hashes))
-            if (
-                suite in {"all", "haepari-combination"}
-                and "combination_profile" not in overrides
-            ):
-                profile, source = self.combination(
-                    parameters["baseline_profile"], parameters["podway_release"]
-                )
-                parameters.update(combination_profile=profile, combination_input=source)
             record = self.module.build_bundle(**parameters)
         return run_dir, record
-
-    def combination(self, baseline, podway_release):
-        document = json.loads(baseline.read_text())
-        components = {row["name"]: row for row in document["components"]}
-        if "guest-python" not in components:
-            document["components"].append(
-                {
-                    "name": "guest-python",
-                    "role": "guest",
-                    "installation_scope": "guest-path",
-                    "version": "3.14.8",
-                }
-            )
-        source = Path(tempfile.mkdtemp(dir=self.work)).resolve()
-        for name, relative in self.module.combination_binary_paths("0.1.0").items():
-            path = source / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("synthetic " + name)
-            path.chmod(0o755)
-            digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-            if name == "haepari":
-                components[name]["executable_sha256"] = digest
-                components[name]["controller_service"]["binary_sha256"] = digest
-                document_baseline = json.loads(baseline.read_text())
-                row = next(
-                    row
-                    for row in document_baseline["components"]
-                    if row["name"] == name
-                )
-                row.update(components[name])
-                baseline.write_text(json.dumps(document_baseline))
-            else:
-                row = {
-                    "name": name,
-                    "role": "guest",
-                    "installation_scope": "guest-path",
-                    "executable_sha256": digest,
-                    "pin": {"commit": "a" * 40},
-                }
-                document["components"].append(row)
-        for name in self.module.COMBINATION_SKILLS:
-            path = source / "skills" / name
-            path.mkdir(parents=True)
-            (path / "SKILL.md").write_text("synthetic " + name)
-            skill = {
-                "name": name,
-                "installation_scope": "shared-agents-skills",
-                "sha256": self.module.skill_tree_digest_from_directory(path),
-                "digest_algorithm": "aquarium-skill-tree-sha256/v1",
-            }
-            if name == "use-haepari":
-                components["haepari"]["skill_tree"] = skill
-                document_baseline = json.loads(baseline.read_text())
-                next(
-                    row
-                    for row in document_baseline["components"]
-                    if row["name"] == "haepari"
-                )["skill_tree"] = skill
-                baseline.write_text(json.dumps(document_baseline))
-            else:
-                document["components"].append(
-                    {
-                        "name": name,
-                        "role": "guest",
-                        "installation_scope": "shared-agents-skills",
-                        "pin": {"commit": "a" * 40},
-                        "skill_tree": skill,
-                    }
-                )
-        # Use the same release derivation as existing fixtures to create the
-        # expected private profile without copying any real installed tool.
-        sandbox = source.parent / (source.name + "-podway")
-        self.module.seal_podway_release(podway_release, sandbox, document)
-        shutil.rmtree(sandbox)
-        document["profile_id"] = "proposed-stable-synthetic-combination"
-        profile = source.parent / (source.name + "-profile.json")
-        profile.write_text(json.dumps(document))
-        return profile, source
-
-    def slim_combination(self, run):
-        raw = run / "bundle/dependencies/combination"
-        profile = run / "bundle/profile/combination-original.json"
-        components = {
-            row["name"]: row for row in json.loads(profile.read_text())["components"]
-        }
-        slim = Path(tempfile.mkdtemp(dir=self.work)).resolve()
-        shutil.copytree(raw / "skills", slim / "skills")
-        custody = "/Users/synthetic/haepari-artifact-custody/task100-unit"
-        tools = {}
-        delivery = {}
-        for name, relative in self.module.combination_binary_paths("0.1.0").items():
-            component = components[name]
-            row = {
-                "binary_sha256": component["executable_sha256"].removeprefix("sha256:"),
-                "binary_bytes": (raw / relative).stat().st_size,
-                "source_commit": component.get("provenance", {}).get("tag_commit")
-                or component.get("pin", {}).get("commit"),
-            }
-            if name in {"haepari", "sorage"}:
-                url = (
-                    "https://github.com/irootkernel/haepari/releases/download/v0.1.0/haepari-0.1.0-darwin-arm64.tar.gz"
-                    if name == "haepari"
-                    else self.module.SORAGE_COMBINATION_URL
-                )
-                delivery[name] = {
-                    **row,
-                    "mode": "official-download",
-                    "url": url,
-                    "checksum_url": url + ".sha256",
-                    "download_sha256": component.get("archive_sha256")
-                    if name == "haepari"
-                    else row["binary_sha256"],
-                    "member": "haepari-0.1.0-darwin-arm64/haepari"
-                    if name == "haepari"
-                    else None,
-                }
-            else:
-                tools[name] = row
-                delivery[name] = {
-                    **row,
-                    "mode": "guest-custody",
-                    "custody_root": custody,
-                    "manifest_file": "custody-manifest.json",
-                }
-        manifest = slim / "custody-manifest.json"
-        manifest.write_text(json.dumps({"custody_root": custody, "tools": tools}))
-        digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        for row in delivery.values():
-            if row["mode"] == "guest-custody":
-                row["manifest_sha256"] = digest
-        (slim / "delivery.json").write_text(json.dumps(delivery))
-        return profile, slim
-
-    def test_slim_delivery_seals_declarations_and_full_skills_without_raw_binaries(
-        self,
-    ):
-        run, _ = self.build("haepari-combination", mode="manual")
-        profile, slim = self.slim_combination(run)
-        loaded = self.module.load_combination(profile, slim)
-        self.assertEqual(
-            set(self.module.combination_binary_paths("0.1.0")), set(loaded["delivery"])
-        )
-        self.assertFalse(
-            any(
-                name.startswith(("bin/", "official/", "containers/"))
-                for name in loaded["files"]
-            )
-        )
-        new, _ = self.build(
-            "haepari-combination",
-            mode="manual",
-            baseline_profile=run / "bundle/profile/stable.json",
-            combination_profile=profile,
-            combination_input=slim,
-        )
-        inputs = json.loads((new / "bundle/harness/inputs.json").read_text())
-        self.assertEqual(loaded["delivery"], inputs["combination"]["delivery"])
-        self.assertEqual(
-            json.loads(profile.read_text())["components"],
-            json.loads((new / "bundle/profile/combination-original.json").read_text())[
-                "components"
-            ],
-        )
-
-    def test_slim_delivery_rejects_invalid_pins_urls_and_unsealed_custody(self):
-        run, _ = self.build("haepari-combination", mode="manual")
-        for fault in ("binary", "source", "url", "manifest"):
-            with self.subTest(fault=fault):
-                profile, slim = self.slim_combination(run)
-                path = slim / "delivery.json"
-                delivery = json.loads(path.read_text())
-                if fault == "binary":
-                    delivery["mulgae"]["binary_sha256"] = "a" * 64
-                elif fault == "source":
-                    delivery["sanho"]["source_commit"] = "b" * 40
-                elif fault == "url":
-                    delivery["sorage"]["url"] = "https://example.invalid/artifact"
-                else:
-                    delivery["gaori"]["manifest_sha256"] = "c" * 64
-                path.write_text(json.dumps(delivery))
-                with self.assertRaises(self.module.BundleError):
-                    self.module.load_combination(profile, slim)
-
-    def test_combination_uses_selected_haepari_release(self):
-        run, _ = self.build("haepari-combination", mode="manual")
-        profile, slim = self.slim_combination(run)
-        document = json.loads(profile.read_text())
-        haepari = next(
-            row for row in document["components"] if row["name"] == "haepari"
-        )
-        haepari["version"] = "0.1.1"
-        haepari["provenance"]["release_tag"] = "v0.1.1"
-        haepari["provenance"]["tag_commit"] = "c" * 40
-        haepari["archive_sha256"] = haepari["provenance"]["archive_sha256"] = "d" * 64
-        haepari["controller_service"]["plan"]["schema"] = (
-            "haepari.release-service-plan/v2"
-        )
-        profile.write_text(json.dumps(document))
-        path = slim / "delivery.json"
-        delivery = json.loads(path.read_text())
-        legacy = delivery["haepari"]
-        url = "https://github.com/irootkernel/haepari/releases/download/v0.1.1/haepari-0.1.1-darwin-arm64.tar.gz"
-        selected = {
-            **legacy,
-            "url": url,
-            "checksum_url": url + ".sha256",
-            "download_sha256": "d" * 64,
-            "member": "haepari-0.1.1-darwin-arm64/haepari",
-            "source_commit": "c" * 40,
-        }
-        delivery["haepari"] = selected
-        path.write_text(json.dumps(delivery))
-        self.assertEqual(
-            self.module.load_combination(profile, slim)["delivery"]["haepari"], selected
-        )
-        for field in (
-            "url",
-            "checksum_url",
-            "member",
-            "download_sha256",
-            "source_commit",
-            "binary_sha256",
-        ):
-            with self.subTest(field=field):
-                delivery["haepari"] = {**selected, field: "mismatch"}
-                path.write_text(json.dumps(delivery))
-                with self.assertRaises(self.module.BundleError):
-                    self.module.load_combination(profile, slim)
-        delivery["haepari"] = legacy
-        path.write_text(json.dumps(delivery))
-        with self.assertRaises(self.module.BundleError):
-            self.module.load_combination(profile, slim)
-
-    def test_slim_delivery_refuses_malformed_json_and_wrong_object_shapes(self):
-        run, _ = self.build("haepari-combination", mode="manual")
-        for fault in (
-            "delivery-json",
-            "delivery-object",
-            "delivery-row",
-            "custody-json",
-            "custody-object",
-            "custody-tools",
-            "custody-row",
-        ):
-            with self.subTest(fault=fault):
-                profile, slim = self.slim_combination(run)
-                path = slim / "delivery.json"
-                delivery = json.loads(path.read_text())
-                if fault == "delivery-json":
-                    path.write_text("{")
-                elif fault == "delivery-object":
-                    path.write_text("[]")
-                elif fault == "delivery-row":
-                    delivery["mulgae"] = []
-                    path.write_text(json.dumps(delivery))
-                else:
-                    manifest = slim / "custody-manifest.json"
-                    value = json.loads(manifest.read_text())
-                    if fault == "custody-json":
-                        manifest.write_text("{")
-                    elif fault == "custody-object":
-                        manifest.write_text("[]")
-                    else:
-                        if fault == "custody-tools":
-                            value["tools"] = []
-                        else:
-                            value["tools"]["mulgae"] = []
-                        manifest.write_text(json.dumps(value))
-                    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-                    for row in delivery.values():
-                        if row["mode"] == "guest-custody":
-                            row["manifest_sha256"] = digest
-                    path.write_text(json.dumps(delivery))
-                with self.assertRaises(self.module.BundleError):
-                    self.module.load_combination(profile, slim)
-
-    def test_slim_delivery_rejects_raw_duplicate_payload_and_modified_skill(self):
-        run, _ = self.build("haepari-combination", mode="manual")
-        for fault in ("payload", "skill"):
-            with self.subTest(fault=fault):
-                profile, slim = self.slim_combination(run)
-                if fault == "payload":
-                    (slim / "bin").mkdir()
-                    (slim / "bin/mulgae").write_text("undeclared duplicate")
-                else:
-                    (slim / "skills/use-gaori/reference-extra.md").write_text(
-                        "unmatched full tree"
-                    )
-                with self.assertRaises(self.module.BundleError):
-                    self.module.load_combination(profile, slim)
-
-    def test_combination_requires_both_explicit_inputs(self):
-        with self.assertRaisesRegex(
-            self.module.BundleError, "profile and complete input"
-        ):
-            self.build("haepari-combination", mode="manual", combination_profile=None)
-
-    def test_combination_seals_full_inputs_and_separate_host_provenance(self):
-        run, record = self.build("haepari-combination", mode="manual")
-        inputs = json.loads((run / "bundle/harness/inputs.json").read_text())
-        profile = json.loads(
-            (run / "bundle/profile/combination-candidate.json").read_text()
-        )
-        self.assertEqual([], load_validator().validate_profile(profile))
-        self.assertEqual(
-            {"product_absent", "prior_version"},
-            {state["kind"] for state in profile["starting_states"]},
-        )
-        self.assertEqual(
-            inputs["combination"]["candidate_profile_sha256"],
-            hashlib.sha256(
-                (run / "bundle/profile/combination-candidate.json").read_bytes()
-            ).hexdigest(),
-        )
-        for relative, digest in inputs["combination"]["files"].items():
-            self.assertEqual(
-                digest,
-                hashlib.sha256(
-                    (run / "bundle/dependencies/combination" / relative).read_bytes()
-                ).hexdigest(),
-            )
-        self.assertEqual(
-            {
-                "host_bundle.py",
-                "host_wrapper.py",
-                "host_suites.json",
-                "candidate_artifact.py",
-            },
-            set(inputs["host_harness_sha256"]),
-        )
-        spec = json.loads((run / record["jobs"][0]["spec"]).read_text())
-        self.assertEqual(profile["profile_id"], spec["environment"]["profile_id"])
-        self.assertNotIn(
-            "results/haepari-combination/q-result.json",
-            spec["workload"]["required_outputs"],
-        )
-
-    def test_combination_refuses_changed_binary_skill_and_unsafe_members(self):
-        for fault in ("binary", "skill-reference", "symlink", "missing-component"):
-            with self.subTest(fault=fault):
-                run, _record = self.build("haepari-combination", mode="manual")
-                source = run / "bundle/dependencies/combination"
-                profile = run / "bundle/profile/combination-original.json"
-                if fault == "binary":
-                    (source / "bin/gaori").write_text("other candidate")
-                elif fault == "skill-reference":
-                    (source / "skills/use-gaori/unpinned-reference.md").write_text(
-                        "changed complete tree"
-                    )
-                elif fault == "symlink":
-                    (source / "foreign-link").symlink_to(source / "bin/gaori")
-                else:
-                    document = json.loads(profile.read_text())
-                    document["components"] = [
-                        row
-                        for row in document["components"]
-                        if row["name"] != "use-gaori-status"
-                    ]
-                    profile.write_text(json.dumps(document))
-                with self.assertRaises(self.module.BundleError):
-                    self.module.load_combination(profile, source)
-
-    def test_combination_consumes_current_explicit_codex_version(self):
-        baseline = self.baseline()
-        document = json.loads(baseline.read_text())
-        next(row for row in document["components"] if row["name"] == "codex")[
-            "version"
-        ] = "0.167.2"
-        baseline.write_text(json.dumps(document))
-        run, _record = self.build(
-            "haepari-combination", mode="manual", baseline_profile=baseline
-        )
-        profile = json.loads(
-            (run / "bundle/profile/combination-candidate.json").read_text()
-        )
-        self.assertEqual(
-            "0.167.2",
-            next(row for row in profile["components"] if row["name"] == "codex")[
-                "version"
-            ],
-        )
 
     def test_baseline_still_requires_released_plugin_provenance(self):
         profile = self.baseline()
@@ -701,9 +328,9 @@ class HostBundleTest(unittest.TestCase):
     def test_upgrade_suites_require_explicit_released_baseline(self):
         for suite in (
             "podway-upgrade",
-            "epic-squad",
             "release-acceptance",
             "release-orchestration",
+            "four-host-qualification",
         ):
             with self.subTest(suite=suite), self.assertRaises(self.module.BundleError):
                 self.build(suite, mode="manual", baseline_profile=None)
@@ -780,137 +407,183 @@ class HostBundleTest(unittest.TestCase):
         with self.assertRaises(self.module.BundleError):
             self.build(suite="release-acceptance", mode="manual", podway_release=None)
 
-    def test_role_foundations_seals_manual_entrypoint_and_refuses_invalid_inputs(self):
-        clean = Path(tempfile.mkdtemp(prefix="role-bundle-", dir=self.work))
+    def test_host_neutral_probes_and_agy_default_host_context(self):
+        neutral_context = {
+            key: value
+            for key, value in GUEST_CONTEXT.items()
+            if key
+            not in {
+                "guest_host",
+                "guest_agy",
+                "guest_claude",
+                "guest_codex",
+                "guest_zcode",
+            }
+        }
+        neutral_path = self.work / "guest-context-neutral.json"
+        neutral_path.write_text(json.dumps(neutral_context))
+        for probe in ("guard-failure-probe", "immutability-probe", "vm-blocked-probe"):
+            with self.subTest(probe=probe):
+                run_dir, _record = self.build(probe, context_path=neutral_path)
+                spec = json.loads((run_dir / "spec-0.json").read_text())
+                env = spec["workload"]["environment"]
+                self.assertEqual(env["AQUARIUM_GUEST_HOST"], "agy")
+                for key in (
+                    "AQUARIUM_GUEST_AGY",
+                    "AQUARIUM_GUEST_CLAUDE",
+                    "AQUARIUM_GUEST_CODEX",
+                    "AQUARIUM_GUEST_ZCODE",
+                ):
+                    self.assertNotIn(key, env)
+        with self.assertRaisesRegex(self.module.BundleError, "guest_agy is required"):
+            self.build("install", context_path=neutral_path)
+        for invalid_host in ("invalid", "claude", "zcode"):
+            bad_host = self.work / f"guest-context-bad-host-{invalid_host}.json"
+            bad_host.write_text(
+                json.dumps({**neutral_context, "guest_host": invalid_host})
+            )
+            with (
+                self.subTest(guest_host=invalid_host),
+                self.assertRaisesRegex(self.module.BundleError, "guest_host must be"),
+            ):
+                self.build("guard-failure-probe", context_path=bad_host)
+
+    def test_four_host_qualification_requires_all_four_hosts_and_clean_checkout(self):
+        clean = Path(tempfile.mkdtemp(prefix="four-host-bundle-", dir=self.work))
         self.module._git(
             self.repository, "clone", "-q", str(self.repository), str(clean)
         )
-        self.module._git(clean, "config", "status.showUntrackedFiles", "no")
-        harness = clean / "tests/vm/recipes"
-        ignored = harness / ".omc/local.txt"
-        ignored.parent.mkdir()
-        ignored.write_text("ignored fixture\n")
-        hidden = harness / "guest_main.py"
-        committed = hidden.read_bytes()
-        self.module._git(
-            clean,
-            "update-index",
-            "--assume-unchanged",
-            "tests/vm/recipes/guest_main.py",
-        )
-        hidden.write_bytes(b"# hidden worktree change\n")
-        self.assertEqual(
-            self.module._git(
-                clean, "status", "--porcelain=v1", "--untracked-files=all"
-            ),
-            "",
-        )
-        with mock.patch.object(self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"):
-            run, record = self.build(
-                "role-foundations", mode="manual", repository=clean
-            )
-            spec = json.loads((run / "spec-0.json").read_text())
-            bundle = run / "bundle"
-            inputs = json.loads((bundle / "harness/inputs.json").read_text())
-            self.assertIs(inputs["candidate"]["dirty_harness_snapshot"], False)
-            sealed = bundle / "harness/tests/vm/recipes"
-            self.assertEqual((sealed / hidden.name).read_bytes(), committed)
-            self.assertFalse((sealed / ".omc").exists())
-            self.assertEqual(record["declared_suites"], ["role-foundations"])
-            self.assertEqual(spec["mode"], "manual")
-            self.assertEqual(
-                spec["effects"],
-                {
-                    "mode": "live",
-                    "authorization_reference": "epic-042-task193-explicit-vm-test-authority",
-                },
-            )
-            self.assertEqual(
-                spec["workload"]["argv"],
-                [
-                    "/bin/sh",
-                    "tests/vm/recipes/guest_entry.sh",
-                    "--suite",
-                    "role-foundations",
-                    "--phase",
-                    "prepare",
-                ],
-            )
-            manual = spec["manual"]
-            self.assertEqual(
-                manual["required_scenarios"],
-                [
-                    "legacy-non-regression",
-                    "document-update-discovery",
-                    "installed-role-helper",
-                    "scoped-design",
-                ],
-            )
-            self.assertIn(manual["scenario_document"], spec["input"]["selected_files"])
-            self.assertIn(
-                "harness/tests/vm/recipes/guest_entry.sh",
-                spec["input"]["selected_files"],
-            )
-            self.assertIn(
-                "profile/podway-candidate.json", spec["input"]["selected_files"]
-            )
-            self.assertEqual(
-                {Path(path).name for path in spec["workload"]["required_outputs"]},
-                {
-                    "prepared.json",
-                    "fixture.json",
-                    "legacy-baseline.json",
-                    "candidate.json",
-                    "legacy-non-regression.json",
-                    "document-update-discovery.json",
-                    "installed-role-helper.json",
-                    "scoped-design.json",
-                    "stage-evidence.json",
-                    "consumer-cleanup.json",
-                    "inventories.json",
-                    "result.json",
-                },
-            )
-            for argument in ("baseline_profile", "podway_release"):
-                with (
-                    self.subTest(argument=argument),
-                    self.assertRaises(self.module.BundleError),
-                ):
-                    self.build(
-                        "role-foundations",
-                        mode="manual",
-                        repository=clean,
-                        **{argument: None},
-                    )
-            profile = self.baseline()
-            baseline = json.loads(profile.read_text())
-            podway = next(
-                row for row in baseline["components"] if row["name"] == "podway"
-            )
-            podway.update(version="v0.2.17", executable_sha256="sha256:" + "0" * 64)
-            profile.write_text(json.dumps(baseline))
-            with self.assertRaisesRegex(
-                self.module.BundleError, "matching sealed Podway"
+        host_artifacts_dir = self.artifact.parent / "host-artifacts"
+        builder = self.module._load_candidate_artifact()
+        four_host_entries: dict[str, dict[str, str]] = {
+            "agy": dict(self.manifest["host_artifacts"]["agy"])
+        }
+        for host in ("claude", "codex", "zcode"):
+            d = host_artifacts_dir / host / "marketplace"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "marker.txt").write_text(f"sealed-{host}\n")
+            four_host_entries[host] = {
+                "schema": "aquarium-dev-artifact-manifest/v1",
+                "git_sha": self.git_sha,
+                "development_version": self.manifest["development_version"],
+                "artifact_kind": f"{host}-plugin",
+                "artifact_path": "marketplace",
+                "sha256": builder.artifact_digest(d),
+            }
+        four_manifest = {**self.manifest, "host_artifacts": four_host_entries}
+        try:
+            with mock.patch.object(
+                self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"
             ):
-                self.build(
-                    "role-foundations",
+                run_dir, record = self.build(
+                    "four-host-qualification",
                     mode="manual",
                     repository=clean,
-                    baseline_profile=profile,
+                    artifact_manifest=four_manifest,
                 )
-            declarations = self.module.load_suites()
-            declarations["suites"]["role-foundations"]["authorization_reference"] = ""
-            with (
-                mock.patch.object(
-                    self.module, "load_suites", return_value=declarations
-                ),
-                self.assertRaisesRegex(
-                    self.module.BundleError, "authorization_reference is required"
-                ),
+                self.assertEqual(record["declared_suites"], ["four-host-qualification"])
+                spec = json.loads((run_dir / "spec-0.json").read_text())
+                self.assertEqual(spec["mode"], "manual")
+                self.assertEqual(
+                    spec["manual"]["required_scenarios"],
+                    [
+                        "four-host-coexistence-discovery",
+                        "prior-edition-replacement",
+                        "commit-gate-enforcement",
+                        "direct-execution",
+                        "delegated-execution",
+                        "zero-drift-restoration",
+                    ],
+                )
+                inputs_doc = json.loads(
+                    (run_dir / "bundle/harness/inputs.json").read_text()
+                )
+                for host in ("claude", "codex", "zcode"):
+                    self.assertIn(
+                        f"host-artifacts/{host}/marketplace/marker.txt",
+                        spec["input"]["selected_files"],
+                    )
+                for host in ("agy", "claude", "codex", "zcode"):
+                    self.assertIn(host, inputs_doc["host_artifact_tree_sha256"])
+                # F1: Prebuilt manifest host_artifacts `sha256` mismatch AND missing host entry fail closed.
+                bad_sha_manifest = {
+                    **four_manifest,
+                    "host_artifacts": {
+                        **four_host_entries,
+                        "agy": {
+                            **four_host_entries["agy"],
+                            "sha256": "sha256:" + "0" * 64,
+                        },
+                    },
+                }
+                with self.assertRaisesRegex(
+                    self.module.BundleError, "digest differs from manifest"
+                ):
+                    self.build(
+                        "four-host-qualification",
+                        mode="manual",
+                        repository=clean,
+                        artifact_manifest=bad_sha_manifest,
+                    )
+                missing_entry_manifest = {
+                    **four_manifest,
+                    "host_artifacts": {
+                        k: v for k, v in four_host_entries.items() if k != "zcode"
+                    },
+                }
+                with self.assertRaisesRegex(
+                    self.module.BundleError, "missing host_artifacts entries for: zcode"
+                ):
+                    self.build(
+                        "four-host-qualification",
+                        mode="manual",
+                        repository=clean,
+                        artifact_manifest=missing_entry_manifest,
+                    )
+                missing_one = dict(GUEST_CONTEXT)
+                del missing_one["guest_zcode"]
+                missing_path = self.work / "guest-context-missing-zcode.json"
+                missing_path.write_text(json.dumps(missing_one))
+                with self.assertRaisesRegex(
+                    self.module.BundleError, "all four host binaries"
+                ):
+                    self.build(
+                        "four-host-qualification",
+                        mode="manual",
+                        repository=clean,
+                        context_path=missing_path,
+                        artifact_manifest=four_manifest,
+                    )
+                shutil.rmtree(host_artifacts_dir / "zcode")
+                with self.assertRaisesRegex(self.module.BundleError, "missing: zcode"):
+                    self.build(
+                        "four-host-qualification",
+                        mode="manual",
+                        repository=clean,
+                        artifact_manifest=four_manifest,
+                    )
+            with self.assertRaisesRegex(
+                self.module.BundleError, "clean exact candidate"
             ):
-                self.build("role-foundations", mode="manual", repository=clean)
-        with self.assertRaisesRegex(self.module.BundleError, "clean exact candidate"):
-            self.build("role-foundations", mode="manual")
+                self.build(
+                    "four-host-qualification",
+                    mode="manual",
+                    artifact_manifest=four_manifest,
+                )
+        finally:
+            for host in ("claude", "codex", "zcode"):
+                shutil.rmtree(host_artifacts_dir / host, ignore_errors=True)
+
+    def test_prebuilt_agy_requires_sealed_agy_host_artifact(self):
+        # L1 prebuilt path: missing host-artifacts/agy fails closed for guest_host=agy.
+        isolated = self.work / "prebuilt-no-agy/marketplace"
+        shutil.copytree(self.artifact, isolated)
+        with self.assertRaisesRegex(
+            self.module.BundleError, "guest_host=agy requires sealed host-artifacts"
+        ):
+            self.build(
+                "install", artifact_dir=isolated, artifact_manifest=self.manifest
+            )
 
     def test_build_seals_inputs_and_builds_v2_specs(self):
         run_dir, record = self.build()
@@ -1025,13 +698,13 @@ class HostBundleTest(unittest.TestCase):
 
     def test_all_keeps_podway_upgrade_profile_separate(self):
         registry = self.module.load_suites()["suites"]
+        self.assertEqual(len(registry), 17)
         excluded = {
-            "epic-role-procedures",
             "squad-channel",
             "mulgae-adoption",
             "herdr-runtimes",
+            "four-host-qualification",
         }
-        authority = "epic-043-task220-explicit-vm-test-authority"
         release = Path(
             tempfile.mkdtemp(prefix="release-input-", dir=self.work)
         ).resolve()
@@ -1070,48 +743,24 @@ class HostBundleTest(unittest.TestCase):
                     clean, "status", "--porcelain=v1", "--untracked-files=all"
                 ),
             )
-            for selection in ("role-foundations", "all"):
-                with (
-                    self.subTest(selection=selection),
-                    mock.patch.object(
-                        self.module,
-                        "_materialize_tree_at",
-                        wraps=self.module._materialize_tree_at,
-                    ) as materialize,
-                    self.assertRaisesRegex(
-                        self.module.BundleError, "clean exact candidate"
-                    ),
-                ):
-                    self.build(
-                        selection,
-                        mode="manual",
-                        repository=clean,
-                        candidate_sha=self.git_sha,
-                        podway_release=release,
-                    )
-                materialize.assert_not_called()
-            dirty.unlink()
-            self.module._git(
-                clean,
-                "-c",
-                "user.name=Fixture",
-                "-c",
-                "user.email=fixture@example.invalid",
-                "commit",
-                "--allow-empty",
-                "-qm",
-                "Other clean checkout",
-            )
-            self.assertEqual(self.module._git(clean, "status", "--porcelain=v1"), "")
-            with self.assertRaisesRegex(
-                self.module.BundleError, "clean exact candidate"
+            with (
+                mock.patch.object(
+                    self.module,
+                    "_materialize_tree_at",
+                    wraps=self.module._materialize_tree_at,
+                ) as materialize,
+                self.assertRaisesRegex(
+                    self.module.BundleError, "clean exact candidate"
+                ),
             ):
                 self.build(
-                    "all",
+                    "four-host-qualification",
+                    mode="manual",
                     repository=clean,
                     candidate_sha=self.git_sha,
-                    podway_release=release,
                 )
+            materialize.assert_not_called()
+            dirty.unlink()
         profiles = {
             name: json.loads((run_dir / f"bundle/profile/{name}.json").read_text())
             for name in ("stable", "candidate", "podway-candidate")
@@ -1136,24 +785,10 @@ class HostBundleTest(unittest.TestCase):
                     "authorization_reference": suite["authorization_reference"],
                 },
             )
-            self.assertNotEqual(spec["effects"]["authorization_reference"], authority)
-            if name == "epic-squad":
-                outputs = spec["workload"]["required_outputs"]
-                cases = registry[name]["manual"]["required_scenarios"]
-                self.assertEqual(len(outputs), 34)
-                for case in cases:
-                    for suffix in ("tar", "manifest.json"):
-                        self.assertIn(
-                            f"results/epic-squad/evidence/{case}.{suffix}", outputs
-                        )
-                self.assertIn("results/epic-squad/consumer-result.json", outputs)
-                self.assertIn("results/epic-squad/stage-evidence.json", outputs)
             if name in {
                 "podway-upgrade",
-                "epic-squad",
                 "release-acceptance",
                 "release-orchestration",
-                "role-foundations",
             }:
                 self.assertEqual(spec["mode"], "manual")
                 self.assertEqual(
@@ -1270,65 +905,6 @@ class HostBundleTest(unittest.TestCase):
         self.assertEqual(
             spec["environment"]["profile_digest"],
             hashlib.sha256(environment.read_bytes()).hexdigest(),
-        )
-
-    def test_epic_role_procedures_production_manual_job(self):
-        name = "epic-role-procedures"
-        clean = Path(tempfile.mkdtemp(prefix="epic-role-named-", dir=self.work))
-        self.module._git(
-            self.repository, "clone", "-q", str(self.repository), str(clean)
-        )
-        profile = self.baseline()
-        document = json.loads(profile.read_text())
-        previous_bytes = b"synthetic bin/podway\n"
-        podway = next(row for row in document["components"] if row["name"] == "podway")
-        podway.update(
-            version="v0.2.17",
-            executable_sha256="sha256:" + hashlib.sha256(previous_bytes).hexdigest(),
-        )
-        runtime = Path(tempfile.mkdtemp(prefix="epic-role-skill-", dir=self.work))
-        for member in self.module.PODWAY_PREVIOUS_RELEASE_FILES:
-            if member.startswith("skills/use-podway/"):
-                path = runtime / member
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(f"synthetic {member}\n".encode())
-        next(row for row in document["components"] if row["name"] == "use-podway")[
-            "skill_tree"
-        ]["sha256"] = self.module.skill_tree_digest_from_directory(
-            runtime / "skills/use-podway"
-        )
-        profile.write_text(json.dumps(document))
-        with mock.patch.object(self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"):
-            with pytest.raises(self.module.BundleError, match="matching sealed Podway"):
-                self.build(name, mode="manual", repository=clean)
-            with pytest.raises(self.module.BundleError, match="mode is not declared"):
-                self.build(
-                    name, mode="auto", repository=clean, baseline_profile=profile
-                )
-            run_dir, record = self.build(
-                name, mode="manual", repository=clean, baseline_profile=profile
-            )
-        self.assertEqual(record["declared_suites"], [name])
-        self.assertEqual(len(record["jobs"]), 1)
-        spec = json.loads((run_dir / "spec-0.json").read_text())
-        self.assertEqual(spec["mode"], "manual")
-        self.assertEqual(
-            spec["effects"],
-            {
-                "mode": "live",
-                "authorization_reference": "epic-043-task220-explicit-vm-test-authority",
-            },
-        )
-        self.assertEqual(
-            spec["workload"]["argv"][-4:], ["--suite", name, "--phase", "prepare"]
-        )
-        for filename in ("originals.tar", "originals.manifest.json"):
-            self.assertIn(
-                f"results/{name}/{filename}", spec["workload"]["required_outputs"]
-            )
-        inputs = json.loads((run_dir / "bundle/harness/inputs.json").read_text())
-        self.assertEqual(
-            inputs["podway_upgrade"]["previous_release"]["version"], "v0.2.17"
         )
 
     def test_candidate_profile_binds_sealed_artifact_bytes(self):
@@ -1666,6 +1242,37 @@ class HostBundleTest(unittest.TestCase):
         self.assertTrue(
             (run_dir / "build-output/marketplace/plugins/aquarium").is_dir()
         )
+        # L1: AGY host artifact is required and built for guest_host=agy.
+        self.assertTrue((run_dir / "bundle/host-artifacts/agy/plugin").is_dir())
+        # L1: If candidate_artifact.build_host fails for agy under guest_host=agy, build fails closed.
+        broken_repo = self.work / "broken-agy-repo"
+        shutil.copytree(self.repository, broken_repo)
+        shutil.rmtree(broken_repo / "plugins/aquarium/.antigravity-plugin")
+        subprocess.run(["git", "-C", str(broken_repo), "add", "-A"], check=True)
+        subprocess.run(
+            ["git", "-C", str(broken_repo), "commit", "-qm", "drop agy manifest"],
+            check=True,
+        )
+        broken_run = Path(
+            tempfile.mkdtemp(prefix="vm-build-broken-", dir=str(self.work))
+        )
+        broken_run.chmod(0o700)
+        with (
+            mock.patch.object(
+                self.module, "HARNESS_ROOT", broken_repo / "tests/vm/recipes"
+            ),
+            self.assertRaisesRegex(
+                self.module.BundleError, "candidate agy artifact build failed"
+            ),
+        ):
+            self.module.build_bundle(
+                run_dir=broken_run,
+                context_path=self.context_path,
+                suites_selection="install",
+                resource_id="synthetic-resource",
+                mode="auto",
+                repository=broken_repo,
+            )
 
     def test_manual_spec_uses_the_native_setup_object(self):
         run_dir, _record = self.build(suite="manual-hold", mode="manual")
@@ -1731,81 +1338,30 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_epic_role_procedures_mock_registration(tmp_path):
-    host = load_module(
-        "epic_role_procedures_mock_bundle", REPOSITORY / "tests/vm/host_bundle.py"
-    )
+def test_four_host_qualification_registry_uses_exact_manual_authority():
+    host = load_module("four_host_bundle", REPOSITORY / "tests/vm/host_bundle.py")
     cases = json.loads(
-        (REPOSITORY / "tests/vm/fixtures/epic-role-procedures/cases.json").read_bytes()
+        (
+            REPOSITORY / "tests/vm/fixtures/four-host-qualification/cases.json"
+        ).read_bytes()
+    )["cases"]
+    registry = host.load_suites()
+    assert len(registry["suites"]) == 17
+    row = registry["suites"]["four-host-qualification"]
+    assert row["modes"] == ["manual"]
+    assert (
+        row["authorization_reference"] == "epic-052-task251-explicit-vm-test-authority"
     )
-    registry_path = tmp_path / "host_suites.json"
-    pre_enrollment = {
-        "schema": host.SUITES_SCHEMA,
-        "common_env": {},
-        "suites": {
-            "fixture-probe": {
-                "modes": ["auto"],
-                "environment_profile": "stable",
-                "argv": ["/bin/true"],
-                "cwd": "harness",
-                "required_outputs": ["results/fixture-probe.json"],
-                "effects_mode": "offline",
-                "authorization_reference": "mock-only-no-vm",
-                "deadlines": {"run_seconds": 60},
-            }
-        },
-    }
-    registry_path.write_text(json.dumps(pre_enrollment))
-    registry = host.load_suites(registry_path)
-    name = "epic-role-procedures"
-    assert name not in registry["suites"]
-    row = {
-        "modes": ["manual"],
-        "environment_profile": "podway-candidate",
-        "argv": [
-            "/bin/sh",
-            "tests/vm/recipes/guest_entry.sh",
-            "--suite",
-            name,
-            "--phase",
-            "prepare",
-        ],
-        "cwd": "harness",
-        "required_outputs": [
-            f"results/{name}/{case}.json"
-            for case in (
-                "prepared",
-                "fixture",
-                "released-baseline",
-                "candidate",
-                *cases["cases"],
-                "stage-evidence",
-                "consumer-cleanup",
-                "inventories",
-                "result",
-            )
-        ],
-        "manual": {
-            "scenario_document": f"harness/tests/vm/recipes/scenarios/{name}.md",
-            "required_scenarios": list(cases["cases"]),
-        },
-        "effects_mode": "live",
-        "deadlines": {"run_seconds": 0, "manual_seconds": 60},
-        "authorization_reference": None,
-    }
-    files = {
-        row["manual"]["scenario_document"],
-        "harness/tests/vm/recipes/guest_entry.sh",
-    }
-    with pytest.raises(host.BundleError, match="authorization_reference"):
-        host.validate_suite(name, row, files)
-    mock_row = {**row, "authorization_reference": "mock-only-no-vm"}
-    registry["suites"][name] = mock_row
-    registry_path.write_text(json.dumps(registry))
-    enrolled = host.load_suites(registry_path)
-    assert enrolled["suites"].pop(name) == mock_row
-    assert enrolled == pre_enrollment
-    host.validate_suite(name, mock_row, files)
+    assert row["environment_profile"] == "candidate"
+    assert row["manual"]["required_scenarios"] == list(cases)
+    assert {
+        f"results/four-host-qualification/{name}"
+        for name in (
+            "originals.tar",
+            "originals.manifest.json",
+            *(case + ".json" for case in cases),
+        )
+    } <= set(row["required_outputs"])
 
 
 def test_task211_squad_channel_registry_uses_exact_manual_authority():

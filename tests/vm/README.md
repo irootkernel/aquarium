@@ -11,15 +11,15 @@ The guest-side `make test-vm` target executes the fixed cases through
 [EPIC-024](../../docs/roadmap/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance).
 A passing result requires the recorded upgrade and startup observations.
 
-## EPIC-033 combination suite
+## EPIC-033 combination suite (retired in `TASK-251`)
 
-`make test-vm-host SUITE=haepari-combination MODE=manual` selects the bounded
-[combination scenario](recipes/scenarios/haepari-combination.md), using the
-existing wrapper, immutable inputs, recovery and collection. Explicit
-`AQUARIUM_VM_BASELINE_PROFILE`, `AQUARIUM_VM_COMBINATION_PROFILE` and
-`AQUARIUM_VM_COMBINATION_INPUT` identify the actual released baseline and the
-complete current seven-tool target. Keep using the existing inputs for official
-Podway releases and the private guest context. Profile versions are explicit;
+Historical note: `haepari-combination` (and its legacy `AQUARIUM_VM_COMBINATION_PROFILE` and
+`AQUARIUM_VM_COMBINATION_INPUT` inputs, no longer read by `host_wrapper.py`) were retired
+in `TASK-251`, with Haepari env/lock inheritance and recovery checks preserved in
+[Mulgae adoption](recipes/scenarios/mulgae-adoption.md), `guard-failure-probe`, and `tests/unit/`,
+and multi-host qualification in [Four-host qualification](recipes/scenarios/four-host-qualification.md).
+Historically in EPIC-033, it used the existing wrapper, immutable inputs, recovery and collection
+with official Podway releases and private guest context. Profile versions are explicit;
 old profiles remain historical. See [TESTING.md](../../TESTING.md#epic-033-combined-installed-verification)
 for the focused local checks and their limits.
 
@@ -774,12 +774,18 @@ with doctor before submission and whose blocker Haepari recorded natively.
 `GUEST_CONTEXT` is mandatory for a live submission and carries only
 machine-local values that never enter tracked files: the expected guest UUID,
 guest home and `PATH`, the uv-managed Python 3.14 interpreter path,
-the driver interpreter chosen at the J-0 gate, and the guest Codex, Podway
-and marketplace paths. A tracked example shape is
+the driver interpreter chosen at the J-0 gate, optional `guest_host` (defaulting
+to `"agy"`, accepting `"agy"` or `"codex"`), the active primary host binary
+(`guest_agy` when `guest_host="agy"`, or `guest_codex` when `guest_host="codex"`),
+Podway and marketplace paths, and optional `guest_claude`, `guest_codex`,
+`guest_zcode` (all four host binaries required for `SUITE=four-host-qualification`).
+A tracked example shape is
 `{"schema": "aquarium.vm-guest-context/v1", "expected_guest_uuid": "<uuid>",
 "guest_home": "<absolute>", "guest_path": "<absolute PATH>",
-"guest_python": "<absolute>", "guest_codex": "<absolute>",
-"guest_podway": "<absolute>", "guest_marketplace_name": "<name>"}`.
+"guest_python": "<absolute>", "guest_host": "agy",
+"guest_agy": "<absolute>", "guest_podway": "<absolute>",
+"guest_marketplace_name": "<name>"}` (with `"guest_codex"` replacing/supplementing
+`"guest_agy"` when `guest_host="codex"`).
 
 The declared suites are `baseline`, `install`, `upgrade` (which carries the
 existing-behavior oracle, fixture gate and restart checks inside its
@@ -912,22 +918,22 @@ EPIC-024 historical manual results.
 
 ## Role-foundations qualification
 
-The `role-foundations` suite uses the `podway-candidate` profile and
-holds one manual Job. Its preparation records the released installation and
+Historically, the retired `role-foundations` suite (`TASK-251`) used the `podway-candidate` profile and
+held one manual Job. Its preparation recorded the released installation and
 seeds an owned Git fixture. The operator captures the released Design opt-out
-before upgrading, then repeats it with the same real account and Git fixture.
-Each call compares the managed paths listed in the scenario. The operator
-checks force-reloaded `aquarium:document-update` discovery, and runs the installed
-role helper's reserve, recovery, conflict and stale-input checks. Restore the
-released installation before manual completion. The
-[operator scenario](recipes/scenarios/role-foundations.md) lists the sealed
-inputs, commands and required exports.
+before upgrading, then repeats it with the same real account and Git fixture,
+comparing the managed paths, checking force-reloaded `aquarium:document-update` discovery,
+and running the installed role helper's reserve, recovery, conflict and stale-input checks
+before restoring the released installation. Today, `document-update`
+discovery is covered in [Release acceptance](recipes/scenarios/release-acceptance.md) and
+`adaptive_roles.py reserve` and opt-out non-regression are covered in [Podway upgrade](recipes/scenarios/podway-upgrade.md)
+and `tests/unit/`. Its prior operator checklist covered the sealed inputs, commands and required exports.
 
 The dedicated Haepari UTM suite passed on Aquarium commit
 `680dab16ea885d273cd27c7987168d9f186ccca6`. Its scope covers the released
 Design opt-out baseline and candidate non-regression under the same guest
 account and HOME, installed Document Update discovery, and the installed
-role helper cases in the [operator scenario](recipes/scenarios/role-foundations.md).
+role helper cases in the historical `role-foundations` runbook.
 The Job verified consumer restoration. Reuse this result where the candidate,
 suite and installed determinants still apply. Successor native bindings, Channel and Release consumers
 require their own due verification.
@@ -1113,10 +1119,10 @@ identities and limits.
 
 ## Native Squad installed cases
 
-The [Squad scenario](recipes/scenarios/epic-squad.md) owns the separately
-authorized manual `epic-squad` suite. It uses the existing sealed official Podway
+The [Squad Channel scenario](recipes/scenarios/squad-channel.md) consolidates the former
+`epic-squad` manual suite. It uses the existing sealed official Podway
 dependency and baseline/candidate/restoration recipe, retaining the ordinary
-profiles and suites. Its [inventory](fixtures/squad/cases.json) maps every original
+profiles and suites. Its [inventory](fixtures/squad-channel/cases.json) maps the consolidated
 native/shared scenario to finite grouped cases while keeping each observation
 separately due. Record actual Codex/Claude results and the observed candidate for
 multi-Task delivery, Handler continuity, negative evidence and recovery. Reuse of
@@ -1138,7 +1144,7 @@ the current functional result.
 
 The current thirteen-case suite declares 34 collected outputs: thirteen fixed
 case archives, thirteen content manifests and eight JSON files. The complete
-output set is `suites.epic-squad.required_outputs` in `host_suites.json`. After
+output set is consolidated under `suites.squad-channel.required_outputs` in `host_suites.json` (historical EPIC-027/028 counts preserved above). After
 actual consumer restoration and its receipt/inventory
 capture, the same held Job runs `--phase stage-evidence`; no candidate reinstall
 is needed. Original role/capture/check bytes live in the case archives rather
@@ -1213,7 +1219,7 @@ remain distinct from the suite's unchanged defaults. These observations bind the
 recorded snapshots and effective budgets, not every later harness revision.
 
 The historical native-phase inventory contained 68 rows with `observed: false`.
-The current [inventory](fixtures/squad/cases.json) retains those rows and adds
+The historical [consolidated Squad inventory](fixtures/squad-channel/cases.json) retains those rows and adds
 mixed scenarios, for 94 rows. Historical observations, applicability and
 per-harness outcomes remain in the workflow's 68-row evidence projection with
 the producing tools. Conditional variants, unavailable measurements and
@@ -1297,7 +1303,7 @@ the earlier caller-receipt version and operator records remain
 separate host originals. That receipt's sole change appended verified precommit
 activity; its original caller, profile and response fields remained unchanged.
 
-The [Squad scenario](recipes/scenarios/epic-squad.md) defines future execution,
+The [Squad Channel scenario](recipes/scenarios/squad-channel.md) defines consolidated Squad execution,
 consumer restoration and collection. Required source checks, agent-executed
 installed functional verification and Master's actual overall Epic acceptance
 retain their separate boundaries.
@@ -2483,8 +2489,11 @@ Master's overall Epic acceptance or broader support beyond the exercised cases.
 
 ## Epic Handler role procedures
 
-The [epic-role-procedures scenario](recipes/scenarios/epic-role-procedures.md)
-uses the sealed committed harness and `podway-candidate` profile to check
+The retired `epic-role-procedures` suite (consolidated into [Podway upgrade](recipes/scenarios/podway-upgrade.md),
+[Release acceptance](recipes/scenarios/release-acceptance.md), and [Squad Channel](recipes/scenarios/squad-channel.md)
+in `TASK-251`; see [Four-host qualification](recipes/scenarios/four-host-qualification.md) for the
+`17`-suite AGY-primary portfolio) previously
+used the sealed committed harness and `podway-candidate` profile to check
 Handler admission, role continuity, member and Validation progression, and
 retained and opted-out compatibility. Registration needs the original
 Master-approved Epic VM envelope reference. Select the suite by name with
@@ -2493,8 +2502,7 @@ original case files in a bounded archive with a manifest. Consumer cleanup
 checks the restored Podway executable and complete paired skill against the
 released profile. The installed EPIC-043 observations follow below.
 
-For the opt-in Codex 0.171.0 follow-up observation, use the
-[P04 operator runbook](recipes/scenarios/epic-role-procedures-p04.md).
+(Historical note: an earlier Codex `0.171.0` P04 runbook was retired alongside `p04_transport.py` / `p04_followup.py` in `TASK-251`).
 The previous external-history sealer remains held until the original owning
 channel supplies live evidence.
 

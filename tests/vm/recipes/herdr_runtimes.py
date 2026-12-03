@@ -552,7 +552,7 @@ def stage_evidence(results, binding):
 
 def seed_fixtures(context, fixture):
     import recipe_lib as lib
-    from epic_role_procedures import seed_squad_fixture
+    from manual_cases import seed_squad_fixture
 
     revision = context.inputs["candidate"]["git_sha"]
     source = lib.run(
@@ -695,18 +695,19 @@ def run(context, phase, case=None):
                     raise ValueError(
                         "Herdr phase needs the sealed installed Aquarium version"
                     )
-                installed = (
-                    context.home
-                    / ".codex/plugins/cache"
-                    / context.marketplace
-                    / "aquarium"
-                    / version
+                host = "agy" if getattr(context, "host", None) == "agy" else "codex"
+                installed = lib.installed_plugin_dir(
+                    context.home, host, context.marketplace, version
                 )
-                bundle = (
-                    context.root
-                    / ("artifact" if active else "prior-artifact")
-                    / "plugins/aquarium"
-                )
+                agy_bundle = context.root / "host-artifacts/agy/plugin"
+                if active and host == "agy" and agy_bundle.is_dir():
+                    bundle = agy_bundle
+                else:
+                    bundle = (
+                        context.root
+                        / ("artifact" if active else "prior-artifact")
+                        / "plugins/aquarium"
+                    )
                 verify_installed_payload(bundle, installed)
 
                 def skills(stage):
