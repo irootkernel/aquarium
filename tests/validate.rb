@@ -10,6 +10,27 @@ require_relative "support/local_references"
 ROOT = Pathname.new(__dir__).parent.expand_path
 PLUGIN = ROOT.join("plugins/aquarium")
 MAX_SKILL_BODY_BYTES = 24_000
+MAX_SKILL_DESCRIPTION_CHARS = 1024
+EXPECTED_CLAUDE_AGENTS = %w[
+  ./hosts/claude/agents/evaluator.md
+  ./hosts/claude/agents/operator.md
+  ./hosts/claude/agents/support-operator.md
+  ./hosts/claude/agents/subagent-reviewer.md
+].freeze
+EXPECTED_CLAUDE_AGENT_NAMES = %w[
+  aquarium:evaluator
+  aquarium:operator
+  aquarium:subagent-reviewer
+  aquarium:support-operator
+].freeze
+FORBIDDEN_CLAUDE_AGENT_FRONTMATTER = %w[
+  isolation
+  permissionMode
+  hooks
+  mcpServers
+  skills
+].freeze
+FORBIDDEN_READONLY_AGENT_TOOLS = %w[Write Edit MultiEdit NotebookEdit].freeze
 HOST_MANIFESTS = {
   "agy" => ".antigravity-plugin/plugin.json",
   "claude" => ".claude-plugin/plugin.json",
@@ -90,11 +111,64 @@ claude_manifest = manifests.fetch("claude")
 assert(claude_manifest.fetch("hooks") == "./hosts/claude/hooks.json",
        "Claude manifest hooks must point to ./hosts/claude/hooks.json")
 assert(local_path(PLUGIN.join(claude_manifest.fetch("hooks"))).file?, "Claude hooks file is missing")
+assert(claude_manifest.fetch("agents") == EXPECTED_CLAUDE_AGENTS,
+       "Claude manifest agents must equal the exact 4-element ./hosts/claude/agents/*.md array")
 assert_forbidden_keys(
   claude_manifest,
-  %w[skills interface agents mcpServers commands icon channels lspServers outputStyles settings],
+  %w[skills interface mcpServers commands icon channels lspServers outputStyles settings],
   "Claude manifest"
 )
+
+def parse_agent_tool_list(value)
+  case value
+  when String
+    value.split(",").map(&:strip).reject(&:empty?)
+  when Array
+    value.map { |item| item.is_a?(String) ? item.strip : "" }.reject(&:empty?)
+  else
+    []
+  end
+end
+
+EXPECTED_CLAUDE_AGENTS.each do |relative_agent|
+  agent_path = PLUGIN.join(relative_agent)
+  assert(!agent_path.symlink? && local_path(agent_path).file?,
+         "Claude agent definition must exist as a regular non-symlink file: #{agent_path}")
+  agent_content = read_file(agent_path)
+  agent_fm = agent_content.match(/\A---\r?\n(.*?)\r?\n---(?:\r?\n|\z)/m)
+  assert(agent_fm, "Claude agent definition is missing YAML frontmatter: #{agent_path}")
+  agent_meta = YAML.safe_load(agent_fm[1], aliases: false)
+  assert(agent_meta.is_a?(Hash), "Claude agent frontmatter must be a mapping: #{agent_path}")
+  stem = agent_path.basename(".md").to_s
+  assert(agent_meta.fetch("name") == stem,
+         "Claude agent name must match filename stem (#{stem}): #{agent_path}")
+  assert(nonempty_string(agent_meta.fetch("description")),
+         "Claude agent description is missing: #{agent_path}")
+  assert(agent_meta.fetch("model") == "inherit",
+         "Claude agent model must be inherit: #{agent_path}")
+  assert_forbidden_keys(
+    agent_meta,
+    FORBIDDEN_CLAUDE_AGENT_FRONTMATTER,
+    "Claude agent frontmatter (#{stem})"
+  )
+  if %w[operator support-operator].include?(stem)
+    disallowed = parse_agent_tool_list(agent_meta["disallowedTools"])
+    assert(disallowed.include?("Agent"),
+           "Claude #{stem} agent must include Agent in disallowedTools: #{agent_path}")
+  elsif %w[evaluator subagent-reviewer].include?(stem)
+    tools = parse_agent_tool_list(agent_meta["tools"])
+    assert(!tools.empty?, "Claude #{stem} agent must declare read-only tools allowlist: #{agent_path}")
+    forbidden_tools = tools & FORBIDDEN_READONLY_AGENT_TOOLS
+    assert(forbidden_tools.empty?,
+           "Claude #{stem} agent tools must omit mutating tools (#{forbidden_tools.join(', ')}): #{agent_path}")
+  end
+  LocalReferences.check(agent_path, PLUGIN)
+end
+
+claude_adapter_path = PLUGIN.join("hosts/claude/adapter.md")
+assert(!claude_adapter_path.symlink? && local_path(claude_adapter_path).file?,
+       "Claude runtime adapter must exist as a regular non-symlink file: #{claude_adapter_path}")
+LocalReferences.check(claude_adapter_path, PLUGIN)
 
 assert(local_path(PLUGIN.join(manifest.fetch("skills"))) == PLUGIN.join("skills"),
        "plugin skills path must resolve to its skill directory")
@@ -184,7 +258,10 @@ skill_directories.each do |directory|
   metadata = YAML.safe_load(frontmatter[1], aliases: false)
   assert(metadata.is_a?(Hash), "skill metadata must be a mapping: #{path}")
   assert(metadata.fetch("name") == directory.basename.to_s, "skill name/path mismatch: #{path}")
-  assert(nonempty_string(metadata.fetch("description")), "skill description is missing: #{path}")
+  description = metadata.fetch("description")
+  assert(nonempty_string(description), "skill description is missing: #{path}")
+  assert(description.length <= MAX_SKILL_DESCRIPTION_CHARS,
+         "skill description must be <= #{MAX_SKILL_DESCRIPTION_CHARS} chars (#{description.length}): #{path}")
   body_bytes = frontmatter.post_match.bytesize
   assert(body_bytes < MAX_SKILL_BODY_BYTES,
          "skill body must be under #{MAX_SKILL_BODY_BYTES} decimal bytes (#{body_bytes}): #{path}")
@@ -593,7 +670,11 @@ if ENV["AQUARIUM_VALIDATE_NATIVE_CLIS"] == "1"
     ["claude", %w[plugin validate --strict --json], PLUGIN.to_s, lambda { |stdout|
       report = JSON.parse(stdout)
       assert(report.fetch("success") == true && report.dig("manifest", "errors").empty? &&
-             report.dig("manifest", "warnings").empty?, "claude plugin validate failed: #{stdout}")
+             report.dig("manifest", "warnings").empty? && report.fetch("advice").empty?,
+             "claude plugin validate failed: #{stdout}")
+      provided_agents = report.dig("provides", "agents")
+      assert(provided_agents.is_a?(Array) && provided_agents.sort == EXPECTED_CLAUDE_AGENT_NAMES,
+             "claude plugin validate provides.agents mismatch: #{provided_agents.inspect}")
     }],
     ["claude", %w[plugin validate --profile directory --strict --json], PLUGIN.to_s, lambda { |stdout|
       report = JSON.parse(stdout)
@@ -605,8 +686,16 @@ if ENV["AQUARIUM_VALIDATE_NATIVE_CLIS"] == "1"
       assert(report.fetch("success") == true && report.dig("manifest", "errors").empty? &&
              report.dig("manifest", "warnings").empty?, "claude marketplace validate failed: #{stdout}")
     }],
-    ["zcode", %w[plugins validate], PLUGIN.to_s, ->(_stdout) {}],
-    ["zcode", %w[plugins validate], ROOT.join(".claude-plugin/marketplace.json").to_s, ->(_stdout) {}]
+    ["zcode", %w[plugins validate --json], PLUGIN.to_s, lambda { |stdout|
+      report = JSON.parse(stdout)
+      assert(report.fetch("ok") == true && report.fetch("diagnostics").empty?,
+             "zcode plugin validate failed: #{stdout}")
+    }],
+    ["zcode", %w[plugins validate --json], ROOT.join(".claude-plugin/marketplace.json").to_s, lambda { |stdout|
+      report = JSON.parse(stdout)
+      assert(report.fetch("ok") == true && report.fetch("diagnostics").empty?,
+             "zcode marketplace validate failed: #{stdout}")
+    }]
   ]
   native_checks.each do |binary, args, target, verifier|
     _, which_status = Open3.capture2("which", binary)

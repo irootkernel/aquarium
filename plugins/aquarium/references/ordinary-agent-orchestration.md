@@ -19,10 +19,17 @@ non-default models, supplying self-contained worker briefs without mounted MCP,
 rules, or `SessionStart`, isolating independent swarm reports in dedicated
 `/tmp` files with completion notices only until collected, and prohibiting
 `define_subagent`, `--agent`, `.agents/agents/*`, `plugins/aquarium/agents/`,
-and `/teamwork`); a Claude Coordinator uses Claude Executors and a Claude
-Evaluator; a Codex Coordinator uses Codex Executors and a Codex Evaluator; and a
-ZCode Coordinator uses ZCode's built-in `Agent` delegation with shared skills
-and references. Preserve explicitly selected supported model options and
+and `/teamwork`); a Claude Coordinator dispatches ordinary v3 native roles via
+the plugin's namespaced agents (`aquarium:evaluator`, `aquarium:operator`,
+`aquarium:support-operator`, `aquarium:subagent-reviewer`, all `model: inherit`
+with no default `isolation: worktree`, see [adapter.md](../hosts/claude/adapter.md))
+while keeping formal v1 `bind_claude_delivery.py` strictly on built-in
+`general-purpose` without synthesizing formal v1 provenance from ordinary v3
+delegation; a Codex Coordinator uses Codex Executors and a Codex Evaluator; and
+a ZCode Coordinator routes native roles via ZCode's built-in `Agent` tool
+(`general-purpose` / `Explore`) with shared skills and direct-read references
+(omitting `<plugin>/agents/` and keeping `$use-herdr-zcode` strictly scoped to
+Herdr Squad `Support Operators`). Preserve explicitly selected supported model options and
 otherwise use harness defaults. Unavailable internal model telemetry does not
 block ordinary work. Selected technical reviews keep their own provider and
 topology, including Claude through Herdr for a Codex workflow.

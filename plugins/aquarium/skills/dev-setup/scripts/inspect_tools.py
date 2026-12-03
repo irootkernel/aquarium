@@ -50,6 +50,34 @@ CANONICAL_TRUSTED_SKILLS = (
     "humanize-korean",
 )
 AGY_GAORI_MCP_TIMEOUT_SEC = 1800
+ZCODE_MULGAE_MCP_TIMEOUT_MS = 7_501_000
+ZCODE_GAORI_MCP_TIMEOUT_MS = 1_800_000
+ZCODE_MCP_ALLOWED_KEYS = frozenset(
+    {
+        "type",
+        "command",
+        "args",
+        "cwd",
+        "env",
+        "environment",
+        "enabled",
+        "enable",
+        "timeoutMs",
+        "alwaysLoad",
+        "isolation",
+        "protocolVersion",
+    }
+)
+ZCODE_MCP_STRIPPED_OR_INVALID_KEYS = frozenset(
+    {
+        "timeout",
+        "startup_timeout_sec",
+        "timeoutSeconds",
+        "lazyLoad",
+        "eager",
+        "disabled",
+    }
+)
 DOLGORAE_INVOCATION_ID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 )
@@ -1623,6 +1651,316 @@ def effective_claude_config_dir() -> Path:
     raw = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
     root = Path(raw).expanduser() if raw else Path.home() / ".claude"
     return root if root.is_absolute() else Path.cwd() / root
+
+
+def effective_claude_json_path() -> Path:
+    raw = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    if raw:
+        return effective_claude_config_dir() / ".claude.json"
+    return Path.home() / ".claude.json"
+
+
+def effective_zcode_storage_dir() -> Path:
+    raw = os.environ.get("ZCODE_STORAGE_DIR", "").strip()
+    root = Path(raw).expanduser() if raw else Path.home() / ".zcode"
+    return root if root.is_absolute() else Path.cwd() / root
+
+
+def effective_zcode_cli_dir(storage_dir: Path | None = None) -> Path:
+    base = storage_dir if storage_dir is not None else effective_zcode_storage_dir()
+    return base if base.name == "cli" else base / "cli"
+
+
+def effective_zcode_config_path(storage_dir: Path | None = None) -> Path:
+    return effective_zcode_cli_dir(storage_dir) / "config.json"
+
+
+def effective_zcode_plugins_dir(storage_dir: Path | None = None) -> Path:
+    return effective_zcode_cli_dir(storage_dir) / "plugins"
+
+
+def inspect_zcode_legacy_orphans(
+    storage_dir: Path | None = None,
+) -> dict[str, Any]:
+    plugins_dir = effective_zcode_plugins_dir(storage_dir)
+    orphans: list[dict[str, str]] = []
+
+    marketplace_dir = plugins_dir / "marketplaces" / "aquarium-for-glm"
+    if marketplace_dir.exists() or marketplace_dir.is_symlink():
+        orphans.append({"kind": "marketplace_dir", "path": str(marketplace_dir)})
+
+    cache_dir = plugins_dir / "cache" / "aquarium-for-glm"
+    if cache_dir.exists() or cache_dir.is_symlink():
+        orphans.append({"kind": "cache_dir", "path": str(cache_dir)})
+
+    known_path = plugins_dir / "known_marketplaces.json"
+    if (
+        not skill_root_symlinked(plugins_dir)
+        and not known_path.is_symlink()
+        and known_path.is_file()
+    ):
+        try:
+            known_doc = json.loads(known_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            known_doc = None
+        if isinstance(known_doc, dict):
+            marketplaces = (
+                known_doc.get("marketplaces")
+                if isinstance(known_doc.get("marketplaces"), dict)
+                else known_doc
+            )
+            if isinstance(marketplaces, dict):
+                for key in sorted(marketplaces):
+                    if "aquarium-for-glm" in str(key):
+                        orphans.append(
+                            {
+                                "kind": "known_marketplace_entry",
+                                "path": str(known_path),
+                                "key": str(key),
+                            }
+                        )
+
+    installed_path = plugins_dir / "installed_plugins.json"
+    if (
+        not skill_root_symlinked(plugins_dir)
+        and not installed_path.is_symlink()
+        and installed_path.is_file()
+    ):
+        try:
+            installed_doc = json.loads(installed_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            installed_doc = None
+        if isinstance(installed_doc, dict):
+            plugins_map = (
+                installed_doc.get("plugins")
+                if isinstance(installed_doc.get("plugins"), dict)
+                else installed_doc
+            )
+            if isinstance(plugins_map, dict):
+                for key in sorted(plugins_map):
+                    if "aquarium-for-glm" in str(key):
+                        orphans.append(
+                            {
+                                "kind": "installed_plugin_entry",
+                                "path": str(installed_path),
+                                "key": str(key),
+                            }
+                        )
+        elif isinstance(installed_doc, list):
+            for item in installed_doc:
+                if isinstance(item, str) and "aquarium-for-glm" in item:
+                    orphans.append(
+                        {
+                            "kind": "installed_plugin_entry",
+                            "path": str(installed_path),
+                            "key": item,
+                        }
+                    )
+                elif isinstance(item, dict):
+                    item_id = str(item.get("id") or item.get("name") or "")
+                    item_mkt = str(item.get("marketplace") or "")
+                    if "aquarium-for-glm" in item_id or "aquarium-for-glm" in item_mkt:
+                        orphans.append(
+                            {
+                                "kind": "installed_plugin_entry",
+                                "path": str(installed_path),
+                                "key": item_id or item_mkt,
+                            }
+                        )
+
+    migration_commands = (
+        [
+            "zcode plugins uninstall aquarium@aquarium-for-glm --force",
+            "zcode plugins marketplace remove aquarium-for-glm",
+            "zcode plugins marketplace add <repo-root>",
+            "zcode plugins install aquarium@root-kernel",
+        ]
+        if orphans
+        else []
+    )
+    return {
+        "host": "zcode",
+        "plugins_dir": str(plugins_dir),
+        "status": "degraded" if orphans else "clean",
+        "reason": "legacy_aquarium_for_glm_present" if orphans else None,
+        "orphans": orphans,
+        "migration_commands": migration_commands,
+    }
+
+
+def inspect_zcode_hook_trust(repository: Path) -> dict[str, Any]:
+    workspace_configs = (
+        repository / ".zcode" / "config.json",
+        repository / "zcode.json",
+    )
+    workspace_hooks_present = False
+    hook_config_paths: list[str] = []
+    for cfg_path in workspace_configs:
+        present, symlinked = safe_managed_file_state(cfg_path, repository)
+        if symlinked:
+            return {
+                "host": "zcode",
+                "status": "unverifiable",
+                "reason": "project_configuration_symlinked",
+                "workspace_hooks_present": None,
+                "trust_file": None,
+            }
+        if not present:
+            continue
+        try:
+            doc = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return {
+                "host": "zcode",
+                "status": "unverifiable",
+                "reason": "invalid_json",
+                "workspace_hooks_present": None,
+                "trust_file": None,
+            }
+        if isinstance(doc, dict) and doc.get("hooks"):
+            workspace_hooks_present = True
+            hook_config_paths.append(str(cfg_path))
+
+    if not workspace_hooks_present:
+        return {
+            "host": "zcode",
+            "status": "not_applicable",
+            "reason": "no_workspace_hooks",
+            "workspace_hooks_present": False,
+            "trust_file": None,
+        }
+
+    # zcode.cjs resolves workspace-hook-trust-v1.json from ~/.zcode/cli/config.json storage.dir,
+    # ignoring ZCODE_STORAGE_DIR; read JSON directly without invoking `zcode hooks trust`.
+    storage_root = Path.home() / ".zcode"
+    user_config_path = storage_root / "cli" / "config.json"
+    if (
+        not skill_root_symlinked(user_config_path.parent)
+        and not user_config_path.is_symlink()
+        and user_config_path.is_file()
+    ):
+        try:
+            user_doc = json.loads(user_config_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            user_doc = None
+        if isinstance(user_doc, dict):
+            storage_block = user_doc.get("storage")
+            if isinstance(storage_block, dict):
+                raw_dir = storage_block.get("dir")
+                if isinstance(raw_dir, str) and raw_dir.strip():
+                    candidate_root = Path(raw_dir.strip()).expanduser()
+                    storage_root = (
+                        candidate_root
+                        if candidate_root.is_absolute()
+                        else (Path.home() / candidate_root)
+                    )
+
+    trust_path = storage_root / "security" / "workspace-hook-trust-v1.json"
+    if skill_root_symlinked(trust_path.parent) or trust_path.is_symlink():
+        return {
+            "host": "zcode",
+            "status": "unsafe",
+            "reason": "trust_file_symlinked",
+            "workspace_hooks_present": True,
+            "hook_config_paths": hook_config_paths,
+            "trust_file": str(trust_path),
+        }
+    if not trust_path.exists():
+        return {
+            "host": "zcode",
+            "status": "missing",
+            "reason": "trust_store_not_found",
+            "workspace_hooks_present": True,
+            "hook_config_paths": hook_config_paths,
+            "trust_file": str(trust_path),
+        }
+    if not trust_path.is_file():
+        return {
+            "host": "zcode",
+            "status": "unsafe",
+            "reason": "trust_file_not_regular_file",
+            "workspace_hooks_present": True,
+            "hook_config_paths": hook_config_paths,
+            "trust_file": str(trust_path),
+        }
+    try:
+        trust_doc = json.loads(trust_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return {
+            "host": "zcode",
+            "status": "unverifiable",
+            "reason": "invalid_json",
+            "workspace_hooks_present": True,
+            "hook_config_paths": hook_config_paths,
+            "trust_file": str(trust_path),
+        }
+    if not isinstance(trust_doc, dict):
+        return {
+            "host": "zcode",
+            "status": "unverifiable",
+            "reason": "invalid_trust_store",
+            "workspace_hooks_present": True,
+            "hook_config_paths": hook_config_paths,
+            "trust_file": str(trust_path),
+        }
+    entries = (
+        trust_doc.get("records")
+        if isinstance(trust_doc.get("records"), (list, dict))
+        else trust_doc.get("workspaces")
+    )
+    entry_count = len(entries) if isinstance(entries, (dict, list)) else 0
+    workspace_trusted: bool | None = None
+    try:
+        repo_canonical = str(repository.resolve())
+    except OSError:
+        repo_canonical = str(repository)
+    repo_raw = str(repository)
+    if isinstance(entries, dict):
+        matched = False
+        for ws_key, ws_val in entries.items():
+            if not isinstance(ws_key, str):
+                continue
+            try:
+                key_canonical = str(Path(ws_key).expanduser().resolve())
+            except OSError:
+                key_canonical = ws_key
+            if key_canonical == repo_canonical or ws_key == repo_raw:
+                if isinstance(ws_val, dict) and "trusted" in ws_val:
+                    matched = bool(ws_val.get("trusted"))
+                else:
+                    matched = True
+                break
+        workspace_trusted = matched
+    elif isinstance(entries, list):
+        matched = False
+        for rec in entries:
+            if not isinstance(rec, dict):
+                continue
+            ws_candidate = (
+                rec.get("workspacePath")
+                or rec.get("workspace")
+                or rec.get("path")
+                or rec.get("root")
+            )
+            if not isinstance(ws_candidate, str):
+                continue
+            try:
+                rec_canonical = str(Path(ws_candidate).expanduser().resolve())
+            except OSError:
+                rec_canonical = ws_candidate
+            if rec_canonical == repo_canonical or ws_candidate == repo_raw:
+                matched = bool(rec.get("trusted", True))
+                break
+        workspace_trusted = matched
+    return {
+        "host": "zcode",
+        "status": "present",
+        "workspace_hooks_present": True,
+        "hook_config_paths": hook_config_paths,
+        "trust_file": str(trust_path),
+        "entry_count": entry_count,
+        "workspace_trusted": workspace_trusted,
+    }
 
 
 def inspect_claude_skill_links() -> dict[str, Any]:
@@ -3683,15 +4021,10 @@ def inspect_mulgae_mcp(
 ) -> dict[str, Any]:
     if host == "agy":
         return inspect_agy_scoped_mcp("mulgae", repository, mulgae_executable)
-    if host in {"claude", "zcode"}:
-        return {
-            "status": "missing",
-            "host": host,
-            "preferred_scope": "global",
-            "effective_scope": "none",
-            "local_confirmation_required": False,
-            "reason": "host_mcp_adapter_not_configured",
-        }
+    if host == "claude":
+        return inspect_claude_scoped_mcp("mulgae", repository, mulgae_executable)
+    if host == "zcode":
+        return inspect_zcode_scoped_mcp("mulgae", repository, mulgae_executable)
     project_config_present, project_config_symlinked = safe_managed_file_state(
         repository / ".codex" / "config.toml", repository
     )
@@ -4734,6 +5067,1067 @@ def inspect_agy_scoped_mcp(
     return result
 
 
+def _load_json_dict(
+    config_path: Path, boundary: Path | None = None
+) -> tuple[dict[str, Any] | None, str | None]:
+    if boundary is not None:
+        present, symlinked = safe_managed_file_state(config_path, boundary)
+        if symlinked:
+            return None, "configuration_symlinked"
+        if not present:
+            return None, "registration_not_found"
+    else:
+        if skill_root_symlinked(config_path.parent) or config_path.is_symlink():
+            return None, "configuration_symlinked"
+        if not config_path.exists():
+            return None, "registration_not_found"
+        if not config_path.is_file():
+            return None, "configuration_not_regular_file"
+    try:
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return None, "invalid_json"
+    if not isinstance(data, dict):
+        return None, "invalid_registration_result"
+    return data, None
+
+
+def _mcp_server_is_disabled(server: Any) -> bool:
+    if not isinstance(server, dict):
+        return False
+    return (
+        server.get("disabled") is True
+        or server.get("enabled") is False
+        or server.get("enable") is False
+    )
+
+
+def _mcp_command_signature(server: Any) -> tuple[str, tuple[str, ...]] | None:
+    if not isinstance(server, dict) or _mcp_server_is_disabled(server):
+        return None
+    command = server.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return None
+    raw_args = server.get("args")
+    if raw_args is None:
+        args_list: list[str] = []
+    elif isinstance(raw_args, list) and all(isinstance(item, str) for item in raw_args):
+        args_list = list(raw_args)
+    else:
+        return None
+    resolved = resolve_mcp_command(command)
+    normalized_cmd = str(resolved) if resolved is not None else command.strip()
+    return normalized_cmd, tuple(args_list)
+
+
+def _claude_entry_matches_component(
+    key: str, server: Any, name: str, executable: str | None
+) -> bool:
+    if key == name or key == f"plugin:{name}:{name}" or key.endswith(f":{name}"):
+        return True
+    if not isinstance(server, dict):
+        return False
+    command = server.get("command")
+    resolved = resolve_mcp_command(command)
+    if executable and resolved is not None:
+        try:
+            if resolved == Path(executable).resolve():
+                return True
+        except OSError:
+            pass
+    if isinstance(command, str) and command.strip():
+        base = Path(command.strip()).name
+        args = server.get("args")
+        if base == name and isinstance(args, list) and "mcp" in args:
+            return True
+    return False
+
+
+def _collect_claude_mcp_candidates(
+    name: str,
+    executable: str | None,
+    repository: Path | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    claude_json = effective_claude_json_path()
+    claude_dir = effective_claude_config_dir()
+    entries: list[dict[str, Any]] = []
+    errors: list[dict[str, Any]] = []
+
+    global_sources = (
+        claude_json,
+        claude_dir / "settings.json",
+        claude_dir / ".mcp.json",
+    )
+    claude_json_doc: dict[str, Any] | None = None
+    for path in global_sources:
+        doc, err = _load_json_dict(path)
+        if err is not None:
+            if err != "registration_not_found":
+                errors.append({"scope": "global", "source": str(path), "reason": err})
+            continue
+        assert doc is not None
+        if path == claude_json:
+            claude_json_doc = doc
+        servers = doc.get("mcpServers")
+        if isinstance(servers, dict):
+            for key, server in servers.items():
+                if _claude_entry_matches_component(key, server, name, executable):
+                    entries.append(
+                        {
+                            "scope": "global",
+                            "source": str(path),
+                            "key": key,
+                            "server": server,
+                            "signature": _mcp_command_signature(server),
+                            "kind": "mcp_server",
+                        }
+                    )
+        enabled_plugins = doc.get("enabledPlugins")
+        if isinstance(enabled_plugins, dict):
+            for plugin_key, enabled in enabled_plugins.items():
+                if enabled is True and (
+                    plugin_key == name or plugin_key.startswith(f"{name}@")
+                ):
+                    entries.append(
+                        {
+                            "scope": "global",
+                            "source": str(path),
+                            "key": f"plugin:{plugin_key}",
+                            "server": {"plugin": plugin_key, "enabled": True},
+                            "signature": None,
+                            "kind": "plugin",
+                        }
+                    )
+
+    if repository is not None:
+        repo_mcp = repository / ".mcp.json"
+        doc, err = _load_json_dict(repo_mcp, boundary=repository)
+        if err is not None:
+            if err != "registration_not_found":
+                errors.append(
+                    {
+                        "scope": "local",
+                        "source": str(repo_mcp),
+                        "reason": (
+                            "project_configuration_symlinked"
+                            if err == "configuration_symlinked"
+                            else err
+                        ),
+                    }
+                )
+        elif doc is not None:
+            servers = doc.get("mcpServers")
+            if isinstance(servers, dict):
+                for key, server in servers.items():
+                    if _claude_entry_matches_component(key, server, name, executable):
+                        entries.append(
+                            {
+                                "scope": "local",
+                                "source": str(repo_mcp),
+                                "key": key,
+                                "server": server,
+                                "signature": _mcp_command_signature(server),
+                                "kind": "mcp_server",
+                            }
+                        )
+        if claude_json_doc is not None and isinstance(
+            claude_json_doc.get("projects"), dict
+        ):
+            repo_resolved = repository.resolve()
+            for proj_path_raw, proj_cfg in claude_json_doc["projects"].items():
+                if not isinstance(proj_path_raw, str) or not isinstance(proj_cfg, dict):
+                    continue
+                try:
+                    if Path(proj_path_raw).expanduser().resolve() != repo_resolved:
+                        continue
+                except OSError:
+                    continue
+                servers = proj_cfg.get("mcpServers")
+                if isinstance(servers, dict):
+                    for key, server in servers.items():
+                        if _claude_entry_matches_component(
+                            key, server, name, executable
+                        ):
+                            entries.append(
+                                {
+                                    "scope": "local",
+                                    "source": str(claude_json),
+                                    "key": key,
+                                    "server": server,
+                                    "signature": _mcp_command_signature(server),
+                                    "kind": "mcp_server",
+                                }
+                            )
+
+    return entries, errors
+
+
+def _find_claude_duplicate_entries(
+    entries: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], str | None]:
+    enabled_entries = [
+        entry
+        for entry in entries
+        if entry["kind"] == "plugin" or not _mcp_server_is_disabled(entry["server"])
+    ]
+    if len(enabled_entries) <= 1:
+        return [], None
+    sig_groups: dict[tuple[str, tuple[str, ...]], list[dict[str, Any]]] = {}
+    scope_groups: dict[str, list[dict[str, Any]]] = {}
+    for entry in enabled_entries:
+        scope_groups.setdefault(entry["scope"], []).append(entry)
+        if entry["signature"] is not None:
+            sig_groups.setdefault(entry["signature"], []).append(entry)
+
+    dup_items: list[dict[str, Any]] = []
+    seen_ids: set[tuple[str, str, str]] = set()
+    has_sig_dup = False
+    for group in sig_groups.values():
+        if len(group) > 1:
+            has_sig_dup = True
+            for item in group:
+                marker = (item["scope"], item["source"], item["key"])
+                if marker not in seen_ids:
+                    seen_ids.add(marker)
+                    dup_items.append(
+                        {
+                            "scope": item["scope"],
+                            "source": item["source"],
+                            "key": item["key"],
+                            "signature": [
+                                item["signature"][0],
+                                *item["signature"][1],
+                            ],
+                        }
+                    )
+    for group in scope_groups.values():
+        if len(group) > 1:
+            for item in group:
+                marker = (item["scope"], item["source"], item["key"])
+                if marker not in seen_ids:
+                    seen_ids.add(marker)
+                    dup_items.append(
+                        {
+                            "scope": item["scope"],
+                            "source": item["source"],
+                            "key": item["key"],
+                            **(
+                                {
+                                    "signature": [
+                                        item["signature"][0],
+                                        *item["signature"][1],
+                                    ]
+                                }
+                                if item["signature"] is not None
+                                else {}
+                            ),
+                        }
+                    )
+    if not dup_items:
+        return [], None
+    reason = "duplicate_mcp_signature" if has_sig_dup else "duplicate_mcp_registration"
+    return dup_items, reason
+
+
+def classify_claude_mcp_entry(
+    name: str,
+    server: Any,
+    executable: str | None,
+    repository: Path,
+    scope: str,
+    *,
+    config_path: str,
+    entry_key: str,
+    kind: str = "mcp_server",
+) -> dict[str, Any]:
+    if kind == "plugin":
+        return {
+            "status": "configured",
+            "host": "claude",
+            "config_path": config_path,
+            "entry_key": entry_key,
+            "enabled": True,
+            "launcher_kind": "plugin",
+        }
+    if not isinstance(server, dict):
+        return {
+            "status": "degraded",
+            "host": "claude",
+            "config_path": config_path,
+            "entry_key": entry_key,
+            "reason": "invalid_registration_result",
+        }
+    if _mcp_server_is_disabled(server):
+        return {
+            "status": "degraded",
+            "host": "claude",
+            "config_path": config_path,
+            "entry_key": entry_key,
+            "enabled": False,
+            "reason": "registration_disabled",
+        }
+    transport_type = server.get("type")
+    if transport_type is not None and transport_type != "stdio":
+        return {
+            "status": "degraded",
+            "host": "claude",
+            "config_path": config_path,
+            "entry_key": entry_key,
+            "enabled": True,
+            "reason": "unsupported_transport",
+        }
+    resolved_command = resolve_mcp_command(server.get("command"))
+    binary_matches = bool(
+        resolved_command
+        and executable
+        and resolved_command == Path(executable).resolve()
+    )
+    args = server.get("args")
+    args_list = (
+        args
+        if isinstance(args, list) and all(isinstance(item, str) for item in args)
+        else None
+    )
+    raw_cwd = server.get("cwd")
+    env = server.get("env")
+    if env is None:
+        env = {}
+    if not isinstance(env, dict):
+        return {
+            "status": "degraded",
+            "host": "claude",
+            "config_path": config_path,
+            "entry_key": entry_key,
+            "reason": "invalid_registration_result",
+        }
+    base: dict[str, Any] = {
+        "status": "degraded",
+        "host": "claude",
+        "config_path": config_path,
+        "entry_key": entry_key,
+        "enabled": True,
+        "command_resolvable": resolved_command is not None,
+        "binary_matches_selected": binary_matches,
+    }
+    if name == "mulgae":
+        args_ok = False
+        cwd_ok = True
+        if args_list is not None:
+            if scope == "global":
+                args_ok = args_list == ["mcp"]
+                cwd_ok = raw_cwd in {None, ""}
+            else:
+                if args_list == ["mcp"]:
+                    args_ok = True
+                    try:
+                        cwd_ok = (
+                            raw_cwd in {None, ""}
+                            or isinstance(raw_cwd, str)
+                            and Path(raw_cwd).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        cwd_ok = False
+                elif len(args_list) == 3 and args_list[:2] == [
+                    "mcp",
+                    "--project-root",
+                ]:
+                    try:
+                        args_ok = (
+                            Path(args_list[2]).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        args_ok = False
+        raw_haepari = env.get("HAEPARI_HOME")
+        haepari_env_valid = raw_haepari is None or (
+            isinstance(raw_haepari, str) and bool(raw_haepari.strip())
+        )
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "cwd_bound": cwd_ok,
+                "haepari_home_configured": isinstance(raw_haepari, str)
+                and bool(raw_haepari.strip()),
+            }
+        )
+        if binary_matches and args_ok and cwd_ok and haepari_env_valid:
+            base["status"] = "configured"
+        else:
+            base["reason"] = "registration_mismatch"
+        return base
+    if name == "gaori":
+        args_ok = False
+        cwd_ok = True
+        if args_list is not None:
+            if scope == "global":
+                args_ok = args_list == ["mcp"]
+                cwd_ok = raw_cwd in {None, ""}
+            else:
+                if args_list == ["mcp"]:
+                    args_ok = True
+                    try:
+                        cwd_ok = (
+                            raw_cwd in {None, ""}
+                            or isinstance(raw_cwd, str)
+                            and Path(raw_cwd).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        cwd_ok = False
+                elif (
+                    len(args_list) == 3
+                    and args_list[0] == "--repo"
+                    and args_list[2] == "mcp"
+                ):
+                    try:
+                        args_ok = (
+                            Path(args_list[1]).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        args_ok = False
+        base.update({"arguments_match": args_ok, "cwd_bound": cwd_ok})
+        if binary_matches and args_ok and cwd_ok:
+            base["status"] = "configured"
+        else:
+            base["reason"] = "registration_mismatch"
+        return base
+    if name == "sorage":
+        args_ok = args_list == ["mcp"]
+        try:
+            expected_home = Path(
+                os.environ.get("SORAGE_HOME") or Path.home() / ".sorage"
+            ).expanduser()
+            raw_home = env.get("SORAGE_HOME")
+            home_matches = (
+                (repository / expected_home).resolve()
+                == (Path.home() / ".sorage").resolve()
+                if raw_home is None
+                else (
+                    isinstance(raw_home, str)
+                    and Path(raw_home).is_absolute()
+                    and Path(raw_home).resolve()
+                    == (repository / expected_home).resolve()
+                )
+            )
+        except (OSError, RuntimeError, ValueError):
+            home_matches = False
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "installation_matches_selected": home_matches,
+            }
+        )
+        if binary_matches and args_ok and home_matches:
+            base["status"] = "configured"
+        else:
+            base["reason"] = "registration_mismatch"
+        return base
+    raise ValueError(f"unsupported Claude MCP component: {name}")
+
+
+def inspect_claude_global_mcp_scope(
+    name: str, executable: str | None, root: Path
+) -> dict[str, Any]:
+    entries, errors = _collect_claude_mcp_candidates(name, executable, repository=None)
+    duplicates, dup_reason = _find_claude_duplicate_entries(entries)
+    if duplicates:
+        return {
+            "status": "degraded",
+            "host": "claude",
+            "reason": dup_reason,
+            "duplicates": duplicates,
+        }
+    if not entries:
+        if errors:
+            first_err = errors[0]
+            return {
+                "status": "unverifiable"
+                if first_err["reason"] == "configuration_symlinked"
+                else "degraded",
+                "host": "claude",
+                "config_path": first_err["source"],
+                "reason": first_err["reason"],
+            }
+        return {
+            "status": "missing",
+            "host": "claude",
+            "config_path": str(effective_claude_json_path()),
+            "reason": "registration_not_found",
+        }
+    entry = entries[0]
+    return classify_claude_mcp_entry(
+        name,
+        entry["server"],
+        executable,
+        root,
+        "global",
+        config_path=entry["source"],
+        entry_key=entry["key"],
+        kind=entry["kind"],
+    )
+
+
+def inspect_claude_scoped_mcp(
+    name: str, repository: Path, executable: str | None
+) -> dict[str, Any]:
+    entries, errors = _collect_claude_mcp_candidates(
+        name, executable, repository=repository
+    )
+    global_entries = [item for item in entries if item["scope"] == "global"]
+    local_entries = [item for item in entries if item["scope"] == "local"]
+    global_errors = [item for item in errors if item["scope"] == "global"]
+    local_errors = [item for item in errors if item["scope"] == "local"]
+
+    repo_mcp_present, repo_mcp_symlinked = safe_managed_file_state(
+        repository / ".mcp.json", repository
+    )
+
+    global_dups, global_dup_reason = _find_claude_duplicate_entries(global_entries)
+    if global_dups:
+        global_reg: dict[str, Any] = {
+            "status": "degraded",
+            "host": "claude",
+            "reason": global_dup_reason,
+            "duplicates": global_dups,
+        }
+    elif global_entries:
+        ge = global_entries[0]
+        global_reg = classify_claude_mcp_entry(
+            name,
+            ge["server"],
+            executable,
+            repository,
+            "global",
+            config_path=ge["source"],
+            entry_key=ge["key"],
+            kind=ge["kind"],
+        )
+    elif global_errors:
+        fe = global_errors[0]
+        global_reg = {
+            "status": "unverifiable"
+            if fe["reason"] == "configuration_symlinked"
+            else "degraded",
+            "host": "claude",
+            "config_path": fe["source"],
+            "reason": fe["reason"],
+        }
+    else:
+        global_reg = {
+            "status": "missing",
+            "host": "claude",
+            "config_path": str(effective_claude_json_path()),
+            "reason": "registration_not_found",
+        }
+
+    local_dups, local_dup_reason = _find_claude_duplicate_entries(local_entries)
+    if repo_mcp_symlinked:
+        local_reg: dict[str, Any] = {
+            "status": "unverifiable",
+            "host": "claude",
+            "config_path": str(repository / ".mcp.json"),
+            "reason": "project_configuration_symlinked",
+        }
+    elif local_dups:
+        local_reg = {
+            "status": "degraded",
+            "host": "claude",
+            "reason": local_dup_reason,
+            "duplicates": local_dups,
+        }
+    elif local_entries:
+        le = local_entries[0]
+        local_reg = classify_claude_mcp_entry(
+            name,
+            le["server"],
+            executable,
+            repository,
+            "local",
+            config_path=le["source"],
+            entry_key=le["key"],
+            kind=le["kind"],
+        )
+    elif local_errors:
+        fe = local_errors[0]
+        local_reg = {
+            "status": "unverifiable"
+            if fe["reason"] == "project_configuration_symlinked"
+            else "degraded",
+            "host": "claude",
+            "config_path": fe["source"],
+            "reason": fe["reason"],
+        }
+    else:
+        local_reg = {
+            "status": "missing",
+            "host": "claude",
+            "config_path": str(repository / ".mcp.json"),
+            "reason": "project_configuration_missing"
+            if not repo_mcp_present
+            else "registration_not_found",
+        }
+    local_reg.update(
+        {
+            "project_config_present": repo_mcp_present,
+            "project_config_symlinked": repo_mcp_symlinked,
+        }
+    )
+
+    cross_dups, cross_dup_reason = _find_claude_duplicate_entries(entries)
+    if repo_mcp_symlinked:
+        status, effective_scope, reason = (
+            "unverifiable",
+            "unverifiable",
+            "project_configuration_symlinked",
+        )
+    elif cross_dups:
+        status, effective_scope, reason = (
+            "degraded",
+            "local" if local_entries else "global",
+            cross_dup_reason,
+        )
+    elif local_reg["status"] != "missing":
+        status, effective_scope, reason = (
+            local_reg["status"],
+            "local",
+            local_reg.get("reason"),
+        )
+    elif global_reg["status"] != "missing":
+        status, effective_scope, reason = (
+            global_reg["status"],
+            "global",
+            global_reg.get("reason"),
+        )
+    else:
+        status, effective_scope, reason = (
+            "missing",
+            "none",
+            "registration_not_found",
+        )
+    result: dict[str, Any] = {
+        "status": status,
+        "host": "claude",
+        "preferred_scope": "global",
+        "effective_scope": effective_scope,
+        "local_confirmation_required": None
+        if repo_mcp_symlinked
+        else local_reg["status"] != "missing",
+        "global": global_reg,
+        "local": local_reg,
+    }
+    if cross_dups:
+        result["duplicates"] = cross_dups
+    if reason:
+        result["reason"] = reason
+    return result
+
+
+def load_zcode_mcp_config(
+    config_path: Path, boundary: Path | None = None
+) -> tuple[dict[str, Any] | None, str | None]:
+    doc, err = _load_json_dict(config_path, boundary=boundary)
+    if err is not None:
+        return None, err
+    assert doc is not None
+    mcp_block = doc.get("mcp")
+    if mcp_block is None:
+        return {}, None
+    if not isinstance(mcp_block, dict):
+        return None, "invalid_registration_result"
+    servers = mcp_block.get("servers")
+    if servers is None:
+        return {}, None
+    if not isinstance(servers, dict):
+        return None, "invalid_registration_result"
+    return servers, None
+
+
+def classify_zcode_mcp_entry(
+    name: str,
+    server: Any,
+    executable: str | None,
+    repository: Path,
+    scope: str,
+    *,
+    config_path: Path,
+) -> dict[str, Any]:
+    if not isinstance(server, dict):
+        return {
+            "status": "degraded",
+            "host": "zcode",
+            "config_path": str(config_path),
+            "reason": "invalid_registration_result",
+        }
+    unknown_keys = sorted(set(server.keys()) - ZCODE_MCP_ALLOWED_KEYS)
+    stripped_keys = sorted(set(server.keys()) & ZCODE_MCP_STRIPPED_OR_INVALID_KEYS)
+    if server.get("enabled") is False or server.get("enable") is False:
+        out: dict[str, Any] = {
+            "status": "degraded",
+            "host": "zcode",
+            "config_path": str(config_path),
+            "enabled": False,
+            "reason": "registration_disabled",
+        }
+        if unknown_keys:
+            out["invalid_keys"] = unknown_keys
+        if stripped_keys:
+            out["stripped_keys"] = stripped_keys
+        return out
+    transport_type = server.get("type")
+    type_ok = transport_type is None or transport_type == "stdio"
+    isolation = server.get("isolation")
+    isolation_ok = isolation is None or isolation in {"session", "workspace"}
+    protocol_version = server.get("protocolVersion")
+    protocol_ok = protocol_version is None or protocol_version in {
+        "auto",
+        "legacy",
+        "2026-07-28",
+    }
+    resolved_command = resolve_mcp_command(server.get("command"))
+    binary_matches = bool(
+        resolved_command
+        and executable
+        and resolved_command == Path(executable).resolve()
+    )
+    args = server.get("args")
+    args_list = (
+        args
+        if isinstance(args, list) and all(isinstance(item, str) for item in args)
+        else None
+    )
+    raw_cwd = server.get("cwd")
+    raw_env = server.get("env", server.get("environment"))
+    if raw_env is None:
+        env: dict[str, Any] = {}
+        env_ok = True
+    elif isinstance(raw_env, dict) and all(
+        isinstance(k, str) and isinstance(v, str) for k, v in raw_env.items()
+    ):
+        env = raw_env
+        env_ok = True
+    else:
+        env = {}
+        env_ok = False
+    always_load = server.get("alwaysLoad")
+    always_load_valid = always_load is None or isinstance(always_load, bool)
+    timeout_ms = server.get("timeoutMs")
+    timeout_type_valid = timeout_ms is None or (
+        type(timeout_ms) is int and timeout_ms > 0
+    )
+
+    schema_ok = (
+        not unknown_keys
+        and type_ok
+        and isolation_ok
+        and protocol_ok
+        and env_ok
+        and always_load_valid
+        and timeout_type_valid
+    )
+    base: dict[str, Any] = {
+        "status": "degraded",
+        "host": "zcode",
+        "config_path": str(config_path),
+        "enabled": True,
+        "command_resolvable": resolved_command is not None,
+        "binary_matches_selected": binary_matches,
+        "timeout_ms": timeout_ms,
+        "always_load": always_load,
+        "strict_schema_valid": schema_ok,
+    }
+    if unknown_keys:
+        base["invalid_keys"] = unknown_keys
+    if stripped_keys:
+        base["stripped_keys"] = stripped_keys
+
+    if name == "mulgae":
+        args_ok = False
+        cwd_ok = True
+        if args_list is not None:
+            if scope == "global":
+                args_ok = args_list == ["mcp"]
+                cwd_ok = raw_cwd in {None, ""}
+            else:
+                if args_list == ["mcp"]:
+                    args_ok = True
+                    try:
+                        cwd_ok = (
+                            raw_cwd in {None, ""}
+                            or isinstance(raw_cwd, str)
+                            and Path(raw_cwd).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        cwd_ok = False
+                elif len(args_list) == 3 and args_list[:2] == [
+                    "mcp",
+                    "--project-root",
+                ]:
+                    try:
+                        args_ok = (
+                            Path(args_list[2]).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        args_ok = False
+        raw_haepari = env.get("HAEPARI_HOME")
+        haepari_configured = isinstance(raw_haepari, str) and bool(raw_haepari.strip())
+        timeout_ok = (
+            type(timeout_ms) is int and timeout_ms >= ZCODE_MULGAE_MCP_TIMEOUT_MS
+        )
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "cwd_bound": cwd_ok,
+                "haepari_home_configured": haepari_configured,
+                "timeout_sufficient": timeout_ok,
+            }
+        )
+        if (
+            schema_ok
+            and binary_matches
+            and args_ok
+            and cwd_ok
+            and timeout_ok
+            and haepari_configured
+        ):
+            base["status"] = "configured"
+        elif unknown_keys:
+            base["reason"] = "invalid_strict_mcp_keys"
+        elif not timeout_ok:
+            base["reason"] = "timeout_below_minimum"
+        elif not haepari_configured:
+            base["reason"] = "haepari_home_missing"
+        else:
+            base["reason"] = "registration_mismatch"
+        return base
+
+    if name == "gaori":
+        args_ok = False
+        cwd_ok = True
+        if args_list is not None:
+            if scope == "global":
+                args_ok = args_list == ["mcp"]
+                cwd_ok = raw_cwd in {None, ""}
+            else:
+                if args_list == ["mcp"]:
+                    args_ok = True
+                    try:
+                        cwd_ok = (
+                            raw_cwd in {None, ""}
+                            or isinstance(raw_cwd, str)
+                            and Path(raw_cwd).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        cwd_ok = False
+                elif (
+                    len(args_list) == 3
+                    and args_list[0] == "--repo"
+                    and args_list[2] == "mcp"
+                ):
+                    try:
+                        args_ok = (
+                            Path(args_list[1]).expanduser().resolve() == repository
+                        )
+                    except OSError:
+                        args_ok = False
+        timeout_ok = (
+            type(timeout_ms) is int and timeout_ms >= ZCODE_GAORI_MCP_TIMEOUT_MS
+        )
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "cwd_bound": cwd_ok,
+                "timeout_sufficient": timeout_ok,
+            }
+        )
+        if schema_ok and binary_matches and args_ok and cwd_ok and timeout_ok:
+            base["status"] = "configured"
+        elif unknown_keys:
+            base["reason"] = "invalid_strict_mcp_keys"
+        elif not timeout_ok:
+            base["reason"] = "timeout_below_minimum"
+        else:
+            base["reason"] = "registration_mismatch"
+        return base
+
+    if name == "sorage":
+        args_ok = args_list == ["mcp"]
+        try:
+            expected_home = Path(
+                os.environ.get("SORAGE_HOME") or Path.home() / ".sorage"
+            ).expanduser()
+            raw_home = env.get("SORAGE_HOME")
+            home_matches = (
+                (repository / expected_home).resolve()
+                == (Path.home() / ".sorage").resolve()
+                if raw_home is None
+                else (
+                    isinstance(raw_home, str)
+                    and Path(raw_home).is_absolute()
+                    and Path(raw_home).resolve()
+                    == (repository / expected_home).resolve()
+                )
+            )
+        except (OSError, RuntimeError, ValueError):
+            home_matches = False
+        always_load_ok = always_load is False
+        base.update(
+            {
+                "arguments_match": args_ok,
+                "installation_matches_selected": home_matches,
+                "mandatory_always_load_false": True,
+            }
+        )
+        if schema_ok and binary_matches and args_ok and always_load_ok and home_matches:
+            base["status"] = "configured"
+        elif unknown_keys:
+            base["reason"] = "invalid_strict_mcp_keys"
+        elif not always_load_ok:
+            base["reason"] = "always_load_must_be_false"
+        else:
+            base["reason"] = "registration_mismatch"
+        return base
+    raise ValueError(f"unsupported ZCode MCP component: {name}")
+
+
+def inspect_zcode_global_mcp_scope(
+    name: str, executable: str | None, root: Path
+) -> dict[str, Any]:
+    config_path = effective_zcode_config_path()
+    servers, error_reason = load_zcode_mcp_config(config_path)
+    if error_reason is not None:
+        if error_reason == "registration_not_found":
+            return {
+                "status": "missing",
+                "host": "zcode",
+                "config_path": str(config_path),
+                "reason": error_reason,
+            }
+        return {
+            "status": "unverifiable"
+            if error_reason == "configuration_symlinked"
+            else "degraded",
+            "host": "zcode",
+            "config_path": str(config_path),
+            "reason": error_reason,
+        }
+    assert servers is not None
+    if name not in servers:
+        return {
+            "status": "missing",
+            "host": "zcode",
+            "config_path": str(config_path),
+            "reason": "registration_not_found",
+        }
+    return classify_zcode_mcp_entry(
+        name, servers[name], executable, root, "global", config_path=config_path
+    )
+
+
+def inspect_zcode_scoped_mcp(
+    name: str, repository: Path, executable: str | None
+) -> dict[str, Any]:
+    global_reg = inspect_zcode_global_mcp_scope(name, executable, repository)
+    local_candidates = (
+        repository / ".zcode" / "config.json",
+        repository / "zcode.json",
+    )
+    any_present = False
+    any_symlinked = False
+    local_reg: dict[str, Any] | None = None
+    first_error: dict[str, Any] | None = None
+
+    for cfg_path in local_candidates:
+        present, symlinked = safe_managed_file_state(cfg_path, repository)
+        if symlinked:
+            any_symlinked = True
+            local_reg = {
+                "status": "unverifiable",
+                "host": "zcode",
+                "config_path": str(cfg_path),
+                "reason": "project_configuration_symlinked",
+            }
+            break
+        if not present:
+            continue
+        any_present = True
+        servers, error_reason = load_zcode_mcp_config(cfg_path, boundary=repository)
+        if error_reason is not None:
+            if first_error is None:
+                first_error = {
+                    "status": "degraded",
+                    "host": "zcode",
+                    "config_path": str(cfg_path),
+                    "reason": error_reason,
+                }
+            continue
+        if servers is not None and name in servers:
+            local_reg = classify_zcode_mcp_entry(
+                name,
+                servers[name],
+                executable,
+                repository,
+                "local",
+                config_path=cfg_path,
+            )
+            break
+
+    if local_reg is None:
+        if first_error is not None:
+            local_reg = first_error
+        else:
+            local_reg = {
+                "status": "missing",
+                "host": "zcode",
+                "config_path": str(local_candidates[0]),
+                "reason": "project_configuration_missing"
+                if not any_present
+                else "registration_not_found",
+            }
+    local_reg.update(
+        {
+            "project_config_present": any_present,
+            "project_config_symlinked": any_symlinked,
+        }
+    )
+
+    if any_symlinked:
+        status, effective_scope, reason = (
+            "unverifiable",
+            "unverifiable",
+            "project_configuration_symlinked",
+        )
+    elif local_reg["status"] != "missing":
+        status, effective_scope, reason = (
+            local_reg["status"],
+            "local",
+            local_reg.get("reason"),
+        )
+    elif global_reg["status"] != "missing":
+        status, effective_scope, reason = (
+            global_reg["status"],
+            "global",
+            global_reg.get("reason"),
+        )
+    else:
+        status, effective_scope, reason = (
+            "missing",
+            "none",
+            "registration_not_found",
+        )
+    result: dict[str, Any] = {
+        "status": status,
+        "host": "zcode",
+        "preferred_scope": "global",
+        "effective_scope": effective_scope,
+        "local_confirmation_required": None
+        if any_symlinked
+        else local_reg["status"] != "missing",
+        "global": global_reg,
+        "local": local_reg,
+    }
+    if reason:
+        result["reason"] = reason
+    return result
+
+
 def inspect_global_mcp_scope(
     name: str,
     executable: str | None,
@@ -4744,12 +6138,10 @@ def inspect_global_mcp_scope(
 ) -> dict[str, Any]:
     if host == "agy":
         return inspect_agy_global_mcp_scope(name, executable, root)
-    if host in {"claude", "zcode"}:
-        return {
-            "status": "missing",
-            "host": host,
-            "reason": "host_mcp_adapter_not_configured",
-        }
+    if host == "claude":
+        return inspect_claude_global_mcp_scope(name, executable, root)
+    if host == "zcode":
+        return inspect_zcode_global_mcp_scope(name, executable, root)
     codex_executable = shutil.which("codex")
     if not codex_executable:
         return {"status": "unavailable", "reason": "codex_executable_missing"}
@@ -4880,15 +6272,10 @@ def inspect_gaori_mcp(
 ) -> dict[str, Any]:
     if host == "agy":
         return inspect_agy_scoped_mcp("gaori", repository, executable)
-    if host in {"claude", "zcode"}:
-        return {
-            "status": "missing",
-            "host": host,
-            "preferred_scope": "global",
-            "effective_scope": "none",
-            "local_confirmation_required": False,
-            "reason": "host_mcp_adapter_not_configured",
-        }
+    if host == "claude":
+        return inspect_claude_scoped_mcp("gaori", repository, executable)
+    if host == "zcode":
+        return inspect_zcode_scoped_mcp("gaori", repository, executable)
     return inspect_scoped_mcp(
         "gaori", classify_gaori_mcp_scope, repository, executable, timeout_seconds
     )
@@ -4903,15 +6290,10 @@ def inspect_sorage_mcp(
 ) -> dict[str, Any]:
     if host == "agy":
         return inspect_agy_scoped_mcp("sorage", repository, executable)
-    if host in {"claude", "zcode"}:
-        return {
-            "status": "missing",
-            "host": host,
-            "preferred_scope": "global",
-            "effective_scope": "none",
-            "local_confirmation_required": False,
-            "reason": "host_mcp_adapter_not_configured",
-        }
+    if host == "claude":
+        return inspect_claude_scoped_mcp("sorage", repository, executable)
+    if host == "zcode":
+        return inspect_zcode_scoped_mcp("sorage", repository, executable)
     return inspect_scoped_mcp(
         "sorage", classify_sorage_mcp_scope, repository, executable, timeout_seconds
     )
@@ -6546,6 +7928,11 @@ def inspect(
         ),
         "trusted_global_skills": trusted_global_skills,
         "tools": tools,
+        **(
+            {"host_hooks": inspect_zcode_hook_trust(repository)}
+            if active_host == "zcode"
+            else {}
+        ),
         **({"requested_mcp": requested_mcp} if requested_mcp else {}),
     }
 

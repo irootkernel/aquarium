@@ -511,8 +511,18 @@ def _ouroboros_direct_command_matches(
     return False
 
 
+def _server_is_disabled(server: Any) -> bool:
+    if not isinstance(server, dict):
+        return False
+    return (
+        server.get("disabled") is True
+        or server.get("enabled") is False
+        or server.get("enable") is False
+    )
+
+
 def _is_ouroboros_mcp_signature(server: Any) -> bool:
-    if not isinstance(server, dict) or server.get("disabled") is True:
+    if not isinstance(server, dict) or _server_is_disabled(server):
         return False
     command = server.get("command")
     args = server.get("args")
@@ -583,8 +593,9 @@ def _inspect_non_codex_ouroboros_mcp(
                 candidate_entries.append((str(config_path), key, server))
     elif host == "claude":
         claude_dir = inspector.effective_claude_config_dir()
+        claude_json = inspector.effective_claude_json_path()
         json_paths = (
-            Path.home() / ".claude.json",
+            claude_json,
             claude_dir / "settings.json",
             claude_dir / ".mcp.json",
         )
@@ -621,28 +632,30 @@ def _inspect_non_codex_ouroboros_mcp(
                             )
                         )
     elif host == "zcode":
-        zcode_root = Path(
-            os.environ.get("ZCODE_STORAGE_DIR", "").strip()
-            or str(Path.home() / ".zcode")
-        ).expanduser()
-        settings_path = zcode_root / "settings.json"
-        if not settings_path.is_symlink() and settings_path.is_file():
-            try:
-                doc = json.loads(settings_path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeError, ValueError):
-                doc = {}
-            if isinstance(doc, dict):
-                mcp_block = doc.get("mcp")
-                servers = (
-                    mcp_block.get("servers")
-                    if isinstance(mcp_block, dict)
-                    and isinstance(mcp_block.get("servers"), dict)
-                    else doc.get("mcpServers")
-                )
-                if isinstance(servers, dict):
-                    for key, server in servers.items():
-                        if key == "ouroboros" or _is_ouroboros_mcp_signature(server):
-                            candidate_entries.append((str(settings_path), key, server))
+        config_path = inspector.effective_zcode_config_path()
+        servers, error_reason = inspector.load_zcode_mcp_config(config_path)
+        if error_reason is not None:
+            status = (
+                "missing"
+                if error_reason == "registration_not_found"
+                else "unverifiable"
+                if error_reason == "configuration_symlinked"
+                else "degraded"
+            )
+            return (
+                {
+                    "status": status,
+                    "host": host,
+                    "config_path": str(config_path),
+                    "reason": error_reason,
+                },
+                runtime_package,
+                duplicates,
+            )
+        assert servers is not None
+        for key, server in servers.items():
+            if key == "ouroboros" or _is_ouroboros_mcp_signature(server):
+                candidate_entries.append((str(config_path), key, server))
 
     if not candidate_entries:
         return (
@@ -694,7 +707,36 @@ def _inspect_non_codex_ouroboros_mcp(
             runtime_package,
             duplicates,
         )
-    if server.get("disabled") is True:
+    if host == "zcode":
+        if server.get("enabled") is False or server.get("enable") is False:
+            return (
+                {
+                    "status": "degraded",
+                    "host": host,
+                    "config_path": source,
+                    "reason": "registration_disabled",
+                },
+                runtime_package,
+                duplicates,
+            )
+        unknown_keys = sorted(set(server.keys()) - inspector.ZCODE_MCP_ALLOWED_KEYS)
+        if unknown_keys:
+            stripped_keys = sorted(
+                set(server.keys()) & inspector.ZCODE_MCP_STRIPPED_OR_INVALID_KEYS
+            )
+            return (
+                {
+                    "status": "degraded",
+                    "host": host,
+                    "config_path": source,
+                    "reason": "invalid_strict_mcp_keys",
+                    "invalid_keys": unknown_keys,
+                    **({"stripped_keys": stripped_keys} if stripped_keys else {}),
+                },
+                runtime_package,
+                duplicates,
+            )
+    elif _server_is_disabled(server):
         return (
             {
                 "status": "degraded",

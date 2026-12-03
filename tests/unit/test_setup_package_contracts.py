@@ -155,6 +155,78 @@ def test_package_validator_rejects_empty_pretooluse_hook_group(tmp_path):
     assert "PreToolUse hook group has no command hooks" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "mutation,expected_error",
+    [
+        ("isolation", "forbidden keys: isolation"),
+        ("permissionMode", "forbidden keys: permissionMode"),
+        ("hooks", "forbidden keys: hooks"),
+        ("mcpServers", "forbidden keys: mcpServers"),
+        ("skills", "forbidden keys: skills"),
+        ("readonly_write_tool", "must omit mutating tools"),
+        ("operator_missing_disallowed_agent", "must include Agent in disallowedTools"),
+        ("oversized_skill_description", "skill description must be <= 1024"),
+    ],
+)
+def test_package_validator_enforces_claude_agent_frontmatter_and_skill_description_cap(
+    tmp_path, mutation, expected_error
+):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+
+    plugin = tmp_path / "plugins/aquarium"
+    if mutation in {"isolation", "permissionMode", "hooks", "mcpServers", "skills"}:
+        agent = plugin / "hosts/claude/agents/operator.md"
+        text = agent.read_text(encoding="utf-8")
+        extra = (
+            "isolation: worktree\n"
+            if mutation == "isolation"
+            else "permissionMode: plan\n"
+            if mutation == "permissionMode"
+            else "hooks: {}\n"
+            if mutation == "hooks"
+            else "mcpServers: []\n"
+            if mutation == "mcpServers"
+            else "skills:\n  - task-commit\n"
+        )
+        agent.write_text(
+            text.replace("model: inherit\n", f"model: inherit\n{extra}", 1),
+            encoding="utf-8",
+        )
+    elif mutation == "readonly_write_tool":
+        agent = plugin / "hosts/claude/agents/evaluator.md"
+        text = agent.read_text(encoding="utf-8")
+        agent.write_text(
+            text.replace("tools: Read, Grep, Glob, Bash", "tools: Read, Write"),
+            encoding="utf-8",
+        )
+    elif mutation == "operator_missing_disallowed_agent":
+        agent = plugin / "hosts/claude/agents/operator.md"
+        text = agent.read_text(encoding="utf-8")
+        agent.write_text(text.replace("disallowedTools: Agent\n", ""), encoding="utf-8")
+    elif mutation == "oversized_skill_description":
+        skill = plugin / "skills/status/SKILL.md"
+        long_desc = "a" * 1025
+        skill.write_text(
+            f'---\nname: status\ndescription: "{long_desc}"\ndisable-model-invocation: true\n---\n\n# Status\n',
+            encoding="utf-8",
+        )
+
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert expected_error in result.stderr
+
+
 @pytest.mark.parametrize("target", ["../outside.md", "missing.md", "linked.md"])
 def test_package_rejects_escape_missing_and_symlink(tmp_path, target):
     plugin = tmp_path / "plugin"

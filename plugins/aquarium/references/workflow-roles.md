@@ -170,8 +170,14 @@ settlement and recovery contracts (keeping `EX`, fresh QA `EX`, `EV`, `SO`, and
 and EPIC-049 TASK-231 lands second reconciles both Release Squad dual-runtime
 adoption (`herdr-tui` and `herdr-core`) and installed observations.
 Ordinary Release Handler roles remain native with no Channel. The external
-`herdr-zcode` wrapper is an Epic Squad read-only factual SO route only
-(intra-Squad Channel `worker` reporting, never external Exchanges).
+`herdr-zcode` wrapper (`$use-herdr-zcode`) is strictly an Epic Squad read-only
+factual SO route (`cli: "herdr-zcode"`, intra-Squad Channel `worker` reporting,
+never external Exchanges), distinct from ZCode 4th-host native plugin execution
+(which routes roles through built-in `Agent` plus shared skills and direct-read
+references without `<plugin>/agents/`). On Claude Code, ordinary native roles
+map to namespaced `aquarium:{evaluator,operator,support-operator,subagent-reviewer}`
+([adapter.md](../hosts/claude/adapter.md)) while formal v1 `bind_claude_delivery.py`
+stays strictly on built-in `general-purpose`.
 
 Record requested, applied, observed and unconfirmed settings separately.
 Compare known applied and observed controls with the selected configuration.

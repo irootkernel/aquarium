@@ -227,6 +227,21 @@ On Antigravity (AGY), native roles follow Issue `#1890` two-track delegation
   transfer or Podway `v3` Design Regression. Never use `define_subagent`,
   `--agent`, `.agents/agents/*`, `plugins/aquarium/agents/`, or `/teamwork`.
 
+On Claude Code, native roles dispatch through the four plugin-namespaced agents
+declared in `.claude-plugin/plugin.json` (`aquarium:evaluator`,
+`aquarium:operator`, `aquarium:support-operator`, `aquarium:subagent-reviewer`;
+all `model: inherit`, `disallowedTools: Agent` on operators, no default
+`isolation: worktree`, see [adapter.md](../hosts/claude/adapter.md)), loading
+gated `references/*.md` via `Read` at `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/references/<file>`
+while preserving formal v1 `bind_claude_delivery.py` strictly on built-in
+`general-purpose`.
+
+On ZCode (`0.18.0`), native roles dispatch through ZCode's built-in `Agent` tool
+(`general-purpose` / `Explore`) using shared `skills/` and direct-read
+`references/*.md` without `<plugin>/agents/` (keeping `$use-herdr-zcode`
+strictly scoped to explicitly profiled Herdr Squad `cli: "herdr-zcode"`
+read-only `Support Operators`).
+
 Directly manage a continuous Epic Evaluator and a distinct Task Evaluator for
 each Task. Start new delivery/review Task Operators at each Task and use fresh
 conversations where supported. Pass concise verified prior outputs, decisions,

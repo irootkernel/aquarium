@@ -41,5 +41,11 @@
     "design",
     "documentation"
   ],
+  "agents": [
+    "./hosts/claude/agents/evaluator.md",
+    "./hosts/claude/agents/operator.md",
+    "./hosts/claude/agents/support-operator.md",
+    "./hosts/claude/agents/subagent-reviewer.md"
+  ],
   "hooks": "./hosts/claude/hooks.json"
 }

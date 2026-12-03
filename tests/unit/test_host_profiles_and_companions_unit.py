@@ -774,3 +774,488 @@ def test_skill_inventory_supports_demolab_and_agy_fast_plugin_offline() -> None:
         ".antigravity-plugin/plugin.json",
         "rules/AGENTS.md",
     ]
+
+
+def test_claude_mcp_custom_config_dir_and_cross_scope_signature_dedup(
+    tmp_path: Path, monkeypatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    bin_dir = tmp_path / "bin"
+    mulgae_bin = _make_exec(bin_dir / "mulgae")
+    gaori_bin = _make_exec(bin_dir / "gaori")
+    sorage_bin = _make_exec(bin_dir / "sorage")
+    _make_exec(bin_dir / "ooo", "#!/bin/sh\necho 'Ouroboros version 0.60.0'\n")
+    _make_exec(bin_dir / "uvx", "#!/bin/sh\nexit 0\n")
+
+    # Place a decoy ~/.claude.json at HOME that must NOT leak when CLAUDE_CONFIG_DIR is set.
+    (home / ".claude.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "mulgae": {"command": str(mulgae_bin), "args": ["mcp"]},
+                    "ouroboros": {
+                        "command": "uvx",
+                        "args": [
+                            "--from",
+                            "ouroboros-ai[mcp]==0.60.0",
+                            "ouroboros",
+                            "mcp",
+                            "serve",
+                        ],
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    custom_claude = tmp_path / "custom-claude"
+    custom_claude.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom_claude))
+    monkeypatch.delenv("SORAGE_HOME", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+
+    # Empty custom CLAUDE_CONFIG_DIR must report missing (not leak ~/.claude.json).
+    assert (
+        inspect_tools.inspect_global_mcp_scope(
+            "mulgae", str(mulgae_bin), repo, 2.0, host="claude"
+        )["status"]
+        == "missing"
+    )
+    ooo_empty = inspect_ouroboros.inspect_ouroboros(
+        inspect_tools, Path("/"), 5.0, host="claude"
+    )
+    assert ooo_empty["mcp_registration"]["status"] == "missing"
+
+    # Configure mulgae, gaori, sorage in $CLAUDE_CONFIG_DIR/.claude.json.
+    (custom_claude / ".claude.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "mulgae": {"command": str(mulgae_bin), "args": ["mcp"]},
+                    "gaori": {"command": str(gaori_bin), "args": ["mcp"]},
+                    "sorage": {"command": str(sorage_bin), "args": ["mcp"]},
+                    "ouroboros": {
+                        "command": "uvx",
+                        "args": [
+                            "--from",
+                            "ouroboros-ai[mcp]==0.60.0",
+                            "ouroboros",
+                            "mcp",
+                            "serve",
+                        ],
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        inspect_tools.inspect_global_mcp_scope(
+            "mulgae", str(mulgae_bin), repo, 2.0, host="claude"
+        )["status"]
+        == "configured"
+    )
+    assert (
+        inspect_tools.inspect_gaori_mcp(repo, str(gaori_bin), 2.0, host="claude")[
+            "status"
+        ]
+        == "configured"
+    )
+    assert (
+        inspect_tools.inspect_sorage_mcp(repo, str(sorage_bin), 2.0, host="claude")[
+            "status"
+        ]
+        == "configured"
+    )
+    ooo_ok = inspect_ouroboros.inspect_ouroboros(
+        inspect_tools, Path("/"), 5.0, host="claude"
+    )
+    assert ooo_ok["status"] == "configured"
+    assert ooo_ok["mcp_registration"]["config_path"] == str(
+        custom_claude / ".claude.json"
+    )
+
+    # Duplicate command+args signature across global .claude.json and repo .mcp.json degrades.
+    (repo / ".mcp.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "mulgae-copy": {"command": str(mulgae_bin), "args": ["mcp"]}
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    dup_mulgae = inspect_tools.inspect_mulgae_mcp(
+        repo, str(mulgae_bin), 2.0, host="claude"
+    )
+    assert dup_mulgae["status"] == "degraded"
+    assert dup_mulgae["reason"] == "duplicate_mcp_signature"
+    assert len(dup_mulgae["duplicates"]) == 2
+
+    # Intentional repo-local override with distinct args (--project-root) succeeds.
+    (repo / ".mcp.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "mulgae": {
+                        "command": str(mulgae_bin),
+                        "args": ["mcp", "--project-root", str(repo)],
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    override_mulgae = inspect_tools.inspect_mulgae_mcp(
+        repo, str(mulgae_bin), 2.0, host="claude"
+    )
+    assert override_mulgae["status"] == "configured"
+    assert override_mulgae["effective_scope"] == "local"
+
+    # Ouroboros plugin:ouroboros:ouroboros + user ouroboros in custom CLAUDE_CONFIG_DIR degrades.
+    (custom_claude / "settings.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "plugin:ouroboros:ouroboros": {
+                        "command": "uvx",
+                        "args": [
+                            "--from",
+                            "ouroboros-ai[mcp]==0.60.0",
+                            "ouroboros",
+                            "mcp",
+                            "serve",
+                        ],
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    ooo_dup = inspect_ouroboros.inspect_ouroboros(
+        inspect_tools, Path("/"), 5.0, host="claude"
+    )
+    assert ooo_dup["status"] == "degraded"
+    assert ooo_dup["mcp_registration"]["reason"] == "duplicate_mcp_registration"
+    assert len(ooo_dup["duplicate_mcp_registrations"]) == 2
+
+
+def test_zcode_mcp_strict_schema_cli_config_and_enabled_false(
+    tmp_path: Path, monkeypatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    bin_dir = tmp_path / "bin"
+    mulgae_bin = _make_exec(bin_dir / "mulgae")
+    gaori_bin = _make_exec(bin_dir / "gaori")
+    sorage_bin = _make_exec(bin_dir / "sorage")
+    _make_exec(bin_dir / "ooo", "#!/bin/sh\necho 'Ouroboros version 0.60.0'\n")
+    _make_exec(bin_dir / "uvx", "#!/bin/sh\nexit 0\n")
+
+    zcode_store = tmp_path / "zcode-storage"
+    config_path = zcode_store / "cli/config.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "mulgae": {
+                            "type": "stdio",
+                            "command": str(mulgae_bin),
+                            "args": ["mcp"],
+                            "timeoutMs": 7501000,
+                            "alwaysLoad": False,
+                            "env": {"HAEPARI_HOME": str(tmp_path / "haepari")},
+                        },
+                        "gaori": {
+                            "type": "stdio",
+                            "command": str(gaori_bin),
+                            "args": ["mcp"],
+                            "timeoutMs": 1800000,
+                            "alwaysLoad": False,
+                        },
+                        "sorage": {
+                            "type": "stdio",
+                            "command": str(sorage_bin),
+                            "args": ["mcp"],
+                            "alwaysLoad": False,
+                        },
+                        "ouroboros": {
+                            "type": "stdio",
+                            "command": "uvx",
+                            "args": [
+                                "--from",
+                                "ouroboros-ai[mcp]==0.60.0",
+                                "ouroboros",
+                                "mcp",
+                                "serve",
+                            ],
+                            "alwaysLoad": False,
+                        },
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(zcode_store))
+    monkeypatch.delenv("SORAGE_HOME", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+
+    assert (
+        inspect_tools.inspect_global_mcp_scope(
+            "mulgae", str(mulgae_bin), repo, 2.0, host="zcode"
+        )["status"]
+        == "configured"
+    )
+    assert (
+        inspect_tools.inspect_global_mcp_scope(
+            "gaori", str(gaori_bin), repo, 2.0, host="zcode"
+        )["status"]
+        == "configured"
+    )
+    assert (
+        inspect_tools.inspect_global_mcp_scope(
+            "sorage", str(sorage_bin), repo, 2.0, host="zcode"
+        )["status"]
+        == "configured"
+    )
+    ooo_ok = inspect_ouroboros.inspect_ouroboros(
+        inspect_tools, Path("/"), 5.0, host="zcode"
+    )
+    assert ooo_ok["status"] == "configured"
+    assert ooo_ok["mcp_registration"]["config_path"] == str(config_path)
+
+    # ZCODE_STORAGE_DIR ending with /cli must NOT double-append cli/cli/config.json.
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(zcode_store / "cli"))
+    assert inspect_tools.effective_zcode_config_path() == config_path
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(zcode_store))
+
+    # Test strict-key rejection, enabled: false, missing HAEPARI_HOME, and sorage alwaysLoad.
+    doc = json.loads(config_path.read_text(encoding="utf-8"))
+    doc["mcp"]["servers"]["mulgae"]["timeout"] = 7501
+    doc["mcp"]["servers"]["gaori"]["enabled"] = False
+    doc["mcp"]["servers"]["sorage"]["alwaysLoad"] = True
+    doc["mcp"]["servers"]["ouroboros"]["enabled"] = False
+    config_path.write_text(json.dumps(doc), encoding="utf-8")
+
+    m_bad = inspect_tools.inspect_global_mcp_scope(
+        "mulgae", str(mulgae_bin), repo, 2.0, host="zcode"
+    )
+    assert m_bad["status"] == "degraded"
+    assert m_bad["reason"] == "invalid_strict_mcp_keys"
+    assert "timeout" in m_bad["stripped_keys"]
+
+    g_dis = inspect_tools.inspect_global_mcp_scope(
+        "gaori", str(gaori_bin), repo, 2.0, host="zcode"
+    )
+    assert g_dis["status"] == "degraded"
+    assert g_dis["reason"] == "registration_disabled"
+
+    s_eager = inspect_tools.inspect_global_mcp_scope(
+        "sorage", str(sorage_bin), repo, 2.0, host="zcode"
+    )
+    assert s_eager["status"] == "degraded"
+    assert s_eager["reason"] == "always_load_must_be_false"
+
+    ooo_dis = inspect_ouroboros.inspect_ouroboros(
+        inspect_tools, Path("/"), 5.0, host="zcode"
+    )
+    assert ooo_dis["status"] == "degraded"
+    assert ooo_dis["mcp_registration"]["reason"] == "registration_disabled"
+
+    # Missing env.HAEPARI_HOME on mulgae degrades cleanly.
+    doc["mcp"]["servers"]["mulgae"].pop("timeout")
+    doc["mcp"]["servers"]["mulgae"].pop("env")
+    config_path.write_text(json.dumps(doc), encoding="utf-8")
+    m_no_haepari = inspect_tools.inspect_global_mcp_scope(
+        "mulgae", str(mulgae_bin), repo, 2.0, host="zcode"
+    )
+    assert m_no_haepari["status"] == "degraded"
+    assert m_no_haepari["reason"] == "haepari_home_missing"
+
+    # Repository-local .zcode/config.json overrides global cleanly.
+    local_cfg = repo / ".zcode/config.json"
+    local_cfg.parent.mkdir(parents=True)
+    local_cfg.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "mulgae": {
+                            "type": "stdio",
+                            "command": str(mulgae_bin),
+                            "args": ["mcp", "--project-root", str(repo)],
+                            "timeoutMs": 7501000,
+                            "alwaysLoad": False,
+                            "env": {"HAEPARI_HOME": str(tmp_path / "haepari")},
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    scoped = inspect_tools.inspect_mulgae_mcp(repo, str(mulgae_bin), 2.0, host="zcode")
+    assert scoped["status"] == "configured"
+    assert scoped["effective_scope"] == "local"
+
+
+def test_zcode_legacy_orphan_detection_and_readonly_hook_trust(
+    tmp_path: Path, monkeypatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    zcode_store = tmp_path / "zcode-store"
+    plugins_dir = zcode_store / "cli/plugins"
+    (plugins_dir / "marketplaces/aquarium-for-glm").mkdir(parents=True)
+    (plugins_dir / "cache/aquarium-for-glm").mkdir(parents=True)
+    (plugins_dir / "known_marketplaces.json").write_text(
+        json.dumps({"aquarium-for-glm": {"source": "github"}}), encoding="utf-8"
+    )
+    (plugins_dir / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {"aquarium@aquarium-for-glm": {"version": "0.1.17"}}}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(zcode_store))
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspect_tools)
+
+    payload = inspect_global_tools.inspect_global(
+        str(repo), 2.0, host="zcode", components=("herdr-zcode",)
+    )
+    assert payload["host"] == "zcode"
+    assert payload["host_companions"] == {"zcode": []}
+    assert "herdr-zcode" in payload["tools"]
+    orphans = payload["host_legacy_plugins"]
+    assert orphans["status"] == "degraded"
+    assert orphans["reason"] == "legacy_aquarium_for_glm_present"
+    assert {row["kind"] for row in orphans["orphans"]} == {
+        "marketplace_dir",
+        "cache_dir",
+        "known_marketplace_entry",
+        "installed_plugin_entry",
+    }
+    assert (
+        "zcode plugins uninstall aquarium@aquarium-for-glm --force"
+        in orphans["migration_commands"]
+    )
+
+    # Read-only workspace hook-trust inspection: not_applicable when no workspace hooks exist.
+    no_hooks = inspect_tools.inspect_zcode_hook_trust(repo)
+    assert no_hooks["status"] == "not_applicable"
+    assert no_hooks["workspace_hooks_present"] is False
+    assert not (home / ".zcode/security").exists()
+
+    # With workspace hooks declared, inspect storage.dir from ~/.zcode/cli/config.json read-only.
+    (repo / ".zcode").mkdir()
+    (repo / ".zcode/config.json").write_text(
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": "^Bash$"}]}}),
+        encoding="utf-8",
+    )
+    custom_sec_root = tmp_path / "custom-zcode-security-root"
+    user_cfg = home / ".zcode/cli/config.json"
+    user_cfg.parent.mkdir(parents=True)
+    user_cfg.write_text(
+        json.dumps({"storage": {"dir": str(custom_sec_root)}}), encoding="utf-8"
+    )
+    missing_trust = inspect_tools.inspect_zcode_hook_trust(repo)
+    assert missing_trust["status"] == "missing"
+    assert missing_trust["trust_file"] == str(
+        custom_sec_root / "security/workspace-hook-trust-v1.json"
+    )
+
+    trust_file = custom_sec_root / "security/workspace-hook-trust-v1.json"
+    trust_file.parent.mkdir(parents=True)
+    trust_file.write_text(
+        json.dumps({"schemaVersion": 1, "records": [{"workspacePath": str(repo)}]}),
+        encoding="utf-8",
+    )
+    present_trust = inspect_tools.inspect_zcode_hook_trust(repo)
+    assert present_trust["status"] == "present"
+    assert present_trust["entry_count"] == 1
+    assert present_trust["workspace_trusted"] is True
+
+    trust_file.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "records": [{"workspacePath": str(tmp_path / "other")}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    untrusted = inspect_tools.inspect_zcode_hook_trust(repo)
+    assert untrusted["status"] == "present"
+    assert untrusted["workspace_trusted"] is False
+
+    # Relative storage.dir resolves against home, not process cwd
+    user_cfg.write_text(
+        json.dumps({"storage": {"dir": "rel-zcode-store"}}), encoding="utf-8"
+    )
+    rel_trust = inspect_tools.inspect_zcode_hook_trust(repo)
+    assert rel_trust["trust_file"] == str(
+        home / "rel-zcode-store/security/workspace-hook-trust-v1.json"
+    )
+
+
+def test_claude_same_scope_distinct_signatures_report_duplicate_registration(
+    tmp_path: Path, monkeypatch
+) -> None:
+    home = tmp_path / "home"
+    claude_dir = home / ".claude-alt"
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    claude_dir.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
+    claude_json = claude_dir / ".claude.json"
+    claude_json.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "mulgae": {"command": "/usr/local/bin/mulgae", "args": ["mcp"]},
+                    "mulgae-alt": {"command": "/opt/bin/mulgae-alt", "args": ["serve"]},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Match entries by known server keys or _collect_claude_mcp_candidates filter
+    entries = [
+        {
+            "scope": "global",
+            "source": str(claude_json),
+            "key": "mulgae",
+            "kind": "mcp_server",
+            "server": {"command": "/usr/local/bin/mulgae", "args": ["mcp"]},
+            "signature": ("/usr/local/bin/mulgae", ("mcp",)),
+        },
+        {
+            "scope": "global",
+            "source": str(claude_json),
+            "key": "mulgae-alt",
+            "kind": "mcp_server",
+            "server": {"command": "/opt/bin/mulgae-alt", "args": ["serve"]},
+            "signature": ("/opt/bin/mulgae-alt", ("serve",)),
+        },
+    ]
+    dups, reason = inspect_tools._find_claude_duplicate_entries(entries)
+    assert len(dups) == 2
+    assert reason == "duplicate_mcp_registration"

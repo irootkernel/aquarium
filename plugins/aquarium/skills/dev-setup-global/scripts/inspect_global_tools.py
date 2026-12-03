@@ -1687,6 +1687,11 @@ def inspect_global(
         if active_host == "codex" and (probe_companions or host == "codex")
         else None
     )
+    host_legacy_plugins = (
+        inspector.inspect_zcode_legacy_orphans()
+        if active_host == "zcode" and (probe_companions or host == "zcode")
+        else None
+    )
     return {
         "schema_version": SCHEMA_VERSION,
         "inspection_scope": "user_global",
@@ -1695,6 +1700,7 @@ def inspect_global(
         "skill_shadowing": collect_skill_shadowing(tools, host_companions),
         "host_skill_links": host_skill_links,
         "host_hooks": host_hooks,
+        "host_legacy_plugins": host_legacy_plugins,
         "backup_roots": _local_backup_roots(),
         "tools": tools,
     }

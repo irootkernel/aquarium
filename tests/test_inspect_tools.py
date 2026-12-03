@@ -8486,6 +8486,34 @@ else:
                     )
                 self.git("add", relative_path)
 
+    def test_claude_and_zcode_host_profiles_use_native_mcp_adapters_not_stubs(
+        self,
+    ) -> None:
+        self.install_fake_tools()
+        for host in ("claude", "zcode"):
+            with self.subTest(host=host):
+                env = dict(self.environment)
+                env.pop("CODEX_HOME", None)
+                if host == "claude":
+                    env["CLAUDE_CONFIG_DIR"] = str(self.base / "claude-cfg")
+                else:
+                    env["ZCODE_STORAGE_DIR"] = str(self.base / "zcode-store")
+                with mock.patch.dict(os.environ, env, clear=True):
+                    payload = inspect_tools.inspect(
+                        str(self.repository),
+                        NORMAL_PROBE_TIMEOUT_SECONDS,
+                        host=host,
+                    )
+                self.assertEqual(payload["host"], host)
+                for tool_name in ("mulgae", "gaori", "sorage"):
+                    reg = payload["tools"][tool_name]["mcp_registration"]
+                    self.assertEqual(reg["host"], host)
+                    self.assertNotEqual(
+                        reg.get("reason"), "host_mcp_adapter_not_configured"
+                    )
+                if host == "zcode":
+                    self.assertEqual(payload["host_hooks"]["status"], "not_applicable")
+
 
 if __name__ == "__main__":
     unittest.main()

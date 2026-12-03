@@ -1,0 +1,26 @@
+# Aquarium Claude Code Runtime Adapter
+
+Apply this adapter when running Aquarium workflows in Claude Code (`claude`). Preserve every Aquarium approval boundary, verification requirement, Podway `v3` contract, and commit-attribution rule.
+
+## 1. Native Role Mapping vs Formal v1 Preservation
+
+- **Ordinary v3 native roles:** Claude Code plugin manifests declare four namespaced agents under `.claude-plugin/plugin.json` (`"agents"` explicit `.md` path array, keeping `plugins/aquarium/agents/` absent):
+  - `aquarium:evaluator` ([evaluator.md](./agents/evaluator.md)) — independent read-only `TE`, `EE`, and `EV` assessments (`model: inherit`, `tools: Read, Grep, Glob, Bash`).
+  - `aquarium:operator` ([operator.md](./agents/operator.md)) — scoped `TO` and `EX` delivery (`model: inherit`, `disallowedTools: Agent`, no default `isolation: worktree`).
+  - `aquarium:support-operator` ([support-operator.md](./agents/support-operator.md)) — scoped factual `SO` (`model: inherit`, `disallowedTools: Agent`, keeping `$use-herdr-zcode` strictly scoped to Herdr Squad `cli: "herdr-zcode"`).
+  - `aquarium:subagent-reviewer` ([subagent-reviewer.md](./agents/subagent-reviewer.md)) — static report-only `subagent-review` reviewers (`model: inherit`, `tools: Read, Grep, Glob, Bash`).
+- **Formal v1 isolation (`bind_claude_delivery.py`):** Formal Claude SDK v1 delivery binding (`skills/goal-evaluator/scripts/bind_claude_delivery.py`) remains strictly pinned to built-in `general-purpose` (`subagent_type: "general-purpose"` / `agentType: "general-purpose"`). Never synthesize formal v1 provenance, configuration digests, or receipts from ordinary v3 `aquarium:*` delegation ([ordinary-agent-orchestration.md](../../references/ordinary-agent-orchestration.md), [workflow-roles.md](../../references/workflow-roles.md)).
+- **No default `isolation: worktree`:** Omit `isolation: worktree` from plugin agent definitions because Claude worktrees branch from `origin/<default-branch>` and drop uncommitted local context. Pass `isolation` explicitly on an `Agent` call only when isolated checkout execution is specifically intended.
+
+## 2. Gated Reference Loading and Handler Transitions
+
+- Under [skill-invocation-gating.md](../../references/skill-invocation-gating.md), Class 1 and Class 2 skills set `disable-model-invocation: true`, which hides them from Claude's `Skill` tool and prevents subagent `skills:` preloading.
+- During authorized transitions or delegated assignments, read target `SKILL.md` and `references/*.md` files directly via `Read` at `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/references/<file>` (or resolved `<plugin-root>/skills/<skill>/...` absolute paths).
+- Handler-to-handler transitions (for example `epic-handler` / `epic-squad` invoking `task-handler` or `new-feature` continuation, or `setup` coordinating `dev-setup` / `docs-setup` / `test-setup`) belong to the `delegated-transition` class and use explicit direct-read handoffs rather than implicit `Skill` calls.
+
+## 3. Hooks, Paired Skills, MCP, and Plan Mode `readOnlyHint`
+
+- **Commit gate hook:** `.claude-plugin/plugin.json` points `"hooks"` to [hooks.json](./hooks.json) (`matcher: "^Bash$"`, `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/task_commit_gate.py"`). Allow returns empty stdout + exit `0`; deny returns `hookSpecificOutput.permissionDecision: "deny"` JSON + exit `0`.
+- **17 canonical paired-skill symlinks:** Claude Code does not read `~/.agents/skills/`. Run `$aquarium:dev-setup-global --host claude` to diagnose and maintain all `17` canonical trusted skills as **absolute** per-skill symlinks `$CLAUDE_CONFIG_DIR/skills/<name>` -> `~/.agents/skills/<name>` (with backups stored outside skill roots under `~/.aquarium/backups/skills/`; see [host-companions.md](../../skills/dev-setup-global/references/host-companions.md)).
+- **User-scoped MCP & signature deduplication:** Register `mulgae`, `gaori`, and `sorage` in user scope (`claude mcp add --scope user ...`; see [tool-catalog.md](../../references/tool-catalog.md)). When `CLAUDE_CONFIG_DIR` is set, user MCP configuration resolves `$CLAUDE_CONFIG_DIR/.claude.json` (falling back to `~/.claude.json` only when `CLAUDE_CONFIG_DIR` is unset), alongside `$CLAUDE_CONFIG_DIR/settings.json`, `$CLAUDE_CONFIG_DIR/.mcp.json`, `<repo>/.mcp.json`, and project `mcpServers`. Avoid duplicate registrations across scopes or between an enabled Ouroboros plugin (`plugin:ouroboros:ouroboros` / `enabledPlugins`) and `ooo setup --runtime claude` (`uvx --from 'ouroboros-ai[mcp]' ouroboros mcp serve`); `inspect_tools.py --host claude` and `inspect_ouroboros.py --host claude` detect duplicate `command + args` signatures as `degraded`.
+- **Plan Mode `readOnlyHint` caveat:** Claude Code enforces `readOnlyHint` strictly in Plan Mode, while Sorage `v0.1.6` annotates all 59 tools with `readOnlyHint: true` (including persistent broker writes). Treat `readOnlyHint: true` as a broker annotation rather than proof of physical zero writes, respect actual host or Plan Mode rejections without altering approval settings, and note that live Claude Plan Mode Sorage `v0.1.6` 59-tool write behavior remains `unverified` until `TASK-252` VM qualification ([sorage-collaboration.md](../../references/sorage-collaboration.md)).

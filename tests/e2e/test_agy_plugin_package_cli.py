@@ -158,6 +158,35 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
         assert resolved["version"].endswith(f"-dev.{sha[:12]}")
         assert resolved["manifests"] == [builder.HOST_MANIFEST_BY_HOST[host]]
 
+    # Verify staged Claude package carries hosts/claude/agents/*.md + adapter.md,
+    # while agy, codex, and zcode exclude hosts/claude/ and all 4 omit root agents/.
+    expected_claude_agents = (
+        "hosts/claude/agents/evaluator.md",
+        "hosts/claude/agents/operator.md",
+        "hosts/claude/agents/support-operator.md",
+        "hosts/claude/agents/subagent-reviewer.md",
+        "hosts/claude/adapter.md",
+    )
+    claude_plugin_staged = staged_roots["claude"] / "plugins/aquarium"
+    for rel in expected_claude_agents:
+        assert (claude_plugin_staged / rel).is_file(), (
+            f"missing in claude bundle: {rel}"
+        )
+    assert not (claude_plugin_staged / "agents").exists()
+
+    for host in ("agy", "codex", "zcode"):
+        plugin_dir = (
+            staged_roots[host]
+            if host == "agy"
+            else staged_roots[host] / "plugins/aquarium"
+        )
+        assert not (plugin_dir / "hosts/claude").exists(), (
+            f"foreign hosts/claude leaked into {host} bundle"
+        )
+        assert not (plugin_dir / "agents").exists(), (
+            f"forbidden root agents/ present in {host} bundle"
+        )
+
     # Check all 32 skills stay strictly under 24,000 decimal body bytes in staged AGY output.
     agy_plugin = staged_roots["agy"]
     skill_files = sorted((agy_plugin / "skills").glob("*/SKILL.md"))
@@ -281,6 +310,13 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
             assert report["manifest"]["errors"] == []
             assert report["manifest"]["warnings"] == []
             assert report["advice"] == []
+            if target == claude_plugin:
+                assert sorted(report["provides"]["agents"]) == [
+                    "aquarium:evaluator",
+                    "aquarium:operator",
+                    "aquarium:subagent-reviewer",
+                    "aquarium:support-operator",
+                ]
 
         dir_res = subprocess.run(
             [
@@ -309,14 +345,16 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
         zcode_env["ZCODE_STORAGE_DIR"] = str(tmp_path / "zcode-storage")
         for target in (zcode_plugin, zcode_market / ".claude-plugin/marketplace.json"):
             res = subprocess.run(
-                ["zcode", "plugins", "validate", str(target)],
+                ["zcode", "plugins", "validate", "--json", str(target)],
                 capture_output=True,
                 text=True,
                 check=False,
                 env=zcode_env,
             )
             assert res.returncode == 0, res.stderr + res.stdout
-            assert "valid" in res.stdout.lower()
+            zreport = json.loads(res.stdout)
+            assert zreport["ok"] is True
+            assert zreport["diagnostics"] == []
 
 
 def test_unified_source_root_passes_available_native_strict_validators(
@@ -363,11 +401,13 @@ def test_unified_source_root_passes_available_native_strict_validators(
         zcode_env["ZCODE_STORAGE_DIR"] = str(tmp_path / "zcode-storage-unified")
         for target in (PLUGIN_ROOT, ROOT / ".claude-plugin/marketplace.json"):
             res = subprocess.run(
-                ["zcode", "plugins", "validate", str(target)],
+                ["zcode", "plugins", "validate", "--json", str(target)],
                 capture_output=True,
                 text=True,
                 check=False,
                 env=zcode_env,
             )
             assert res.returncode == 0, res.stderr + res.stdout
-            assert "valid" in res.stdout.lower()
+            zreport = json.loads(res.stdout)
+            assert zreport["ok"] is True
+            assert zreport["diagnostics"] == []

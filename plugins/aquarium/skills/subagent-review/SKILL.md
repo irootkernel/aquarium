@@ -28,6 +28,11 @@ the Coordinator executes `inspect_review_target.py` and read-only `git diff`
 first and embeds the exact target diff, file list, and bounded Brief directly in
 each reviewer prompt.
 
+On Claude Code, dispatch fresh reviewers via `aquarium:subagent-reviewer`
+([adapter.md](../../hosts/claude/adapter.md)); on ZCode, dispatch via ZCode's
+built-in `Agent` tool with shared skills and direct-read references without
+`<plugin>/agents/`.
+
 ## Bind the request
 
 Preserve purpose (`change` or `completion`), exact target, question, authority
