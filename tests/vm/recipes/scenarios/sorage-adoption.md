@@ -199,7 +199,8 @@ under the declared cleanup envelope.
   and unanimous `exchange_propose` / `exchange_vote` completion. Verify
   Exchange working bodies remain in the Installation state directory outside the
   Vault Git worktree, peer content triggers zero local edits or commands, and
-  Claude Code and AGY Plan Mode MCP remain explicitly recorded as `unverified`.
+  record exact host-level Plan Mode MCP behavior or unverified host limits
+  explicitly.
 - `plan-mode-communication`: in a fresh native Codex Plan session with the
   candidate Aquarium and Sorage `v0.1.6` combination, explicitly request
   non-self Handoff send/fetch/reply, Memo create/update, and Channel
