@@ -1013,7 +1013,7 @@ def _ctx_is_agy(context: Any) -> bool:
 
 
 def _ctx_installed_plugin_dir(context: Any, version: str | None = None) -> Path:
-    if isinstance(context, Context):
+    if callable(getattr(context, "installed_plugin_dir", None)):
         return context.installed_plugin_dir(version)
     host = "agy" if _ctx_is_agy(context) else "codex"
     resolved = version
@@ -1023,7 +1023,7 @@ def _ctx_installed_plugin_dir(context: Any, version: str | None = None) -> Path:
 
 
 def _ctx_installed_aquarium_row(context: Any) -> dict[str, Any] | None:
-    if isinstance(context, Context):
+    if callable(getattr(context, "installed_aquarium_row", None)):
         return context.installed_aquarium_row()
     if _ctx_is_agy(context):
         return lib.installed_aquarium_agy(context.require_host_binary("agy"))
@@ -1031,7 +1031,7 @@ def _ctx_installed_aquarium_row(context: Any) -> dict[str, Any] | None:
 
 
 def _ctx_primary_host_registration(context: Any) -> str | dict[str, Any] | None:
-    if isinstance(context, Context):
+    if callable(getattr(context, "primary_host_registration", None)):
         return context.primary_host_registration()
     return lib.marketplace_registrations(context.codex).get(context.marketplace)
 
@@ -2330,7 +2330,7 @@ def acceptance_request(context: Context) -> Path:
     import run_acceptance as driver
 
     driver.podway_generation_options({"podway_contract_generation": generation})
-    if isinstance(context, Context):
+    if callable(getattr(context, "require_host_binary", None)):
         active_binary = context.require_host_binary(active_host)
     elif active_host == "agy":
         active_binary = getattr(context, "agy", "") or lib.context_value(
@@ -4540,4 +4540,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("guest_main", sys.modules[__name__])
     raise SystemExit(main())

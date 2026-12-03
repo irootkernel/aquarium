@@ -5614,3 +5614,27 @@ def test_task252_herdr_runtimes_prior_uses_context_installed_plugin_dir(
     monkeypatch.setattr(podway_upgrade, "run", _restore_prepared)
     assert recipe.run(context, "prepare") == 0
     assert seen and seen[0][1] == str(codex_installed)
+
+
+def test_task252_ctx_helpers_delegate_without_isinstance_context(tmp_path):
+    from types import SimpleNamespace
+
+    import guest_main
+
+    expected_dir = tmp_path / "codex-cache"
+    expected_row = {"name": "aquarium", "version": "0.1.23"}
+    expected_reg = str(tmp_path / "marketplace")
+    foreign_context = SimpleNamespace(
+        host="agy",
+        home=tmp_path,
+        marketplace="root-kernel",
+        installed_plugin_dir=lambda version=None: expected_dir,
+        installed_aquarium_row=lambda: expected_row,
+        primary_host_registration=lambda: expected_reg,
+    )
+    assert not isinstance(foreign_context, guest_main.Context)
+    assert (
+        guest_main._ctx_installed_plugin_dir(foreign_context, "0.1.23") == expected_dir
+    )
+    assert guest_main._ctx_installed_aquarium_row(foreign_context) == expected_row
+    assert guest_main._ctx_primary_host_registration(foreign_context) == expected_reg
