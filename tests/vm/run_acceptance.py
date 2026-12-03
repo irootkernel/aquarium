@@ -404,6 +404,16 @@ def _active_host(request):
     )
 
 
+def _baseline_request(request):
+    if request.get("baseline_host") == "codex" and request.get("baseline_codex"):
+        return {
+            **request,
+            "host": "codex",
+            "tools": {**request["tools"], "codex": request["baseline_codex"]},
+        }
+    return request
+
+
 def _collect_native(request, cwd, identifier, *, stream_log=None, stream_logs=None):
     from native_observation import ObservationError, collect, collect_agy_observation
 
@@ -699,6 +709,7 @@ def baseline(request, root):
     )
     snapshots = {}
     setup = {}
+    baseline_req = _baseline_request(request)
     for name in ("task", "epic", "preservation"):
         repository = fixture_path(request, root, name)
         require((repository / ".git").exists(), f"missing baseline repository: {name}")
@@ -722,7 +733,7 @@ def baseline(request, root):
             )
         snapshots[name] = snapshot(request, repository, plugin)
         setup[name] = verify_setup(
-            request, root, name, request["baseline_setup"][name], plugin=plugin
+            baseline_req, root, name, request["baseline_setup"][name], plugin=plugin
         )
     preservation = snapshots["preservation"]
     require(
@@ -741,12 +752,14 @@ def baseline(request, root):
         "podway_contract_generation": request.get("podway_contract_generation", 1),
         "combination": observed,
         "installed_plugin": installed_plugin(
-            request, request["released_marketplace_root"], plugin
+            baseline_req, request["released_marketplace_root"], plugin
         ),
         "released_plugin_files": plugin_files(plugin),
         "cache_projection": "shipped payload; source-associated Python bytecode excluded",
         "fixtures": snapshots,
-        "discovery": discover(request, fixture_path(request, root, "task"), plugin),
+        "discovery": discover(
+            baseline_req, fixture_path(request, root, "task"), plugin
+        ),
         "authority": request["authority"],
         "setup": setup,
     }
@@ -1006,6 +1019,39 @@ def _load_native_observation():
         return module
 
 
+def _write_agy_last_message(request, repository, jsonl_path, last_path, identifier):
+    text = ""
+    try:
+        observation = _load_native_observation()
+        parsed = observation.parse_agy_stream_jsonl(jsonl_path)
+        items = observation._normalize_agy_items(parsed["events"])
+        finals = [
+            item.get("text", "")
+            for item in items
+            if item.get("type") == "agentMessage"
+            and item.get("phase") == "final_answer"
+            and item.get("text")
+        ]
+        if finals:
+            text = "\n".join(finals)
+        else:
+            messages = [
+                item.get("text", "")
+                for item in items
+                if item.get("type") == "agentMessage" and item.get("text")
+            ]
+            if messages:
+                text = messages[-1]
+        if not text and identifier:
+            observed = _collect_native(
+                request, repository, identifier, stream_log=jsonl_path
+            )
+            text = final_text(observed["root"])
+    except (GateError, OSError, ValueError, RuntimeError):
+        text = text or ""
+    last_path.write_text(text)
+
+
 def thread_id(log, *, missing_ok=False):
     extract = _load_native_observation().extract_agy_conversation_id
     for line in Path(log).read_text().splitlines():
@@ -1232,6 +1278,14 @@ def invoke(
             run_kwargs["input"] = value
         process = subprocess.run(argv, check=False, **run_kwargs)
     observed_id = thread_id(str(prefix) + ".jsonl", missing_ok=True)
+    if _active_host(request) == "agy":
+        _write_agy_last_message(
+            request,
+            repository,
+            Path(str(prefix) + ".jsonl"),
+            Path(str(prefix) + ".last"),
+            observed_id or resumed,
+        )
     receipt = {
         "argv": argv,
         "exit": process.returncode,

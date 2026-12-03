@@ -77,7 +77,11 @@ def python_runtime_inspection(context: Context, cwd: Path) -> dict[str, Any]:
     import subprocess
 
     digest = python_runtime_digest(context)
-    source = context.marketplace_path(CANDIDATE_KIND) / PYTHON_RUNTIME_TOOL
+    source = (
+        _ctx_installed_plugin_dir(context) / "tools/aquarium-python"
+        if _ctx_is_agy(context)
+        else context.marketplace_path(CANDIDATE_KIND) / PYTHON_RUNTIME_TOOL
+    )
     document: dict[str, Any] = {
         "requirements_sha256": digest,
         "installed_source": str(source),
@@ -2365,6 +2369,12 @@ def acceptance_request(context: Context) -> Path:
     }
     if active_host == "agy":
         request["agy_args"] = []
+        if (
+            callable(getattr(context, "uses_legacy_codex_prior", None))
+            and context.uses_legacy_codex_prior()
+        ):
+            request["baseline_host"] = "codex"
+            request["baseline_codex"] = context.codex
     else:
         request["codex_args"] = [
             "--sandbox",

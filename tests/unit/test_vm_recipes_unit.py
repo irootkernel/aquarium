@@ -5638,3 +5638,106 @@ def test_task252_ctx_helpers_delegate_without_isinstance_context(tmp_path):
     )
     assert guest_main._ctx_installed_aquarium_row(foreign_context) == expected_row
     assert guest_main._ctx_primary_host_registration(foreign_context) == expected_reg
+
+
+def test_task252_agy_python_runtime_inspection_uses_installed_plugin_dir(tmp_path):
+    guest_main = load_module("guest_main_agy_python_runtime", MAIN_PATH)
+    sealed_req = (
+        tmp_path / "job" / guest_main.CANDIDATE_KIND / guest_main.PYTHON_RUNTIME_TOOL
+    )
+    sealed_req.mkdir(parents=True)
+    (sealed_req / "requirements.txt").write_text("pinned==1 --hash=sha256:00\n")
+
+    installed_plugin = tmp_path / "home/.gemini/config/plugins/aquarium"
+    installed_tool = installed_plugin / "tools/aquarium-python"
+    installed_tool.mkdir(parents=True)
+    (installed_tool / "requirements.txt").write_text("pinned==1 --hash=sha256:00\n")
+    digest = guest_main.lib.sha256_file(sealed_req / "requirements.txt")
+
+    context = mock.MagicMock()
+    context.host = "agy"
+    context.root = tmp_path / "job"
+    context.home = tmp_path / "home"
+    context.python = sys.executable
+    context.installed_plugin_dir.return_value = installed_plugin
+    context.marketplace_path.side_effect = AssertionError(
+        "AGY python_runtime_inspection must not use marketplace_path"
+    )
+
+    payload = json.dumps(
+        {
+            "status": "current",
+            "environment": "/fixture/env-" + "b" * 32,
+            "requirements_sha256": digest,
+        }
+    )
+    with mock.patch(
+        "subprocess.run",
+        return_value=subprocess.CompletedProcess([], 0, payload, ""),
+    ) as run_mock:
+        doc = guest_main.python_runtime_inspection(context, tmp_path)
+
+    assert doc["installed_source"] == str(installed_tool)
+    assert doc["status"] == "current"
+    assert "problem" not in doc
+    assert run_mock.call_args.args[0][2] == str(installed_tool / "runtime.py")
+
+
+def test_task252_agy_acceptance_request_records_legacy_codex_baseline(tmp_path):
+    from types import SimpleNamespace
+
+    guest_main = load_module("guest_main_agy_req", MAIN_PATH)
+    driver = load_module("agy_req_driver", REPOSITORY / "tests/vm/run_acceptance.py")
+    stable = {
+        "components": [
+            {"name": "aquarium-plugin", "version": "0.1.23"},
+            {"name": "agy", "version": "1.5.23"},
+            {"name": "codex", "version": "0.172.0"},
+            {
+                "name": "podway",
+                "version": "v0.2.17",
+                "executable_sha256": "sha256:" + "a" * 64,
+            },
+        ]
+    }
+    home = tmp_path / "home"
+    context = SimpleNamespace(
+        host="agy",
+        root=tmp_path / "job",
+        home=home,
+        marketplace="root-kernel",
+        python=sys.executable,
+        agy="/tools/agy",
+        codex="/tools/codex",
+        inputs={
+            "prior": {"version": "0.1.23"},
+            "podway_upgrade": {
+                "version": "v0.2.19",
+                "binary_sha256": "b" * 64,
+                "contract_generation": 2,
+                "previous_release": {
+                    "version": "v0.2.17",
+                    "binary_sha256": "a" * 64,
+                    "contract_generation": 2,
+                },
+            },
+        },
+        profile=lambda _: stable,
+        marketplace_path=lambda _: tmp_path / "prior-marketplace",
+        uses_legacy_codex_prior=lambda: True,
+        require_host_binary=lambda h: "/tools/agy" if h == "agy" else "/tools/codex",
+        installed_plugin_dir=lambda v=None: (
+            home / ".codex/plugins/cache/root-kernel/aquarium/0.1.23"
+        ),
+    )
+    with (
+        mock.patch.object(guest_main.lib, "context_value", return_value="synthetic"),
+        mock.patch.dict(sys.modules, {"run_acceptance": driver}),
+    ):
+        path = guest_main.acceptance_request(context)
+
+    req = json.loads(path.read_text())
+    assert req["host"] == "agy"
+    assert set(req["tools"]) == {"agy", "podway", "python"}
+    assert req["baseline_host"] == "codex"
+    assert req["baseline_codex"] == "/tools/codex"

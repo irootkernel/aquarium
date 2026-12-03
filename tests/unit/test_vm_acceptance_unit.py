@@ -3128,3 +3128,244 @@ def test_agy_1_5_23_subagent_brain_correlation_and_settlement(tmp_path, monkeypa
         gate.GateError, match="turn completion|active native turn|unsettled"
     ):
         gate.verify_settlement(followup_obs)
+
+
+def test_normalize_agy_items_extracts_run_command_and_file_changes(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/vm"))
+    import native_observation
+
+    records = [
+        {
+            "step_index": 0,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "content": "",
+            "tool_calls": [
+                {"name": "run_command", "args": {"CommandLine": '"make test"'}},
+                {
+                    "name": "run_command",
+                    "args": {"CommandLine": '"false-cmd"'},
+                },
+                {
+                    "name": "edit_file",
+                    "args": {"Path": '"/tmp/fixture/greet.py"'},
+                },
+                {
+                    "name": "write_file",
+                    "args": {"path": "/tmp/fixture/notes.md"},
+                },
+            ],
+        },
+        {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "content": "Command exited with code 0.\n\nCommand output:\nOK\n",
+        },
+        {
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "ERROR",
+            "content": "Command exited with code 2.\n\nCommand output:\nFAIL\n",
+        },
+        {
+            "step_index": 3,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "content": "Applied 1 edit",
+        },
+        {
+            "step_index": 4,
+            "source": "MODEL",
+            "type": "GENERIC",
+            "status": "DONE",
+            "content": "Wrote file",
+        },
+    ]
+
+    items = native_observation._normalize_agy_items(records)
+    cmds = [item for item in items if item.get("type") == "commandExecution"]
+    fcs = [item for item in items if item.get("type") == "fileChange"]
+
+    assert cmds == [
+        {
+            "id": "agy-item-0-cmd-0",
+            "type": "commandExecution",
+            "command": "make test",
+            "status": "completed",
+            "exitCode": 0,
+        },
+        {
+            "id": "agy-item-0-cmd-1",
+            "type": "commandExecution",
+            "command": "false-cmd",
+            "status": "failed",
+            "exitCode": 2,
+        },
+    ]
+    assert fcs == [
+        {
+            "id": "agy-item-0-file-2",
+            "type": "fileChange",
+            "path": "/tmp/fixture/greet.py",
+            "status": "completed",
+        },
+        {
+            "id": "agy-item-0-file-3",
+            "type": "fileChange",
+            "path": "/tmp/fixture/notes.md",
+            "status": "completed",
+        },
+    ]
+
+
+def test_baseline_uses_legacy_codex_request_for_discovery_and_setup(
+    tmp_path, monkeypatch
+):
+    plugin = tmp_path / "released-plugin"
+    (plugin / "SKILL.md").parent.mkdir(parents=True)
+    marketplace = tmp_path / "released-marketplace"
+    marketplace.mkdir()
+    for name in ("task", "epic", "preservation"):
+        repo = tmp_path / name
+        (repo / ".git").mkdir(parents=True)
+        (repo / ".podway/procedures").mkdir(parents=True)
+        for proc in gate.PROCEDURES:
+            (repo / ".podway/procedures" / proc).write_text("name: proc\n")
+
+    seen_hosts: dict[str, list[str]] = {
+        "versions": [],
+        "verify_setup": [],
+        "installed_plugin": [],
+        "discover": [],
+    }
+
+    monkeypatch.setattr(
+        gate,
+        "versions",
+        lambda req, _plugin: (
+            seen_hosts["versions"].append(req["host"])
+            or {"aquarium": "0.1.23", "agy": "1.5.23", "podway": "v0.2.17"}
+        ),
+    )
+    monkeypatch.setattr(gate, "command", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        gate,
+        "snapshot",
+        lambda _req, _repo, _plugin: {
+            "custom": {".podway/procedures/aquarium-task-v2.yaml": "sha"},
+            "observation": {"status": {"session": {"id": "s1"}}},
+            "git_status": " M custom.txt",
+        },
+    )
+    monkeypatch.setattr(
+        gate,
+        "verify_setup",
+        lambda req, _root, name, handle, **_kw: (
+            seen_hosts["verify_setup"].append(
+                f"{name}:{req['host']}:{req['tools'].get('codex')}"
+            )
+            or {"thread_id": handle}
+        ),
+    )
+    monkeypatch.setattr(
+        gate,
+        "installed_plugin",
+        lambda req, _mp, _pl: (
+            seen_hosts["installed_plugin"].append(
+                f"{req['host']}:{req['tools'].get('codex')}"
+            )
+            or {"version": "0.1.23"}
+        ),
+    )
+    monkeypatch.setattr(
+        gate,
+        "discover",
+        lambda req, _repo, _pl: (
+            seen_hosts["discover"].append(f"{req['host']}:{req['tools'].get('codex')}")
+            or {"data": []}
+        ),
+    )
+    monkeypatch.setattr(gate, "plugin_files", lambda _pl: {"a": "sha"})
+
+    request = {
+        "host": "agy",
+        "baseline_host": "codex",
+        "baseline_codex": "/tools/codex",
+        "released_plugin_root": str(plugin),
+        "released_marketplace_root": str(marketplace),
+        "tools": {
+            "agy": "/tools/agy",
+            "podway": "/tools/podway",
+            "python": sys.executable,
+        },
+        "baseline_combination": {
+            "aquarium": "0.1.23",
+            "agy": "1.5.23",
+            "podway": "v0.2.17",
+        },
+        "authority": {"observer": "Operator", "reference": "VM request"},
+        "baseline_setup": {"task": "t1", "epic": "t2", "preservation": "t3"},
+    }
+
+    res = gate.baseline(request, tmp_path)
+    assert res["outcome"] == "baseline-captured"
+    assert seen_hosts["versions"] == ["agy"]
+    assert seen_hosts["verify_setup"] == [
+        "task:codex:/tools/codex",
+        "epic:codex:/tools/codex",
+        "preservation:codex:/tools/codex",
+    ]
+    assert seen_hosts["installed_plugin"] == ["codex:/tools/codex"]
+    assert seen_hosts["discover"] == ["codex:/tools/codex"]
+
+
+def test_invoke_agy_writes_last_message_from_stream_json(tmp_path, monkeypatch):
+    repo = tmp_path / "task"
+    repo.mkdir()
+    stream_payload = "\n".join(
+        [
+            json.dumps({"event": "init", "conversation_id": "conv-agy-123"}),
+            json.dumps(
+                {
+                    "event": "step_update",
+                    "step_update": {
+                        "step_type": "agentMessage",
+                        "state": "DONE",
+                        "response": "Concrete proposal awaiting approval.",
+                    },
+                }
+            ),
+            json.dumps(
+                {
+                    "event": "result",
+                    "result": {"response": "Concrete proposal awaiting approval."},
+                }
+            ),
+        ]
+    )
+
+    def fake_run(argv, **kwargs):
+        assert "/tools/agy" in argv[0]
+        kwargs["stdout"].write(stream_payload + "\n")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    request = {
+        "host": "agy",
+        "tools": {
+            "agy": "/tools/agy",
+            "podway": "/tools/podway",
+            "python": sys.executable,
+        },
+        "authority": {"observer": "Operator", "reference": "VM request"},
+    }
+    tid = gate.invoke(request, tmp_path, "runtime-update", "run prompt")
+    assert tid == "conv-agy-123"
+    last_file = tmp_path / "operations/runtime-update/000.last"
+    assert last_file.is_file()
+    assert "Concrete proposal awaiting approval." in last_file.read_text()

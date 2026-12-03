@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -291,6 +292,18 @@ def _extract_agy_text(value: Any) -> str:
             if isinstance(piece, str):
                 return piece
     return ""
+
+
+def _unwrap_agy_json_string(value: Any) -> str:
+    text = _extract_agy_text(value)
+    if len(text) >= 2 and text.startswith('"') and text.endswith('"'):
+        try:
+            unwrapped = json.loads(text)
+        except json.JSONDecodeError:
+            unwrapped = None
+        if isinstance(unwrapped, str):
+            return unwrapped
+    return text
 
 
 def extract_agy_conversation_id(record: Any) -> str | None:
@@ -723,6 +736,23 @@ def parse_agy_stream_jsonl(log_path: Path) -> dict[str, Any]:
     }
 
 
+def _paired_agy_tool_result(
+    records: list[Any], idx: int, tc_idx: int
+) -> tuple[str, str]:
+    target = idx + 1 + tc_idx
+    if target >= len(records):
+        return "completed", ""
+    candidate = records[target]
+    if not isinstance(candidate, dict):
+        return "completed", ""
+    if _norm_str(candidate.get("type")) != "generic":
+        return "completed", ""
+    return (
+        _normalize_agy_status(candidate.get("status")),
+        _extract_agy_text(candidate.get("content") or candidate.get("text") or ""),
+    )
+
+
 def _normalize_agy_items(
     records: list[Any],
     *,
@@ -881,37 +911,88 @@ def _normalize_agy_items(
                         "text": text,
                     }
                 )
-            if include_send_message and isinstance(entry.get("tool_calls"), list):
-                for tc_idx, tc in enumerate(entry["tool_calls"]):
+            tool_calls = entry.get("tool_calls")
+            if isinstance(tool_calls, list):
+                for tc_idx, tc in enumerate(tool_calls):
                     if not isinstance(tc, dict):
                         continue
-                    if _norm_str(tc.get("name")) != "send_message":
-                        continue
+                    tc_name = _norm_str(tc.get("name"))
                     args = tc.get("args")
                     if not isinstance(args, dict):
                         continue
-                    raw_msg = args.get("Message") or args.get("message")
-                    msg_text = _extract_agy_text(raw_msg)
-                    if (
-                        len(msg_text) >= 2
-                        and msg_text.startswith('"')
-                        and msg_text.endswith('"')
-                    ):
-                        try:
-                            unwrapped = json.loads(msg_text)
-                        except json.JSONDecodeError:
-                            unwrapped = None
-                        if isinstance(unwrapped, str):
-                            msg_text = unwrapped
-                    if msg_text:
+                    if tc_name == "run_command":
+                        cmd_text = _unwrap_agy_json_string(
+                            args.get("CommandLine")
+                            or args.get("command_line")
+                            or args.get("command")
+                        )
+                        res_status, res_content = _paired_agy_tool_result(
+                            records, idx, tc_idx
+                        )
+                        cmd_status = (
+                            res_status
+                            if res_status != "completed"
+                            else _normalize_agy_status(entry.get("status"))
+                        )
+                        match = re.search(
+                            r"Command exited with code (-?\d+)\.", res_content
+                        )
+                        if match:
+                            exit_code = int(match.group(1))
+                        elif cmd_status in {"failed", "interrupted"}:
+                            exit_code = 1
+                        else:
+                            exit_code = 0
                         items.append(
                             {
-                                "id": f"{item_id}-send-{tc_idx}",
-                                "type": "agentMessage",
-                                "phase": "final_answer",
-                                "text": msg_text,
+                                "id": f"{item_id}-cmd-{tc_idx}",
+                                "type": "commandExecution",
+                                "command": cmd_text,
+                                "status": cmd_status,
+                                "exitCode": exit_code,
                             }
                         )
+                    elif tc_name in {
+                        "edit_file",
+                        "write_file",
+                        "replace_file_content",
+                        "multi_replace_file_content",
+                        "write_to_file",
+                    }:
+                        path_text = _unwrap_agy_json_string(
+                            args.get("Path")
+                            or args.get("path")
+                            or args.get("TargetFile")
+                        )
+                        res_status, _res_content = _paired_agy_tool_result(
+                            records, idx, tc_idx
+                        )
+                        fc_status = (
+                            res_status
+                            if res_status != "completed"
+                            else _normalize_agy_status(entry.get("status"))
+                        )
+                        items.append(
+                            {
+                                "id": f"{item_id}-file-{tc_idx}",
+                                "type": "fileChange",
+                                "path": path_text,
+                                "status": fc_status,
+                            }
+                        )
+                    elif include_send_message and tc_name == "send_message":
+                        msg_text = _unwrap_agy_json_string(
+                            args.get("Message") or args.get("message")
+                        )
+                        if msg_text:
+                            items.append(
+                                {
+                                    "id": f"{item_id}-send-{tc_idx}",
+                                    "type": "agentMessage",
+                                    "phase": "final_answer",
+                                    "text": msg_text,
+                                }
+                            )
     return items
 
 
