@@ -1176,12 +1176,9 @@ def verify_setup(
         ],
         "item_ids": [item["id"] for item in actual["items"]],
         "installed_source": source,
-        "managed_sources": {
-            filename: sha256(
-                fixture_path(request, root, name) / ".podway/procedures" / filename
-            )
-            for filename in managed_procedures(request)
-        },
+        "managed_sources": image_hashes(
+            managed_image(fixture_path(request, root, name), request), request
+        ),
         **capture,
     }
 

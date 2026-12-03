@@ -3572,3 +3572,80 @@ def test_collect_agy_observation_attaches_brain_turn_items_with_stream_logs(
     )
     assert verified["thread_id"] == conv_id
     assert verified["completed_turn_ids"] == ["turn-0", "turn-1"]
+
+
+def test_verify_setup_allows_absent_v0_2_19_scoped_procedures_on_turn_zero(
+    tmp_path, monkeypatch
+):
+    plugin = tmp_path / "plugin"
+    plugin.mkdir(parents=True)
+    repo = tmp_path / "candidate-fixtures/task"
+    procedures_dir = repo / ".podway/procedures"
+    procedures_dir.mkdir(parents=True)
+    for proc in gate.PROCEDURES:
+        (procedures_dir / proc).write_text("name: v2-proc\n")
+    partial_v3 = gate.SCOPED_PROCEDURES[0]
+    (procedures_dir / partial_v3).write_text("name: v3-proc\n")
+
+    turn_items = [
+        {
+            "id": "item-user-0",
+            "type": "userMessage",
+            "content": [{"type": "text", "text": "Invoke $aquarium:dev-setup"}],
+        },
+        {
+            "id": "item-cmd-0",
+            "type": "commandExecution",
+            "status": "completed",
+            "exitCode": 0,
+            "command": f"python3 -I {plugin}/skills/dev-setup/scripts/inspect_tools.py",
+        },
+        {
+            "id": "item-agent-0",
+            "type": "agentMessage",
+            "phase": "final_answer",
+            "text": "Concrete proposal awaiting operator approval.",
+        },
+    ]
+    observation = {
+        "root": {
+            "metadata": {"id": "conv-v0219-turn0", "cwd": str(repo)},
+            "turns": [{"id": "turn-0", "status": "completed", "items": turn_items}],
+            "items": turn_items,
+        },
+        "source": "synthetic",
+    }
+    monkeypatch.setattr(gate, "_collect_native", lambda *args, **kwargs: observation)
+    monkeypatch.setattr(gate, "discover", lambda *args, **kwargs: {"valid": True})
+    monkeypatch.setattr(gate, "installed_plugin", lambda *args, **kwargs: {})
+
+    request = {
+        "host": "agy",
+        "podway_version": "v0.2.19",
+        "tools": {
+            "agy": "/tools/agy",
+            "podway": "/tools/podway",
+            "python": sys.executable,
+        },
+        "separate_candidate_fixtures": True,
+    }
+    verified = gate.verify_setup(
+        request,
+        tmp_path,
+        "task",
+        "conv-v0219-turn0",
+        plugin=plugin,
+    )
+    assert verified["managed_sources"][partial_v3].startswith("sha256:")
+    for absent in gate.SCOPED_PROCEDURES[1:]:
+        assert verified["managed_sources"][absent] is None
+
+    (procedures_dir / gate.SCOPED_PROCEDURES[1]).symlink_to(tmp_path / "missing-target")
+    with pytest.raises(gate.GateError, match="managed target is unavailable"):
+        gate.verify_setup(
+            request,
+            tmp_path,
+            "task",
+            "conv-v0219-turn0",
+            plugin=plugin,
+        )
