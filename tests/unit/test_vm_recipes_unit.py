@@ -5334,3 +5334,283 @@ def test_ensure_host_artifact_tar_gz_extraction_and_fail_closed(tmp_path, monkey
         SimpleNamespace(root=fhq_root, inputs=fhq_inputs)
     )
     assert observed == fhq_inputs["host_artifact_tree_sha256"]
+
+
+def test_task252_effective_configuration_bridges_legacy_codex_prior(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import guest_main
+    import podway_upgrade
+
+    home = tmp_path / "home"
+    home.mkdir()
+    agy_row = None
+
+    monkeypatch.setattr(guest_main.lib, "installed_aquarium_agy", lambda _bin: agy_row)
+    monkeypatch.setattr(
+        guest_main.lib,
+        "marketplace_registrations",
+        lambda _codex: {"root-kernel": "/tmp/prior"},
+    )
+    monkeypatch.setattr(
+        guest_main.lib,
+        "installed_aquarium",
+        lambda _codex, _mkt: {"name": "aquarium", "version": "0.1.23"},
+    )
+    monkeypatch.setattr(
+        guest_main.lib,
+        "inspect_codex_hooks_config",
+        lambda _home: {"enabled": False},
+    )
+
+    context = SimpleNamespace(
+        home=home,
+        agy="/usr/local/bin/agy",
+        codex="/usr/local/bin/codex",
+        _codex="/usr/local/bin/codex",
+        marketplace="root-kernel",
+        is_agy=lambda: True,
+        uses_legacy_codex_prior=lambda: True,
+    )
+
+    record = guest_main.effective_configuration_record(context)
+    assert record["marketplaces"] == {"root-kernel": "/tmp/prior"}
+    assert record["installed_plugin"] == {"name": "aquarium", "version": "0.1.23"}
+    state = podway_upgrade.restoration_state(
+        {
+            "effective_configuration": record,
+            "scopes": [{"scope": "codex-rules", "entries": None}],
+        }
+    )
+    assert state["configuration"] == record
+
+    agy_row = {"name": "aquarium", "version": "0.1.24", "source": "/tmp/cand"}
+    cand_record = guest_main.effective_configuration_record(context)
+    assert cand_record["marketplaces"] == {}
+    assert cand_record["installed_plugin"] == agy_row
+
+
+def test_task252_squad_channel_prior_uses_context_installed_plugin_dir(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import guest_main
+    import podway_upgrade
+    import squad_channel
+
+    home = tmp_path / "home"
+    root = tmp_path / "job"
+    bundle = root / "prior-artifact/plugins/aquarium"
+    codex_installed = home / ".codex/plugins/cache/root-kernel/aquarium/0.1.23"
+    for directory in (bundle, codex_installed):
+        directory.mkdir(parents=True)
+        (directory / "plugin.json").write_text('{"name": "aquarium"}\n')
+
+    observed_dirs: list[str] = []
+
+    def fake_installed_dir(version=None):
+        observed_dirs.append(str(version))
+        return codex_installed
+
+    context = SimpleNamespace(
+        host="agy",
+        home=home,
+        root=root,
+        checkout=tmp_path,
+        marketplace="root-kernel",
+        dev_version="v0.1.24-dev.deadbeef",
+        inputs={"prior": {"version": "v0.1.23"}},
+        established_plugin_version=lambda: "0.1.23",
+        installed_plugin_dir=fake_installed_dir,
+    )
+
+    monkeypatch.setattr(
+        guest_main,
+        "skill_identity_document",
+        lambda *args, **kwargs: {
+            "skill_trees": {
+                "installed-plugin-skills": {"match": True, "sha256": "b" * 64}
+            }
+        },
+    )
+    monkeypatch.setattr(podway_upgrade, "restoration_state", lambda _: "prior")
+
+    env = squad_channel.observe_environment(context, "prior")
+    assert observed_dirs == ["0.1.23"]
+    assert env["aquarium"]["host"] == "agy"
+    assert env["aquarium"]["version"] == "0.1.23"
+    assert env["aquarium"]["registration"] == "prior"
+
+
+def test_task252_mulgae_registration_snapshot_handles_empty_agy_mcp_config(
+    tmp_path, monkeypatch
+):
+    import mulgae_adoption
+
+    home = tmp_path / "home"
+    agy_dir = home / ".gemini/config"
+    agy_dir.mkdir(parents=True)
+    (agy_dir / "mcp_config.json").write_bytes(b"")
+
+    monkeypatch.setattr(mulgae_adoption.lib, "installed_aquarium_agy", lambda _b: None)
+    context = mock.Mock(host="agy", agy="/usr/local/bin/agy", home=home)
+    snap = mulgae_adoption.registration_snapshot(context)
+    assert snap["plugin_enabled"] is False
+    assert (
+        isinstance(snap["protected_sha256"], str)
+        and len(snap["protected_sha256"]) == 64
+    )
+
+
+def test_task252_mulgae_approved_marketplace_legacy_codex_prior(tmp_path):
+    import mulgae_adoption
+    import recipe_lib as lib
+
+    home = tmp_path / "home"
+    root = tmp_path / "job"
+    staged = lib.marketplace_dir(home, "prior-artifact")
+    staged.mkdir(parents=True)
+    (staged / "marker.txt").write_text("prior\n")
+    digest = lib.tree_sha256_from_directory(staged)
+    job = {"job_id": "job-123"}
+    lib.owner_sidecar_path(home, "prior-artifact").write_text(
+        json.dumps(
+            {
+                "schema": lib.OWNERSHIP_SCHEMA,
+                "kind": "prior-artifact",
+                "job_id": job["job_id"],
+                "artifact_tree_sha256": digest,
+            }
+        )
+    )
+    context = mock.Mock(
+        host="agy",
+        home=home,
+        root=root,
+        job=job,
+        inputs={"prior": {"artifact_tree_sha256": digest}},
+        uses_legacy_codex_prior=lambda: True,
+    )
+    assert mulgae_adoption.approved_marketplace(context, "prior-artifact") is True
+
+
+def test_task252_mulgae_registration_snapshot_primary_host_fallback(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import mulgae_adoption
+
+    home = tmp_path / "home"
+    agy_dir = home / ".gemini/config"
+    agy_dir.mkdir(parents=True)
+    (agy_dir / "config.json").write_text("{}")
+
+    monkeypatch.setattr(
+        mulgae_adoption.lib,
+        "installed_aquarium_agy",
+        lambda _b: {"name": "aquarium", "version": "0.1.24", "source": "local"},
+    )
+    expected_source = str(home / ".aquarium-vm-marketplaces/artifact")
+    context = SimpleNamespace(
+        host="agy",
+        agy="/usr/local/bin/agy",
+        home=home,
+        primary_host_registration=lambda: expected_source,
+    )
+    snap = mulgae_adoption.registration_snapshot(context)
+    assert snap["plugin_enabled"] is True
+    assert snap["source"] == expected_source
+    assert snap["source_type"] == "local"
+
+
+def test_task252_mulgae_and_herdr_use_context_installed_plugin_dir(tmp_path):
+    from types import SimpleNamespace
+
+    import mulgae_adoption
+
+    home = tmp_path / "home"
+    root = tmp_path / "job"
+    bundle = root / "prior-artifact/plugins/aquarium"
+    codex_installed = home / ".codex/plugins/cache/root-kernel/aquarium/0.1.23"
+    for directory in (bundle, codex_installed):
+        (directory / "skills/s").mkdir(parents=True)
+        (directory / "skills/s/SKILL.md").write_text("---\nname: s\n---\n")
+
+    calls: list[str] = []
+
+    def fake_installed_dir(version=None):
+        calls.append(str(version))
+        return codex_installed
+
+    context = SimpleNamespace(
+        host="agy",
+        home=home,
+        root=root,
+        checkout=REPOSITORY,
+        marketplace="root-kernel",
+        inputs={},
+        profile=lambda _name: {
+            "components": [
+                {
+                    "name": "aquarium-plugin",
+                    "version": "v0.1.23",
+                    "skill_tree": {
+                        "sha256": mulgae_adoption.lib.skill_tree_digest(
+                            REPOSITORY, codex_installed / "skills"
+                        )
+                    },
+                }
+            ]
+        },
+        established_plugin_version=lambda: "0.1.23",
+        installed_plugin_dir=fake_installed_dir,
+    )
+    assert mulgae_adoption.plugin_verified(context, "stable") is True
+    assert calls == ["0.1.23"]
+
+
+def test_task252_herdr_runtimes_prior_uses_context_installed_plugin_dir(
+    t232_runtime_guest, monkeypatch
+):
+    import podway_upgrade
+    import squad_channel
+
+    recipe, context, _results, work, binary, skill, _calls, lib = t232_runtime_guest
+    prepared_bytes = (work / "prepared.json").read_bytes()
+    (work / "prepared.json").unlink()
+    context.host = "agy"
+    prior_ver = context.inputs["prior"]["version"].removeprefix("v")
+    context.installed_version = prior_ver
+    binary.write_bytes(b"fixture CLI v0.2.17")
+    skill.write_bytes(b"fixture paired skill v0.2.17")
+
+    codex_installed = context.home / ".codex/plugins/cache/fixture/aquarium" / prior_ver
+    codex_installed.mkdir(parents=True, exist_ok=True)
+    seen: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        context,
+        "installed_plugin_dir",
+        lambda version=None: codex_installed,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        squad_channel,
+        "verify_installed_payload",
+        lambda bundle, installed: (
+            seen.append((str(bundle), str(installed))) or "same-payload"
+        ),
+    )
+    monkeypatch.setattr(lib, "guard", lambda _root: None)
+    monkeypatch.setattr(lib, "verify_sealed_inputs", lambda _root: None)
+
+    def _restore_prepared(*_args, **_kwargs):
+        (work / "prepared.json").write_bytes(prepared_bytes)
+        return 0
+
+    monkeypatch.setattr(podway_upgrade, "run", _restore_prepared)
+    assert recipe.run(context, "prepare") == 0
+    assert seen and seen[0][1] == str(codex_installed)

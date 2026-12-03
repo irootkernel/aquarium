@@ -782,7 +782,11 @@ def plugin_verified(context, profile_name):
     if context.established_plugin_version() != version:
         return False
     host = _active_host(context)
-    path = lib.installed_plugin_dir(context.home, host, context.marketplace, version)
+    path = (
+        context.installed_plugin_dir(version)
+        if callable(getattr(context, "installed_plugin_dir", None))
+        else lib.installed_plugin_dir(context.home, host, context.marketplace, version)
+    )
     payload.physical(path)
     relative = "prior-artifact" if profile_name == "stable" else "artifact"
     agy_sealed = (
@@ -810,8 +814,10 @@ def plugin_verified(context, profile_name):
 def installed_helper(context, skill, script, *arguments):
     version = context.dev_version.removeprefix("v")
     host = _active_host(context)
-    directory = lib.installed_plugin_dir(
-        context.home, host, context.marketplace, version
+    directory = (
+        context.installed_plugin_dir(version)
+        if callable(getattr(context, "installed_plugin_dir", None))
+        else lib.installed_plugin_dir(context.home, host, context.marketplace, version)
     )
     executable = payload.physical(
         directory / "skills" / skill / "scripts" / script, directory=False
@@ -912,7 +918,12 @@ def approved_marketplace(context, kind):
     payload.physical(target)
     identity_row = context.inputs["candidate" if kind == "artifact" else "prior"]
     owner = lib.read_owner_sidecar(context.home, kind)
-    if _active_host(context) == "agy":
+    uses_legacy_prior = (
+        kind == "prior-artifact"
+        and callable(getattr(context, "uses_legacy_codex_prior", None))
+        and context.uses_legacy_codex_prior()
+    )
+    if _active_host(context) == "agy" and not uses_legacy_prior:
         sealed_envelope = context.root / kind
         if (
             lib.tree_sha256_from_directory(sealed_envelope)
@@ -960,13 +971,28 @@ def registration_snapshot(context):
         config_data: dict[str, object] = {}
         for name in ("config.json", "mcp_config.json"):
             if os.path.lexists(agy_dir / name):
-                config_data[name] = json.loads(payload.read(agy_dir, name)[0].decode())
+                raw = payload.read(agy_dir, name)[0].decode()
+                config_data[name] = json.loads(raw) if raw.strip() else None
         protected = json.dumps({"host": "agy", "config": config_data}, sort_keys=True)
         plugin_root = lib.agy_plugin_root(context.home)
-        source = (
+        raw_source = (
             installed_row.get("source")
             if isinstance(installed_row, dict)
             and isinstance(installed_row.get("source"), str)
+            and installed_row["source"].startswith("/")
+            else None
+        )
+        if (
+            raw_source is None
+            and installed_row is not None
+            and callable(getattr(context, "primary_host_registration", None))
+        ):
+            candidate_source = context.primary_host_registration()
+            if isinstance(candidate_source, str) and candidate_source:
+                raw_source = candidate_source
+        source = (
+            raw_source
+            if raw_source is not None
             else str(plugin_root)
             if plugin_root.is_dir()
             else None

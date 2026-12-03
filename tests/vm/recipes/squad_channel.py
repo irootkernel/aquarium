@@ -112,8 +112,10 @@ def observe_environment(context, phase):
             / ("artifact" if candidate else "prior-artifact")
             / "plugins/aquarium"
         )
-    installed = lib.installed_plugin_dir(
-        context.home, host, context.marketplace, version
+    installed = (
+        context.installed_plugin_dir(version)
+        if callable(getattr(context, "installed_plugin_dir", None))
+        else lib.installed_plugin_dir(context.home, host, context.marketplace, version)
     )
     fingerprint = verify_installed_payload(bundle, installed)
     result = {

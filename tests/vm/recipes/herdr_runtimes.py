@@ -696,8 +696,12 @@ def run(context, phase, case=None):
                         "Herdr phase needs the sealed installed Aquarium version"
                     )
                 host = "agy" if getattr(context, "host", None) == "agy" else "codex"
-                installed = lib.installed_plugin_dir(
-                    context.home, host, context.marketplace, version
+                installed = (
+                    context.installed_plugin_dir(version)
+                    if callable(getattr(context, "installed_plugin_dir", None))
+                    else lib.installed_plugin_dir(
+                        context.home, host, context.marketplace, version
+                    )
                 )
                 agy_bundle = (
                     lib.ensure_host_artifact(context.root, "agy", context.inputs)

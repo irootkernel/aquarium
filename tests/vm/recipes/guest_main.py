@@ -1945,6 +1945,19 @@ def effective_configuration_record(context: Context) -> dict[str, Any]:
     if getattr(context, "is_agy", lambda: False)():
         if getattr(context, "agy", None):
             installed_plugin = lib.installed_aquarium_agy(context.agy)
+        if (
+            installed_plugin is None
+            and getattr(context, "uses_legacy_codex_prior", lambda: False)()
+        ):
+            marketplaces = {
+                name: source
+                for name, source in sorted(
+                    lib.marketplace_registrations(context.codex).items()
+                )
+            }
+            installed_plugin = lib.installed_aquarium(
+                context.codex, context.marketplace
+            )
     elif getattr(context, "_codex", None):
         marketplaces = {
             name: source
