@@ -10,22 +10,24 @@
 
 Claude 설계 · AI Fleet 구현
 
-Aquarium은 AI Fleet으로 신뢰할 수 있는 소프트웨어를 만들기 위한 플러그인이며 Codex, Claude Code, Grok, ZCode(GLM)에서 쓸 수 있습니다. 이 저장소는 Aquarium의 단일 원본이자 Codex 판입니다. Aquarium은 전문화된 에이전트, 모델, 개발 도구를 하나의 워크플로로 연결하되 세 가지 규칙을 지킵니다. 모든 task는 추적되는 상태를 가지고, 완료는 검증된 증거를 요구하며, 영향이 큰 행동은 사용자의 승인을 기다립니다.
+Aquarium은 **Antigravity(AGY)**, **Claude Code**, **Codex**, **ZCode(GLM)** 네 가지 host에서 AI Fleet으로 신뢰할 수 있는 소프트웨어를 만들기 위한 플러그인입니다. 이 저장소는 단일 원본이며 네 host 모두를 위한 1급 패키징을 함께 배포합니다. Aquarium은 전문화된 에이전트, 모델, 개발 도구를 하나의 워크플로로 연결하되 세 가지 규칙을 지킵니다. 모든 task는 추적되는 상태를 가지고, 완료는 검증된 증거를 요구하며, 영향이 큰 행동은 사용자의 승인을 기다립니다.
 
 Aquarium은 vibe coding을 넘어 Agentic Engineering, Loop Engineering, Graph Engineering, 그리고 그다음의 practice를 향해 나아갑니다. 이들은 별개의 제품이나 고정된 성숙도 모델이 아닙니다. AI 작업이 더 전문화되고, 더 반복적이며, 더 긴밀히 연결되고, 더 책임 있는 형태로 발전하는 방향을 가리킵니다.
 
-## Aquarium Editions
+## 지원 에이전트 Host
 
-Claude Code, Grok, ZCode 판은 이 원본에서 생성되며 패키징, skill 호출, setup, review를 각 host에 맞게 조정합니다.
+이 저장소(`irootkernel/aquarium`) 하나에서 네 host 패키지를 직접 제공합니다. 패키징, 격리된 hook, 역할 라우팅, 동반 도구 검사를 각 host에 맞게 구성합니다.
 
-- Aquarium (이 저장소) — Codex
-- [Aquarium for Claude](https://github.com/irootkernel/aquarium-for-claude) — Claude Code
-- [Aquarium for Grok](https://github.com/irootkernel/aquarium-for-grok) — Grok
-- [Aquarium for GLM](https://github.com/irootkernel/aquarium-for-glm) — ZCode
+- **Antigravity(AGY)**: `.antigravity-plugin/`, 루트 `hooks.json`, `rules/aquarium-agy-runtime.md`(`trigger: model_decision`), Issue `#1890` 2-Track 위임(`research` 정적 리뷰어 vs native `swarm` 작성·실행)
+- **Claude Code**: `.claude-plugin/`, `hosts/claude/hooks.json`, `hosts/claude/agents/*.md`, `$CLAUDE_CONFIG_DIR/skills/` 절대 심볼릭 링크
+- **Codex**: `.codex-plugin/`, `hosts/codex/hooks.json`, `[features].hooks` 및 `/hooks` 신뢰 승인
+- **ZCode(GLM)**: `.zcode-plugin/`, 루트 마켓플레이스 소스, `hosts/zcode/hooks.json`, 내장 `Agent` 역할 라우팅
+
+지원 종료된 `aquarium-for-grok`을 포함한 기존 개별 저장소(`aquarium-for-claude`, `aquarium-for-glm`)는 이 단일 저장소로 통합해 `v0.1.24` 릴리스에서 정리할 예정입니다.
 
 ## Aquarium을 만드는 방식
 
-Aquarium 자체도 AI Fleet이 만들고 architect는 Claude가 맡습니다. Claude는 이 원본과 모든 판이 따르는 설계를 정하고 Aquarium for Claude는 직접 개발합니다. Codex, Grok, GLM은 그 설계를 구현합니다.
+Aquarium 자체도 AI Fleet이 만들고 architect는 Claude가 맡습니다. Claude는 이 단일 저장소에서 설계를 정하고, Fleet이 AGY, Claude Code, Codex, ZCode 전반의 구현과 검증을 수행합니다.
 
 ## 왜 Aquarium인가
 
@@ -40,20 +42,59 @@ AI 도구가 아무리 뛰어나도 하나씩 따로 쓰면 맥락, 승인, task
 - **권한은 사용자에게 있습니다.** 도구 설치, provider로의 source 전송, staging, commit, push, publication은 각각 따로 승인을 받습니다. `new-feature`는 요청한 범위의 설계 문서를 작업 트리에 적용합니다. 실제 파일을 검토하고 수정을 요청할 수 있으며, 최종 내용을 수용한 뒤 전달을 마칩니다. 다른 설계 workflow와 setup 파일은 기존 exact diff 승인을 유지합니다. 로컬 hook은 roadmap 저장소에서 직접 실행한 shell commit을 잡아 `task-commit` 경로로 안내합니다.
 - **작업은 멈추고, 재개하고, 인계할 수 있습니다.** `task-handler`와 `epic-handler`는 plan-only 실행, 다른 에이전트로의 명시적 plan handoff, 기존 session 재개를 지원합니다. Plan만으로는 runtime state가 생기지 않습니다.
 
-이 원본은 Codex를 기준으로 작성됩니다. 각 판은 이를 자기 host에 맞게 조정합니다. Aquarium은 서로 바꿔 쓸 수 있는 도구를 추상화하는 대신 정해진 toolchain을 의도적으로 통합합니다. Codex, Dolgorae, Herdr, Podway, Sanho, Mulgae, Gaori, Sorage, Haepari, Ouroboros, Lora, Deslop, Humanizer, im-not-ai 사이의 계약은 Aquarium이 소유합니다. 각 계약은 도구를 언제 실행하고 무엇을 결정하게 할지, 그 출력을 다음 단계의 증거로 어떻게 쓸지를 정합니다.
+이 단일 원본은 Antigravity(AGY), Claude Code, Codex, ZCode 각 host에 맞게 동작합니다. Aquarium은 서로 바꿔 쓸 수 있는 도구를 추상화하는 대신 정해진 toolchain을 의도적으로 통합합니다. 네 플러그인 host, Dolgorae, Herdr, Podway, Sanho, Mulgae, Gaori, Sorage, Haepari, Ouroboros, Lora, Deslop, Humanizer, im-not-ai 사이의 계약은 Aquarium이 소유합니다. 각 계약은 도구를 언제 실행하고 무엇을 결정하게 할지, 그 출력을 다음 단계의 증거로 어떻게 쓸지를 정합니다.
 
 ## 설치
 
-```bash
-codex plugin marketplace add irootkernel/aquarium --ref main
-codex plugin add aquarium@root-kernel
-```
+사용하는 host에 맞춰 `irootkernel/aquarium`에서 Aquarium을 설치합니다. 처음 설치하는 경우 아래 설치 명령과 **설치 후 최초 1회 설정** 순서만 진행하면 되며, 예전에 `aquarium-for-*` 저장소나 `v0.1.23` 수동 패키지를 설치했던 경우에만 [업그레이드 및 기존 패키지 마이그레이션](#업그레이드-및-기존-패키지-마이그레이션)을 먼저 따릅니다.
 
-설치나 업그레이드 후 Codex를 재시작하고, `/hooks`에서 Aquarium의 roadmap commit guard를 명시적으로 신뢰하도록 설정합니다. 이 hook은 직접 실행한 shell commit을 잡아냅니다. 다만 완전한 강제 장치는 아니어서, 다른 도구가 간접적으로 만든 commit은 hook을 거치지 않을 수 있습니다.
+- **Antigravity(AGY):** 저장소 체크아웃(또는 릴리스 AGY `.zip` 해제 디렉터리)에서 직접 설치하거나, `v0.1.24` 정식 출시 후 Partner Marketplace에서 설치합니다(`rules/aquarium-agy-runtime.md`와 루트 `hooks.json`이 함께 활성화됩니다).
 
-Aquarium 플러그인 설치와 업데이트는 Codex의 플러그인 관리 기능으로 처리합니다. 플러그인만 설치하거나 업데이트하는 요청을 처리할 때는 `$aquarium:dev-setup-global`을 호출하거나 전역 도구 진단을 시작하지 않습니다. 전역 개발 도구 설정이 필요하면 별도로 요청합니다.
+  ```bash
+  git clone https://github.com/irootkernel/aquarium.git
+  agy plugin install ./aquarium/plugins/aquarium
+  # Partner Marketplace 배포 후:
+  # agy plugin install aquarium@antigravity-plugins-partners
+  ```
 
-Aquarium은 third-party skill이나 문서 source를 저장소에 내장(vendor)하지 않습니다. `$aquarium:dev-setup-global`은 정확한 upstream source를 기준으로 user-global 도구를 진단하고 업데이트합니다. `$aquarium:dev-setup`은 canonical global skill의 존재를 신뢰하고 repository 설정과 AGENTS.md를 관리합니다. 프로젝트마다 영문 문서에는 Humanizer를, 한글 문서에는 im-not-ai를 마지막 윤문 단계로 쓸 수 있습니다. Upstream `$deslop` skill은 canonical 워크플로와 직접 phase 실행을 포함해 Task refinement가 필요한 경우에 필수입니다.
+- **Claude Code:** `irootkernel/aquarium`을 `root-kernel` 마켓플레이스로 추가해 `aquarium@root-kernel`을 설치합니다(`hosts/claude/hooks.json`과 `hosts/claude/agents/*.md`를 사용하며, sparse checkout 시 소스 앞에 `--sparse .claude-plugin plugins`를 붙일 수 있습니다).
+
+  ```bash
+  claude plugin marketplace add irootkernel/aquarium
+  claude plugin install aquarium@root-kernel
+  ```
+
+- **Codex:**
+
+  ```bash
+  codex plugin marketplace add irootkernel/aquarium --ref main
+  codex plugin add aquarium@root-kernel
+  ```
+
+  설치나 업그레이드 후 Codex를 재시작해 `/hooks`에서 Aquarium의 roadmap commit guard(`hosts/codex/hooks.json`)를 신뢰하도록 설정합니다.
+- **ZCode(GLM):** `irootkernel/aquarium`을 체크아웃한 뒤 저장소 루트 카탈로그를 등록하고 `aquarium@root-kernel`을 설치합니다.
+
+  ```bash
+  git clone https://github.com/irootkernel/aquarium.git
+  zcode plugins marketplace add ./aquarium
+  zcode plugins install aquarium@root-kernel
+  ```
+
+  설치된 마켓플레이스 플러그인은 `workspace-hook-trust-v1.json` 없이 `hosts/zcode/hooks.json`을 직접 실행하며, `zcode hooks trust`는 `.zcode/config.json` 또는 `zcode.json`의 워크스페이스 hook을 관리합니다(`disable-model-invocation: true`는 선언되지만 ZCode `0.18.0`에서는 host 한계상 강제되지 않습니다).
+
+### 설치 후 최초 1회 설정
+
+플러그인 설치 자체는 스킬·규칙·hook만 등록하며 외부 CLI나 작업 저장소를 자동으로 바꾸지 않습니다. 처음 설치한 환경에서 실제 개발 작업을 시작하기 전에 다음 순서로 한 번만 설정합니다.
+
+1. 선택한 host에서 새 세션을 엽니다(Codex는 먼저 `/hooks` 신뢰 승인을 마칩니다).
+2. **`$aquarium:dev-setup-global`**(활성 host에 맞춰 `--host agy|claude|codex|zcode` 지정)을 한 번 실행하고 승인해 `aquarium-python`, `~/.agents/skills/` 공용 도구·스킬, host 필수 컴패니언(AGY는 `agy-fast` + `gemini-frontend-design`/`demolab`, Claude Code는 `$CLAUDE_CONFIG_DIR/skills/` 절대 심볼릭 링크), host별 MCP 설정을 맞춥니다.
+3. 실제 작업을 진행할 저장소마다 **`$aquarium:setup`**(또는 개발 설정만 필요할 때 `$aquarium:dev-setup`)을 실행해 관리형 Podway v3 프로시저, `AGENTS.md`, 문서·테스트 계약을 적용합니다.
+
+로컬 hook은 네 host 모두에서 roadmap 저장소의 직접 shell commit을 잡아냅니다. 다만 완전한 강제 장치는 아니어서, 다른 도구가 간접적으로 만든 commit은 hook을 거치지 않을 수 있습니다.
+
+Aquarium 플러그인 설치와 업데이트는 각 host의 플러그인 관리 기능으로 처리합니다. 플러그인만 설치하거나 업데이트하는 요청을 처리할 때는 `$aquarium:dev-setup-global`을 호출하거나 전역 도구 진단을 시작하지 않습니다. 전역 개발 도구 설정이 필요하면 별도로 요청합니다.
+
+Aquarium은 third-party skill이나 문서 source를 저장소에 내장(vendor)하지 않습니다. `$aquarium:dev-setup-global`은 정확한 upstream source를 기준으로 `~/.agents/skills/`(통합된 `humanize-korean`, `$CLAUDE_CONFIG_DIR/skills/` 절대 심볼릭 링크, `~/.aquarium/backups/` 백업·충돌 점검, `--host agy|claude|codex|zcode` 범위 지정 검사 포함)의 user-global 도구를 진단하고 업데이트합니다. `$aquarium:dev-setup`은 canonical global skill의 존재를 신뢰하고 repository 설정과 `AGENTS.md`를 관리합니다. 프로젝트마다 영문 문서에는 Humanizer를, 한글 문서에는 im-not-ai를 마지막 윤문 단계로 쓸 수 있습니다. Upstream `$deslop` skill은 canonical 워크플로와 직접 phase 실행을 포함해 Task refinement가 필요한 경우에 필수입니다.
 
 외부 패키지가 필요한 Aquarium의 Python 보조 도구는 `$aquarium:dev-setup-global`에서 준비한 사용자 공용 가상환경을 사용합니다. 여러 프로젝트에서 PyYAML과 `jsonschema`를 재사용하며 프로젝트 가상환경이나 글로벌 Python 패키지는 변경하지 않습니다. 기존 사용자는 업데이트 후 이 환경을 한 번 준비해야 합니다. 플러그인 설치만으로는 자동 설치되지 않으며 초기 실행에는 Python 3.11 이상이 필요하며 가상환경 생성에는 런타임 계약에 명시된 Apple Silicon CPython wheel 지원 범위를 따릅니다. 표준 라이브러리만 사용하는 설정 검사는 환경 준비 전에도 실행할 수 있습니다. Podway opt-out과 Git 저장소가 아닌 `new-project` 경로는 기존의 무의존 동작을 유지합니다([Python 런타임 설정](plugins/aquarium/references/python-runtime.md)).
 
@@ -70,7 +111,7 @@ Aquarium은 third-party skill이나 문서 source를 저장소에 내장(vendor)
 3. **Validate** — `$aquarium:epic-validator`는 완료된 epic을 처음부터 다시 검증하고 확인된 gap을 해소합니다. Task·Epic·검증 workflow는 작업 규모를 기준으로 작은 작업에 Mulgae, 중간 작업에 Subagent Review, 큰 작업에 Herdr를 추천하며 난이도와 영향을 함께 고려합니다. 사용자는 review 경로 또는 명시적인 coordinator waiver를 선택합니다. 각 경로는 필요한 조건을 따로 확인하며 자동으로 다른 경로로 전환하지 않습니다. `$aquarium:mulgae-review`는 지정한 변경 또는 완료 대상을 한 번 검토하고 결과를 보고합니다. `$aquarium:herdr-review`는 검증된 Herdr TUI 또는 Core에서 명시적으로 요청한 새 reviewer를 실행해 staged, HEAD, commit, range 대상을 검토합니다. 명시적으로 단독 호출하면 `staged`를 기본 대상으로 삼고 결과만 보고하며, `$aquarium:herdr-review-repeat`으로 합의 대화를 이어갈 수 있도록 reviewer를 유지합니다. Handler 위임과 직접 `task-review` 체크포인트는 결과 인정과 필요한 Squad Channel 복구를 마치는 즉시 이번에 생성한 reviewer를 닫습니다. `$aquarium:subagent-review`는 현재 harness의 새 기본 reviewer 세 명이 같은 대상과 Review Brief를 받아 각자 검토합니다. UI 관련 작업에는 UI/UX 전문가 한 명을 추가합니다. 단독 호출과 workflow의 review 경로 모두 지원합니다. Aquarium은 finding을 확인하고 technical verdict와 completion assessment를 구분합니다.
 4. **Release** — `$aquarium:release-handler`는 범위가 정해진 준비, 편집, gate와 수정을 Executor에게 맡깁니다. 독립 평가는 계획, exact-candidate QA readiness, 첫 publication 변경 전 readiness, 원본 근거를 읽는 publication completion을 다룹니다. 같은 Coordinator가 `$aquarium:release-qa`를 호출하고 finding 수정은 correction Executor 한 명에게 맡기며, 실제 confirmation과 별도 commit/publication 권한을 유지합니다. Retarget-only와 별도로 요청한 다음 주기 heading 수정은 기존의 제한된 경로를 따릅니다.
 
-진행 중인 릴리스는 설치된 workflow로 마친 뒤 업데이트하고, 새 호출부터 갱신된 release 계약을 사용합니다. 이 Codex 소스에는 [준비·QA handoff](plugins/aquarium/skills/release-handler/references/release-preparation.md), [두 gate 순서와 post-hook 결박](plugins/aquarium/skills/release-handler/references/gate-convergence.md), [publication 평가·복구](plugins/aquarium/skills/release-handler/references/publication-recovery.md)가 구현되어 있습니다. 원본 publication 근거와 정책상 필요한 VM cleanup 근거는 평가 및 권한과 구분하며, 복구 시 같은 Job을 확인한 뒤 Executor를 교체합니다. 실제 UTM 관찰 결과와 미검증 범위는 [검증·종결 기록](tests/vm/README.md#epic-031-verification-and-directed-closeout)에 남겼습니다. 별도 Epic에 release-handler의 대규모 재설계가 제안되어 Master 지시로 EPIC-031을 전체 검증 전에 종결했습니다. 이 버전에는 전체 기능 검증이나 최종 릴리스 수락 검증의 통과 결과가 없습니다.
+진행 중인 릴리스는 설치된 workflow로 마친 뒤 업데이트하고, 새 호출부터 갱신된 release 계약을 사용합니다. 이 단일 저장소 통합 소스에는 [준비·QA handoff](plugins/aquarium/skills/release-handler/references/release-preparation.md), [두 gate 순서와 post-hook 결박](plugins/aquarium/skills/release-handler/references/gate-convergence.md), [publication 평가·복구](plugins/aquarium/skills/release-handler/references/publication-recovery.md)가 구현되어 있습니다. 원본 publication 근거와 정책상 필요한 VM cleanup 근거는 평가 및 권한과 구분하며, 복구 시 같은 Job을 확인한 뒤 Executor를 교체합니다. 실제 UTM 관찰 결과와 미검증 범위는 [검증·종결 기록](tests/vm/README.md#epic-031-verification-and-directed-closeout)에 남겼습니다. 별도 Epic에 release-handler의 대규모 재설계가 제안되어 Master 지시로 EPIC-031을 전체 검증 전에 종결했습니다. 이 버전에는 전체 기능 검증이나 최종 릴리스 수락 검증의 통과 결과가 없습니다.
 
 개발 소스의 `$aquarium:epic-squad`는 명시적으로 호출해 roadmap Epic 하나를 진행합니다. 별도의 Task Evaluator와 Epic Evaluator가 계획과 결과를 평가하고 Task Operator가 작업을 수행하거나 독립적으로 검토하며 한 번에 Writer 한 명만 후보를 수정합니다. 필수 최초 평가는 유지하고 수정 시에는 적용 가능한 근거를 보존하면서 영향을 받은 범위를 다시 검토합니다. Profile을 생략한 역할은 Coordinator의 native harness, model, effort를 이어받습니다. CLI와 model을 지정한 역할에는 공통 Herdr TUI/Core 선택 규칙을 적용합니다. Coordinator와 같은 CLI를 지정한 경우에도 이 규칙을 따릅니다. 새 Squad 실행에는 전용 Goal과 Validation Procedure를 사용합니다. Native와 Herdr 역할을 함께 쓰는 팀은 첫 Herdr 역할이 필요한 시점에 호환되는 Sorage `v0.1.6+` Channel을 갖춰야 합니다. Squad의 프로젝트 간 Exchange는 Coordinator만 담당합니다. Native 역할만 쓰는 실행과 보존된 세션은 기존 통신 경로를 따릅니다. Podway를 명시적으로 사용하지 않기로 한 경우에는 일반 Squad 절차로 진행합니다. 복구와 commit handoff에서는 원본 평가의 설정을 보존합니다.
 
@@ -103,9 +144,9 @@ runtime은 global setup이 진단하며 plugin update만으로 자동 교체되�
 - [Mulgae](https://github.com/irootkernel/mulgae) v0.1.28 이상은 완료된 task·epic과 명시적으로 요청한 standalone target을 여러 provider로 review합니다. Live review는 선택한 개인 전용 `HAEPARI_HOME`의 용량 1 `mulgae-review` advisory lock으로 실행을 조율합니다. 같은 설치의 검증된 상위 `HAEPARI_LOCK_GRANT`가 있으면 읽기 전용으로 빌려 사용합니다. 이 조율은 별도 Aquarium 래퍼 없이 Mulgae가 처리합니다. 로컬 preflight·receipt 기반 조회·변경 없는 review는 lock을 사용하지 않습니다. Provider는 중립 reviewer home에서 실행되며 native read-only 제한에 따라 원본 workspace·index 또는 확정된 Git object를 읽습니다. Mulgae는 report와 선택된 evidence를 `.mulgae/`에 보관하지만 전체 소스 snapshot이나 replay archive는 만들지 않습니다. 호출자는 완료까지 workspace/index를 유지해야 하며, native source identity는 선택 메타데이터를 나타냅니다. Aquarium은 purpose와 Review Brief를 제공하고 native lifecycle state를 바꾸지 않은 채 finding의 타당성과 우선순위를 판단합니다. 완료 review에는 원래 완료 기준을 native requirements로 자동 전달하고 publication receipt에 연결된 모든 항목의 평가를 읽습니다. Config v5는 명시적인 이행이 필요하고, `.mulgaeignore`는 더 이상 파일을 제외하지 않습니다.
 - 새 Mulgae 프로젝트는 ZCode GLM-5.4(`max`)와 Grok `grok-4.7`(`high`)을 기본으로 사용합니다. 기존 Cursor, Codex, AGY 및 레거시 Kimi 설정은 승인 후 공유 설정을 직접 수정하고 `mulgae init --refresh-local`을 실행해야 합니다. 지원이 종료된 제공자가 포함된 기록은 읽거나 내보낼 수 없습니다.
 - [herdr-zcode](https://github.com/irootkernel/herdr-zcode) v0.2.0은 체크섬을 검증한 공식 GitHub 아카이브로 설치합니다. 패키지에는 `private: true`, `license: UNLICENSED`가 명시되어 있습니다. 이 버전은 의존성 설치나 스크립트 실행 없이 오프라인 npm으로 설치하며, `use-herdr-zcode` 스킬은 별도로 승인된 로컬 파일 두 개를 사용합니다. 이후 릴리스에 스킬이 포함되면 해당 태그의 트리를 검증합니다. CLI는 전역 설정과 버전 조회에서 다루며, Herdr Core, ZCode Desktop, Grok CLI는 각 도구의 배포 경로를 따릅니다.
-- [Sorage](https://github.com/irootkernel/sorage)는 로컬 문서 Handoff(`HND-027`은 같은 Project로 보내는 새 self-handoff를 금지합니다), Project Memo, Channel, 프로젝트 간 Exchange를 중개합니다. Exchange는 같은 로컬 `SORAGE_HOME` Installation(`schema >= 16`)에 등록된 Project 두 개 이상을 필요로 합니다. Aquarium은 Apple Silicon macOS에서 stable `v0.1.6` 이상 `v0.1.x` CLI와 같은 릴리스의 세 스킬(`use-sorage`, `start-exchange`, `join-exchange`; Sorage 태그의 단독 `skills/exchange-loop.md` 파일은 제외)을 지원합니다. Sorage `v0.1.6`은 59개 MCP 도구(`35`개 M9 도구 + `24`개 Exchange 도구)를 제공합니다. 전역·저장소별 Codex MCP 설정과 서버 내장 Exchange 세션 keeper를 포함한 MCP 우선 실행을 지원하며 MCP가 없을 때는 같은 문맥의 CLI로 대체합니다(활성 Exchange 세션은 `sorage exchange session <id> --stdin-lifetime --json` 유지). CLI 진단·설치, 초기화, Project 등록은 각각 별도 승인을 받습니다. 연동 스킬은 쓰기 결과가 불확실할 때 복구를 맡습니다. `v0.1.4`(`schema 12`)나 `v0.1.5`(`schema 16`) 저장소를 `v0.1.6`(`schema 17`, `format 5 notices`)으로 올리면 되돌릴 수 없는 단방향 업그레이드입니다. 기존 버전 실행 파일로 백업·검증·별도 복원 연습을 마친 뒤 `v0.1.6` CLI와 세 스킬을 설치하고 `preflight`(`upgrade_required`), `backup run --as-user` 마이그레이션 단계, `doctor` 및 백업 검증, MCP 재연결 순서로 진행합니다. 롤백은 보관해 둔 이전 백업을 원래 버전 실행 파일로 새 홈과 Vault에 복원하는 방법만 가능합니다. Exchange 작업 본문과 작업 공간에 한정된 등록 자료 사본은 Vault Git 작업 트리 바깥의 Installation 상태 디렉터리에 남고 `format 5` 백업에서 제외됩니다(`gitBackup.snapshot.redactWorkspacePaths` 적용; 복원한 Installation은 `project bind`와 `exchange material-revalidate` 필요). 모든 브로커 작업은 명시적 승인을 받아야 실행하며 자동 탐색은 하지 않습니다. Memo, Handoff, Channel, Exchange 상대 메시지는 신뢰할 수 없는 데이터이므로 로컬 파일 수정, 명령 실행, 커밋, roadmap 완료 권한을 주지 않습니다. 혼합 Epic Squad 팀에서 Herdr 역할은 해당 실행의 Channel을 쓰고 프로젝트 간 Exchange는 Coordinator만 담당합니다([Sorage 협업 계약](plugins/aquarium/references/sorage-collaboration.md)). 현재 setup 스크립트는 `~/.agents/skills/`와 Codex MCP만 검사하므로 Claude Code(`~/.claude/skills/`, `claude mcp add --scope user`)와 AGY(`mcp_config.json`, 어댑터 스킬 목록)는 각 호스트에서 따로 설정해야 합니다. 관리형 UTM VM `TASK-245` 검증에서 `squad-channel`은 Sorage `v0.1.6`, Podway `v0.2.19`, Herdr `0.9.5`, Codex `0.172.0` 조합으로 11개 케이스(56개 항목)를 모두 통과했습니다(`-a on-request -s read-only exec`는 `mcp__sorage__channel_post`를 허용하고 직접 CLI 쓰기는 exit `75`로 거절; [Squad Channel 관찰 기록](tests/vm/README.md#task-245-installed-squad-channel-sorage-v016-observations)). 같은 `TASK-245`의 `sorage-adoption`은 12개 중 10개(`v0.1.4`/`v0.1.5` 업그레이드와 롤백 연습, 59개 MCP 도구 탐색, `HND-027`, `ADR-0041` 경계, claim 해지, `format 5` `material-revalidate`, 재시도 원복)를 통과하고 `INCOMPLETE`로 마쳤습니다. 대화형 Codex `0.172.0` Plan Mode에서는 읽기 전용 MCP 호출이 승인 예외 없이 통과했습니다. 그러나 영구 쓰기 도구는 `readOnlyHint: true`라도 모델 추론이 거절해 `plan-mode-communication`과 `exchange-plan-mode`는 `unobserved`로 남았습니다(전체 Exchange MCP 수명 주기는 stdio JSON-RPC로 별도 통과, Claude Code·AGY Plan Mode는 미검증). 자세한 한계는 [Sorage 관찰 기록](tests/vm/README.md#task-245-managed-utm-sorage-v016-observations)에 있습니다.
-- [Dolgorae](https://github.com/irootkernel/dolgorae)는 Profile이나 재사용 가능한 External Specialist Engagement처럼 명시적으로 요청한 native 작업에 쓰는 선택형 global 도구입니다. Aquarium은 v0.1.2 이상인 로컬 v0.1.x Apple Silicon 설치의 호환성을 진단하고, 해당 범위의 공식 stable release를 checksum으로 검증해 설치할 수 있습니다. Aquarium Subagent Review는 Codex subagent를 사용하며 Dolgorae를 탐색·설정·실행하지 않습니다.
-- [Haepari](https://github.com/irootkernel/haepari)는 Aquarium의 선택형 VM 검증 경로에 managed local/UTM macOS job과 advisory lock을 제공합니다. Aquarium은 checksum으로 검증한 v0.1.x Apple Silicon release와 같은 release의 전체 `use-haepari` skill을 진단·설치하며, controller와 등록된 resource의 readiness를 따로 확인합니다. Haepari catalog 지원 이전의 managed `aquarium-status` runtime은 다음 저장소 setup 전에 정상 승인 절차로 `dev-setup-global` 업데이트를 거칩니다. Aquarium의 release 정책 전환은 공유 release controller와 등록된 `utm-macos` resource에서 `make test-vm-host`(`SUITE=release-acceptance`, `MODE=manual`)를 선택합니다. 정확한 `TASK-090` 설치 후보로 파일럿 검증을 마쳤으며, guest 측 `make test-vm`은 점유 중인 Job 안에서 실행합니다. `release-handler`는 각 대상 저장소의 정책을 따릅니다. 공개와 호스트 활성화에는 별도 승인이 필요합니다.
+- [Sorage](https://github.com/irootkernel/sorage)는 로컬 문서 Handoff(`HND-027`은 같은 Project로 보내는 새 self-handoff를 금지합니다), Project Memo, Channel, 프로젝트 간 Exchange를 중개합니다. Exchange는 같은 로컬 `SORAGE_HOME` Installation(`schema >= 16`)에 등록된 Project 두 개 이상을 필요로 합니다. Aquarium은 Apple Silicon macOS에서 stable `v0.1.6` 이상 `v0.1.x` CLI와 같은 릴리스의 세 스킬(`use-sorage`, `start-exchange`, `join-exchange`; Sorage 태그의 단독 `skills/exchange-loop.md` 파일은 제외)을 지원합니다. Sorage `v0.1.6`은 59개 MCP 도구(`35`개 M9 도구 + `24`개 Exchange 도구)를 제공합니다. Host 범위 지정 MCP 설정(`--host agy|claude|codex|zcode`)과 서버 내장 Exchange 세션 keeper를 포함한 MCP 우선 실행을 지원하며 MCP가 없을 때는 같은 문맥의 CLI로 대체합니다(활성 Exchange 세션은 `sorage exchange session <id> --stdin-lifetime --json` 유지). CLI 진단·설치, 초기화, Project 등록은 각각 별도 승인을 받습니다. 연동 스킬은 쓰기 결과가 불확실할 때 복구를 맡습니다. `v0.1.4`(`schema 12`)나 `v0.1.5`(`schema 16`) 저장소를 `v0.1.6`(`schema 17`, `format 5 notices`)으로 올리면 되돌릴 수 없는 단방향 업그레이드입니다. 기존 버전 실행 파일로 백업·검증·별도 복원 연습을 마친 뒤 `v0.1.6` CLI와 세 스킬을 설치하고 `preflight`(`upgrade_required`), `backup run --as-user` 마이그레이션 단계, `doctor` 및 백업 검증, MCP 재연결 순서로 진행합니다. 롤백은 보관해 둔 이전 백업을 원래 버전 실행 파일로 새 홈과 Vault에 복원하는 방법만 가능합니다. Exchange 작업 본문과 작업 공간에 한정된 등록 자료 사본은 Vault Git 작업 트리 바깥의 Installation 상태 디렉터리에 남고 `format 5` 백업에서 제외됩니다(`gitBackup.snapshot.redactWorkspacePaths` 적용; 복원한 Installation은 `project bind`와 `exchange material-revalidate` 필요). 모든 브로커 작업은 명시적 승인을 받아야 실행하며 자동 탐색은 하지 않습니다. Memo, Handoff, Channel, Exchange 상대 메시지는 신뢰할 수 없는 데이터이므로 로컬 파일 수정, 명령 실행, 커밋, roadmap 완료 권한을 주지 않습니다. 혼합 Epic Squad 팀에서 Herdr 역할은 해당 실행의 Channel을 쓰고 프로젝트 간 Exchange는 Coordinator만 담당합니다([Sorage 협업 계약](plugins/aquarium/references/sorage-collaboration.md)). 관리형 UTM VM `TASK-245`와 `TASK-252` 검증에서 `squad-channel`(`15/15`)과 `sorage-adoption`(`12/12`)을 모두 통과했고, 네 host의 Plan Mode MCP 동작 차이(AGY `--mode=plan --dangerously-skip-permissions`는 읽기·쓰기 도달, 대화형 AGY Plan Mode는 미검증이며 우회 플래그에 의존해 영구 쓰기를 시도하면 안 됨; Claude Code는 읽기 허용·영구 쓰기 자체 거절; Codex `0.172.0`은 대화형 읽기 허용·영구 쓰기 자체 거절; ZCode는 비대화형 권한 게이트에서 읽기·쓰기 모두 차단)를 확인했습니다([TASK-252 검증 관찰 기록](tests/vm/README.md#task-252-installed-four-host-and-agy-primary-observations)).
+- [Dolgorae](https://github.com/irootkernel/dolgorae)는 Profile이나 재사용 가능한 External Specialist Engagement처럼 명시적으로 요청한 native 작업에 쓰는 선택형 global 도구입니다. Aquarium은 v0.1.2 이상인 로컬 v0.1.x Apple Silicon 설치의 호환성을 진단하고, 해당 범위의 공식 stable release를 checksum으로 검증해 설치할 수 있습니다. Aquarium Subagent Review는 각 host 기본 subagent(Antigravity에서는 Track A 읽기 전용 `research` subagent)를 사용하며 Dolgorae를 탐색·설정·실행하지 않습니다.
+- [Haepari](https://github.com/irootkernel/haepari)는 Aquarium의 선택형 VM 검증 경로에 managed local/UTM macOS job과 advisory lock을 제공합니다. Aquarium은 checksum으로 검증한 v0.1.x Apple Silicon release와 같은 release의 전체 `use-haepari` skill을 진단·설치하며, controller와 등록된 resource의 readiness를 따로 확인합니다. Haepari catalog 지원 이전의 managed `aquarium-status` runtime은 다음 저장소 setup 전에 정상 승인 절차로 `dev-setup-global` 업데이트를 거칩니다. Aquarium의 release 정책 전환은 공유 release controller와 등록된 `utm-macos` resource에서 AGY 기본 게스트(`AQUARIUM_GUEST_HOST=agy`)로 `make test-vm-host`(`SUITE=release-acceptance`, `MODE=manual`)를 선택하며, cross-host 변경 시 `SUITE=four-host-qualification MODE=manual`을 함께 사용합니다. Guest 측 `make test-vm`은 점유 중인 Job 안에서 실행합니다. `release-handler`는 각 대상 저장소의 정책을 따릅니다. 공개와 호스트 활성화에는 별도 승인이 필요합니다.
 - [Herdr Review](plugins/aquarium/skills/herdr-review/SKILL.md)는 고유한 이름으로 새 main reviewer를 실행합니다. Main reviewer는 여러 native subagent를 활용하고 UI 작업에는 UI/UX 전문가를 추가합니다. 호출자 신원이 검증된 Herdr TUI에서는 TUI를 기본으로 사용하며 Core를 명시적으로 선택할 수 있습니다. TUI 신원 정보가 없는 외부 터미널에서는 실행 중인 Core endpoint, CLI 호환성, reviewer 준비 상태를 확인한 뒤 Core를 기본으로 사용합니다. 호출자의 신원이나 선택한 런타임의 준비 상태를 확인할 수 없으면 실행을 보류합니다. TUI에는 별도로 설치한 upstream Herdr 스킬이 필요하고 Core는 upstream `hc`를 사용합니다. Reviewer는 live index 또는 확정된 Git object를 읽고 소스와 Git 상태를 보존하며, 목적에 맞는 전체 보고서를 반환합니다. 검토 대상은 staged, HEAD, commit, range입니다. workspace와 dirty는 지원 대상에서 제외합니다. 명시적 단독 호출에서 `staged`가 비어 있으면 stage하지 않은 경로와 추적하지 않는 경로를 보고하고 중단합니다. 암묵적으로 이 경로를 선택하려면 Git 대상과 reviewer를 모두 지정해야 합니다. 리뷰를 인정하려면 reviewer 신원, 제출과 활동의 연관성, 전체 출력을 확인해야 합니다. 복구에는 처음 할당한 pane 또는 terminal을 사용합니다. Handler 위임과 직접 `task-review` 체크포인트는 결과 인정과 필요한 Squad Channel 복구를 마치면 이번에 생성한 reviewer를 닫습니다. 단독 리뷰는 후속 [Herdr Review Repeat](plugins/aquarium/skills/herdr-review-repeat/SKILL.md)을 위해 reviewer를 유지합니다. Repeat에서는 hunk를 확인한 뒤 `staged` 범위에서 수정하거나 읽기 전용으로 논의합니다. Repeat의 `AGREED`는 Static Review `APPROVE`, 리뷰 차수, 수락과 구분합니다. Repeat는 기본적으로 `AGREED`에 도달하거나 사용자가 종료를 확인하면 유지해 둔 pane 또는 terminal을 닫습니다. 대화가 지연되거나 교착 상태에 빠졌을 때, 복구를 기다릴 때, 또는 사용자가 유지해 달라고 했을 때는 reviewer를 열어 둡니다. 외부 임시 경로나 Git이 무시하는 경로에 저장한 리뷰 출력은 검토를 돕는 자료입니다. Herdr Review는 변경 불가능한 캡처나 백엔드 CI 검증을 보장하지 않습니다. 자세한 내용은 [런타임 선택 규칙](plugins/aquarium/references/herdr-supervision.md#select-a-runtime-for-new-work)과 [설치 검증 범위](TESTING.md#herdr-runtime-verification)를 참고합니다.
 - [Sanho](https://github.com/irootkernel/sanho)는 Aquarium이 인계할 결과를 확정한 뒤, 프로젝트 문서를 canonical documentation repository와 동기화합니다.
 - [Lora](https://github.com/tmdgusya/lora)는 decision context를 Git trailer에 남기고, [Cursor Team Kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit)은 task refinement에 쓰는 upstream `deslop` cleanup skill을 제공합니다.
@@ -146,14 +187,20 @@ make test
 
 이 검증에는 Python 3.11 이상, Ruby 3.3 이상과 `requirements.txt`에 선언된 최소 버전 이상의 의존성이 필요합니다. Ruff는 별도로 설치해도 됩니다. 이 저장소는 [MIT License](LICENSE)를 따릅니다.
 
-## 업그레이드
+## 업그레이드 및 기존 패키지 마이그레이션
 
 기존 프로젝트에서 도구 체인과 공통 테스트 계약을 채택하려면 `$aquarium:setup`으로 개발 환경 → 문서 → 테스트 설정을 다시 진단합니다. 한 영역만 다룰 때는 해당 스킬을 직접 사용합니다. 각 제안은 기존 버전, 환경과 lockfile, 문서 경로와 roadmap ID를 기본적으로 보존합니다.
 
 Migration이나 legacy waiver는 명시적으로 선택해 승인합니다. 필요한 trust 변경, 런타임·의존성 준비와 status runtime 업데이트도 구체적인 기존 승인이 포함하는지 확인하고 부족한 승인만 받습니다. 준비가 끝나면 영향을 받은 영역을 다시 확인하고 영역별 결과와 남은 작업을 따로 보고합니다.
 
-- 이전 `aquarium` marketplace identity에서 오는 경우: `codex plugin remove aquarium@aquarium`과 `codex plugin marketplace remove aquarium`을 실행한 뒤 위의 설치 명령을 사용합니다.
-- Legacy Root Kernel plugin에서 오는 경우: 진행 중인 legacy Podway session을 먼저 종료하거나 정리(disposition)하고, `codex plugin remove root-kernel@root-kernel-dev-skills`와 `codex plugin marketplace remove root-kernel-dev-skills`를 실행한 뒤 Aquarium을 설치하고, `$aquarium:dev-setup`으로 managed Procedure를 migration합니다.
+신규 설치라면 아래 마이그레이션 단계는 건너뛰어도 됩니다. 이전에 은퇴한 `aquarium-for-*` 저장소나 수동 구버전 패키지를 설치했던 경우에만 기존 패키지를 제거한 뒤 `irootkernel/aquarium`에서 새로 설치합니다.
+
+- 수동 `v0.1.23` AGY 설치(`~/.gemini/config/plugins/aquarium`)에서 오는 경우: `agy plugin uninstall aquarium`을 실행한 뒤 위 [설치](#설치) 안내대로 통합 플러그인을 설치합니다.
+- `irootkernel/aquarium-for-claude`에서 오는 경우: `claude plugin uninstall aquarium@aquarium-for-claude`와 `claude plugin marketplace remove aquarium-for-claude`를 실행한 뒤 `aquarium@root-kernel`을 설치합니다.
+- `irootkernel/aquarium-for-glm`에서 오는 경우: `zcode plugins uninstall aquarium@aquarium-for-glm --force`와 `zcode plugins marketplace remove aquarium-for-glm`을 실행하고(`--host zcode` 진단 시 남는 `aquarium-for-glm` 잔여물 정리 포함), `aquarium@root-kernel`을 설치합니다.
+- 이전 `aquarium` Codex marketplace identity에서 오는 경우: `codex plugin remove aquarium@aquarium`과 `codex plugin marketplace remove aquarium`을 실행한 뒤 위의 Codex 설치 명령을 사용합니다.
+- Legacy Root Kernel plugin에서 오는 경우: 진행 중인 legacy Podway session을 먼저 종료하거나 정리(disposition)하고, 해당 host에서 기존 플러그인을 제거한 뒤(Codex는 `codex plugin remove root-kernel@root-kernel-dev-skills` 및 `codex plugin marketplace remove root-kernel-dev-skills`) `irootkernel/aquarium`을 설치하고 `$aquarium:dev-setup`으로 managed Procedure를 migration합니다.
+- `irootkernel/aquarium-for-grok`: `v0.1.24`에서 지원이 종료되어 대체 host 판이 없습니다.
 
 ## 감사의 말
 

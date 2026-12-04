@@ -7,8 +7,12 @@
 This is a retrospective record of current repository authority, not a claim about the original adoption date.
 
 **Current review-route status:** EPIC-020 replaces the Orca integration recorded
-below with native Herdr Review. The Codex primary-runtime and upstream-ownership
-decisions remain in force; the Orca statements describe the earlier toolchain.
+below with native Herdr Review. [ADR-0013](0013-single-repo-four-host-plugin-unification.md)
+subsequently supersedes the Codex-only primary-runtime decision below for
+single-repo four-host plugin delivery (`AGY` 1st, `Claude Code` 2nd, `Codex` 3rd,
+`ZCode/GLM` 4th), while the upstream-ownership, no-vendoring, and separate
+readiness-dimension decisions remain in force; the Orca and Codex-only statements
+below describe the earlier architecture.
 
 ## Context
 

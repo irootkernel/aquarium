@@ -6,7 +6,7 @@ This index adopts one canonical documentation model for the Aquarium repository 
 
 This tree is written for Aquarium maintainers and workflow authors. The root [`README.md`](../README.md) remains the user-facing product overview, while [`README.ko.md`](../README.ko.md) remains its maintained Korean translation.
 
-The plugin manifest owns the current package version, the root CHANGELOG owns release history and the one open candidate when present, and the roadmap owns later planned releases. Maintainer documents describe the current checkout and distinguish planned behavior from implemented behavior without duplicating release state.
+The synchronized four-host plugin manifests own the current package version, the root CHANGELOG owns release history and the one open candidate when present, and the roadmap owns later planned releases. Maintainer documents describe the current checkout and distinguish planned behavior from implemented behavior without duplicating release state.
 
 ## Profile and Scope
 
@@ -85,23 +85,22 @@ CLIs and remaining scenario gaps stay explicit. The Coordinator's native-only
 Squad and existing Handler checks remain separate from Master's final overall
 Epic acceptance.
 
-## Active multi-host unification
+## Four-host plugin delivery (`EPIC-052`)
 
 [EPIC-052](roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode)
 supersedes cancelled
 [EPIC-030](roadmap/README.md#epic-030-unify-aquarium-delivery-across-five-agent-hosts)
-and unifies one development and distribution repository for AGY (1st), Claude Code
-(2nd), Codex (3rd), and ZCode/GLM (4th), cleanly retiring separate
-`aquarium-for-*` repositories without mirrors or redirects and moving primary
-E2E/UTM VM verification to AGY ahead of `EPIC-045`. The
-[temporary dossier](todo/TODO-FOUR-HOST-UNIFICATION.md) defines upfront MCP and
-hook compatibility gates, shared workflow instructions (`< 24,000`-byte skill
-bodies), AGY 2-Track native delegation, per-host `dev-setup-global` required
-companions (`agy-fast` and `gemini-frontend-design` for AGY), host packaging,
-and four-host VM qualification. Current specifications describe implemented
-behavior; this active work establishes no installed support. Final closeout must
-replace this pointer with accepted canonical outcomes before deleting the
-dossier.
+and unifies single-repository delivery (`irootkernel/aquarium`) for **AGY (1st / Primary)**,
+**Claude Code (2nd)**, **Codex (3rd)**, and **ZCode/GLM (4th)** ahead of `EPIC-045`, retiring
+legacy `aquarium-for-*` repositories without mirrors or redirects under planned
+[EPIC-053](roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories).
+Promoted canonical contracts cover [four-host unification](architecture-decision-records/0013-single-repo-four-host-plugin-unification.md),
+[AGY two-track native delegation](architecture-decision-records/0014-agy-two-track-native-delegation.md),
+[capabilities](specs/capabilities.md), [workflow contracts](specs/workflow-contracts.md#cross-host-skill-invocation-commit-gate-and-manifest-contracts),
+[tool integrations](specs/tool-integrations.md), [local interfaces](specs/local-interfaces.md),
+[verification architecture](architecture/verification.md), [release policy](ops/release-policy.md),
+and [TASK-252 VM observations](../tests/vm/README.md#task-252-installed-four-host-and-agy-primary-observations).
+Its accepted [Canonical Outcomes](roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) own the settled four-host delivery contracts.
 
 ## Haepari adoption and planned release delivery
 
@@ -172,7 +171,7 @@ Installed skills and managed sources change only through their authorized update
 - `docs/specs/README.md` owns the specification catalog and declares the exact repository files that own each detailed product contract; the index does not restate those contracts.
 - `docs/architecture/README.md` and architecture decision records own current structure and durable design rationale without overriding executable behavior.
 - `docs/implementation-tips/README.md` owns guidance for changing, verifying, and releasing Aquarium; `docs/ops/README.md` separately owns environment operation, diagnosis, and recovery guidance, and `docs/ops/release-policy.md` (designated by root `AGENTS.md`) owns Aquarium's normative repository release policy and gates.
-- The plugin manifest owns the published version, skill entrypoints and linked references own workflow behavior, `plugins/aquarium/references/development-contract.md` and its linked tool code own development-manager behavior, bundled Procedure files own installed Procedure source bytes, and `Makefile` with `TESTING.md` owns executable test behavior and its meaning.
+- The synchronized four-host plugin manifests own the published version, skill entrypoints and linked references own workflow behavior, `plugins/aquarium/references/development-contract.md` and its linked tool code own development-manager behavior, bundled Procedure files own installed Procedure source bytes, and `Makefile` with `TESTING.md` owns executable test behavior and its meaning.
 - `CHANGELOG.md` owns cumulative release notes and the planned stable version; `README.md`, `PRIVACY.md`, and `TERMS.md` own the public product, privacy, and authority contracts.
 - `tests/vm/` owns reusable manual VM acceptance scenarios and methods referenced by `TESTING.md`. Scenario definitions are distinct from actual candidate-bound execution results.
 - A conflict is corrected at the exact domain owner first, followed by any affected index or summary; generated output and ignored runtime evidence never become canonical documentation.

@@ -17,6 +17,8 @@ Prefer small pure functions for path classification, parsing, normalization, and
 
 Bundle normalization is allowed to parse the explicitly supplied manifest but not discover or persist bundle state. Publication observers may query the exact release surface authorized by their parent workflow; generic setup inspectors remain local and read-only.
 
+Resolve plugin metadata and versions through [`plugin_manifest.py`](../../plugins/aquarium/shared/plugin_manifest.py) across the four explicit hidden manifests (`.{antigravity,claude,codex,zcode}-plugin/plugin.json`) rather than hardcoding `.codex-plugin/plugin.json`. Keep `dev-setup-global` and `dev-setup` inspection host-scoped via `--host agy|claude|codex|zcode` (covering `host_companions`, `$typeName`-preserving AGY `mcp_config.json`, Claude `.claude.json` dedup and `$CLAUDE_CONFIG_DIR/skills/` absolute symlinks, Codex `[features].hooks`, ZCode `cli/config.json` `.strict()`, externalized `~/.aquarium/backups/`, and dot-dir shadowing). Prevent bytecode mutation inside read-only installed skill trees by invoking via `python3 -B` / `aquarium-python/runtime.py run` and guarding any dynamic `importlib.util.spec_from_file_location` / `sys.path` loader with `sys.dont_write_bytecode = True` restored in `finally`.
+
 ## Tests
 
 Keep automated cases focused on executable behavior: relevant output fields, error codes, and safe repository-root handling. Use representative unsafe paths, missing files, malformed input, and unsupported versions where the changed code handles them. Keep raw secrets out of fixtures even for negative tests.

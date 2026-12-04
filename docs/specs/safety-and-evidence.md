@@ -8,7 +8,7 @@ Aquarium coordinates capable tools without collapsing their authority. It treats
 | --- | --- | --- |
 | Requirements, epic/task identity, lifecycle, and completion state | Canonical roadmap | Implementation, test success, commit, or publication |
 | Current source and durable implementation history | Git worktree, index, commits, and refs | Runtime completion or external deployment |
-| Active goal projection | Codex goal | Roadmap status, commit existence, or Podway truth |
+| Active goal projection | Host goal / task projection | Roadmap status, commit existence, or Podway truth |
 | Managed workflow transitions and handoffs | Podway immutable v3 Base, scoped Group history and current cursor | Semantic truth of tests, reviews, approvals, or completion |
 | Command pass or fail | Child process exit code | Coverage outside the mapped requirement set |
 | Review source and evidence | Mulgae native live-source identity, consistency and receipt-bound artifacts | An atomic source snapshot or equivalent guarantees for other routes |

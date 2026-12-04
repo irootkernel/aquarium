@@ -68,7 +68,7 @@ Repository guidance for AI coding agents working on Aquarium. This is the sole r
 
 ### Repository Index and Authorities
 
-- `plugins/aquarium/.codex-plugin/plugin.json`: published metadata and release version.
+- `plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`: host plugin metadata & version.
 - `CHANGELOG.md`: cumulative release notes and planned next version.
 - Aquarium release notes: CHANGELOG.md
 - `docs/ops/release-policy.md`: normative release policy, prerequisites, compatibility/VM gates, Full/Light gates, and publication order.
@@ -96,6 +96,6 @@ Repository guidance for AI coding agents working on Aquarium. This is the sole r
 - Keep Ruby/Python validation minimal (objective structure and helpers only; never pin skill prose or substitute text matching). Master verifies skill behavior separately; report affected manual checks as unverified until Master supplies results.
 - Keep ignored runtime artifacts (`.mulgae/`, `.gaori/runs/`, `.podway/runtime/`, derived `.sorage/`, disposable roots) as local evidence, never tracked docs. Promote only reviewed bounded non-sensitive structured evidence; custom root only via `Aquarium evidence root: <repository-relative-path>` under `Project Configuration` (default `evidence/aquarium/`).
 - Develop only on the host with installed releases (never in the UTM VM). `.podway/procedures/` follows the installed release and changes only via authorized `$aquarium:dev-setup` managed update (`tests/validate.rb` requires released bytes). Approved adaptive preparation/consent grants no host install, managed-copy update, host-state edit, or recovery deletion.
-- Never mutate host state (Codex/Claude/AGY configs/caches, shared skills, Podway/Mulgae state, LaunchAgents, `PATH` binaries, or other repos' managed files) or patch installed tools. Local checks may run candidate binaries by explicit path only against disposable fixtures; run them in the UTM VM when they could touch host state.
+- Never mutate host state (AGY/Claude/Codex/ZCode configs/caches, shared skills, Podway/Mulgae state, LaunchAgents, `PATH`, or other repos) or patch installed tools. Run candidate paths only on disposable fixtures; use the UTM VM if host state could change.
 - Run installation-dependent checks, Master's functional checks, and the breaking-change pre-release gate only in the dedicated UTM macOS VM at host baseline; classify breaking changes during Epic planning and record them in the dossier (`docs/ops/release-policy.md`). Install on host only released combinations passing UTM verification when no active session breaks, then run managed updates starting here.
 - Release guardrails: for `main` releases, invoke `$aquarium:release-handler` and read `docs/ops/release-policy.md` in full before changes; set `full`/`light` mode and version; reconcile `CHANGELOG.md` before QA and preserve settled entry bytes after QA; never rewrite/delete a published tag without Master's authorization.

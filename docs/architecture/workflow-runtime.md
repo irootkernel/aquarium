@@ -1,15 +1,21 @@
 # Workflow Runtime
 
-An Aquarium workflow is an instruction-driven state machine executed by Codex. The owning skill determines which repository authorities must be read, which effects are permitted, and which proof is required before a phase can advance.
+An Aquarium workflow is an instruction-driven state machine executed by the active supported host agent (Antigravity AGY, Claude Code, Codex, or ZCode). The owning skill determines which repository authorities must be read, which effects are permitted, and which proof is required before a phase can advance.
 
 ## Invocation Path
 
-1. Codex matches an explicit user request to a public skill. A parent skill may call a documented leaf skill when its contract authorizes that handoff.
+1. The host agent matches an explicit user request to a public skill (or explicit user-invocation guidance in ZCode `0.18.0`, where `disable-model-invocation: true` is not enforced by the CLI). A parent skill may call a documented leaf skill when its contract authorizes that handoff.
 2. The skill reads repository guidance, the named source of truth, Git state, and any required Procedure or tool state before proposing a change.
 3. Read-only discovery establishes exact scope and reports ambiguities. Discovery alone does not authorize setup, mutation, provider use, commits, or publication.
 4. The workflow requests approval at the boundary named by the owning contract. Approval is invalidated when the displayed target or exact diff becomes stale.
-5. Codex performs only the approved effect, then re-observes the relevant authority rather than assuming success from command acceptance.
+5. The host agent performs only the approved effect, then re-observes the relevant authority rather than assuming success from command acceptance.
 6. Verification records the claim that was actually proven. The owning workflow either advances, hands off a bounded result, or stops with a concrete blocker.
+
+## Host-Native Dispatch, Gating, and Hooks
+
+- **Shared skills & gating:** All 32 `SKILL.md` bodies stay under `24,000` decimal bytes via `skills/<name>/references/`, applying 3-class `disable-model-invocation: true` gating on 26 explicit workflows and `160–240`-char descriptions on 6 Class 3 utilities.
+- **Host delegation:** AGY uses Issue `#1890` two-track native delegation via [`rules/aquarium-agy-runtime.md`](../../plugins/aquarium/rules/aquarium-agy-runtime.md) (Track A `research` subagents vs Track B native `swarm` with `workspace:"share"` and `/tmp` reports; [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md)); Claude Code uses four [`hosts/claude/agents/`](../../plugins/aquarium/hosts/claude/agents/) profiles (retaining formal v1 `bind_claude_delivery.py` on `general-purpose`); Codex preserves native orchestration; ZCode routes via shared skills and built-in `Agent` (`$use-herdr-zcode` scoped strictly to Herdr Squad `Support Operators`).
+- **Isolated hooks:** `task_commit_gate.py` runs under root `hooks.json` (AGY) or `hosts/{claude,codex,zcode}/hooks.json`, translating `toolCall` vs `tool_input` payloads without a shared `hooks/hooks.json`.
 
 ## Procedure-Backed Lifecycles
 

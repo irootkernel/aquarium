@@ -683,7 +683,7 @@ retain their own scopes. `test_vm_acceptance_unit.py` covers nullable future
 artifact inputs and explicit original criterion declaration domains; prose matching
 and helper success do not establish native behavior. Reuse applicable focused
 checks for unchanged code and run only due documentation checks for a prose delta.
-The [operations guide](docs/ops/haepari-vm-verification.md#epic-033-combination-job)
+The [operations guide](docs/ops/haepari-vm-verification.md#historical-epic-033-combination-job-retired-in-task-251)
 documents admission and settlement. Ordinary local checks never submit this suite.
 
 ## Test Frameworks

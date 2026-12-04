@@ -10,7 +10,7 @@ Aquarium deliberately keeps several authority planes separate. A value observed 
 | Delivery planning | Canonical roadmap, TODO, and deferred-feedback owners | Adopted identity, status, ordering, and remaining work |
 | Procedure runtime | Podway repository-local state | Immutable Base, selected Group and retained history, current scoped cursor and native receipts |
 | Source control | Git objects, refs, index, and worktree | Exact content identity and repository mutation state |
-| Codex goal state | Host-managed goal lifecycle | The current conversational objective and completion status |
+| Host goal / task state | Host-managed goal lifecycle | The current conversational objective and completion status |
 | External tool runtime | The invoked tool | Tool-specific run, review, test, terminal, or session evidence |
 | Distribution | Tags, release artifacts, checksums, and remote release state | What exact artifact or release was published and observed |
 
@@ -34,7 +34,7 @@ A green structural inspector does not prove semantic correctness. A local tool r
 
 ## Residency
 
-Ignored `.podway`, `.gaori`, Mulgae, terminal, and similar runtime artifacts stay with their native tools. They are not tracked documentation authority. When a downstream workflow needs durable proof, Aquarium promotes only a reviewed, bounded, non-sensitive structured artifact under `evidence/aquarium/`, unless repository configuration declares another relative Aquarium evidence root.
+Ignored `.podway`, `.gaori`, Mulgae, terminal, `~/.aquarium/backups/{skills,plugins}/`, and similar runtime or backup artifacts stay with their native tools or user-local backup roots. They are not tracked documentation authority. When a downstream workflow needs durable proof, Aquarium promotes only a reviewed, bounded, non-sensitive structured artifact under `evidence/aquarium/`, unless repository configuration declares another relative Aquarium evidence root.
 
 Promoted evidence records bounded work-unit identity, purpose, producer, exact target binding, payload digests, and limitations. It omits credentials, raw transcripts, unrelated source, timestamps, and ambient runtime history. Promotion is a deliberate documentation change, not an automatic side effect of a successful run.
 

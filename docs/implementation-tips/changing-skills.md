@@ -111,9 +111,15 @@ reconcile the observed state before approving a changed recovery diff. A repeate
 operation whose declaration and guides already match current sources should leave
 a reasoned no-op.
 
+## Cross-Host Skill Budgets, Gating, and Root Hygiene
+
+- Keep every `plugins/aquarium/skills/<name>/SKILL.md` body strictly below `24,000` decimal UTF-8 bytes excluding YAML frontmatter (`<= 20,000` bytes target), offloading detail into `skills/<name>/references/*.md` and resolving helpers via `<skill-directory>` (`<plugin-root>` = `<skill-directory>/../..`).
+- Follow the [skill invocation gating contract](../../plugins/aquarium/references/skill-invocation-gating.md): explicit workflows (`26` Class 1/2 skills) declare `disable-model-invocation: true`, Class 3 implicit utilities (`6` skills) omit it with concise `160–240`-character negative-triggered descriptions, and parent transitions or subagents read gated `SKILL.md` / `references/*.md` directly. Remember ZCode `0.18.0` does not enforce `disable-model-invocation: true` at runtime, so keep explicit invocation instructions and commit-gate protections intact.
+- Preserve host isolation at the plugin root: never reintroduce shared `hooks/hooks.json`, `plugins/aquarium/agents/`, `CLAUDE.md`, `commands/`, `.mcp.json`, `settings.json`, or `bin/`, and route AGY delegation strictly through [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md) (`research` + native `swarm`). Keep `plugins/aquarium/README.md` links internal to the plugin package.
+
 ## Verification
 
-Run `ruby tests/validate.rb` for package structure and local references. Run focused Python tests when executable helpers change. Keep these checks minimal: do not encode skill sentences, ordering, whitespace, or private source fragments as assertions.
+Run `ruby tests/validate.rb` (and `AQUARIUM_VALIDATE_NATIVE_CLIS=1 RELEASE_TAG=v<version> ruby tests/validate.rb` when native host validators are installed) for package structure, host-manifest parity, byte budgets, and local references. Run focused Python tests when executable helpers change. Keep these checks minimal: do not encode skill sentences, ordering, whitespace, or private source fragments as assertions.
 
 Master performs skill functional verification separately after updates. Report which multi-step workflows, decision points, recommendations, approval boundaries, recovery paths, and handoffs need manual verification. Do not add an automated LLM gate or treat a passing structural check as a functional result.
 

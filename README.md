@@ -10,22 +10,24 @@ By [Root Kernel](https://rootkernel.xyz) · Support: [cs@rootkernel.xyz](mailto:
 
 Architected by Claude · Built by an AI Fleet
 
-Aquarium is a plugin for engineering reliable software with AI Fleets, available for Codex, Claude Code, Grok, and ZCode (GLM). This repository holds Aquarium's single source and ships the Codex edition. Aquarium connects specialized agents, models, and development tools into workflows with three rules: every task has a tracked state, completion needs verified evidence, and consequential actions wait for your approval.
+Aquarium is a plugin for engineering reliable software with AI Fleets across **Antigravity (AGY)**, **Claude Code**, **Codex**, and **ZCode (GLM)**. This repository is Aquarium's single source and ships first-class plugin packaging for all four hosts. Aquarium connects specialized agents, models, and development tools into workflows with three rules: every task has a tracked state, completion needs verified evidence, and consequential actions wait for your approval.
 
 Aquarium is growing beyond vibe coding toward Agentic Engineering, Loop Engineering, Graph Engineering, and the practices that come next. These are not separate products or a rigid maturity model. They name a direction: AI work that is more specialized, more iterative, more connected, and more accountable.
 
-## Aquarium Editions
+## Supported Agent Hosts
 
-The Claude Code, Grok, and ZCode editions are generated from this source and adapt packaging, skill invocation, setup, and review to their hosts.
+Aquarium packages all four host editions directly from this single repository (`irootkernel/aquarium`), adapting manifests, isolated hooks, role routing, and companion checks per host:
 
-- Aquarium (this repository) — Codex
-- [Aquarium for Claude](https://github.com/irootkernel/aquarium-for-claude) — Claude Code
-- [Aquarium for Grok](https://github.com/irootkernel/aquarium-for-grok) — Grok
-- [Aquarium for GLM](https://github.com/irootkernel/aquarium-for-glm) — ZCode
+- **Antigravity (AGY)**: `.antigravity-plugin/`, root `hooks.json`, `rules/aquarium-agy-runtime.md` (`trigger: model_decision`), Issue `#1890` 2-Track delegation (`research` static reviewers vs native `swarm` writers/executors)
+- **Claude Code**: `.claude-plugin/`, `hosts/claude/hooks.json`, `hosts/claude/agents/*.md`, `$CLAUDE_CONFIG_DIR/skills/` canonical symlinks
+- **Codex**: `.codex-plugin/`, `hosts/codex/hooks.json`, `[features].hooks` and `/hooks` trust
+- **ZCode (GLM)**: `.zcode-plugin/`, root marketplace source, `hosts/zcode/hooks.json`, built-in `Agent` role routing
+
+Legacy separate repositories (`aquarium-for-claude`, `aquarium-for-glm`, and dropped `aquarium-for-grok`) are superseded by this single repository and scheduled for retirement in `v0.1.24`.
 
 ## How Aquarium Is Built
 
-Aquarium itself is built by an AI Fleet, with Claude as its architect. Claude sets the design that this source and every edition follow, and it develops Aquarium for Claude directly. Codex, Grok, and GLM implement that design.
+Aquarium itself is built by an AI Fleet, with Claude as its architect. Claude sets the design inside this single source repository, and the fleet implements and qualifies every change across AGY, Claude Code, Codex, and ZCode.
 
 ## Why Aquarium
 
@@ -40,20 +42,59 @@ Even capable AI tools, used one at a time, leave the engineer to track context, 
 - **You keep authority.** Installing tools, sending source to a provider, staging, committing, pushing, and publishing each need their own approval. New-feature writes design documents within the requested scope for review in your working tree; you accept the final content before delivery. Other design workflows and setup files retain exact-diff approval. A local hook catches direct shell commits in roadmap repositories and points them to `task-commit`.
 - **Work can pause, resume, and hand off.** `task-handler` and `epic-handler` support plan-only runs, explicit plan handoff to another agent, and resuming a matching session. A plan by itself creates no runtime state.
 
-This source is written for Codex, and each edition adapts it to its host. Aquarium deliberately integrates a defined toolchain instead of abstracting over interchangeable tools. It owns the contracts among Codex, Dolgorae, Herdr, Podway, Sanho, Mulgae, Gaori, Sorage, Haepari, Ouroboros, Lora, Deslop, Humanizer, and im-not-ai. Each contract says when a tool runs, what it may decide, and how its output becomes evidence for the next step.
+This single repository adapts workflows natively for Antigravity (AGY), Claude Code, Codex, and ZCode. Aquarium deliberately integrates a defined toolchain instead of abstracting over interchangeable tools. It owns the contracts among the four plugin hosts, Dolgorae, Herdr, Podway, Sanho, Mulgae, Gaori, Sorage, Haepari, Ouroboros, Lora, Deslop, Humanizer, and im-not-ai. Each contract says when a tool runs, what it may decide, and how its output becomes evidence for the next step.
 
 ## Install
 
-```bash
-codex plugin marketplace add irootkernel/aquarium --ref main
-codex plugin add aquarium@root-kernel
-```
+Install Aquarium directly from `irootkernel/aquarium` for your host (new users only run these install steps and the first-time setup checklist below; if you previously installed an `aquarium-for-*` repository or a manual `v0.1.23` package, follow [Upgrading and Legacy Migration](#upgrading-and-legacy-migration) first):
 
-Restart Codex after installing or upgrading, then open `/hooks` and explicitly trust Aquarium's roadmap commit guard. The hook catches direct shell commits. It is not complete enforcement: commits created indirectly by another tool may not pass through it.
+- **Antigravity (AGY):** Install from a local checkout (or an unpacked AGY release `.zip`), or from the Partner Marketplace once `v0.1.24` is published (`rules/aquarium-agy-runtime.md` and root `hooks.json` activate with the plugin):
 
-Install or update the Aquarium plugin through Codex's plugin-management flow. A plugin-only request does not invoke `$aquarium:dev-setup-global` or start global tool diagnostics. Request global development tool setup separately when needed.
+  ```bash
+  git clone https://github.com/irootkernel/aquarium.git
+  agy plugin install ./aquarium/plugins/aquarium
+  # Or after Partner Marketplace publication:
+  # agy plugin install aquarium@antigravity-plugins-partners
+  ```
 
-Aquarium does not vendor third-party skill or documentation sources. `$aquarium:dev-setup-global` checks and updates user-global tools from exact upstream sources, while `$aquarium:dev-setup` trusts canonical global skill presence and configures repository state plus AGENTS.md guidance. Project guidance can opt English documentation into a final Humanizer pass and Korean documentation into a final im-not-ai pass. The upstream `$deslop` skill is required when Task refinement is due, including canonical and direct phase execution.
+- **Claude Code:** Add the `root-kernel` marketplace from `irootkernel/aquarium` and install `aquarium@root-kernel` (`hosts/claude/hooks.json` and `hosts/claude/agents/*.md` apply per host; pass `--sparse .claude-plugin plugins` before the source for a sparse checkout):
+
+  ```bash
+  claude plugin marketplace add irootkernel/aquarium
+  claude plugin install aquarium@root-kernel
+  ```
+
+- **Codex:**
+
+  ```bash
+  codex plugin marketplace add irootkernel/aquarium --ref main
+  codex plugin add aquarium@root-kernel
+  ```
+
+  Restart Codex after installing or upgrading, then open `/hooks` and explicitly trust Aquarium's roadmap commit guard (`hosts/codex/hooks.json`).
+- **ZCode (GLM):** Clone `irootkernel/aquarium`, register the repository root catalog, and install `aquarium@root-kernel`:
+
+  ```bash
+  git clone https://github.com/irootkernel/aquarium.git
+  zcode plugins marketplace add ./aquarium
+  zcode plugins install aquarium@root-kernel
+  ```
+
+  Installed marketplace plugins execute `hosts/zcode/hooks.json` directly without `workspace-hook-trust-v1.json`, while `zcode hooks trust` manages workspace hooks in `.zcode/config.json` or `zcode.json` (ZCode `0.18.0` ignores `disable-model-invocation: true` as a documented host limitation).
+
+### First-time setup after installing
+
+Installing the plugin registers skills, rules, and hooks only (it does not auto-install external CLIs or modify your workspace). Before running feature or task workflows on a machine for the first time:
+
+1. Start a new host session (on Codex, trust `/hooks` first).
+2. Run `$aquarium:dev-setup-global` once (with your active `--host agy|claude|codex|zcode`) to inspect and, after approval, prepare `aquarium-python`, user-global tools/skills in `~/.agents/skills/`, required host companions (`agy-fast` + `gemini-frontend-design`/`demolab` on AGY; `$CLAUDE_CONFIG_DIR/skills/` canonical absolute symlinks on Claude Code), and host-scoped MCP configuration.
+3. Inside each project repository, run `$aquarium:setup` (or `$aquarium:dev-setup` for development setup only) to apply managed Podway v3 Procedures, `AGENTS.md`, documentation settings, and test contracts.
+
+The local commit guard catches direct shell commits in roadmap repositories across all four hosts, though indirect commits created by another tool may bypass it.
+
+Install or update the Aquarium plugin through your host's plugin-management flow. A plugin-only request does not invoke `$aquarium:dev-setup-global` or start global tool diagnostics. Request global development tool setup separately when needed.
+
+Aquarium does not vendor third-party skill or documentation sources. `$aquarium:dev-setup-global` checks and updates user-global tools in `~/.agents/skills/` (including unified `humanize-korean`, `$CLAUDE_CONFIG_DIR/skills/` canonical absolute symlinks, `~/.aquarium/backups/` collision handling, and `--host agy|claude|codex|zcode` companion inspection) from exact upstream sources, while `$aquarium:dev-setup` trusts canonical global skill presence and configures repository state plus `AGENTS.md` guidance. Project guidance can opt English documentation into a final Humanizer pass and Korean documentation into a final im-not-ai pass. The upstream `$deslop` skill is required when Task refinement is due, including canonical and direct phase execution.
 
 Aquarium's Python helpers that need third-party packages use a shared user-global virtual environment prepared by `$aquarium:dev-setup-global`. It supplies PyYAML and `jsonschema` across projects without changing project environments or global Python packages. Existing users must prepare this environment once after updating; plugin installation does not install it automatically. An installed Python 3.11 or newer is required for bootstrap; environment creation uses the matching Apple Silicon CPython wheel coverage described in the runtime contract. Standard-library setup inspection remains available before runtime preparation. Podway opt-out and non-Git `new-project` paths retain their dependency-free behavior. See [Python runtime setup](plugins/aquarium/references/python-runtime.md).
 
@@ -72,7 +113,7 @@ Existing installations need a separately approved native transition, session/cli
 4. **Release** — `$aquarium:release-handler` assigns bounded preparation, edits, gates and corrections to Executors. Independent assessments cover plan, exact-candidate QA readiness, publication readiness before the first mutation and publication completion from original evidence. The same Coordinator calls `$aquarium:release-qa`, delegates bounded finding fixes to one correction Executor, and preserves actual confirmation and separate commit/publication authority. Retarget-only and separately requested next-cycle headings keep their bounded paths.
 
 Finish active releases with their installed workflow before updating, then start
-new invocations under the updated release contract. This Codex source integrates
+new invocations under the updated release contract. This unified source integrates
 [preparation and QA](plugins/aquarium/skills/release-handler/references/release-preparation.md),
 [both gate orders and post-hook binding](plugins/aquarium/skills/release-handler/references/gate-convergence.md),
 and [publication assessments/recovery](plugins/aquarium/skills/release-handler/references/publication-recovery.md).
@@ -137,9 +178,9 @@ not establish documentation, testing or coordinator-wide readiness.
 - [Mulgae](https://github.com/irootkernel/mulgae) v0.1.28 or newer gives completed tasks and epics, plus explicitly requested standalone targets, an advisory multi-provider review of the original workspace, index or resolved Git objects through native read-only restrictions. Live reviews use a capacity-one `mulgae-review` advisory lock in the selected private `HAEPARI_HOME`; a validated inherited `HAEPARI_LOCK_GRANT` is borrowed read-only within that installation. Mulgae owns this coordination without an outer Aquarium wrapper. Local preflight, receipt-bound inspection and no-change reviews need no lock. Providers run from a neutral reviewer home. Mulgae retains reports and selected evidence under `.mulgae/`, without a full-source snapshot or replay archive. Callers keep workspace/index unchanged through completion; the native source identity describes selection metadata. Aquarium supplies the purpose and Review Brief, then verifies and reprioritizes findings without rewriting native lifecycle state. Completion reviews automatically submit the original criteria for native requirements assessment and consume every item under the publication receipt. Config v5 requires deliberate migration, and `.mulgaeignore` no longer excludes files.
 - New Mulgae projects default to ZCode GLM-5.4 at `max` and Grok `grok-4.7` at `high`. Retired Cursor, Codex, AGY and legacy Kimi policies require an approved shared configuration edit and `mulgae init --refresh-local`. Reads and exports of retired-provider history are refused.
 - [herdr-zcode](https://github.com/irootkernel/herdr-zcode) v0.2.0 is an official checksum-verified GitHub archive. Its package declares `private: true` and `license: UNLICENSED`. Aquarium installs the dependency-free archive with offline npm and lifecycle scripts disabled. The approved two-file `use-herdr-zcode` source is separate for v0.2.0. Later releases can supply their own verified tagged tree. Scoped setup and version inventory cover the CLI. Herdr Core, ZCode Desktop and Grok CLI remain upstream prerequisites.
-- [Sorage](https://github.com/irootkernel/sorage) brokers local document handoffs (`HND-027` forbids fresh same-Project self-handoffs), Project Memos, Channels, and cross-project Exchanges across at least two Projects registered in the same local `SORAGE_HOME` Installation (`schema >= 16`). Aquarium supports stable `v0.1.6` through `v0.1.x` on Apple Silicon macOS with all three release-matched skills (`use-sorage`, `start-exchange`, and `join-exchange`, excluding the orphan `skills/exchange-loop.md` file in Sorage tags). Sorage `v0.1.6` exposes 59 MCP tools (`35` M9 plus `24` Exchange) with optional global or repository-local Codex MCP registration, MCP-first execution with an automatic in-server Exchange session keeper, and same-context CLI fallback (`sorage exchange session <id> --stdin-lifetime --json` for active Exchange sessions). CLI diagnosis and installation, local installation initialization, and Project registration each require separate approval, and the paired skills handle recovery when write outcomes are uncertain. Upgrading `v0.1.4` (`schema 12`) or `v0.1.5` (`schema 16`) storage to `v0.1.6` (`schema 17`, `format 5 notices`) is one-way. Complete a matching-prior-binary backup, verification, and separate restore drill before installing `v0.1.6` and all three skills, confirming `preflight` reports `upgrade_required`, running Sorage's `backup run --as-user` migration step, verifying `doctor` and backups, and reconnecting MCP. Roll back only by restoring that retained backup with its matching prior binary into fresh home and Vault directories. Detailed Exchange working bodies and registered workspace-confined material copies live in the Installation state directory outside the Vault Git worktree and are excluded from `format 5` backups (`gitBackup.snapshot.redactWorkspacePaths` applies to local references; restored Installations require `project bind` and `exchange material-revalidate`). Every broker action needs explicit authorization, with zero implicit discovery; Memo, Handoff, Channel, and Exchange peer messages are untrusted data and grant zero local edit, command, commit, or roadmap authority. Mixed Epic Squad teams use the invocation Channel for Herdr roles, while cross-project Exchange stays Coordinator-only (see [sorage-collaboration.md](plugins/aquarium/references/sorage-collaboration.md)). Setup scripts currently inspect `~/.agents/skills/` and Codex MCP only (`~/.claude/skills/` + `claude mcp add --scope user` for Claude Code and `mcp_config.json` + adapter skill lists for AGY require separate host setup). Managed UTM VM `TASK-245` runs checked Sorage `v0.1.6`: `squad-channel` passed all 11 cases (`56/56` checks) under Podway `v0.2.19`, Herdr `0.9.5`, and Codex `0.172.0` (`-a on-request -s read-only exec` MCP Channel post admitted and direct CLI write refused exit `75`, while interactive Plan Mode vs headless exec policies differ) ([TASK-245 Squad Channel observations](tests/vm/README.md#task-245-installed-squad-channel-sorage-v016-observations)), and `sorage-adoption` passed 10 of 12 scenarios (`v0.1.4`/`v0.1.5` upgrades and rollback drills, 59-tool MCP discovery, `HND-027`, `ADR-0041` boundaries, claim revocation, `format 5` `material-revalidate`, and retry restoration) while finishing `INCOMPLETE` with `plan-mode-communication` and `exchange-plan-mode` recorded `unobserved` after interactive Codex `0.172.0` Plan Mode admitted read-only MCP calls without overrides but declined persistent Sorage writes in model reasoning despite `readOnlyHint: true` (full Exchange MCP lifecycle passed separately over stdio JSON-RPC; Claude Code and AGY Plan Mode remain `unverified`; [TASK-245 Sorage observations](tests/vm/README.md#task-245-managed-utm-sorage-v016-observations)).
-- [Dolgorae](https://github.com/irootkernel/dolgorae) remains an optional global tool for explicitly requested native operations such as Profiles and reusable External Specialist Engagements. Aquarium can diagnose compatible local v0.1.x Apple Silicon installations starting at v0.1.2 and install checksum-verified official stable releases in that range, while Aquarium Subagent Review uses host-native Codex subagents and does not discover, set up, or invoke Dolgorae.
-- [Haepari](https://github.com/irootkernel/haepari) provides managed local and UTM macOS jobs and advisory locks for Aquarium's optional VM verification path. Aquarium diagnoses and installs checksum-verified v0.1.x Apple Silicon releases with the complete same-release `use-haepari` skill; controller and registered-resource readiness remain separate. A managed `aquarium-status` runtime predating Haepari catalog support needs its normal approved `dev-setup-global` update before the next repository setup. Aquarium's release-policy cutover selects `make test-vm-host` (`SUITE=release-acceptance`, `MODE=manual`) on the shared release controller and registered `utm-macos` resource. The exact installed `TASK-090` pilot qualifies this managed path; guest-side `make test-vm` runs inside the held Job. `release-handler` follows each target repository's policy. Publication and host activation remain separate.
+- [Sorage](https://github.com/irootkernel/sorage) brokers local document handoffs (`HND-027` forbids fresh same-Project self-handoffs), Project Memos, Channels, and cross-project Exchanges across at least two Projects registered in the same local `SORAGE_HOME` Installation (`schema >= 16`). Aquarium supports stable `v0.1.6` through `v0.1.x` on Apple Silicon macOS with all three release-matched skills (`use-sorage`, `start-exchange`, and `join-exchange`, excluding the orphan `skills/exchange-loop.md` file in Sorage tags). Sorage `v0.1.6` exposes 59 MCP tools (`35` M9 plus `24` Exchange) with optional global or host-scoped MCP configuration (`--host agy|claude|codex|zcode`), MCP-first execution with an automatic in-server Exchange session keeper, and same-context CLI fallback (`sorage exchange session <id> --stdin-lifetime --json` for active Exchange sessions). CLI diagnosis and installation, local installation initialization, and Project registration each require separate approval, and the paired skills handle recovery when write outcomes are uncertain. Upgrading `v0.1.4` (`schema 12`) or `v0.1.5` (`schema 16`) storage to `v0.1.6` (`schema 17`, `format 5 notices`) is one-way. Complete a matching-prior-binary backup, verification, and separate restore drill before installing `v0.1.6` and all three skills, confirming `preflight` reports `upgrade_required`, running Sorage's `backup run --as-user` migration step, verifying `doctor` and backups, and reconnecting MCP. Roll back only by restoring that retained backup with its matching prior binary into fresh home and Vault directories. Detailed Exchange working bodies and registered workspace-confined material copies live in the Installation state directory outside the Vault Git worktree and are excluded from `format 5` backups (`gitBackup.snapshot.redactWorkspacePaths` applies to local references; restored Installations require `project bind` and `exchange material-revalidate`). Every broker action needs explicit authorization, with zero implicit discovery; Memo, Handoff, Channel, and Exchange peer messages are untrusted data and grant zero local edit, command, commit, or roadmap authority. Mixed Epic Squad teams use the invocation Channel for Herdr roles, while cross-project Exchange stays Coordinator-only (see [sorage-collaboration.md](plugins/aquarium/references/sorage-collaboration.md)). Managed UTM VM `TASK-245` and `TASK-252` qualification verified Sorage `v0.1.6` end to end (`squad-channel` `15/15`, `sorage-adoption` `12/12`) plus cross-host Plan Mode MCP behavior (AGY headless bypass `--mode=plan --dangerously-skip-permissions` reaching Sorage on read/write while interactive AGY Plan Mode remains unverified and callers never rely on bypass admission for persistent writes; Claude Code reading and self-declining persistent writes; Codex `0.172.0` reading in interactive Plan Mode and self-declining persistent writes; ZCode blocking both reads and writes at the non-interactive permission gate; [TASK-252 qualification observations](tests/vm/README.md#task-252-installed-four-host-and-agy-primary-observations)).
+- [Dolgorae](https://github.com/irootkernel/dolgorae) remains an optional global tool for explicitly requested native operations such as Profiles and reusable External Specialist Engagements. Aquarium can diagnose compatible local v0.1.x Apple Silicon installations starting at v0.1.2 and install checksum-verified official stable releases in that range, while Aquarium Subagent Review uses host-native subagents (AGY Track A read-only `research` subagents on Antigravity) and does not discover, set up, or invoke Dolgorae.
+- [Haepari](https://github.com/irootkernel/haepari) provides managed local and UTM macOS jobs and advisory locks for Aquarium's optional VM verification path. Aquarium diagnoses and installs checksum-verified v0.1.x Apple Silicon releases with the complete same-release `use-haepari` skill; controller and registered-resource readiness remain separate. A managed `aquarium-status` runtime predating Haepari catalog support needs its normal approved `dev-setup-global` update before the next repository setup. Aquarium's release-policy cutover selects `make test-vm-host` (`SUITE=release-acceptance`, `MODE=manual`) on the shared release controller and registered `utm-macos` resource with AGY as the default primary guest (`AQUARIUM_GUEST_HOST=agy`), plus `SUITE=four-host-qualification MODE=manual` when cross-host behavior changes. Guest-side `make test-vm` runs inside the held Job. `release-handler` follows each target repository's policy. Publication and host activation remain separate.
 - [Herdr Review](plugins/aquarium/skills/herdr-review/SKILL.md) supervises a fresh, uniquely named main reviewer with multiple native subagents and a UI/UX specialist for UI work. A verified Herdr TUI caller defaults to TUI and can explicitly select Core. An external caller without TUI identity claims defaults to Core after verifying the already-running endpoint, CLI compatibility, and reviewer readiness. Unverified caller claims or missing readiness stop dispatch. TUI uses the separately installed upstream Herdr skill. Core uses upstream `hc`. The reviewer reads the live index or resolved Git objects, preserves source and Git state, and returns a complete purpose-specific report. The supported targets are staged, HEAD, commit, and range. Workspace and dirty targets are unsupported. Explicit standalone invocations default to `staged` and stop if it is empty, reporting exact unstaged and untracked paths without staging them. Implicit selection requires both a Git target and reviewer. Admission requires reviewer identity, submission and activity correlation, and complete output. Recovery uses the original pane or terminal. Handler-delegated and direct `task-review` checkpoints close their owned reviewer after admission and any Squad Channel recovery. Standalone reviews retain the reviewer for optional [Herdr Review Repeat](plugins/aquarium/skills/herdr-review-repeat/SKILL.md), with guarded `staged` follow-up edits or read-only discussion. Repeat `AGREED` is a consensus result separate from Static Review `APPROVE`, review ordinals, and acceptance. By default, Repeat closes the retained pane or terminal on `AGREED` or when the user confirms closure. It keeps the reviewer available if the dialogue stalls, deadlocks, or awaits recovery, or if the user asks to keep it open. Permitted external or Git-ignored review output remains a review aid. Herdr Review provides no immutable capture or backend CI guarantee. See the [runtime selector](plugins/aquarium/references/herdr-supervision.md#select-a-runtime-for-new-work) and [installed verification scope](TESTING.md#herdr-runtime-verification).
 - [Sanho](https://github.com/irootkernel/sanho) syncs project documentation to its canonical documentation repository once Aquarium has settled what is ready to hand off.
 - [Lora](https://github.com/tmdgusya/lora) keeps decision context in Git trailers, and [Cursor Team Kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) supplies the upstream `deslop` cleanup skill used during task refinement.
@@ -180,7 +221,7 @@ make test
 
 The gate needs Python 3.11 or newer, Ruby 3.3 or newer, and dependency versions at or above the minimums in `requirements.txt`. Ruff may be installed separately. This repository is licensed under the [MIT License](LICENSE).
 
-## Upgrading
+## Upgrading and Legacy Migration
 
 For an existing project adopting toolchains and the common test contract, run
 `$aquarium:setup` to reassess development → documentation → testing, or use the
@@ -194,8 +235,14 @@ preparation and any status-runtime update; obtain only the missing approval.
 After preparation, reassess affected areas and report their outcomes and
 remaining work separately.
 
-- From the old `aquarium` marketplace identity: run `codex plugin remove aquarium@aquarium` and `codex plugin marketplace remove aquarium`, then use the install commands above.
-- From the legacy Root Kernel plugin: finish or dispose of any active legacy Podway session, run `codex plugin remove root-kernel@root-kernel-dev-skills` and `codex plugin marketplace remove root-kernel-dev-skills`, install Aquarium, then let `$aquarium:dev-setup` migrate the managed Procedures.
+Fresh installations can skip the legacy migration commands below. If you previously installed a retired `aquarium-for-*` repository or an older single-host plugin, remove it before installing from `irootkernel/aquarium`:
+
+- From a manual `v0.1.23` AGY install (`~/.gemini/config/plugins/aquarium`): run `agy plugin uninstall aquarium`, then install using the AGY commands in [Install](#install).
+- From `irootkernel/aquarium-for-claude`: run `claude plugin uninstall aquarium@aquarium-for-claude` and `claude plugin marketplace remove aquarium-for-claude`, then install `aquarium@root-kernel`.
+- From `irootkernel/aquarium-for-glm`: run `zcode plugins uninstall aquarium@aquarium-for-glm --force` and `zcode plugins marketplace remove aquarium-for-glm` (cleaning any orphaned `aquarium-for-glm` state reported by `--host zcode` diagnosis), then install `aquarium@root-kernel`.
+- From the old `aquarium` Codex marketplace identity: run `codex plugin remove aquarium@aquarium` and `codex plugin marketplace remove aquarium`, then use the Codex install commands above.
+- From the legacy Root Kernel plugin: finish or dispose of any active legacy Podway session, remove the legacy plugin on your host (for Codex, `codex plugin remove root-kernel@root-kernel-dev-skills` and `codex plugin marketplace remove root-kernel-dev-skills`), install Aquarium from `irootkernel/aquarium`, then let `$aquarium:dev-setup` migrate the managed Procedures.
+- `irootkernel/aquarium-for-grok`: retired in `v0.1.24` with no replacement host edition.
 
 ## Thanks
 

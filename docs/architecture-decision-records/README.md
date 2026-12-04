@@ -4,7 +4,7 @@ This directory preserves durable Aquarium architecture decisions after they are 
 
 ## Accepted Decisions
 
-- [ADR-0001: Use Codex as the Primary Runtime and Keep the Toolchain Upstream](0001-codex-primary-runtime-and-defined-toolchain.md)
+- [ADR-0001: Use Codex as the Primary Runtime and Keep the Toolchain Upstream](0001-codex-primary-runtime-and-defined-toolchain.md) (Codex-only primary-runtime choice superseded by [ADR-0013](0013-single-repo-four-host-plugin-unification.md); upstream no-vendoring and separate readiness dimensions remain in force)
 - [ADR-0002: Keep Workflow Authority Planes Separate](0002-separate-workflow-authorities.md)
 - [ADR-0003: Do Not Create Central Aquarium Project State](0003-no-central-aquarium-state.md)
 - [ADR-0004: Keep Runtime Evidence Native and Promote Only Bounded Artifacts](0004-bounded-evidence-residency.md)
@@ -15,6 +15,8 @@ This directory preserves durable Aquarium architecture decisions after they are 
 - [ADR-0010: Use Haepari for managed VM verification and advisory locks](0010-haepari-vm-verification-and-advisory-locks.md), accepted for Aquarium's qualified adapter and release-policy cutover, with separate overall Epic acceptance, publication and host activation.
 - [ADR-0011: Stage adoption of role-aware workflows](0011-staged-role-aware-workflow-adoption.md), additive foundation and compatibility requirements for later adoption.
 - [ADR-0012: Select Herdr TUI or Core from verified caller context](0012-herdr-tui-and-core-runtime-selection.md)
+- [ADR-0013: Unify Four-Host Plugin Delivery in One Repository](0013-single-repo-four-host-plugin-unification.md)
+- [ADR-0014: Route Antigravity Roles Through Two-Track Native Delegation](0014-agy-two-track-native-delegation.md)
 
 ## Superseded Decisions
 

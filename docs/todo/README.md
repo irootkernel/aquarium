@@ -19,12 +19,11 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
 - [Workflow review corrections dossier](TODO-WORKFLOW-REVIEW-CORRECTIONS.md) maps
   the 2026-09-25 review findings, Aquarium-owned corrections, producer requests,
   and acceptance for `EPIC-018` and `TASK-077` through `TASK-085`.
-- [Four-host unification dossier](TODO-FOUR-HOST-UNIFICATION.md) defines single-repository packaging, AGY-first E2E/VM verification, upfront MCP/hook compatibility probes, per-host companion contracts, and local release-contract alignment for `EPIC-052` and `TASK-246` through `TASK-254` (sole consumer `EPIC-052`; supersedes cancelled `EPIC-030` and retires the prior five-host dossier; actual `v0.1.24` release execution and `aquarium-for-*` retirement are owned by `EPIC-053`).
 - [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) defines the planned `v0.1.24` pre-release preparation, Podway `v0.2.19` compatibility gate, offline Release QA, pre-publication AGY-primary VM acceptance, four-host release publication, post-publication distribution verification, and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` and `TASK-255` through `TASK-257` (sole consumer `EPIC-053`; `Planned / Not Executed`).
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
 
-`EPIC-052` executes ahead of `EPIC-045`; EPIC-045 remains Planned for v0.1.24 and reconciles its Release Procedures and Release Squad outputs against `EPIC-052`'s four-host package pipeline alongside its dependencies on
+[EPIC-052 Canonical Outcomes](../roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) landed ahead of `EPIC-045`; `EPIC-045` remains `Planned` for `v0.1.24` and reconciles its Release Procedures and Release Squad outputs against `EPIC-052`'s four-host package pipeline, completed `EPIC-049` (`herdr-tui`/`herdr-core`) and `EPIC-051` (`Sorage v0.1.6+` Channel and Exchange) Canonical Outcomes, and `EPIC-053` `v0.1.24` cadence coordination alongside its dependencies on `EPIC-044` and
 [EPIC-050](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
 (`Podway >=v0.2.19`, Procedure v3 + Execution Group v1) alongside the
 [EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),

@@ -51,13 +51,13 @@ Active admission requires `podway.procedure/v3` plus
 ## Inspectors and Helpers
 
 Repository inspection with `--include-project-toolchains` adds
-`project_toolchains` to its v27 result. General setup and a scoped mise
+`project_toolchains` to its `.v28` result (introduced in `.v27`). General setup and a scoped mise
 request select it; unrelated component and bundle continuations omit it. It
 contains configuration states, exact or unresolved declarations,
 separate native minimum/support declarations, inherited-PATH observations, mise
 availability and local/global continuation facts. `selection_verified` stays
 false: diagnosis never evaluates project configuration. Existing fields retain
-their meaning. Global v11 inspection accepts the additional `mise` component and
+their meaning. Global `.v12` inspection (introduced in `.v11`) accepts the additional `mise` component and
 returns only its CLI observation for that scoped request, with
 `native_capabilities_verified: false`; native capability checks retain their
 separate evidence. These
@@ -96,7 +96,7 @@ The v1 test inspector exposes `make.output_unverifiable` for output uncertainty 
 
 The global Gaori entry exposes `status_skill` for the optional `use-gaori-status` installation, using the same inspection shape as `paired_skill`. Its health does not change `cli`, `paired_skill`, or `global_mcp`. Repository inspection checks only its canonical path in `trusted_global_skills`.
 
-The global v11 payload separates shared components from home-scoped Ouroboros integration. Sanho, Mulgae, Gaori, Sorage, Podway, Dolgorae, and Haepari are wrapped objects with a normalized `cli` member and any applicable `paired_skill`, `paired_skills` (on multi-skill tools Podway and Sorage, where `paired_skill` aliases the primary runtime skill), `global_mcp`, `installation_prerequisites`, `identity`, `identity_probe`, `initialization_status`, or `initialization_probe` members. A paired skill is `configured` only when its single valid installation is the canonical `~/.agents/skills/<name>` target; an installation found only in another known Codex skill root or duplicated across roots is `degraded` so global setup can propose canonical migration or cleanup. Lora, Deslop, Humanizer, and im-not-ai remain flat component objects with a top-level `status` and component-specific `skills`, `agent_skill`, `probes`, MCP, or runtime fields. Lora requires its single valid `lore-commits` and `lore-query` installations at `~/.agents/skills/lore-commits` and `~/.agents/skills/lore-query`, and Deslop requires its single valid installation at `~/.agents/skills/deslop`; an alternate-root or duplicate installation degrades the component. im-not-ai uses the active Codex home's `skills/humanize-korean` target. A copy in another Codex home is independent, while a copy in `~/.agents/skills` is a duplicate.
+The global `.v12` payload separates shared components from host-scoped integration (with `--host agy|claude|codex|zcode`, top-level `host_companions`, `skill_shadowing`, `host_skill_links`, `host_hooks`, `host_legacy_plugins`, and `backup_roots`). Sanho, Mulgae, Gaori, Sorage, Podway, Dolgorae, and Haepari are wrapped objects with a normalized `cli` member and any applicable `paired_skill`, `paired_skills` (on multi-skill tools Podway and Sorage, where `paired_skill` aliases the primary runtime skill), `global_mcp`, `installation_prerequisites`, `identity`, `identity_probe`, `initialization_status`, or `initialization_probe` members. A paired skill is `configured` only when its single valid installation is the canonical `~/.agents/skills/<name>` target (and linked cleanly via absolute symlinks under `$CLAUDE_CONFIG_DIR/skills/<name>` for Claude Code when present); an installation found only in another host skill root or duplicated across roots is `degraded` (with backups relocated under `~/.aquarium/backups/` and dot-dir shadowing surfaced via `skill_shadowing`). Lora, Deslop, Humanizer, and im-not-ai remain flat component objects with a top-level `status` and component-specific `skills`, `agent_skill`, `probes`, MCP, or runtime fields. Lora requires its single valid `lore-commits` and `lore-query` installations at `~/.agents/skills/lore-commits` and `~/.agents/skills/lore-query`, Deslop requires its single valid installation at `~/.agents/skills/deslop`, and im-not-ai requires unified `~/.agents/skills/humanize-korean` across the 17 trusted canonical skills (`$CLAUDE_CONFIG_DIR/skills/humanize-korean` symlink on Claude; legacy `$CODEX_HOME/skills/humanize-korean` backed up under `~/.aquarium/backups/`); alternate-root or duplicate copies degrade the component.
 
 Humanizer exposes `supported_range: ">=2.11.1"` and accepts a stable frontmatter version at or above that floor. im-not-ai exposes `supported_range: ">=2.3.2"`; its generated Codex skill has no version field, so offline `version` and `version_supported` remain null and exact-tree freshness belongs to global setup's selected-release comparison. Both structural inspections permit additional regular skill files because the selected upstream release owns the exact file set; setup compares the full selected source and target trees. A sole active-home Humanizer copy is a valid structural candidate, and a sole shared copy remains the fallback. The inspector cannot establish which target the selected Humanizer release documents. A Humanizer copy at both targets is a duplicate; copies in inactive Codex homes are independent. Ouroboros reports `legacy_shared_skills` for shared copies matching a selected package skill name and separate same-name `shared_skill_conflicts`; either degrades home readiness.
 
@@ -114,7 +114,7 @@ Automatic home resolution failures retain the original path spelling with `home_
 
 The native package resolver runs once through the uv-tool interpreter beside the selected CLI, with isolated Python imports; unresolved or mismatched package assets cannot establish rules/skills health. Rules and skills are compared separately from the aggregate Codex doctor.
 
-The global v11 inspector selects among 16 components. The `tools["herdr-zcode"]` member contains `selection_state`, `cli`, `desktop`, `installation_prerequisites` and `paired_skill`. Selection distinguishes `missing`, `path_only`, `canonical_only`, `path_matches_canonical`, `path_shadows_canonical`, `unsafe_path`, `unsafe_canonical` and `path_with_unsafe_canonical`. The canonical launcher may link to its expected npm package. Installation acceptance requires the effective PATH launcher to match the canonical package.
+The global `.v12` inspector selects among 16 components (plus top-level `host_companions` for host-specific required companions excluding Aquarium: `agy-fast` + `gemini-frontend-design`/`demolab` for AGY). The `tools["herdr-zcode"]` member contains `selection_state`, `cli`, `desktop`, `installation_prerequisites` and `paired_skill`. Selection distinguishes `missing`, `path_only`, `canonical_only`, `path_matches_canonical`, `path_shadows_canonical`, `unsafe_path`, `unsafe_canonical` and `path_with_unsafe_canonical`. The canonical launcher may link to its expected npm package. Installation acceptance requires the effective PATH launcher to match the canonical package.
 
 The `cli` fields are `catalog_status`, `setup_supported`, `installed`, `status`, `version`, `version_supported`, `native_capabilities_verified`, `min_zcode_app_version` and `version_probe`. A selected safe executable sets `installed`. `status=installed` requires stable v0.2.0+, valid `minZcodeAppVersion` ≥3.18.2, `tui` and `core` runtimes, `osc7501=true` and the `core`, `osc7501`, `catalogFile`, `prepareIsolated` and `checkDesktop` capabilities. `--check-desktop --json` runs independently of `--version --json`. `desktop` contains `status`, `compatible`, `app_version`, `min_zcode_app_version`, `node_version`, `electron_version` and `probe`. Contradictory verified minimums set `desktop.probe.reason=desktop_minimum_mismatch`, `probe.ok=false` and Desktop `status=unverifiable` with null compatibility. CLI results remain independent.
 
@@ -124,9 +124,9 @@ The `paired_skill` fields are `status`, `canonical_present`, `duplicate`, `unsaf
 
 The global inspector's repeatable `--component` option selects only the named components and returns only those `tools` entries in catalog order; omitting it selects all supported global components. A Sorage initialization diagnosis is invalid unless its component is selected. The `--repository` option validates only an existing compatibility directory; every selected global CLI, Codex, Podway, Sorage, Go, Dolgorae, and Ouroboros probe runs from a neutral filesystem root so repository-local configuration cannot affect its result. `--timeout-seconds` bounds ordinary commands. The Podway `identity` member contains the validated Direct CLI version-result v2 identity, and `identity_probe` contains its normalized probe result. CLI readiness requires the supported stable version, Apple Silicon target and native identity contract; global diagnosis opens no workspace and probes no service.
 
-`dev-setup-global` starts with version-only Sorage inspection. Global v11 `tools.sorage.paired_skills` inspects all three Sorage skills (`use-sorage`, `start-exchange`, `join-exchange`) independently so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness, while `tools.sorage.paired_skill` aliases `use-sorage`; dynamic release-tag subtree verification runs in `dev-setup-global` against the selected `v0.1.6+` commit. Selected initialization/readiness diagnosis calls native preflight and exposes a sanitized `preflight_probe` globally or `probes.preflight` locally. Reports retain status and severity counts, without private messages or IDs. Native success-envelope exits 75/78 are valid diagnostic outcomes. Only compatible storage admits doctor and subsequent repository resolution. The existing preparation-confirmation flag changes only the upgrade preparation reason; it never bypasses native preflight. The [catalog](../../plugins/aquarium/references/tool-catalog.md#sorage) owns upgrade and recovery. Repository `--expected-sorage-mcp global|local|none` uses the existing three-view requested-scope contract, with `tools.sorage.mcp_registration`; global Sorage exposes `global_mcp`.
+`dev-setup-global` starts with version-only Sorage inspection. Global `.v12` `tools.sorage.paired_skills` inspects all three Sorage skills (`use-sorage`, `start-exchange`, `join-exchange`) independently so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness, while `tools.sorage.paired_skill` aliases `use-sorage`; dynamic release-tag subtree verification runs in `dev-setup-global` against the selected `v0.1.6+` commit. Selected initialization/readiness diagnosis calls native preflight and exposes a sanitized `preflight_probe` globally or `probes.preflight` locally. Reports retain status and severity counts, without private messages or IDs. Native success-envelope exits 75/78 are valid diagnostic outcomes. Only compatible storage admits doctor and subsequent repository resolution. The existing preparation-confirmation flag changes only the upgrade preparation reason; it never bypasses native preflight. The [catalog](../../plugins/aquarium/references/tool-catalog.md#sorage) owns upgrade and recovery. Repository `--expected-sorage-mcp global|local|none` uses the existing three-view requested-scope contract, with `tools.sorage.mcp_registration`; global Sorage exposes `global_mcp`.
 
-The repository inspector's v27 `tools.podway` entry exposes `identity`,
+The repository inspector's `.v28` `tools.podway` entry exposes `identity`,
 `probes.identity`, `managed_procedures` and five `managed_pairs` with `base`,
 `group`, `interface_compatible` and `status`. `migration_kinds.runtime_contract`
 reports native legacy Store/writer refusal. `procedure_v3` diagnoses old
@@ -139,11 +139,9 @@ aggregate readiness.
 `use-podway`, `create-podway-procedure`, `use-haepari`, `lore-commits`,
 `lore-query`, `deslop`, `humanizer` and `humanize-korean`. Each object
 contains `canonical_path`, `present` and `verification_scope: "presence_only"`.
-Humanize-korean uses the active Codex home. Humanizer uses its sole active-home
-copy when present and otherwise the shared target. Other entries use
-`~/.agents/skills`. Repository tools retain their existing ownership boundaries.
+Unified `humanize-korean` uses `~/.agents/skills/humanize-korean` alongside the rest of the 17 trusted entries (linked under `$CLAUDE_CONFIG_DIR/skills/` on Claude Code, with legacy copies migrated to `~/.aquarium/backups/`). Humanizer uses its sole active-home copy when present and otherwise the shared target. Other entries use `~/.agents/skills`. Repository tools retain their existing ownership boundaries.
 Podway `agent_skills` contains both entries, `agent_skill` aliases `use-podway`
-and `global_skill_readiness` checks both. Global v11 `tools.podway.paired_skills`
+and `global_skill_readiness` checks both. Global `.v12` `tools.podway.paired_skills`
 verifies the fixed v0.2.19 file lists and hashes. The singular `paired_skill`
 retains the runtime skill view. Later supported CLI releases keep the same two
 pins.
@@ -328,7 +326,7 @@ associated retained candidate was found, while associated missing files or an
 empty exact candidate location are `corrupt`.
 
 The inspector exits 0 for selected `ready`, 2 for selected conflicts or failed
-admission. Typed repository/inspection errors use the v27 `error.code`
+admission. Typed repository/inspection errors use the `.v28` `error.code`
 and `error.message` shape and their declared exit status (2 for invalid arguments
 or repository selection, 1 for failed Git-status inspection). These results never
 authorize repair, replacement or session mutation.
@@ -365,7 +363,7 @@ The [commit attribution contract](../../plugins/aquarium/references/commit-attri
 
 ## Roadmap Commit Hook
 
-`plugins/aquarium/hooks/task_commit_gate.py` is a trusted local Codex PreToolUse guard for direct shell `git commit` commands. It resolves the Git root, inventories tracked roadmap candidates, and denies a direct commit when an active roadmap lifecycle requires the `AQUARIUM_COMMIT_GATE=task-commit-v1` marker. A marked commit also requires non-empty effective `user.name` and `user.email` values from Git local or worktree configuration; system, global, and command-scope values are not repository identity.
+`plugins/aquarium/hooks/task_commit_gate.py` is the shared four-host PreToolUse guard for direct shell `git commit` commands, registered per host through root [`hooks.json`](../../plugins/aquarium/hooks.json) for AGY (`toolCall.args.CommandLine`/`command` and `Cwd`/`cwd`, exit `2` + `stderr` on deny) and isolated [`hosts/claude/hooks.json`](../../plugins/aquarium/hosts/claude/hooks.json), [`hosts/codex/hooks.json`](../../plugins/aquarium/hosts/codex/hooks.json) (requiring `[features].hooks = true` plus one-time interactive `Hooks need review` trust), and [`hosts/zcode/hooks.json`](../../plugins/aquarium/hosts/zcode/hooks.json) (executed directly for installed marketplace plugins without `workspace-hook-trust-v1.json`, while `zcode hooks trust` governs workspace hooks in `.zcode/config.json`/`zcode.json`; `tool_input.command`, exit `0` + `hookSpecificOutput` JSON `permissionDecision: "deny"` on deny; exit `0` + empty stdout/stderr on allow across all four hosts). It resolves the Git root, inventories tracked roadmap candidates, and denies a direct commit when an active roadmap lifecycle requires the `AQUARIUM_COMMIT_GATE=task-commit-v1` marker. A marked commit also requires non-empty effective `user.name` and `user.email` values from Git local or worktree configuration; system, global, and command-scope values are not repository identity.
 
 The hook is advisory rather than a security boundary. Indirect commits may bypass it, and the marker does not prove task ownership, correct lifecycle transition, safe staging, user authorization, or the final commit identity; `task-commit` remains responsible for pinning and verifying both author and committer.
 
@@ -376,7 +374,7 @@ The hook is advisory rather than a security boundary. Indirect commits may bypas
 - Keep inspection read-only and bounded. Mutation belongs to the owning skill after an exact proposal and approval.
 - Treat a green parser or schema validator as proof of only that structural contract; add scenario coverage for approval, lifecycle, ownership, and handoff behavior.
 
-The plugin manifest omits `mcpServers` and the package has no bundled MCP declaration. The package validator supports absence while validating any advertised declaration's file, server map, plugin-relative executable and arguments. Installed discovery remains a separate exact-candidate observation.
+All four synchronized host plugin manifests omit `mcpServers` and the package has no bundled MCP declaration. The package validator (`plugin_manifest.py` + `tests/validate.rb`) supports absence while validating any advertised declaration's file, server map, plugin-relative executable and arguments. Installed discovery remains a separate exact-candidate observation.
 
 The repository inspector excludes `.mulgaeignore` from Mulgae configuration. It admits stable v0.1.28 or later without an upper bound, command-result v26 or later, and Doctor v9 or later. Config v5 at v0.1.28 retains `config_v3` as the native member name. `local_configuration`, `provider_identity`, `configured_readiness` and `role_route_readiness` remain independent. The normalized readiness pairs are `ready/0`, `degraded/0`, `unverified/4` and `unsafe/8`. `ready` has no reason codes. Every other state needs at least one `[a-z][a-z0-9_]{0,63}` reason, and the top-level exit must match the process. Configured status requires a compatible CLI/platform, admitted successful Doctor, ready config and controlling readiness states, verified local config, applicable MCP readiness, and at least one configured provider. Each configured row must be `eligible` with a verified binary and verified eligible applicable CLI and application checks. `degraded/0` in a controlling state is valid Doctor evidence and blocks configured status. All provider rows carry `binary_available`, `cli_compatible` and `application_compatible`, including Grok's `not_applicable/not_evaluated`. An unfamiliar string state normalizes to `not_observed` while retaining sibling rows.
 
@@ -651,10 +649,7 @@ outside the Channel or flat identity. Repeat can read intact pre-envelope
 Epic Squad applies the shared selector to explicitly profiled Herdr roles.
 Omitted profiles run natively. Keep the original transport through recovery.
 `Release Evaluator` and `Release Executor` remain valid shared descriptors.
-EPIC-045 TASK-198 uses the same selector, nested Channel envelope, flat
-role identity, and original settlement and recovery contracts for Release
-Squad. Whichever of TASK-198 and TASK-231 lands second reconciles their
-adoption and installed observations. Ordinary Release Handler roles remain native.
+EPIC-045 TASK-198 consumes completed EPIC-049 (`TASK-231` / ADR-0012), EPIC-051, and EPIC-052 Canonical Outcomes directly using the same selector, nested Channel envelope, flat role identity, and original settlement and recovery contracts for Release Squad. Ordinary Release Handler roles remain native.
 
 ## Standalone role commands
 

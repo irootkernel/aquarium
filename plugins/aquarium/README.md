@@ -11,14 +11,21 @@ Aquarium connects AI agent fleets and engineering tools into governed, evidence-
 
 ## Installation
 
-Install Aquarium through your host's native plugin manager from the single `irootkernel/aquarium` repository:
+Install Aquarium from `irootkernel/aquarium` using your host's CLI:
 
-- **Antigravity (AGY)**: Install from the Partner Marketplace or a local `plugins/aquarium` package directory.
-- **Claude Code**: Add the `irootkernel/aquarium` marketplace (`.claude-plugin/marketplace.json`) or install directly with `/plugin install aquarium --marketplace irootkernel/aquarium`.
-- **Codex**: Add the `irootkernel/aquarium` marketplace (`.agents/plugins/marketplace.json`) and install `aquarium@root-kernel`.
-- **ZCode**: Add the repository root catalog (`.claude-plugin/marketplace.json`) and install `aquarium@root-kernel`.
+- **Antigravity (AGY)** (local checkout / unpacked `.zip`, or Partner Marketplace once published):
+  `git clone https://github.com/irootkernel/aquarium.git && agy plugin install ./aquarium/plugins/aquarium`
+  (or `agy plugin install aquarium@antigravity-plugins-partners`)
+- **Claude Code**:
+  `claude plugin marketplace add irootkernel/aquarium && claude plugin install aquarium@root-kernel`
+- **Codex**:
+  `codex plugin marketplace add irootkernel/aquarium --ref main && codex plugin add aquarium@root-kernel`
+  (restart Codex and trust `hosts/codex/hooks.json` in `/hooks`)
+- **ZCode**:
+  `git clone https://github.com/irootkernel/aquarium.git && zcode plugins marketplace add ./aquarium && zcode plugins install aquarium@root-kernel`
+  (installed marketplace plugins run `hosts/zcode/hooks.json` directly without `workspace-hook-trust-v1.json`; `zcode hooks trust` manages workspace hooks in `.zcode/config.json` / `zcode.json`)
 
-After installing or upgrading, review and trust Aquarium's roadmap commit-gate hook in your host settings so direct shell commits in roadmap repositories route through `task-commit`.
+After installing (1) open a new session (and trust `/hooks` on Codex), (2) run `$aquarium:dev-setup-global` once for user-global tools, companions, and MCP configuration, and (3) run `$aquarium:setup` (or `$aquarium:dev-setup`) inside each repository. If migrating from an older `aquarium-for-*` package or manual `v0.1.23` AGY install, uninstall the old package first as described in the repository README.
 
 ## Bundled References
 

@@ -15,9 +15,7 @@ exact-candidate verification and distribution identity requirements.
 
 ## Historical EPIC-033 combination Job (retired in `TASK-251`)
 
-Historical note: `SUITE=haepari-combination` (and its legacy `AQUARIUM_VM_COMBINATION_PROFILE` / `AQUARIUM_VM_COMBINATION_INPUT` inputs, no longer read by `host_wrapper.py`) were retired in `TASK-251`. Haepari job/lock environment inheritance, lock exclusions, and recovery assertions are preserved across [Mulgae adoption](../../tests/vm/recipes/scenarios/mulgae-adoption.md), `guard-failure-probe`, and `tests/unit/` Haepari tests, and [Four-host qualification](../../tests/vm/recipes/scenarios/four-host-qualification.md) covers multi-host coexistence and cleanup. Historically in EPIC-033, the scenario supplied the finite phases, native prior-plugin transition, isolated clean home, and case map (with P's selected input kept below 48MiB).
-pinned official Sorage/Haepari downloads and complete unpublished executables in
-whole archives or verified guest custody. A separate custody Job installs no
+Historical note: `SUITE=haepari-combination` (and its legacy `AQUARIUM_VM_COMBINATION_PROFILE` / `AQUARIUM_VM_COMBINATION_INPUT` inputs, no longer read by `host_wrapper.py`) were retired in `TASK-251`. Haepari job/lock environment inheritance, lock exclusions, and recovery assertions are preserved across [Mulgae adoption](../../tests/vm/recipes/scenarios/mulgae-adoption.md), `guard-failure-probe`, and `tests/unit/` Haepari tests, and [Four-host qualification](../../tests/vm/recipes/scenarios/four-host-qualification.md) covers multi-host coexistence and cleanup. Historically in EPIC-033, the scenario supplied the finite phases, native prior-plugin transition, isolated clean home, and case map (with P's selected input kept below 48MiB) alongside pinned official Sorage/Haepari downloads and complete unpublished executables in whole archives or verified guest custody. A separate custody Job installs no
 baseline tools. Retain its original receipt and artifacts until last-consumer
 settlement. P verifies those bytes again before target installation; its native
 input digest covers declarations, not untransported external artifacts. Do not
@@ -273,9 +271,7 @@ existing outputs that cannot be collected retain native protection.
 
 Release acceptance retains the tested Aquarium, Podway v0.2.19, both pinned skills
 and candidate status runtime in the dedicated VM. Verify this final installation
-and finish run-owned consumer cleanup, then restage its actual immutable pass
-receipt and restoration inventory in the same held Job. For epic-squad,
-`consumer-cleanup` seals `consumer-result.json` before another phase can overwrite
+and consumer-cleanup inventory. For `squad-channel`, `consumer-cleanup` seals `consumer-result.json` before another phase can overwrite
 aggregate `result.json`; `stage-evidence` consumes that receipt without executing
 the restored writer or reinstalling the candidate. Verify current complete
 staging as well as actual functional results before manual completion. Staging
@@ -511,8 +507,15 @@ Practical non-sensitive notes for macOS UTM guest verification:
   `RUN_DIR`.
 - **Prevent `.pyc` inventory drift**: Export `PYTHONDONTWRITEBYTECODE=1` and
   invoke guest Python with `-B` when running installed helpers against
-  Aquarium's managed Python runtime so new `__pycache__/*.pyc` files do not
-  fail `consumer-cleanup`.
+  Aquarium's managed Python runtime (alongside plugin dynamic-loader
+  `sys.dont_write_bytecode = True` guards) so new `__pycache__/*.pyc` files do
+  not fail `consumer-cleanup`.
+- **Four-host AGY-primary VM baseline and restoration**: Headless AGY guest runs
+  use `--dangerously-skip-permissions` as standard execution premise, ZCode /
+  Mulgae runs use `GLM-5.4$max`, and four-host zero-drift restoration covers
+  `~/.gemini/config/`, `~/.gemini/antigravity-cli/settings.json` + `PLUGIN_DATA`,
+  `$CLAUDE_CONFIG_DIR/{plugins,skills}/`, `~/.codex/` hook-trust deltas,
+  `~/.zcode/` deltas, `~/.agents/skills/`, and `~/.aquarium/`.
 - **Codex interactive dialogs and restoration**: Interactive Codex sessions in
   a fresh Job fixture may show folder-trust or `Hooks need review` dialogs;
   inspect full screen height before dismissing them and avoid sending extra

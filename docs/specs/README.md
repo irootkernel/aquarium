@@ -8,7 +8,7 @@ test runner.
 
 ## Version Scope
 
-The plugin manifest owns the current package version and the root CHANGELOG owns
+The synchronized four-host plugin manifests own the current package version and the root CHANGELOG owns
 release history and the one open candidate when present. Specifications describe
 the implemented checkout without duplicating release state. An active roadmap
 task may freeze a reserved interface here only when the document labels it
@@ -53,7 +53,7 @@ does not establish installed behavior.
 | Workflow triggers, effects, approval boundaries, and failure behavior | [`plugins/aquarium/skills/*/SKILL.md`](../../plugins/aquarium/skills/) and each skill's linked references |
 | Shared workflow, review, evidence, documentation, design, and release contracts | [`plugins/aquarium/references/`](../../plugins/aquarium/references/) |
 | Installed Procedure source bytes and declarations | [`plugins/aquarium/assets/podway/procedures/`](../../plugins/aquarium/assets/podway/procedures/) |
-| Published plugin metadata and version | [`plugins/aquarium/.codex-plugin/plugin.json`](../../plugins/aquarium/.codex-plugin/plugin.json) |
+| Published plugin metadata and version (synchronized four-host manifests resolved via [`plugin_manifest.py`](../../plugins/aquarium/shared/plugin_manifest.py)) | [`plugins/aquarium/.antigravity-plugin/plugin.json`](../../plugins/aquarium/.antigravity-plugin/plugin.json), [`plugins/aquarium/.claude-plugin/plugin.json`](../../plugins/aquarium/.claude-plugin/plugin.json), [`plugins/aquarium/.codex-plugin/plugin.json`](../../plugins/aquarium/.codex-plugin/plugin.json), and [`plugins/aquarium/.zcode-plugin/plugin.json`](../../plugins/aquarium/.zcode-plugin/plugin.json) |
 | Executable test behavior and enrolled test meaning | [`Makefile`](../../Makefile) and [`TESTING.md`](../../TESTING.md) |
 | Public behavior, privacy, and authority boundaries | [`README.md`](../../README.md), [`PRIVACY.md`](../../PRIVACY.md), and [`TERMS.md`](../../TERMS.md) |
 | Release outcomes and next stable version | [`CHANGELOG.md`](../../CHANGELOG.md) |

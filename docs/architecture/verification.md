@@ -8,12 +8,12 @@ TASK-101's original non-installing observations retain their finite host-route a
 
 | Layer | Main authority | Claim |
 | --- | --- | --- |
-| Package structure validation | [`tests/validate.rb`](../../tests/validate.rb) | Package metadata and data parse, local references resolve, basic Procedure structure is valid, and release versions agree |
-| Python unit tests | `tests/test_*.py` | Inspector, normalizer, observer, and helper logic behaves in isolated cases |
-| Python E2E tests | `tests/e2e/` | Local scripts behave correctly against black-box repository fixtures |
-| Approved legacy integration suites | [`tests/test_inspect_tools.py`](../../tests/test_inspect_tools.py), [`tests/test_task_commit_gate.py`](../../tests/test_task_commit_gate.py), [`tests/test_normalize_manifest.py`](../../tests/test_normalize_manifest.py) | Executable inspection, commit-gate, and bundle-normalization boundaries remain compatible |
+| Package structure validation | [`tests/validate.rb`](../../tests/validate.rb) | Four-host manifests (`plugin_manifest.py`), isolated host hooks, `< 24,000`-byte skill bodies, absence of `plugins/aquarium/agents/`, valid local references, Procedure structure, optional native CLI strict validators (`AQUARIUM_VALIDATE_NATIVE_CLIS=1`), and release version parity |
+| Python unit tests | `tests/test_*.py`, `tests/unit/` | Inspector, normalizer, observer, bytecode-free loader, and helper logic behaves in isolated cases |
+| Python E2E tests | `tests/e2e/` | Four-host package builds (`test_agy_plugin_package_cli.py`, 4-manifest `test_aquarium_status_cli.py`) and local scripts behave correctly against black-box repository fixtures |
+| Approved legacy integration suites | [`tests/test_inspect_tools.py`](../../tests/test_inspect_tools.py), [`tests/test_task_commit_gate.py`](../../tests/test_task_commit_gate.py), [`tests/test_normalize_manifest.py`](../../tests/test_normalize_manifest.py) | Executable inspection, four-host commit-gate payloads, and bundle-normalization boundaries remain compatible |
 | Aggregate development gate | [`Makefile`](../../Makefile) | The enrolled preparation, unit, integration, and E2E stages pass for the candidate |
-| Host-submitted managed VM suites | [`tests/vm/host_wrapper.py`](../../tests/vm/host_wrapper.py), [`tests/vm/profiles/`](../../tests/vm/profiles/), [`tests/vm/recipes/`](../../tests/vm/recipes/) | Runs sealed candidate/profile inputs and guest installation, migration and startup cases; records original native results and consumer restoration separately, without resetting the persistent guest |
+| Host-submitted managed VM suites | [`tests/vm/host_wrapper.py`](../../tests/vm/host_wrapper.py), [`tests/vm/profiles/`](../../tests/vm/profiles/), [`tests/vm/recipes/`](../../tests/vm/recipes/) | Consolidates 17 VM suites with `AQUARIUM_GUEST_HOST=agy` primary (alongside `four-host-qualification`, AGY + Codex native observers, and host-specific zero-drift cleanup), running sealed candidate/profile inputs without resetting the persistent guest |
 | Exact release gate | Repository release policy | Version metadata, release notes, candidate SHA, compatibility artifacts, installed VM acceptance, and publication state satisfy the selected release mode |
 
 [`TESTING.md`](../../TESTING.md) owns the meaning, environment, frameworks, diagnostic mapping, and waivers for these stages.

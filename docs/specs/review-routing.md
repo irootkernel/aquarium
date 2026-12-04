@@ -47,9 +47,10 @@ preferred route.
 | `subagent-review` | Requires explicit selection and three fresh base host reviewers, plus one UI/UX specialist for UI-related work. The expected team reviews one target and Brief; Aquarium aggregates their reports. |
 | `waived` | Launches no delegated reviewer. The coordinator performs the required criterion assessment from current authorized evidence and records `review waived`, its authority, reason, and assurance limitation. |
 
-Subagent Review uses similar-capability reviewers in the Coordinator's native
-Codex or Claude harness. A future Dolgorae review would have a separate route
-and admission contract.
+Subagent Review uses similar-capability reviewers in the Coordinator's active
+supported host harness (AGY Track A `research`, Claude `aquarium:subagent-reviewer`,
+Codex native subagents, or ZCode built-in `Agent`). A future Dolgorae review
+would have a separate route and admission contract.
 
 ## Selection and authorization
 

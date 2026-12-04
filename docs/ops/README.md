@@ -28,7 +28,7 @@ This directory owns maintainer and operator guidance for configuring, diagnosing
 
 ## Current Operational Surface
 
-Aquarium is a local Codex plugin rather than an independently hosted service. Its current operational surface is the installed plugin, paired local tool integrations, managed Procedure files, and disposable workflow runtime state. The root [README](../../README.md) owns supported installation and upgrade commands. [Implementation tips](../implementation-tips/README.md) own how maintainers change and release those components. Add focused runbooks here when repository evidence establishes a recurring environment operation or recovery case.
+Aquarium is a local single-repository multi-host plugin (AGY 1st / Primary, Claude Code 2nd, Codex 3rd, and ZCode/GLM 4th) rather than an independently hosted service. Its current operational surface is the installed per-host plugin, paired local tool integrations (and AGY companions `agy-fast` / `gemini-frontend-design`), managed Procedure files, externalized `~/.aquarium/backups/` roots, and disposable workflow runtime state. The root [README](../../README.md) owns supported per-host installation, companion, and separate-edition cutover instructions (`aquarium-for-*` retirement without mirrors). [Implementation tips](../implementation-tips/README.md) own how maintainers change and release those components. Add focused runbooks here when repository evidence establishes a recurring environment operation or recovery case.
 
 The [development-channel runbook](development-channel.md) covers diagnosis, approved enrollment, exact builds, launcher installation, and bounded recovery on Apple Silicon macOS.
 

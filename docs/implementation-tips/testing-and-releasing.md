@@ -10,6 +10,7 @@ Choose verification by the claim being made. Start with the narrowest test that 
 | Procedure asset | YAML and graph assertions, owning workflow scenarios, and applicable Podway compatibility tests |
 | Inspector or normalizer | Targeted Python unit tests plus matching black-box or approved legacy integration suite |
 | Public docs or canonical maintainer docs | Docs inspector where applicable, Ruby validator, and `git diff --check` |
+| Host manifests, isolated hooks, or packaging | `plugin_manifest.py`, `RELEASE_TAG=v<version> ruby tests/validate.rb` (+ optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1`), `test_agy_plugin_package_cli.py`, `test_aquarium_status_cli.py`, `test_task_commit_gate.py`, and `candidate_artifact.py` checks |
 | Release helper or release contract | Targeted helper tests, release scenarios, release-note reconciliation, and exact-candidate QA |
 
 [`TESTING.md`](../../TESTING.md) owns the enrolled stages, frameworks, environment, diagnostics, and waivers. [`Makefile`](../../Makefile) owns their executable composition. Do not convert missing dependencies, failed effects, or stale waivers into successful skips.
@@ -24,7 +25,7 @@ Gaori may summarize noisy test evidence. Its parser status and summary quality d
 
 ## Release Modes
 
-The release handler establishes `full` or `light` mode before metadata changes. Full mode runs the complete applicable gate. Light mode is restricted to release metadata and requires explicit confirmation of required results for the clean exact candidate after changelog settlement. Every later candidate change requires fresh confirmation or full mode before the next QA pass or metadata step.
+The release handler establishes `full` or `light` mode before updating all four synchronized host manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), `tests/validate.rb`, and `CHANGELOG.md`. Full mode runs the complete applicable gate (including AGY-primary `SUITE=release-acceptance` with guest `agy` pinned in `AQUARIUM_VM_BASELINE_PROFILE`, plus optional `SUITE=four-host-qualification MODE=manual` on cross-host changes). Light mode is restricted to release metadata and requires explicit confirmation of required results for the clean exact candidate after changelog settlement. Every later candidate change requires fresh confirmation or full mode before the next QA pass or metadata step.
 
 Before either mode, reconcile all material changes since the previous release, or the complete reachable history for a confirmed first release, with the open changelog section. After release QA, preserve approved entry text byte-for-byte. A substantive edit creates a new candidate and requires QA again.
 
