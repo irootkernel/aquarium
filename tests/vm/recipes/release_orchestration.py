@@ -516,7 +516,11 @@ def capture(
             rows = {row["id"]: row for row in report.get("criteria", [])}
             if any(
                 rows.get(name, {}).get("state") != "met"
-                or not rows[name].get("source")
+                or not (
+                    rows[name].get("source")
+                    or rows[name].get("canonical_source")
+                    or rows[name].get("sources")
+                )
                 or not rows[name].get("evidence")
                 for name in STARTUP_CRITERIA
             ):

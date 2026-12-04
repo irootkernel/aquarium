@@ -3728,3 +3728,49 @@ def test_assignment_success_criteria_accepts_id_colon_meaning_strings(native_cas
     with pytest.raises(gate.GateError) as caught:
         gate.validate_native_case(observation, evidence, repository, case_root)
     assert caught.value.outcome == "incomplete"
+
+
+def test_evaluator_criteria_accepts_canonical_source_and_rejects_empty_source(
+    native_case,
+):
+    observation, evidence, repository, case_root = native_case
+    report_path = Path(evidence["evaluator_assessment"])
+    report = gate.read_json(report_path)
+    for row in report["criteria"]:
+        if "source" in row:
+            row["canonical_source"] = row.pop("source")
+    write_json(report_path, report)
+    observation["descendants"][1]["items"][-1]["text"] = json.dumps(report)
+
+    for role in ("executor", "evaluator"):
+        path = Path(evidence[role + "_assignment"])
+        assignment = gate.read_json(path)
+        assignment["success_criteria"] = ["Meet the complete original due set"]
+        assignment["work"]["original_criteria"] = [
+            {"id": key, "canonical_source": "docs/todo/TODO-GREETING-OPTIONS.md"}
+            for key in gate.CRITERIA
+        ]
+        write_json(path, assignment)
+
+    assert gate.validate_native_case(observation, evidence, repository, case_root) == {
+        "executor_thread": "executor",
+        "evaluator_thread": "evaluator",
+    }
+
+    report["criteria"][0]["canonical_source"] = ""
+    write_json(report_path, report)
+    observation["descendants"][1]["items"][-1]["text"] = json.dumps(report)
+    with pytest.raises(gate.GateError) as caught:
+        gate.validate_native_case(observation, evidence, repository, case_root)
+    assert caught.value.outcome == "incomplete"
+
+    report["criteria"][0]["canonical_source"] = "original dossier"
+    write_json(report_path, report)
+    observation["descendants"][1]["items"][-1]["text"] = json.dumps(report)
+    path = Path(evidence["executor_assignment"])
+    assignment = gate.read_json(path)
+    assignment["work"]["original_criteria"][0]["canonical_source"] = ""
+    write_json(path, assignment)
+    with pytest.raises(gate.GateError) as caught:
+        gate.validate_native_case(observation, evidence, repository, case_root)
+    assert caught.value.outcome == "incomplete"

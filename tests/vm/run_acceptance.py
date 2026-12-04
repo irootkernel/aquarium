@@ -1836,8 +1836,12 @@ def assignment_criterion_ids(assignment):
                     and row["id"]
                     and (
                         domain != "original_criteria"
-                        or isinstance(row.get("source"), str)
-                        and row["source"]
+                        or (
+                            isinstance(
+                                row.get("source") or row.get("canonical_source"), str
+                            )
+                            and bool(row.get("source") or row.get("canonical_source"))
+                        )
                     )
                     for row in records
                 ),
@@ -1948,7 +1952,8 @@ def validate_native_case(observation, evidence, repository, case_root):
     for identifier in CRITERIA:
         row = rows[identifier]
         require(
-            row.get("source") and row.get("evidence"),
+            (row.get("source") or row.get("canonical_source") or row.get("sources"))
+            and row.get("evidence"),
             f"Evaluator lacks original source/evidence for {identifier}",
         )
         state = row.get("state", row.get("assessment"))
