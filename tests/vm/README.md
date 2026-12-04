@@ -2811,22 +2811,38 @@ Scope limits and separate gates:
 
 ## Four-host AGY-primary qualification (TASK-252)
 
-`TASK-252` exercised clean committed Aquarium candidates (`e30670df`, `090b9d10`,
-and `2f80e7a1`, each with `dirty_harness_snapshot: false`) against released
-Aquarium `v0.1.23` in the dedicated Haepari UTM macOS VM under separate
-authorization. Candidate commit `9bfa40c2` (`tests/vm/recipes/` legacy Codex
-prior bridging) was verified by `tests/unit/test_vm_recipes_unit.py` and
-superseded in VM execution by `090b9d10` and `2f80e7a1`. While `090b9d10`
-and `2f80e7a1` adjusted `tests/vm/` harness/recipe logic and affected feature
-suites ran on `090b9d10` or `2f80e7a1`, `git diff 01600b59..2f80e7a1 --
-plugins/` is empty (zero shipped plugin-byte changes), and changes after
-`2f80e7a1` touch documentation/reference prose only, keeping earlier
-`e30670df` product/core results valid for `2f80e7a1`. On `2026-12-03`, Master
-approved closing `TASK-252` `Completed` on this achieved scope and handing
-pre-publication `SUITE=release-acceptance` to `TASK-253` (subsequently moved to
-planned [`EPIC-053`](../../docs/roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)
-on `2026-12-04`) under
-[docs/ops/release-policy.md](../../docs/ops/release-policy.md).
+`TASK-252` initially exercised clean committed Aquarium candidates (`e30670df`,
+`090b9d10`, and `2f80e7a1`, each with `dirty_harness_snapshot: false`) against
+released Aquarium `v0.1.23` in the dedicated Haepari UTM macOS VM under separate
+authorization, followed on `2026-12-04` by full UTM re-verification across
+`e3d4820f`, `e8faad12`, `22e870d0`, `304fdc35`, and `36ab3c5a` (plus Master's
+attended Codex `0.172.0` interactive `Hooks need review` UI check in an isolated
+`CODEX_HOME`). On `2026-12-04`, Master set four standard operating rules for VM
+qualification and four-host baselines:
+
+1. Use current verified guest companion releases (`sorage >= v0.1.6`,
+   `mulgae >= v0.1.28`, `podway >= v0.2.19`, `herdr >= 0.9.5`,
+   `herdr-zcode >= v0.2.0`) as the supported minimum floor without blocking on
+   absent historical binaries.
+2. Qualify ZCode / `herdr-zcode` / Mulgae workflows with **`GLM-5.4` at `max`
+   (`GLM-5.4$max`)**, never `GLM-5.3`.
+3. Treat `--dangerously-skip-permissions` as a standard AGY operating premise
+   for headless / automated Aquarium orchestration runs.
+4. Exercise interactive Codex plugin hook re-trust (`Hooks need review`) as a
+   Master-attended UI approval step before live trusted `PreToolUse` checks.
+
+On the `2026-12-04` candidate progression: `e3d4820f` passed `sorage-adoption`
+(`12/12`) and `squad-channel` (`15/15`); `e8faad12` passed `herdr-runtimes`
+(`10/10` with `GLM-5.4$max`); `22e870d0` passed `release-orchestration` (`13/13`);
+`304fdc35` passed `mulgae-adoption` (`11/11` with `GLM-5.4$max`); and after
+harness/acceptance fixes (`77fc0e1e`, `66db827b`, `9afa4309`) and guarding
+unprotected plugin Python dynamic loaders with `sys.dont_write_bytecode = True`
+(`36ab3c5a`), AGY-primary `release-acceptance` passed `12/12` (`partial: false`,
+`consumer_cleanup: verified`, zero `__pycache__` / `.pyc` mutations inside the
+installed skill tree). Pre-publication `SUITE=release-acceptance` on the final
+`v0.1.24` release basis remains handed to planned
+[`EPIC-053`](../../docs/roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)
+(`TASK-256`) under [docs/ops/release-policy.md](../../docs/ops/release-policy.md).
 
 ### TASK-252 installed four-host and AGY-primary observations
 
@@ -2853,19 +2869,19 @@ identities remain in private runtime storage outside Git.
 
 | Suite | Candidate | Outcome | Scenarios / Coverage | Cleanup (`cleanup` / `consumer`) | Observation and Boundary |
 | --- | --- | --- | --- | --- | --- |
-| `four-host-qualification` | `e30670df` | `PASS` | `6/6` pass (`four-host-coexistence-discovery`, `prior-edition-replacement`, `commit-gate-enforcement`, `direct-execution`, `delegated-execution`, `zero-drift-restoration`) | `verified` / `verified` | Verified co-installed AGY `1.5.23` + Claude `2.1.332` + Codex `0.172.0` + ZCode `0.18.0` discovery, prior-edition replacement (`@aquarium-for-claude`, `aquarium-for-glm`, manual `v0.1.23` AGY), live `task_commit_gate.py` allow/deny (`zcode hooks trust`, relocated `hosts/codex/hooks.json`, AGY `swarm`), direct/delegated execution, `zcode plugins uninstall ... --force`, and zero-drift restoration. |
+| `four-host-qualification` | `e30670df` (+ `36ab3c5a` attended Codex hook check) | `PASS` | `6/6` pass (`four-host-coexistence-discovery`, `prior-edition-replacement`, `commit-gate-enforcement`, `direct-execution`, `delegated-execution`, `zero-drift-restoration`) | `verified` / `verified` | Verified co-installed AGY `1.5.23` + Claude `2.1.332` + Codex `0.172.0` + ZCode `0.18.0` discovery, prior-edition replacement (`@aquarium-for-claude`, `aquarium-for-glm`, manual `v0.1.23` AGY), live `task_commit_gate.py` allow/deny (`zcode hooks trust`, relocated `hosts/codex/hooks.json`, AGY `swarm`), direct/delegated execution, `zcode plugins uninstall ... --force`, and zero-drift restoration. Separate Master-attended interactive Codex `0.172.0` test in an isolated `CODEX_HOME` on `36ab3c5a` confirmed the one-time `Hooks need review` UI re-trust transition (`aquarium@root-kernel:hooks/hooks.json` preserved alongside newly trusted `hosts/codex/hooks.json`) followed by live non-bypassed `PreToolUse` DENY (`$aquarium:task-commit` block, HEAD count `1`) and gated ALLOW (`AQUARIUM_COMMIT_GATE=task-commit-v1`, HEAD count `2`). |
 | `install` | `e30670df` | `PASS` | `discovery_skills: 32` | `verified` / `verified` | Clean AGY plugin install and strict skill discovery passed. |
 | `upgrade` | `e30670df` | `PASS` | Candidate upgrade path passed | `verified` / `verified` | Clean upgrade and restoration verified. |
 | `migration-failure` | `e30670df` | `PASS` | Fail-closed migration probe passed | `verified` / `verified` | Preimage preserved on failure. |
 | `manual-hold` | `e30670df` | `PASS` | `2/2` scenarios pass | `verified` / `verified` | Manual hold and release export passed. |
 | `podway-upgrade` | `090b9d10` | `PASS` | `7/7` scenarios pass | `verified` / `verified` | Verified `v0.2.19` fail-closed refusal of pre-upgrade Store-15 `v0.2.17` runtime state with unchanged bytes, `reset --all` preserving `custom.yaml` and Git state, live AGY Plan Mode discovery/task/epic startup, and `v0.2.19` Gen 2 tools. |
 | `project-setup` | `2f80e7a1` | `PASS` | `12/12` pass + `inspect_global_tools.py --host agy` + AGY Plan Mode discovery | `verified` / `verified` | Exported `35` archive/receipt files and verified clean AGY plugin uninstall. |
-| `sorage-adoption` | `090b9d10` | `INCOMPLETE` | `8/12` pass, `4/12` `unobserved` (`upgrade-preservation`, `rollback`, `v014-upgrade`, `v015-upgrade`) | `verified` / `verified` | Verified `sorage v0.1.6` binary + 3 skills, handoff/memo/fallback/exchange-plan-mode, and live AGY `--mode=plan --dangerously-skip-permissions` `memo_add` on initialized scratch `SORAGE_HOME`. Prior `v0.1.4`/`v0.1.5` drills were previously qualified under Codex-primary `TASK-245`, not re-staged here. |
-| `squad-channel` | `2f80e7a1` | `INCOMPLETE` | `3/15` pass (`native-packaged-squad`, `plan-mode-allow`, `retained-and-opt-out-upgrade`), `12/15` `unobserved` (incl. `mixed-channel-delivery`) | `verified` / `verified` | Live AGY Squad, Plan Mode allow, and retained/opt-out upgrade passed; remaining 12 cases stayed `unobserved`. |
-| `herdr-runtimes` | `2f80e7a1` | `INCOMPLETE` | `3/10` pass (`standalone-core`, `mixed-squad`, `restoration`), `7/10` `unobserved` in Haepari (`6` `unverified` in `case-evidence.json` + `1` omitted `zcode-role-refusal`) | `verified` / `verified` | Verified `herdr 0.9.5` Core review (`standalone-core`), AGY Plan Mode `/aquarium:herdr-review` (`mixed-squad`), and `restoration`; `zcode-core-support` (`herdr-zcode --runtime core`, `90s` timeout before turn completion) along with `standalone-tui`, `handler-checkpoints`, `repeat-continuity`, `observer-timeout`, and `caller-refusal` recorded `unverified` (`6` cases in `case-evidence.json`), and `zcode-role-refusal` was omitted. |
-| `release-acceptance` | `2f80e7a1` | `INCOMPLETE` | Stopped cleanly in `machine-prepare` | `verified` / N/A | Pre-`v0.1.24` released baseline profile `baseline-v0.1.23.json` does not pin `agy`; handed to `TASK-253` (and moved to planned `EPIC-053` on `2026-12-04`) as a pre-publication managed VM gate per `docs/ops/release-policy.md`. |
-| `release-orchestration` | `2f80e7a1` | `INCOMPLETE` | `3/13` pass (`released-baseline`, `installed-discovery` live AGY `release-handler` startup check, `consumer-restoration`), `10/13` multi-phase publication/rollback cases `unobserved` (`35` exported files) | `verified` / `verified` | Initial post-probe `consumer-cleanup` exited `2` cleanly before a repeat `consumer-cleanup` exited `0` (`consumer_cleanup: verified`); `stage-evidence` verified the 3 executed archives. |
-| `mulgae-adoption` | N/A | `unexecuted` | Prior binary upgrade (`v0.1.27` -> `v0.1.28`) not executed in VM | N/A | Guest already ran `mulgae v0.1.28` with no staged `v0.1.27` binary; AGY global `mcp_config.json` `mulgae v0.1.28` (`timeoutSeconds: 7501` + `HAEPARI_HOME`) was checked via the ad-hoc guest probe below (`mulgae_adoption.py` unit tests provide offline non-VM coverage only). |
+| `sorage-adoption` | `e3d4820f` | `PASS` | `12/12` pass (`upgrade-preservation`, `rollback`, `installed-discovery`, `handoff-reporting`, `memo-channel`, `cli-fallback-recovery`, `v014-upgrade`, `v015-upgrade`, `consumer-restoration`, `plan-mode-communication`, `exchange-plan-mode`) | `verified` / `verified` | Complete PASS (`13` exported items) using current guest `sorage v0.1.6` binary + 3 skills, full `v0.1.4`/`v0.1.5`->`v0.1.6` upgrade/rollback drills, Exchange Plan Mode lifecycle, and live AGY `--mode=plan --dangerously-skip-permissions` checks on isolated `SORAGE_HOME`. |
+| `squad-channel` | `e3d4820f` | `PASS` | `15/15` pass (incl. `native-packaged-squad`, `plan-mode-allow`, `mixed-channel-delivery`, `retained-and-opt-out-upgrade`) | `verified` / `verified` | Complete PASS (`31` exported items) covering live AGY Squad, mixed Channel coordination, Plan Mode allow, and retained/opt-out upgrades. |
+| `herdr-runtimes` | `e8faad12` | `PASS` | `10/10` pass (`standalone-core`, `mixed-squad`, `zcode-core-support`, `zcode-role-refusal`, `standalone-tui`, `handler-checkpoints`, `repeat-continuity`, `observer-timeout`, `caller-refusal`, `restoration`) | `verified` / `verified` | Complete PASS (`16` exported items; `candidate_verification: observed`) qualifying `herdr 0.9.5` Core/TUI, AGY `/aquarium:herdr-review`, and `herdr-zcode >= v0.2.0` (`ZCode.app >= 3.18.2`) using `GLM-5.4$max`. |
+| `release-acceptance` | `36ab3c5a` | `PASS` | `12/12` pass (`release-startup`, `released-baseline`, `candidate-upgrade`, `runtime-approval`, `python-runtime-approval`, `skill-identity`, `task-startup`, `epic-startup`, `stale-skill-failure`, `stale-skill-restoration`, `evidence-staging`, `consumer-cleanup`) | `verified` / `verified` | Complete AGY-primary PASS (`57` exported items, `partial: false`) from released Codex `v0.1.23` + Podway `v0.2.17` baseline through Podway `v0.2.19`, AGY `1.5.23` candidate `0.1.23-dev.36ab3c5a8124`, all 11 staged archives, `stale-skill` duplication detection/restoration, and zero `.pyc`/`__pycache__` mutation inside installed skill trees. Pre-publication `v0.1.24` gate remains queued under `EPIC-053` (`TASK-256`). |
+| `release-orchestration` | `22e870d0` | `PASS` | `13/13` pass (full release lifecycle, startup/QA/publication/rollback gates, `consumer-restoration`) | `verified` / `verified` | Complete PASS (`41` exported items) on AGY-primary `release-handler` and `release-qa` orchestration. |
+| `mulgae-adoption` | `304fdc35` | `PASS` | `11/11` pass (Mulgae `>= v0.1.28` + `herdr-zcode` `GLM-5.4$max` + AGY global `mcp_config.json` + clean restoration) | `verified` / `verified` | Complete PASS (`16` exported items) using current guest `mulgae v0.1.28` minimum supported baseline with `timeoutSeconds: 7501` and `HAEPARI_HOME`. |
 
 **Ad-hoc authorized Plan Mode MCP & AGY global `mcp_config.json` guest probes:**
 Under the same `TASK-252` UTM VM authorization, targeted guest probes ran at
@@ -2876,8 +2892,7 @@ clean candidate `e30670df` (exercising AGY `1.5.23` + `gaori`, Claude Code
 ad-hoc probe runner:
 
 - `sorage v0.1.6` advertises `59/59` tools with `readOnlyHint: true`.
-- **AGY `1.5.23` (tested only under headless `--mode=plan --dangerously-skip-permissions`;
-  interactive AGY Plan Mode without bypass remains `unverified`):** global
+- **AGY `1.5.23` (tested under headless `--mode=plan --dangerously-skip-permissions` per standard AGY operating premise; non-bypass interactive AGY Plan Mode remains `unverified`):** global
   `mcp_config.json` inherited `cwd`/`HAEPARI_HOME`/`SORAGE_HOME`, `gaori`
   loaded all `10` tools (`type-array` schema), and `mulgae v0.1.28` (`timeoutSeconds:
   7501` + `HAEPARI_HOME`) passed `inspect_global_tools.py --host agy` (`rc=0`),
@@ -2899,23 +2914,19 @@ ad-hoc probe runner:
   [TASK-245 managed UTM Sorage v0.1.6 observations](#task-245-managed-utm-sorage-v016-observations)
   and [TASK-245 installed Squad Channel Sorage v0.1.6 observations](#task-245-installed-squad-channel-sorage-v016-observations).
 
-Scope limits, Master approval (`2026-12-03`), and separate gates:
+Scope limits, Master operating rules (`2026-12-03` / `2026-12-04`), and separate gates:
 
-- **Unverified / guest-limited items accepted in `TASK-252` closeout:** AGY
-  `--mode=auto` rollout warning on the guest account and unverified interactive
-  AGY `default`/`auto` 3-way hooks and non-bypass Plan Mode; guest Claude Code
-  `2.1.332` below host baseline `2.1.334`; ZCode standalone `zcode -p` missing
-  CLI auth (`herdr-zcode` worked), unverified live `disable-model-invocation`
-  runtime invocation, `herdr-zcode --runtime core` `90s` timeout in
-  `herdr-runtimes`, and ZCode Plan Mode blocking both reads and writes; unverified
-  interactive Codex hook-trust re-trust UI and live `${CLAUDE_PLUGIN_ROOT}`
-  fallback runtime execution; partial suite `unobserved` sets (`4 of 12` in
-  `sorage-adoption`, `12 of 15` in `squad-channel`, `7 of 10` in
-  `herdr-runtimes`, `10 of 13` in `release-orchestration`); unexecuted
-  `mulgae-adoption` `v0.1.27` upgrade drill; and pre-publication
-  `SUITE=release-acceptance` handed to `TASK-253` (subsequently moved to
-  planned `EPIC-053` on `2026-12-04`) under
-  [docs/ops/release-policy.md](../../docs/ops/release-policy.md).
+- **Remaining guest-limited / unverified edges preserved after `2026-12-04` re-verification:**
+  guest Claude Code `2.1.332` below host baseline `2.1.334`; ZCode standalone
+  `zcode -p` missing CLI auth in the guest (`herdr-zcode` with `GLM-5.4$max`
+  verified), unverified live `disable-model-invocation` runtime invocation in
+  ZCode (accepted `0.18.0` host limitation), and ZCode Plan Mode blocking both
+  reads and writes; non-bypass interactive AGY Plan Mode and interactive AGY
+  `default`/`auto` 3-way hooks (`--dangerously-skip-permissions` is the standard
+  AGY execution premise); live `${CLAUDE_PLUGIN_ROOT}` fallback execution;
+  and pre-publication `v0.1.24` `SUITE=release-acceptance` + post-publication
+  distribution verification handed to planned [`EPIC-053`](../../docs/roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)
+  under [docs/ops/release-policy.md](../../docs/ops/release-policy.md).
 - Master's separate manual skill verification, overall `EPIC-052` acceptance,
-  host installation, and `TASK-253` / planned `EPIC-053` pre-publication release
-  acceptance remain separate.
+  host installation, and planned `EPIC-053` `v0.1.24` publication/retirement
+  remain separate.
