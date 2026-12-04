@@ -3622,7 +3622,12 @@ def main():
                 "adaptive_channel", Path(__file__).with_name("adaptive_channel.py")
             )
             _channel = module_from_spec(spec)
-            spec.loader.exec_module(_channel)
+            previous_bytecode = sys.dont_write_bytecode
+            sys.dont_write_bytecode = True
+            try:
+                spec.loader.exec_module(_channel)
+            finally:
+                sys.dont_write_bytecode = previous_bytecode
         result = commands[sys.argv[1]](**args)
         payload = json.dumps(result, ensure_ascii=True, allow_nan=False)
         status = 0

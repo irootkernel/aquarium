@@ -746,7 +746,12 @@ def select(repository, assignment, *, client=None, generation=3):
         "adaptive_ordinary_assignment", validator_path
     )
     validator = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(validator)
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        specification.loader.exec_module(validator)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
     try:
         assignment = validator.prepare(assignment)
     except validator.AssignmentError as error:

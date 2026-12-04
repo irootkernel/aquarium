@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import uuid
 from contextlib import ExitStack, contextmanager
 from itertools import pairwise
@@ -112,7 +113,12 @@ def ordinary(assignment):
     )
     spec = importlib.util.spec_from_file_location("adaptive_ordinary_assignment", path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
     try:
         return module.prepare(assignment)
     except module.AssignmentError as error:
@@ -3597,7 +3603,12 @@ def handler_manifest(repository, reference, work, preflight, inspected, finding_
         ASSETS.parent / "skills/task-commit/scripts/source_identity_digest.py",
     )
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
     digest = module.source_identity_digest(identity)
     consistency = (
         "caller_maintained"

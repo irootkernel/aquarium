@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1259,3 +1260,64 @@ def test_claude_same_scope_distinct_signatures_report_duplicate_registration(
     dups, reason = inspect_tools._find_claude_duplicate_entries(entries)
     assert len(dups) == 2
     assert reason == "duplicate_mcp_registration"
+
+
+def test_plugin_scripts_do_not_write_bytecode_into_installed_tree(
+    tmp_path: Path,
+) -> None:
+    plugin_copy = tmp_path / "aquarium-plugin"
+    shutil.copytree(
+        ROOT / "plugins/aquarium",
+        plugin_copy,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    env = os.environ.copy()
+    env.pop("PYTHONDONTWRITEBYTECODE", None)
+    env["HOME"] = str(home)
+
+    global_proc = subprocess.run(
+        [
+            sys.executable,
+            str(
+                plugin_copy / "skills/dev-setup-global/scripts/inspect_global_tools.py"
+            ),
+            "--repository",
+            str(repo),
+            "--host",
+            "agy",
+            "--component",
+            "aquarium-status",
+            "--component",
+            "aquarium-python",
+            "--component",
+            "podway",
+        ],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert global_proc.returncode == 0, global_proc.stderr
+
+    binding_proc = subprocess.run(
+        [
+            sys.executable,
+            str(
+                plugin_copy / "skills/goal-evaluator/scripts/bind_prepared_delivery.py"
+            ),
+            "--help",
+        ],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert binding_proc.returncode == 0, binding_proc.stderr
+
+    assert list(plugin_copy.rglob("*.pyc")) == []
+    assert list(plugin_copy.rglob("__pycache__")) == []

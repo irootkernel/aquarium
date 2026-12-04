@@ -131,7 +131,12 @@ def render_dispatch(preparation: dict) -> dict:
             Path(__file__).with_name(filename),
         )
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        previous_bytecode = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = previous_bytecode
         try:
             return module.render_dispatch(preparation)
         except ValueError as error:

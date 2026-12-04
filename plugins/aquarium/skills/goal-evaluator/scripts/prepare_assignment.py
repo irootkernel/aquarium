@@ -151,7 +151,12 @@ def prepare(source_root: Path, request: dict[str, Any]) -> dict[str, Any]:
             Path(__file__).with_name(filename),
         )
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        previous_bytecode = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = previous_bytecode
         try:
             return module.prepare(request)
         except ValueError as error:

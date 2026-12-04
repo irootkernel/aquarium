@@ -114,11 +114,15 @@ def load_inspector() -> Any:
         )
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
     try:
         spec.loader.exec_module(module)
     except Exception:
         sys.modules.pop(spec.name, None)
         raise
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
     return module
 
 
@@ -130,7 +134,12 @@ def inspect_aquarium_status() -> dict[str, Any]:
             "inspector_unavailable", "aquarium-status inspector is unavailable"
         )
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
     payload = module.diagnose(script.parent)
     required = {
         "schema",
@@ -1667,7 +1676,12 @@ def inspect_global(
         )
         spec = importlib.util.spec_from_file_location("aquarium_python_runtime", script)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        previous_bytecode = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = previous_bytecode
         tools["aquarium-python"] = module.inspect()
     tools = {name: tools[name] for name in selected_components}
     host_companions = inspect_host_companions(
