@@ -1825,23 +1825,37 @@ def assignment_criterion_ids(assignment):
     require(isinstance(work, dict), "assignment work is unavailable")
     identifiers = set()
     for domain in ("criteria", "original_criteria"):
-        records = work.get(domain, [])
-        require(
-            isinstance(records, list)
-            and all(
-                isinstance(row, dict)
-                and isinstance(row.get("id"), str)
-                and row["id"]
-                and (
-                    domain != "original_criteria"
-                    or isinstance(row.get("source"), str)
-                    and row["source"]
-                )
-                for row in records
-            ),
-            "assignment criterion records are invalid",
-        )
-        identifiers.update(row["id"] for row in records)
+        if domain not in work:
+            continue
+        records = work[domain]
+        if isinstance(records, list):
+            require(
+                all(
+                    isinstance(row, dict)
+                    and isinstance(row.get("id"), str)
+                    and row["id"]
+                    and (
+                        domain != "original_criteria"
+                        or isinstance(row.get("source"), str)
+                        and row["source"]
+                    )
+                    for row in records
+                ),
+                "assignment criterion records are invalid",
+            )
+            identifiers.update(row["id"] for row in records)
+        elif isinstance(records, dict):
+            require(
+                bool(records)
+                and all(
+                    isinstance(key, str) and key and isinstance(value, str) and value
+                    for key, value in records.items()
+                ),
+                "assignment criterion records are invalid",
+            )
+            identifiers.update(records)
+        else:
+            raise GateError("assignment criterion records are invalid")
     for domain in ("original_smoke_criteria", "smoke_criteria"):
         mapping = work.get(domain, {})
         require(
@@ -1858,6 +1872,10 @@ def assignment_criterion_ids(assignment):
     for entry in legacy:
         if isinstance(entry, str):
             identifiers.add(entry)
+            if ":" in entry:
+                prefix = entry.split(":", 1)[0].strip()
+                if prefix and not any(ch.isspace() for ch in prefix):
+                    identifiers.add(prefix)
         elif (
             isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]
         ):

@@ -3680,3 +3680,51 @@ def test_assignment_success_criteria_accepts_structured_criterion_records(native
     with pytest.raises(gate.GateError) as caught:
         gate.validate_native_case(observation, evidence, repository, case_root)
     assert caught.value.outcome == "incomplete"
+
+
+def test_assignment_original_criteria_accepts_nonempty_mapping(native_case):
+    observation, evidence, repository, case_root = native_case
+    for role in ("executor", "evaluator"):
+        path = Path(evidence[role + "_assignment"])
+        assignment = gate.read_json(path)
+        assignment["success_criteria"] = ["Meet the complete original due set"]
+        assignment["work"]["original_criteria"] = dict(gate.CRITERIA)
+        write_json(path, assignment)
+    assert gate.validate_native_case(observation, evidence, repository, case_root) == {
+        "executor_thread": "executor",
+        "evaluator_thread": "evaluator",
+    }
+
+    for invalid in ({}, {"uppercase-default": ""}):
+        path = Path(evidence["executor_assignment"])
+        assignment = gate.read_json(path)
+        assignment["work"]["original_criteria"] = invalid
+        write_json(path, assignment)
+        with pytest.raises(gate.GateError) as caught:
+            gate.validate_native_case(observation, evidence, repository, case_root)
+        assert caught.value.outcome == "incomplete"
+
+
+def test_assignment_success_criteria_accepts_id_colon_meaning_strings(native_case):
+    observation, evidence, repository, case_root = native_case
+    for role in ("executor", "evaluator"):
+        path = Path(evidence[role + "_assignment"])
+        assignment = gate.read_json(path)
+        assignment["success_criteria"] = [
+            f"{key}: {meaning}" for key, meaning in gate.CRITERIA.items()
+        ]
+        write_json(path, assignment)
+    assert gate.validate_native_case(observation, evidence, repository, case_root) == {
+        "executor_thread": "executor",
+        "evaluator_thread": "evaluator",
+    }
+
+    path = Path(evidence["executor_assignment"])
+    assignment = gate.read_json(path)
+    assignment["success_criteria"] = [
+        f"Note: consider {key} later" for key in gate.CRITERIA
+    ]
+    write_json(path, assignment)
+    with pytest.raises(gate.GateError) as caught:
+        gate.validate_native_case(observation, evidence, repository, case_root)
+    assert caught.value.outcome == "incomplete"
