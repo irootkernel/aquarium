@@ -1177,3 +1177,32 @@ def test_forget_does_not_resolve_an_alias_to_a_recorded_root(tmp_path: Path) -> 
     assert receipt["changed"] is False
     assert ledger(home)[1] == before
     assert alias.is_symlink()
+
+
+def test_scoped_haeryong_and_stack_diagram_record_and_replay(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    root = repository(tmp_path / "repository", home)
+    payload = request(
+        root,
+        0,
+        scope={"kind": "scoped", "components": ["haeryong", "stack-diagram"]},
+    )
+    first = output(invoke(home, "record", stdin=payload))
+    assert first["schema"] == RECORD_RECEIPT_SCHEMA
+    assert first["status"] == "recorded"
+    assert first["changed"] is True
+    assert first["row_revision"] == 1
+
+    stored, _ = ledger(home)
+    row = stored["repositories"][0]
+    assert row["last_attempt"]["scope"] == {
+        "kind": "scoped",
+        "components": ["haeryong", "stack-diagram"],
+    }
+    assert "last_full_ready" not in row
+
+    replayed = output(invoke(home, "record", stdin=payload))
+    assert replayed["status"] == "replayed"
+    assert replayed["changed"] is False
+    assert replayed["row_revision"] == 1

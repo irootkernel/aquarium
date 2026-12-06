@@ -30,6 +30,8 @@ TOOLS = (
     "sorage",
     "podway",
     "haepari",
+    "haeryong",
+    "stack-diagram",
     "ouroboros",
     "lora",
     "deslop",

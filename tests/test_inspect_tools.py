@@ -3381,6 +3381,8 @@ else:
             expected_sorage_mcp=None,
             include_haepari=False,
             haepari_resource=None,
+            include_haeryong=False,
+            haeryong_profile=None,
             include_project_toolchains=False,
         )
         self.assertEqual(json.loads(output.getvalue()), result)
@@ -7438,6 +7440,8 @@ else:
             "join-exchange",
             "use-podway",
             "use-haepari",
+            "use-haeryong",
+            "stack-diagram",
         ):
             directory = skill_root / name
             directory.mkdir(parents=True)
@@ -7458,6 +7462,7 @@ else:
                 NORMAL_PROBE_TIMEOUT_SECONDS,
                 include_podway=True,
                 include_haepari=True,
+                include_haeryong=True,
             )
 
         skill_inspector.assert_not_called()
@@ -7484,6 +7489,7 @@ else:
             ("sorage", "use-sorage"),
             ("podway", "use-podway"),
             ("haepari", "use-haepari"),
+            ("haeryong", "use-haeryong"),
         ):
             self.assertEqual(
                 payload["tools"][tool]["agent_skill"],
@@ -8515,6 +8521,735 @@ else:
                     )
                 if host == "zcode":
                     self.assertEqual(payload["host_hooks"]["status"], "not_applicable")
+
+    def _isolated_haeryong_environment(self) -> dict[str, str]:
+        env = self.environment.copy()
+        for key in ("CLAUDE_CONFIG_DIR", "ZCODE_STORAGE_DIR", "SORAGE_HOME"):
+            env.pop(key, None)
+        env.update(
+            {
+                "HOME": str(self.home),
+                "CODEX_HOME": str(self.codex_home),
+                "PATH": f"{self.bin_directory}:/usr/bin:/bin",
+                "HAEPARI_HOME": "",
+            }
+        )
+        return env
+
+    def test_default_inspection_does_not_call_haeryong_inspector(self) -> None:
+        env = self._isolated_haeryong_environment()
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch("inspect_tools.inspect_haeryong") as haeryong_inspector,
+        ):
+            payload = inspect_tools.inspect(
+                str(self.repository), NORMAL_PROBE_TIMEOUT_SECONDS
+            )
+        haeryong_inspector.assert_not_called()
+        self.assertNotIn("haeryong", payload["tools"])
+
+    def test_haeryong_profile_validation_errors(self) -> None:
+        cases = (
+            (["--haeryong-profile", "work"], "without-include"),
+            (["--include-haeryong", "--haeryong-profile", ""], "empty"),
+            (["--include-haeryong", "--haeryong-profile", "   "], "whitespace"),
+            (
+                ["--include-haeryong", "--haeryong-profile", "my profile"],
+                "embedded-space",
+            ),
+            (["--include-haeryong", "--haeryong-profile=--help"], "leading-dash-flag"),
+            (["--include-haeryong", "--haeryong-profile=-p"], "leading-dash-short"),
+            (["--include-haeryong", "--haeryong-profile", "work\x1b"], "esc-control"),
+            (["--include-haeryong", "--haeryong-profile", "work\x7f"], "del-control"),
+        )
+        for flags, label in cases:
+            with self.subTest(case=label):
+                completed = self.run_script(
+                    "--repository", str(self.repository), *flags
+                )
+                self.assertEqual(completed.returncode, 2)
+                payload = json.loads(completed.stdout)
+                self.assertEqual(
+                    payload["schema_version"], inspect_tools.SCHEMA_VERSION
+                )
+                self.assertEqual(payload["error"]["code"], "invalid_arguments")
+
+        with self.assertRaises(inspect_tools.InspectionError) as raised:
+            inspect_tools._validate_haeryong_profile("work\x00")
+        self.assertEqual(raised.exception.code, "invalid_arguments")
+
+    def install_fake_haeryong(
+        self,
+        responses: dict[str, object],
+        *,
+        log_path: Path | None = None,
+        target_dir: Path | None = None,
+    ) -> Path:
+        directory = target_dir or self.bin_directory
+        directory.mkdir(parents=True, exist_ok=True)
+        executable = directory / "haeryong"
+        if executable.is_symlink():
+            executable.unlink()
+        executable.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys, time\n"
+            'key = " ".join(sys.argv[1:])\n'
+            'log_file = os.environ.get("FAKE_HAERYONG_LOG")\n'
+            "if log_file:\n"
+            '    with open(log_file, "a", encoding="utf-8") as handle:\n'
+            '        handle.write(key + "\\n")\n'
+            'responses = json.loads(os.environ.get("FAKE_HAERYONG_RESPONSES", "{}"))\n'
+            "response = responses.get(key)\n"
+            "if response is None:\n"
+            "    sys.stderr.write('unsupported command\\n')\n"
+            "    sys.exit(2)\n"
+            "if '__sleep__' in response:\n"
+            "    time.sleep(float(response['__sleep__']))\n"
+            "if response.get('__mutate_self__'):\n"
+            '    with open(sys.argv[0], "a", encoding="utf-8") as self_file:\n'
+            '        self_file.write("# mutated\\n")\n'
+            "if '__stdout__' in response:\n"
+            "    sys.stdout.write(response['__stdout__'])\n"
+            "    sys.exit(response.get('__exit__', 0))\n"
+            "payload = {k: v for k, v in response.items()"
+            " if k not in ('__exit__', '__stderr__', '__stdout__', '__sleep__', '__mutate_self__')}\n"
+            "if '__stderr__' in response:\n"
+            "    sys.stderr.write(response['__stderr__'])\n"
+            "print(json.dumps(payload))\n"
+            "exit_code = response.get('__exit__', 0)\n"
+            "if exit_code:\n"
+            "    sys.exit(exit_code)\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+        self.environment["FAKE_HAERYONG_RESPONSES"] = json.dumps(responses)
+        if log_path is not None:
+            self.environment["FAKE_HAERYONG_LOG"] = str(log_path)
+        else:
+            self.environment.pop("FAKE_HAERYONG_LOG", None)
+        return executable
+
+    def haeryong_version_response(
+        self,
+        *,
+        binary: str = "0.1.0",
+        target: str = "darwin/arm64",
+        skill: str = "1.2.0",
+        skill_sha256: str | None = None,
+    ) -> dict[str, object]:
+        return {
+            "data": {
+                "binary": binary,
+                "target": target,
+                "skill": skill,
+                "skill_sha256": skill_sha256 or ("a" * 64),
+            },
+            "error": None,
+            "request_id": "req-version",
+        }
+
+    def run_haeryong_inspection(
+        self,
+        responses: dict[str, object],
+        *,
+        with_executable: bool = True,
+        with_skill: bool = True,
+        symlinked: bool = False,
+        profile: str | None = None,
+        log_path: Path | None = None,
+        arm64_macho: bool = True,
+        system_name: str = "Darwin",
+        machine_name: str = "arm64",
+        timeout_seconds: float = NORMAL_PROBE_TIMEOUT_SECONDS,
+        target_dir: Path | None = None,
+    ) -> dict[str, object]:
+        if with_executable:
+            installed_path = self.install_fake_haeryong(
+                responses, log_path=log_path, target_dir=target_dir
+            )
+            if symlinked:
+                target = installed_path.with_name("haeryong.real")
+                target.write_text(
+                    installed_path.read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+                target.chmod(0o755)
+                installed_path.unlink()
+                installed_path.symlink_to(target)
+        skill_dir = self.home / ".agents/skills/use-haeryong"
+        if with_skill:
+            skill_dir.mkdir(parents=True, exist_ok=True)
+            (skill_dir / "SKILL.md").write_text("placeholder\n", encoding="utf-8")
+        elif skill_dir.exists():
+            shutil.rmtree(skill_dir)
+        env = self._isolated_haeryong_environment()
+        if target_dir is not None:
+            env["PATH"] = f"{target_dir}:/usr/bin:/bin"
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(
+                inspect_tools.platform, "system", return_value=system_name
+            ),
+            mock.patch.object(
+                inspect_tools.platform, "machine", return_value=machine_name
+            ),
+            mock.patch.object(
+                inspect_tools, "is_arm64_macho", return_value=arm64_macho
+            ),
+        ):
+            payload = inspect_tools.inspect(
+                str(self.repository),
+                timeout_seconds,
+                include_haeryong=True,
+                haeryong_profile=profile,
+            )
+        return payload["tools"]["haeryong"]
+
+    def test_haeryong_absent_binary_and_skill_stays_out_of_scope(self) -> None:
+        tool = self.run_haeryong_inspection(
+            {},
+            with_executable=False,
+            with_skill=False,
+            profile="work",
+        )
+        self.assertEqual(tool["status"], "out_of_scope")
+        self.assertEqual(tool["readiness_status"], "out_of_scope")
+        self.assertEqual(tool["global_skill_readiness"], "out_of_scope")
+        self.assertEqual(tool["profile"], "work")
+        self.assertFalse(tool["agent_skill"]["present"])
+        self.assertEqual(tool["service"]["status"], "out_of_scope")
+        self.assertEqual(tool["daemon_status"]["status"], "out_of_scope")
+        self.assertEqual(tool["projects"]["status"], "out_of_scope")
+        self.assertEqual(tool["sources"]["status"], "out_of_scope")
+        self.assertEqual(tool["probes"]["service_status"]["reason"], "out_of_scope")
+        self.assertNotIn("validated_executable", tool)
+
+    def test_haeryong_skill_present_without_binary_reports_executable_missing(
+        self,
+    ) -> None:
+        tool = self.run_haeryong_inspection({}, with_executable=False, with_skill=True)
+        self.assertEqual(tool["status"], "missing")
+        self.assertEqual(tool["global_skill_readiness"], "ready")
+        self.assertEqual(tool["readiness_status"], "executable_missing")
+        self.assertEqual(tool["service"]["status"], "executable_missing")
+        self.assertEqual(tool["daemon_status"]["status"], "executable_missing")
+
+    def test_haeryong_connected_probes_with_profile_and_redaction(self) -> None:
+        repo_path = str(self.repository.resolve())
+        log_path = self.base / "haeryong-calls.log"
+        responses: dict[str, object] = {
+            "version --json": self.haeryong_version_response(),
+            "service status --profile work --json": {
+                "data": {"installed": True, "running": True},
+                "error": None,
+                "request_id": "req-svc",
+            },
+            "status --profile work --json": {
+                "data": {
+                    "connected": True,
+                    "ai": {"enabled": False},
+                    "features": {"drafts": True, "context_refs": False},
+                    "token": "secret-token-must-not-leak",
+                    "sqlite_path": "/private/secret.db",
+                },
+                "error": None,
+                "request_id": "req-status",
+            },
+            "projects list --profile work --json": {
+                "data": {
+                    "projects": [
+                        {"id": "p1", "root_path": repo_path, "secret": "hidden"},
+                        {"id": "p2", "root_path": "/other/repo"},
+                    ]
+                },
+                "error": None,
+                "request_id": "req-projects",
+            },
+            "sources list --profile work --json": {
+                "data": [{"id": "s1", "url": "https://private.invalid/token"}],
+                "error": None,
+                "request_id": "req-sources",
+            },
+        }
+        tool = self.run_haeryong_inspection(
+            responses,
+            profile="work",
+            log_path=log_path,
+        )
+        self.assertEqual(tool["status"], "installed")
+        self.assertEqual(tool["version"], "0.1.0")
+        self.assertTrue(tool["version_supported"])
+        self.assertEqual(tool["reported_skill_version"], "1.2.0")
+        self.assertEqual(tool["reported_skill_sha256"], "a" * 64)
+        self.assertEqual(tool["profile"], "work")
+        self.assertEqual(tool["service"]["status"], "running")
+        self.assertTrue(tool["service"]["running"])
+        self.assertTrue(tool["service"]["installed"])
+        self.assertEqual(tool["daemon_status"]["status"], "connected")
+        self.assertTrue(tool["daemon_status"]["connected"])
+        self.assertFalse(tool["daemon_status"]["ai_enabled"])
+        self.assertEqual(
+            tool["daemon_status"]["features"],
+            {"drafts": True, "context_refs": False},
+        )
+        self.assertEqual(tool["projects"]["status"], "observed")
+        self.assertEqual(tool["projects"]["count"], 2)
+        self.assertTrue(tool["projects"]["repository_registered"])
+        self.assertEqual(tool["sources"]["status"], "observed")
+        self.assertEqual(tool["sources"]["count"], 1)
+        self.assertEqual(tool["readiness_status"], "ready")
+        serialized = json.dumps(tool)
+        self.assertNotIn("secret-token-must-not-leak", serialized)
+        self.assertNotIn("/private/secret.db", serialized)
+        self.assertNotIn("https://private.invalid/token", serialized)
+        self.assertNotIn("hidden", serialized)
+        self.assertEqual(
+            log_path.read_text(encoding="utf-8").splitlines(),
+            [
+                "version --json",
+                "service status --profile work --json",
+                "status --profile work --json",
+                "projects list --profile work --json",
+                "sources list --profile work --json",
+            ],
+        )
+
+    def test_haeryong_not_connected_skips_projects_and_sources(self) -> None:
+        log_path = self.base / "haeryong-not-connected.log"
+        responses: dict[str, object] = {
+            "version --json": self.haeryong_version_response(),
+            "service status --json": {
+                "data": {"installed": True, "running": False},
+                "error": None,
+                "request_id": "req-svc",
+            },
+            "status --json": {
+                "__exit__": 1,
+                "data": None,
+                "error": {"code": "NOT_CONNECTED", "message": "not connected"},
+                "request_id": "req-status",
+            },
+        }
+        tool = self.run_haeryong_inspection(responses, log_path=log_path)
+        self.assertEqual(tool["status"], "installed")
+        self.assertEqual(tool["service"]["status"], "stopped")
+        self.assertEqual(tool["daemon_status"]["status"], "not_connected")
+        self.assertEqual(tool["daemon_status"]["error_code"], "NOT_CONNECTED")
+        self.assertEqual(tool["projects"]["status"], "not_connected")
+        self.assertEqual(tool["projects"]["probe"]["reason"], "not_connected")
+        self.assertEqual(tool["sources"]["status"], "not_connected")
+        self.assertEqual(tool["sources"]["probe"]["reason"], "not_connected")
+        self.assertEqual(tool["readiness_status"], "stopped")
+        self.assertEqual(
+            log_path.read_text(encoding="utf-8").splitlines(),
+            ["version --json", "service status --json", "status --json"],
+        )
+
+    def test_haeryong_foreground_daemon_connected_when_service_not_configured(
+        self,
+    ) -> None:
+        responses: dict[str, object] = {
+            "version --json": self.haeryong_version_response(),
+            "service status --json": {
+                "__exit__": 1,
+                "data": None,
+                "error": {"code": "PROFILE_NOT_FOUND", "message": "no launchagent"},
+                "request_id": "req-svc",
+            },
+            "status --json": {
+                "data": {"connected": True, "ai": {"enabled": False}},
+                "error": None,
+                "request_id": "req-status",
+            },
+            "projects list --json": {
+                "data": {"projects": []},
+                "error": None,
+                "request_id": "req-projects",
+            },
+            "sources list --json": {
+                "data": {"sources": []},
+                "error": None,
+                "request_id": "req-sources",
+            },
+        }
+        tool = self.run_haeryong_inspection(responses)
+        self.assertEqual(tool["service"]["status"], "not_configured")
+        self.assertEqual(tool["daemon_status"]["status"], "connected")
+        self.assertEqual(tool["projects"]["count"], 0)
+        self.assertFalse(tool["projects"]["repository_registered"])
+        self.assertEqual(tool["sources"]["count"], 0)
+        self.assertEqual(tool["readiness_status"], "ready")
+
+    def test_haeryong_unsafe_executable_and_protocol_errors(self) -> None:
+        log_path = self.base / "haeryong-unsafe.log"
+        unsafe = self.run_haeryong_inspection(
+            {"version --json": self.haeryong_version_response()},
+            symlinked=True,
+            log_path=log_path,
+        )
+        self.assertEqual(unsafe["status"], "degraded")
+        self.assertEqual(unsafe["readiness_status"], "executable_unsafe")
+        self.assertEqual(unsafe["service"]["status"], "executable_unsafe")
+        self.assertFalse(log_path.exists())
+
+        malformed = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {"__stdout__": "not-json\n", "__exit__": 0},
+                "status --json": {
+                    "data": "wrong-type",
+                    "error": None,
+                    "request_id": "req-bad",
+                },
+            }
+        )
+        self.assertEqual(malformed["service"]["status"], "invalid_response")
+        self.assertEqual(malformed["daemon_status"]["status"], "invalid_response")
+        self.assertEqual(malformed["readiness_status"], "degraded")
+
+    def test_haeryong_edge_branches_missing_skill_unsupported_version_and_connected_errors(
+        self,
+    ) -> None:
+        # Installed binary without use-haeryong skill degrades skill & overall readiness.
+        missing_skill = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"installed": True, "running": True},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {"connected": True, "ai": {"enabled": False}},
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "data": {"projects": []},
+                    "error": None,
+                    "request_id": "req-projects",
+                },
+                "sources list --json": {
+                    "data": {"sources": []},
+                    "error": None,
+                    "request_id": "req-sources",
+                },
+            },
+            with_skill=False,
+        )
+        self.assertEqual(missing_skill["status"], "installed")
+        self.assertFalse(missing_skill["agent_skill"]["present"])
+        self.assertEqual(missing_skill["global_skill_readiness"], "degraded")
+        self.assertEqual(missing_skill["readiness_status"], "degraded")
+
+        # Unsupported version (0.2.0) skips dependent probes without executing them.
+        log_path = self.base / "haeryong-unsupported.log"
+        unsupported = self.run_haeryong_inspection(
+            {"version --json": self.haeryong_version_response(binary="0.2.0")},
+            log_path=log_path,
+        )
+        self.assertEqual(unsupported["status"], "degraded")
+        self.assertFalse(unsupported["version_supported"])
+        self.assertEqual(unsupported["readiness_status"], "unsupported_version")
+        self.assertEqual(unsupported["service"]["status"], "unsupported_version")
+        self.assertEqual(unsupported["daemon_status"]["status"], "unsupported_version")
+        self.assertEqual(unsupported["projects"]["status"], "unsupported_version")
+        self.assertEqual(unsupported["sources"]["status"], "unsupported_version")
+        self.assertEqual(
+            log_path.read_text(encoding="utf-8").splitlines(),
+            ["version --json"],
+        )
+
+        # Connected projects/sources invalid responses and Haeryong error envelopes.
+        invalid_connected = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"installed": True, "running": True},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {"connected": True, "ai": {"enabled": False}},
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "data": {"unexpected": 123},
+                    "error": None,
+                    "request_id": "req-projects-bad",
+                },
+                "sources list --json": {"__stdout__": "not-json\n", "__exit__": 0},
+            }
+        )
+        self.assertEqual(invalid_connected["projects"]["status"], "invalid_response")
+        self.assertEqual(invalid_connected["projects"]["error_code"], "invalid_data")
+        self.assertEqual(invalid_connected["sources"]["status"], "invalid_response")
+        self.assertEqual(invalid_connected["sources"]["error_code"], "invalid_json")
+        self.assertEqual(invalid_connected["readiness_status"], "degraded")
+
+        error_connected = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"installed": True, "running": True},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {"connected": True, "ai": {"enabled": False}},
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "__exit__": 1,
+                    "data": None,
+                    "error": {"code": "ACCESS_DENIED", "message": "denied"},
+                    "request_id": "req-projects-err",
+                },
+                "sources list --json": {
+                    "__exit__": 1,
+                    "data": None,
+                    "error": {"code": "BACKEND_BUSY", "message": "busy"},
+                    "request_id": "req-sources-err",
+                },
+            }
+        )
+        self.assertEqual(error_connected["projects"]["status"], "error")
+        self.assertEqual(error_connected["projects"]["error_code"], "ACCESS_DENIED")
+        self.assertEqual(error_connected["sources"]["status"], "error")
+        self.assertEqual(error_connected["sources"]["error_code"], "BACKEND_BUSY")
+        self.assertEqual(error_connected["readiness_status"], "degraded")
+
+    def test_haeryong_projects_list_skips_nul_and_relative_paths(self) -> None:
+        responses: dict[str, object] = {
+            "version --json": self.haeryong_version_response(),
+            "service status --json": {
+                "data": {"installed": True, "running": True},
+                "error": None,
+                "request_id": "req-svc",
+            },
+            "status --json": {
+                "data": {
+                    "connected": True,
+                    "ai": {"enabled": False},
+                    "features": {
+                        "drafts": True,
+                        "bad key with space": True,
+                        "bad\x1bkey": True,
+                        "x" * 65: True,
+                    },
+                },
+                "error": None,
+                "request_id": "req-status",
+            },
+            "projects list --json": {
+                "data": {
+                    "projects": [
+                        {"id": "p-nul", "root_path": "/tmp/\x00bad"},
+                        {"id": "p-rel", "root_path": "."},
+                        {"id": "p-rel2", "root_path": "repository"},
+                        {"id": "p-other", "root_path": "/nonexistent/other/repo"},
+                    ]
+                },
+                "error": None,
+                "request_id": "req-projects",
+            },
+            "sources list --json": {
+                "data": {"sources": []},
+                "error": None,
+                "request_id": "req-sources",
+            },
+        }
+        tool = self.run_haeryong_inspection(responses)
+        self.assertEqual(tool["readiness_status"], "ready")
+        self.assertEqual(tool["projects"]["status"], "observed")
+        self.assertEqual(tool["projects"]["count"], 4)
+        self.assertIs(tool["projects"]["repository_registered"], False)
+        self.assertEqual(tool["daemon_status"]["features"], {"drafts": True})
+
+        # Untrusted error.code with spaces/oversized normalizes to haeryong_error -> invalid_response.
+        untrusted_err = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "__exit__": 1,
+                    "data": None,
+                    "error": {"code": "bad code\nwith newline", "message": "x"},
+                    "request_id": "req-svc-err",
+                },
+                "status --json": {
+                    "__exit__": 1,
+                    "data": None,
+                    "error": {"code": "X" * 65, "message": "x"},
+                    "request_id": "req-st-err",
+                },
+            }
+        )
+        self.assertEqual(untrusted_err["service"]["status"], "invalid_response")
+        self.assertEqual(untrusted_err["service"]["error_code"], "haeryong_error")
+        self.assertEqual(untrusted_err["daemon_status"]["status"], "invalid_response")
+        self.assertEqual(untrusted_err["daemon_status"]["error_code"], "haeryong_error")
+
+    def test_haeryong_safety_gates_timeouts_and_not_configured(self) -> None:
+        gate_cases = (
+            (
+                "non-arm64-macho",
+                {
+                    "responses": {"version --json": self.haeryong_version_response()},
+                    "arm64_macho": False,
+                },
+                "executable_unsafe",
+                ["version --json"],
+            ),
+            (
+                "identity-unstable",
+                {
+                    "responses": {
+                        "version --json": {
+                            **self.haeryong_version_response(),
+                            "__mutate_self__": True,
+                        }
+                    },
+                },
+                "executable_unsafe",
+                ["version --json"],
+            ),
+            (
+                "unsafe-aquarium-location",
+                {
+                    "responses": {"version --json": self.haeryong_version_response()},
+                    "target_dir": self.home / ".aquarium/bin",
+                },
+                "executable_unsafe",
+                [],
+            ),
+            (
+                "unsupported-platform-darwin-x86",
+                {
+                    "responses": {"version --json": self.haeryong_version_response()},
+                    "system_name": "Darwin",
+                    "machine_name": "x86_64",
+                },
+                "unsupported_platform",
+                ["version --json"],
+            ),
+            (
+                "unsupported-platform-linux",
+                {
+                    "responses": {"version --json": self.haeryong_version_response()},
+                    "system_name": "Linux",
+                    "machine_name": "x86_64",
+                },
+                "unsupported_platform",
+                ["version --json"],
+            ),
+        )
+        for label, kwargs, expected_reason, expected_log in gate_cases:
+            with self.subTest(gate=label):
+                log_path = self.base / f"haeryong-gate-{label}.log"
+                tool = self.run_haeryong_inspection(log_path=log_path, **kwargs)
+                self.assertEqual(tool["status"], "degraded")
+                self.assertEqual(tool["readiness_status"], expected_reason)
+                self.assertEqual(tool["service"]["status"], expected_reason)
+                self.assertEqual(tool["daemon_status"]["status"], expected_reason)
+                self.assertEqual(tool["projects"]["status"], expected_reason)
+                self.assertEqual(tool["sources"]["status"], expected_reason)
+                observed_log = (
+                    log_path.read_text(encoding="utf-8").splitlines()
+                    if log_path.exists()
+                    else []
+                )
+                self.assertEqual(observed_log, expected_log)
+
+        # Timeout on service status & daemon status -> readiness_status == "unavailable".
+        timed_out = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "__sleep__": 1.0,
+                    "data": {"installed": True, "running": True},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "__sleep__": 1.0,
+                    "data": {"connected": True},
+                    "error": None,
+                    "request_id": "req-status",
+                },
+            },
+            timeout_seconds=0.2,
+        )
+        self.assertEqual(timed_out["service"]["status"], "unavailable")
+        self.assertTrue(timed_out["service"]["probe"]["timed_out"])
+        self.assertEqual(timed_out["daemon_status"]["status"], "unavailable")
+        self.assertTrue(timed_out["daemon_status"]["probe"]["timed_out"])
+        self.assertEqual(timed_out["readiness_status"], "unavailable")
+        self.assertEqual(timed_out["projects"]["status"], "not_connected")
+        self.assertEqual(timed_out["sources"]["status"], "not_connected")
+
+        # Unconfigured service + disconnected daemon -> readiness_status == "not_configured".
+        not_configured = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "__exit__": 1,
+                    "data": None,
+                    "error": {"code": "PROFILE_NOT_FOUND", "message": "unconfigured"},
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "__exit__": 1,
+                    "data": None,
+                    "error": {"code": "NOT_CONNECTED", "message": "not connected"},
+                    "request_id": "req-status",
+                },
+            }
+        )
+        self.assertEqual(not_configured["service"]["status"], "not_configured")
+        self.assertEqual(not_configured["daemon_status"]["status"], "not_connected")
+        self.assertEqual(not_configured["readiness_status"], "not_configured")
+
+    def test_inspector_cli_routes_haeryong_flags(self) -> None:
+        output = io.StringIO()
+        result = {"schema_version": inspect_tools.SCHEMA_VERSION}
+        with (
+            mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "inspect_tools.py",
+                    "--repository",
+                    str(self.repository),
+                    "--include-haeryong",
+                    "--haeryong-profile",
+                    "work",
+                ],
+            ),
+            mock.patch.object(inspect_tools, "inspect", return_value=result) as inspect,
+            mock.patch.object(sys, "stdout", output),
+        ):
+            exit_code = inspect_tools.main()
+
+        self.assertEqual(exit_code, 0)
+        inspect.assert_called_once_with(
+            str(self.repository),
+            10.0,
+            include_podway=False,
+            include_sorage=False,
+            sorage_upgrade_preflight_complete=False,
+            require_mulgae_mcp=False,
+            expected_mulgae_mcp=None,
+            expected_gaori_mcp=None,
+            expected_sorage_mcp=None,
+            include_haepari=False,
+            haepari_resource=None,
+            include_haeryong=True,
+            haeryong_profile="work",
+            include_project_toolchains=False,
+        )
+        self.assertEqual(json.loads(output.getvalue()), result)
 
 
 if __name__ == "__main__":

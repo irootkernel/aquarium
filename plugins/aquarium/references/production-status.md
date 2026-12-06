@@ -89,11 +89,15 @@ abandoned run, Plan Mode, diagnosis-only work, and any non-terminal execution ar
 not record requests. Scope is either `{kind: full}` or `{kind: scoped,
 components: [...]}`. A scoped component list is non-empty, sorted, unique, and
 closed to `sanho`, `dolgorae`, `mulgae`, `gaori`, `sorage`, `podway`, `haepari`,
-`ouroboros`, `lora`, `deslop`, `humanizer`, `im-not-ai`, `aquarium-dev`,
-`agents-guidance`, and `mise`. The mise scope uses the existing terminal attempt
-and recorder without adding a component observation payload; historical rows
-retain their original meaning. Upgrade the status runtime under its own approval
-before submitting the new scope to an older installed recorder.
+`haeryong`, `stack-diagram`, `ouroboros`, `lora`, `deslop`, `humanizer`,
+`im-not-ai`, `aquarium-dev`, `agents-guidance`, and `mise`. The `mise`,
+`haeryong`, and `stack-diagram` scopes use the existing terminal attempt and
+recorder without adding a component observation payload; historical rows retain
+their original meaning. Expanding `COMPONENTS` is a **breaking** managed-runtime
+contract change: users must apply a separately approved `aquarium-status`
+managed runtime update (diagnosed as `outdated` by `$aquarium:dev-setup-global`)
+before submitting setup records naming `haeryong`, `stack-diagram`, or another
+newly admitted scoped component to an older installed recorder.
 
 A component observation contains the producing `attempt_id`, `outcome`, and a
 sourced `version`. Its outcome is `ready`, `partial`, `failed`, `declined`, or
@@ -458,10 +462,15 @@ expands `host_skill_links` to 19 canonical trusted skills under
 `not_installed`), and exposes report-only external skill size diagnostics.
 Repository v29 (following v26 for Podway, v27 for Sorage, and v28 for host
 profiles and unified `humanize-korean`) expands `trusted_global_skills` to 19
-entries (`+use-haeryong`, `+stack-diagram`) while preserving
+entries (`+use-haeryong`, `+stack-diagram`) and adds opt-in `--include-haeryong`
+/ `--haeryong-profile <name>` bounded read-only repository probes (keeping absent
+Haeryong `out_of_scope`) while preserving
 `tools.sorage.agent_skills`, `agent_skill` (`use-sorage`), and
 `global_skill_readiness` with `use-sorage` as the sole skill gate for
-repository `readiness_status`.
+repository `readiness_status`. Adding `haeryong` and `stack-diagram` to
+`status_contract.py` `COMPONENTS` changes the bundled `source_sha256` and
+requires an approved managed `aquarium-status` runtime update before submitting
+records naming either component, without rewriting historical rows.
 The ledger schema and recorder authority stay unchanged. Version 4 added the default-selected
 and explicitly selectable `tools.aquarium-status` member whose value is the
 runtime inspection envelope above. Version 5 removes Dolgorae's dedicated

@@ -100,6 +100,8 @@ COMPONENTS = frozenset(
         "sorage",
         "podway",
         "haepari",
+        "haeryong",
+        "stack-diagram",
         "ouroboros",
         "lora",
         "deslop",

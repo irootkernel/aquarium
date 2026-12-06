@@ -240,6 +240,11 @@ class NormalizeManifestTest(unittest.TestCase):
             "duplicate": ("    local_mcp: [mulgae, mulgae]", "duplicate_value"),
             "unknown-mcp": ("    local_mcp: [unknown]", "unsupported_value"),
             "haepari-mcp": ("    local_mcp: [haepari]", "unsupported_value"),
+            "haeryong-mcp": ("    local_mcp: [haeryong]", "unsupported_value"),
+            "stack-diagram-mcp": (
+                "    local_mcp: [stack-diagram]",
+                "unsupported_value",
+            ),
             "non-bool": ("    mulgae_artist: yes-ish", "invalid_type"),
             "old-mcp-map": ("    mcp: {mulgae: local}", "unknown_key"),
         }
@@ -623,6 +628,55 @@ class NormalizeManifestTest(unittest.TestCase):
 
     def test_argument_errors_are_json_only(self) -> None:
         self.assert_error(self.run_script(), "invalid_arguments")
+
+    def test_v2_admits_haeryong_and_stack_diagram_tools_not_mcp(self) -> None:
+        manifest = self.write_manifest(
+            "haeryong-bundle.yaml",
+            """
+            schema: aquarium.dev-setup-bundle/v2
+            defaults:
+              tools: [mulgae, haeryong, stack-diagram]
+              global_mcp: [mulgae]
+              agents_guidance: propose
+            targets:
+              - path: repository-a
+                exclude: [haeryong]
+              - path: repository-b
+                include: [sanho]
+                agents_guidance: skip
+            """,
+        )
+        result = self.run_script(manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["schema_version"], "aquarium-dev-setup-bundle-plan.v2")
+        self.assertEqual(
+            plan["shared_tools"], ["sanho", "mulgae", "haeryong", "stack-diagram"]
+        )
+        self.assertEqual(plan["required_global_mcp"], ["mulgae"])
+        self.assertEqual(plan["targets"][0]["tools"], ["mulgae", "stack-diagram"])
+        self.assertEqual(plan["targets"][0]["agents_guidance"], "propose")
+        self.assertEqual(
+            plan["targets"][1]["tools"],
+            ["sanho", "mulgae", "haeryong", "stack-diagram"],
+        )
+        self.assertEqual(plan["targets"][1]["agents_guidance"], "skip")
+
+        for tool_name in ("haeryong", "stack-diagram"):
+            with self.subTest(global_mcp=tool_name):
+                bad_manifest = self.write_manifest(
+                    f"bad-global-mcp-{tool_name}.yaml",
+                    f"""
+                    schema: aquarium.dev-setup-bundle/v2
+                    defaults:
+                      tools: [{tool_name}]
+                      global_mcp: [{tool_name}]
+                      agents_guidance: skip
+                    targets:
+                      - path: repository-a
+                    """,
+                )
+                self.assert_error(self.run_script(bad_manifest), "unsupported_value")
 
 
 if __name__ == "__main__":

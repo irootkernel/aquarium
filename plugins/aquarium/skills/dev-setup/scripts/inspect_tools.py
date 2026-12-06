@@ -234,6 +234,15 @@ STACK_DIAGRAM_SKILL_FILES = (
     "scripts/share.py",
 )
 HAERYONG_ENVELOPE_ALLOWED_KEYS = frozenset({"data", "error", "request_id", "warnings"})
+HAERYONG_PROTOCOL_ERRORS = frozenset(
+    {
+        "invalid_envelope",
+        "invalid_request_id",
+        "invalid_warnings",
+        "invalid_data",
+        "haeryong_error",
+    }
+)
 HAEPARI_CAPABILITIES = (
     "managed-execution/v1",
     "durable-observation/v1",
@@ -947,7 +956,9 @@ def supported_haeryong_version(version: str | None) -> bool:
 
 def parse_haeryong_envelope(
     payload: Any,
-) -> tuple[bool, dict[str, Any] | None, str | None]:
+    *,
+    allow_list_data: bool = False,
+) -> tuple[bool, Any, str | None]:
     if not isinstance(payload, dict):
         return False, None, "invalid_envelope"
     keys = set(payload)
@@ -967,17 +978,15 @@ def parse_haeryong_envelope(
         return False, None, "invalid_warnings"
     error = payload.get("error")
     if error is not None:
-        if (
-            isinstance(error, dict)
-            and isinstance(error.get("code"), str)
-            and error["code"].strip()
-        ):
-            return False, None, error["code"].strip()
+        if isinstance(error, dict) and isinstance(error.get("code"), str):
+            code = error["code"].strip()
+            if re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", code):
+                return False, None, code
         return False, None, "haeryong_error"
     data = payload.get("data")
-    if not isinstance(data, dict):
-        return False, None, "invalid_data"
-    return True, data, None
+    if isinstance(data, dict) or (allow_list_data and isinstance(data, list)):
+        return True, data, None
+    return False, None, "invalid_data"
 
 
 def haeryong_version_from_envelope(payload: Any) -> dict[str, str] | None:
@@ -3214,6 +3223,566 @@ def inspect_haeryong_cli(repository: Path, timeout_seconds: float) -> dict[str, 
         and tool["identity_stable"]
         else "degraded"
     )
+    return tool
+
+
+def _validate_haeryong_profile(profile: str | None) -> str | None:
+    if profile is None:
+        return None
+    if (
+        not isinstance(profile, str)
+        or not profile
+        or profile.startswith("-")
+        or any(
+            character.isspace() or ord(character) < 32 or ord(character) == 127
+            for character in profile
+        )
+    ):
+        raise InspectionError(
+            "invalid_arguments",
+            "--haeryong-profile must be a non-empty profile name without leading '-', whitespace, or control characters",
+        )
+    return profile
+
+
+def _haeryong_profile_args(profile: str | None) -> list[str]:
+    return ["--profile", profile] if profile is not None else []
+
+
+def haeryong_service_status_state(
+    validated_executable: str,
+    repository: Path,
+    timeout_seconds: float,
+    profile: str | None = None,
+) -> dict[str, Any]:
+    probe = json_probe(
+        [
+            validated_executable,
+            "service",
+            "status",
+            *_haeryong_profile_args(profile),
+            "--json",
+        ],
+        repository,
+        timeout_seconds,
+    )
+    normalized = normalized_probe(probe)
+    raw_result = probe.get("result")
+    if raw_result is None:
+        if (
+            not probe.get("timed_out")
+            and normalized.get("error_code") == "invalid_json"
+        ):
+            normalized["ok"] = False
+            return {
+                "status": "invalid_response",
+                "profile": profile,
+                "running": None,
+                "installed": None,
+                "error_code": "invalid_json",
+                "probe": normalized,
+            }
+        return {
+            "status": "unavailable",
+            "profile": profile,
+            "running": None,
+            "installed": None,
+            "probe": normalized,
+        }
+    ok, data, env_error = parse_haeryong_envelope(raw_result)
+    if probe.get("ok") and ok and isinstance(data, dict):
+        running = data.get("running") if isinstance(data.get("running"), bool) else None
+        installed = (
+            data.get("installed") if isinstance(data.get("installed"), bool) else None
+        )
+        if running is True:
+            status = "running"
+        elif running is False:
+            status = "stopped"
+        else:
+            status = "observed"
+        return {
+            "status": status,
+            "profile": profile,
+            "running": running,
+            "installed": installed,
+            "probe": normalized,
+        }
+    normalized["ok"] = False
+    if env_error:
+        normalized.setdefault("error_code", env_error)
+    if probe.get("timed_out"):
+        status = "unavailable"
+    elif env_error in HAERYONG_PROTOCOL_ERRORS:
+        status = "invalid_response"
+    else:
+        status = "not_configured"
+    result: dict[str, Any] = {
+        "status": status,
+        "profile": profile,
+        "running": None,
+        "installed": None,
+        "probe": normalized,
+    }
+    if env_error:
+        result["error_code"] = env_error
+    return result
+
+
+def haeryong_daemon_status_state(
+    validated_executable: str,
+    repository: Path,
+    timeout_seconds: float,
+    profile: str | None = None,
+) -> dict[str, Any]:
+    probe = json_probe(
+        [
+            validated_executable,
+            "status",
+            *_haeryong_profile_args(profile),
+            "--json",
+        ],
+        repository,
+        timeout_seconds,
+    )
+    normalized = normalized_probe(probe)
+    raw_result = probe.get("result")
+    if raw_result is None:
+        if (
+            not probe.get("timed_out")
+            and normalized.get("error_code") == "invalid_json"
+        ):
+            normalized["ok"] = False
+            return {
+                "status": "invalid_response",
+                "profile": profile,
+                "connected": None,
+                "ai_enabled": None,
+                "features": None,
+                "error_code": "invalid_json",
+                "probe": normalized,
+            }
+        return {
+            "status": "unavailable",
+            "profile": profile,
+            "connected": None,
+            "ai_enabled": None,
+            "features": None,
+            "probe": normalized,
+        }
+    ok, data, env_error = parse_haeryong_envelope(raw_result)
+    if probe.get("ok") and ok and isinstance(data, dict):
+        if isinstance(data.get("connected"), bool):
+            connected = data["connected"]
+        elif isinstance(data.get("authenticated"), bool):
+            connected = data["authenticated"]
+        else:
+            connected = True
+        ai_section = data.get("ai")
+        if isinstance(ai_section, dict) and isinstance(ai_section.get("enabled"), bool):
+            ai_enabled: bool | None = ai_section["enabled"]
+        elif isinstance(data.get("ai_enabled"), bool):
+            ai_enabled = data["ai_enabled"]
+        else:
+            ai_enabled = None
+        raw_features = data.get("features")
+        features = (
+            {
+                key: value
+                for key, value in raw_features.items()
+                if isinstance(key, str)
+                and re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", key)
+                and isinstance(value, bool)
+            }
+            if isinstance(raw_features, dict)
+            else None
+        )
+        return {
+            "status": "connected" if connected else "not_connected",
+            "profile": profile,
+            "connected": connected,
+            "ai_enabled": ai_enabled,
+            "features": features,
+            "probe": normalized,
+        }
+    normalized["ok"] = False
+    if env_error:
+        normalized.setdefault("error_code", env_error)
+    if probe.get("timed_out"):
+        status = "unavailable"
+    elif env_error in HAERYONG_PROTOCOL_ERRORS:
+        status = "invalid_response"
+    else:
+        status = "not_connected"
+    result: dict[str, Any] = {
+        "status": status,
+        "profile": profile,
+        "connected": False if status == "not_connected" else None,
+        "ai_enabled": None,
+        "features": None,
+        "probe": normalized,
+    }
+    if env_error:
+        result["error_code"] = env_error
+    return result
+
+
+def _haeryong_collection_items(data: Any, key: str) -> list[Any] | None:
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for candidate in (key, "items"):
+            value = data.get(candidate)
+            if isinstance(value, list):
+                return value
+    return None
+
+
+def haeryong_projects_state(
+    validated_executable: str,
+    repository: Path,
+    timeout_seconds: float,
+    profile: str | None = None,
+) -> dict[str, Any]:
+    probe = json_probe(
+        [
+            validated_executable,
+            "projects",
+            "list",
+            *_haeryong_profile_args(profile),
+            "--json",
+        ],
+        repository,
+        timeout_seconds,
+    )
+    normalized = normalized_probe(probe)
+    raw_result = probe.get("result")
+    if raw_result is None:
+        if (
+            not probe.get("timed_out")
+            and normalized.get("error_code") == "invalid_json"
+        ):
+            normalized["ok"] = False
+            return {
+                "status": "invalid_response",
+                "count": None,
+                "repository_registered": None,
+                "error_code": "invalid_json",
+                "probe": normalized,
+            }
+        return {
+            "status": "unavailable",
+            "count": None,
+            "repository_registered": None,
+            "probe": normalized,
+        }
+    ok, data, env_error = parse_haeryong_envelope(raw_result, allow_list_data=True)
+    if probe.get("ok") and ok:
+        items = _haeryong_collection_items(data, "projects")
+        if items is None:
+            normalized["ok"] = False
+            normalized["error_code"] = "invalid_data"
+            return {
+                "status": "invalid_response",
+                "count": None,
+                "repository_registered": None,
+                "error_code": "invalid_data",
+                "probe": normalized,
+            }
+        repo_resolved = str(repository.resolve())
+        saw_path = False
+        matched = False
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            for path_key in (
+                "root_path",
+                "repo_path",
+                "git_root",
+                "path",
+                "worktree_path",
+            ):
+                candidate = item.get(path_key)
+                if not isinstance(candidate, str) or not candidate:
+                    continue
+                saw_path = True
+                if "\x00" in candidate:
+                    continue
+                candidate_path = Path(candidate)
+                if not candidate_path.is_absolute():
+                    continue
+                try:
+                    if str(candidate_path.resolve()) == repo_resolved:
+                        matched = True
+                        break
+                except (OSError, ValueError, RuntimeError):
+                    if candidate == repo_resolved:
+                        matched = True
+                        break
+            if matched:
+                break
+        repository_registered: bool | None = (
+            True if matched else (False if saw_path or not items else None)
+        )
+        return {
+            "status": "observed",
+            "count": len(items),
+            "repository_registered": repository_registered,
+            "probe": normalized,
+        }
+    normalized["ok"] = False
+    if env_error:
+        normalized.setdefault("error_code", env_error)
+    if probe.get("timed_out"):
+        status = "unavailable"
+    elif env_error in HAERYONG_PROTOCOL_ERRORS:
+        status = "invalid_response"
+    else:
+        status = "error"
+    result: dict[str, Any] = {
+        "status": status,
+        "count": None,
+        "repository_registered": None,
+        "probe": normalized,
+    }
+    if env_error:
+        result["error_code"] = env_error
+    return result
+
+
+def haeryong_sources_state(
+    validated_executable: str,
+    repository: Path,
+    timeout_seconds: float,
+    profile: str | None = None,
+) -> dict[str, Any]:
+    probe = json_probe(
+        [
+            validated_executable,
+            "sources",
+            "list",
+            *_haeryong_profile_args(profile),
+            "--json",
+        ],
+        repository,
+        timeout_seconds,
+    )
+    normalized = normalized_probe(probe)
+    raw_result = probe.get("result")
+    if raw_result is None:
+        if (
+            not probe.get("timed_out")
+            and normalized.get("error_code") == "invalid_json"
+        ):
+            normalized["ok"] = False
+            return {
+                "status": "invalid_response",
+                "count": None,
+                "error_code": "invalid_json",
+                "probe": normalized,
+            }
+        return {
+            "status": "unavailable",
+            "count": None,
+            "probe": normalized,
+        }
+    ok, data, env_error = parse_haeryong_envelope(raw_result, allow_list_data=True)
+    if probe.get("ok") and ok:
+        items = _haeryong_collection_items(data, "sources")
+        if items is None:
+            normalized["ok"] = False
+            normalized["error_code"] = "invalid_data"
+            return {
+                "status": "invalid_response",
+                "count": None,
+                "error_code": "invalid_data",
+                "probe": normalized,
+            }
+        return {
+            "status": "observed",
+            "count": len(items),
+            "probe": normalized,
+        }
+    normalized["ok"] = False
+    if env_error:
+        normalized.setdefault("error_code", env_error)
+    if probe.get("timed_out"):
+        status = "unavailable"
+    elif env_error in HAERYONG_PROTOCOL_ERRORS:
+        status = "invalid_response"
+    else:
+        status = "error"
+    result: dict[str, Any] = {
+        "status": status,
+        "count": None,
+        "probe": normalized,
+    }
+    if env_error:
+        result["error_code"] = env_error
+    return result
+
+
+def inspect_haeryong(
+    repository: Path,
+    timeout_seconds: float,
+    *,
+    profile: str | None = None,
+    agent_skill: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    validated_profile = _validate_haeryong_profile(profile)
+    tool = inspect_haeryong_cli(repository, timeout_seconds)
+    resolved_skill = (
+        agent_skill
+        if agent_skill is not None
+        else trusted_skill_presence("use-haeryong")
+    )
+    tool["agent_skill"] = resolved_skill
+    tool["profile"] = validated_profile
+    skill_present = agent_skill_ready(resolved_skill)
+
+    if not tool["installed"] and not skill_present:
+        tool["status"] = "out_of_scope"
+        tool["global_skill_readiness"] = "out_of_scope"
+        tool["readiness_status"] = "out_of_scope"
+        tool["service"] = {
+            "status": "out_of_scope",
+            "profile": validated_profile,
+            "running": None,
+            "installed": None,
+            "probe": skipped_probe("out_of_scope"),
+        }
+        tool["daemon_status"] = {
+            "status": "out_of_scope",
+            "profile": validated_profile,
+            "connected": None,
+            "ai_enabled": None,
+            "features": None,
+            "probe": skipped_probe("out_of_scope"),
+        }
+        tool["projects"] = {
+            "status": "out_of_scope",
+            "count": None,
+            "repository_registered": None,
+            "probe": skipped_probe("out_of_scope"),
+        }
+        tool["sources"] = {
+            "status": "out_of_scope",
+            "count": None,
+            "probe": skipped_probe("out_of_scope"),
+        }
+        tool["probes"]["service_status"] = tool["service"]["probe"]
+        tool["probes"]["status"] = tool["daemon_status"]["probe"]
+        tool["probes"]["projects"] = tool["projects"]["probe"]
+        tool["probes"]["sources"] = tool["sources"]["probe"]
+        tool.pop("validated_executable", None)
+        return tool
+
+    tool["global_skill_readiness"] = "ready" if skill_present else "degraded"
+    validated = tool.get("validated_executable")
+    skip_reason: str | None = None
+    if not tool["installed"]:
+        skip_reason = "executable_missing"
+    elif (
+        not isinstance(validated, str)
+        or not validated
+        or tool.get("identity_stable") is False
+        or not tool.get("arm64_macho")
+    ):
+        skip_reason = "executable_unsafe"
+    elif not tool["platform"]["supported"]:
+        skip_reason = "unsupported_platform"
+    elif not tool.get("version_supported"):
+        skip_reason = "unsupported_version"
+
+    if skip_reason is not None:
+        tool["service"] = {
+            "status": skip_reason,
+            "profile": validated_profile,
+            "running": None,
+            "installed": None,
+            "probe": skipped_probe(skip_reason),
+        }
+        tool["daemon_status"] = {
+            "status": skip_reason,
+            "profile": validated_profile,
+            "connected": None,
+            "ai_enabled": None,
+            "features": None,
+            "probe": skipped_probe(skip_reason),
+        }
+        tool["projects"] = {
+            "status": skip_reason,
+            "count": None,
+            "repository_registered": None,
+            "probe": skipped_probe(skip_reason),
+        }
+        tool["sources"] = {
+            "status": skip_reason,
+            "count": None,
+            "probe": skipped_probe(skip_reason),
+        }
+        tool["readiness_status"] = skip_reason
+    else:
+        assert isinstance(validated, str)
+        service = haeryong_service_status_state(
+            validated, repository, timeout_seconds, profile=validated_profile
+        )
+        daemon_status = haeryong_daemon_status_state(
+            validated, repository, timeout_seconds, profile=validated_profile
+        )
+        tool["service"] = service
+        tool["daemon_status"] = daemon_status
+        if daemon_status["status"] == "connected":
+            projects = haeryong_projects_state(
+                validated, repository, timeout_seconds, profile=validated_profile
+            )
+            sources = haeryong_sources_state(
+                validated, repository, timeout_seconds, profile=validated_profile
+            )
+        else:
+            projects = {
+                "status": "not_connected",
+                "count": None,
+                "repository_registered": None,
+                "probe": skipped_probe("not_connected"),
+            }
+            sources = {
+                "status": "not_connected",
+                "count": None,
+                "probe": skipped_probe("not_connected"),
+            }
+        tool["projects"] = projects
+        tool["sources"] = sources
+        if "invalid_response" in {
+            service["status"],
+            daemon_status["status"],
+            projects["status"],
+            sources["status"],
+        }:
+            tool["readiness_status"] = "degraded"
+        elif daemon_status["status"] == "connected":
+            tool["readiness_status"] = (
+                "ready"
+                if projects["status"] == "observed"
+                and sources["status"] == "observed"
+                and tool["global_skill_readiness"] == "ready"
+                else "degraded"
+            )
+        elif service["status"] == "stopped":
+            tool["readiness_status"] = "stopped"
+        elif (
+            service["status"] == "not_configured"
+            or daemon_status["status"] == "not_connected"
+        ):
+            tool["readiness_status"] = "not_configured"
+        else:
+            tool["readiness_status"] = "unavailable"
+
+    tool["probes"]["service_status"] = tool["service"]["probe"]
+    tool["probes"]["status"] = tool["daemon_status"]["probe"]
+    tool["probes"]["projects"] = tool["projects"]["probe"]
+    tool["probes"]["sources"] = tool["sources"]["probe"]
+    tool.pop("validated_executable", None)
     return tool
 
 
@@ -8057,6 +8626,8 @@ def inspect(
     expected_sorage_mcp: str | None = None,
     include_haepari: bool = False,
     haepari_resource: str | None = None,
+    include_haeryong: bool = False,
+    haeryong_profile: str | None = None,
     include_project_toolchains: bool = False,
     host: str | None = None,
 ) -> dict[str, Any]:
@@ -8123,6 +8694,13 @@ def inspect(
             timeout_seconds,
             resource_id=haepari_resource,
             agent_skill=trusted_global_skills.get("use-haepari"),
+        )
+    if include_haeryong:
+        tools["haeryong"] = inspect_haeryong(
+            repository,
+            timeout_seconds,
+            profile=haeryong_profile,
+            agent_skill=trusted_global_skills.get("use-haeryong"),
         )
     requested_mcp = {
         name: assess_requested_mcp_scope(tools[name]["mcp_registration"], scope)
@@ -8202,6 +8780,15 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--haepari-resource",
         help="One registered Haepari resource id narrowed onto --include-haepari",
+    )
+    parser.add_argument(
+        "--include-haeryong",
+        action="store_true",
+        help="Include explicitly requested Haeryong readiness diagnostics",
+    )
+    parser.add_argument(
+        "--haeryong-profile",
+        help="Optional Haeryong profile name narrowed onto --include-haeryong",
     )
     parser.add_argument(
         "--require-mulgae-mcp",
@@ -8315,6 +8902,13 @@ def parse_arguments() -> argparse.Namespace:
             "invalid_arguments",
             "--haepari-resource requires --include-haepari",
         )
+    if arguments.haeryong_profile is not None:
+        if not arguments.include_haeryong:
+            raise InspectionError(
+                "invalid_arguments",
+                "--haeryong-profile requires --include-haeryong",
+            )
+        _validate_haeryong_profile(arguments.haeryong_profile)
     if (
         not math.isfinite(arguments.timeout_seconds)
         or arguments.timeout_seconds <= 0
@@ -8372,6 +8966,8 @@ def main() -> int:
                 expected_sorage_mcp=arguments.expected_sorage_mcp,
                 include_haepari=arguments.include_haepari,
                 haepari_resource=arguments.haepari_resource,
+                include_haeryong=arguments.include_haeryong,
+                haeryong_profile=arguments.haeryong_profile,
                 include_project_toolchains=arguments.include_project_toolchains,
                 **extra_kwargs,
             )

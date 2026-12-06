@@ -768,3 +768,32 @@ def test_source_versions_rejects_mismatched_host_manifests(
     with pytest.raises(status_modules.contract.ContractError) as raised:
         report.source_versions(str(source))
     assert raised.value.code == "invalid_source_root"
+
+
+def test_haeryong_and_stack_diagram_scoped_components_and_closed_observations(
+    status_modules, tmp_path
+):
+    contract = status_modules.contract
+    assert {"haeryong", "stack-diagram"} <= contract.COMPONENTS
+    assert "haeryong" not in contract.RECORDABLE_COMPONENTS
+    assert "stack-diagram" not in contract.RECORDABLE_COMPONENTS
+
+    record = _record(
+        tmp_path,
+        scope={"kind": "scoped", "components": ["haeryong", "stack-diagram"]},
+    )
+    validated = contract.validate_record(record, str(tmp_path))
+    assert validated["scope"] == {
+        "kind": "scoped",
+        "components": ["haeryong", "stack-diagram"],
+    }
+
+    for invalid_component in ("haeryong", "stack-diagram", "stack_diagram"):
+        bad = _record(
+            tmp_path,
+            scope={"kind": "scoped", "components": ["haeryong", "stack-diagram"]},
+            components={invalid_component: {"outcome": "ready", "version": _version()}},
+        )
+        with pytest.raises(contract.ContractError) as raised:
+            contract.validate_record(bad, str(tmp_path))
+        assert raised.value.code == "invalid_input"

@@ -583,3 +583,28 @@ def test_scoped_ready_is_promoted_only_by_later_full_ready(tmp_path: Path) -> No
     assert row["last_full_ready"]["scope"] == {"kind": "full"}
     assert row["configuration_freshness"] == "current"
     assert row["components"] == scoped_row["components"]
+
+
+def test_cli_records_and_shows_scoped_haeryong_and_stack_diagram(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    repository = init_repository(tmp_path / "repository", home)
+    scoped = request(
+        repository,
+        attempt=9,
+        revision=0,
+        scope={"kind": "scoped", "components": ["haeryong", "stack-diagram"]},
+    )
+    receipt = exact_json_output(run_cli(home, "record", stdin=json_input(scoped)))
+    assert receipt["status"] == "recorded"
+    assert receipt["row_revision"] == 1
+
+    report = exact_json_output(run_cli(home, "show", "--format", "json"))
+    row = report["repositories"][0]
+    assert row["last_attempt"]["scope"] == {
+        "kind": "scoped",
+        "components": ["haeryong", "stack-diagram"],
+    }
+    assert "last_full_ready" not in row

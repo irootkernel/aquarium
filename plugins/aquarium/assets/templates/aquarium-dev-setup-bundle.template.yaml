@@ -1,6 +1,9 @@
 schema: aquarium.dev-setup-bundle/v2
 
 defaults:
+  # Optional additive v2 tools include haeryong and stack-diagram (neither is an MCP tool;
+  # stack-diagram selects global skill readiness and optional agents_guidance routing only,
+  # with zero repository-local configuration files).
   tools: [mulgae, gaori, sorage, podway, dolgorae]
   global_mcp: [mulgae, gaori, sorage]
   mulgae_artist: false
@@ -19,3 +22,4 @@ targets:
     mulgae_artist: true
 
   # - path: /REPLACE/WITH/ABSOLUTE/PATH/TO/another-repository
+  #   include: [haeryong, stack-diagram]

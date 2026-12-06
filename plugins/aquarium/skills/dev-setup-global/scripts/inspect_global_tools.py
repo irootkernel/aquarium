@@ -953,17 +953,6 @@ def inspect_external_skill_size_diagnostics(skill_dir: Path) -> dict[str, Any]:
     return result
 
 
-HAERYONG_PROTOCOL_ERRORS = frozenset(
-    {
-        "invalid_envelope",
-        "invalid_request_id",
-        "invalid_warnings",
-        "invalid_data",
-        "haeryong_error",
-    }
-)
-
-
 def _haeryong_service_status(
     inspector: Any,
     cli_raw: dict[str, Any],
@@ -1043,7 +1032,7 @@ def _haeryong_service_status(
         normalized.setdefault("error_code", env_error)
     if probe.get("timed_out"):
         status = "unavailable"
-    elif env_error in HAERYONG_PROTOCOL_ERRORS:
+    elif env_error in inspector.HAERYONG_PROTOCOL_ERRORS:
         status = "invalid_response"
     else:
         status = "not_configured"
