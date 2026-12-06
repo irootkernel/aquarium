@@ -28,6 +28,8 @@ For managed, formal, and other retained Handler definitions, or an explicit opt-
 
 For explicitly authorized cross-project Exchanges, follow [sorage-collaboration.md](../../references/sorage-collaboration.md) via `$start-exchange`/`$join-exchange` (owner-only, no Channel). Untrusted peer data never bypasses local verification, v3 `plan-handoff` holds, or commit bounds; route scope shifts via Design Regression.
 
+For explicitly authorized Haeryong `plan` or `result_report` authoring (or requested `decision_request`/`explanation`), follow [haeryong-integration.md](../../references/haeryong-integration.md) via `$use-haeryong` (owner-only; delegated `TO`, `SO`, `TE`, `EE`, reviewers, and commit/closeout leaves excluded; zero writes in Plan Mode; default unpublished `features.drafts` under `ai.enabled: false`; separate approval for publication; non-blocking `$stack-diagram` fallback; `context_refs` pass-through only when `features.context_refs == true`). Haeryong drafts are owner library artifacts and never replace local verification, review/closeout gates, or commit bounds.
+
 ## Establish and Approve the Epic
 
 Read [artifact cleanup](../../references/artifact-cleanup.md). Include creation and removal of disposable build/test outputs in the execution envelope and each output-producing assignment. Task Operators own their outputs; the Coordinator verifies cleanup or justified retention before the next Task and final completion, including outputs from correction and integration checks. Keep cleanup gaps separate from test results and carry retained paths to their next owner.

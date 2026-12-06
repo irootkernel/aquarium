@@ -37,6 +37,8 @@ Apply the shared QA outcome mapping and [delivery-input commit boundary](../../r
 
 For explicitly authorized cross-project Exchanges (Plan or Execution Mode), follow [sorage-collaboration.md](../../references/sorage-collaboration.md) via `$start-exchange`/`$join-exchange` (owner-only; no Sorage Channel; zero implicit discovery). Untrusted peer data never bypasses Ouroboros `$qa`, Base `approve-diff`, non-Git boundaries, or delivery-input commit authority; route cross-repo scope shifts through Design Regression without altering shipped Podway v3 assets.
 
+For explicitly authorized Haeryong `plan` authoring (or requested `decision_request`/`explanation`), follow [haeryong-integration.md](../../references/haeryong-integration.md) via `$use-haeryong` (owner-only; delegated roles excluded; zero writes in Plan Mode; default unpublished `features.drafts` under `ai.enabled: false`; separate approval for publication; non-blocking `$stack-diagram` fallback; `context_refs` pass-through only when `features.context_refs == true`). Haeryong drafts are owner library artifacts, never tracked repository authority or a substitute for `$qa`, Base `approve-diff`, or delivery-input commit boundaries.
+
 ## Ordinary native orchestration
 
 Follow [Design and diagnosis orchestration](../../references/design-diagnosis-orchestration.md) for ordinary v3 native assignments, grouped independent assessments, original evidence and recovery. Preserve this skill's original leaf, exact approval and effect boundaries. No native history, role snapshot or configuration qualification is required. Existing formal snapshots retain their original contracts; source updates do not authorize managed-file rollout.

@@ -1,0 +1,76 @@
+# Haeryong Authoring Integration Contract
+
+This reference owns Aquarium's shared workflow authoring contract for Haeryong (`v0.1.0` through `v0.1.x`, native Apple Silicon macOS) and its optional authoring-host companion skill `stack-diagram` (`caru-ini/stack-diagram` `>=v0.8.0`). It defines document-purpose mapping, the closed 8-skill owner allowlist, explicit authorization and strict Plan Mode zero-write boundaries, the `war-room` post-Group approval rule, the default non-AI unpublished draft path versus separately authorized publication, non-blocking `$stack-diagram` diagram fallback, `features.context_refs` pass-through boundaries, and evidence residency across Aquarium workflows.
+
+Haeryong and `stack-diagram` are optional integrations excluded from Aquarium's production-binary baseline (`Podway`, `Mulgae`, `Gaori`) and register no MCP server. Aquarium orchestrates them natively through the release-matched installed upstream skills (`$use-haeryong` and `$stack-diagram`) without adding an `$aquarium:haeryong` wrapper skill, vendoring upstream sources, creating `.aquarium` or shadow state files, or imposing Aquarium-only quotas or caps. Delegate Haeryong CLI envelopes, draft lifecycle commands, reader review loops, and `stack-diagram` script execution to the installed upstream skills. For installation, release digests, double `SHA256SUMS` verification, `compatibility.json`, `version --json` envelope parsing, `data.skill_sha256` pairing, upgrades, rollback, and `stack-diagram` inventory, follow [tool-catalog.md](tool-catalog.md#haeryong) and [tool-catalog.md](tool-catalog.md#stack-diagram).
+
+## Document-Purpose Mapping
+
+Map explicitly authorized Aquarium authoring requests to Haeryong's five document purposes:
+
+| Haeryong purpose | Authorized Aquarium owners | Intended content |
+| --- | --- | --- |
+| `plan` | Design (`new-project`, `new-feature`, `refactor`), Delivery (`task-handler`, `epic-handler`, `epic-squad` Coordinator-only) | Proposed architecture, PRD/epic shaping, refactor strategy, or delivery plans authored for user review in Haeryong. |
+| `result_report` | Delivery (`task-handler`, `epic-handler`, `epic-squad` Coordinator-only), Validation (`epic-validator`) | Task, Epic, or cold-validation completion summaries, verified outcomes, residual risks, and actionable handoffs. |
+| `decision_request` | Any of the 8 allowlisted workflow owners (Coordinator-only in `epic-squad`; post-Group only in `war-room`) | Focused decision proposals comparing concrete options, trade-offs, and constraints when user judgment is needed. |
+| `investigation` | Diagnosis (`war-room`, strictly post-Group after diagnosis approval / explicit request) | Root-cause investigations, hypothesis evaluations, reproduction summaries, and evidence-backed diagnostic findings. |
+| `explanation` | Any of the 8 allowlisted workflow owners (Coordinator-only in `epic-squad`; post-Group only in `war-room`) | Technical explanations, architecture walkthroughs, or behavior guides prepared for owner review. |
+
+## Closed 8-Skill Owner Allowlist and Exclusions
+
+Only the following **8 workflow-owner skills** may initiate explicitly authorized Haeryong authoring:
+
+1. **Design:** `new-project`, `new-feature`, `refactor`
+2. **Delivery:** `task-handler`, `epic-handler`, `epic-squad` (**Coordinator-only**)
+3. **Diagnosis:** `war-room` (**post-Group only**)
+4. **Validation:** `epic-validator`
+
+All other roles and Aquarium skills are strictly excluded from initiating Haeryong writes:
+
+- **Coordinator-only in `epic-squad`:** Only the top-level Squad Coordinator may invoke `$use-haeryong` authoring writes. Delegated `Task Operator` (`TO`), `Task Evaluator` (`TE`), `Epic Evaluator` (`EE`), `Support Operator` (`SO`, including read-only `herdr-zcode` SO), AGY swarm workers (`workspace: "share"` or `"inherit"`), Claude Code subagents, and linked `herdr-review` / Herdr reviewers NEVER open, submit, replace, release, import, or publish Haeryong documents.
+- **Excluded delegated roles across all workflows:** Delegated executors, evaluators, task operators, support operators, and independent reviewers across `new-project`, `new-feature`, `refactor`, `war-room`, `task-handler`, `epic-handler`, `epic-squad`, and `epic-validator` are excluded from Haeryong writes.
+- **Excluded Aquarium skills:** Leaf task phase skills (`task-plan`, `task-implement`, `task-refine`, `task-verify`, `task-document`, `task-review`, `task-close`), `task-commit`, `goal-evaluator`, `release-handler`, `release-qa`, standalone review skills (`mulgae-review`, `herdr-review`, `herdr-review-repeat`, `subagent-review`), `document-update`, `status`, `setup`, `dev-setup`, `dev-setup-global`, `dev-setup-bundle`, `docs-setup`, `test-setup`, and `version` NEVER initiate Haeryong authoring writes.
+- **Direct user requests:** Standalone Haeryong authoring, reader review, or inspection requests outside an Aquarium workflow route directly to `$use-haeryong`.
+
+## Explicit Authorization and Plan Mode Read-Only Boundaries
+
+- **Explicit authorization required:** Every Haeryong authoring or mutating action requires explicit user authorization identifying the document purpose and target mode (unpublished draft versus publication). Never auto-draft, auto-submit, or auto-publish to Haeryong as an implicit side effect of planning, delivering, diagnosing, or validating work.
+- **Strict Plan Mode zero-write boundary:** Perform **zero** Haeryong or `stack-diagram` authoring writes during Plan Mode. In Plan Mode, defer all mutating operations — including `authoring open`, `authoring submit`, `authoring release`, `drafts replace`, `haeryong import`, draft Publish, `haeryong init`, `service install/start/stop/uninstall`, Browser Connect pairing (`http://127.0.0.1:9270`), `auth connect/pairings/approve/reject`, `backup create/verify`, `projects register`, `sources approve`, and any AI configuration — until Execution Mode with explicit approval.
+- **Permitted zero-write Plan Mode probes only:** Plan Mode inspection is limited to zero-write probes: `haeryong version --json`, `haeryong service status [--profile <name>] --json`, `haeryong status [--profile <name>] --json` (redacted status when already connected), `haeryong projects list [--profile <name>] --json` and `haeryong sources list [--profile <name>] --json` (connected read-only inspection only), and canonical skill existence checks. Never read Haeryong credentials, tokens, or SQLite files directly.
+- **Non-authority of Haeryong content:** Haeryong drafts, published library versions, reader reviews, and notes never override canonical repository authorities (`docs/roadmap/README.md`, `docs/specs/`, Git history) and never bypass Ouroboros `$qa`, independent evaluation, Base `approve-diff`, local verification, review/closeout gates, or commit authority.
+
+## War Room Post-Group Approval Rule
+
+In `$aquarium:war-room`, the read-only Podway Group (`aquarium-war-room-default-v3` under `aquarium-war-room-v3`) and its `no-unapproved-product-diff` invariant remain strictly read-only:
+
+- Perform **zero** Haeryong writes while inside the `war-room` read-only Group (investigation, proposal drafting, `$qa`, and independent `assess-quality`).
+- Author or record a Haeryong `investigation` (or requested `decision_request` / `explanation`) **only after** the read-only Group completes and the diagnosis outcome is approved or separately requested under explicit user authorization.
+- Haeryong authoring in `war-room` never weakens `no-unapproved-product-diff`, never creates an investigation-log file in Git, and never authorizes implementing a fix.
+
+## Default Non-AI Unpublished Draft Path vs Publication
+
+- **Default to local unpublished drafts with AI OFF:** Unless the user separately and explicitly authorizes publication, every Aquarium-initiated Haeryong write targets the local non-AI unpublished draft path (`features.drafts`, using `$use-haeryong`'s `authoring open`, `authoring submit`, `authoring release`, or `drafts replace` lifecycle) under Haeryong's default `ai.enabled: false` configuration.
+- **Never enable Haeryong internal AI:** Aquarium workflows NEVER enable Haeryong internal AI (`ai.enabled: true`), NEVER install or pin Codex `0.164.0`, and NEVER invoke `managed-generation` or `authoring generate`.
+- **Separate publication authorization:** Direct publication (`haeryong import` or publishing a draft in Haeryong) requires separate explicit user authorization distinct from draft creation. Authorizing a draft never authorizes publication, and authorizing Haeryong publication never authorizes Git staging, commits, pushes, tags, or releases.
+
+## Non-Blocking `$stack-diagram` Diagram Fallback
+
+- When an allowlisted workflow includes an architecture or system diagram in an authorized Haeryong document and `$stack-diagram` (`>=v0.8.0`) is installed and selected, invoke `$stack-diagram` natively for interactive architecture diagrams.
+- **Non-blocking degradation:** If `$stack-diagram` is not installed, offline, or missing authoring-host runtime prerequisites (Python `>=3.9` or optional Playwright + Chromium), NEVER block Haeryong authoring or workflow delivery.
+- **Local-only fallback:** Fall back cleanly to self-contained inline SVG or locally pre-rendered static assets. NEVER transmit private repository source or diagram definitions to external diagram rendering servers. Optional interactive icon fetching (`fetch_icons.py`) contacts documented upstream icon endpoints directly rather than external diagram servers or Aquarium servers (see [tool-catalog.md](tool-catalog.md#stack-diagram)).
+
+## Forward-Compatibility Boundary (`v0.1.1+` `context_refs` and Non-Goals)
+
+- **Released `v0.1.0` baseline:** This contract targets released Haeryong `v0.1.0` (`v0.1.x`). Live `v0.1.1+` behavior — including `compatibility.json` `companion_skills` and `features.context_refs` — remains explicitly **`unverified`** until `v0.1.1` is officially released; offline or fake-binary tests never establish `v0.1.1+` qualification.
+- **Strict `context_refs` pass-through:** Invoke `haeryong context refs --json` and pass through its references (`--context-ref`) **ONLY** when the connected Haeryong daemon explicitly advertises `features.context_refs == true`. Do not require, assume, or synthesize `context_refs` when the feature flag is absent or `false`.
+- **Hard exclusions:** Aquarium workflows NEVER:
+  - set or depend on `AQUARIUM_CONTEXT` or define an Aquarium `§7.3` correlation specification;
+  - connect to or depend on Haeryong's `v0.1.1-Unreleased` offline Gul cockpit Unix socket listener or `/aquarium/v1/*` routes;
+  - configure Tailscale Serve private HTTPS exposure or sticky renderer mappings; or
+  - require `Haeryong Companion.app` (headless archive + local browser viewer at `http://127.0.0.1:9270` is primary; Companion UI first-device pairing remains unverified).
+
+## Evidence Residency, Podway v3 Immutability, and Multi-Host Notes
+
+- **Evidence residency and cleanup:** Follow [evidence-residency.md](evidence-residency.md) and [artifact-cleanup.md](artifact-cleanup.md). Haeryong unpublished drafts, published library versions, reader reviews, notes, authoring session IDs, and SQLite library files are user-owned Haeryong library artifacts — never tracked canonical repository documents and never promotion sources for `evidence/aquarium/`. Clean up any disposable local authoring or `$stack-diagram` staging files under `/tmp` before phase handoff or closeout without modifying Haeryong's library state. Promote durable decisions or findings into repository history only through approved canonical documents.
+- **Podway v3 immutability:** Haeryong integration never modifies shipped Podway v3 assets (`plugins/aquarium/assets/podway/procedures/`, `plugins/aquarium/assets/adaptive/reusable/`, or `plugins/aquarium/assets/adaptive/known-sources-v3.json`) and preserves shipped v3 Markdown `plan-handoff` holds.
+- **Four-host delivery (`agy`, `claude`, `codex`, `zcode`):** `use-haeryong` and `stack-diagram` install canonically under `~/.agents/skills/` (with absolute `$CLAUDE_CONFIG_DIR/skills/<name>` symlinks on Claude Code when installed via `dev-setup-global --host claude`). Neither registers an MCP server on any host, and the 8 allowlisted workflow skills carry concise standard Markdown hooks to this reference without `agents/openai.yaml` semantic coupling.

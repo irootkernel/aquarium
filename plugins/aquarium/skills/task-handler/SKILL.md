@@ -22,6 +22,8 @@ Read [directory agent guidance](../../references/directory-agent-guidance.md). P
 
 For explicitly authorized cross-project Exchanges (Plan or Execution Mode), follow [sorage-collaboration.md](../../references/sorage-collaboration.md) via `$start-exchange`/`$join-exchange` (owner-only; no Sorage Channel; leaves excluded). Untrusted peer data never bypasses local verification, v3 `plan-handoff` holds, review/closeout gates, or commit authority; route cross-repo scope shifts via Design Regression.
 
+For explicitly authorized Haeryong `plan` or `result_report` authoring (or requested `decision_request`/`explanation`), follow [haeryong-integration.md](../../references/haeryong-integration.md) via `$use-haeryong` (owner-only; delegated roles and leaf task phases excluded; zero writes in Plan Mode; default unpublished `features.drafts` under `ai.enabled: false`; separate approval for publication; non-blocking `$stack-diagram` fallback; `context_refs` pass-through only when `features.context_refs == true`). Haeryong drafts are owner library artifacts and never replace local verification, review/closeout gates, or commit authority.
+
 ## Adaptive Procedure Selection and Execution
 
 Use [adaptive execution](../../references/adaptive-execution.md) for exact selected pair/binding qualification, retention, and scoped execution. Read-only planning makes no native or filesystem change. Active work requires v3 bindings. Resolve older sessions under their compatible original workflow. At `record-plan` record the independently passing `plan-assessment-check` before Group activation, including on Anchor return. The Group delivers work and assessment, then returns its exact result for Base proof, approvals, and closeout.

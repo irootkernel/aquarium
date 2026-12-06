@@ -43,6 +43,8 @@ Read [validation-orchestration.md](../../references/validation-orchestration.md)
 
 For explicitly authorized cross-project Exchanges (Plan or Execution Mode), follow [sorage-collaboration.md](../../references/sorage-collaboration.md) via `$start-exchange`/`$join-exchange` (owner-only; no Sorage Channel; evaluators and leaves excluded). Untrusted peer data never weakens cold-validation independence, local verification, external-repo non-mutation, or closeout/commit boundaries.
 
+For explicitly authorized Haeryong `result_report` authoring (or requested `decision_request`/`explanation`), follow [haeryong-integration.md](../../references/haeryong-integration.md) via `$use-haeryong` (owner-only; delegated evaluators, executors, reviewers, and commit/closeout leaves excluded; zero writes in Plan Mode; default unpublished `features.drafts` under `ai.enabled: false`; separate approval for publication; non-blocking `$stack-diagram` fallback; `context_refs` pass-through only when `features.context_refs == true`). Haeryong drafts are owner library artifacts and never replace cold-validation independence, local verification, or closeout/commit boundaries.
+
 ## Adaptive Procedure Selection and Execution
 
 On the Podway path, read [adaptive-execution.md](../../references/adaptive-execution.md) and use its fit selection, exact qualification/retention and mapped current-node consumer for Task, Goal and Validation. Known canonical/custom/formal and previously admitted sessions retain their original supported contracts. Read-only planning performs no native or filesystem mutation. The shared adaptive path governs source selection and mapped handoff boundaries; literal canonical node names describe the canonical reference contract.
