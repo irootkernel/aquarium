@@ -42,8 +42,12 @@ _inspect_ouroboros_module = _load_inspect_ouroboros()
 InvalidCodexHome = _inspect_ouroboros_module.InvalidCodexHome
 inspect_ouroboros = _inspect_ouroboros_module.inspect_ouroboros
 
-SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v12"
+SCHEMA_VERSION = "aquarium-dev-setup-global-inspection.v13"
 SUPPORTED_HOSTS = ("agy", "claude", "codex", "zcode")
+EXTERNAL_SKILL_BODY_ADVISORY_BYTES = 24_000
+EXTERNAL_SKILL_APPROACHING_BYTES = 18_000
+ZCODE_DESCRIPTION_DROP_CHARS = 1_024
+ZCODE_METADATA_BUDGET_CHARS = 20_000
 AGY_FAST_SOURCE = "https://github.com/INK-Q/agy-fast"
 GEMINI_FRONTEND_DESIGN_SOURCE = (
     "https://github.com/google-gemini/demolab/tree/main/skills/gemini-frontend-design"
@@ -63,6 +67,8 @@ GLOBAL_COMPONENTS = (
     "im-not-ai",
     "podway",
     "haepari",
+    "haeryong",
+    "stack-diagram",
     "ouroboros",
     "aquarium-status",
     "aquarium-python",
@@ -862,6 +868,464 @@ def inspect_global_herdr_zcode(inspector: Any, timeout: float) -> dict[str, Any]
     }
 
 
+def inspect_external_skill_size_diagnostics(skill_dir: Path) -> dict[str, Any]:
+    """Report-only size and ZCode metadataBudget observations for an external skill."""
+    skill_md = skill_dir / "SKILL.md"
+    result: dict[str, Any] = {
+        "advisory_only": True,
+        "present": False,
+        "total_bytes": None,
+        "body_bytes": None,
+        "description_chars": None,
+        "description_exceeds_1024_chars": None,
+        "approaching_24000_bytes": None,
+        "exceeds_24000_bytes": None,
+        "zcode_metadata_budget_20000_chars": ZCODE_METADATA_BUDGET_CHARS,
+        "within_zcode_metadata_budget": None,
+    }
+    try:
+        if (
+            skill_dir.is_symlink()
+            or not skill_md.exists()
+            or skill_md.is_symlink()
+            or not skill_md.is_file()
+        ):
+            return result
+        raw = skill_md.read_bytes()
+    except OSError:
+        return result
+    total_bytes = len(raw)
+    raw_front = re.match(rb"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", raw, re.DOTALL)
+    body_bytes = len(raw[raw_front.end() :]) if raw_front else total_bytes
+    desc_chars: int | None = None
+    if raw_front:
+        front_lines = raw_front.group(1).decode("utf-8", errors="replace").splitlines()
+        for idx, line in enumerate(front_lines):
+            match = re.match(r"^description:\s*(.*)$", line)
+            if match:
+                val = match.group(1).strip()
+                if not val or re.fullmatch(r"[|>](?:[+-]?[1-9]?|[1-9]?[+-]?)", val):
+                    collected: list[str] = []
+                    for cont in front_lines[idx + 1 :]:
+                        if cont and not cont[0].isspace():
+                            break
+                        collected.append(cont.strip())
+                    desc_text = " ".join(part for part in collected if part)
+                else:
+                    parts = [val]
+                    for cont in front_lines[idx + 1 :]:
+                        if not cont or not cont[0].isspace():
+                            break
+                        parts.append(cont.strip())
+                    desc_text = " ".join(part for part in parts if part)
+                    if (
+                        len(desc_text) >= 2
+                        and desc_text[0] == desc_text[-1]
+                        and desc_text[0] in {"'", '"'}
+                    ):
+                        desc_text = desc_text[1:-1]
+                desc_chars = len(desc_text)
+                break
+    result.update(
+        present=True,
+        total_bytes=total_bytes,
+        body_bytes=body_bytes,
+        description_chars=desc_chars,
+        description_exceeds_1024_chars=(
+            desc_chars > ZCODE_DESCRIPTION_DROP_CHARS
+            if desc_chars is not None
+            else None
+        ),
+        approaching_24000_bytes=(
+            total_bytes >= EXTERNAL_SKILL_APPROACHING_BYTES
+            or body_bytes >= EXTERNAL_SKILL_APPROACHING_BYTES
+        ),
+        exceeds_24000_bytes=(
+            total_bytes > EXTERNAL_SKILL_BODY_ADVISORY_BYTES
+            or body_bytes > EXTERNAL_SKILL_BODY_ADVISORY_BYTES
+        ),
+        within_zcode_metadata_budget=(
+            desc_chars <= ZCODE_METADATA_BUDGET_CHARS
+            if desc_chars is not None
+            else None
+        ),
+    )
+    return result
+
+
+HAERYONG_PROTOCOL_ERRORS = frozenset(
+    {
+        "invalid_envelope",
+        "invalid_request_id",
+        "invalid_warnings",
+        "invalid_data",
+        "haeryong_error",
+    }
+)
+
+
+def _haeryong_service_status(
+    inspector: Any,
+    cli_raw: dict[str, Any],
+    neutral_cwd: Path,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    if not cli_raw.get("installed"):
+        return {
+            "status": "executable_missing",
+            "running": None,
+            "installed": None,
+            "probe": inspector.skipped_probe("executable_missing"),
+        }
+    validated = cli_raw.get("validated_executable")
+    if (
+        not isinstance(validated, str)
+        or not validated
+        or cli_raw.get("identity_stable") is False
+    ):
+        return {
+            "status": "executable_unsafe",
+            "running": None,
+            "installed": None,
+            "probe": inspector.skipped_probe("executable_unsafe"),
+        }
+    if not cli_raw.get("version_supported"):
+        return {
+            "status": "unsupported_version",
+            "running": None,
+            "installed": None,
+            "probe": inspector.skipped_probe("unsupported_version"),
+        }
+    probe = inspector.json_probe(
+        [validated, "service", "status", "--json"], neutral_cwd, timeout_seconds
+    )
+    normalized = inspector.normalized_probe(probe)
+    raw_result = probe.get("result")
+    if raw_result is None:
+        if (
+            not probe.get("timed_out")
+            and normalized.get("error_code") == "invalid_json"
+        ):
+            normalized["ok"] = False
+            return {
+                "status": "invalid_response",
+                "running": None,
+                "installed": None,
+                "error_code": "invalid_json",
+                "probe": normalized,
+            }
+        return {
+            "status": "unavailable",
+            "running": None,
+            "installed": None,
+            "probe": normalized,
+        }
+    ok, data, env_error = inspector.parse_haeryong_envelope(raw_result)
+    if probe.get("ok") and ok and data is not None:
+        running = data.get("running") if isinstance(data.get("running"), bool) else None
+        installed = (
+            data.get("installed") if isinstance(data.get("installed"), bool) else None
+        )
+        if running is True:
+            status = "running"
+        elif running is False:
+            status = "stopped"
+        else:
+            status = "observed"
+        return {
+            "status": status,
+            "running": running,
+            "installed": installed,
+            "probe": normalized,
+        }
+    normalized["ok"] = False
+    if env_error:
+        normalized.setdefault("error_code", env_error)
+    if probe.get("timed_out"):
+        status = "unavailable"
+    elif env_error in HAERYONG_PROTOCOL_ERRORS:
+        status = "invalid_response"
+    else:
+        status = "not_configured"
+    result: dict[str, Any] = {
+        "status": status,
+        "running": None,
+        "installed": None,
+        "probe": normalized,
+    }
+    if env_error:
+        result["error_code"] = env_error
+    return result
+
+
+def _haeryong_skill_pairing(
+    cli_raw: dict[str, Any], paired_skill: dict[str, Any]
+) -> dict[str, Any]:
+    reported_version = cli_raw.get("reported_skill_version")
+    reported_sha = cli_raw.get("reported_skill_sha256")
+    canonical_path = paired_skill.get("canonical_path")
+    observed_sha: str | None = None
+    for installation in paired_skill.get("installations", []):
+        if installation.get("path") == canonical_path:
+            for file_entry in installation.get("files", []):
+                if file_entry.get("path") == "SKILL.md":
+                    sha = file_entry.get("sha256")
+                    if isinstance(sha, str) and sha:
+                        observed_sha = sha
+                    break
+            break
+    if not isinstance(reported_sha, str) or not reported_sha:
+        status = "cli_unobserved"
+        matches: bool | None = None
+    elif observed_sha is None:
+        status = "skill_missing"
+        matches = None
+    elif observed_sha == reported_sha:
+        status = "matched"
+        matches = True
+    else:
+        status = "mismatch"
+        matches = False
+    return {
+        "status": status,
+        "reported_skill_version": reported_version
+        if isinstance(reported_version, str)
+        else None,
+        "reported_skill_sha256": reported_sha
+        if isinstance(reported_sha, str)
+        else None,
+        "observed_skill_sha256": observed_sha,
+        "matches": matches,
+    }
+
+
+def inspect_global_haeryong(
+    inspector: Any, neutral_cwd: Path, timeout_seconds: float
+) -> dict[str, Any]:
+    raw = inspector.inspect_haeryong_cli(neutral_cwd, timeout_seconds)
+    paired_skill = inspect_canonical_agent_skill(
+        inspector, "use-haeryong", inspector.HAERYONG_SKILL_FILES
+    )
+    service = _haeryong_service_status(inspector, raw, neutral_cwd, timeout_seconds)
+    skill_pairing = _haeryong_skill_pairing(raw, paired_skill)
+    size_diag = inspect_external_skill_size_diagnostics(
+        Path(paired_skill["canonical_path"])
+    )
+    entry: dict[str, Any] = {"cli": cli_component(raw)}
+    for key in (
+        "status",
+        "arm64_macho",
+        "executable_sha256",
+        "file_identity",
+        "identity_stable",
+        "regular_file",
+        "safe_location",
+        "symlinked",
+        "reported_skill_version",
+        "reported_skill_sha256",
+    ):
+        if key in raw:
+            entry[key] = raw[key]
+    entry["paired_skill"] = paired_skill
+    entry["skill_pairing"] = skill_pairing
+    entry["service"] = service
+    entry["skill_size_diagnostics"] = size_diag
+    return entry
+
+
+def _playwright_chromium_cache_present() -> bool | None:
+    override = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    if override == "0":
+        return None
+    if override:
+        candidates = [Path(override).expanduser()]
+    else:
+        home = Path.home()
+        candidates = [
+            home / "Library/Caches/ms-playwright",
+            home / ".cache/ms-playwright",
+        ]
+    for root in candidates:
+        try:
+            if not root.is_dir() or root.is_symlink():
+                continue
+            for child in root.iterdir():
+                if child.name.startswith("chromium") and child.is_dir():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def _stack_diagram_runtime_prerequisites(
+    inspector: Any, neutral_cwd: Path, timeout_seconds: float
+) -> dict[str, Any]:
+    discovered = inspector.shutil.which("python3")
+    python_bin = discovered if isinstance(discovered, str) and discovered else None
+    if python_bin is None:
+        return {
+            "python": {
+                "installed": False,
+                "executable": None,
+                "version": None,
+                "minimum": "3.9.0",
+                "supported": False,
+                "probe": inspector.skipped_probe("executable_missing"),
+            },
+            "playwright": {
+                "optional": True,
+                "installed": False,
+                "chromium_available": None,
+                "status": "unverifiable",
+                "probe": inspector.skipped_probe("python_missing"),
+            },
+        }
+    py_probe = inspector.json_probe(
+        [
+            python_bin,
+            "-I",
+            "-c",
+            (
+                "import json, sys; "
+                "v = sys.version_info; "
+                "print(json.dumps({'version': f'{v[0]}.{v[1]}.{v[2]}', "
+                "'major': v[0], 'minor': v[1], 'micro': v[2]}))"
+            ),
+        ],
+        neutral_cwd,
+        timeout_seconds,
+    )
+    py_norm = inspector.normalized_probe(py_probe)
+    py_result = py_probe.get("result") if py_probe.get("ok") else None
+    py_version: str | None = None
+    py_supported = False
+    if (
+        isinstance(py_result, dict)
+        and isinstance(py_result.get("version"), str)
+        and isinstance(py_result.get("major"), int)
+        and isinstance(py_result.get("minor"), int)
+    ):
+        py_version = py_result["version"]
+        py_supported = (py_result["major"], py_result["minor"]) >= (3, 9)
+    python_info = {
+        "installed": True,
+        "executable": python_bin,
+        "version": py_version,
+        "minimum": "3.9.0",
+        "supported": py_supported,
+        "probe": py_norm,
+    }
+    if not py_supported:
+        return {
+            "python": python_info,
+            "playwright": {
+                "optional": True,
+                "installed": False,
+                "chromium_available": None,
+                "status": "unverifiable",
+                "probe": inspector.skipped_probe("python_unsupported"),
+            },
+        }
+    pw_probe = inspector.json_probe(
+        [
+            python_bin,
+            "-I",
+            "-c",
+            (
+                "import importlib.util, json; "
+                "print(json.dumps({'installed': "
+                "importlib.util.find_spec('playwright') is not None}))"
+            ),
+        ],
+        neutral_cwd,
+        timeout_seconds,
+    )
+    pw_norm = inspector.normalized_probe(pw_probe)
+    pw_result = pw_probe.get("result") if pw_probe.get("ok") else None
+    if isinstance(pw_result, dict) and isinstance(pw_result.get("installed"), bool):
+        pw_installed = pw_result["installed"]
+        if pw_installed:
+            chromium_ok = _playwright_chromium_cache_present()
+            if chromium_ok is True:
+                pw_status = "available"
+            elif chromium_ok is False:
+                pw_status = "playwright_only"
+            else:
+                pw_status = "unverifiable"
+        else:
+            chromium_ok = False
+            pw_status = "not_installed"
+    else:
+        pw_installed = False
+        chromium_ok = None
+        pw_status = "unverifiable"
+    return {
+        "python": python_info,
+        "playwright": {
+            "optional": True,
+            "installed": pw_installed,
+            "chromium_available": chromium_ok,
+            "status": pw_status,
+            "probe": pw_norm,
+        },
+    }
+
+
+def inspect_global_stack_diagram(
+    inspector: Any,
+    neutral_cwd: Path,
+    timeout_seconds: float,
+    *,
+    explicitly_selected: bool = False,
+) -> dict[str, Any]:
+    agent_skill = inspect_canonical_agent_skill(
+        inspector, "stack-diagram", inspector.STACK_DIAGRAM_SKILL_FILES
+    )
+    status = agent_skill.get("status", "missing")
+    if (
+        not explicitly_selected
+        and status == "missing"
+        and not agent_skill.get("installations")
+    ):
+        runtime_prerequisites = {
+            "python": {
+                "installed": None,
+                "executable": None,
+                "version": None,
+                "minimum": "3.9.0",
+                "supported": None,
+                "probe": inspector.skipped_probe("skill_not_installed"),
+            },
+            "playwright": {
+                "optional": True,
+                "installed": None,
+                "chromium_available": None,
+                "status": "not_checked",
+                "probe": inspector.skipped_probe("skill_not_installed"),
+            },
+        }
+    else:
+        runtime_prerequisites = _stack_diagram_runtime_prerequisites(
+            inspector, neutral_cwd, timeout_seconds
+        )
+    size_diag = inspect_external_skill_size_diagnostics(
+        Path(agent_skill["canonical_path"])
+    )
+    return {
+        "catalog_status": "active",
+        "setup_supported": True,
+        "optional": True,
+        "supported_range": ">=0.8.0",
+        "installed": status == "configured",
+        "complete_tree_verified": False,
+        "verification_scope": "structure_only",
+        "status": status,
+        "agent_skill": agent_skill,
+        "runtime_prerequisites": runtime_prerequisites,
+        "skill_size_diagnostics": size_diag,
+    }
+
+
 def resolve_working_directory(requested_path: str | None) -> Path:
     try:
         working_directory = (
@@ -1355,6 +1819,7 @@ def collect_skill_shadowing(
         "herdr-zcode": "use-herdr-zcode",
         "gaori": "use-gaori",
         "haepari": "use-haepari",
+        "haeryong": "use-haeryong",
     }
     for tool_name, skill_name in paired_names.items():
         entry = tools.get(tool_name)
@@ -1383,6 +1848,7 @@ def collect_skill_shadowing(
         ("deslop", "deslop"),
         ("humanizer", "humanizer"),
         ("im-not-ai", "humanize-korean"),
+        ("stack-diagram", "stack-diagram"),
     ):
         entry = tools.get(single_tool)
         if isinstance(entry, dict) and isinstance(entry.get("agent_skill"), dict):
@@ -1571,6 +2037,17 @@ def inspect_global(
     tools: dict[str, Any] = {}
     if "herdr-zcode" in requested_components:
         tools["herdr-zcode"] = inspect_global_herdr_zcode(inspector, timeout_seconds)
+    if "haeryong" in requested_components:
+        tools["haeryong"] = inspect_global_haeryong(
+            inspector, neutral_cwd, timeout_seconds
+        )
+    if "stack-diagram" in requested_components:
+        tools["stack-diagram"] = inspect_global_stack_diagram(
+            inspector,
+            neutral_cwd,
+            timeout_seconds,
+            explicitly_selected=not unscoped,
+        )
     for name, raw in raw_tools.items():
         entry: dict[str, Any] = {"cli": cli_component(raw)}
         if "agent_skill" in raw:

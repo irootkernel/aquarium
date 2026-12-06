@@ -260,7 +260,7 @@ def sealed_guest(tmp_path, monkeypatch):
         "registrations": {},
         "controller_running": False,
         "global": {
-            "schema_version": "aquarium-dev-setup-global-inspection.v12",
+            "schema_version": "aquarium-dev-setup-global-inspection.v13",
             "tools": {
                 "herdr-zcode": {
                     "selection_state": "path_matches_canonical",
@@ -293,7 +293,7 @@ def sealed_guest(tmp_path, monkeypatch):
                     "local": {"status": "observed", "version": "0.2.0"},
                     "latest": {"status": "not_requested"},
                 }
-                for name in ["herdr-zcode", *(f"component-{i}" for i in range(14))]
+                for name in ["herdr-zcode", *(f"component-{i}" for i in range(16))]
             ],
         },
     }

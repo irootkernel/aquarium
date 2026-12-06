@@ -131,9 +131,9 @@ under the declared cleanup envelope.
 - `installed-discovery`: install the exact Aquarium candidate and all three
   release-matched `v0.1.6` Sorage skills (`use-sorage`, `start-exchange`,
   `join-exchange`, verifying orphan `skills/exchange-loop.md` is excluded) under
-  explicit guest authority. Verify `inspect_global_tools.py` (`.v11`,
-  `paired_skills` + `paired_skill` alias) and `inspect_tools.py` (`.v27`,
-  17-entry `trusted_global_skills`, `agent_skills`, `global_skill_readiness`,
+  explicit guest authority. Verify `inspect_global_tools.py` (`.v13`,
+  `paired_skills` + `paired_skill` alias) and `inspect_tools.py` (`.v29`,
+  19-entry `trusted_global_skills`, `agent_skills`, `global_skill_readiness`,
   with `use-sorage` gating `readiness_status`). In a fresh native Codex session,
   verify all 59 MCP tools (`35` M9 + `24` Exchange; no `exchange_resume`),
   global/local scope, `cwd`/Installation selection, `serverInfo.version`

@@ -1,4 +1,4 @@
-"""Unit tests for host-scoped .v12/.v28 profiles, AGY companions, shadowing, symlinks, and MCP."""
+"""Unit tests for host-scoped .v13/.v29 profiles, AGY companions, shadowing, symlinks, and MCP."""
 
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def test_non_agy_hosts_have_empty_companions_and_zero_agy_probes(
         payload = inspect_global_tools.inspect_global(
             str(tmp_path), 2.0, host=host, components=("herdr-zcode", "deslop")
         )
-    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
     assert payload["host"] == host
     assert payload["host_companions"] == {host: []}
     assert "herdr-zcode" in payload["tools"]
@@ -149,7 +149,7 @@ def test_non_agy_hosts_have_empty_companions_and_zero_agy_probes(
     }
     if host == "claude":
         assert payload["host_skill_links"] is not None
-        assert len(payload["host_skill_links"]["skills"]) == 17
+        assert len(payload["host_skill_links"]["skills"]) == 19
     else:
         assert payload["host_skill_links"] is None
 
@@ -411,7 +411,7 @@ def test_shadowed_by_sibling_dir_across_all_skill_scanners(
     assert ko["reason"] == "shadowed_by_sibling_dir"
 
 
-def test_claude_17_absolute_symlinks_with_custom_config_dir(
+def test_claude_19_absolute_symlinks_with_custom_config_dir(
     tmp_path: Path, monkeypatch
 ) -> None:
     home = tmp_path / "home"
@@ -429,7 +429,7 @@ def test_claude_17_absolute_symlinks_with_custom_config_dir(
 
     links = inspect_tools.inspect_claude_skill_links()
     assert links["status"] == "configured"
-    assert len(links["skills"]) == 17
+    assert len(links["skills"]) == 19
     assert all(
         row["state"] == "linked" and row["is_absolute"] is True
         for row in links["skills"].values()
@@ -468,6 +468,69 @@ def test_claude_17_absolute_symlinks_with_custom_config_dir(
     assert degraded["skills"]["lore-query"]["state"] == "wrong_target_symlink"
     assert degraded["skills"]["humanize-korean"]["state"] == "broken_symlink"
     assert degraded["skills"]["use-sanho"]["state"] == "missing"
+
+
+def test_claude_skill_links_optional_not_installed_vs_stray_entries(
+    tmp_path: Path, monkeypatch
+) -> None:
+    home = tmp_path / "home"
+    canonical_root = home / ".agents/skills"
+    claude_dir = tmp_path / "claude-config"
+    claude_skills = claude_dir / "skills"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
+
+    # Empty HOME: 14 required missing + 5 optional not_installed -> overall missing
+    empty = inspect_tools.inspect_claude_skill_links()
+    assert empty["status"] == "missing"
+    assert len(empty["skills"]) == 19
+    missing_names = {
+        name for name, row in empty["skills"].items() if row["state"] == "missing"
+    }
+    not_installed_names = {
+        name for name, row in empty["skills"].items() if row["state"] == "not_installed"
+    }
+    assert len(missing_names) == 14
+    assert not_installed_names == set(inspect_tools.OPTIONAL_CANONICAL_SKILLS)
+
+    # 14 required linked + 5 optional absent -> overall configured
+    canonical_root.mkdir(parents=True)
+    claude_skills.mkdir(parents=True)
+    for name in inspect_tools.CANONICAL_TRUSTED_SKILLS:
+        if name in inspect_tools.OPTIONAL_CANONICAL_SKILLS:
+            continue
+        _write_skill(canonical_root, name, name)
+        (claude_skills / name).symlink_to(canonical_root / name)
+    configured = inspect_tools.inspect_claude_skill_links()
+    assert configured["status"] == "configured"
+    for name in inspect_tools.OPTIONAL_CANONICAL_SKILLS:
+        assert configured["skills"][name]["state"] == "not_installed"
+
+    # Canonical optional installed without Claude link -> missing -> degraded
+    _write_skill(canonical_root, "use-haeryong", "use-haeryong")
+    unlinked_opt = inspect_tools.inspect_claude_skill_links()
+    assert unlinked_opt["status"] == "degraded"
+    assert unlinked_opt["skills"]["use-haeryong"]["state"] == "missing"
+
+    # Link use-haeryong -> back to configured
+    (claude_skills / "use-haeryong").symlink_to(canonical_root / "use-haeryong")
+    assert inspect_tools.inspect_claude_skill_links()["status"] == "configured"
+
+    # Stray Claude copy when canonical absent for optional skill -> degraded
+    _write_skill(claude_skills, "stack-diagram", "stack-diagram")
+    stray_copy = inspect_tools.inspect_claude_skill_links()
+    assert stray_copy["status"] == "degraded"
+    assert stray_copy["skills"]["stack-diagram"]["state"] == "regular_copy"
+
+    # Stray broken symlink when canonical absent for optional skill -> degraded
+    for p in list((claude_skills / "stack-diagram").rglob("*")):
+        p.unlink()
+    (claude_skills / "stack-diagram").rmdir()
+    (claude_skills / "stack-diagram").symlink_to(canonical_root / "stack-diagram")
+    broken_opt = inspect_tools.inspect_claude_skill_links()
+    assert broken_opt["status"] == "degraded"
+    assert broken_opt["skills"]["stack-diagram"]["state"] == "broken_symlink"
 
 
 def test_agy_mcp_config_preserves_typename_and_enforces_timeouts_and_lazy_load(

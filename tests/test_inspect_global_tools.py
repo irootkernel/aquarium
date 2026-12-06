@@ -856,7 +856,7 @@ class TestInspectGlobalTools:
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
         assert payload["inspection_scope"] == "user_global"
         assert "repository" not in payload
         for name in (
@@ -867,6 +867,7 @@ class TestInspectGlobalTools:
             "sorage",
             "podway",
             "haepari",
+            "haeryong",
         ):
             assert "status" in payload["tools"][name]["cli"]
         assert payload["tools"]["sorage"]["cli"]["status"] == "missing"
@@ -886,7 +887,15 @@ class TestInspectGlobalTools:
             "home_unselected"
         )
         assert payload["tools"]["haepari"]["paired_skill"]["status"] == "missing"
-        for name in ("lora", "deslop", "humanizer", "im-not-ai"):
+        assert payload["tools"]["haeryong"]["cli"]["status"] == "missing"
+        assert payload["tools"]["haeryong"]["paired_skill"]["status"] == "missing"
+        assert payload["tools"]["haeryong"]["skill_pairing"]["status"] == (
+            "cli_unobserved"
+        )
+        assert payload["tools"]["haeryong"]["service"]["status"] == "executable_missing"
+        assert payload["tools"]["stack-diagram"]["status"] == "missing"
+        assert "runtime_prerequisites" in payload["tools"]["stack-diagram"]
+        for name in ("lora", "deslop", "humanizer", "im-not-ai", "stack-diagram"):
             assert "status" in payload["tools"][name]
             assert "cli" not in payload["tools"][name]
         assert "homes" in payload["tools"]["ouroboros"]
@@ -901,6 +910,8 @@ class TestInspectGlobalTools:
             "sorage",
             "podway",
             "haepari",
+            "haeryong",
+            "stack-diagram",
             "lora",
             "deslop",
             "humanizer",
@@ -1111,12 +1122,21 @@ class TestInspectGlobalTools:
         inspector.SORAGE_START_EXCHANGE_SKILL_FILES = ()
         inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES = ()
         inspector.HAEPARI_SKILL_FILES = ()
+        inspector.HAERYONG_SKILL_FILES = ()
+        inspector.STACK_DIAGRAM_SKILL_FILES = ()
         inspector.inspect_haepari_cli.return_value = {
             "status": "missing",
             "installed": False,
             "executable": None,
             "probes": {},
         }
+        inspector.inspect_haeryong_cli.return_value = {
+            "status": "missing",
+            "installed": False,
+            "executable": None,
+            "probes": {},
+        }
+        inspector.shutil.which.return_value = None
         inspector.haepari_controller_state.return_value = {
             "selected_home": None,
             "reachable": None,
@@ -1441,7 +1461,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(PROJECT_SCRIPT)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v28"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v29"
         assert "deslop" not in payload["tools"]
         assert "ouroboros" not in payload["tools"]
         assert payload["trusted_global_skills"]["deslop"] == {
@@ -1500,7 +1520,7 @@ class TestInspectGlobalTools:
 
         payload = self.run_inspector(isolated_script)
 
-        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v28"
+        assert payload["schema_version"] == "aquarium-dev-setup-inspection.v29"
         assert "error" not in payload
 
     def test_global_inventory_runs_outside_a_git_worktree_without_repository(
@@ -1705,7 +1725,7 @@ class TestInspectGlobalTools:
 
         assert completed.returncode == 2
         payload = json.loads(completed.stdout)
-        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
+        assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
         assert payload["error"]["code"] == "invalid_arguments"
 
 
@@ -2214,7 +2234,7 @@ def test_ouroboros_public_cli_accepts_extra_home_and_keeps_v3_shape(
     )
     assert completed.returncode == 0, completed.stdout
     payload = json.loads(completed.stdout)
-    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v12"
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
     result = payload["tools"]["ouroboros"]
     assert {row["home"] for row in result["homes"]} == {
         str(current),
@@ -3553,3 +3573,671 @@ def test_global_script_runs_under_isolated_mode(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert "Inspect Aquarium user-global tool state" in completed.stdout
+
+
+def test_haeryong_envelope_parsing_pairing_service_and_size_diagnostics(
+    tmp_path: Path, monkeypatch
+) -> None:
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    bin_dir = tmp_path / "bin"
+    home.mkdir()
+    bin_dir.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(inspector, "is_arm64_macho", lambda _path: True)
+
+    skill_dir = home / ".agents/skills/use-haeryong"
+    skill_dir.mkdir(parents=True)
+    skill_content = (
+        "---\nname: use-haeryong\ndescription: Operate Haeryong safely.\n---\n"
+        + ("body line\n" * 2000)
+    )
+    (skill_dir / "SKILL.md").write_text(skill_content, encoding="utf-8")
+    expected_sha = hashlib.sha256(skill_content.encode("utf-8")).hexdigest()
+
+    fake_bin = bin_dir / "haeryong"
+    fake_bin.write_text(
+        f"""#!{sys.executable}
+import json, os, sys
+mode = os.environ.get("FAKE_HAERYONG_MODE", "ok")
+if sys.argv[1:3] == ["version", "--json"]:
+    if mode == "ok":
+        print(json.dumps({{
+            "data": {{
+                "binary": "0.1.0",
+                "target": "darwin/arm64",
+                "skill": "1.2.0",
+                "skill_sha256": "{expected_sha}",
+            }},
+            "error": None,
+            "request_id": "req-v1",
+            "warnings": [],
+        }}))
+    elif mode == "mismatch":
+        print(json.dumps({{
+            "data": {{
+                "binary": "0.1.0",
+                "target": "darwin/arm64",
+                "skill": "1.4.0",
+                "skill_sha256": "{"a" * 64}",
+            }},
+            "error": None,
+            "request_id": "req-mismatch",
+        }}))
+    elif mode == "bad_target":
+        print(json.dumps({{
+            "data": {{"binary": "0.1.0", "target": "linux/amd64"}},
+            "error": None,
+            "request_id": "req-bad-target",
+        }}))
+    elif mode == "envelope_error":
+        print(json.dumps({{
+            "data": None,
+            "error": {{"code": "INTERNAL", "message": "boom"}},
+            "request_id": "req-err",
+        }}))
+    sys.exit(0)
+if sys.argv[1:4] == ["service", "status", "--json"]:
+    if mode == "ok":
+        print(json.dumps({{
+            "data": {{"installed": True, "running": False}},
+            "error": None,
+            "request_id": "req-svc",
+        }}))
+        sys.exit(0)
+    print(json.dumps({{
+        "data": None,
+        "error": {{"code": "PROFILE_NOT_FOUND", "message": "no profile"}},
+        "request_id": "req-svc-err",
+    }}))
+    sys.exit(1)
+sys.exit(2)
+""",
+        encoding="utf-8",
+    )
+    fake_bin.chmod(0o755)
+
+    monkeypatch.setenv("FAKE_HAERYONG_MODE", "ok")
+    ok_payload = inspect_global_tools.inspect_global(
+        str(tmp_path), 5.0, components=("haeryong",), host="agy"
+    )
+    haeryong = ok_payload["tools"]["haeryong"]
+    assert haeryong["status"] == "installed"
+    assert haeryong["cli"]["version"] == "0.1.0"
+    assert haeryong["cli"]["version_supported"] is True
+    assert haeryong["reported_skill_version"] == "1.2.0"
+    assert haeryong["reported_skill_sha256"] == expected_sha
+    assert haeryong["paired_skill"]["status"] == "configured"
+    assert haeryong["skill_pairing"]["status"] == "matched"
+    assert haeryong["skill_pairing"]["matches"] is True
+    assert haeryong["service"]["status"] == "stopped"
+    assert haeryong["service"]["running"] is False
+    assert haeryong["skill_size_diagnostics"]["advisory_only"] is True
+    assert haeryong["skill_size_diagnostics"]["approaching_24000_bytes"] is True
+    assert (
+        haeryong["skill_size_diagnostics"]["zcode_metadata_budget_20000_chars"]
+        == 20_000
+    )
+
+    monkeypatch.setenv("FAKE_HAERYONG_MODE", "mismatch")
+    mismatch_payload = inspect_global_tools.inspect_global(
+        str(tmp_path), 5.0, components=("haeryong",), host="agy"
+    )
+    mismatch = mismatch_payload["tools"]["haeryong"]
+    assert mismatch["status"] == "installed"
+    assert mismatch["paired_skill"]["status"] == "configured"
+    assert mismatch["skill_pairing"]["status"] == "mismatch"
+    assert mismatch["skill_pairing"]["matches"] is False
+    assert mismatch["service"]["status"] == "not_configured"
+    assert (skill_dir / "SKILL.md").read_text(encoding="utf-8") == skill_content
+
+    for bad_mode in ("bad_target", "envelope_error"):
+        monkeypatch.setenv("FAKE_HAERYONG_MODE", bad_mode)
+        bad_payload = inspect_global_tools.inspect_global(
+            str(tmp_path), 5.0, components=("haeryong",), host="agy"
+        )
+        assert bad_payload["tools"]["haeryong"]["status"] == "degraded"
+        assert bad_payload["tools"]["haeryong"]["cli"]["version"] is None
+
+
+def test_stack_diagram_19_file_tree_prereqs_shadowing_and_size_diagnostics(
+    tmp_path: Path, monkeypatch
+) -> None:
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+
+    skill_dir = home / ".agents/skills/stack-diagram"
+    assert len(inspector.STACK_DIAGRAM_SKILL_FILES) == 19
+    for rel in inspector.STACK_DIAGRAM_SKILL_FILES:
+        target = skill_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if rel == "SKILL.md":
+            target.write_text(
+                "---\nname: stack-diagram\ndescription: Build architecture stack diagrams.\nlicense: MIT\n---\n# Body\n",
+                encoding="utf-8",
+            )
+        else:
+            target.write_bytes(b"fixture")
+
+    # Missing python3 must be reported independently without degrading agent_skill
+    with mock.patch.object(inspector.shutil, "which", return_value=None):
+        payload = inspect_global_tools.inspect_global(
+            str(tmp_path), 5.0, components=("stack-diagram",), host="agy"
+        )
+    sd = payload["tools"]["stack-diagram"]
+    assert sd["status"] == "configured"
+    assert sd["installed"] is True
+    assert sd["agent_skill"]["status"] == "configured"
+    assert len(sd["agent_skill"]["installations"][0]["files"]) == 19
+    assert sd["runtime_prerequisites"]["python"]["installed"] is False
+    assert sd["runtime_prerequisites"]["playwright"]["optional"] is True
+    assert sd["runtime_prerequisites"]["playwright"]["status"] == "unverifiable"
+    assert sd["skill_size_diagnostics"]["advisory_only"] is True
+    assert sd["skill_size_diagnostics"]["present"] is True
+    assert sd["skill_size_diagnostics"]["approaching_24000_bytes"] is False
+    assert payload["skill_shadowing"]["status"] == "clean"
+
+    # Sibling dot-directory collision degrades stack-diagram and surfaces in skill_shadowing
+    shadow = home / ".agents/skills/.stack-diagram-backup"
+    shadow.mkdir(parents=True)
+    (shadow / "SKILL.md").write_text(
+        "---\nname: stack-diagram\ndescription: Shadow copy.\n---\n", encoding="utf-8"
+    )
+    with mock.patch.object(inspector.shutil, "which", return_value=None):
+        shadowed = inspect_global_tools.inspect_global(
+            str(tmp_path), 5.0, components=("stack-diagram",), host="agy"
+        )
+    assert shadowed["tools"]["stack-diagram"]["status"] == "degraded"
+    assert shadowed["skill_shadowing"]["status"] == "degraded"
+    assert any(
+        item["name"] == "stack-diagram"
+        for item in shadowed["skill_shadowing"]["collisions"]
+    )
+    (shadow / "SKILL.md").unlink()
+    shadow.rmdir()
+
+    # Missing one of the 19 required files degrades stack-diagram
+    (skill_dir / "assets/fonts/README.md").unlink()
+    with mock.patch.object(inspector.shutil, "which", return_value=None):
+        incomplete = inspect_global_tools.inspect_global(
+            str(tmp_path), 5.0, components=("stack-diagram",), host="agy"
+        )
+    assert incomplete["tools"]["stack-diagram"]["status"] == "degraded"
+
+
+def test_stack_diagram_prereq_branches_and_unscoped_skip(
+    tmp_path: Path, monkeypatch
+) -> None:
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+
+    # Unscoped absent stack-diagram skips spawning python3
+    with mock.patch.object(
+        inspector.shutil,
+        "which",
+        side_effect=AssertionError(
+            "unscoped absent stack-diagram must not probe python3"
+        ),
+    ):
+        skipped = inspect_global_tools.inspect_global_stack_diagram(
+            inspector, Path("/"), 2.0, explicitly_selected=False
+        )
+    assert skipped["status"] == "missing"
+    assert skipped["runtime_prerequisites"]["python"]["installed"] is None
+    assert skipped["runtime_prerequisites"]["python"]["supported"] is None
+    assert (
+        skipped["runtime_prerequisites"]["python"]["probe"]["reason"]
+        == "skill_not_installed"
+    )
+    assert skipped["runtime_prerequisites"]["playwright"]["status"] == "not_checked"
+    assert (
+        skipped["runtime_prerequisites"]["playwright"]["probe"]["reason"]
+        == "skill_not_installed"
+    )
+
+    # Unsupported Python <3.9 skips playwright with python_unsupported
+    with (
+        mock.patch.object(inspector.shutil, "which", return_value="/fake/python3"),
+        mock.patch.object(
+            inspector,
+            "json_probe",
+            return_value={
+                "attempted": True,
+                "ok": True,
+                "exit_code": 0,
+                "timed_out": False,
+                "result": {"version": "3.8.18", "major": 3, "minor": 8, "micro": 18},
+            },
+        ),
+    ):
+        old_py = inspect_global_tools._stack_diagram_runtime_prerequisites(
+            inspector, Path("/"), 2.0
+        )
+    assert old_py["python"]["installed"] is True
+    assert old_py["python"]["version"] == "3.8.18"
+    assert old_py["python"]["supported"] is False
+    assert old_py["playwright"]["status"] == "unverifiable"
+    assert old_py["playwright"]["probe"]["reason"] == "python_unsupported"
+
+    # Python >=3.9 with Playwright installed: available / playwright_only / unverifiable (=0) / not_installed
+    py_ok = {
+        "attempted": True,
+        "ok": True,
+        "exit_code": 0,
+        "timed_out": False,
+        "result": {"version": "3.12.4", "major": 3, "minor": 12, "micro": 4},
+    }
+    pw_yes = {
+        "attempted": True,
+        "ok": True,
+        "exit_code": 0,
+        "timed_out": False,
+        "result": {"installed": True},
+    }
+    pw_no = {
+        "attempted": True,
+        "ok": True,
+        "exit_code": 0,
+        "timed_out": False,
+        "result": {"installed": False},
+    }
+
+    cache_with_chromium = tmp_path / "pw-cache-ok"
+    (cache_with_chromium / "chromium-1234").mkdir(parents=True)
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(cache_with_chromium))
+    with (
+        mock.patch.object(inspector.shutil, "which", return_value="/fake/python3"),
+        mock.patch.object(inspector, "json_probe", side_effect=[py_ok, pw_yes]),
+    ):
+        avail = inspect_global_tools._stack_diagram_runtime_prerequisites(
+            inspector, Path("/"), 2.0
+        )
+    assert avail["python"]["supported"] is True
+    assert avail["playwright"]["installed"] is True
+    assert avail["playwright"]["chromium_available"] is True
+    assert avail["playwright"]["status"] == "available"
+
+    empty_cache = tmp_path / "pw-cache-empty"
+    empty_cache.mkdir()
+    # Populate default cache under HOME to verify PLAYWRIGHT_BROWSERS_PATH override does not fall through
+    (home / "Library/Caches/ms-playwright/chromium-9999").mkdir(parents=True)
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(empty_cache))
+    with (
+        mock.patch.object(inspector.shutil, "which", return_value="/fake/python3"),
+        mock.patch.object(inspector, "json_probe", side_effect=[py_ok, pw_yes]),
+    ):
+        pw_only = inspect_global_tools._stack_diagram_runtime_prerequisites(
+            inspector, Path("/"), 2.0
+        )
+    assert pw_only["playwright"]["installed"] is True
+    assert pw_only["playwright"]["chromium_available"] is False
+    assert pw_only["playwright"]["status"] == "playwright_only"
+
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "0")
+    with (
+        mock.patch.object(inspector.shutil, "which", return_value="/fake/python3"),
+        mock.patch.object(inspector, "json_probe", side_effect=[py_ok, pw_yes]),
+    ):
+        unverif = inspect_global_tools._stack_diagram_runtime_prerequisites(
+            inspector, Path("/"), 2.0
+        )
+    assert unverif["playwright"]["installed"] is True
+    assert unverif["playwright"]["chromium_available"] is None
+    assert unverif["playwright"]["status"] == "unverifiable"
+
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    with (
+        mock.patch.object(inspector.shutil, "which", return_value="/fake/python3"),
+        mock.patch.object(inspector, "json_probe", side_effect=[py_ok, pw_no]),
+    ):
+        not_inst = inspect_global_tools._stack_diagram_runtime_prerequisites(
+            inspector, Path("/"), 2.0
+        )
+    assert not_inst["playwright"]["installed"] is False
+    assert not_inst["playwright"]["chromium_available"] is False
+    assert not_inst["playwright"]["status"] == "not_installed"
+
+
+def test_external_skill_size_diagnostics_frontmatter_and_thresholds(
+    tmp_path: Path,
+) -> None:
+    # Absent SKILL.md
+    absent_dir = tmp_path / "absent"
+    absent_dir.mkdir()
+    absent = inspect_global_tools.inspect_external_skill_size_diagnostics(absent_dir)
+    assert absent["advisory_only"] is True
+    assert absent["present"] is False
+    assert absent["exceeds_24000_bytes"] is None
+    assert absent["within_zcode_metadata_budget"] is None
+
+    # Symlinked SKILL.md rejected safely
+    real_file = tmp_path / "real.md"
+    real_file.write_text("---\nname: x\ndescription: real\n---\n", encoding="utf-8")
+    sym_dir = tmp_path / "sym"
+    sym_dir.mkdir()
+    (sym_dir / "SKILL.md").symlink_to(real_file)
+    assert (
+        inspect_global_tools.inspect_external_skill_size_diagnostics(sym_dir)["present"]
+        is False
+    )
+
+    # Block scalar (|)
+    block_dir = tmp_path / "block"
+    block_dir.mkdir()
+    (block_dir / "SKILL.md").write_text(
+        "---\nname: test\ndescription: |\n  First block line.\n  Second block line.\nlicense: MIT\n---\nBody\n",
+        encoding="utf-8",
+    )
+    block_diag = inspect_global_tools.inspect_external_skill_size_diagnostics(block_dir)
+    assert block_diag["description_chars"] == len(
+        "First block line. Second block line."
+    )
+    assert block_diag["approaching_24000_bytes"] is False
+    assert block_diag["exceeds_24000_bytes"] is False
+    assert block_diag["within_zcode_metadata_budget"] is True
+
+    # Multi-line plain indented description
+    plain_dir = tmp_path / "plain"
+    plain_dir.mkdir()
+    (plain_dir / "SKILL.md").write_text(
+        "---\nname: test\ndescription: Plain line one\n  plain line two\nlicense: MIT\n---\nBody\n",
+        encoding="utf-8",
+    )
+    plain_diag = inspect_global_tools.inspect_external_skill_size_diagnostics(plain_dir)
+    assert plain_diag["description_chars"] == len("Plain line one plain line two")
+
+    # Quoted scalar + approaching (>=18,000 B) vs exceeds (>24,000 B) + >20,000 char description
+    quoted_dir = tmp_path / "quoted"
+    quoted_dir.mkdir()
+    (quoted_dir / "SKILL.md").write_text(
+        '---\nname: test\ndescription: "Quoted description"\n---\n' + ("x" * 18_500),
+        encoding="utf-8",
+    )
+    q_diag = inspect_global_tools.inspect_external_skill_size_diagnostics(quoted_dir)
+    assert q_diag["description_chars"] == len("Quoted description")
+    assert q_diag["approaching_24000_bytes"] is True
+    assert q_diag["exceeds_24000_bytes"] is False
+    assert q_diag["within_zcode_metadata_budget"] is True
+
+    huge_dir = tmp_path / "huge"
+    huge_dir.mkdir()
+    (huge_dir / "SKILL.md").write_text(
+        f"---\nname: test\ndescription: {'d' * 20_005}\n---\n" + ("y" * 25_000),
+        encoding="utf-8",
+    )
+    huge_diag = inspect_global_tools.inspect_external_skill_size_diagnostics(huge_dir)
+    assert huge_diag["approaching_24000_bytes"] is True
+    assert huge_diag["exceeds_24000_bytes"] is True
+    assert huge_diag["within_zcode_metadata_budget"] is False
+    assert huge_diag["description_exceeds_1024_chars"] is True
+
+    # Folded (>), strip (|-), indent indicator (|2), and multi-line quoted continuations
+    for name, yaml_desc, expected_text in (
+        ("folded", ">\n  Folded one.\n  Folded two.", "Folded one. Folded two."),
+        ("strip", "|-\n  Strip one.\n  Strip two.", "Strip one. Strip two."),
+        ("indent2", "|2\n  Indent one.\n  Indent two.", "Indent one. Indent two."),
+        (
+            "quoted_multi",
+            '"Quoted line one\n  quoted line two"',
+            "Quoted line one quoted line two",
+        ),
+    ):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: {yaml_desc}\n---\nBody\n",
+            encoding="utf-8",
+        )
+        diag = inspect_global_tools.inspect_external_skill_size_diagnostics(d)
+        assert diag["description_chars"] == len(expected_text)
+        assert diag["description_exceeds_1024_chars"] is False
+
+    # Exact 1024 vs 1025 description_exceeds_1024_chars boundary
+    for length, expected_exceeds in ((1024, False), (1025, True)):
+        bdir = tmp_path / f"desc_{length}"
+        bdir.mkdir()
+        (bdir / "SKILL.md").write_text(
+            f"---\nname: b\ndescription: {'a' * length}\n---\nBody\n",
+            encoding="utf-8",
+        )
+        bdiag = inspect_global_tools.inspect_external_skill_size_diagnostics(bdir)
+        assert bdiag["description_chars"] == length
+        assert bdiag["description_exceeds_1024_chars"] is expected_exceeds
+
+    # Invalid UTF-8 bytes in body must not inflate body_bytes via replacement chars
+    bad_utf8_dir = tmp_path / "bad_utf8"
+    bad_utf8_dir.mkdir()
+    front_bytes = b"---\nname: raw\ndescription: Raw bytes\n---\n"
+    raw_body = b"abc\xff\xfe\xfd"
+    (bad_utf8_dir / "SKILL.md").write_bytes(front_bytes + raw_body)
+    utf8_diag = inspect_global_tools.inspect_external_skill_size_diagnostics(
+        bad_utf8_dir
+    )
+    assert utf8_diag["total_bytes"] == len(front_bytes) + len(raw_body)
+    assert utf8_diag["body_bytes"] == len(raw_body)
+    assert utf8_diag["body_bytes"] <= utf8_diag["total_bytes"]
+
+
+def test_unscoped_inspect_global_skips_stack_diagram_python_probe_end_to_end(
+    tmp_path: Path, monkeypatch
+) -> None:
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
+    (tmp_path / "empty-bin").mkdir()
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+
+    real_which = inspector.shutil.which
+
+    def forbid_python3(cmd: str, *args, **kwargs):
+        if cmd == "python3":
+            raise AssertionError("unscoped absent stack-diagram must not probe python3")
+        return real_which(cmd, *args, **kwargs)
+
+    with (
+        mock.patch.object(inspector.shutil, "which", side_effect=forbid_python3),
+        mock.patch.object(
+            inspect_global_tools,
+            "inspect_host_companions",
+            return_value={"agy": []},
+        ),
+    ):
+        payload = inspect_global_tools.inspect_global(str(tmp_path), 5.0, host="agy")
+    sd = payload["tools"]["stack-diagram"]
+    assert sd["status"] == "missing"
+    assert sd["runtime_prerequisites"]["python"]["probe"]["reason"] == (
+        "skill_not_installed"
+    )
+    assert sd["runtime_prerequisites"]["playwright"]["status"] == "not_checked"
+
+
+def test_haeryong_service_status_and_pairing_edge_branches() -> None:
+    inspector = inspect_global_tools.load_inspector()
+    base_cli = {
+        "installed": True,
+        "validated_executable": "/fake/haeryong",
+        "identity_stable": True,
+        "version_supported": True,
+        "reported_skill_version": "1.2.0",
+        "reported_skill_sha256": "b" * 64,
+    }
+
+    # identity_stable=False -> executable_unsafe
+    unsafe = inspect_global_tools._haeryong_service_status(
+        inspector, {**base_cli, "identity_stable": False}, Path("/"), 2.0
+    )
+    assert unsafe["status"] == "executable_unsafe"
+    assert unsafe["probe"]["reason"] == "executable_unsafe"
+
+    # unsupported_version -> skipped
+    unsup = inspect_global_tools._haeryong_service_status(
+        inspector, {**base_cli, "version_supported": False}, Path("/"), 2.0
+    )
+    assert unsup["status"] == "unsupported_version"
+    assert unsup["probe"]["reason"] == "unsupported_version"
+
+    # running / stopped / observed
+    for payload, expected_status, expected_running in (
+        (
+            {
+                "data": {"installed": True, "running": True},
+                "error": None,
+                "request_id": "r1",
+            },
+            "running",
+            True,
+        ),
+        (
+            {
+                "data": {"installed": True, "running": False},
+                "error": None,
+                "request_id": "r2",
+            },
+            "stopped",
+            False,
+        ),
+        (
+            {
+                "data": {"installed": True, "running": "unknown"},
+                "error": None,
+                "request_id": "r3",
+            },
+            "observed",
+            None,
+        ),
+    ):
+        with mock.patch.object(
+            inspector,
+            "json_probe",
+            return_value={
+                "attempted": True,
+                "ok": True,
+                "exit_code": 0,
+                "timed_out": False,
+                "result": payload,
+            },
+        ):
+            res = inspect_global_tools._haeryong_service_status(
+                inspector, base_cli, Path("/"), 2.0
+            )
+        assert res["status"] == expected_status
+        assert res["running"] is expected_running
+
+    # Timeout and non-JSON (result=None) -> unavailable without invalid_envelope
+    for probe_payload in (
+        {
+            "attempted": True,
+            "ok": False,
+            "exit_code": None,
+            "timed_out": True,
+            "result": None,
+        },
+        {
+            "attempted": True,
+            "ok": False,
+            "exit_code": 1,
+            "timed_out": False,
+            "result": None,
+        },
+    ):
+        with mock.patch.object(inspector, "json_probe", return_value=probe_payload):
+            res = inspect_global_tools._haeryong_service_status(
+                inspector, base_cli, Path("/"), 2.0
+            )
+        assert res["status"] == "unavailable"
+        assert res.get("error_code") != "invalid_envelope"
+        assert res["probe"].get("error_code") != "invalid_envelope"
+
+    # Exit-0 malformed envelope, exit-0 non-JSON (invalid_json), and non-dict error -> invalid_response
+    for probe_payload, expected_err in (
+        (
+            {
+                "attempted": True,
+                "ok": True,
+                "exit_code": 0,
+                "timed_out": False,
+                "result": {"unexpected": True},
+            },
+            "invalid_envelope",
+        ),
+        (
+            {
+                "attempted": True,
+                "ok": False,
+                "exit_code": 0,
+                "timed_out": False,
+                "error_code": "invalid_json",
+                "result": None,
+            },
+            "invalid_json",
+        ),
+        (
+            {
+                "attempted": True,
+                "ok": False,
+                "exit_code": 1,
+                "timed_out": False,
+                "result": {"data": None, "error": "bad", "request_id": "r-bad"},
+            },
+            "haeryong_error",
+        ),
+    ):
+        with mock.patch.object(inspector, "json_probe", return_value=probe_payload):
+            malformed = inspect_global_tools._haeryong_service_status(
+                inspector, base_cli, Path("/"), 2.0
+            )
+        assert malformed["status"] == "invalid_response"
+        assert malformed["error_code"] == expected_err
+        assert malformed["probe"]["ok"] is False
+
+    # Valid Haeryong error envelope -> not_configured with preserved error_code
+    with mock.patch.object(
+        inspector,
+        "json_probe",
+        return_value={
+            "attempted": True,
+            "ok": False,
+            "exit_code": 1,
+            "timed_out": False,
+            "result": {
+                "data": None,
+                "error": {"code": "PROFILE_NOT_FOUND", "message": "missing"},
+                "request_id": "r-nf",
+            },
+        },
+    ):
+        not_conf = inspect_global_tools._haeryong_service_status(
+            inspector, base_cli, Path("/"), 2.0
+        )
+    assert not_conf["status"] == "not_configured"
+    assert not_conf["error_code"] == "PROFILE_NOT_FOUND"
+    assert not_conf["probe"]["ok"] is False
+
+    # _haeryong_skill_pairing skill_missing
+    pairing = inspect_global_tools._haeryong_skill_pairing(
+        base_cli,
+        {
+            "canonical_path": "/home/.agents/skills/use-haeryong",
+            "status": "missing",
+            "installations": [],
+        },
+    )
+    assert pairing["status"] == "skill_missing"
+    assert pairing["matches"] is None
+    assert pairing["observed_skill_sha256"] is None

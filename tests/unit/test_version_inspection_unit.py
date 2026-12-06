@@ -438,7 +438,7 @@ def test_herdr_zcode_comparison_failure_preserves_both_observations_and_siblings
     report = versions.report()
     rows = {row["name"]: row for row in report["components"]}
     assert report["schema"] == "aquarium-version-report/v1"
-    assert len(rows) == 15
+    assert len(rows) == 17
     assert rows["herdr-zcode"] == {
         "name": "herdr-zcode",
         "repository": "https://github.com/irootkernel/herdr-zcode",
@@ -552,14 +552,14 @@ def test_offline_and_partial_report(monkeypatch):
         versions, "latest", lambda _: pytest.fail("offline contacted network")
     )
     report = versions.report(offline=True)
-    assert len(report["components"]) == 15
+    assert len(report["components"]) == 17
     assert all(
         row["latest"]["status"] == "not_requested" for row in report["components"]
     )
     monkeypatch.setattr(
         versions, "latest", lambda _: {"status": "lookup_failed", "version": None}
     )
-    assert len(versions.report()["components"]) == 15
+    assert len(versions.report()["components"]) == 17
 
 
 def test_cli_offline_with_empty_path_does_not_write(tmp_path):
@@ -716,7 +716,7 @@ def test_local_inspection_failure_keeps_other_rows(monkeypatch, error):
     )
     report = versions.report(offline=True)
     rows = {row["name"]: row for row in report["components"]}
-    assert len(rows) == 15
+    assert len(rows) == 17
     assert rows["humanizer"]["local"]["status"] == "inspection_failed"
     assert rows["im-not-ai"]["local"]["status"] == "not_installed"
     assert "private-path" not in json.dumps(report)
@@ -884,3 +884,206 @@ def test_local_plugin_checks_all_present_host_manifests_and_fails_closed(tmp_pat
     symlinked = versions.local_plugin(tmp_path)
     assert symlinked["status"] == "invalid_metadata"
     assert symlinked["version"] is None
+
+
+@pytest.mark.parametrize(
+    "payload,expected_status,expected_version",
+    [
+        (
+            {
+                "data": {
+                    "binary": "0.1.0",
+                    "target": "darwin/arm64",
+                    "skill": "1.2.0",
+                    "skill_sha256": "a" * 64,
+                },
+                "error": None,
+                "request_id": "req-1",
+            },
+            "observed",
+            "0.1.0",
+        ),
+        (
+            {
+                "data": {"binary": "0.1.1", "target": "darwin/arm64"},
+                "error": None,
+                "request_id": "req-2",
+                "warnings": ["additive"],
+            },
+            "observed",
+            "0.1.1",
+        ),
+        (
+            {
+                "data": {"version": "0.1.0", "target": "darwin/arm64"},
+                "error": None,
+                "request_id": "req-no-binary",
+            },
+            "invalid_response",
+            None,
+        ),
+        (
+            {
+                "data": {"binary": "0.1.0", "target": "linux/amd64"},
+                "error": None,
+                "request_id": "req-wrong-target",
+            },
+            "invalid_response",
+            None,
+        ),
+        (
+            {
+                "data": {"binary": "0.1.0", "target": "darwin/arm64"},
+                "error": {"code": "ERR", "message": "failed"},
+                "request_id": "req-error",
+            },
+            "invalid_response",
+            None,
+        ),
+        (
+            {
+                "data": {"binary": "0.1.0", "target": "darwin/arm64"},
+                "error": None,
+            },
+            "invalid_response",
+            None,
+        ),
+    ],
+)
+def test_local_cli_haeryong_envelope_parsing(
+    tmp_path, monkeypatch, payload, expected_status, expected_version
+):
+    fake = tmp_path / "haeryong"
+    fake.touch()
+    fake.chmod(0o755)
+    monkeypatch.setattr(
+        versions.shutil, "which", lambda name: str(fake) if name == "haeryong" else None
+    )
+    monkeypatch.setattr(
+        versions.subprocess,
+        "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(
+            args, 0, json.dumps(payload), ""
+        ),
+    )
+    result = versions.local_cli("haeryong")
+    assert result["status"] == expected_status
+    assert result["version"] == expected_version
+
+
+def test_local_skills_stack_diagram_without_frontmatter_version(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.setattr(versions.Path, "home", lambda: tmp_path)
+    assert versions.local_skills("stack-diagram")["status"] == "not_installed"
+    skill_md = tmp_path / ".agents/skills/stack-diagram/SKILL.md"
+    skill_md.parent.mkdir(parents=True)
+    skill_md.write_text(
+        "---\nname: stack-diagram\ndescription: Diagrams\nlicense: MIT\n---\n",
+        encoding="utf-8",
+    )
+    result = versions.local_skills("stack-diagram")
+    assert result["status"] == "version_unverifiable"
+    assert result["version"] is None
+    assert len(result["installations"]) == 1
+
+
+@pytest.mark.parametrize(
+    "payload,expected_ok,expected_error",
+    [
+        ("not-a-dict", False, "invalid_envelope"),
+        ([], False, "invalid_envelope"),
+        ({"data": {}, "error": None}, False, "invalid_envelope"),
+        ({"data": {}, "request_id": "r1"}, False, "invalid_envelope"),
+        ({"data": {}, "error": None, "request_id": ""}, False, "invalid_request_id"),
+        ({"data": {}, "error": None, "request_id": 123}, False, "invalid_request_id"),
+        (
+            {"data": {}, "error": None, "request_id": "r1", "extra": 1},
+            False,
+            "invalid_envelope",
+        ),
+        (
+            {"data": {}, "error": None, "request_id": "r1", "warnings": "bad"},
+            False,
+            "invalid_warnings",
+        ),
+        (
+            {"data": None, "error": "plain-error", "request_id": "r1"},
+            False,
+            "haeryong_error",
+        ),
+        (
+            {"data": None, "error": {"code": "E_FAIL"}, "request_id": "r1"},
+            False,
+            "E_FAIL",
+        ),
+        (
+            {"data": "not-dict", "error": None, "request_id": "r1"},
+            False,
+            "invalid_data",
+        ),
+        (
+            {
+                "data": {"binary": "0.1.0", "target": "darwin/arm64"},
+                "error": None,
+                "request_id": "r1",
+                "warnings": ["w1"],
+            },
+            True,
+            None,
+        ),
+    ],
+)
+def test_parse_haeryong_envelope_direct(payload, expected_ok, expected_error):
+    ok, data, error = versions.parsers.parse_haeryong_envelope(payload)
+    assert ok is expected_ok
+    assert error == expected_error
+    assert (data is not None) is expected_ok
+
+
+@pytest.mark.parametrize(
+    "payload,expected_binary",
+    [
+        (
+            {
+                "data": {"binary": "0.1.0", "target": "darwin/arm64"},
+                "error": None,
+                "request_id": "r1",
+                "warnings": ["additive"],
+            },
+            "0.1.0",
+        ),
+        (
+            {
+                "data": {"binary": 123, "target": "darwin/arm64"},
+                "error": None,
+                "request_id": "r1",
+            },
+            None,
+        ),
+        (
+            {
+                "data": {"target": "darwin/arm64"},
+                "error": None,
+                "request_id": "r1",
+            },
+            None,
+        ),
+        (
+            {
+                "data": {"binary": "0.1.0", "target": "linux/amd64"},
+                "error": None,
+                "request_id": "r1",
+            },
+            None,
+        ),
+        ("not-a-dict", None),
+    ],
+)
+def test_haeryong_version_from_envelope_direct(payload, expected_binary):
+    parsed = versions.parsers.haeryong_version_from_envelope(payload)
+    if expected_binary is None:
+        assert parsed is None
+    else:
+        assert parsed is not None
+        assert parsed["binary"] == expected_binary
+        assert parsed["target"] == "darwin/arm64"

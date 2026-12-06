@@ -59,6 +59,7 @@ REPOSITORIES = {
             "sorage",
             "podway",
             "haepari",
+            "haeryong",
         )
     },
     "herdr": "herdrdev/herdr",
@@ -67,12 +68,14 @@ REPOSITORIES = {
     "deslop": "cursor/plugins",
     "humanizer": "blader/humanizer",
     "im-not-ai": "epoko77-ai/im-not-ai",
+    "stack-diagram": "caru-ini/stack-diagram",
 }
 SKILLS = {
     "lora": ("lore-commits", "lore-query"),
     "deslop": ("deslop",),
     "humanizer": ("humanizer",),
     "im-not-ai": ("humanize-korean",),
+    "stack-diagram": ("stack-diagram",),
 }
 
 
@@ -193,22 +196,26 @@ def local_cli(name):
             value = valid_version(match.group(1)) if match else None
         else:
             payload = json.loads(probe.stdout)
-            if name == "haepari":
-                payload = (
-                    payload.get("data", {})
-                    if payload.get("ok") is True
-                    and payload.get("schema") == "haepari.envelope/v1"
-                    and payload.get("operation") == "version"
-                    else {}
-                )
-            value = parsers.version_from_probe({"result": payload})
-            if (
-                name == "podway"
-                and payload.get("name") != "podway"
-                or name != "haepari"
-                and payload.get("name", name) != name
-            ):
-                value = None
+            if name == "haeryong":
+                parsed = parsers.haeryong_version_from_envelope(payload)
+                value = valid_version(parsed["binary"]) if parsed else None
+            else:
+                if name == "haepari":
+                    payload = (
+                        payload.get("data", {})
+                        if payload.get("ok") is True
+                        and payload.get("schema") == "haepari.envelope/v1"
+                        and payload.get("operation") == "version"
+                        else {}
+                    )
+                value = parsers.version_from_probe({"result": payload})
+                if (
+                    name == "podway"
+                    and payload.get("name") != "podway"
+                    or name != "haepari"
+                    and payload.get("name", name) != name
+                ):
+                    value = None
         return {
             **result,
             "status": "observed" if value else "invalid_response",

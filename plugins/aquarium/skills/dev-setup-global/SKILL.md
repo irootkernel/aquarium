@@ -1,6 +1,6 @@
 ---
 name: dev-setup-global
-description: "Diagnose, install, and update supported user-global development tools and integrations. Excludes Aquarium plugin installation or updates. Use when the user invokes $aquarium:dev-setup-global or a workflow reports a missing global CLI, paired skill, global MCP registration, service, Lore, Deslop, Humanizer, im-not-ai, or Ouroboros component. Use $aquarium:dev-setup for repository-local configuration."
+description: "Diagnose, install, and update supported user-global development tools and integrations. Excludes Aquarium plugin installation or updates. Use when the user invokes $aquarium:dev-setup-global or a workflow reports a missing global CLI, paired skill, global MCP registration, service, Haeryong, stack-diagram, Lore, Deslop, Humanizer, im-not-ai, or Ouroboros component. Use $aquarium:dev-setup for repository-local configuration."
 disable-model-invocation: true
 ---
 
@@ -58,8 +58,8 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
   [project toolchains](../../references/project-toolchains.md); verify those
   against the selected installed binary without imposing a fixed version floor.
 
-- Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, and Haepari user-global CLIs.
-- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `start-exchange`, `join-exchange`, `use-podway`, `create-podway-procedure`, `use-haepari`, `lore-commits`, `lore-query`, `deslop`, `humanizer`, and `humanize-korean` under `~/.agents/skills` (all `17` canonical trusted global skills; linked via absolute symlinks under `$CLAUDE_CONFIG_DIR/skills/` for `--host claude`).
+- Sanho, Dolgorae, Mulgae, herdr-zcode, Gaori, Sorage, Podway, Haepari, and Haeryong user-global CLIs.
+- `use-sanho`, `use-dolgorae`, `use-mulgae`, `use-herdr-zcode`, `use-gaori`, `use-gaori-status`, `use-sorage`, `start-exchange`, `join-exchange`, `use-podway`, `create-podway-procedure`, `use-haepari`, `use-haeryong`, `lore-commits`, `lore-query`, `deslop`, `humanizer`, `humanize-korean`, and `stack-diagram` under `~/.agents/skills` (all `19` canonical trusted global skills; linked via absolute symlinks under `$CLAUDE_CONFIG_DIR/skills/` for `--host claude` whenever installed, while absent optional canonical skills report `not_installed`).
 - Host-scoped global MCP registrations (Mulgae, Gaori, Sorage, and Ouroboros) and Codex `[features].hooks`.
 - Host-scoped required companions (`host_companions`, excluding Aquarium itself): `agy-fast` and `gemini-frontend-design` for `--host agy`; extensible empty `[]` slots for `claude`, `codex`, and `zcode`. Keep `herdr-zcode` in the shared global tool set.
 - Podway's single Direct CLI identity and Sorage's minimal user-global initialization.
@@ -67,11 +67,13 @@ If a freshness lookup, download, validation, or comparison fails, report `freshn
 - The `aquarium-python` shared virtual environment. Diagnose it by default and include it as a direct prerequisite of scoped Podway setup. Prepare it once for a setup bundle before manifest normalization.
 - The `aquarium-status` user-global reporter runtime bundled with Aquarium. Diagnose it by default. Install, update, or repair its private hash-pinned runtime and launcher only after a separate exact approval. It is setup-recording infrastructure, not a bundle manifest tool and not part of production-binary readiness.
 - Haepari's shared per-user release controller and capacity-one VM resource: the controller is selected only through its explicit `HAEPARI_HOME` root, its readiness is separate from CLI, paired-skill, and resource readiness, and registration or service installation stays with Haepari's native authority. Haepari is optional like Dolgorae and Sanho.
-- Aquarium production-binary readiness requires supported global Podway, Mulgae, and Gaori executables and fails closed when any is missing. Dolgorae, Sanho, and Haepari remain optional and are excluded from this baseline.
+- Haeryong (`--component haeryong`, optional, no MCP): Apple Silicon headless archive (`>=v0.1.0`, `v0.1.x`) with double `SHA256SUMS` + `compatibility.json` + `haeryong version --json` envelope (`data.binary`/`data.skill_sha256`) pairing against `~/.agents/skills/use-haeryong`, upstream versioned-extract -> verified backup -> `service stop` -> new `service install` -> `service start` upgrade sequence, AI-OFF default, and report-only skill size / ZCode `skills.metadataBudget` diagnostics.
+- `stack-diagram` (`--component stack-diagram`, optional, no MCP): exact GitHub release tag (`>=v0.8.0`) + `inspect_skill_inventory.py --skill-path skills/stack-diagram` 19-file atomic copy into `~/.agents/skills/stack-diagram` (never `npx skills add`), independent read-only Python `>=3.9` and optional Playwright/Chromium prerequisite probes, and report-only skill size diagnostics.
+- Aquarium production-binary readiness requires supported global Podway, Mulgae, and Gaori executables and fails closed when any is missing. Dolgorae, Sanho, Haepari, Haeryong, and `stack-diagram` remain optional and are excluded from this baseline.
 
 Do not install provider CLIs, authenticate, read credentials, contact providers, transmit repository source, initialize repository workspaces, change project MCP, edit repository guidance, start tests or reviews, or invoke Ouroboros workflows.
 
-`aquarium-dev-setup-global-inspection.v12` exposes top-level `host`, `host_companions`, `skill_shadowing`, `host_skill_links`, `host_hooks`, `host_legacy_plugins`, and `backup_roots` alongside `tools`, while retaining multi-skill inventories and singular `paired_skill` aliases for Podway and Sorage:
+`aquarium-dev-setup-global-inspection.v13` (`18` components) exposes top-level `host`, `host_companions`, `skill_shadowing`, `host_skill_links`, `host_hooks`, `host_legacy_plugins`, and `backup_roots` alongside `tools`, while retaining multi-skill inventories and singular `paired_skill` aliases for Podway and Sorage:
 
 - For Podway, `tools.podway.paired_skills` exposes both trees (`use-podway`, `create-podway-procedure`). Verify the exact v0.2.19 commit, five and six file inventories, hashes and canonical targets independently of the selected supported CLI using the [catalog's Podway pins](../../references/tool-catalog.md#podway). Leave managed repository updates to `$aquarium:dev-setup`.
 - For Sorage (`v0.1.6+`), `tools.sorage.paired_skills` exposes `use-sorage`, `start-exchange`, and `join-exchange` with independent per-skill status visibility so missing Exchange skills do not hide healthy `cli` or `use-sorage` readiness. Select and copy only those three skill directories (`skills/use-sorage`, `skills/start-exchange`, `skills/join-exchange`) via `python3 -I <skill-directory>/scripts/inspect_skill_inventory.py --skill-path skills/<name>` against the selected `v0.1.6+` release tag commit, excluding orphan `skills/exchange-loop.md`, and install or update all three together under `--component sorage`. Reconnect Sorage MCP (`59` tools) after upgrades.
@@ -94,7 +96,7 @@ im-not-ai's `humanize-korean` skill uses the canonical shared path `~/.agents/sk
 
 In Plan Mode, perform local and network read-only diagnosis and return exact proposals without mutation. Defer Sorage doctor or initialization checks that may update its database or journal to execution mode.
 
-For Sorage in Plan Mode, run version-only inventory and native `preflight --json` only; defer doctor, initialization, matching-prior-binary backup/restore drills, and approved `v0.1.6+` `backup run --as-user` migration to execution mode under the [Sorage catalog](../../references/tool-catalog.md#sorage).
+For Sorage in Plan Mode, run version-only inventory and native `preflight --json` only; defer doctor, initialization, matching-prior-binary backup/restore drills, and approved `v0.1.6+` `backup run --as-user` migration to execution mode under the [Sorage catalog](../../references/tool-catalog.md#sorage). For Haeryong in Plan Mode, run only zero-write probes (`haeryong version --json`, `haeryong service status [--profile <name>] --json`, `haeryong status --json`, and canonical skill existence); defer `init`, service lifecycle, Browser Connect/auth pairing, backups, project/source mutations, and AI enablement to execution mode under the [Haeryong catalog](../../references/tool-catalog.md#haeryong).
 
 Before every persistent action:
 

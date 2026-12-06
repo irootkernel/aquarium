@@ -859,6 +859,7 @@ def observe_candidate(context):
                 "aquarium-dev-setup-global-inspection.v10",
                 "aquarium-dev-setup-global-inspection.v11",
                 "aquarium-dev-setup-global-inspection.v12",
+                "aquarium-dev-setup-global-inspection.v13",
             }:
                 global_tool = report.get("tools", {}).get("herdr-zcode", {})
         result = installed_helper(
@@ -868,7 +869,7 @@ def observe_candidate(context):
             report = payload.document(result.stdout.encode())
             version_observed = (
                 report.get("schema") == "aquarium-version-report/v1"
-                and len(report.get("components", [])) == 15
+                and len(report.get("components", [])) == 17
                 and any(
                     row.get("name") == "herdr-zcode"
                     and row["local"].get("status") == "observed"

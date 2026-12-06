@@ -136,7 +136,7 @@ failing cases require evidence. Manually unavailable cases remain
   relevant MCP discovery. Distinguish retained-only observations.
 - `herdr-zcode-installation` — capture the installed global skill and approval
   steps, the checksum, hardened version and Desktop receipts, strict skill
-  and offline version report (`aquarium-version-report/v1`, 15 rows).
+  and offline version report (`aquarium-version-report/v1`, 17 rows).
 - `retired-provider-migration` — on an authentic disposable Config v5 Codex
   pair, capture `config_provider_retired` and unchanged files. Remove retired
   providers, role routes and obsolete credential/fallback fields from

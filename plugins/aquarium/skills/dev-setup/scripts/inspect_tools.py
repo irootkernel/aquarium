@@ -28,7 +28,7 @@ except ModuleNotFoundError as error:
         raise
     yaml = None  # type: ignore[assignment]
 
-SCHEMA_VERSION = "aquarium-dev-setup-inspection.v28"
+SCHEMA_VERSION = "aquarium-dev-setup-inspection.v29"
 SUPPORTED_HOSTS = ("agy", "claude", "codex", "zcode")
 CANONICAL_TRUSTED_SKILLS = (
     "use-sanho",
@@ -43,11 +43,22 @@ CANONICAL_TRUSTED_SKILLS = (
     "use-podway",
     "create-podway-procedure",
     "use-haepari",
+    "use-haeryong",
     "lore-commits",
     "lore-query",
     "deslop",
     "humanizer",
     "humanize-korean",
+    "stack-diagram",
+)
+OPTIONAL_CANONICAL_SKILLS = frozenset(
+    {
+        "use-dolgorae",
+        "use-haepari",
+        "use-herdr-zcode",
+        "use-haeryong",
+        "stack-diagram",
+    }
 )
 AGY_GAORI_MCP_TIMEOUT_SEC = 1800
 ZCODE_MULGAE_MCP_TIMEOUT_MS = 7_501_000
@@ -200,6 +211,29 @@ SORAGE_JOIN_EXCHANGE_SKILL_FILES = (
     "references/exchange-loop.md",
 )
 HAEPARI_SKILL_FILES = ("SKILL.md",)
+HAERYONG_SKILL_FILES = ("SKILL.md",)
+STACK_DIAGRAM_SKILL_FILES = (
+    "SKILL.md",
+    "LICENSE",
+    "assets/fonts/Geist.woff2",
+    "assets/fonts/JetBrainsMono.woff2",
+    "assets/fonts/OFL-Geist.txt",
+    "assets/fonts/OFL-JetBrainsMono.txt",
+    "assets/fonts/README.md",
+    "assets/generic/browser.svg",
+    "assets/generic/device.svg",
+    "assets/generic/internet.svg",
+    "assets/generic/server.svg",
+    "assets/generic/user.svg",
+    "assets/template.html",
+    "references/geometry.md",
+    "references/tsx.md",
+    "scripts/build.py",
+    "scripts/fetch_icons.py",
+    "scripts/render_png.py",
+    "scripts/share.py",
+)
+HAERYONG_ENVELOPE_ALLOWED_KEYS = frozenset({"data", "error", "request_id", "warnings"})
 HAEPARI_CAPABILITIES = (
     "managed-execution/v1",
     "durable-observation/v1",
@@ -902,6 +936,73 @@ def supported_haepari_version(version: str | None) -> bool:
         return False
     match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
     return bool(match and int(match.group(1)) >= 0)
+
+
+def supported_haeryong_version(version: str | None) -> bool:
+    if not version:
+        return False
+    match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
+    return bool(match and int(match.group(1)) >= 0)
+
+
+def parse_haeryong_envelope(
+    payload: Any,
+) -> tuple[bool, dict[str, Any] | None, str | None]:
+    if not isinstance(payload, dict):
+        return False, None, "invalid_envelope"
+    keys = set(payload)
+    if (
+        not {"data", "error", "request_id"} <= keys
+        or not keys <= HAERYONG_ENVELOPE_ALLOWED_KEYS
+    ):
+        return False, None, "invalid_envelope"
+    request_id = payload.get("request_id")
+    if not isinstance(request_id, str) or not request_id.strip():
+        return False, None, "invalid_request_id"
+    if (
+        "warnings" in payload
+        and payload["warnings"] is not None
+        and not isinstance(payload["warnings"], list)
+    ):
+        return False, None, "invalid_warnings"
+    error = payload.get("error")
+    if error is not None:
+        if (
+            isinstance(error, dict)
+            and isinstance(error.get("code"), str)
+            and error["code"].strip()
+        ):
+            return False, None, error["code"].strip()
+        return False, None, "haeryong_error"
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return False, None, "invalid_data"
+    return True, data, None
+
+
+def haeryong_version_from_envelope(payload: Any) -> dict[str, str] | None:
+    ok, data, _ = parse_haeryong_envelope(payload)
+    if not ok or data is None:
+        return None
+    binary = data.get("binary")
+    target = data.get("target")
+    if (
+        not isinstance(binary, str)
+        or not CANONICAL_SEMVER.fullmatch(binary)
+        or target != "darwin/arm64"
+    ):
+        return None
+    result: dict[str, str] = {
+        "binary": normalized_version(binary) or binary,
+        "target": target,
+    }
+    skill = data.get("skill")
+    if isinstance(skill, str) and skill.strip():
+        result["skill"] = skill.strip()
+    skill_sha256 = data.get("skill_sha256")
+    if isinstance(skill_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", skill_sha256):
+        result["skill_sha256"] = skill_sha256
+    return result
 
 
 def supported_mulgae_go_version(version: str | None) -> bool:
@@ -1970,7 +2071,8 @@ def inspect_claude_skill_links() -> dict[str, Any]:
     skills: dict[str, dict[str, Any]] = {}
     for name in CANONICAL_TRUSTED_SKILLS:
         link_path = skills_dir / name
-        expected_target = str(canonical_root / name)
+        canonical_path = canonical_root / name
+        expected_target = str(canonical_path)
         raw_target: str | None = None
         is_abs: bool | None = None
         if link_path.is_symlink():
@@ -1992,6 +2094,12 @@ def inspect_claude_skill_links() -> dict[str, Any]:
                     state = "linked"
         elif link_path.exists():
             state = "regular_copy"
+        elif (
+            name in OPTIONAL_CANONICAL_SKILLS
+            and not canonical_path.exists()
+            and not canonical_path.is_symlink()
+        ):
+            state = "not_installed"
         else:
             state = "missing"
         skills[name] = {
@@ -2002,9 +2110,12 @@ def inspect_claude_skill_links() -> dict[str, Any]:
             "state": state,
             "backup_destination": str(backup_root),
         }
-    if all(entry["state"] == "linked" for entry in skills.values()):
+    active_states = [
+        entry["state"] for entry in skills.values() if entry["state"] != "not_installed"
+    ]
+    if active_states and all(state == "linked" for state in active_states):
         status = "configured"
-    elif all(entry["state"] == "missing" for entry in skills.values()):
+    elif active_states and all(state == "missing" for state in active_states):
         status = "missing"
     else:
         status = "degraded"
@@ -2990,6 +3101,117 @@ def inspect_haepari_cli(repository: Path, timeout_seconds: float) -> dict[str, A
         and tool["identity_stable"]
         and executable_digest_matches
         and valid_capabilities
+        else "degraded"
+    )
+    return tool
+
+
+def inspect_haeryong_cli(repository: Path, timeout_seconds: float) -> dict[str, Any]:
+    discovered = shutil.which("haeryong")
+    tool = base_tool("haeryong")
+    tool["version_supported"] = False
+    tool["platform"] = {
+        "system": platform.system(),
+        "machine": platform.machine(),
+        "supported": platform.system() == "Darwin"
+        and platform.machine() in {"arm64", "aarch64"},
+    }
+    tool["symlinked"] = bool(discovered and Path(discovered).is_symlink())
+    tool["regular_file"] = False
+    tool["safe_location"] = False
+    tool["arm64_macho"] = False
+    tool["executable_sha256"] = None
+    tool["validated_executable"] = None
+    tool["file_identity"] = None
+    tool["identity_stable"] = False
+    tool["reported_skill_version"] = None
+    tool["reported_skill_sha256"] = None
+    if not discovered:
+        tool["probes"]["version"] = skipped_probe("executable_missing")
+        return tool
+
+    executable = Path(discovered)
+    try:
+        executable_stat = executable.stat()
+        tool["regular_file"] = stat.S_ISREG(executable_stat.st_mode)
+        resolved_executable = executable.resolve()
+        home = Path.home().resolve()
+        tool["safe_location"] = bool(
+            executable.is_absolute()
+            and not resolved_executable.is_relative_to(home / ".aquarium")
+            and not resolved_executable.is_relative_to(home / ".aquarium-dev")
+        )
+        if (
+            not tool["symlinked"]
+            and tool["regular_file"]
+            and tool["safe_location"]
+            and os.access(executable, os.X_OK)
+        ):
+            digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+            tool["executable_sha256"] = digest
+            tool["arm64_macho"] = is_arm64_macho(executable)
+            tool["file_identity"] = {
+                "device": executable_stat.st_dev,
+                "inode": executable_stat.st_ino,
+            }
+    except OSError:
+        pass
+
+    if (
+        tool["symlinked"]
+        or not tool["regular_file"]
+        or not tool["safe_location"]
+        or not os.access(executable, os.X_OK)
+    ):
+        tool["probes"]["version"] = skipped_probe("executable_unsafe")
+        tool["status"] = "degraded"
+        return tool
+
+    resolved = str(executable.resolve())
+    tool["validated_executable"] = resolved
+    raw_version_probe = run_command(
+        [resolved, "version", "--json"], repository, timeout_seconds
+    )
+    version_probe = parse_json_probe(raw_version_probe)
+    normalized_version_result = normalized_probe(version_probe)
+    parsed = (
+        haeryong_version_from_envelope(version_probe.get("result"))
+        if version_probe.get("ok")
+        else None
+    )
+    valid_version = parsed is not None
+    if valid_version:
+        tool["version"] = parsed["binary"]
+        tool["reported_skill_version"] = parsed.get("skill")
+        tool["reported_skill_sha256"] = parsed.get("skill_sha256")
+    else:
+        normalized_version_result["ok"] = False
+        if "error_code" not in normalized_version_result:
+            _, _, env_error = parse_haeryong_envelope(version_probe.get("result"))
+            normalized_version_result["error_code"] = (
+                env_error or "unexpected_version_envelope"
+            )
+    tool["probes"]["version"] = normalized_version_result
+    tool["version_supported"] = supported_haeryong_version(tool["version"])
+    try:
+        final_stat = executable.stat()
+        initial_identity = tool["file_identity"]
+        tool["identity_stable"] = bool(
+            isinstance(initial_identity, dict)
+            and final_stat.st_dev == initial_identity["device"]
+            and final_stat.st_ino == initial_identity["inode"]
+            and hashlib.sha256(executable.read_bytes()).hexdigest()
+            == tool["executable_sha256"]
+        )
+    except OSError:
+        tool["identity_stable"] = False
+    tool["status"] = (
+        "installed"
+        if valid_version
+        and tool["version_supported"]
+        and tool["platform"]["supported"]
+        and tool["arm64_macho"]
+        and tool["identity_stable"]
         else "degraded"
     )
     return tool
@@ -7840,32 +8062,22 @@ def inspect(
 ) -> dict[str, Any]:
     active_host = resolve_host_profile(host)
     repository = resolve_repository(requested_path, timeout_seconds)
+    canonical_skills_root = Path.home() / ".agents/skills"
     trusted_global_skills = {
         name: {
             "canonical_path": str(path),
             "present": path.exists(),
             "verification_scope": "presence_only",
         }
-        for name, path in {
-            "use-sanho": Path.home() / ".agents/skills/use-sanho",
-            "use-dolgorae": Path.home() / ".agents/skills/use-dolgorae",
-            "use-mulgae": Path.home() / ".agents/skills/use-mulgae",
-            "use-herdr-zcode": Path.home() / ".agents/skills/use-herdr-zcode",
-            "use-gaori": Path.home() / ".agents/skills/use-gaori",
-            "use-gaori-status": Path.home() / ".agents/skills/use-gaori-status",
-            "use-sorage": Path.home() / ".agents/skills/use-sorage",
-            "start-exchange": Path.home() / ".agents/skills/start-exchange",
-            "join-exchange": Path.home() / ".agents/skills/join-exchange",
-            "use-podway": Path.home() / ".agents/skills/use-podway",
-            "create-podway-procedure": Path.home()
-            / ".agents/skills/create-podway-procedure",
-            "use-haepari": Path.home() / ".agents/skills/use-haepari",
-            "lore-commits": Path.home() / ".agents/skills/lore-commits",
-            "lore-query": Path.home() / ".agents/skills/lore-query",
-            "deslop": Path.home() / ".agents/skills/deslop",
-            "humanizer": humanizer_expected_target(),
-            "humanize-korean": Path.home() / ".agents/skills/humanize-korean",
-        }.items()
+        for name, path in (
+            (
+                skill_name,
+                humanizer_expected_target()
+                if skill_name == "humanizer"
+                else canonical_skills_root / skill_name,
+            )
+            for skill_name in CANONICAL_TRUSTED_SKILLS
+        )
     }
     tools = {
         "sanho": inspect_sanho(

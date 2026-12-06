@@ -444,19 +444,22 @@ null action. Launcher state is `unsafe` before all other launcher states, then
 `unknown`, `missing`, `managed_outdated`, and `managed_current`.
 
 The global inspector advances to
-`aquarium-dev-setup-global-inspection.v12`. Following v10's Podway entry
+`aquarium-dev-setup-global-inspection.v13`. Following v10's Podway entry
 (`paired_skills` for both pinned trees and retained `paired_skill` for
-`use-podway`) and v11's `tools.sorage.paired_skills` (`use-sorage`,
-`start-exchange`, `join-exchange`), v12 adds host-scoped profiles
+`use-podway`), v11's `tools.sorage.paired_skills` (`use-sorage`,
+`start-exchange`, `join-exchange`), and v12's host-scoped profiles
 (`--host agy|claude|codex|zcode`), top-level `host`, `host_companions`,
-`skill_shadowing`, `host_skill_links` (17 absolute symlinks under
-`$CLAUDE_CONFIG_DIR/skills/` for Claude), `backup_roots`
+`skill_shadowing`, `host_skill_links`, `backup_roots`
 (`~/.aquarium/backups/{skills,plugins}/`), AGY `mcp_config.json` and Codex
-`[features].hooks` checks, and host-scoped Ouroboros inspection.
-Repository v28 (following v26 for Podway and v27 for Sorage) adds `--host`,
-top-level `host`, and moves `humanize-korean`'s canonical path inside the
-17-entry `trusted_global_skills` to `~/.agents/skills/humanize-korean` while
-preserving `tools.sorage.agent_skills`, `agent_skill` (`use-sorage`), and
+`[features].hooks` checks, and host-scoped Ouroboros inspection, v13 adds
+optional `haeryong` and `stack-diagram` global inspection (18 global components),
+expands `host_skill_links` to 19 canonical trusted skills under
+`$CLAUDE_CONFIG_DIR/skills/` (classifying absent optional skills as
+`not_installed`), and exposes report-only external skill size diagnostics.
+Repository v29 (following v26 for Podway, v27 for Sorage, and v28 for host
+profiles and unified `humanize-korean`) expands `trusted_global_skills` to 19
+entries (`+use-haeryong`, `+stack-diagram`) while preserving
+`tools.sorage.agent_skills`, `agent_skill` (`use-sorage`), and
 `global_skill_readiness` with `use-sorage` as the sole skill gate for
 repository `readiness_status`.
 The ledger schema and recorder authority stay unchanged. Version 4 added the default-selected

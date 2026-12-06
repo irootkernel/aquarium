@@ -1359,7 +1359,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertEqual(completed.stderr, "")
         self.assertEqual(before, after)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v28")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v29")
         self.assertEqual(
             payload["repository"]["worktree"],
             {"conflicted": 0, "staged": 0, "unstaged": 0, "untracked": 0},
@@ -1379,14 +1379,16 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "use-podway",
                 "create-podway-procedure",
                 "use-haepari",
+                "use-haeryong",
                 "lore-commits",
                 "lore-query",
                 "deslop",
                 "humanizer",
                 "humanize-korean",
+                "stack-diagram",
             },
         )
-        self.assertEqual(len(payload["trusted_global_skills"]), 17)
+        self.assertEqual(len(payload["trusted_global_skills"]), 19)
         self.assertTrue(
             all(
                 skill["verification_scope"] == "presence_only"
@@ -3969,7 +3971,7 @@ else:
         self.assertEqual(inspection.returncode, 0, inspection.stderr)
         self.assertEqual(
             json.loads(inspection.stdout)["schema_version"],
-            "aquarium-dev-setup-inspection.v28",
+            "aquarium-dev-setup-inspection.v29",
         )
 
     def test_missing_pyyaml_degrades_only_podway_handler_checks(self) -> None:
@@ -6805,7 +6807,7 @@ else:
         self.assertEqual(completed.returncode, 2)
         self.assertEqual(completed.stderr, "")
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v28")
+        self.assertEqual(payload["schema_version"], "aquarium-dev-setup-inspection.v29")
         self.assertEqual(payload["error"]["code"], "invalid_arguments")
         self.assertTrue(payload["error"]["message"].strip())
 
