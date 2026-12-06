@@ -57,7 +57,7 @@ In `$aquarium:war-room`, the read-only Podway Group (`aquarium-war-room-default-
 
 - When an allowlisted workflow includes an architecture or system diagram in an authorized Haeryong document and `$stack-diagram` (`>=v0.8.0`) is installed and selected, invoke `$stack-diagram` natively for interactive architecture diagrams.
 - **Non-blocking degradation:** If `$stack-diagram` is not installed, offline, or missing authoring-host runtime prerequisites (Python `>=3.9` or optional Playwright + Chromium), NEVER block Haeryong authoring or workflow delivery.
-- **Local-only fallback:** Fall back cleanly to self-contained inline SVG or locally pre-rendered static assets. NEVER transmit private repository source or diagram definitions to external diagram rendering servers. Optional interactive icon fetching (`fetch_icons.py`) contacts documented upstream icon endpoints directly rather than external diagram servers or Aquarium servers (see [tool-catalog.md](tool-catalog.md#stack-diagram)).
+- **Local-only fallback:** Fall back cleanly to self-contained inline SVG or locally pre-rendered static assets. NEVER transmit private repository source or diagram definitions to external diagram rendering servers. Optional interactive icon fetching (`fetch_icons.py`) contacts documented upstream icon endpoints directly rather than external diagram servers or Aquarium servers (see [tool-catalog.md](tool-catalog.md#stack-diagram) and the Aquarium source repository's `PRIVACY.md`).
 
 ## Forward-Compatibility Boundary (`v0.1.1+` `context_refs` and Non-Goals)
 
