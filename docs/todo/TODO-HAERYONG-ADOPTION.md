@@ -4,7 +4,7 @@
 
 The sole consumer is [`EPIC-054`](../roadmap/README.md#epic-054-adopt-haeryong-v01x-and-stack-diagram-authoring-integration). [The canonical roadmap](../roadmap/README.md) alone owns Epic and Task identity, ordering, dependencies, and lifecycle status. This temporary execution SOT owns detailed adoption scope, architectural boundaries, task checklists (`TASK-258`–`TASK-264`), breaking-change obligations, and verification gates under the [Epic Execution SOT contract](../../plugins/aquarium/references/epic-execution-sot.md) and [Aquarium Release Policy](../ops/release-policy.md).
 
-**Status: `In Progress` (`TASK-258`–`TASK-263` complete; `TASK-264` planned).** Registered on clean `main` baseline `7b05bfcc` after [`EPIC-052`](../roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) completed.
+**Status: `In Progress` (`TASK-258`–`TASK-263` complete; `TASK-264` `In Review` — `CHANGELOG.md` and TODO reconciliation complete, awaiting whole-epic validation, Master Gate (f) verification, and closeout).** Registered on clean `main` baseline `7b05bfcc` after [`EPIC-052`](../roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) completed.
 
 **Non-authority statement:** This dossier is planning documentation only. It grants **zero** authority to download or install Haeryong or `stack-diagram`, mutate host files (`~/.agents/skills/`, `$CLAUDE_CONFIG_DIR/skills/`, `~/.local/bin/`, `~/Library/LaunchAgents/`), initialize or start Haeryong profiles/daemons, run UTM VM suites (`make test-vm-host`), stage or commit Git changes, or publish releases. Every operational boundary requires separate explicit authorization at execution time.
 
@@ -144,7 +144,7 @@ Every task maintains its own affected canonical documentation and objective regr
 
 - **Depends On:** `TASK-263`
 - **Deliverables:**
-  - [ ] Add concise `EPIC-054` breaking-change and feature entries under `## v0.1.24 - Unreleased` in `CHANGELOG.md` (preserving full `CHANGELOG.md` semantic reconciliation for `EPIC-053` `TASK-255`), and reconcile remaining cross-references in `docs/todo/TODO-RELEASE-V0.1.24.md` and `docs/todo/TODO-RELEASE-PROCEDURES.md` (including line `77`'s suite total if `EPIC-045` is still `Planned`).
+  - [x] Add concise `EPIC-054` breaking-change and feature entries under `## v0.1.24 - Unreleased` in `CHANGELOG.md` (preserving full `CHANGELOG.md` semantic reconciliation for `EPIC-053` `TASK-255`), and reconcile remaining cross-references in `docs/todo/TODO-RELEASE-V0.1.24.md` and `docs/todo/TODO-RELEASE-PROCEDURES.md` (including line `77`'s suite total if `EPIC-045` is still `Planned`).
   - [ ] Hand off Master's separate manual skill verification checklist (real host/interactive discovery, `$aquarium:dev-setup-global`, `$use-haeryong`, `$stack-diagram`, Plan Mode / `war-room` post-Group boundaries, and workflow handoff UX) and wait for Master's results and overall `EPIC-054` acceptance.
   - [ ] Promote all remaining durable outcomes, replace `EPIC-054`'s `Detailed SOT` in [`docs/roadmap/README.md`](../roadmap/README.md) with valid `Canonical Outcomes` links, remove this dossier's entry from [`docs/todo/README.md`](README.md), and delete `docs/todo/TODO-HAERYONG-ADOPTION.md` cleanly inside the approved closeout envelope.
 
