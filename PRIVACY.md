@@ -127,3 +127,21 @@ versions, active/requested host (`--host`), `host_companions`, and shared
 GitHub release, tag and commit metadata from `api.github.com`. Requests send no
 repository source, local paths, skill contents or setup history. It keeps no
 version ledger and performs no installation, authentication or setup.
+
+Explicitly invoking `$aquarium:tool-adoption` inside the canonical
+`irootkernel/aquarium` source repository authorizes read-only local audits via
+its bundled stdlib-only `audit_tool_adoption.py` helper (`python3 -I -B`, zero
+target imports, zero writes, zero bytecode, and zero network calls) and, outside
+`audit-only` mode, disclosed read-only official GitHub release, tag, commit,
+checksum, and public skill-tree metadata lookup for the selected tool in
+Aquarium's closed 9-tool `irootkernel/*` ecosystem catalog (`podway`, `mulgae`,
+`gaori`, `sorage`, `sanho`, `dolgorae`, `haepari`, `haeryong`, `herdr-zcode`).
+Optional read-only local sibling checkouts are supplemental and do not replace
+official release provenance checks; separately approved Stage 2 Delivery (`SO`)
+may repeat the same read-only GitHub metadata lookup. These lookups send no
+repository source, credentials, local paths, or setup history, fail closed with
+zero writes on any non-Aquarium repository, and never mutate host configuration,
+installed plugins, or sibling checkouts. Reading a Sorage Handoff, writing
+Roadmap or Work Dossier files, committing registration, starting a Stage 2
+Delivery session, running compatibility or UTM VM checks, and publishing each
+require separate explicit approval.

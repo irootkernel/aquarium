@@ -50,7 +50,7 @@ Native framework pass/fail logs and optional Gaori existing-log extraction remai
 | Stage | Checks |
 |---|---|
 | `test-prepare` | Ruff formatting and lint for maintained Python files; plugin-manifest JSON parsing; Ruby syntax; package metadata, local references, basic Procedure structure, and release-version identity; whitespace validation. |
-| `test-unit` | Native pytest tests for isolated installed-plugin resource containment through the Ruby link checker, complete upstream skill inventories, Procedure routing and qualification harnesses, production-status contracts and storage, committed-payload packaging, release-QA evidence and publication helpers, and the setup, documentation, release-note, and review-target inspectors. |
+| `test-unit` | Native pytest tests for isolated installed-plugin resource containment through the Ruby link checker, complete upstream skill inventories, Procedure routing and qualification harnesses, production-status contracts and storage, committed-payload packaging, release-QA evidence and publication helpers, and the setup, documentation, release-note, review-target, and tool-adoption inspectors/auditors. |
 | `test-int` | Native pytest production-status persistence, concurrency, stored-key removal and inventory-retention scenarios plus the documentation, global-tool and testing inspectors; the three approved legacy unittest suites exercise tool inspection, manifest normalization and commit gates across temporary Git repositories and subprocess boundaries. |
 | `test-e2e` | Python pytest scenarios invoking the shipped production-status and test-setup CLIs and release-QA freeze/confirmation CLI as black boxes against isolated temporary fixtures. |
 

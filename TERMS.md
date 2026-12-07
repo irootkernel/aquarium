@@ -55,3 +55,16 @@ A version lookup request authorizes `aquarium:version` to read local version
 metadata and disclosed official GitHub metadata, unless offline. Reported
 versions do not establish compatibility or live service health and do not
 authorize installation or upgrades.
+
+Explicitly invoking `$aquarium:tool-adoption` inside the canonical
+`irootkernel/aquarium` source repository authorizes Stage 0 repository admission,
+read-only local `audit_tool_adoption.py` checks, and (except in `audit-only`
+mode) disclosed read-only official GitHub release, tag, commit, checksum, and
+skill-tree metadata lookup for the selected tool in Aquarium's closed 9-tool
+ecosystem catalog. Optional read-only local sibling checkouts are supplemental
+and do not replace official release provenance checks, and separately approved
+Stage 2 Delivery may repeat the same read-only GitHub metadata lookup. The
+workflow fails closed with zero writes on non-Aquarium repositories, excludes
+external upstream tools, and grants no authority for Roadmap or Dossier writes,
+commits, Stage 2 Delivery execution, compatibility or UTM VM runs, host
+installation, or publication; each boundary requires separate explicit approval.

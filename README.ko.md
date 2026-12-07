@@ -141,6 +141,8 @@ runtime은 global setup이 진단하며 plugin update만으로 자동 교체되�
 
 원장에는 `dev-setup`의 개발 환경 설정 시도만 기록합니다. 문서·테스트 설정의 결과나 `$aquarium:setup` 전체의 준비 상태는 나타내지 않습니다.
 
+Aquarium은 33개 기본 스킬을 제공합니다. 이 가운데 `$aquarium:tool-adoption`은 `irootkernel/aquarium` 저장소 안에서 9개 `irootkernel/*` 생태계 도구(`podway`, `mulgae`, `gaori`, `sorage`, `sanho`, `dolgorae`, `haepari`, `haeryong`, `herdr-zcode`)의 새 릴리스를 채택하는 명시적 전용 워크플로입니다. 다른 저장소에서는 파일을 수정하지 않고 즉시 중단하며 `execute`, `plan-only`, `register-only`, `audit-only`, `resume` 다섯 가지 모드를 지원합니다. 1단계에서는 읽기 전용 릴리스 조사와 표준 라이브러리 기반 [`audit_tool_adoption.py`](plugins/aquarium/skills/tool-adoption/scripts/audit_tool_adoption.py) 감사를 실행한 뒤 `new-feature`로 roadmap Epic 또는 `EPIC-000` Task 하나와 임시 Work Dossier를 등록하고 Design 세션을 마무리합니다. 별도 Delivery 승인을 받으면 2단계가 같은 대화에서 `epic-handler`(기본), `epic-squad`, `task-handler`로 이어집니다. 실행한 핸들러의 커밋 귀속 정보를 유지하고 종료 시 임시 Work Dossier를 삭제합니다.
+
 ## 생태계가 연결되는 방식
 
 - Apple Silicon macOS에서 [Podway v0.2.19](https://github.com/irootkernel/podway/releases/tag/v0.2.19) 이상의 안정 버전을 지원합니다. Git 기반 `task-handler`, `epic-handler`, `epic-squad`, `epic-validator`, `new-project`, `new-feature`, `refactor`, `war-room`은 Procedure v3 Base와 Execution Group v1을 기본으로 사용합니다. 첫 관리 세션을 변경하기 전에 Podway 사용을 선택 해제할 수 있습니다. 전역 설정은 실행용 [use-podway](https://github.com/irootkernel/podway/tree/669c6f86866df4141af54970b24a59c0f1ea3f55/skills/use-podway)와 작성용 [create-podway-procedure](https://github.com/irootkernel/podway/tree/669c6f86866df4141af54970b24a59c0f1ea3f55/skills/create-podway-procedure)를 CLI 버전과 독립적으로 v0.2.19 커밋에 고정하고 검증합니다. 이 호환성 변경을 적용하기 전에 기존 세션을 원래 버전에서 정리하고, 승인된 설정 절차로 CLI와 두 스킬을 업데이트한 뒤 별도 `dev-setup` 관리 파일 업데이트를 진행합니다. 런타임 기록 삭제에는 별도 승인이 필요합니다.
@@ -171,6 +173,8 @@ runtime은 global setup이 진단하며 plugin update만으로 자동 교체되�
 - Aquarium은 중앙 project-state 파일을 만들지 않습니다. 전체 data 및 authority contract는 [PRIVACY.md](PRIVACY.md)와 [TERMS.md](TERMS.md)에 있습니다.
 
 전역 설정에서 herdr-zcode를 명시적으로 선택하면 GitHub 공식 릴리스, 태그, 커밋 정보를 조회합니다. 선택한 태그에 스킬이 포함되어 있으면 스킬 트리와 해당 커밋에 고정된 공개 파일도 조회합니다. 아카이브 다운로드, CLI 설치, 스킬 배치는 각각 승인된 범위에서 진행합니다. [개인정보 처리방침](PRIVACY.md)과 [이용 조건](TERMS.md)을 참고하세요.
+
+`irootkernel/aquarium` 저장소에서 `$aquarium:tool-adoption`을 명시적으로 호출하면 Stage 0 저장소 검증, 로컬 읽기 전용 `audit_tool_adoption.py` 감사, 9개 생태계 도구 중 선택한 도구의 공식 GitHub 릴리스·태그·커밋·체크섬·스킬 트리 메타데이터 읽기 전용 조회가 허용됩니다(네트워크 조회는 `audit-only` 모드에서만 생략합니다). 읽기 전용 로컬 형제 체크아웃은 보조 참고용이며 공식 릴리스 출처 확인을 대체하지 않습니다. 별도 승인을 받은 2단계 Delivery에서도 같은 읽기 전용 GitHub 메타데이터 조회를 다시 수행할 수 있습니다. 다른 저장소에서는 쓰기 없이 종료합니다. Roadmap과 Work Dossier 수정, 커밋, 2단계 Delivery 실행, 호환성·VM 검증, 호스트 설치, 릴리스 공개에는 각각 별도 승인이 필요합니다. [개인정보 처리방침](PRIVACY.md)과 [이용 조건](TERMS.md)을 참고하세요.
 
 ## 참고 문서
 

@@ -13,7 +13,7 @@ An Aquarium workflow is an instruction-driven state machine executed by the acti
 
 ## Host-Native Dispatch, Gating, and Hooks
 
-- **Shared skills & gating:** All 32 `SKILL.md` bodies stay under `24,000` decimal bytes via `skills/<name>/references/`, applying 3-class `disable-model-invocation: true` gating on 26 explicit workflows and `160–240`-char descriptions on 6 Class 3 utilities.
+- **Shared skills & gating:** All 33 `SKILL.md` bodies stay under `24,000` decimal bytes via `skills/<name>/references/`, applying 3-class `disable-model-invocation: true` gating on 27 explicit workflows and `160–240`-char descriptions on 6 Class 3 utilities.
 - **Host delegation:** AGY uses Issue `#1890` two-track native delegation via [`rules/aquarium-agy-runtime.md`](../../plugins/aquarium/rules/aquarium-agy-runtime.md) (Track A `research` subagents vs Track B native `swarm` with `workspace:"share"` and `/tmp` reports; [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md)); Claude Code uses four [`hosts/claude/agents/`](../../plugins/aquarium/hosts/claude/agents/) profiles (retaining formal v1 `bind_claude_delivery.py` on `general-purpose`); Codex preserves native orchestration; ZCode routes via shared skills and built-in `Agent` (`$use-herdr-zcode` scoped strictly to Herdr Squad `Support Operators`).
 - **Isolated hooks:** `task_commit_gate.py` runs under root `hooks.json` (AGY) or `hosts/{claude,codex,zcode}/hooks.json`, translating `toolCall` vs `tool_input` payloads without a shared `hooks/hooks.json`.
 
@@ -111,3 +111,27 @@ Children keep their existing execution contracts. Planning-only or partially
 configured projects receive separate outcomes and exact continuations, rather
 than a synthetic ready result. No executable umbrella engine or state store is
 introduced.
+
+## Tool-adoption Podway v3 composition
+
+[`$aquarium:tool-adoption`](../../plugins/aquarium/skills/tool-adoption/SKILL.md)
+adopts newly released versions of Aquarium's 9 closed `irootkernel/*` ecosystem
+tools inside `irootkernel/aquarium` by composing existing Podway `v3` Procedures
+and `CO/EE/TE/TO/SO` role machinery without adding a duplicated Procedure family
+or changing `adaptive_*.py` runtime ownership checks. Stage 0 runs a fail-closed
+canonical Aquarium source-repository guard (zero writes on any other repository,
+compensating for ZCode `0.18.0`'s unenforced `disable-model-invocation: true`).
+Stage 1 runs read-only upstream intake and `audit_tool_adoption.py --mode baseline`,
+then enters `new-feature` (`aquarium-design-v3` + `aquarium-design-default-v3`,
+omitting `target.design.caller` so `adaptive_squad.py:design_return` stays untouched)
+to register one adoption Epic or single `EPIC-000` Task plus a mandatory temporary
+Work Dossier, commit registration (`Aquarium-Workflow: aquarium:new-feature`),
+and settle Stage 1 (`completed` + `handed_off` Design finalization when Podway is
+active, or accepted content plus the verified registration commit under
+`--podway-opt-out`). After Stage 1 settlement and a separate explicit Delivery
+plan and execution-envelope approval (disclosing Podway prior-session auto-archive),
+Stage 2 starts in the same conversation via direct-read handoff to `epic-handler`
+(default: `epic-handler-goal-v3` + `epic-handler-validation-v3`), `epic-squad`
+(explicit opt-in), or `task-handler` (single `EPIC-000` Task: `aquarium-task-v3`),
+preserving each handler's native `Aquarium-Workflow:` attribution and leaving all
+21 shipped YAML and 8 JSON Podway `v3` assets unchanged.
