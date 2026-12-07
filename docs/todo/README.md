@@ -20,7 +20,6 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
   the 2026-09-25 review findings, Aquarium-owned corrections, producer requests,
   and acceptance for `EPIC-018` and `TASK-077` through `TASK-085`.
 - [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) defines the planned `v0.1.24` pre-release preparation, Podway `v0.2.19` compatibility gate, offline Release QA, pre-publication AGY-primary VM acceptance, four-host release publication, post-publication distribution verification, and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` and `TASK-255` through `TASK-257` (sole consumer `EPIC-053`; `Planned / Not Executed`).
-- [Haeryong v0.1.x and stack-diagram adoption dossier](TODO-HAERYONG-ADOPTION.md) defines global setup and version inventory, atomic `.v13`/`.v29` 19-skill cutover, opt-in repository inspection, bundle v2 and `aquarium-status` scoped tokens, shared explicit-authorization workflow hooks (`haeryong-integration.md`), cross-cutting documentation, and AGY-primary UTM VM `haeryong-adoption` qualification for `EPIC-054` and `TASK-258` through `TASK-264` (sole consumer `EPIC-054`; executes after completed `EPIC-052` ahead of `EPIC-053` for `v0.1.24`).
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
 
