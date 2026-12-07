@@ -60,7 +60,7 @@ For an existing noncanonical layer, propose migration to the canonical framework
 
 Gaori remains optional. Its absence is not a test-contract defect, and this skill does not install or update it. When `.gaori/tester.yaml` exists or Master explicitly includes Gaori mapping in the proposal, read the Gaori section of [profiles.md](references/profiles.md), inspect the exact command output family, and map only single-format commands to specialized parsers. Keep aggregate and mixed-output stages on `generic`.
 
-If a Gaori binary is already available, `gaori parsers list` is a permitted read-only availability check. It does not prove support maturity or parser correctness. Do not run Gaori tests, change the Gaori repository, or claim cross-repository synchronization from Aquarium configuration alone.
+If a Gaori binary is already available, read-only `gaori --json parsers list` and `gaori --json parsers catalog` are permitted availability checks. Decode both with R1-07 exact-schema-value dual-read rules (`gaori.parsers-list/v1` and `gaori.parsers-catalog/v1`, keeping `data.schema_version: "gaori-parser-catalog.v1"`), fall back to flat JSON when top-level `"schema"` is absent, and fail closed on unrecognized schemas or `gaori.error/v1`. They do not prove support maturity or parser correctness. Do not run Gaori tests, change the Gaori repository, or claim cross-repository synchronization from Aquarium configuration alone.
 
 ## Propose the Complete Change
 

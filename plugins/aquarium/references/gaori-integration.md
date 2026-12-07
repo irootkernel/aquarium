@@ -78,7 +78,7 @@ ad-hoc runs, retain the selected argv and compare it with the summary's redacted
 establish its argv. If the argv differs, or redaction prevents verifying a
 relevant argument and no other evidence binds it, leave the check unverified.
 
-Gaori v0.1.20 analyzes the complete raw log in runs and `summarize`, including
+Gaori `v0.1.20+` analyzes the complete raw log in runs and `summarize`, including
 failures before the final 256 KiB. Log size alone does not degrade extraction.
 `degraded` reports a non-pass result without an accepted failure span, an
 extraction internal error, or truncated summary records. Zero retained failures
@@ -114,6 +114,20 @@ identity when available, artifact status, `extractor_status`, truncation when
 reported, returned summary paths, whether raw evidence was opened, and remaining
 checks or gaps. Never invent fields that the native result did not expose.
 Runtime paths remain local evidence and are not copied into tracked documents.
+
+## Read-Only Observation Dual-Read (I4)
+
+Across supported Gaori releases (`v0.1.20+` through `v0.2.x`), the nine read-only CLI `--json` commands (`config check`, `excerpt`, `parsers catalog`, `parsers detect`, `parsers list`, `runs estimate`, `runs list`, `runs show`, and `runs stats`) can emit either released flat JSON or an I4 observation envelope (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`).
+
+Apply R1-07 exact-schema-value selection whenever reading those commands:
+
+- Select the envelope decoder only when top-level `"schema"` equals the exact registered `gaori.<document>/v1` identifier for that command (`gaori.config-check/v1`, `gaori.excerpt/v1`, `gaori.parsers-catalog/v1`, `gaori.parsers-detect/v1`, `gaori.parsers-list/v1`, `gaori.runs-estimate/v1`, `gaori.runs-list/v1`, `gaori.runs-show/v1`, or `gaori.runs-stats/v1`).
+- Never branch on top-level `"schema"` presence alone. Released flat `runs stats` (`"gaori-command-stats.v1"`) and `runs estimate` (`"gaori-command-estimate.v1"`) already include a top-level `"schema"` key and preserve it under `data.schema` once enveloped. Enveloped `parsers catalog` preserves `data.schema_version: "gaori-parser-catalog.v1"`, and enveloped `config check` preserves integer `data.schema_version`.
+- Fall back to flat decoding when top-level `"schema"` is absent or equals the command's known released flat identifier.
+- Fail closed on any unrecognized, wrong-command, or unknown-major schema (for example `gaori.config-check/v2`) and on nonzero stdout `gaori.error/v1` documents (`{schema: "gaori.error/v1", tool_version, error: {code, retryable}}`, where `publish_in_progress` is the sole retryable code). Never treat a decoded error envelope or unknown schema as verified evidence.
+- Respect `v0.2.0` `runs list` pagination bounds: default limit 20, maximum 50, `--limit 0` rejected with exit 2, and keyset continuation through `--cursor` and `page.next_cursor`.
+
+This dual-read boundary applies only to the nine read-only CLI observation commands. Non-I4 surfaces (`gaori run --json`, `summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP tool outputs) retain their existing contracts and authority under `$use-gaori` and `$use-gaori-status`.
 
 ## Timing and Retention
 

@@ -107,7 +107,7 @@ Verify actual passing and failing output for the selected installed versions. A 
 
 ## Gaori Parser Mapping
 
-Gaori is an optional evidence-compression adapter, not a test gate. The wrapped command's exit code remains authoritative. When Gaori is already selected for a repository, verify installed labels with the read-only `gaori --json parsers list` and inspect support tiers and output families with `gaori --json parsers catalog`; do not install, update, or execute a test merely to complete this mapping.
+Gaori is an optional evidence-compression adapter, not a test gate. The wrapped command's exit code remains authoritative. When Gaori is already selected for a repository, verify installed labels with the read-only `gaori --json parsers list` and inspect support tiers and output families with `gaori --json parsers catalog`; do not install, update, or execute a test merely to complete this mapping. Apply R1-07 exact-schema-value dual-read decoding to both commands across `v0.1.20+` and `v0.2.x`: unwrap `data` only when top-level `"schema"` equals `gaori.parsers-list/v1` or `gaori.parsers-catalog/v1` (preserving `data.schema_version: "gaori-parser-catalog.v1"`), decode the flat document when top-level `"schema"` is absent, and fail closed on any unrecognized schema or `gaori.error/v1` payload.
 
 Map parsers by command output, not source language:
 

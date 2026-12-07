@@ -481,9 +481,11 @@ stay under their existing owners.
 
 Official source: `https://github.com/irootkernel/gaori`
 
-Supported release line: stable `v0.1.20` through `v0.1.x`. Resolve the newest non-draft, non-prerelease tag in that range. Use the same exact tag for the CLI and its optional `use-gaori` and `use-gaori-status` skills. Do not automatically cross into `v0.2+`. CLI JSON reports exactly `name` and a `v`-prefixed `version`; it no longer carries source commit identity. MCP `serverInfo.version` uses the internal version representation. Retained manifests from the historical development producer carry their original source commit and executable checksum identities; they do not describe a producer supplied by the supported release. Verify each transport independently: a CLI on PATH does not prove the attached server version, and a missing CLI does not disable connected MCP execution. If host initialization metadata is unavailable, report the MCP version as unverified and follow the requesting repository's pinned-tool policy.
+Supported release line: stable `v0.1.20` (`v0.1.x`) through `v0.2.x` across all four supported hosts (`agy`, `claude`, `codex`, and `zcode`), superseding deprecated `aquarium-for-claude`. Resolve the newest non-draft, non-prerelease tag in that range. Reject versions below `v0.1.20`, `v0.3+`, prereleases, and malformed version strings. Use the same exact tag for the CLI and its optional `use-gaori` and `use-gaori-status` skills. Widening admission to `v0.2.x` keeps the `.v13` global and `.v29` repository inspector schemas unchanged.
 
-Building Gaori v0.1.20 from source requires Go 1.27.1 or newer. Check the available toolchain before proposing `go install`.
+`gaori version --json` retains `name` and a single-`v`-prefixed `version` (with no source commit identity) while additively exposing `read_schemas[]` and the 14-code static `errors[]` table (`publish_in_progress` is the sole `retryable: true` entry). MCP `serverInfo.version` uses the internal version representation. Retained manifests from the historical development producer carry their original source commit and executable checksum identities; they do not describe a producer supplied by the supported release. Verify each transport independently: a CLI on PATH does not prove the attached server version, and a missing CLI does not disable connected MCP execution. If host initialization metadata is unavailable, report the MCP version as unverified and follow the requesting repository's pinned-tool policy.
+
+Building Gaori (`v0.1.20+` through `v0.2.x`) from source requires Go 1.27.1 or newer. Check the available toolchain before proposing `go install`.
 
 Install an approved tag:
 
@@ -499,7 +501,27 @@ For `use-gaori-status`, inventory the entire `skills/use-gaori-status/` subtree 
 
 If the target already exists, compare it with the verified source, show the complete diff, follow the shared backup policy, and obtain separate replacement approval. Under the no-backup policy, remove only the exact approved target after the incoming file set is fully verified; disclose that local modifications will not be recoverable from the release ref. Never overwrite, merge, delete, or repair another discovered copy silently. After installation or replacement, tell the user to restart Codex if the skill does not appear in the active session.
 
-Discover required checks from repository instructions, task runners, manifests, and CI before proposing `.gaori/tester.yaml` schema version 2. Map each configured command ID to an existing argv array, non-empty tags, explicit parser, and timeout. Use `gaori --json parsers list` as the authoritative live registry before selecting a parser. Use `gaori --json parsers catalog` (`gaori-parser-catalog.v1`) for each label's code-owned support tier and output family. `dart-test`, `patrol`, `dotnet-test` and `gradle-test` are Experimental; their bounded summaries may require manual confirmation. Use `gaori --json parsers detect <raw-log>` only to diagnose an explicitly selected existing log: it reports candidates without selecting a parser, loading configuration, creating evidence, or changing the command result. Do not add secrets, absolute paths, or machine-specific arguments to portable configuration.
+Discover required checks from repository instructions, task runners, manifests, and CI before proposing `.gaori/tester.yaml` schema version 2. Map each configured command ID to an existing argv array, non-empty tags, explicit parser, and timeout. Use `gaori --json parsers list` as the authoritative live registry before selecting a parser. Use `gaori --json parsers catalog` (`gaori-parser-catalog.v1`, or `data.schema_version: "gaori-parser-catalog.v1"` inside a `gaori.parsers-catalog/v1` envelope) for each label's code-owned support tier and output family. `dart-test`, `patrol`, `dotnet-test` and `gradle-test` are Experimental; their bounded summaries may require manual confirmation. Use `gaori --json parsers detect <raw-log>` only to diagnose an explicitly selected existing log: it reports candidates without selecting a parser, loading configuration, creating evidence, or changing the command result. Do not add secrets, absolute paths, or machine-specific arguments to portable configuration.
+
+### Read-only CLI JSON dual-read (I4 observation envelope)
+
+Across `v0.1.20+` (`v0.1.x`) and `v0.2.x`, read-only Gaori `--json` commands transition from released flat JSON documents to I4 observation envelopes (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`). Consumers apply R1-07 exact-schema-value decoding across the nine locked `gaori.<document>/v1` schemas:
+
+| Command | Envelope `schema` | Notes |
+| --- | --- | --- |
+| `config check` | `gaori.config-check/v1` | Preserves integer `data.schema_version` |
+| `excerpt` | `gaori.excerpt/v1` | Enveloped for run-addressed calls in Stage 1 (`v0.1.21`) and legacy paths at `v0.2.0` |
+| `parsers catalog` | `gaori.parsers-catalog/v1` | Preserves `data.schema_version: "gaori-parser-catalog.v1"` |
+| `parsers detect` | `gaori.parsers-detect/v1` | Local repository diagnosis only |
+| `parsers list` | `gaori.parsers-list/v1` | Authoritative live parser registry |
+| `runs estimate` | `gaori.runs-estimate/v1` | Flat shape uses top-level `"schema": "gaori-command-estimate.v1"` (moves to `data.schema` when enveloped) |
+| `runs list` | `gaori.runs-list/v1` | At `v0.2.0` cutover: default limit 20, cap 50, rejects `--limit 0` (exit 2), adds keyset `--cursor` and `page.next_cursor` |
+| `runs show` | `gaori.runs-show/v1` | Enveloped starting in Stage 1 (`v0.1.21`) |
+| `runs stats` | `gaori.runs-stats/v1` | Flat shape uses top-level `"schema": "gaori-command-stats.v1"` (moves to `data.schema` when enveloped) |
+
+Select the envelope decoder only when top-level `"schema"` equals the exact registered `gaori.<document>/v1` value for that command. Never branch on top-level `"schema"` presence alone, because released flat `runs stats` (`"gaori-command-stats.v1"`) and `runs estimate` (`"gaori-command-estimate.v1"`) already carry a top-level `"schema"` key. Fall back to the flat decoder when top-level `"schema"` is absent or equals the command's known released flat schema identifier. Fail closed on any unrecognized, wrong-command, or unknown-major schema (such as `gaori.config-check/v2`) and on nonzero stdout `gaori.error/v1` payloads (`{schema: "gaori.error/v1", tool_version, error: {code, retryable}}`).
+
+Non-I4 surfaces stay outside this envelope contract: `gaori run --json`, `summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP tool outputs keep their existing shapes.
 
 Gaori is an optional execution and evidence-compression wrapper; it does not create a new test gate, change command authorization, override the child process exit status, or grant acceptance. Keep runtime state local while allowing Git to track portable config and reviewed active rules. Replace a blanket `.gaori/` ignore entry only through an approved exact diff:
 
@@ -515,7 +537,7 @@ Gaori is an optional execution and evidence-compression wrapper; it does not cre
 
 This keeps `.gaori/toolchain.yaml`, `.gaori/rule-proposals/`, `.gaori/runs/`, and every other Gaori path local. Active rule YAML is executable extraction policy: do not create, update, stage, or commit it without the user's specific intent and review. Validate approved config or rule changes with `gaori --json config check`. When approved redaction patterns change and the user has explicitly selected an existing raw log, use `gaori --json config check --sample <raw-log>` to report ordered match and replaced-byte counts without emitting matched text or pattern definitions. Do not run configured tests during setup.
 
-Gaori v0.1.20 analyzes complete logs in runs, `summarize`, parser detection,
+Gaori `v0.1.20+` analyzes complete logs in runs, `summarize`, parser detection,
 rule tests and redaction samples. Analysis memory grows with input size; surfaced
 summaries and excerpts retain their native limits. Config and rule YAML remain
 limited to 256 KiB. Legacy `rules propose --raw-log` accepts a source of any size

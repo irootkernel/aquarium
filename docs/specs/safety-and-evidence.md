@@ -54,7 +54,7 @@ Provider findings are hypotheses. Aquarium checks them against current requireme
 
 ## Check Evidence
 
-Repository instructions and task runners select required commands. Gaori may wrap a known command but never chooses an unknown gate, changes authorization, or replaces the child exit code. The [Gaori integration contract](../../plugins/aquarium/references/gaori-integration.md) separates that result from execution and extraction failures and from Aquarium acceptance. A Gaori internal error or unknown outcome is not successful verification; `no_match` alone is not a failed check.
+Repository instructions and task runners select required commands. Gaori may wrap a known command but never chooses an unknown gate, changes authorization, or replaces the child exit code. The [Gaori integration contract](../../plugins/aquarium/references/gaori-integration.md) separates that result from execution and extraction failures and from Aquarium acceptance. Read-only Gaori `--json` observations apply exact-schema-value dual-read decoding across `v0.1.20+` and `v0.2.x` and fail closed on unrecognized schemas or `gaori.error/v1` payloads. A Gaori internal error, decoded `gaori.error/v1` failure, or unknown outcome is not successful verification; `no_match` alone is not a failed check.
 
 Skipped, forbidden, missing, or side-effectful checks remain explicit gaps. A missing prerequisite fails a complete enrolled gate rather than becoming a successful skip.
 

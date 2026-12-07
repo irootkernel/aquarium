@@ -17,7 +17,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Integration tests: `make test-int`
 - End-to-end tests: `make test-e2e`
 - Podway v0.2.19 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
-- Exact Gaori v0.1.20 compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
+- Gaori v0.1.20+ through v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
 - Exact Sanho v0.2.10 compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
 
@@ -509,13 +509,15 @@ success cannot establish installed adaptive functionality.
 
 Run `GAORI_BIN=<absolute-physical-executable> make test-gaori-compat` when
 changing Gaori support, its adapter or the documented analysis handoffs. This
-explicit target is outside ordinary `make test`. It requires exact v0.1.20,
-never downloads, builds or installs a tool, and records the copied executable's
-SHA-256. Record the verified source commit alongside that digest; a version
-string alone does not prove source identity.
+explicit target is outside ordinary `make test`. It accepts supported Gaori
+releases (`v0.1.20+` through `v0.2.x`, rejecting `< v0.1.20`, `v0.3+`,
+prereleases, and malformed strings), never downloads, builds or installs a tool,
+and records the copied executable's SHA-256. Record the verified source commit
+alongside that digest; a version string alone does not prove source identity.
 
-Build from the official `v0.1.20` commit
-`671b08e79d5fd8424e44d2b98864484178d2480e` using Go 1.27.1 or newer. Use a Git
+To verify the `v0.1.20` baseline, build from official commit
+`671b08e79d5fd8424e44d2b98864484178d2480e` (or the verified release commit for a
+later supported `v0.1.x` or `v0.2.x` binary) using Go 1.27.1 or newer. Use a Git
 archive of that exact commit in a unique physical `/tmp` directory, with private
 `GOPATH`, `GOMODCACHE`, `GOCACHE`, `GOTMPDIR` and `TMPDIR`, plus `GOENV=off`,
 `GOWORK=off` and `GOTOOLCHAIN=local`. Build `./cmd/gaori` with `go build -trimpath`
@@ -527,16 +529,20 @@ The runner uses a private home and disposable repository/config/rules under
 `/tmp`, then removes its own fixtures. An owned enclosing Git repository checks
 that the fixture does not inherit ancestor provenance or change its index;
 `GIT_CEILING_DIRECTORIES` and `GIT_OPTIONAL_LOCKS=0` bound native Git probes.
-It covers Aquarium's actual version/config adapter; configured and ad-hoc
+It covers Aquarium's actual version/config adapter (including additive
+`version --json` `read_schemas`/`errors` and R1-07 exact-schema-value dual-read
+decoding across released flat shapes, advertised `gaori.<document>/v1`
+envelopes, and `gaori.error/v1` fail-closed handling); configured and ad-hoc
 execution; summarize's inferred result; early,
 middle and late failures in a log larger than 256 KiB; raw digests, absolute spans
 and redacted excerpts; full-log detection and redaction sampling without new
 artifacts; passing large logs and actual record truncation; malformed UTF-8
 failure/warning hashes and native proposal/insights consumption; full-log rule
 overmatch detection; and rejection of an oversized legacy proposal selection
-without writing a proposal. It uses synthetic logs rather than repository tests,
-credentials, provider requests or previous runtime evidence. It measures no
-memory ceiling and makes no constant-memory claim.
+without writing a proposal. Live `v0.2.0` (`OBSRV-006`) binary verification
+remains separate until that release cuts over. It uses synthetic logs rather than
+repository tests, credentials, provider requests or previous runtime evidence.
+It measures no memory ceiling and makes no constant-memory claim.
 
 Installed manual verification remains separate: in the dedicated UTM VM,
 verify fresh discovery of both matching skills, command and transport selection,
