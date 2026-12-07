@@ -1087,3 +1087,78 @@ def test_haeryong_version_from_envelope_direct(payload, expected_binary):
         assert parsed is not None
         assert parsed["binary"] == expected_binary
         assert parsed["target"] == "darwin/arm64"
+
+
+@pytest.mark.parametrize(
+    "payload,expected_status,expected_version",
+    [
+        (
+            {
+                "name": "gaori",
+                "version": "v0.1.21",
+                "read_schemas": [
+                    {"command": "runs show", "schema": "gaori.runs-show/v1"},
+                    {"command": "excerpt", "schema": "gaori.excerpt/v1"},
+                ],
+                "errors": [
+                    {"code": "publish_in_progress", "retryable": True},
+                    {"code": "run_not_found", "retryable": False},
+                ],
+            },
+            "observed",
+            "v0.1.21",
+        ),
+        (
+            {
+                "name": "gaori",
+                "version": "v0.2.0",
+                "read_schemas": [
+                    {"command": "config check", "schema": "gaori.config-check/v1"},
+                ],
+                "errors": [{"code": "publish_in_progress", "retryable": True}],
+            },
+            "observed",
+            "v0.2.0",
+        ),
+        (
+            {
+                "schema": "gaori.error/v1",
+                "tool_version": "v0.2.0",
+                "error": {"code": "internal_error", "retryable": False},
+            },
+            "invalid_response",
+            None,
+        ),
+    ],
+)
+def test_gaori_version_handles_additive_read_schemas_and_errors(
+    monkeypatch, payload, expected_status, expected_version
+):
+    monkeypatch.setattr(versions.shutil, "which", lambda _: "/bin/gaori")
+    monkeypatch.setattr(
+        versions.subprocess,
+        "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(
+            args, 0, json.dumps(payload), ""
+        ),
+    )
+    result = versions.local_cli("gaori")
+    assert result["status"] == expected_status
+    assert result["version"] == expected_version
+
+
+def test_gaori_v02_version_comparison():
+    assert (
+        versions.comparison(
+            {"status": "observed", "version": "v0.1.21"},
+            {"status": "observed", "version": "v0.2.0"},
+        )
+        == "update_available"
+    )
+    assert (
+        versions.comparison(
+            {"status": "observed", "version": "v0.2.0"},
+            {"status": "observed", "version": "v0.2.0"},
+        )
+        == "current"
+    )

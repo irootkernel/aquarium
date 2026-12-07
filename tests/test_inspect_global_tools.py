@@ -833,7 +833,13 @@ class TestInspectGlobalTools:
             ("v0.1.20", True),
             ("v0.1.21", True),
             ("v0.1.20-rc.1", False),
-            ("v0.2.0", False),
+            ("v0.2.0", True),
+            ("0.2.0", True),
+            ("v0.2.9", True),
+            ("v0.2.0-rc.1", False),
+            ("v0.2.0+build.1", False),
+            ("v0.3.0", False),
+            ("v1.0.0", False),
         ],
     )
     def test_gaori_global_version_floor(self, version: str, supported: bool) -> None:
@@ -852,6 +858,111 @@ class TestInspectGlobalTools:
         assert tool["cli"]["version"] == version
         assert tool["cli"]["version_supported"] is supported
         assert tool["cli"]["status"] == ("installed" if supported else "degraded")
+
+    @pytest.mark.parametrize("host", ["agy", "claude", "codex", "zcode"])
+    @pytest.mark.parametrize("version", ["v0.1.21", "v0.2.0"])
+    def test_gaori_global_accepts_additive_version_metadata_across_four_hosts(
+        self, host: str, version: str
+    ) -> None:
+        payload = {
+            "name": "gaori",
+            "version": version,
+            "read_schemas": [
+                {"command": "runs show", "schema": "gaori.runs-show/v1"},
+                {"command": "excerpt", "schema": "gaori.excerpt/v1"},
+            ],
+            "errors": [
+                {"code": "publish_in_progress", "retryable": True},
+                {"code": "run_not_found", "retryable": False},
+            ],
+        }
+        executable = self.bin_directory / "gaori"
+        executable.write_text(
+            f"#!/bin/sh\nprintf '%s\\n' '{json.dumps(payload)}'\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+
+        with mock.patch.dict(os.environ, self.environment, clear=True):
+            result = inspect_global_tools.inspect_global(
+                str(self.repository), 1.0, components=("gaori",), host=host
+            )
+
+        assert result["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
+        cli = result["tools"]["gaori"]["cli"]
+        assert cli["version"] == version
+        assert cli["version_supported"] is True
+        assert cli["status"] == "installed"
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {
+                "schema": "gaori.error/v1",
+                "tool_version": "v0.2.0",
+                "error": {"code": "internal_error", "retryable": False},
+            },
+            {"name": "not-gaori", "version": "v0.2.0"},
+            {"name": "gaori", "version": "v0.2.01"},
+            {"name": "gaori", "version": "vv0.2.0"},
+            {"name": "gaori", "version": "not-a-version"},
+        ],
+    )
+    def test_gaori_global_version_fails_closed_on_error_or_wrong_name(
+        self, payload: dict[str, object]
+    ) -> None:
+        executable = self.bin_directory / "gaori"
+        executable.write_text(
+            f"#!/bin/sh\nprintf '%s\\n' '{json.dumps(payload)}'\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+
+        with mock.patch.dict(os.environ, self.environment, clear=True):
+            cli = inspect_global_tools.inspect_global(
+                str(self.repository), 1.0, components=("gaori",)
+            )["tools"]["gaori"]["cli"]
+
+        assert cli["version"] is None
+        assert cli["version_supported"] is False
+        assert cli["status"] == "degraded"
+
+    @pytest.mark.parametrize(
+        ("exit_code", "error_code", "expected_error_code"),
+        [
+            (3, "internal_error", "internal_error"),
+            (0, "publish_in_progress", "publish_in_progress"),
+            (3, "UNTRUSTED_GLOBAL_ERR", "invalid_error_envelope"),
+        ],
+    )
+    def test_gaori_global_version_normalizes_error_envelope_probe(
+        self, exit_code: int, error_code: str, expected_error_code: str
+    ) -> None:
+        payload = {
+            "schema": "gaori.error/v1",
+            "tool_version": "v0.2.0",
+            "error": {
+                "code": error_code,
+                "retryable": error_code == "publish_in_progress",
+            },
+        }
+        executable = self.bin_directory / "gaori"
+        executable.write_text(
+            f"#!/bin/sh\nprintf '%s\\n' '{json.dumps(payload)}'\nexit {exit_code}\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+
+        with mock.patch.dict(os.environ, self.environment, clear=True):
+            cli = inspect_global_tools.inspect_global(
+                str(self.repository), 1.0, components=("gaori",)
+            )["tools"]["gaori"]["cli"]
+
+        assert cli["version"] is None
+        assert cli["version_supported"] is False
+        assert cli["version_probe"]["ok"] is False
+        assert cli["version_probe"]["error_code"] == expected_error_code
+        assert cli["status"] == "degraded"
 
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)

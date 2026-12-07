@@ -294,7 +294,10 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         mulgae_mcp_global: bool = False,
         go_version: str = "go1.27.1",
         gaori_version: str = "v0.1.20",
+        gaori_version_ok: bool = True,
+        gaori_version_payload: dict[str, object] | None = None,
         gaori_config_ok: bool = True,
+        gaori_config_payload: object = None,
         malformed_gaori_config: bool = False,
         slow_gaori_config: bool = False,
         gaori_mcp_mode: str | None = None,
@@ -632,12 +635,18 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 if arguments == ["version", "--json"]:
                     if {slow_gaori!r}:
                         time.sleep(4)
-                    print(json.dumps({{"name": "gaori", "version": {gaori_version!r}}}))
-                    raise SystemExit(0)
+                    version_payload = {gaori_version_payload!r}
+                    if version_payload is None:
+                        version_payload = {{"name": "gaori", "version": {gaori_version!r}}}
+                    print(json.dumps(version_payload))
+                    raise SystemExit(0 if {gaori_version_ok!r} else 3)
                 if arguments == ["--json", "config", "check"]:
                     if {slow_gaori_config!r}:
                         time.sleep(4)
-                    print("not-json" if {malformed_gaori_config!r} else json.dumps({{"schema_version": 2, "commands": ["unit"], "rules": {{"active": 0}}}}))
+                    config_payload = {gaori_config_payload!r}
+                    if config_payload is None:
+                        config_payload = {{"schema_version": 2, "commands": ["unit"], "rules": {{"active": 0}}}}
+                    print("not-json" if {malformed_gaori_config!r} else json.dumps(config_payload))
                     raise SystemExit(0 if {gaori_config_ok!r} else 2)
                 raise SystemExit(2)
             if name == "ooo":
@@ -6397,7 +6406,15 @@ else:
             ("vv0.1.18", False, "degraded"),
             ("v0.1.14-rc.1", False, "degraded"),
             ("v0.1.99", True, "configured"),
-            ("0.2.0", False, "degraded"),
+            ("0.2.0", True, "configured"),
+            ("v0.2.0", True, "configured"),
+            ("v0.2.9", True, "configured"),
+            ("v0.2.0-rc.1", False, "degraded"),
+            ("v0.2.0+build.1", False, "degraded"),
+            ("v0.2.01", False, "degraded"),
+            ("0.3.0", False, "degraded"),
+            ("v0.3.0", False, "degraded"),
+            ("v1.0.0", False, "degraded"),
         )
         self.repository.joinpath(".gaori").mkdir()
         self.repository.joinpath(".gaori/tester.yaml").write_text(
@@ -6433,6 +6450,213 @@ else:
         gaori = json.loads(self.inspect(timeout_seconds=0.5).stdout)["tools"]["gaori"]
         self.assertTrue(gaori["probes"]["config_check"]["timed_out"])
         self.assertEqual(gaori["status"], "degraded")
+
+    def test_gaori_dual_read_config_check_and_additive_version_across_four_hosts(
+        self,
+    ) -> None:
+        self.repository.joinpath(".gaori").mkdir()
+        self.repository.joinpath(".gaori/tester.yaml").write_text(
+            "version: 2\n", encoding="utf-8"
+        )
+        v02_version_payload = {
+            "name": "gaori",
+            "version": "v0.2.0",
+            "read_schemas": [
+                {"command": "config check", "schema": "gaori.config-check/v1"},
+                {"command": "runs show", "schema": "gaori.runs-show/v1"},
+            ],
+            "errors": [
+                {"code": "publish_in_progress", "retryable": True},
+                {"code": "config_invalid", "retryable": False},
+            ],
+        }
+        v02_config_payload = {
+            "schema": "gaori.config-check/v1",
+            "tool_version": "v0.2.0",
+            "source": {"revision": "sha256:abc123"},
+            "data": {"schema_version": 2, "commands": ["unit"], "rules": {"active": 0}},
+        }
+        for host in ("agy", "claude", "codex", "zcode"):
+            with self.subTest(host=host):
+                for executable in self.bin_directory.iterdir():
+                    executable.unlink()
+                self.install_fake_tools(
+                    gaori_version="v0.2.0",
+                    gaori_version_payload=v02_version_payload,
+                    gaori_config_payload=v02_config_payload,
+                )
+                payload = json.loads(
+                    self.run_script(
+                        "--repository",
+                        str(self.repository),
+                        "--timeout-seconds",
+                        str(NORMAL_PROBE_TIMEOUT_SECONDS),
+                        "--host",
+                        host,
+                    ).stdout
+                )
+                self.assertEqual(
+                    payload["schema_version"], "aquarium-dev-setup-inspection.v29"
+                )
+                gaori = payload["tools"]["gaori"]
+                self.assertEqual(gaori["version"], "v0.2.0")
+                self.assertTrue(gaori["version_supported"])
+                self.assertTrue(gaori["probes"]["config_check"]["ok"])
+                self.assertEqual(gaori["status"], "configured")
+
+        fail_closed_cases = (
+            (
+                "unknown-major",
+                True,
+                {
+                    "schema": "gaori.config-check/v2",
+                    "tool_version": "v0.3.0",
+                    "data": {"schema_version": 2},
+                },
+                "unsupported_schema",
+            ),
+            (
+                "wrong-command-schema",
+                True,
+                {
+                    "schema": "gaori.runs-list/v1",
+                    "tool_version": "v0.2.0",
+                    "data": {"runs": []},
+                },
+                "wrong_command_schema",
+            ),
+            (
+                "malformed-envelope",
+                True,
+                {
+                    "schema": "gaori.config-check/v1",
+                    "tool_version": "v0.2.0",
+                    "data": ["not-a-dict"],
+                },
+                "invalid_envelope",
+            ),
+            (
+                "non-int-schema-version",
+                True,
+                {
+                    "schema": "gaori.config-check/v1",
+                    "tool_version": "v0.2.0",
+                    "data": {"schema_version": "2"},
+                },
+                "invalid_config_check",
+            ),
+            (
+                "nonzero-gaori-error",
+                False,
+                {
+                    "schema": "gaori.error/v1",
+                    "tool_version": "v0.2.0",
+                    "error": {"code": "config_invalid", "retryable": False},
+                },
+                "config_invalid",
+            ),
+            (
+                "zero-exit-gaori-error",
+                True,
+                {
+                    "schema": "gaori.error/v1",
+                    "tool_version": "v0.2.0",
+                    "error": {"code": "publish_in_progress", "retryable": True},
+                },
+                "publish_in_progress",
+            ),
+            (
+                "untrusted-error-code",
+                False,
+                {
+                    "schema": "gaori.error/v1",
+                    "tool_version": "v0.2.0",
+                    "error": {
+                        "code": "SYNTHETIC_SECRET_CODE",
+                        "retryable": False,
+                    },
+                },
+                "invalid_error_envelope",
+            ),
+        )
+        for label, exit_ok, config_payload, expected_error_code in fail_closed_cases:
+            with self.subTest(case=label):
+                for executable in self.bin_directory.iterdir():
+                    executable.unlink()
+                self.install_fake_tools(
+                    gaori_version="v0.2.0",
+                    gaori_version_payload=v02_version_payload,
+                    gaori_config_ok=exit_ok,
+                    gaori_config_payload=config_payload,
+                )
+                completed = self.inspect()
+                self.assertNotIn("SYNTHETIC_SECRET_CODE", completed.stdout)
+                gaori = json.loads(completed.stdout)["tools"]["gaori"]
+                self.assertFalse(gaori["probes"]["config_check"]["ok"])
+                self.assertEqual(
+                    gaori["probes"]["config_check"]["error_code"], expected_error_code
+                )
+                self.assertEqual(gaori["status"], "degraded")
+
+        version_error_cases = (
+            (
+                "nonzero-version-gaori-error",
+                False,
+                {
+                    "schema": "gaori.error/v1",
+                    "tool_version": "v0.2.0",
+                    "error": {"code": "internal_error", "retryable": False},
+                },
+                "internal_error",
+            ),
+            (
+                "zero-exit-version-gaori-error",
+                True,
+                {
+                    "schema": "gaori.error/v1",
+                    "tool_version": "v0.2.0",
+                    "error": {"code": "publish_in_progress", "retryable": True},
+                },
+                "publish_in_progress",
+            ),
+            (
+                "nonzero-version-untrusted-error",
+                False,
+                {
+                    "schema": "gaori.error/v1",
+                    "tool_version": "v0.2.0",
+                    "error": {"code": "SECRET_VERSION_ERR", "retryable": False},
+                },
+                "invalid_error_envelope",
+            ),
+        )
+        for (
+            label,
+            version_ok,
+            version_payload,
+            expected_error_code,
+        ) in version_error_cases:
+            with self.subTest(case=label):
+                for executable in self.bin_directory.iterdir():
+                    executable.unlink()
+                self.install_fake_tools(
+                    gaori_version="v0.2.0",
+                    gaori_version_ok=version_ok,
+                    gaori_version_payload=version_payload,
+                )
+                completed = self.inspect()
+                self.assertNotIn("SECRET_VERSION_ERR", completed.stdout)
+                gaori = json.loads(completed.stdout)["tools"]["gaori"]
+                self.assertIsNone(gaori["version"])
+                self.assertFalse(gaori["version_supported"])
+                self.assertFalse(gaori["probes"]["version"]["ok"])
+                self.assertEqual(
+                    gaori["probes"]["version"]["error_code"], expected_error_code
+                )
+                self.assertEqual(gaori["status"], "degraded")
+
+        self.assertTrue(inspect_tools.supported_gaori_version("v0.1." + "1" * 4500))
+        self.assertTrue(inspect_tools.supported_gaori_version("v0.2." + "1" * 4500))
 
     def test_symlinked_gaori_configuration_is_not_probed(self) -> None:
         self.repository.joinpath(".gaori").mkdir()

@@ -6,6 +6,7 @@ import sys
 import textwrap
 from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -3667,3 +3668,15 @@ class TestInspectTesting:
         result = inspect_testing.inspect_repository(self.repository)
         assert self.framework(result, "typescript")["status"] == "waiver_required"
         assert result["structural_status"] != "conforming"
+
+    def test_gaori_config_presence_is_inspected_statically_without_cli_execution(
+        self,
+    ) -> None:
+        self.write_make_contract()
+        self.enroll("make")
+        self.write(".gaori/tester.yaml", "version: 2\ncommands: {}\n")
+        with mock.patch("subprocess.run", side_effect=AssertionError("unexpected CLI")):
+            result = inspect_testing.inspect_repository(self.repository)
+        gaori = result["frameworks"]["gaori"]
+        assert gaori["config_present"] is True
+        assert gaori["parser_availability"] == "not_evaluated"

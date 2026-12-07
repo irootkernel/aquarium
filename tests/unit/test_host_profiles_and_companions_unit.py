@@ -1384,3 +1384,137 @@ def test_plugin_scripts_do_not_write_bytecode_into_installed_tree(
 
     assert list(plugin_copy.rglob("*.pyc")) == []
     assert list(plugin_copy.rglob("__pycache__")) == []
+
+
+@pytest.mark.parametrize("host", ["agy", "claude", "codex", "zcode"])
+@pytest.mark.parametrize(
+    "version,config_payload,expected_supported,expected_status",
+    [
+        (
+            "v0.1.20",
+            {"schema_version": 2, "commands": [{"id": "unit"}]},
+            True,
+            "configured",
+        ),
+        (
+            "v0.1.21",
+            {"schema_version": 2, "commands": [{"id": "unit"}]},
+            True,
+            "configured",
+        ),
+        (
+            "v0.2.0",
+            {
+                "schema": "gaori.config-check/v1",
+                "tool_version": "v0.2.0",
+                "source": {"revision": "sha256:abc"},
+                "data": {"schema_version": 2, "commands": [{"id": "unit"}]},
+            },
+            True,
+            "configured",
+        ),
+        (
+            "v0.2.9",
+            {
+                "schema": "gaori.config-check/v1",
+                "tool_version": "v0.2.9",
+                "source": {"revision": "sha256:def"},
+                "data": {"schema_version": 2, "commands": [{"id": "unit"}]},
+            },
+            True,
+            "configured",
+        ),
+        (
+            "v0.1.19",
+            {"schema_version": 2, "commands": [{"id": "unit"}]},
+            False,
+            "degraded",
+        ),
+        (
+            "v0.2.0-rc.1",
+            {
+                "schema": "gaori.config-check/v1",
+                "tool_version": "v0.2.0-rc.1",
+                "data": {"schema_version": 2},
+            },
+            False,
+            "degraded",
+        ),
+        (
+            "v0.3.0",
+            {
+                "schema": "gaori.config-check/v1",
+                "tool_version": "v0.3.0",
+                "data": {"schema_version": 2},
+            },
+            False,
+            "degraded",
+        ),
+    ],
+)
+def test_gaori_version_admission_and_dual_read_config_check_across_four_hosts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    host: str,
+    version: str,
+    config_payload: dict[str, object],
+    expected_supported: bool,
+    expected_status: str,
+) -> None:
+    home = tmp_path / "home"
+    repo = tmp_path / "repo"
+    bin_dir = tmp_path / "bin"
+    home.mkdir()
+    (repo / ".gaori").mkdir(parents=True)
+    (repo / ".gaori/tester.yaml").write_text("version: 2\n", encoding="utf-8")
+
+    version_payload: dict[str, object] = {
+        "name": "gaori",
+        "version": version,
+        "read_schemas": [
+            {"command": "config check", "schema": "gaori.config-check/v1"},
+            {"command": "runs show", "schema": "gaori.runs-show/v1"},
+        ],
+        "errors": [
+            {"code": "publish_in_progress", "retryable": True},
+            {"code": "config_invalid", "retryable": False},
+        ],
+    }
+    _make_exec(
+        bin_dir / "gaori",
+        "#!/usr/bin/env python3\n"
+        "import json, sys\n"
+        f"if sys.argv[1:] == ['version', '--json']:\n"
+        f"    print(json.dumps({version_payload!r}))\n"
+        f"    raise SystemExit(0)\n"
+        f"if sys.argv[1:] == ['--json', 'config', 'check']:\n"
+        f"    print(json.dumps({config_payload!r}))\n"
+        f"    raise SystemExit(0)\n"
+        "raise SystemExit(2)\n",
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(home / ".zcode"))
+
+    tool = inspect_tools.inspect_gaori(repo, 2.0, host=host)
+    assert tool["version"] == version
+    assert tool["version_supported"] is expected_supported
+    assert tool["status"] == expected_status
+    assert tool["probes"]["config_check"]["ok"] is True
+
+    global_payload = inspect_global_tools.inspect_global(
+        str(repo), 2.0, components=("gaori",), host=host
+    )
+    assert (
+        global_payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
+    )
+    assert global_payload["tools"]["gaori"]["cli"]["version"] == version
+    assert (
+        global_payload["tools"]["gaori"]["cli"]["version_supported"]
+        is expected_supported
+    )
+    assert global_payload["tools"]["gaori"]["cli"]["status"] == (
+        "installed" if expected_supported else "degraded"
+    )

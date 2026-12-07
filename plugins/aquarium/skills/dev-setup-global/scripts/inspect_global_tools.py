@@ -1962,6 +1962,8 @@ def inspect_global(
             timeout_seconds,
             ["version", "--json"],
             inspector.supported_gaori_version,
+            normalizer=inspector.normalize_gaori_version_probe,
+            version_parser=inspector.gaori_version_from_probe,
         )
     if "sorage" in requested_components:
         raw_tools["sorage"] = inspect_global_sorage(

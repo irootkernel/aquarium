@@ -180,6 +180,23 @@ GAORI_SKILL_FILES = (
     "references/retention.md",
 )
 GAORI_STATUS_SKILL_FILES = ("SKILL.md",)
+GAORI_READ_SCHEMAS: dict[str, str] = {
+    "config check": "gaori.config-check/v1",
+    "excerpt": "gaori.excerpt/v1",
+    "parsers catalog": "gaori.parsers-catalog/v1",
+    "parsers detect": "gaori.parsers-detect/v1",
+    "parsers list": "gaori.parsers-list/v1",
+    "runs estimate": "gaori.runs-estimate/v1",
+    "runs list": "gaori.runs-list/v1",
+    "runs show": "gaori.runs-show/v1",
+    "runs stats": "gaori.runs-stats/v1",
+}
+GAORI_FLAT_SCHEMAS: dict[str, str] = {
+    "runs estimate": "gaori-command-estimate.v1",
+    "runs stats": "gaori-command-stats.v1",
+}
+GAORI_ERROR_SCHEMA = "gaori.error/v1"
+GAORI_ERROR_CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 MULGAE_SKILL_FILES = (
     "SKILL.md",
     "references/lifecycle.md",
@@ -892,10 +909,196 @@ def supported_dolgorae_version(version: str | None) -> bool:
 
 
 def supported_gaori_version(version: str | None) -> bool:
-    if not version:
+    if not isinstance(version, str) or not version:
         return False
-    match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 20)
+    match = re.fullmatch(rf"v?0\.(1|2)\.({CANONICAL_NUMERIC_COMPONENT})", version)
+    if not match:
+        return False
+    if match.group(1) == "2":
+        return True
+    return canonical_numeric_components_at_least((match.group(2),), (20,))
+
+
+def parse_gaori_error_envelope(payload: Any) -> dict[str, Any] | None:
+    if not isinstance(payload, dict) or payload.get("schema") != GAORI_ERROR_SCHEMA:
+        return None
+    tool_version = payload.get("tool_version")
+    error = payload.get("error")
+    if (
+        not isinstance(tool_version, str)
+        or not CANONICAL_SEMVER.fullmatch(tool_version)
+        or not isinstance(error, dict)
+    ):
+        return None
+    code = error.get("code")
+    retryable = error.get("retryable")
+    if (
+        not isinstance(code, str)
+        or not GAORI_ERROR_CODE_RE.fullmatch(code)
+        or type(retryable) is not bool
+    ):
+        return None
+    return {
+        "schema": GAORI_ERROR_SCHEMA,
+        "tool_version": tool_version,
+        "code": code,
+        "retryable": retryable,
+    }
+
+
+def decode_gaori_read_payload(command: str, payload: Any) -> dict[str, Any]:
+    expected_schema = GAORI_READ_SCHEMAS.get(command)
+    if expected_schema is None:
+        return {
+            "ok": False,
+            "mode": "invalid",
+            "data": None,
+            "envelope": None,
+            "error": None,
+            "error_code": "unknown_command",
+        }
+    if not isinstance(payload, dict):
+        return {
+            "ok": False,
+            "mode": "invalid",
+            "data": None,
+            "envelope": None,
+            "error": None,
+            "error_code": "invalid_payload",
+        }
+    if "schema" not in payload:
+        return {
+            "ok": True,
+            "mode": "flat",
+            "data": payload,
+            "envelope": None,
+            "error": None,
+            "error_code": None,
+        }
+    schema = payload.get("schema")
+    if schema == GAORI_ERROR_SCHEMA:
+        parsed_error = parse_gaori_error_envelope(payload)
+        return {
+            "ok": False,
+            "mode": "error",
+            "data": None,
+            "envelope": None,
+            "error": parsed_error,
+            "error_code": (
+                parsed_error["code"]
+                if parsed_error is not None
+                else "invalid_error_envelope"
+            ),
+        }
+    if schema == expected_schema:
+        tool_version = payload.get("tool_version")
+        data = payload.get("data")
+        source = payload.get("source")
+        page = payload.get("page")
+        valid_source = source is None or (
+            isinstance(source, dict)
+            and (
+                "revision" not in source
+                or source["revision"] is None
+                or isinstance(source["revision"], str)
+            )
+        )
+        valid_page = page is None or (
+            isinstance(page, dict)
+            and (
+                "next_cursor" not in page
+                or page["next_cursor"] is None
+                or isinstance(page["next_cursor"], str)
+            )
+        )
+        expected_flat = GAORI_FLAT_SCHEMAS.get(command)
+        valid_inner_schema = (
+            expected_flat is None
+            or not isinstance(data, dict)
+            or "schema" not in data
+            or data.get("schema") == expected_flat
+        )
+        if (
+            not isinstance(tool_version, str)
+            or not CANONICAL_SEMVER.fullmatch(tool_version)
+            or not isinstance(data, dict)
+            or not valid_source
+            or not valid_page
+            or not valid_inner_schema
+        ):
+            return {
+                "ok": False,
+                "mode": "invalid",
+                "data": None,
+                "envelope": None,
+                "error": None,
+                "error_code": "invalid_envelope",
+            }
+        envelope: dict[str, Any] = {
+            "schema": expected_schema,
+            "tool_version": tool_version,
+        }
+        if source is not None:
+            envelope["source"] = source
+        if page is not None:
+            envelope["page"] = page
+        return {
+            "ok": True,
+            "mode": "envelope",
+            "data": data,
+            "envelope": envelope,
+            "error": None,
+            "error_code": None,
+        }
+    expected_flat = GAORI_FLAT_SCHEMAS.get(command)
+    if expected_flat is not None and schema == expected_flat:
+        return {
+            "ok": True,
+            "mode": "flat",
+            "data": payload,
+            "envelope": None,
+            "error": None,
+            "error_code": None,
+        }
+    if isinstance(schema, str) and schema in GAORI_READ_SCHEMAS.values():
+        error_code = "wrong_command_schema"
+    elif isinstance(schema, str) and schema.strip():
+        error_code = "unsupported_schema"
+    else:
+        error_code = "invalid_schema"
+    return {
+        "ok": False,
+        "mode": "invalid",
+        "data": None,
+        "envelope": None,
+        "error": None,
+        "error_code": error_code,
+    }
+
+
+def normalize_gaori_version_probe(probe: dict[str, Any]) -> dict[str, Any]:
+    result = probe.get("result")
+    if isinstance(result, dict) and result.get("schema") == GAORI_ERROR_SCHEMA:
+        version_error = parse_gaori_error_envelope(result)
+        probe["ok"] = False
+        if not probe.get("error_code"):
+            probe["error_code"] = (
+                version_error["code"]
+                if version_error is not None
+                else "invalid_error_envelope"
+            )
+    return normalized_probe(probe)
+
+
+def gaori_version_from_probe(probe: dict[str, Any]) -> str | None:
+    result = probe.get("result")
+    if not isinstance(result, dict):
+        return None
+    if result.get("schema") == GAORI_ERROR_SCHEMA:
+        return None
+    if "name" in result and result.get("name") != "gaori":
+        return None
+    return version_from_probe(probe)
 
 
 def canonical_numeric_components_at_least(
@@ -7255,8 +7458,8 @@ def inspect_gaori(
     version_probe = json_probe(
         [tool["executable"], "version", "--json"], repository, timeout_seconds
     )
-    tool["probes"]["version"] = normalized_probe(version_probe)
-    tool["version"] = version_from_probe(version_probe)
+    tool["probes"]["version"] = normalize_gaori_version_probe(version_probe)
+    tool["version"] = gaori_version_from_probe(version_probe)
     tool["version_supported"] = supported_gaori_version(tool["version"])
     if not version_probe["ok"] or not tool["version_supported"]:
         tool["status"] = "degraded"
@@ -7275,6 +7478,28 @@ def inspect_gaori(
         repository,
         timeout_seconds,
     )
+    if config_probe["ok"]:
+        decoded_config = decode_gaori_read_payload(
+            "config check", config_probe.get("result")
+        )
+        if not decoded_config["ok"]:
+            config_probe["ok"] = False
+            config_probe["error_code"] = decoded_config["error_code"]
+        elif (
+            "schema_version" in decoded_config["data"]
+            and type(decoded_config["data"]["schema_version"]) is not int
+        ):
+            config_probe["ok"] = False
+            config_probe["error_code"] = "invalid_config_check"
+    elif not config_probe.get("error_code") and "result" in config_probe:
+        config_error = parse_gaori_error_envelope(config_probe["result"])
+        if config_error is not None:
+            config_probe["error_code"] = config_error["code"]
+        elif (
+            isinstance(config_probe["result"], dict)
+            and config_probe["result"].get("schema") == GAORI_ERROR_SCHEMA
+        ):
+            config_probe["error_code"] = "invalid_error_envelope"
     tool["probes"]["config_check"] = normalized_probe(config_probe)
     tool["status"] = (
         "configured"
