@@ -173,6 +173,8 @@ PYTHON_FILES := \
 	plugins/aquarium/skills/release-handler/scripts/inspect_release_notes.py \
 	plugins/aquarium/skills/release-qa/scripts/manage_release_qa.py \
 	plugins/aquarium/skills/test-setup/scripts/inspect_testing.py \
+	plugins/aquarium/skills/tool-adoption/scripts/audit_tool_adoption.py \
+	tests/unit/test_tool_adoption_audit_unit.py \
 	tests/test_inspect_docs.py \
 	tests/test_inspect_global_tools.py \
 	tests/test_inspect_tools.py \

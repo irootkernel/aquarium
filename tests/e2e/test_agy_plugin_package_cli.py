@@ -187,10 +187,10 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
             f"forbidden root agents/ present in {host} bundle"
         )
 
-    # Check all 32 skills stay strictly under 24,000 decimal body bytes in staged AGY output.
+    # Check all 33 skills stay strictly under 24,000 decimal body bytes in staged AGY output.
     agy_plugin = staged_roots["agy"]
     skill_files = sorted((agy_plugin / "skills").glob("*/SKILL.md"))
-    assert len(skill_files) == 32
+    assert len(skill_files) == 33
     for skill_md in skill_files:
         body_bytes = _skill_body_bytes(skill_md)
         assert body_bytes < MAX_SKILL_BODY_BYTES, (
@@ -290,7 +290,7 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
         assert agy_val.returncode == 0, agy_val.stderr + agy_val.stdout
         agy_report = json.loads(agy_val.stdout)
         assert agy_report["findings"] == []
-        assert agy_report["components"]["skills"] == 32
+        assert agy_report["components"]["skills"] == 33
         assert agy_report["components"]["hooks"] == 1
         assert agy_report["components"]["rules"] == 1
 
@@ -370,7 +370,7 @@ def test_unified_source_root_passes_available_native_strict_validators(
         assert res.returncode == 0, res.stderr + res.stdout
         report = json.loads(res.stdout)
         assert report["findings"] == []
-        assert report["components"]["skills"] == 32
+        assert report["components"]["skills"] == 33
         assert report["components"]["hooks"] == 1
         assert report["components"]["rules"] == 1
 

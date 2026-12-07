@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ecosystem Tool Adoption"
+  short_description: "Adopt released Aquarium ecosystem tools into Aquarium"
+  default_prompt: "Use $aquarium:tool-adoption to adopt a released Aquarium ecosystem tool version into Aquarium."
+policy:
+  allow_implicit_invocation: false
