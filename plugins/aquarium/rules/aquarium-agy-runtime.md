@@ -5,7 +5,7 @@ description: >-
   running any Aquarium skill (task-handler, epic-handler, epic-squad,
   epic-validator, subagent-review, task-commit, release-handler, release-qa,
   dev-setup, dev-setup-global, setup, new-project, new-feature, refactor,
-  war-room, status, version) in Antigravity.
+  war-room, tool-adoption, status, version) in Antigravity.
 ---
 
 # Aquarium Antigravity (AGY) Runtime Adapter
@@ -16,6 +16,7 @@ Apply this adapter when running Aquarium workflows in Antigravity (`agy`). Prese
 
 - `$aquarium:<skill>` corresponds to the installed Aquarium plugin skill `<skill>` (invoked explicitly as `/<skill>`). Paired `$use-*` skills map directly to identically named skills in your active skill list.
 - Respect `disable-model-invocation: true` on Class 1 and Class 2 skills under [skill-invocation-gating.md](../references/skill-invocation-gating.md). During authorized workflow transitions, resolve `<plugin-root>` from `<skill-directory>/../..` and read gated child `SKILL.md` and `references/*.md` files directly by absolute filesystem path on demand.
+- Class 1 `$aquarium:tool-adoption` (explicit-only, `irootkernel/aquarium` source repo only) starts read-only, fails closed with zero writes outside `irootkernel/aquarium`, runs `python3 -I -B` against `audit_tool_adoption.py` (`baseline` / `post-change`), and requires separate explicit approvals for Stage 1 registration diff/commit and Stage 2 Delivery (using direct-read handoffs to `new-feature`, `task-commit`, and `epic-handler`/`epic-squad`/`task-handler`).
 - Shell commands run via `run_command`. Root `hooks.json` (`matcher: "run_command"`, relative `./hooks/task_commit_gate.py`) enforces `AQUARIUM_COMMIT_GATE=task-commit-v1` on roadmap repositories (allow: empty stdout + exit `0`; deny: `stderr` + exit `2`). Never bypass it outside an authorized `task-commit` handoff.
 
 ## 2. Issue #1890 Two-Track Native Delegation

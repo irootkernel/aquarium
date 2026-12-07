@@ -8,6 +8,7 @@ Aquarium connects AI agent fleets and engineering tools into governed, evidence-
 - **Delivery and Validation**: Execute tracked roadmap tasks (`task-handler`), sequential epics (`epic-handler`), collaborative squads (`epic-squad`), cold post-delivery audits (`epic-validator`), and roadmap-attributed commits (`task-commit`).
 - **Review and Quality**: Run bounded report-only or embedded reviews through Mulgae (`mulgae-review`), Herdr (`herdr-review`, `herdr-review-repeat`), and multi-reviewer subagents (`subagent-review`).
 - **Setup, Status, and Releases**: Prepare user-global tools (`dev-setup-global`), repository configuration (`dev-setup`), canonical documentation (`docs-setup`), common test contracts (`test-setup`), version checks (`version`), production status reporting (`status`), and governed releases (`release-handler`, `release-qa`).
+- **Ecosystem Tool Adoption**: Adopt newly released versions of Aquarium's 9 ecosystem tools into `irootkernel/aquarium` (`tool-adoption`, Class 1 explicit-only; brings Aquarium to 33 bundled skills total) via fail-closed source-repository admission, read-only AST/budget/diff audits, and Podway v3 delivery.
 
 ## Installation
 
