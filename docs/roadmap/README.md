@@ -106,7 +106,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-052 | Unify Aquarium across AGY, Claude Code, Codex, and ZCode | Completed |
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Planned |
 | EPIC-054 | Adopt Haeryong v0.1.x and stack-diagram authoring integration | Completed |
-| EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | In Progress |
+| EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | In Review |
 
 ## EPIC-000: Independent Tasks
 
@@ -1729,7 +1729,7 @@ This change is **breaking** under [`docs/ops/release-policy.md`](../ops/release-
 
 ## EPIC-055: Adopt Gaori v0.2.x I4 observation dual-read across four hosts
 
-**Status:** `In Progress`
+**Status:** `In Review`
 
 **Target Release:** `v0.1.24`
 
@@ -1743,4 +1743,4 @@ Prepare the unified single-repository four-host Aquarium plugin (**AGY, Claude C
 | --- | --- | --- | --- | --- |
 | TASK-265 | Widen Gaori version admission (`v0.1.20+` through `v0.2.x`) and implement R1-07 dual-read in inspectors and compatibility harness | Widen `supported_gaori_version` in `inspect_tools.py` (shared with `inspect_global_tools.py`) across all four `--host` modes (`agy`, `claude`, `codex`, `zcode`) while keeping `.v13`/`.v29` schemas non-breaking; audit `inspect_tools.py`, `inspect_global_tools.py`, `inspect_versions.py`, and `inspect_testing.py` for additive `version --json` `read_schemas`/`errors` and dual-read JSON decoding; upgrade `tests/verify_gaori_compatibility.py` and unit/integration tests across all nine locked `gaori.<document>/v1` schemas, released flat shapes (`gaori-command-stats.v1`, `gaori-command-estimate.v1`), `gaori.error/v1`, and unknown-major fail-closed rejection; verify against isolated `gaori-v0.1.20` and `gaori-obsrv005` (`v0.1.21`) plus synthetic `v0.2.0` fixtures and pass `make test`. | Completed | EPIC-052; External Gaori `ADR-0025` |
 | TASK-266 | Synchronize four-host Gaori references, skills, and canonical documentation for I4 dual-read | Complete the repository-wide Gaori reference audit across `tool-catalog.md`, `gaori-integration.md`, `test-setup` (`SKILL.md`, `references/profiles.md`), `hosts/claude/adapter.md`, `host-companions.md`, `agents-guidance.md`, `component-configuration.md`, and affected canonical specs/architecture docs; document exact-schema-value dual-read decoding, `gaori.error/v1`, `v0.2.0` `runs list` bounds/`--limit 0`, unchanged non-I4 surfaces, and four-host coverage superseding `aquarium-for-claude`; keep every skill body `< 24,000` decimal bytes; pass `make test`, `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`. | Completed | TASK-265 |
-| TASK-267 | Record `CHANGELOG.md` Unreleased entry, qualify end-to-end, complete Handoff, and close `EPIC-055` | Record concise additive `EPIC-055` entry under `## v0.1.24 - Unreleased` in `CHANGELOG.md` (preserving released sections byte-for-byte; leaving full reconciliation to `EPIC-053` `TASK-255`), verify final `make test` plus isolated `gaori-v0.1.20` and `gaori-obsrv005` `make test-gaori-compat`, mark Sorage Handoff `5d1ada31-f051-4cf7-b7af-2f9daaf6a99f` `processing complete`, promote `Canonical Outcomes`, and delete `TODO-GAORI-DUAL-READ.md` cleanly at closeout. | Planned | TASK-266 |
+| TASK-267 | Record `CHANGELOG.md` Unreleased entry, qualify end-to-end, complete Handoff, and close `EPIC-055` | Record concise additive `EPIC-055` entry under `## v0.1.24 - Unreleased` in `CHANGELOG.md` (preserving released sections byte-for-byte; leaving full reconciliation to `EPIC-053` `TASK-255`), verify final `make test` plus isolated `gaori-v0.1.20` and `gaori-obsrv005` `make test-gaori-compat`, mark Sorage Handoff `5d1ada31-f051-4cf7-b7af-2f9daaf6a99f` `processing complete`, promote `Canonical Outcomes`, and delete `TODO-GAORI-DUAL-READ.md` cleanly at closeout. | Completed | TASK-266 |
