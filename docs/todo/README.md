@@ -20,7 +20,6 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
   the 2026-09-25 review findings, Aquarium-owned corrections, producer requests,
   and acceptance for `EPIC-018` and `TASK-077` through `TASK-085`.
 - [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) defines the planned `v0.1.24` pre-release preparation, Podway `v0.2.19` compatibility gate, offline Release QA, pre-publication AGY-primary VM acceptance, four-host release publication, post-publication distribution verification, and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` and `TASK-255` through `TASK-257` (sole consumer `EPIC-053`; `Planned / Not Executed`).
-- [Gaori v0.2.x I4 observation dual-read dossier](TODO-GAORI-DUAL-READ.md) defines the four-host (`agy`, `claude`, `codex`, `zcode`) Gaori version widening (`v0.1.20+` through `v0.2.x`), R1-07 exact-schema-value I4 envelope dual-read contract, repository-wide reference audit, and compatibility verification for `EPIC-055` and `TASK-265` through `TASK-267` (sole consumer `EPIC-055`; `Planned / Ready for Execution`).
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
 

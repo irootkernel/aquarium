@@ -106,7 +106,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-052 | Unify Aquarium across AGY, Claude Code, Codex, and ZCode | Completed |
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Planned |
 | EPIC-054 | Adopt Haeryong v0.1.x and stack-diagram authoring integration | Completed |
-| EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | In Review |
+| EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -1729,7 +1729,7 @@ This change is **breaking** under [`docs/ops/release-policy.md`](../ops/release-
 
 ## EPIC-055: Adopt Gaori v0.2.x I4 observation dual-read across four hosts
 
-**Status:** `In Review`
+**Status:** `Completed`
 
 **Target Release:** `v0.1.24`
 
@@ -1737,7 +1737,7 @@ This change is **breaking** under [`docs/ops/release-policy.md`](../ops/release-
 
 Prepare the unified single-repository four-host Aquarium plugin (**AGY, Claude Code, Codex, and ZCode**) to consume Gaori read-only `--json` outputs across both currently released flat shapes (`v0.1.20` and planned Stage 1 `v0.1.21`) and the planned Stage 2 `v0.2.0` (`v0.2.x`) I4 observation envelope cutover (`OBSRV-006`) under Aquarium Interface Set v1 Rev 1.5.0 (D2, D3, D8, D51, R1-07) and Gaori `ADR-0025`. Widens `supported_gaori_version` across all four `--host` modes to accept stable `v0.1.20+` (`v0.1.x`) and `v0.2.x`, upgrades Gaori compatibility verification and repository-wide references/skills/canonical docs to exact-schema-value dual-read decoding across all nine locked `gaori.<document>/v1` schemas plus `gaori.error/v1` fail-closed handling, preserves non-I4 surfaces (`run`, `summarize`, `rules`, `clean`, `mcp`) and `.v13`/`.v29` inspector schemas without breaking changes, and satisfies Gaori's D3 consumer-first gate ahead of `v0.1.24` (`EPIC-053`, superseding deprecated `aquarium-for-claude`).
 
-**Detailed SOT:** [Gaori v0.2.x I4 observation dual-read dossier](../todo/TODO-GAORI-DUAL-READ.md)
+**Canonical Outcomes:** [tool-catalog.md](../../plugins/aquarium/references/tool-catalog.md), [gaori-integration.md](../../plugins/aquarium/references/gaori-integration.md), [test-setup SKILL.md](../../plugins/aquarium/skills/test-setup/SKILL.md), [test-setup profiles](../../plugins/aquarium/skills/test-setup/references/profiles.md), [tool integrations](../specs/tool-integrations.md), [local interfaces](../specs/local-interfaces.md), [safety and evidence](../specs/safety-and-evidence.md), [TESTING.md](../../TESTING.md), and [CHANGELOG](../../CHANGELOG.md).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
