@@ -2931,14 +2931,72 @@ Scope limits, Master operating rules (`2026-12-03` / `2026-12-04`), and separate
   host installation, and planned `EPIC-053` `v0.1.24` publication/retirement
   remain separate.
 
-## Haeryong and `stack-diagram` adoption suite (`TASK-262` registration; `TASK-263` VM execution pending)
+## Haeryong and `stack-diagram` adoption qualification (TASK-263)
 
-`TASK-262` registers the AGY-primary manual suite `haeryong-adoption`
-(authorization reference `epic-054-task263-explicit-vm-test-authority`,
-excluded from `SUITE=all`, requiring `AQUARIUM_VM_BASELINE_PROFILE` and
-host-sealed `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT`; see
-[Haeryong adoption scenario](recipes/scenarios/haeryong-adoption.md)).
-Live installed UTM macOS VM execution and observations remain pending
-separately authorized `TASK-263`; offline unit tests do not establish live VM,
-LaunchAgent graphical-session, Companion UI, or unreleased `v0.1.1+`
-qualification.
+On `2026-12-07`, `TASK-263` executed the separately authorized AGY-primary
+manual UTM macOS VM suite `haeryong-adoption` (`make test-vm-host
+SUITE=haeryong-adoption MODE=manual`, authorization reference
+`epic-054-task263-explicit-vm-test-authority`; see
+[Haeryong adoption scenario](recipes/scenarios/haeryong-adoption.md)) on clean
+committed Aquarium candidate `6a57ede7ff46ecc6da47c6d3cb07831934827b8c`
+(`v0.1.23-dev.6a57ede7ff46`, `dirty_harness_snapshot: false`) against released
+Aquarium `v0.1.23` on AGY `1.5.23`.
+
+### TASK-263 installed Haeryong v0.1.0 and stack-diagram v0.8.0 observations
+
+Guest baseline observed before candidate execution: released Aquarium `v0.1.23`,
+Antigravity (AGY) `1.5.23`, Haepari `0.1.0`, Codex `0.172.0`, Podway `v0.2.17`,
+and Python `3.14.8`, with all `7` baseline Haeryong/`stack-diagram` surfaces
+absent. On the host, `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT` sealed the official
+payloads without mutating host `~/.local/bin/haeryong`,
+`~/.agents/skills/{use-haeryong,stack-diagram}`, `$CLAUDE_CONFIG_DIR/skills/`,
+or `~/Library/LaunchAgents/`:
+
+- Official Haeryong `v0.1.0` outer `SHA256SUMS`
+  (`e84b85482c0a55208b0ff4dccd25f560f4c10b4c3745cc26def638a639081108`) and
+  headless macOS ARM64 archive `haeryong-0.1.0-darwin-arm64.tar.gz`
+  (`133bdb782e93041b5b9a1a994674806e3794b7156a43f1c3d622cd1f03b761c2`, bundled
+  `use-haeryong/SKILL.md` `v1.2.0`
+  `d978260a241dbaa7eea5b4d84ac5d4f9911e5a5db0205fbfac46b72ca859aec6`).
+- Exact `19`-file `caru-ini/stack-diagram` `v0.8.0` tree
+  (`1b375941783ff0b1503b91afa079cdf59a966523`, recorded
+  `aquarium-skill-tree-sha256/v1` digest
+  `5daa1920b27e936fe5787b95a5b84adc693c1829cda53a689388692cb3aa657e`).
+
+Native Haepari suite outcome: `haeryong-adoption` **`PASS`** (`6/6` scenarios
+pass, `final_verdict: PASS`, `workload_outcome: pass`,
+`evidence_completeness: complete`, `partial: false`, `17` exported items,
+`cleanup_outcome: verified`, `consumer_cleanup: verified`, `violations: []`,
+zero inventory drift across baseline entries).
+
+| Scenario | Outcome | Observation |
+| --- | --- | --- |
+| `archive-and-skill-install` | `PASS` | Verified double `SHA256SUMS` + `compatibility.json` (`haeryong-macos-distribution/v1`) + `arm64` Mach-O extraction (`haeryong` installed `0755`), paired `use-haeryong` `v1.2.0` against live `haeryong version --json` `data.skill_sha256`, installed the exact `19`-file `stack-diagram` `v0.8.0` tree, and verified Claude `19`-skill `host_skill_links` before/after absolute symlinks (`use-haeryong`/`stack-diagram` `missing` -> `linked` with `is_absolute: true`; absent optional `use-dolgorae` `not_installed`). |
+| `global-and-version-inspection` | `PASS` | Candidate `inspect_global_tools.py` (`.v13`, `--host agy` and `--host claude`) confirmed `haeryong` `0.1.0` (`arm64_macho: true`, `skill_pairing.status: matched`, `service.status: not_configured`, advisory `skill_size_diagnostics` `body_bytes: 18746`) and `stack-diagram` (`configured`, Python `3.14.8 >= 3.9.0`, optional Playwright `not_installed`, report-only `skill_size_diagnostics` `body_bytes: 24423` exceeding the `24,000` B advisory threshold without refusal); `inspect_versions.py --offline` reported `17` components (`haeryong` `0.1.0` observed; `stack-diagram` `version_unverifiable` at canonical path). |
+| `status-runtime-and-repo-setup` | `PASS` | Upgraded guest managed `aquarium-status` runtime (`v0.1.23-dev.36ab3c5a8124` -> `v0.1.23-dev.6a57ede7ff46`, `status: current`, `launcher.state: managed_current`), recorded scoped `["haeryong", "stack-diagram"]` setup attempt against the `gen2` fixture and verified via `aquarium-status show --format json`, and ran `inspect_tools.py` (`.v29`, `--host agy --include-haeryong --haeryong-profile aquarium-vm-smoke`) observing `haeryong` `0.1.0` / `global_skill_readiness: ready` / `daemon_status.status: not_connected` without mutating state. |
+| `headless-daemon-and-pairing` | `PASS` | Initialized isolated profile `aquarium-vm-smoke` with mode-`0700` data/client directories and an ephemeral localhost port; started foreground `haeryong daemon run` over headless SSH (`service status` `control_ready: true`, `storage.ready: true`); completed synchronous four-step CLI pairing (`auth connect` `state: pending` -> `auth pairings` -> `auth approve <pairing_id>` exact 4-field JSON stdin intent -> second `auth connect` `connected: true`). |
+| `local-non-ai-drafts-smoke` | `PASS` | Verified paired `haeryong v0.1.0` `status --json` reports `provider.enabled: false`, `provider.reason: ai_disabled`, and `scheduler.available: false`, while omitting `features` on `v0.1.0` (recorded as `features: null` by the smoke helper; local drafts verified directly under AI OFF); executed `projects register` -> `authoring open --project <id>` -> write `report.html` -> `authoring submit --input <open.json> --name ... --document-purpose plan` -> `drafts list` matching returned `draft.draft_id` -> `authoring release`; verified clean foreground daemon termination. |
+| `zero-drift-restoration` | `PASS` | Removed temporary `haeryong` binary, `use-haeryong`/`stack-diagram` guest skills, Claude symlinks, and isolated profile/data directories; uninstalled candidate AGY plugin; restored `~/.aquarium/status-runtime`, `~/.aquarium/status.yaml`, and `~/.local/bin/aquarium-status` to exact baseline (`consumer_cleanup: verified`, `violations: []`, `0` added / `0` removed / `0` changed inventory entries, baseline Aquarium `0.1.23` and all `7` Haeryong surfaces absent). |
+
+Scope limits and non-overclaiming boundaries:
+
+- **Headless SSH boundary:** foreground `haeryong daemon run` was exercised in
+  place of macOS Aqua GUI LaunchAgent login-session management
+  (`~/Library/LaunchAgents/` LaunchAgent install/start/stop in a graphical login
+  session remains `unverified` in headless SSH Jobs).
+- **`v0.1.1+` forward-compatibility:** unreleased `v0.1.1+` capabilities (such
+  as `companion_skills`, `features.context_refs`, `use-haeryong v1.4.0`, and Gul
+  cockpit) remain explicitly `unverified` until officially published; offline
+  synthetic tests do not establish live `v0.1.1+` qualification.
+- **Companion app excluded:** `Haeryong Companion.app` installation and
+  Companion UI first-device pairing are excluded and `unverified`.
+- **Internal AI OFF:** internal AI remained disabled (`ai.enabled: false`);
+  Codex `0.164.0` and `authoring generate` / `managed-generation` were not
+  exercised.
+- **Private evidence and separate gates:** raw runtime receipts, exports, and
+  machine-local identities remain in private runtime custody outside Git; host
+  state remained untouched; Master's separate manual skill verification, overall
+  `EPIC-054` acceptance, host installation, and pre-publication `v0.1.24`
+  `SUITE=release-acceptance` / `SUITE=four-host-qualification`
+  ([`EPIC-053`](../../docs/roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)
+  `TASK-256`) remain separate.
