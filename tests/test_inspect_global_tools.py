@@ -4073,6 +4073,7 @@ def test_haeryong_service_status_and_pairing_edge_branches() -> None:
         "installed": True,
         "validated_executable": "/fake/haeryong",
         "identity_stable": True,
+        "arm64_macho": True,
         "version_supported": True,
         "reported_skill_version": "1.2.0",
         "reported_skill_sha256": "b" * 64,
@@ -4084,6 +4085,15 @@ def test_haeryong_service_status_and_pairing_edge_branches() -> None:
     )
     assert unsafe["status"] == "executable_unsafe"
     assert unsafe["probe"]["reason"] == "executable_unsafe"
+
+    # arm64_macho=False -> executable_unsafe without executing json_probe
+    with mock.patch.object(inspector, "json_probe") as json_probe_mock:
+        non_arm64 = inspect_global_tools._haeryong_service_status(
+            inspector, {**base_cli, "arm64_macho": False}, Path("/"), 2.0
+        )
+    assert non_arm64["status"] == "executable_unsafe"
+    assert non_arm64["probe"]["reason"] == "executable_unsafe"
+    json_probe_mock.assert_not_called()
 
     # unsupported_version -> skipped
     unsup = inspect_global_tools._haeryong_service_status(

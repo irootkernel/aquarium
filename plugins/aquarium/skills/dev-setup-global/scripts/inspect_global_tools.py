@@ -971,6 +971,7 @@ def _haeryong_service_status(
         not isinstance(validated, str)
         or not validated
         or cli_raw.get("identity_stable") is False
+        or not cli_raw.get("arm64_macho")
     ):
         return {
             "status": "executable_unsafe",
