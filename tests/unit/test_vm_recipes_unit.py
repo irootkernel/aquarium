@@ -5091,6 +5091,167 @@ def test_four_host_qualification_recipe_lifecycle_and_binary_gates(
         recipe_mod.observe_host_binaries(context)
 
 
+def test_task262_haeryong_adoption_recipe_phases_and_zero_drift_surfaces(
+    monkeypatch, manual_cases_fixture
+):
+    from types import SimpleNamespace
+
+    import haeryong_adoption as recipe_mod
+
+    recipe, context, _, _, _, _ = manual_cases_fixture
+    manifest = json.loads(
+        (REPOSITORY / "tests/vm/fixtures/haeryong-adoption/cases.json").read_bytes()
+    )
+    monkeypatch.setattr(
+        recipe,
+        "load_cases",
+        lambda *args, **kwargs: (manifest, "verified-haeryong-digest"),
+    )
+    monkeypatch.setattr(recipe, "seed_squad_fixture", recipe.seed)
+    context.host = "agy"
+    agy_bin = context.root / "bin/agy"
+    agy_bin.parent.mkdir(parents=True, exist_ok=True)
+    agy_bin.write_text("#!/bin/sh\necho agy 1.5.23\n")
+    agy_bin.chmod(0o755)
+    context.agy = str(agy_bin)
+    context.require_host_binary = lambda _host=None: str(agy_bin)
+
+    payload_dir = context.root / recipe_mod.PAYLOAD_ROOT
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    sealed_file = payload_dir / "SHA256SUMS"
+    sealed_file.write_text("synthetic\n", encoding="utf-8")
+    sealed_sha = hashlib.sha256(sealed_file.read_bytes()).hexdigest()
+    context.inputs["haeryong_adoption"] = {
+        "payload_root": recipe_mod.PAYLOAD_ROOT,
+        "haeryong_version": recipe_mod.HAERYONG_VERSION,
+        "archive_sha256": "a" * 64,
+        "skill_sha256": "b" * 64,
+        "stack_diagram_version": recipe_mod.STACK_DIAGRAM_VERSION,
+        "stack_diagram_tree_sha256": "c" * 64,
+        "files": {"SHA256SUMS": sealed_sha},
+    }
+
+    import recipe_lib as lib
+
+    monkeypatch.setattr(
+        lib,
+        "run",
+        lambda argv, **kwargs: SimpleNamespace(
+            returncode=0, stdout="agy 1.5.23\n", stderr=""
+        ),
+    )
+
+    assert recipe_mod.run(context, "prepare") == 0
+    results = context.root / "results" / recipe_mod.SUITE
+    prepared = json.loads((results / "prepared.json").read_bytes())
+    assert prepared["haeryong_baseline"]["local_bin_haeryong"] == {"present": False}
+    binding = {
+        key: prepared[key]
+        for key in (
+            "job",
+            "candidate",
+            "fixture",
+            "fixture_paths",
+            "fixture_sha256",
+            "profile_sha256",
+        )
+    }
+    originals = results / "originals"
+    originals.mkdir()
+    evidence = originals / "haeryong.txt"
+    evidence.write_bytes(b"original")
+    pin = {
+        "path": evidence.relative_to(context.root).as_posix(),
+        "bytes": 8,
+        "sha256": hashlib.sha256(b"original").hexdigest(),
+    }
+
+    def emit_original(name, checks, *, case=None):
+        recipe.publish(
+            originals / f"{name}.json",
+            {
+                **binding,
+                **({"case": case} if case else {}),
+                "outcome": "pass",
+                "observations": {
+                    key: {"status": "pass", "evidence": [pin]} for key in checks
+                },
+            },
+        )
+
+    emit_original("released-baseline", ["haeryong-adoption-baseline"])
+    assert recipe_mod.run(context, "released-baseline") == 0
+    context.installed_version = context.dev_version.removeprefix("v")
+    assert recipe_mod.run(context, "candidate") == 0
+    candidate_doc = json.loads((results / "candidate.json").read_bytes())
+    assert candidate_doc["haeryong_payload"]["haeryong_version"] == "v0.1.0"
+    for case_id, checks in manifest["cases"].items():
+        emit_original(case_id, checks, case=case_id)
+        assert recipe_mod.run(context, "capture", case_id) == 0
+    assert recipe_mod.run(context, "stage-evidence") == 0
+    context.installed_version = "0.1.23"
+    assert recipe_mod.run(context, "consumer-cleanup") == 0
+    result = json.loads((results / "result.json").read_bytes())
+    assert (result["outcome"], result["consumer_cleanup"]) == ("pass", "verified")
+
+    # Leftover ~/.local/bin/haeryong must flip ONLY local_bin_haeryong, and chmod changes must trigger mode drift (#9).
+    baseline_surfaces = prepared["haeryong_baseline"]
+    leftover = context.home / ".local/bin/haeryong"
+    leftover.parent.mkdir(parents=True, exist_ok=True)
+    leftover.write_bytes(b"leftover")
+    leftover.chmod(0o755)
+    drifted = recipe_mod.observe_haeryong_surfaces(context.home)
+    assert drifted["local_bin_haeryong"]["present"] is True
+    assert drifted["local_bin_haeryong"]["mode"] == "0o755"
+    assert {key for key in drifted if drifted[key] != baseline_surfaces[key]} == {
+        "local_bin_haeryong"
+    }
+    leftover.chmod(0o644)
+    mode_drifted = recipe_mod.observe_haeryong_surfaces(context.home)
+    assert mode_drifted["local_bin_haeryong"]["mode"] == "0o644"
+    assert mode_drifted["local_bin_haeryong"] != drifted["local_bin_haeryong"]
+    leftover.unlink()
+
+    # Non-AGY primary host must fail closed in observe_environment (#7).
+    context.host = "codex"
+    with pytest.raises(lib.RecipeError, match="requires primary host agy"):
+        recipe_mod.observe_environment(context, "released-baseline")
+    context.host = "agy"
+
+    # LaunchAgent, Application Support, and custom CLAUDE_CONFIG_DIR residue are each isolated.
+    plist = context.home / "Library/LaunchAgents/io.haeryong.daemon.plist"
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    plist.write_text("<plist/>", encoding="utf-8")
+    la_drifted = recipe_mod.observe_haeryong_surfaces(context.home)
+    assert {key for key in la_drifted if la_drifted[key] != baseline_surfaces[key]} == {
+        "launch_agents_haeryong"
+    }
+    assert la_drifted["launch_agents_haeryong"]["present"] is True
+    plist.unlink()
+
+    app_support = context.home / "Library/Application Support/haeryong/library.db"
+    app_support.parent.mkdir(parents=True, exist_ok=True)
+    app_support.write_bytes(b"sqlite-not-read")
+    as_drifted = recipe_mod.observe_haeryong_surfaces(context.home)
+    assert {key for key in as_drifted if as_drifted[key] != baseline_surfaces[key]} == {
+        "app_support_haeryong"
+    }
+    assert as_drifted["app_support_haeryong"]["entries"] == [
+        {"path": "library.db", "kind": "file", "size": len(b"sqlite-not-read")}
+    ]
+    app_support.unlink()
+    app_support.parent.rmdir()
+
+    custom_claude = context.root / "custom-claude"
+    (custom_claude / "skills/use-haeryong").mkdir(parents=True, exist_ok=True)
+    (custom_claude / "skills/use-haeryong/SKILL.md").write_text("x", encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom_claude))
+    cc_drifted = recipe_mod.observe_haeryong_surfaces(context.home)
+    assert {key for key in cc_drifted if cc_drifted[key] != baseline_surfaces[key]} == {
+        "claude_use_haeryong"
+    }
+
+
 def test_migrated_handoff_assertions_haepari_env_and_document_update_discovery(
     monkeypatch, tmp_path
 ):

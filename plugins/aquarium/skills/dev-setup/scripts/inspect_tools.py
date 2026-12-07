@@ -3291,7 +3291,18 @@ def haeryong_service_status_state(
         }
     ok, data, env_error = parse_haeryong_envelope(raw_result)
     if probe.get("ok") and ok and isinstance(data, dict):
-        running = data.get("running") if isinstance(data.get("running"), bool) else None
+        raw_running = data.get("running")
+        storage = data.get("storage")
+        if isinstance(raw_running, bool):
+            running: bool | None = raw_running
+        elif (
+            data.get("control_ready") is True
+            and isinstance(storage, dict)
+            and storage.get("ready") is True
+        ):
+            running = True
+        else:
+            running = None
         installed = (
             data.get("installed") if isinstance(data.get("installed"), bool) else None
         )
@@ -3376,13 +3387,33 @@ def haeryong_daemon_status_state(
             connected = data["connected"]
         elif isinstance(data.get("authenticated"), bool):
             connected = data["authenticated"]
+        elif (
+            "control_ready" in data
+            and "storage" in data
+            and not any(
+                key in data
+                for key in (
+                    "provider",
+                    "ai",
+                    "ai_enabled",
+                    "connected",
+                    "authenticated",
+                )
+            )
+        ):
+            connected = False
         else:
             connected = True
         ai_section = data.get("ai")
+        provider_section = data.get("provider")
         if isinstance(ai_section, dict) and isinstance(ai_section.get("enabled"), bool):
             ai_enabled: bool | None = ai_section["enabled"]
         elif isinstance(data.get("ai_enabled"), bool):
             ai_enabled = data["ai_enabled"]
+        elif isinstance(provider_section, dict) and isinstance(
+            provider_section.get("enabled"), bool
+        ):
+            ai_enabled = provider_section["enabled"]
         else:
             ai_enabled = None
         raw_features = data.get("features")
@@ -3492,6 +3523,8 @@ def haeryong_projects_state(
         repo_resolved = str(repository.resolve())
         saw_path = False
         matched = False
+        matched_project_id: str | None = None
+        matched_project_id_invalid = False
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -3520,6 +3553,19 @@ def haeryong_projects_state(
                         matched = True
                         break
             if matched:
+                raw_id = item.get("project_id") or item.get("id")
+                if (
+                    isinstance(raw_id, str)
+                    and raw_id.strip()
+                    and not raw_id.strip().startswith("-")
+                    and not any(
+                        ch.isspace() or ord(ch) < 32 or ord(ch) == 127
+                        for ch in raw_id.strip()
+                    )
+                ):
+                    matched_project_id = raw_id.strip()
+                else:
+                    matched_project_id_invalid = True
                 break
         repository_registered: bool | None = (
             True if matched else (False if saw_path or not items else None)
@@ -3529,6 +3575,8 @@ def haeryong_projects_state(
             "count": len(items),
             "repository_registered": repository_registered,
             "probe": normalized,
+            "_matched_project_id": matched_project_id,
+            "_matched_project_id_invalid": matched_project_id_invalid,
         }
     normalized["ok"] = False
     if env_error:
@@ -3555,12 +3603,44 @@ def haeryong_sources_state(
     repository: Path,
     timeout_seconds: float,
     profile: str | None = None,
+    project_id: str | None = None,
+    *,
+    projects_status: str = "observed",
+    repository_registered: bool | None = False,
+    project_id_invalid: bool = False,
 ) -> dict[str, Any]:
+    if projects_status != "observed":
+        return {
+            "status": "not_observed",
+            "count": None,
+            "probe": skipped_probe("projects_not_observed"),
+        }
+    if project_id_invalid:
+        return {
+            "status": "invalid_response",
+            "count": None,
+            "error_code": "invalid_project_id",
+            "probe": skipped_probe("invalid_project_id"),
+        }
+    if not project_id:
+        if repository_registered is None:
+            return {
+                "status": "not_observed",
+                "count": None,
+                "probe": skipped_probe("project_binding_unobserved"),
+            }
+        return {
+            "status": "not_registered",
+            "count": 0,
+            "probe": skipped_probe("no_registered_project"),
+        }
     probe = json_probe(
         [
             validated_executable,
             "sources",
-            "list",
+            "status",
+            "--project",
+            project_id,
             *_haeryong_profile_args(profile),
             "--json",
         ],
@@ -3589,7 +3669,43 @@ def haeryong_sources_state(
     ok, data, env_error = parse_haeryong_envelope(raw_result, allow_list_data=True)
     if probe.get("ok") and ok:
         items = _haeryong_collection_items(data, "sources")
-        if items is None:
+        if items is not None:
+            count = len(items)
+        elif isinstance(data, dict):
+            raw_count = data.get("count")
+            if raw_count is not None:
+                if (
+                    isinstance(raw_count, int)
+                    and not isinstance(raw_count, bool)
+                    and raw_count >= 0
+                ):
+                    count = raw_count
+                else:
+                    normalized["ok"] = False
+                    normalized["error_code"] = "invalid_data"
+                    return {
+                        "status": "invalid_response",
+                        "count": None,
+                        "error_code": "invalid_data",
+                        "probe": normalized,
+                    }
+            else:
+                list_keys = [
+                    key
+                    for key in ("approved", "pending", "entries")
+                    if isinstance(data.get(key), list)
+                ]
+                if not list_keys:
+                    normalized["ok"] = False
+                    normalized["error_code"] = "invalid_data"
+                    return {
+                        "status": "invalid_response",
+                        "count": None,
+                        "error_code": "invalid_data",
+                        "probe": normalized,
+                    }
+                count = sum(len(data[key]) for key in list_keys)
+        else:
             normalized["ok"] = False
             normalized["error_code"] = "invalid_data"
             return {
@@ -3600,7 +3716,7 @@ def haeryong_sources_state(
             }
         return {
             "status": "observed",
-            "count": len(items),
+            "count": count,
             "probe": normalized,
         }
     normalized["ok"] = False
@@ -3736,8 +3852,19 @@ def inspect_haeryong(
             projects = haeryong_projects_state(
                 validated, repository, timeout_seconds, profile=validated_profile
             )
+            matched_project_id = projects.pop("_matched_project_id", None)
+            matched_project_id_invalid = bool(
+                projects.pop("_matched_project_id_invalid", False)
+            )
             sources = haeryong_sources_state(
-                validated, repository, timeout_seconds, profile=validated_profile
+                validated,
+                repository,
+                timeout_seconds,
+                profile=validated_profile,
+                project_id=matched_project_id,
+                projects_status=projects["status"],
+                repository_registered=projects.get("repository_registered"),
+                project_id_invalid=matched_project_id_invalid,
             )
         else:
             projects = {
@@ -3764,7 +3891,7 @@ def inspect_haeryong(
             tool["readiness_status"] = (
                 "ready"
                 if projects["status"] == "observed"
-                and sources["status"] == "observed"
+                and sources["status"] in {"observed", "not_registered", "not_observed"}
                 and tool["global_skill_readiness"] == "ready"
                 else "degraded"
             )

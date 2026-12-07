@@ -171,6 +171,33 @@ def validate_record(record: dict[str, Any], args: Any) -> None:
             or source.read_bytes() != sealed.read_bytes()
         ):
             raise Refusal("resume requires the original sealed baseline profile")
+    supplied_haeryong = getattr(args, "haeryong_adoption_input", None)
+    if supplied_haeryong:
+        if args.suite != host_bundle.HAERYONG_ADOPTION_SUITE:
+            raise Refusal(
+                "Haeryong adoption input requires explicit haeryong-adoption selection"
+            )
+        source = Path(supplied_haeryong)
+        inputs_path = Path(args.run_dir) / "bundle/harness/inputs.json"
+        try:
+            sealed_inputs = json.loads(inputs_path.read_text(encoding="utf-8"))
+            sealed_files = sealed_inputs["haeryong_adoption"]["files"]
+        except (OSError, ValueError, KeyError, TypeError):
+            raise Refusal(
+                "resume requires the original sealed Haeryong adoption input"
+            ) from None
+        if (
+            not source.is_absolute()
+            or source != source.resolve()
+            or not source.is_dir()
+            or any(
+                (source / rel).is_symlink()
+                or not (source / rel).is_file()
+                or hashlib.sha256((source / rel).read_bytes()).hexdigest() != digest
+                for rel, digest in sealed_files.items()
+            )
+        ):
+            raise Refusal("resume requires the original sealed Haeryong adoption input")
     for key in ("resource", "suite"):
         if record.get(key) != getattr(args, key):
             raise Refusal(
@@ -921,6 +948,7 @@ def _verify_manual_case_outputs(
     terminal: dict[str, Any],
     *,
     suite: str,
+    sealed_candidate: dict[str, Any] | None = None,
 ) -> bool:
     """Reconcile a manual-case suite's frozen evidence with native-collected bytes."""
     prefix = f"results/{suite}/"
@@ -1057,6 +1085,8 @@ def _verify_manual_case_outputs(
     strip_env_keys = (
         ("aquarium", "hosts")
         if suite == "four-host-qualification"
+        else ("aquarium", "haeryong_baseline")
+        if suite == host_bundle.HAERYONG_ADOPTION_SUITE
         else ("aquarium", "podway_release")
     )
     try:
@@ -1089,6 +1119,65 @@ def _verify_manual_case_outputs(
             )
         ):
             return False
+        if suite == host_bundle.HAERYONG_ADOPTION_SUITE:
+            required_surface_keys = {
+                "local_bin_haeryong",
+                "shared_use_haeryong",
+                "shared_stack_diagram",
+                "claude_use_haeryong",
+                "claude_stack_diagram",
+                "launch_agents_haeryong",
+                "app_support_haeryong",
+            }
+            required_payload_keys = (
+                "haeryong_version",
+                "archive_sha256",
+                "skill_sha256",
+                "stack_diagram_version",
+                "stack_diagram_tree_sha256",
+            )
+            prep_aq = prepared.get("aquarium")
+            base_aq = baseline.get("aquarium")
+            cand_aq = candidate.get("aquarium")
+            prep_hr = prepared.get("haeryong_baseline")
+            base_hr = baseline.get("haeryong_baseline")
+            cand_payload = candidate.get("haeryong_payload")
+            if (
+                not isinstance(prep_aq, dict)
+                or prep_aq.get("primary_host") != "agy"
+                or not isinstance(base_aq, dict)
+                or base_aq.get("primary_host") != "agy"
+                or not isinstance(cand_aq, dict)
+                or cand_aq.get("primary_host") != "agy"
+                or not isinstance(prep_hr, dict)
+                or set(prep_hr) != required_surface_keys
+                or not isinstance(base_hr, dict)
+                or set(base_hr) != required_surface_keys
+                or prep_hr != base_hr
+                or not isinstance(cand_payload, dict)
+                or set(cand_payload) != set(required_payload_keys)
+                or any(
+                    not isinstance(cand_payload.get(k), str) or not cand_payload[k]
+                    for k in required_payload_keys
+                )
+            ):
+                return False
+            expected_payload = (
+                sealed_candidate.get("haeryong_payload")
+                if isinstance(sealed_candidate, dict)
+                else None
+            )
+            if (
+                not isinstance(expected_payload, dict)
+                or set(expected_payload) != set(required_payload_keys)
+                or any(
+                    not isinstance(expected_payload.get(k), str)
+                    or not expected_payload[k]
+                    for k in required_payload_keys
+                )
+                or cand_payload != expected_payload
+            ):
+                return False
         if cleanup.get("consumer_cleanup") == "verified":
             if cleanup.get("aquarium") != baseline.get("aquarium") or inventories.get(
                 "after"
@@ -1098,6 +1187,17 @@ def _verify_manual_case_outputs(
                 if prepared.get("hosts") != baseline.get("hosts") or cleanup.get(
                     "hosts"
                 ) != baseline.get("hosts"):
+                    return False
+            elif suite == host_bundle.HAERYONG_ADOPTION_SUITE:
+                cleanup_hr = cleanup.get("haeryong_baseline")
+                cleanup_aq = cleanup.get("aquarium")
+                if (
+                    not isinstance(cleanup_aq, dict)
+                    or cleanup_aq.get("primary_host") != "agy"
+                    or not isinstance(cleanup_hr, dict)
+                    or set(cleanup_hr) != required_surface_keys
+                    or cleanup_hr != baseline["haeryong_baseline"]
+                ):
                     return False
             elif any(
                 cleanup["podway_tools"][key] != baseline["podway_release"][key]
@@ -1421,6 +1521,7 @@ def _verify_export(
     if entry["suite"] in {
         "squad-channel",
         host_bundle.FOUR_HOST_SUITE,
+        host_bundle.HAERYONG_ADOPTION_SUITE,
     } and not _verify_manual_case_outputs(
         destination,
         required_outputs,
@@ -1428,6 +1529,7 @@ def _verify_export(
         consumed,
         terminal_result,
         suite=entry["suite"],
+        sealed_candidate=sealed_candidate,
     ):
         return None
     if entry["suite"] == host_bundle.HERDR_RUNTIMES.SUITE:
@@ -1590,6 +1692,28 @@ def settle_suite_result(
             sealed_candidate["environment"] = spec["environment"]
         if entry["suite"] == "podway-upgrade":
             sealed_candidate["input"] = spec.get("input")
+        if entry["suite"] == host_bundle.HAERYONG_ADOPTION_SUITE:
+            inputs_path = run / "bundle/harness/inputs.json"
+            sealed_payload: dict[str, Any] = {}
+            try:
+                sealed_inputs = json.loads(inputs_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                sealed_inputs = None
+            if isinstance(sealed_inputs, dict) and isinstance(
+                sealed_inputs.get("haeryong_adoption"), dict
+            ):
+                haeryong_meta = sealed_inputs["haeryong_adoption"]
+                sealed_payload = {
+                    key: haeryong_meta.get(key)
+                    for key in (
+                        "haeryong_version",
+                        "archive_sha256",
+                        "skill_sha256",
+                        "stack_diagram_version",
+                        "stack_diagram_tree_sha256",
+                    )
+                }
+            sealed_candidate["haeryong_payload"] = sealed_payload
         suite_result = export_results(
             binary, run, entry, required_outputs, sealed_candidate, detail
         )
@@ -2373,6 +2497,7 @@ def main() -> int:
                 else None,
                 mulgae_adoption_input=getattr(args, "mulgae_adoption_input", None),
                 use_herdr_zcode_source=getattr(args, "use_herdr_zcode_source", None),
+                haeryong_adoption_input=getattr(args, "haeryong_adoption_input", None),
             )
             record = {
                 "schema": RUN_SCHEMA,
@@ -2464,6 +2589,9 @@ def parse_arguments() -> Any:
     )
     arguments.use_herdr_zcode_source = os.environ.get(
         "AQUARIUM_VM_USE_HERDR_ZCODE_SOURCE"
+    )
+    arguments.haeryong_adoption_input = (
+        os.environ.get("AQUARIUM_VM_HAERYONG_ADOPTION_INPUT") or None
     )
     if arguments.probe and arguments.probe not in PROBE_KINDS:
         raise Refusal(f"unknown probe kind: {arguments.probe}")

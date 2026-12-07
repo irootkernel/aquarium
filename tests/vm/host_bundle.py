@@ -133,6 +133,7 @@ HOST_NEUTRAL_SUITES = frozenset(
     {"guard-failure-probe", "immutability-probe", "vm-blocked-probe"}
 )
 FOUR_HOST_SUITE = "four-host-qualification"
+HAERYONG_ADOPTION_SUITE = "haeryong-adoption"
 CONTEXT_TOKENS = (
     frozenset(GUEST_CONTEXT_REQUIRED)
     | {"driver_python", "guest_host"}
@@ -292,6 +293,7 @@ _TREE_DIGEST = _load_recipe_module("tree_digest")
 TreeDigestError = _TREE_DIGEST.TreeDigestError
 MULGAE = _load_recipe_module("mulgae_payload")
 HERDR_RUNTIMES = _load_recipe_module("herdr_runtimes")
+HAERYONG = _load_recipe_module("haeryong_adoption")
 tree_sha256 = _TREE_DIGEST.tree_sha256
 _PROFILE_VALIDATOR = _load_profile_validator()
 skill_tree_digest_from_directory = _PROFILE_VALIDATOR.tree_digest_from_directory
@@ -1037,6 +1039,89 @@ def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
     }
 
 
+def seal_haeryong_adoption(
+    source: Path, bundle: Path
+) -> tuple[list[str], dict[str, Any]]:
+    """Seal verified Haeryong v0.1.0 + stack-diagram v0.8.0 inputs with TOCTOU checks."""
+    if not source.is_absolute() or source.resolve() != source or not source.is_dir():
+        raise BundleError(
+            "Haeryong adoption input must be a physical absolute directory"
+        )
+    members = list(source.rglob("*"))
+    if any(
+        path.is_symlink() or not (path.is_file() or path.is_dir()) for path in members
+    ):
+        raise BundleError("Haeryong adoption input contains unsafe members")
+    files = {path.relative_to(source).as_posix() for path in members if path.is_file()}
+    expected = HAERYONG.expected_input_files()
+    if files != expected:
+        raise BundleError(
+            "Haeryong adoption input must contain exact SHA256SUMS, headless archive, "
+            "and 19-file stack-diagram skill tree"
+        )
+    source_digests = {
+        rel: hashlib.sha256((source / rel).read_bytes()).hexdigest()
+        for rel in sorted(expected)
+    }
+    try:
+        verified = HAERYONG.verify_and_extract_archive(
+            source / HAERYONG.HAERYONG_ARCHIVE_NAME,
+            source / "SHA256SUMS",
+            None,
+            expected_outer_sha256=HAERYONG.HAERYONG_OUTER_SHA256SUMS_SHA256,
+            expected_archive_sha256=HAERYONG.HAERYONG_ARCHIVE_SHA256,
+            expected_skill_sha256=HAERYONG.HAERYONG_SKILL_SHA256,
+        )
+    except (ValueError, TypeError) as error:
+        raise BundleError(f"Haeryong adoption input refused: {error}") from error
+    if (
+        verified["outer_sha256sums_sha256"] != HAERYONG.HAERYONG_OUTER_SHA256SUMS_SHA256
+        or verified["outer_sha256sums_sha256"] != source_digests["SHA256SUMS"]
+        or verified["archive_sha256"] != HAERYONG.HAERYONG_ARCHIVE_SHA256
+        or verified["archive_sha256"] != source_digests[HAERYONG.HAERYONG_ARCHIVE_NAME]
+    ):
+        raise BundleError(
+            "Haeryong adoption input changed between digest check and archive verification"
+        )
+
+    target = bundle / HAERYONG.PAYLOAD_ROOT
+    copied = _copy_tree(source, target)
+    if set(copied) != expected:
+        raise BundleError("Haeryong adoption input membership changed while sealing")
+    for rel, expected_sha in source_digests.items():
+        if hashlib.sha256((target / rel).read_bytes()).hexdigest() != expected_sha:
+            raise BundleError(f"Haeryong adoption input changed while sealing: {rel}")
+        if hashlib.sha256((source / rel).read_bytes()).hexdigest() != expected_sha:
+            raise BundleError(f"Haeryong adoption source changed while sealing: {rel}")
+    final_source = {
+        path.relative_to(source).as_posix()
+        for path in source.rglob("*")
+        if path.is_file()
+    }
+    if final_source != expected:
+        raise BundleError("Haeryong adoption source membership changed while sealing")
+    stack_diagram_tree_sha256 = skill_tree_digest_from_directory(
+        target / "skills/stack-diagram"
+    )
+    return [f"{HAERYONG.PAYLOAD_ROOT}/{name}" for name in copied], {
+        "payload_root": HAERYONG.PAYLOAD_ROOT,
+        "haeryong_version": HAERYONG.HAERYONG_VERSION,
+        "archive_name": HAERYONG.HAERYONG_ARCHIVE_NAME,
+        "outer_sha256sums_sha256": verified["outer_sha256sums_sha256"],
+        "archive_sha256": verified["archive_sha256"],
+        "inner_sha256sums_sha256": verified["inner_sha256sums_sha256"],
+        "binary_sha256": verified["binary_sha256"],
+        "skill_version": HAERYONG.HAERYONG_SKILL_VERSION,
+        "skill_sha256": verified["skill_sha256"],
+        "compatibility_schema": verified["compatibility_schema"],
+        "companion_skills": verified["companion_skills"],
+        "stack_diagram_version": HAERYONG.STACK_DIAGRAM_VERSION,
+        "stack_diagram_file_count": len(HAERYONG.STACK_DIAGRAM_FILES),
+        "stack_diagram_tree_sha256": stack_diagram_tree_sha256,
+        "files": source_digests,
+    }
+
+
 def require_selected_size(bundle: Path, paths: list[str], suite: str) -> None:
     selected_bytes = sum((bundle / name).stat().st_size for name in paths)
     if selected_bytes > 48 * 1024 * 1024:
@@ -1064,6 +1149,7 @@ def build_bundle(
     baseline_profile: Path | None = None,
     mulgae_adoption_input: str | None = None,
     use_herdr_zcode_source: str | None = None,
+    haeryong_adoption_input: str | Path | None = None,
 ) -> dict[str, Any]:
     context = load_guest_context(context_path)
     declarations = load_suites()
@@ -1077,6 +1163,7 @@ def build_bundle(
                 MULGAE.SUITE,
                 HERDR_RUNTIMES.SUITE,
                 FOUR_HOST_SUITE,
+                HAERYONG_ADOPTION_SUITE,
             }
         )
         if suites_selection == "all"
@@ -1124,11 +1211,37 @@ def build_bundle(
         raise BundleError(
             "Mulgae adoption inputs require explicit mulgae-adoption selection"
         )
+    haeryong_selected = HAERYONG_ADOPTION_SUITE in names
+    haeryong_source: Path | None = None
+    if haeryong_selected:
+        if context["guest_host"] != "agy":
+            raise BundleError(
+                f"haeryong-adoption requires guest_host=agy, got {context['guest_host']}"
+            )
+        if baseline_profile is None or not haeryong_adoption_input:
+            raise BundleError(
+                "haeryong-adoption requires an explicit matching released baseline "
+                "profile and sealed AQUARIUM_VM_HAERYONG_ADOPTION_INPUT"
+            )
+        haeryong_source = Path(haeryong_adoption_input)
+        if (
+            not haeryong_source.is_absolute()
+            or haeryong_source.resolve() != haeryong_source
+            or not haeryong_source.is_dir()
+        ):
+            raise BundleError(
+                "Haeryong adoption input must be a physical absolute directory"
+            )
+    elif haeryong_adoption_input is not None:
+        raise BundleError(
+            "Haeryong adoption input requires explicit haeryong-adoption selection"
+        )
     exact_suites = {
         "squad-channel",
         MULGAE.SUITE,
         HERDR_RUNTIMES.SUITE,
         FOUR_HOST_SUITE,
+        HAERYONG_ADOPTION_SUITE,
     } & set(names)
     exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
@@ -1485,6 +1598,12 @@ def build_bundle(
             stable_profile_sha256=MULGAE.file_digest(bundle, "profile/stable.json"),
             checkout_bundle_sha256=MULGAE.file_digest(bundle, "checkout.bundle"),
         )
+    haeryong_delivery = None
+    if haeryong_selected and haeryong_source is not None:
+        haeryong_files, haeryong_delivery = seal_haeryong_adoption(
+            haeryong_source, bundle
+        )
+        dependency_files.extend(haeryong_files)
     (bundle / "profile/candidate.json").write_text(
         json.dumps(candidate_profile, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -1568,6 +1687,8 @@ def build_bundle(
                 "candidate_artifact.py",
             )
         }
+    if haeryong_delivery is not None:
+        inputs["haeryong_adoption"] = haeryong_delivery
     if podway_upgrade is not None:
         inputs["podway_upgrade"] = podway_upgrade
         if podway_previous_release is not None:
@@ -1717,6 +1838,7 @@ def main() -> int:
     parser.add_argument("--baseline-profile", type=Path)
     parser.add_argument("--mulgae-adoption-input")
     parser.add_argument("--use-herdr-zcode-source")
+    parser.add_argument("--haeryong-adoption-input")
     arguments = parser.parse_args()
     try:
         record = build_bundle(
@@ -1744,6 +1866,7 @@ def main() -> int:
             baseline_profile=arguments.baseline_profile,
             mulgae_adoption_input=arguments.mulgae_adoption_input,
             use_herdr_zcode_source=arguments.use_herdr_zcode_source,
+            haeryong_adoption_input=arguments.haeryong_adoption_input,
         )
     except (BundleError, OSError, subprocess.SubprocessError) as error:
         print(f"aquarium host bundle: {error}", file=sys.stderr)

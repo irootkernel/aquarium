@@ -1,0 +1,41 @@
+{
+  "schema": "aquarium.haeryong-adoption-cases/v1",
+  "cases": {
+    "archive-and-skill-install": [
+      "outer-and-inner-sha256sums-verified",
+      "compatibility-json-and-arm64-binary-verified",
+      "use-haeryong-v120-installed-and-paired",
+      "stack-diagram-v080-19-files-verified",
+      "claude-19-skill-symlinks-and-not-installed-verified"
+    ],
+    "global-and-version-inspection": [
+      "dev-setup-global-v13-agy-verified",
+      "dev-setup-global-v13-claude-verified",
+      "version-inventory-haeryong-and-stack-diagram-verified"
+    ],
+    "status-runtime-and-repo-setup": [
+      "aquarium-status-managed-runtime-upgrade-verified",
+      "aquarium-status-scoped-haeryong-and-stack-diagram-recorded",
+      "dev-setup-v29-include-haeryong-profile-verified"
+    ],
+    "headless-daemon-and-pairing": [
+      "isolated-profile-data-dir-ephemeral-port-initialized",
+      "foreground-daemon-run-started-over-ssh",
+      "auth-connect-pairings-approve-stdin-intent-verified"
+    ],
+    "local-non-ai-drafts-smoke": [
+      "status-reports-ai-disabled-and-drafts-enabled",
+      "authoring-open-submit-drafts-list-release-verified",
+      "foreground-daemon-cleanly-terminated"
+    ],
+    "zero-drift-restoration": [
+      "temporary-haeryong-and-stack-diagram-state-removed",
+      "aquarium-and-claude-skill-links-restored",
+      "zero-drift-inventory-matched"
+    ]
+  },
+  "fixture": {
+    "docs/roadmap/README.md": "# Roadmap\n\n## Status Definitions\n\n- Planned: Approved work that has yet to start.\n- In Progress: Work currently underway.\n- Completed: Accepted work with its completion evidence.\n\n## Epic Summary\n\n| Epic | Title | Status |\n| --- | --- | --- |\n| EPIC-001 | [Haeryong adoption smoke](#epic-001-haeryong-adoption-smoke) | Planned |\n\n## EPIC-001: Haeryong adoption smoke\n\nStatus: Planned\n\nHaeryong and stack-diagram adoption qualification fixture.\n\n| Task | Scope | Status |\n| --- | --- | --- |\n| TASK-001 | Local non-AI draft and repository inspection smoke | Planned |\n",
+    "checks.json": "{\n  \"integrations\": [\n    \"haeryong\",\n    \"stack-diagram\"\n  ],\n  \"authorized_delta\": [\n    \"docs/roadmap/README.md\"\n  ]\n}\n"
+  }
+}

@@ -3847,6 +3847,257 @@ class HostWrapperTest(unittest.TestCase):
                 else:
                     self.assertIsNone(result)
 
+    def test_task262_haeryong_adoption_input_env_and_export_reconciliation(self):
+        module = self._load_host_wrapper_module("hw_haeryong_adoption_export")
+        input_dir = (self.work / "haeryong-input").resolve()
+        input_dir.mkdir(parents=True, exist_ok=True)
+        with mock.patch.dict(
+            os.environ,
+            {
+                "AQUARIUM_VM_MODE": "manual",
+                "AQUARIUM_VM_SUITE": "haeryong-adoption",
+                "AQUARIUM_VM_HAERYONG_ADOPTION_INPUT": str(input_dir),
+            },
+            clear=False,
+        ):
+            parsed = module.parse_arguments()
+            self.assertEqual(parsed.haeryong_adoption_input, str(input_dir))
+
+        suite = "haeryong-adoption"
+        for fault in (
+            "none",
+            "haeryong-restore",
+            "aquarium-restore",
+            "inventory-restore",
+            "non-agy-host",
+            "missing-candidate-aquarium",
+            "missing-baseline-key",
+            "missing-candidate-payload",
+            "missing-sealed-payload",
+            "empty-sealed-payload",
+            "mismatched-sealed-payload",
+        ):
+            with self.subTest(fault=fault):
+                destination, entry, _, sealed = self._real_layout_export(fault, suite)
+                prefix = f"results/{suite}"
+                directory = destination / "artifacts" / prefix
+                (directory / "inventory-before.json").unlink()
+
+                def write(name, body, target_dir=directory):
+                    path = target_dir / name
+                    path.write_text(json.dumps(body))
+                    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+                case = "archive-and-skill-install"
+                fixture = f"/guest/job/fixtures/{suite}"
+                binding = {
+                    "job": {"job_id": entry["job_id"]},
+                    "candidate": sealed,
+                    "fixture": fixture,
+                    "fixture_paths": {
+                        "released": fixture + "/released",
+                        "generation_2": fixture + "/gen2",
+                    },
+                    "fixture_sha256": "3" * 64,
+                    "profile_sha256": "4" * 64,
+                }
+                aquarium = {
+                    "primary_host": "codex" if fault == "non-agy-host" else "agy",
+                    "version": "0.1.23",
+                }
+                haeryong_baseline = {
+                    "local_bin_haeryong": {"present": False},
+                    "shared_use_haeryong": {"present": False},
+                    "shared_stack_diagram": {"present": False},
+                    "claude_use_haeryong": {"present": False},
+                    "claude_stack_diagram": {"present": False},
+                    "launch_agents_haeryong": {"present": False, "entries": []},
+                    "app_support_haeryong": {"present": False},
+                }
+                if fault == "missing-baseline-key":
+                    haeryong_baseline.pop("app_support_haeryong")
+                haeryong_payload = {
+                    "haeryong_version": "v0.1.0",
+                    "archive_sha256": "a" * 64,
+                    "skill_sha256": "b" * 64,
+                    "stack_diagram_version": "v0.8.0",
+                    "stack_diagram_tree_sha256": "c" * 64,
+                }
+                sealed_for_verify = dict(sealed)
+                if fault == "mismatched-sealed-payload":
+                    sealed_for_verify["haeryong_payload"] = {
+                        **haeryong_payload,
+                        "archive_sha256": "d" * 64,
+                    }
+                elif fault == "empty-sealed-payload":
+                    sealed_for_verify["haeryong_payload"] = {}
+                elif fault != "missing-sealed-payload":
+                    sealed_for_verify["haeryong_payload"] = haeryong_payload
+                before, after_upgrade = [{"path": "original"}], [{"path": "upgraded"}]
+                paths = f"{prefix}/originals"
+                evidence = b"original haeryong evidence"
+                evidence_ref = {
+                    "path": f"{paths}/evidence.log",
+                    "bytes": len(evidence),
+                    "sha256": hashlib.sha256(evidence).hexdigest(),
+                }
+                observations = {
+                    "captured": {"status": "pass", "evidence": [evidence_ref]}
+                }
+                baseline = {**binding, "outcome": "pass", "observations": observations}
+                case_receipt = {**baseline, "case": case}
+                candidate_doc = {
+                    **binding,
+                    "aquarium": (
+                        None if fault == "missing-candidate-aquarium" else aquarium
+                    ),
+                    "inventory": after_upgrade,
+                }
+                if fault != "missing-candidate-payload":
+                    candidate_doc["haeryong_payload"] = haeryong_payload
+                receipts = {
+                    "prepared.json": write(
+                        "prepared.json",
+                        {
+                            **binding,
+                            "aquarium": aquarium,
+                            "haeryong_baseline": haeryong_baseline,
+                            "inventory": before,
+                        },
+                    ),
+                    "fixture.json": write("fixture.json", binding),
+                    "released-baseline.json": write(
+                        "released-baseline.json",
+                        {
+                            **baseline,
+                            "aquarium": aquarium,
+                            "haeryong_baseline": haeryong_baseline,
+                        },
+                    ),
+                    "candidate.json": write("candidate.json", candidate_doc),
+                }
+                case_sha = write(f"{case}.json", case_receipt)
+                originals = {
+                    f"{paths}/released-baseline.json": json.dumps(baseline).encode(),
+                    f"{paths}/{case}.json": json.dumps(case_receipt).encode(),
+                    evidence_ref["path"]: evidence,
+                }
+                members = [
+                    {
+                        "path": name,
+                        "size": len(raw),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
+                    }
+                    for name, raw in originals.items()
+                ]
+                archive = directory / "originals.tar"
+                with tarfile.open(archive, "w") as payload:
+                    for name, raw in originals.items():
+                        info = tarfile.TarInfo(name)
+                        info.size = len(raw)
+                        payload.addfile(info, io.BytesIO(raw))
+                archive_sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+                manifest_sha = write(
+                    "originals.manifest.json",
+                    {
+                        "schema": "aquarium.vm-evidence-archive/v1",
+                        "archive": "originals.tar",
+                        "archive_present": True,
+                        "sha256": archive_sha,
+                        "members": members,
+                        "missing_required": [],
+                        "required": sorted(row["path"] for row in members),
+                    },
+                )
+                stage_sha = write(
+                    "stage-evidence.json",
+                    {
+                        **binding,
+                        "receipts": receipts,
+                        "originals": {
+                            "archive_sha256": archive_sha,
+                            "manifest_sha256": manifest_sha,
+                        },
+                        "cases": {case: {"outcome": "pass", "sha256": case_sha}},
+                    },
+                )
+                cleanup_sha = write(
+                    "consumer-cleanup.json",
+                    {
+                        **binding,
+                        "stage_evidence_sha256": stage_sha,
+                        "consumer_cleanup": "verified",
+                        "aquarium": aquarium
+                        if fault != "aquarium-restore"
+                        else {"primary_host": "agy", "version": "candidate"},
+                        "haeryong_baseline": haeryong_baseline
+                        if fault != "haeryong-restore"
+                        else {
+                            **haeryong_baseline,
+                            "local_bin_haeryong": {"present": True, "kind": "file"},
+                        },
+                    },
+                )
+                inventories_sha = write(
+                    "inventories.json",
+                    {
+                        "before": before,
+                        "candidate": after_upgrade,
+                        "after": before
+                        if fault != "inventory-restore"
+                        else after_upgrade,
+                    },
+                )
+                write(
+                    "result.json",
+                    {
+                        **binding,
+                        "schema": "aquarium.vm-suite-result/v1",
+                        "suite": suite,
+                        "outcome": "pass",
+                        "consumer_cleanup": "verified",
+                        "evidence_sha256": {
+                            "stage-evidence.json": stage_sha,
+                            "consumer-cleanup.json": cleanup_sha,
+                            "inventories.json": inventories_sha,
+                        },
+                    },
+                )
+                native_manifest = json.loads(
+                    (destination / "manifest.json").read_bytes()
+                )
+                native = native_manifest["result"]
+                artifacts = [
+                    {
+                        "path": f"{prefix}/{file.name}",
+                        "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+                        "size_bytes": file.stat().st_size,
+                    }
+                    for file in sorted(directory.iterdir())
+                ]
+                native["artifacts"] = artifacts
+                native_manifest["files"] = [
+                    *(
+                        {**artifact, "path": "artifacts/" + artifact["path"]}
+                        for artifact in artifacts
+                    ),
+                    *native["logs"],
+                ]
+                (destination / "result.json").write_text(json.dumps(native))
+                (destination / "manifest.json").write_text(json.dumps(native_manifest))
+                result = module._verify_export(
+                    destination,
+                    entry,
+                    [artifact["path"] for artifact in artifacts],
+                    sealed_for_verify,
+                    native,
+                )
+                if fault == "none":
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result[1]["outcome"], "pass")
+                else:
+                    self.assertIsNone(result)
+
     def test_c35_run_dir_symlink_and_wrong_mode_refused(self):
         module = self._load_host_wrapper_module("hw_refusal_rundir")
         real = tempfile.mkdtemp(prefix="vm-real-", dir=str(self.work))

@@ -2930,3 +2930,15 @@ Scope limits, Master operating rules (`2026-12-03` / `2026-12-04`), and separate
 - Master's separate manual skill verification, overall `EPIC-052` acceptance,
   host installation, and planned `EPIC-053` `v0.1.24` publication/retirement
   remain separate.
+
+## Haeryong and `stack-diagram` adoption suite (`TASK-262` registration; `TASK-263` VM execution pending)
+
+`TASK-262` registers the AGY-primary manual suite `haeryong-adoption`
+(authorization reference `epic-054-task263-explicit-vm-test-authority`,
+excluded from `SUITE=all`, requiring `AQUARIUM_VM_BASELINE_PROFILE` and
+host-sealed `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT`; see
+[Haeryong adoption scenario](recipes/scenarios/haeryong-adoption.md)).
+Live installed UTM macOS VM execution and observations remain pending
+separately authorized `TASK-263`; offline unit tests do not establish live VM,
+LaunchAgent graphical-session, Companion UI, or unreleased `v0.1.1+`
+qualification.

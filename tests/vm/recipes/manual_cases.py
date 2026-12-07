@@ -183,7 +183,12 @@ def verify_case(root, receipt, checks, *, suite):
             or (
                 not refs
                 and (
-                    suite not in {"squad-channel", "four-host-qualification"}
+                    suite
+                    not in {
+                        "squad-channel",
+                        "four-host-qualification",
+                        "haeryong-adoption",
+                    }
                     or row.get("status") != "unobserved"
                 )
             )

@@ -1011,7 +1011,18 @@ def _haeryong_service_status(
         }
     ok, data, env_error = inspector.parse_haeryong_envelope(raw_result)
     if probe.get("ok") and ok and data is not None:
-        running = data.get("running") if isinstance(data.get("running"), bool) else None
+        raw_running = data.get("running")
+        storage = data.get("storage")
+        if isinstance(raw_running, bool):
+            running: bool | None = raw_running
+        elif (
+            data.get("control_ready") is True
+            and isinstance(storage, dict)
+            and storage.get("ready") is True
+        ):
+            running = True
+        else:
+            running = None
         installed = (
             data.get("installed") if isinstance(data.get("installed"), bool) else None
         )

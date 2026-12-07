@@ -107,6 +107,9 @@ class HostBundleTest(unittest.TestCase):
         (cls.harness / "scenarios/four-host-qualification.md").write_text(
             "Four-host qualification cases\n"
         )
+        (cls.harness / "scenarios/haeryong-adoption.md").write_text(
+            "Haeryong adoption cases\n"
+        )
         (cls.harness / "scenarios/release-orchestration.md").write_text(
             "release role cases\n"
         )
@@ -767,12 +770,13 @@ class HostBundleTest(unittest.TestCase):
 
     def test_all_keeps_podway_upgrade_profile_separate(self):
         registry = self.module.load_suites()["suites"]
-        self.assertEqual(len(registry), 17)
+        self.assertEqual(len(registry), 18)
         excluded = {
             "squad-channel",
             "mulgae-adoption",
             "herdr-runtimes",
             "four-host-qualification",
+            "haeryong-adoption",
         }
         release = Path(
             tempfile.mkdtemp(prefix="release-input-", dir=self.work)
@@ -1468,7 +1472,7 @@ def test_four_host_qualification_registry_uses_exact_manual_authority():
         ).read_bytes()
     )["cases"]
     registry = host.load_suites()
-    assert len(registry["suites"]) == 17
+    assert len(registry["suites"]) == 18
     row = registry["suites"]["four-host-qualification"]
     assert row["modes"] == ["manual"]
     assert (
@@ -1518,6 +1522,153 @@ def test_task244_sorage_adoption_registry_uses_v016_scenarios_and_authority():
     scenarios = row["manual"]["required_scenarios"]
     assert "v013-update" not in scenarios
     assert {"v014-upgrade", "v015-upgrade", "exchange-plan-mode"} <= set(scenarios)
+
+
+def test_task262_haeryong_adoption_registry_and_sealing(tmp_path):
+    import io
+    import tarfile
+
+    host = load_module(
+        "haeryong_adoption_bundle", REPOSITORY / "tests/vm/host_bundle.py"
+    )
+    cases = json.loads(
+        (REPOSITORY / "tests/vm/fixtures/haeryong-adoption/cases.json").read_bytes()
+    )["cases"]
+    registry = host.load_suites()
+    assert len(registry["suites"]) == 18
+    row = registry["suites"]["haeryong-adoption"]
+    assert row["modes"] == ["manual"]
+    assert (
+        row["authorization_reference"] == "epic-054-task263-explicit-vm-test-authority"
+    )
+    assert row["environment_profile"] == "candidate"
+    assert row["manual"]["required_scenarios"] == list(cases)
+    assert {
+        f"results/haeryong-adoption/{name}"
+        for name in (
+            "originals.tar",
+            "originals.manifest.json",
+            *(case + ".json" for case in cases),
+        )
+    } <= set(row["required_outputs"])
+
+    # Build a synthetic AQUARIUM_VM_HAERYONG_ADOPTION_INPUT directory and seal it.
+    source = (tmp_path / "haeryong-input").resolve()
+    source.mkdir(parents=True)
+    skill_bytes = b"---\nname: use-haeryong\ndescription: Synthetic.\n---\n"
+    binary_bytes = b"#!/bin/sh\necho synthetic\n"
+    compat_bytes = (
+        json.dumps({"schema": "haeryong-macos-distribution/v1", "version": "0.1.0"})
+        + "\n"
+    ).encode("utf-8")
+    inner_files = {
+        "compatibility.json": compat_bytes,
+        "haeryong": binary_bytes,
+        "skills/use-haeryong/SKILL.md": skill_bytes,
+    }
+    inner_sums = "".join(
+        f"{hashlib.sha256(raw).hexdigest()}  {rel}\n"
+        for rel, raw in sorted(inner_files.items())
+    ).encode("utf-8")
+    inner_files["SHA256SUMS"] = inner_sums
+
+    archive_path = source / host.HAERYONG.HAERYONG_ARCHIVE_NAME
+    with tarfile.open(archive_path, "w:gz") as tar:
+        for rel, raw in sorted(inner_files.items()):
+            info = tarfile.TarInfo(name=rel)
+            info.size = len(raw)
+            info.mode = 0o755 if rel == "haeryong" else 0o644
+            tar.addfile(info, io.BytesIO(raw))
+
+    archive_sha = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    outer_sums = source / "SHA256SUMS"
+    outer_sums.write_text(
+        f"{archive_sha}  {host.HAERYONG.HAERYONG_ARCHIVE_NAME}\n", encoding="utf-8"
+    )
+    outer_sha = hashlib.sha256(outer_sums.read_bytes()).hexdigest()
+    skill_sha = hashlib.sha256(skill_bytes).hexdigest()
+
+    for rel in host.HAERYONG.STACK_DIAGRAM_FILES:
+        dest = source / "skills/stack-diagram" / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(
+            "---\nname: stack-diagram\ndescription: Synthetic.\n---\n"
+            if rel == "SKILL.md"
+            else "fixture\n",
+            encoding="utf-8",
+        )
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    with (
+        mock.patch.object(host.HAERYONG, "HAERYONG_OUTER_SHA256SUMS_SHA256", outer_sha),
+        mock.patch.object(host.HAERYONG, "HAERYONG_ARCHIVE_SHA256", archive_sha),
+        mock.patch.object(host.HAERYONG, "HAERYONG_SKILL_SHA256", skill_sha),
+    ):
+        copied, metadata = host.seal_haeryong_adoption(source, bundle)
+        assert len(copied) == 2 + 19
+        assert metadata["payload_root"] == host.HAERYONG.PAYLOAD_ROOT
+        assert metadata["archive_sha256"] == archive_sha
+        assert metadata["skill_sha256"] == skill_sha
+        assert metadata["stack_diagram_file_count"] == 19
+        assert metadata["compatibility_schema"] == "haeryong-macos-distribution/v1"
+
+        # Extra unexpected file in input directory must be refused.
+        extra = source / "unexpected.txt"
+        extra.write_text("nope\n", encoding="utf-8")
+        try:
+            host.seal_haeryong_adoption(source, tmp_path / "bundle-extra")
+        except host.BundleError as error:
+            assert "exact SHA256SUMS" in str(error)
+        else:
+            raise AssertionError("extra input file was accepted")
+        extra.unlink()
+
+        # Tampered outer SHA256SUMS must be refused.
+        outer_sums.write_text(
+            f"{'0' * 64}  {host.HAERYONG.HAERYONG_ARCHIVE_NAME}\n", encoding="utf-8"
+        )
+        try:
+            host.seal_haeryong_adoption(source, tmp_path / "bundle-tampered")
+        except host.BundleError as error:
+            assert "Haeryong adoption input refused" in str(error)
+        else:
+            raise AssertionError("tampered outer SHA256SUMS was accepted")
+
+    # Non-AGY guest_host must be refused when selecting haeryong-adoption.
+    non_agy_ctx = tmp_path / "codex-context.json"
+    non_agy_ctx.write_text(
+        json.dumps(
+            {
+                "schema": "aquarium.vm-guest-context/v1",
+                "expected_guest_uuid": "11111111-2222-3333-4444-555555555555",
+                "guest_home": "/Users/guest",
+                "guest_path": "/usr/bin:/bin",
+                "guest_python": "/usr/bin/python3",
+                "guest_podway": "/usr/local/bin/podway",
+                "guest_marketplace_name": "root-kernel",
+                "guest_host": "codex",
+                "guest_codex": "/usr/local/bin/codex",
+            }
+        ),
+        encoding="utf-8",
+    )
+    try:
+        host.build_bundle(
+            tmp_path / "non-agy-run",
+            non_agy_ctx,
+            "haeryong-adoption",
+            "vm-1",
+            "manual",
+            baseline_profile=(
+                REPOSITORY / "tests/vm/profiles" / host.STABLE_PROFILE_NAME
+            ).resolve(),
+            haeryong_adoption_input=source,
+        )
+    except host.BundleError as error:
+        assert "requires guest_host=agy" in str(error)
+    else:
+        raise AssertionError("non-agy guest_host was accepted for haeryong-adoption")
 
 
 def write_herdr_package(mulgae, root, monkeypatch, fault=None):

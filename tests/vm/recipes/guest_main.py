@@ -4443,6 +4443,7 @@ def main() -> int:
         if arguments.suite in {
             "squad-channel",
             "four-host-qualification",
+            "haeryong-adoption",
             "mulgae-adoption",
             "herdr-runtimes",
         }:
@@ -4480,6 +4481,10 @@ def main() -> int:
             return four_host_qualification.run(
                 context, arguments.phase, arguments.fixture
             )
+        if arguments.suite == "haeryong-adoption":
+            import haeryong_adoption
+
+            return haeryong_adoption.run(context, arguments.phase, arguments.fixture)
         release = context.inputs.get("podway_upgrade", {})
         extract_candidate = bool(release.get("extract_binary"))
         extract_previous = bool(

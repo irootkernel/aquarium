@@ -8740,14 +8740,14 @@ else:
         responses: dict[str, object] = {
             "version --json": self.haeryong_version_response(),
             "service status --profile work --json": {
-                "data": {"installed": True, "running": True},
+                "data": {"control_ready": True, "storage": {"ready": True}},
                 "error": None,
                 "request_id": "req-svc",
             },
             "status --profile work --json": {
                 "data": {
-                    "connected": True,
-                    "ai": {"enabled": False},
+                    "provider": {"enabled": False, "reason": "ai_disabled"},
+                    "scheduler": {"available": False, "reason": "ai_disabled"},
                     "features": {"drafts": True, "context_refs": False},
                     "token": "secret-token-must-not-leak",
                     "sqlite_path": "/private/secret.db",
@@ -8765,7 +8765,7 @@ else:
                 "error": None,
                 "request_id": "req-projects",
             },
-            "sources list --profile work --json": {
+            "sources status --project p1 --profile work --json": {
                 "data": [{"id": "s1", "url": "https://private.invalid/token"}],
                 "error": None,
                 "request_id": "req-sources",
@@ -8784,7 +8784,7 @@ else:
         self.assertEqual(tool["profile"], "work")
         self.assertEqual(tool["service"]["status"], "running")
         self.assertTrue(tool["service"]["running"])
-        self.assertTrue(tool["service"]["installed"])
+        self.assertIsNone(tool["service"]["installed"])
         self.assertEqual(tool["daemon_status"]["status"], "connected")
         self.assertTrue(tool["daemon_status"]["connected"])
         self.assertFalse(tool["daemon_status"]["ai_enabled"])
@@ -8810,7 +8810,7 @@ else:
                 "service status --profile work --json",
                 "status --profile work --json",
                 "projects list --profile work --json",
-                "sources list --profile work --json",
+                "sources status --project p1 --profile work --json",
             ],
         )
 
@@ -8866,18 +8866,15 @@ else:
                 "error": None,
                 "request_id": "req-projects",
             },
-            "sources list --json": {
-                "data": {"sources": []},
-                "error": None,
-                "request_id": "req-sources",
-            },
         }
         tool = self.run_haeryong_inspection(responses)
         self.assertEqual(tool["service"]["status"], "not_configured")
         self.assertEqual(tool["daemon_status"]["status"], "connected")
         self.assertEqual(tool["projects"]["count"], 0)
         self.assertFalse(tool["projects"]["repository_registered"])
+        self.assertEqual(tool["sources"]["status"], "not_registered")
         self.assertEqual(tool["sources"]["count"], 0)
+        self.assertEqual(tool["sources"]["probe"]["reason"], "no_registered_project")
         self.assertEqual(tool["readiness_status"], "ready")
 
     def test_haeryong_unsafe_executable_and_protocol_errors(self) -> None:
@@ -8929,11 +8926,6 @@ else:
                     "error": None,
                     "request_id": "req-projects",
                 },
-                "sources list --json": {
-                    "data": {"sources": []},
-                    "error": None,
-                    "request_id": "req-sources",
-                },
             },
             with_skill=False,
         )
@@ -8961,7 +8953,8 @@ else:
         )
 
         # Connected projects/sources invalid responses and Haeryong error envelopes.
-        invalid_connected = self.run_haeryong_inspection(
+        repo_path = str(self.repository.resolve())
+        invalid_projects = self.run_haeryong_inspection(
             {
                 "version --json": self.haeryong_version_response(),
                 "service status --json": {
@@ -8979,25 +8972,102 @@ else:
                     "error": None,
                     "request_id": "req-projects-bad",
                 },
-                "sources list --json": {"__stdout__": "not-json\n", "__exit__": 0},
             }
         )
-        self.assertEqual(invalid_connected["projects"]["status"], "invalid_response")
-        self.assertEqual(invalid_connected["projects"]["error_code"], "invalid_data")
-        self.assertEqual(invalid_connected["sources"]["status"], "invalid_response")
-        self.assertEqual(invalid_connected["sources"]["error_code"], "invalid_json")
-        self.assertEqual(invalid_connected["readiness_status"], "degraded")
+        self.assertEqual(invalid_projects["projects"]["status"], "invalid_response")
+        self.assertEqual(invalid_projects["projects"]["error_code"], "invalid_data")
+        self.assertEqual(invalid_projects["sources"]["status"], "not_observed")
+        self.assertEqual(
+            invalid_projects["sources"]["probe"]["reason"], "projects_not_observed"
+        )
+        self.assertEqual(invalid_projects["readiness_status"], "degraded")
 
-        error_connected = self.run_haeryong_inspection(
+        invalid_sources = self.run_haeryong_inspection(
             {
                 "version --json": self.haeryong_version_response(),
                 "service status --json": {
-                    "data": {"installed": True, "running": True},
+                    "data": {"control_ready": True, "storage": {"ready": True}},
                     "error": None,
                     "request_id": "req-svc",
                 },
                 "status --json": {
-                    "data": {"connected": True, "ai": {"enabled": False}},
+                    "data": {
+                        "provider": {"enabled": False, "reason": "ai_disabled"},
+                        "scheduler": {"available": False, "reason": "ai_disabled"},
+                    },
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "data": {
+                        "projects": [{"project_id": "p-reg", "root_path": repo_path}]
+                    },
+                    "error": None,
+                    "request_id": "req-projects",
+                },
+                "sources status --project p-reg --json": {
+                    "__stdout__": "not-json\n",
+                    "__exit__": 0,
+                },
+            }
+        )
+        self.assertEqual(invalid_sources["service"]["status"], "running")
+        self.assertFalse(invalid_sources["daemon_status"]["ai_enabled"])
+        self.assertEqual(invalid_sources["sources"]["status"], "invalid_response")
+        self.assertEqual(invalid_sources["sources"]["error_code"], "invalid_json")
+        self.assertEqual(invalid_sources["readiness_status"], "degraded")
+
+        invalid_project_id = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"control_ready": True, "storage": {"ready": True}},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {
+                        "provider": {"enabled": False, "reason": "ai_disabled"},
+                        "scheduler": {"available": False, "reason": "ai_disabled"},
+                    },
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "data": {
+                        "projects": [
+                            {"project_id": "--bad-flag", "root_path": repo_path}
+                        ]
+                    },
+                    "error": None,
+                    "request_id": "req-projects",
+                },
+            }
+        )
+        self.assertEqual(invalid_project_id["projects"]["status"], "observed")
+        self.assertTrue(invalid_project_id["projects"]["repository_registered"])
+        self.assertEqual(invalid_project_id["sources"]["status"], "invalid_response")
+        self.assertEqual(
+            invalid_project_id["sources"]["error_code"], "invalid_project_id"
+        )
+        self.assertEqual(
+            invalid_project_id["sources"]["probe"]["reason"], "invalid_project_id"
+        )
+        self.assertEqual(invalid_project_id["readiness_status"], "degraded")
+
+        error_projects = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"control_ready": True, "storage": {"ready": True}},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {
+                        "provider": {"enabled": False, "reason": "ai_disabled"},
+                        "scheduler": {"available": False, "reason": "ai_disabled"},
+                    },
                     "error": None,
                     "request_id": "req-status",
                 },
@@ -9007,7 +9077,40 @@ else:
                     "error": {"code": "ACCESS_DENIED", "message": "denied"},
                     "request_id": "req-projects-err",
                 },
-                "sources list --json": {
+            }
+        )
+        self.assertEqual(error_projects["projects"]["status"], "error")
+        self.assertEqual(error_projects["projects"]["error_code"], "ACCESS_DENIED")
+        self.assertEqual(error_projects["sources"]["status"], "not_observed")
+        self.assertEqual(
+            error_projects["sources"]["probe"]["reason"], "projects_not_observed"
+        )
+        self.assertEqual(error_projects["readiness_status"], "degraded")
+
+        error_sources = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"control_ready": True, "storage": {"ready": True}},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {
+                        "provider": {"enabled": False, "reason": "ai_disabled"},
+                        "scheduler": {"available": False, "reason": "ai_disabled"},
+                    },
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "data": {
+                        "projects": [{"project_id": "p-reg", "root_path": repo_path}]
+                    },
+                    "error": None,
+                    "request_id": "req-projects",
+                },
+                "sources status --project p-reg --json": {
                     "__exit__": 1,
                     "data": None,
                     "error": {"code": "BACKEND_BUSY", "message": "busy"},
@@ -9015,11 +9118,52 @@ else:
                 },
             }
         )
-        self.assertEqual(error_connected["projects"]["status"], "error")
-        self.assertEqual(error_connected["projects"]["error_code"], "ACCESS_DENIED")
-        self.assertEqual(error_connected["sources"]["status"], "error")
-        self.assertEqual(error_connected["sources"]["error_code"], "BACKEND_BUSY")
-        self.assertEqual(error_connected["readiness_status"], "degraded")
+        self.assertEqual(error_sources["sources"]["status"], "error")
+        self.assertEqual(error_sources["sources"]["error_code"], "BACKEND_BUSY")
+        self.assertEqual(error_sources["readiness_status"], "degraded")
+
+        for label, bad_sources_data in (
+            ("empty-dict", {}),
+            ("negative-count", {"count": -1}),
+            ("bool-count", {"count": True}),
+        ):
+            with self.subTest(bad_sources=label):
+                bad_sources = self.run_haeryong_inspection(
+                    {
+                        "version --json": self.haeryong_version_response(),
+                        "service status --json": {
+                            "data": {"installed": True, "running": True},
+                            "error": None,
+                            "request_id": "req-svc",
+                        },
+                        "status --json": {
+                            "data": {"connected": True, "ai": {"enabled": False}},
+                            "error": None,
+                            "request_id": "req-status",
+                        },
+                        "projects list --json": {
+                            "data": {
+                                "projects": [
+                                    {
+                                        "id": "p-reg",
+                                        "root_path": str(self.repository.resolve()),
+                                    }
+                                ]
+                            },
+                            "error": None,
+                            "request_id": "req-projects",
+                        },
+                        "sources status --project p-reg --json": {
+                            "data": bad_sources_data,
+                            "error": None,
+                            "request_id": "req-sources-bad",
+                        },
+                    }
+                )
+                self.assertEqual(bad_sources["sources"]["status"], "invalid_response")
+                self.assertIsNone(bad_sources["sources"]["count"])
+                self.assertEqual(bad_sources["sources"]["error_code"], "invalid_data")
+                self.assertEqual(bad_sources["readiness_status"], "degraded")
 
     def test_haeryong_projects_list_skips_nul_and_relative_paths(self) -> None:
         responses: dict[str, object] = {
@@ -9055,18 +9199,89 @@ else:
                 "error": None,
                 "request_id": "req-projects",
             },
-            "sources list --json": {
-                "data": {"sources": []},
-                "error": None,
-                "request_id": "req-sources",
-            },
         }
         tool = self.run_haeryong_inspection(responses)
         self.assertEqual(tool["readiness_status"], "ready")
         self.assertEqual(tool["projects"]["status"], "observed")
         self.assertEqual(tool["projects"]["count"], 4)
         self.assertIs(tool["projects"]["repository_registered"], False)
+        self.assertEqual(tool["sources"]["status"], "not_registered")
         self.assertEqual(tool["daemon_status"]["features"], {"drafts": True})
+
+        # Unpaired `status --json` returning `service.Identity` must classify as not_connected and skip projects/sources.
+        unpaired_log = self.base / "haeryong-unpaired-identity.log"
+        unpaired = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"control_ready": True, "storage": {"ready": True}},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {"control_ready": True, "storage": {"ready": True}},
+                    "error": None,
+                    "request_id": "req-status",
+                },
+            },
+            log_path=unpaired_log,
+        )
+        self.assertEqual(unpaired["service"]["status"], "running")
+        self.assertEqual(unpaired["daemon_status"]["status"], "not_connected")
+        self.assertIs(unpaired["daemon_status"]["connected"], False)
+        self.assertEqual(unpaired["projects"]["status"], "not_connected")
+        self.assertEqual(unpaired["sources"]["status"], "not_connected")
+        self.assertEqual(unpaired["readiness_status"], "not_configured")
+        self.assertEqual(
+            unpaired_log.read_text(encoding="utf-8").splitlines(),
+            ["version --json", "service status --json", "status --json"],
+        )
+
+        # Real v0.1.0 path-less `projects list` -> repository_registered=None, sources=not_observed (project_binding_unobserved), readiness=ready.
+        pathless = self.run_haeryong_inspection(
+            {
+                "version --json": self.haeryong_version_response(),
+                "service status --json": {
+                    "data": {"control_ready": True, "storage": {"ready": True}},
+                    "error": None,
+                    "request_id": "req-svc",
+                },
+                "status --json": {
+                    "data": {
+                        "provider": {"enabled": False, "reason": "ai_disabled"},
+                        "scheduler": {"available": False, "reason": "ai_disabled"},
+                    },
+                    "error": None,
+                    "request_id": "req-status",
+                },
+                "projects list --json": {
+                    "data": {
+                        "projects": [
+                            {
+                                "project_id": "proj-v010",
+                                "name": "Demo",
+                                "lifecycle": "active",
+                                "revision": 1,
+                                "permissions_revision": 1,
+                                "updated_at": "2026-12-06T00:00:00Z",
+                                "etag": '"p-1"',
+                            }
+                        ]
+                    },
+                    "error": None,
+                    "request_id": "req-projects",
+                },
+            }
+        )
+        self.assertEqual(pathless["projects"]["status"], "observed")
+        self.assertEqual(pathless["projects"]["count"], 1)
+        self.assertIsNone(pathless["projects"]["repository_registered"])
+        self.assertEqual(pathless["sources"]["status"], "not_observed")
+        self.assertIsNone(pathless["sources"]["count"])
+        self.assertEqual(
+            pathless["sources"]["probe"]["reason"], "project_binding_unobserved"
+        )
+        self.assertEqual(pathless["readiness_status"], "ready")
 
         # Untrusted error.code with spaces/oversized normalizes to haeryong_error -> invalid_response.
         untrusted_err = self.run_haeryong_inspection(
@@ -9167,19 +9382,19 @@ else:
             {
                 "version --json": self.haeryong_version_response(),
                 "service status --json": {
-                    "__sleep__": 1.0,
+                    "__sleep__": 1.5,
                     "data": {"installed": True, "running": True},
                     "error": None,
                     "request_id": "req-svc",
                 },
                 "status --json": {
-                    "__sleep__": 1.0,
+                    "__sleep__": 1.5,
                     "data": {"connected": True},
                     "error": None,
                     "request_id": "req-status",
                 },
             },
-            timeout_seconds=0.2,
+            timeout_seconds=0.5,
         )
         self.assertEqual(timed_out["service"]["status"], "unavailable")
         self.assertTrue(timed_out["service"]["probe"]["timed_out"])

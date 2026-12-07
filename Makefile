@@ -38,6 +38,7 @@ PYTHON_FILES := \
 	tests/unit/test_vm_release_orchestration_unit.py \
 	tests/e2e/test_release_orchestration_fixture_cli.py \
 	tests/vm/recipes/sorage_adoption.py \
+	tests/vm/recipes/haeryong_adoption.py \
 	tests/vm/recipes/manual_cases.py \
 	tests/vm/recipes/four_host_qualification.py \
 	tests/vm/recipes/squad_channel.py \
@@ -152,6 +153,7 @@ PYTHON_FILES := \
 	plugins/aquarium/skills/mulgae-review/scripts/prepare_requirements.py \
 	tests/unit/test_mulgae_requirements_unit.py \
 	tests/unit/test_mulgae_adoption_unit.py \
+	tests/unit/test_haeryong_adoption_unit.py \
 	tests/unit/test_host_profiles_and_companions_unit.py \
 	plugins/aquarium/skills/dev-setup-global/scripts/inspect_global_tools.py \
 	plugins/aquarium/skills/dev-setup-global/scripts/inspect_ouroboros.py \

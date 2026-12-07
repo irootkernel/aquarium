@@ -211,7 +211,7 @@ Select suites explicitly. `baseline`, `install`, `upgrade` and
 product-absent state, while upgrade restores its declared prior stable.
 `guard-failure-probe` intentionally fails and leaves a declared residue.
 `manual-hold` intentionally retains an unobserved discovery case.
-`SUITE=all` omits `four-host-qualification`, `squad-channel`, `mulgae-adoption` and `herdr-runtimes`. Select each by name in manual mode. It runs the remaining suites alphabetically in their first
+`SUITE=all` omits `four-host-qualification`, `haeryong-adoption`, `squad-channel`, `mulgae-adoption` and `herdr-runtimes`. Select each by name in manual mode (`haeryong-adoption` also requires `AQUARIUM_VM_BASELINE_PROFILE` and host-sealed `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT`; see [Haeryong adoption](../../tests/vm/recipes/scenarios/haeryong-adoption.md)). It runs the remaining suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
 
 ## Manual occupancy and completion
