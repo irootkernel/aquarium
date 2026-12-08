@@ -4,7 +4,7 @@
 
 The sole consumer is [`EPIC-056`](../roadmap/README.md#epic-056-add-aquariumtool-adoption-skill-for-aquarium-ecosystem-tool-releases). [The canonical roadmap](../roadmap/README.md) alone owns Epic and Task identity, ordering, dependencies, and lifecycle status. This temporary execution SOT owns detailed motivation, architecture decisions, workflow and role contracts, auditor schema specifications, ordered task checklists, exclusions, and verification gates under [Epic Execution SOT](../../plugins/aquarium/references/epic-execution-sot.md).
 
-**Status:** `Planned` (`Target Release: v0.1.24`, **non-breaking**, prerequisite for `EPIC-053` `v0.1.24`).
+**Status:** `In Review` (`Target Release: v0.1.24`, **non-breaking**, prerequisite for `EPIC-053` `v0.1.24`; local implementation and automated verification complete; Master's separate manual four-host verification remains `unverified`, pending overall `EPIC-056` acceptance and closeout).
 
 **Non-authority statement:** This dossier is planning documentation only. It grants **zero** authority for implementation edits, Git commits, pushes, release tags, GitHub Releases, host plugin installations, host configuration edits, UTM VM runs, or modifications to other repositories. Every operational boundary requires separate explicit authorization.
 
@@ -89,35 +89,67 @@ This Epic adds one dedicated **Class 1 four-host public plugin skill**, **`$aqua
 
 ### TASK-268: Scaffold `$aquarium:tool-adoption` (`32` -> `33`), implement stdlib-only `audit_tool_adoption.py`, and add unit suite
 
-- [ ] Create valid initial `plugins/aquarium/skills/tool-adoption/SKILL.md` (`disable-model-invocation: true`, `description <= 250` chars, body `< 24,000` B, plugin-contained links) and `plugins/aquarium/skills/tool-adoption/agents/openai.yaml` (`allow_implicit_invocation: false`), update `plugins/aquarium/references/skill-invocation-gating.md` (`32 -> 33`, Class 1 `13 -> 14`, Class 1/2 `26 -> 27`), and update `tests/e2e/test_agy_plugin_package_cli.py` (`32 -> 33` at lines 190, 193, 293, 373) so `TASK-268` passes `validate.rb`, `make test-prepare`, and `make test-e2e` green.
-- [ ] Implement `plugins/aquarium/skills/tool-adoption/scripts/audit_tool_adoption.py` (`aquarium-tool-adoption-audit/v1`) with fail-closed Aquarium-source-repo & 9-tool admission, AST extraction (plain literals, `frozenset(...)`, `REPOSITORIES` dict unpacking, `"unknown"` fallback), monotonic Roadmap ID scan (`max_epic_number`, `next_epic_id`, `max_task_number`, `next_task_id`, active `TODO-RELEASE*.md` list), and all 8 objective checks above (including `git ls-files -ci --exclude-standard`, partial ZCode budget reporting, full schema-ID / set-membership checks, and advisory skill-count locations).
-- [ ] Add `tests/unit/test_tool_adoption_audit_unit.py` verifying exit `2` rejections (non-Aquarium repo, missing manifest, symlink escape, unsupported tools), live repo `baseline` structure/exit checks across all 9 tools (no prose pinning), and disposable fixture `post-change` tests for oversized `AGENTS.md`/`SKILL.md`, schema drift, `mulgae_adoption.py` set membership, staged ignored-file leakage vs tracked `.mulgae/config.yaml`, stale-token scanning (excluding historical `CHANGELOG.md`), `git diff` touchpoint coverage, `"unknown"` symbol handling, and zero-write/zero-bytecode behavior.
-- [ ] Register `audit_tool_adoption.py` and `test_tool_adoption_audit_unit.py` in `Makefile` `PYTHON_FILES`.
-- [ ] Pass `.venv/bin/pytest tests/unit/test_tool_adoption_audit_unit.py tests/unit/test_setup_package_contracts.py tests/e2e/test_agy_plugin_package_cli.py`, `make test-prepare`, and `ruby tests/validate.rb`.
+- [x] Create valid initial `plugins/aquarium/skills/tool-adoption/SKILL.md` (`disable-model-invocation: true`, `description <= 250` chars, body `< 24,000` B, plugin-contained links) and `plugins/aquarium/skills/tool-adoption/agents/openai.yaml` (`allow_implicit_invocation: false`), update `plugins/aquarium/references/skill-invocation-gating.md` (`32 -> 33`, Class 1 `13 -> 14`, Class 1/2 `26 -> 27`), and update `tests/e2e/test_agy_plugin_package_cli.py` (`32 -> 33` at lines 190, 193, 293, 373) so `TASK-268` passes `validate.rb`, `make test-prepare`, and `make test-e2e` green.
+- [x] Implement `plugins/aquarium/skills/tool-adoption/scripts/audit_tool_adoption.py` (`aquarium-tool-adoption-audit/v1`) with fail-closed Aquarium-source-repo & 9-tool admission, AST extraction (plain literals, `frozenset(...)`, `REPOSITORIES` dict unpacking, `"unknown"` fallback), monotonic Roadmap ID scan (`max_epic_number`, `next_epic_id`, `max_task_number`, `next_task_id`, active `TODO-RELEASE*.md` list), and all 8 objective checks above (including `git ls-files -ci --exclude-standard`, partial ZCode budget reporting, full schema-ID / set-membership checks, and advisory skill-count locations).
+- [x] Add `tests/unit/test_tool_adoption_audit_unit.py` verifying exit `2` rejections (non-Aquarium repo, missing manifest, symlink escape, unsupported tools), live repo `baseline` structure/exit checks across all 9 tools (no prose pinning), and disposable fixture `post-change` tests for oversized `AGENTS.md`/`SKILL.md`, schema drift, `mulgae_adoption.py` set membership, staged ignored-file leakage vs tracked `.mulgae/config.yaml`, stale-token scanning (excluding historical `CHANGELOG.md`), `git diff` touchpoint coverage, `"unknown"` symbol handling, and zero-write/zero-bytecode behavior.
+- [x] Register `audit_tool_adoption.py` and `test_tool_adoption_audit_unit.py` in `Makefile` `PYTHON_FILES`.
+- [x] Pass `.venv/bin/pytest tests/unit/test_tool_adoption_audit_unit.py tests/unit/test_setup_package_contracts.py tests/e2e/test_agy_plugin_package_cli.py`, `make test-prepare`, and `ruby tests/validate.rb`.
 
 ### TASK-269: Author complete `$aquarium:tool-adoption` skill, references, and narrow Stage 1/2 contract exceptions
 
-- [ ] Finalize `plugins/aquarium/skills/tool-adoption/SKILL.md` (`< 12,000` decimal bytes target, strictly `< 24,000` B, `description <= 250` chars, plugin-contained links only).
-- [ ] Create `plugins/aquarium/skills/tool-adoption/references/tool-profiles.md` covering all 9 `irootkernel/*` ecosystem tools with exact VM suite names and breaking-adoption VM planning requirements for `—`-suite tools (`gaori`, `sanho`, `dolgorae`).
-- [ ] Create `plugins/aquarium/skills/tool-adoption/references/adoption-lifecycle.md` covering all 5 modes (`execute`, `plan-only`, `register-only`, `audit-only`, `resume`), Stage 0–2 workflow, Tier 1–3 & breaking classification, mandatory Dossier template with pinned acceptance criteria, Stage 1 Design session `completed` finalization + separate Stage 2 Delivery envelope approval (with prior-session auto-archive disclosure), `CO/EE/TE/TO/SO` role mapping (`epic-handler` default, `epic-squad` opt-in, `task-handler` single-task), handler-native `Aquarium-Workflow:` attribution, checkout-local `post-change` auditor preference, touchpoint matrix, and separate `EPIC-NNN` vs `EPIC-000` Dossier closeout order.
-- [ ] Add narrow `tool-adoption` exceptions (Stage 1 `new-feature` entry omitting `target.design.caller`, single-Task `EPIC-000` registration, mandatory Dossier creation, and same-conversation Stage 2 start after Design finalization & separate Delivery approval) to `plugins/aquarium/references/ouroboros-integration.md`, `plugins/aquarium/skills/new-feature/SKILL.md`, and `plugins/aquarium/references/epic-execution-sot.md`.
-- [ ] Update `plugins/aquarium/rules/aquarium-agy-runtime.md` (add `tool-adoption` to trigger description) and `plugins/aquarium/README.md`.
-- [ ] Pass `ruby tests/validate.rb`, `AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb` (for installed host CLIs), and `make test-e2e`.
+- [x] Finalize `plugins/aquarium/skills/tool-adoption/SKILL.md` (`< 12,000` decimal bytes target, strictly `< 24,000` B, `description <= 250` chars, plugin-contained links only).
+- [x] Create `plugins/aquarium/skills/tool-adoption/references/tool-profiles.md` covering all 9 `irootkernel/*` ecosystem tools with exact VM suite names and breaking-adoption VM planning requirements for `—`-suite tools (`gaori`, `sanho`, `dolgorae`).
+- [x] Create `plugins/aquarium/skills/tool-adoption/references/adoption-lifecycle.md` covering all 5 modes (`execute`, `plan-only`, `register-only`, `audit-only`, `resume`), Stage 0–2 workflow, Tier 1–3 & breaking classification, mandatory Dossier template with pinned acceptance criteria, Stage 1 Design session `completed` finalization + separate Stage 2 Delivery envelope approval (with prior-session auto-archive disclosure), `CO/EE/TE/TO/SO` role mapping (`epic-handler` default, `epic-squad` opt-in, `task-handler` single-task), handler-native `Aquarium-Workflow:` attribution, checkout-local `post-change` auditor preference, touchpoint matrix, and separate `EPIC-NNN` vs `EPIC-000` Dossier closeout order.
+- [x] Add narrow `tool-adoption` exceptions (Stage 1 `new-feature` entry omitting `target.design.caller`, single-Task `EPIC-000` registration, mandatory Dossier creation, and same-conversation Stage 2 start after Design finalization & separate Delivery approval) to `plugins/aquarium/references/ouroboros-integration.md`, `plugins/aquarium/skills/new-feature/SKILL.md`, and `plugins/aquarium/references/epic-execution-sot.md`.
+- [x] Update `plugins/aquarium/rules/aquarium-agy-runtime.md` (add `tool-adoption` to trigger description) and `plugins/aquarium/README.md`.
+- [x] Pass `ruby tests/validate.rb`, `AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb` (for installed host CLIs), and `make test-e2e`.
 
 ### TASK-270: Synchronize canonical, maintainer, privacy, and public documentation and update `CHANGELOG.md` Unreleased
 
-- [ ] Update `docs/specs/capabilities.md` (`26 -> 27` Class 1/2 count + `$aquarium:tool-adoption` row + Stage 1/2 exception), `docs/specs/workflow-contracts.md` (`32 -> 33`, `13 -> 14`, `26 -> 27`, Stage 1/2 contract summary), `docs/specs/local-interfaces.md` (`aquarium-tool-adoption-audit/v1` CLI/JSON schema), `docs/architecture/workflow-runtime.md` (`32 -> 33`, `26 -> 27`), and `docs/implementation-tips/changing-skills.md` (`26 -> 27`).
-- [ ] Update `PRIVACY.md` to disclose `$aquarium:tool-adoption`'s read-only GitHub release, tag, and skill-tree metadata lookup; audit `TERMS.md` and `TESTING.md` and update if any boundary requires alignment.
-- [ ] Update root `AGENTS.md` to reference `$aquarium:tool-adoption` in `Aquarium Development Guide` while keeping total size strictly `<= 12,288` bytes.
-- [ ] Update `README.md` and `README.ko.md` with aligned English/Korean entries for `$aquarium:tool-adoption`, applying `$humanizer` and `$humanize-korean` once to updated prose (removing `_workspace/` afterward).
-- [ ] Update `CHANGELOG.md` under `## v0.1.24 - Unreleased`: add a concise additive `EPIC-056` entry under `### Added` and reconcile line 35 `"32 Aquarium skill bodies"` -> `"33"`, preserving all released sections byte-for-byte (leaving full reconciliation to `EPIC-053` `TASK-255`).
-- [ ] Pass `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`.
+- [x] Update `docs/specs/capabilities.md` (`26 -> 27` Class 1/2 count + `$aquarium:tool-adoption` row + Stage 1/2 exception), `docs/specs/workflow-contracts.md` (`32 -> 33`, `13 -> 14`, `26 -> 27`, Stage 1/2 contract summary), `docs/specs/local-interfaces.md` (`aquarium-tool-adoption-audit/v1` CLI/JSON schema), `docs/architecture/workflow-runtime.md` (`32 -> 33`, `26 -> 27`), and `docs/implementation-tips/changing-skills.md` (`26 -> 27`).
+- [x] Update `PRIVACY.md` to disclose `$aquarium:tool-adoption`'s read-only GitHub release, tag, and skill-tree metadata lookup; audit `TERMS.md` and `TESTING.md` and update if any boundary requires alignment.
+- [x] Update root `AGENTS.md` to reference `$aquarium:tool-adoption` in `Aquarium Development Guide` while keeping total size strictly `<= 12,288` bytes.
+- [x] Update `README.md` and `README.ko.md` with aligned English/Korean entries for `$aquarium:tool-adoption`, applying `$humanizer` and `$humanize-korean` once to updated prose (removing `_workspace/` afterward).
+- [x] Update `CHANGELOG.md` under `## v0.1.24 - Unreleased`: add a concise additive `EPIC-056` entry under `### Added` and reconcile line 35 `"32 Aquarium skill bodies"` -> `"33"`, preserving all released sections byte-for-byte (leaving full reconciliation to `EPIC-053` `TASK-255`).
+- [x] Pass `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`.
 
 ### TASK-271: Verify end-to-end local gates, promote `Canonical Outcomes`, and close `EPIC-056`
 
-- [ ] Run full local `make test`, `AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb`, `inspect_docs.py`, `audit_tool_adoption.py --mode baseline` across all 9 ecosystem tools, `wc -c AGENTS.md plugins/aquarium/skills/tool-adoption/SKILL.md`, and `git --no-pager diff --check`.
-- [ ] Document Master's separate manual four-host verification boundaries (four-host discovery/gating/ZCode budget, fail-closed non-Aquarium repo refusal, and live adoption dry-run) explicitly as `unverified` without overclaiming.
+- [x] Run full local `make test`, `AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb`, `inspect_docs.py`, `audit_tool_adoption.py --mode baseline` across all 9 ecosystem tools, `wc -c AGENTS.md plugins/aquarium/skills/tool-adoption/SKILL.md`, and `git --no-pager diff --check`.
+- [x] Document Master's separate manual four-host verification boundaries (four-host discovery/gating/ZCode budget, fail-closed non-Aquarium repo refusal, and live adoption dry-run) explicitly as `unverified` without overclaiming (see **Manual Verification Boundary (`unverified`)** below).
+- [ ] Master's separate manual four-host verification across AGY, Claude Code, Codex, and ZCode (`unverified` — see **Manual Verification Boundary (`unverified`)** below).
 - [ ] After Master's overall `EPIC-056` acceptance: replace `EPIC-056`'s `Detailed SOT` in `docs/roadmap/README.md` with `Canonical Outcomes`, mark `EPIC-056` and `TASK-268`–`TASK-271` `Completed`, remove this dossier's entry from `docs/todo/README.md`, and delete `docs/todo/TODO-TOOL-ADOPTION.md` cleanly.
+
+## Verification evidence (`HEAD = f2ae237d5a32f7af3662e0fea28c6a67300076ab`)
+
+### Local automated verification
+
+- **Delivered commits:**
+  - `TASK-268`: `26f381f2bf39bd3f356ba9121e7691a0cfbc21d7`
+  - `TASK-269`: `912c2a7e9627d31792cee5b9565cc3ef927e0e6b`
+  - `TASK-270`: `f2ae237d5a32f7af3662e0fea28c6a67300076ab`
+- **Full `make test` (`55m23s`, exit `0`):**
+  - `test-prepare`: PASS
+  - `test-unit`: `6847 passed` (`2775.76s`)
+  - `test-int`: pytest `676 passed` (`74.56s`) + unittest `321` tests OK (`421.662s`)
+  - `test-e2e`: `28 passed` (`48.00s`)
+- **`AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb`:** PASS (`33` skill packages, `4` host manifests).
+- **`inspect_docs.py`:** `aquarium-docs-inspection/v2`, `structural_status: conforming`, `findings: []`.
+- **9-tool `audit_tool_adoption.py --mode baseline` (`podway`, `mulgae`, `gaori`, `sorage`, `sanho`, `dolgorae`, `haepari`, `haeryong`, `herdr-zcode`):** all 9 `status=ok`, `findings=0`, `absent=0`, `origin=checkout_local`.
+- **Byte budgets (`wc -c`) & whitespace check:**
+  - `AGENTS.md`: `12,259` B (`<= 12,288` B)
+  - `plugins/aquarium/skills/tool-adoption/SKILL.md`: `11,471` B total (`11,183` B body `< 24,000` B, description `213` chars `<= 250`)
+  - `plugins/aquarium/skills/new-feature/SKILL.md`: `8,729` B total (`8,430` B body)
+  - `git --no-pager diff --check`: clean
+
+### Manual Verification Boundary (`unverified`)
+
+Automated local checks validate package structure, schemas, budgets, and helper behavior only; they do **not** verify live host runtime behavior or user interaction. The following items remain explicitly `unverified` pending Master's separate four-host manual checks and pre-publication release execution:
+
+1. Live four-host skill discovery, explicit invocation gating (`disable-model-invocation: true`), and ZCode `20,000`-char `skills.metadataBudget` runtime behavior across AGY, Claude Code, Codex, and ZCode (`unverified`).
+2. Live fail-closed Stage 0 non-Aquarium source-repository refusal (`unverified`).
+3. Interactive end-to-end `$aquarium:tool-adoption` (`plan-only` / `execute`) user UX (`unverified`).
+4. Pre-publication UTM VM `SUITE=release-acceptance` + `SUITE=four-host-qualification` covering `33` skills (explicitly owned by separately authorized `EPIC-053` `TASK-256`, `unverified`).
 
 ## Exclusions, non-breaking boundaries, and safety rules
 
