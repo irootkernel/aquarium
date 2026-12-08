@@ -67,13 +67,13 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-009 | Adopt Sorage v0.1.x | Completed |
 | EPIC-010 | Separate global and repository development setup | Completed |
 | EPIC-011 | Harden release QA confirmation integrity | Completed |
-| EPIC-012 | Modernize Aquarium Skills for GPT-6 Astra | Planned |
+| EPIC-012 | Modernize Aquarium Skills for GPT-6 Astra | Cancelled |
 | EPIC-013 | Record and report production setup status | Completed |
 | EPIC-014 | Align Procedure contracts and bound Low-finding convergence | Completed |
 | EPIC-015 | Add intent-aware review and disable Independent Review temporarily | Completed |
 | EPIC-016 | Add selectable workflow review routing | Completed |
-| EPIC-017 | Add Web Pro Review | Planned |
-| EPIC-018 | Correct Aquarium workflow and integration contracts | In Progress |
+| EPIC-017 | Add Web Pro Review | Cancelled |
+| EPIC-018 | Correct Aquarium workflow and integration contracts | Completed |
 | EPIC-019 | Adopt Haepari VM verification for Aquarium | Completed |
 | EPIC-020 | Migrate Orca review to Herdr | Completed |
 | EPIC-021 | Adopt supervised agent orchestration | Completed |
@@ -312,7 +312,9 @@ The hardened path applies only after a complete full-mode `FINDINGS` result. A n
 
 ## EPIC-012: Modernize Aquarium Skills for GPT-6 Astra
 
-**Status:** `Planned`
+**Status:** `Cancelled`
+
+Withdrawn on 2026-12-08 because Aquarium's primary AI runtime shifted from Codex to Antigravity (AGY) under [EPIC-052](#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) (which also delivered AGY-aligned skill restructuring under `TASK-247`). The original historical scope below is preserved only as withdrawn planning context; Git history retains the retired dossier.
 
 Reduce unnecessary instruction loading, repeated investigation, redundant
 verification, and repeated questions in Aquarium skills while preserving native
@@ -320,39 +322,12 @@ tool contracts, workflow behavior outside the approved changes, and distinct
 authorization boundaries. Master intends to execute this epic after completing
 the paired tool skill updates in their owning repositories.
 
-**Detailed SOT:** [`TODO-ASTRA-SKILLS.md`](../todo/TODO-ASTRA-SKILLS.md)
-
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-043 | Shorten Aquarium discovery descriptions | Adopt SKILL-01: simplify descriptions while preserving activation semantics and workflow behavior. | Planned | TASK-085 |
-| TASK-044 | Restructure Aquarium entrypoints and conditional reading | Adopt SKILL-02: move conditional detail to reachable references and preserve transition contracts. | Planned | TASK-043 |
-| TASK-045 | Remove redundant Aquarium rechecks and questions | Extend SKILL-03 with confirmed Sanho non-use guidance; align setup guidance and callers while preserving task and Git boundaries. | Planned | TASK-044 |
-| TASK-046 | Validate skill integration and complete manual acceptance | Extend SKILL-09 to reconcile local sources, resource contracts, Sanho setup transitions, explicit Sorage discovery, and applicable manual scenarios. | Blocked | TASK-043, TASK-044, TASK-045, TASK-047, TASK-085; external SKILL-04 through SKILL-08 |
-
-Gaori (`SKILL-04`) source work is `Completed`, as confirmed by Master on
-2026-09-10. Aquarium's local source inspection and integration acceptance remain
-pending.
-
-Sanho (`SKILL-07`) source work is `Completed`, as confirmed by Master on
-2026-09-09. Aquarium's local source inspection and integration acceptance remain
-pending.
-
-Sorage (`SKILL-08`) source work is `Completed` in the official v0.1.1 release,
-as confirmed by Master on 2026-09-09. `TASK-047` owns Aquarium's immediate
-adoption; `TASK-046` retains the later cross-skill regression scenarios.
-
-`TASK-046` is blocked pending the Mulgae (`SKILL-05`) and Podway (`SKILL-06`)
-source work.
-These are external work labels from the modernization proposal, not Aquarium
-task IDs. Each tool repository owns its implementation and lifecycle.
-
-Unblock `TASK-046` after Master's completion handoff and inspection of the current
-local source trees establish the external acceptance requirements in the dossier,
-and `TASK-043`, `TASK-044`, and `TASK-045` are complete. Tool release or installation
-is not a prerequisite. At epic intake, inspect the updated local skill sources
-and their references before planning Aquarium edits; retain the exact source
-identity in native execution evidence. Required manual acceptance remains a
-completion gate after the task is unblocked.
+| TASK-043 | Shorten Aquarium discovery descriptions | Adopt SKILL-01: simplify descriptions while preserving activation semantics and workflow behavior. | Cancelled | TASK-085 |
+| TASK-044 | Restructure Aquarium entrypoints and conditional reading | Adopt SKILL-02: move conditional detail to reachable references and preserve transition contracts. | Cancelled | TASK-043 |
+| TASK-045 | Remove redundant Aquarium rechecks and questions | Extend SKILL-03 with confirmed Sanho non-use guidance; align setup guidance and callers while preserving task and Git boundaries. | Cancelled | TASK-044 |
+| TASK-046 | Validate skill integration and complete manual acceptance | Extend SKILL-09 to reconcile local sources, resource contracts, Sanho setup transitions, explicit Sorage discovery, and applicable manual scenarios. | Cancelled | TASK-043, TASK-044, TASK-045, TASK-047, TASK-085; external SKILL-04 through SKILL-08 |
 
 ## EPIC-013: Record and report production setup status
 
@@ -477,7 +452,9 @@ native to the selected route and does not imply release or installation.
 
 ## EPIC-017: Add Web Pro Review
 
-**Status:** `Planned`
+**Status:** `Cancelled`
+
+Withdrawn on 2026-12-08 because Aquarium's primary AI runtime shifted from Codex to Antigravity (AGY) under [EPIC-052](#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode), so a Codex-specific `codex-chatgpt-web` / `chatgpt-web/pro` bridge review route is no longer pursued. The original historical scope below is preserved only as withdrawn planning context; Git history retains the retired dossier.
 
 Add an independently callable Web Pro Review backed by `codex-chatgpt-web` and
 the exact `chatgpt-web/pro` model. Extend the selectable routing contract from
@@ -490,18 +467,16 @@ Review. It never runs as an automatic fallback. Calls from another Codex home,
 including `~/.codex-hsy`, use the primary Codex Web bridge profile without
 copying account state into the caller's home.
 
-**Detailed SOT:** [`TODO-WEB-PRO-REVIEW.md`](../todo/TODO-WEB-PRO-REVIEW.md)
-
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-072 | Define the Web Pro Review contract | Freeze target, account, transmission, execution, result, recovery, and EPIC-016 adapter requirements. | Planned | EPIC-015; EPIC-016 |
-| TASK-073 | Implement primary-profile Web Pro execution | Add the standalone skill, deterministic runner, and global readiness inspection without copying a checkout or account state. | Planned | TASK-072 |
-| TASK-074 | Add Web Pro to selectable review routing | Extend Task, Epic, and validation handlers and new Procedure versions with route-specific Web Pro evidence and recovery. | Planned | TASK-072; TASK-073 |
-| TASK-075 | Qualify and document Web Pro Review | Complete deterministic, integration, compatibility, account-bound runtime, manual acceptance, and canonical documentation checks. | Planned | TASK-073; TASK-074 |
+| TASK-072 | Define the Web Pro Review contract | Freeze target, account, transmission, execution, result, recovery, and EPIC-016 adapter requirements. | Cancelled | EPIC-015; EPIC-016 |
+| TASK-073 | Implement primary-profile Web Pro execution | Add the standalone skill, deterministic runner, and global readiness inspection without copying a checkout or account state. | Cancelled | TASK-072 |
+| TASK-074 | Add Web Pro to selectable review routing | Extend Task, Epic, and validation handlers and new Procedure versions with route-specific Web Pro evidence and recovery. | Cancelled | TASK-072; TASK-073 |
+| TASK-075 | Qualify and document Web Pro Review | Complete deterministic, integration, compatibility, account-bound runtime, manual acceptance, and canonical documentation checks. | Cancelled | TASK-073; TASK-074 |
 
 ## EPIC-018: Correct Aquarium workflow and integration contracts
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 Correct the Aquarium-owned findings from the 2026-09-25 static skill review before
 modernizing the affected entrypoints under `EPIC-012`. Six requests have been
@@ -509,7 +484,9 @@ sent through Sorage for the tool-owned findings. Each producer retains its own
 source, roadmap, verification, release, and installation decisions. This epic does not
 claim that a sent request or an Aquarium-side correction fixes a producer.
 
-**Detailed SOT:** [`TODO-WORKFLOW-REVIEW-CORRECTIONS.md`](../todo/TODO-WORKFLOW-REVIEW-CORRECTIONS.md)
+All nine Aquarium-owned tasks (`TASK-077` through `TASK-085`) completed. EPIC-020 replaced the Orca route, EPIC-033 replaced the development-channel tool expectation, and EPIC-052 later observed four-host installed discovery. Manual scenarios without recorded results remain unverified under `TESTING.md`, and the originally planned `TASK-046` producer handoff was withdrawn with `EPIC-012` cancellation. Master accepted `EPIC-018` closeout with those limits on 2026-12-08; Git history retains the settled temporary dossier.
+
+**Canonical Outcomes:** [workflow contracts](../specs/workflow-contracts.md), [tool integrations](../specs/tool-integrations.md), [local interfaces](../specs/local-interfaces.md), [review routing](../specs/review-routing.md), [release policy](../ops/release-policy.md), [testing contract](../../TESTING.md)
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |

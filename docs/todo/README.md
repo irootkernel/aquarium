@@ -10,15 +10,6 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
 
 ## Adopted Roadmap Work Dossiers
 
-- [Astra skill modernization dossier](TODO-ASTRA-SKILLS.md) defines the scope and
-  acceptance for `EPIC-012`, `TASK-043` through `TASK-046`, and the local producer
-  source checks needed for integration.
-- [Web Pro Review dossier](TODO-WEB-PRO-REVIEW.md) defines the standalone review,
-  primary-account boundary, selectable `web-pro` route, and acceptance contract for
-  `EPIC-017` and `TASK-072` through `TASK-075`.
-- [Workflow review corrections dossier](TODO-WORKFLOW-REVIEW-CORRECTIONS.md) maps
-  the 2026-09-25 review findings, Aquarium-owned corrections, producer requests,
-  and acceptance for `EPIC-018` and `TASK-077` through `TASK-085`.
 - [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) defines the planned `v0.1.24` pre-release preparation, Podway `v0.2.19` compatibility gate, offline Release QA, pre-publication AGY-primary VM acceptance, four-host release publication, post-publication distribution verification, and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` and `TASK-255` through `TASK-257` (sole consumer `EPIC-053`; `Planned / Not Executed`).
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer EPIC-045; settle the dossier and entry at its accepted closeout.
