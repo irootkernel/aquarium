@@ -104,9 +104,12 @@ recover their actual result without repeating a commit or other effect.
    structural defect can advance to scored assessment. Ordinals are runtime
    facts. YAML guards read typed items. Before issuing `group replan`, the
    Coordinator proves settlement of the original Writer and all descendants,
-   across `native` (including AGY Track A `research` subagents and Track B
-   `swarm` `workspace: "share"` Writers landed/merged before `kill` and
-   `workspace: "inherit"` evaluators/verifiers), `herdr-tui`, `herdr-core` and
+   across `native` (including AGY `invoke_subagent` workers and selective
+   `swarm` workers, with handoff received, worker/descendants settled, write
+   authority ended, and any `workspace: "share"` edits patch-harvested before
+   release/`kill` — or rejected/conflicting patches preserved and their
+   disposition recorded without forcing unwanted edits into the parent
+   checkout), `herdr-tui`, `herdr-core` and
    read-only `herdr-zcode` Support Operators. Record actual settled receipts or
    explicit unused surfaces.
    Incomplete evidence blocks the action. Bind the evidence to feedback,

@@ -224,7 +224,13 @@ check only for a concrete unresolved prerequisite under actual authority. Direct
 EE, TE and delivery/review TO instances suffice; nesting is optional. All native
 roles, selected helpers and descendants match the Coordinator through supported
 inheritance or explicit matching controls. Do not change the Coordinator or
-select per-role alternatives. Private model telemetry is not required when
+select per-role alternatives. On AGY, explicit `CLI + model` profiles always route
+to Herdr + Sorage Channel, while profile-omitted AGY-native roles inherit the
+Coordinator's current model (`configuration: "current-coordinator"` — different
+models must use explicit Herdr profiles); selective `swarm` on AGY is strictly
+for same-model broad parallel board coordination when Master invokes `/swarm`
+or explicitly approves CO's `swarm` proposal
+([aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)). Private model telemetry is not required when
 supported inheritance applies; distinguish unconfirmed observations from an
 unsupported required capability.
 

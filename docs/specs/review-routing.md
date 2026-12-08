@@ -48,7 +48,7 @@ preferred route.
 | `waived` | Launches no delegated reviewer. The coordinator performs the required criterion assessment from current authorized evidence and records `review waived`, its authority, reason, and assurance limitation. |
 
 Subagent Review uses similar-capability reviewers in the Coordinator's active
-supported host harness (AGY Track A `research`, Claude `aquarium:subagent-reviewer`,
+supported host harness (AGY `research` subagents, Claude `aquarium:subagent-reviewer`,
 Codex native subagents, or ZCode built-in `Agent`). A future Dolgorae review
 would have a separate route and admission contract.
 

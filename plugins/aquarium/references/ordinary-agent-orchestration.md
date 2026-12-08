@@ -9,17 +9,18 @@ managed update and compatible successor. Source alignment does not establish
 installed functionality or upgrade success.
 
 Operational roles use supported native subagents of the current Coordinator's
-harness: an AGY Coordinator uses AGY's Issue `#1890` two-track delegation
-(Track A built-in `invoke_subagent(TypeName="research")` for static reviews,
-isolated static first assessments, persistent static `EE`, and initial static
-`TE`/`EV`; Track B native `swarm` for shell evaluators/verifiers and concurrent
-Writers with `workspace: "share"`, keeping read-only evaluators/verifiers on
-`workspace: "inherit"`, calling `swarm{action:"models"}` before pinning
-non-default models, supplying self-contained worker briefs without mounted MCP,
-rules, or `SessionStart`, isolating independent swarm reports in dedicated
-`/tmp` files with completion notices only until collected, and prohibiting
-`define_subagent`, `--agent`, `.agents/agents/*`, `plugins/aquarium/agents/`,
-and `/teamwork`); a Claude Coordinator dispatches ordinary v3 native roles via
+harness: an AGY Coordinator follows Invoke-First native delegation with
+selective `swarm` ([aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)):
+`invoke_subagent(TypeName="research")` for static read-only roles, narrowed
+`define_subagent(EnableWriteTools=true, EnableMCPTools=false, EnableSubagentTools=false)`
++ `invoke_subagent(inherit)` for Squad shell verifiers, verification `EX`,
+`SO`, and JSON-writing `release-qa` clusters (with `self` fallback), sole-Writer
+`invoke_subagent(TypeName="self", Workspace="inherit")` (with settlement before
+patch-harvest for opt-in `share`), and selective `swarm` strictly for
+profile-omitted AGY-native roles in `epic-squad` (same-model broad parallel
+board coordination only) and `release-qa` upon Master `/swarm` or explicit
+approval, never substituting for Herdr or using `plugins/aquarium/agents/` or
+`/teamwork`; a Claude Coordinator dispatches ordinary v3 native roles via
 the plugin's namespaced agents (`aquarium:evaluator`, `aquarium:operator`,
 `aquarium:support-operator`, `aquarium:subagent-reviewer`, all `model: inherit`
 with no default `isolation: worktree`, see [adapter.md](../hosts/claude/adapter.md))
@@ -192,9 +193,11 @@ unknown dispatch, result or external effect before replay. Before replacing a
 mutating Executor, transferring Writer authority, or issuing a Podway `v3`
 Design Regression (`group replan`, Base `replan_decisions`, or `goal revise`),
 establish settlement of that Executor and all relevant descendants—including on
-AGY every active Track A `research` subagent and Track B `swarm` worker
-(`workspace: "share"` Writers landed/merged before `kill` and `workspace: "inherit"`
-evaluators/verifiers settled). If public evidence cannot establish safe
+AGY every active `invoke_subagent` (`research`/`define_subagent`/`self`) and
+selective `swarm` worker (with handoff received, worker/descendants settled,
+write authority ended, `workspace: "share"` changes patch-harvested before
+release/`kill` or rejected patches preserved with recorded disposition, and
+`swarm{action:"status"}` checked for stray helpers). If public evidence cannot establish safe
 settlement, stop that mutation and name the concrete missing capability. Full
 transcripts, private executor history and configuration digests are not ordinary
 recovery prerequisites.

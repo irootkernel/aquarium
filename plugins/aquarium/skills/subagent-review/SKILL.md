@@ -19,14 +19,13 @@ current Coordinator's native harness, such as AGY, Claude Code, Codex, or ZCode.
 It uses no Mulgae, Herdr or Dolgorae operation and is never an automatic
 fallback.
 
-On Antigravity (AGY), dispatch every reviewer through Track A built-in
-`invoke_subagent(TypeName="research")` (never `define_subagent`, `--agent`,
-`.agents/agents/*`, `plugins/aquarium/agents/`, or `/teamwork`; see
-[aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md)). Because AGY's
-`research` subagent runs in an isolated read-only, no-shell, no-network sandbox,
-the Coordinator executes `inspect_review_target.py` and read-only `git diff`
-first and embeds the exact target diff, file list, and bounded Brief directly in
-each reviewer prompt.
+On Antigravity (AGY), dispatch every reviewer through built-in
+`invoke_subagent(TypeName="research")` (never `plugins/aquarium/agents/` or
+`/teamwork`; see [aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md)).
+Because AGY's `research` subagent is treated as an isolated read-only,
+no-shell, no-network sandbox, the Coordinator executes `inspect_review_target.py`
+and read-only `git diff` first and embeds the exact target diff, file list,
+and bounded Brief directly in each reviewer prompt.
 
 On Claude Code, dispatch fresh reviewers via `aquarium:subagent-reviewer`
 ([adapter.md](../../hosts/claude/adapter.md)); on ZCode, dispatch via ZCode's
@@ -43,7 +42,10 @@ Ask only when repository evidence cannot resolve a material ambiguity.
 
 Accept optional native model and reasoning effort, in that order. Apply explicit
 choices to all reviewers; omit unspecified overrides so host defaults apply.
-Verify fresh delegation and requested overrides are supported. Do not substitute
+Verify fresh delegation and requested overrides are supported. On AGY,
+`invoke_subagent(TypeName="research")` accepts tier overrides only and does not
+support arbitrary model names or separate effort overrides; report unsupported
+model/effort overrides fail-closed rather than escalating to `swarm`. Do not substitute
 models or routes to overcome a gap, or require unavailable model telemetry.
 Supply each reviewer the bounded Brief directly, including original authority
 and prior finding responses, without relying on inherited conclusions.

@@ -95,7 +95,7 @@ and unifies single-repository delivery (`irootkernel/aquarium`) for **AGY (1st /
 legacy `aquarium-for-*` repositories without mirrors or redirects under planned
 [EPIC-053](roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories).
 Promoted canonical contracts cover [four-host unification](architecture-decision-records/0013-single-repo-four-host-plugin-unification.md),
-[AGY two-track native delegation](architecture-decision-records/0014-agy-two-track-native-delegation.md),
+[AGY Invoke-First native delegation with selective swarm](architecture-decision-records/0014-agy-two-track-native-delegation.md),
 [capabilities](specs/capabilities.md), [workflow contracts](specs/workflow-contracts.md#cross-host-skill-invocation-commit-gate-and-manifest-contracts),
 [tool integrations](specs/tool-integrations.md), [local interfaces](specs/local-interfaces.md),
 [verification architecture](architecture/verification.md), [release policy](ops/release-policy.md),

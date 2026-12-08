@@ -208,24 +208,22 @@ readiness. Finish unaffected preparation when a required action is unsupported.
 Native roles and their descendants continue to return results through their
 native tools. Their assignments omit Channel registration and waits.
 
-On Antigravity (AGY), native roles follow Issue `#1890` two-track delegation
-([aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)):
-- **Track A (`invoke_subagent`, `TypeName: "research"`):** Static first
-  assessments, persistent static `EE` (continued with `send_message`), and
-  initial static `TE` reviews; CO precomputes target inspection and passes exact
-  file lists/diffs and bounded Briefs.
-- **Track B (Native `swarm`):** Shell-executing evaluators/verifiers
-  (`workspace: "inherit"`), writing/building Task Operators (`workspace: "share"`,
-  merged/landed cleanly before `kill`), and explicit per-role models selected
-  only after `swarm{action:"models"}`. Supply self-contained worker briefs
-  (AGY does not mount MCP, rules, or `SessionStart` into swarm workers). Keep
-  independent swarm assessments uncontaminated on the public board by writing
-  full reports only to dedicated `/tmp` paths and posting completion notices
-  until CO collects every expected assessment. CO exclusively mutates Podway,
-  Sorage Exchange/Channel, and Git commits (`task-commit`) and verifies every
-  active Track A/Track B worker and descendant is settled before Writer
-  transfer or Podway `v3` Design Regression. Never use `define_subagent`,
-  `--agent`, `.agents/agents/*`, `plugins/aquarium/agents/`, or `/teamwork`.
+On Antigravity (AGY), native roles follow Invoke-First delegation with
+selective `swarm` ([aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)):
+use `invoke_subagent(TypeName="research")` for static reviews, static first
+assessments, persistent static `EE` (`send_message`), and initial static `TE`,
+narrowed `define_subagent(EnableWriteTools=true, EnableMCPTools=false, EnableSubagentTools=false)` for
+Squad shell verifiers/`SO` (falling back to `self`), and `invoke_subagent(TypeName="self",
+Workspace="inherit")` for the sole Writer (keeping at most one active `share`
+Writer at a time and settling before opt-in `share` patch-harvest). Because profile-omitted AGY-native roles always run on CO's
+current model (`configuration: "current-coordinator"`), never use `swarm` to
+pin or switch away from CO's model (use explicit Herdr `CLI + model` profiles
+for different models); call `swarm` strictly for same-model broad parallel
+board coordination on profile-omitted AGY-native roles when Master invokes
+`/swarm` or explicitly approves CO's `swarm` proposal, following all worker,
+`/tmp`, `share`, `status`, and CO-only mutation controls in
+[aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md) (never
+`plugins/aquarium/agents/` or `/teamwork`).
 
 On Claude Code, native roles dispatch through the four plugin-namespaced agents
 declared in `.claude-plugin/plugin.json` (`aquarium:evaluator`,

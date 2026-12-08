@@ -37,4 +37,4 @@ Previously Aquarium shipped Codex-first from `irootkernel/aquarium` alongside th
 - [Workflow contracts specification](../specs/workflow-contracts.md)
 - [Tool integrations specification](../specs/tool-integrations.md)
 - [VM acceptance observations](../../tests/vm/README.md#task-252-installed-four-host-and-agy-primary-observations)
-- [ADR-0014: AGY two-track native delegation](0014-agy-two-track-native-delegation.md)
+- [ADR-0014: AGY Invoke-First native delegation with selective swarm](0014-agy-two-track-native-delegation.md)

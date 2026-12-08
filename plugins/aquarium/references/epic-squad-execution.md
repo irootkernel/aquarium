@@ -135,12 +135,16 @@ never relabels the report's global verdict as an Epic pass.
 
 For a mixed invocation, each original report retains its actual ordinary
 `assignment`, embedded or as the existing path/hash/size artifact reference.
-On Antigravity (AGY), Track B `swarm` assessors preserve first-assessment
-independence by writing their complete report to a dedicated `/tmp` path and
-posting only a completion notice on the shared board until the Coordinator
-collects every expected assessment; before Writer transfer or Podway `v3` Design
-Regression, the Coordinator verifies settlement of all active Track A `research`
-and Track B `swarm` workers (`workspace: "share"` landed before `kill`).
+On Antigravity (AGY), `invoke_subagent` returns first assessments privately to the
+Coordinator, while selective `swarm` assessors isolate independent reports in
+dedicated `/tmp` paths with completion notices only on the shared board until
+collected; before Writer transfer or Podway `v3` Design Regression, the
+Coordinator verifies settlement of all active `invoke_subagent` and `swarm`
+workers and descendants (keeping at most one active `share` Writer at a time,
+ending write authority and patch-harvesting `workspace: "share"` edits after
+settlement before release/`kill`, and checking `swarm{action:"status"}` for
+stray helpers; see
+[aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)).
 Its original Squad owner, role/scope, target, originally approved profile pool and selected
 instance bind `target.role_execution`. The report carries that same requested
 configuration and its real `native.public_handle`. The consumer uses the original
