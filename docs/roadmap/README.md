@@ -107,7 +107,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Planned |
 | EPIC-054 | Adopt Haeryong v0.1.x and stack-diagram authoring integration | Completed |
 | EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | Completed |
-| EPIC-056 | Add `$aquarium:tool-adoption` skill for Aquarium ecosystem tool releases | In Review |
+| EPIC-056 | Add `$aquarium:tool-adoption` skill for Aquarium ecosystem tool releases | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -1694,7 +1694,7 @@ This migration is **breaking** for prior separate-edition users (`@aquarium-for-
 
 **Depends On:** EPIC-052; EPIC-054; EPIC-056
 
-Execute the separately authorized **Aquarium `v0.1.24`** four-host release cutover and legacy repository retirement split out of `EPIC-052` `TASK-253` on `2026-12-04` (timing subject to Master's release cadence choice relative to [EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad), following completed `EPIC-052`, [EPIC-054](#epic-054-adopt-haeryong-v01x-and-stack-diagram-authoring-integration), [EPIC-055](#epic-055-adopt-gaori-v02x-i4-observation-dual-read-across-four-hosts), and planned [EPIC-056](#epic-056-add-aquariumtool-adoption-skill-for-aquarium-ecosystem-tool-releases)). Covers every breaking change since `v0.1.23` (`aquarium:setup`, Mulgae `v0.1.28`, Herdr Core, Podway `v0.2.19` Store 16 / Procedure v3 / Execution Group v1, Sorage `v0.1.6` 3-skill / 59-tool MCP / schema 17 / format 5, `EPIC-052` four-host single-repo cutover + Grok removal + `aquarium-for-*` retirement, and `EPIC-054` Haeryong `v0.1.x` / `stack-diagram` `.v13`/`.v29` 19-skill cutover + `aquarium-status` scoped-component runtime update) alongside additive `EPIC-055` and `EPIC-056` (`33` bundled skills). This planned Epic grants no release, VM, commit, push, tag, GitHub Release, host-install, or repository archival/deletion authority; each boundary requires explicit authorization under [`docs/ops/release-policy.md`](../ops/release-policy.md) and `$aquarium:release-handler`.
+Execute the separately authorized **Aquarium `v0.1.24`** four-host release cutover and legacy repository retirement split out of `EPIC-052` `TASK-253` on `2026-12-04` (timing subject to Master's release cadence choice relative to [EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad), following completed `EPIC-052`, [EPIC-054](#epic-054-adopt-haeryong-v01x-and-stack-diagram-authoring-integration), [EPIC-055](#epic-055-adopt-gaori-v02x-i4-observation-dual-read-across-four-hosts), and completed [EPIC-056](#epic-056-add-aquariumtool-adoption-skill-for-aquarium-ecosystem-tool-releases)). Covers every breaking change since `v0.1.23` (`aquarium:setup`, Mulgae `v0.1.28`, Herdr Core, Podway `v0.2.19` Store 16 / Procedure v3 / Execution Group v1, Sorage `v0.1.6` 3-skill / 59-tool MCP / schema 17 / format 5, `EPIC-052` four-host single-repo cutover + Grok removal + `aquarium-for-*` retirement, and `EPIC-054` Haeryong `v0.1.x` / `stack-diagram` `.v13`/`.v29` 19-skill cutover + `aquarium-status` scoped-component runtime update) alongside additive `EPIC-055` and `EPIC-056` (`33` bundled skills). This planned Epic grants no release, VM, commit, push, tag, GitHub Release, host-install, or repository archival/deletion authority; each boundary requires explicit authorization under [`docs/ops/release-policy.md`](../ops/release-policy.md) and `$aquarium:release-handler`.
 
 **Detailed SOT:** [Aquarium v0.1.24 release and legacy repository retirement dossier](../todo/TODO-RELEASE-V0.1.24.md)
 
@@ -1748,7 +1748,7 @@ Prepare the unified single-repository four-host Aquarium plugin (**AGY, Claude C
 
 ## EPIC-056: Add `$aquarium:tool-adoption` skill for Aquarium ecosystem tool releases
 
-**Status:** `In Review`
+**Status:** `Completed`
 
 **Target Release:** `v0.1.24`
 
@@ -1760,7 +1760,7 @@ Adopt Option 2 non-breaking Podway `v3` composition and `CO/EE/TE/TO/SO` role-ba
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md): it leaves all 21 shipped Podway `v3` YAML files, 8 JSON files, `known-sources-v3.json`, `.v13`/`.v29` inspector schemas, `CANONICAL_TRUSTED_SKILLS` (`19`), and `aquarium-status` untouched. `EPIC-056` is a prerequisite for `EPIC-053` (`v0.1.24`). Keep host state untouched during development and preserve Master's separate manual four-host skill verification boundary.
 
-**Detailed SOT:** [Aquarium ecosystem tool-adoption skill dossier](../todo/TODO-TOOL-ADOPTION.md)
+**Canonical Outcomes:** [tool-adoption SKILL.md](../../plugins/aquarium/skills/tool-adoption/SKILL.md), [tool-profiles.md](../../plugins/aquarium/skills/tool-adoption/references/tool-profiles.md), [adoption-lifecycle.md](../../plugins/aquarium/skills/tool-adoption/references/adoption-lifecycle.md), [skill-invocation-gating.md](../../plugins/aquarium/references/skill-invocation-gating.md), [ouroboros-integration.md](../../plugins/aquarium/references/ouroboros-integration.md), [epic-execution-sot.md](../../plugins/aquarium/references/epic-execution-sot.md), [capabilities](../specs/capabilities.md), [workflow contracts](../specs/workflow-contracts.md), [local interfaces](../specs/local-interfaces.md), [workflow runtime](../architecture/workflow-runtime.md), [VM guide](../../tests/vm/README.md#tool-adoption-four-host-qualification-epic-056), [PRIVACY](../../PRIVACY.md), and [TERMS](../../TERMS.md).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |

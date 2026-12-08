@@ -3000,3 +3000,39 @@ Scope limits and non-overclaiming boundaries:
   `SUITE=release-acceptance` / `SUITE=four-host-qualification`
   ([`EPIC-053`](../../docs/roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)
   `TASK-256`) remain separate.
+
+### Tool-adoption four-host qualification (EPIC-056)
+
+Candidate verified on the dedicated UTM macOS guest: clean committed commit
+`ec14c1c2f9ad54626d79d1a1e97791c2f1170117` (`v0.1.23-dev.ec14c1c2f9ad`) against
+baseline released Aquarium `0.1.23` and guest host CLIs AGY `1.5.23`, Claude
+`2.1.332 (Claude Code)`, Codex `codex-cli 0.172.0`, and ZCode `0.18.0`.
+
+- **`SUITE=install MODE=auto`:** **`PASS`** (`final_verdict: PASS`,
+  `workload_outcome: pass`, `cleanup_outcome: verified`,
+  `consumer_cleanup: verified`, `violations: []`, `3` exported items,
+  `33` discovered skills including `aquarium:tool-adoption`).
+- **`SUITE=four-host-qualification MODE=manual`:** **`PASS`** (`6/6` scenarios
+  pass, `final_verdict: PASS`, `workload_outcome: pass`,
+  `evidence_completeness: complete`, `partial: false`, `17` exported items,
+  `cleanup_outcome: verified`, `consumer_cleanup: verified`, `violations: []`,
+  baseline/restored inventory `12,491` entries vs `13,502` installed candidate
+  entries, zero drift across all baseline host registrations and `agy 1.5.23`).
+
+| Scenario | Outcome | Observation |
+| --- | --- | --- |
+| `four-host-coexistence-discovery` | `PASS` | Installed all four sealed candidate packages simultaneously (`agy`, `claude`, `codex`, `zcode`); verified all four hosts discover `33` skills including `aquarium:document-update` and `aquarium:tool-adoption`, `zcode skills list` exits `0`, ZCode plugin skill description total is `8,454` bytes (`< 20,000` budget), and unrelated companions remain untouched. |
+| `prior-edition-replacement` | `PASS` | Verified clean migration on candidate install across AGY (`.antigravity-plugin/plugin.json` `0.1.23-dev.ec14c1c2f9ad`), Codex (`0.1.23 -> 0.1.23-dev.ec14c1c2f9ad`), Claude (`aquarium@root-kernel`, zero legacy `aquarium-for-claude`), and ZCode (`0.1.23-dev.ec14c1c2f9ad`, zero legacy `aquarium-for-glm`). |
+| `commit-gate-enforcement` | `PASS` | Verified installed `hooks/task_commit_gate.py` allow (`0`) on `git status` and fail-closed deny (`2` for AGY `toolCall` / `permissionDecision: deny` JSON for Claude, Codex, and ZCode) on ungated `git commit` inside the `gen2` roadmap fixture. |
+| `direct-execution` | `PASS` | Executed installed AGY plugin `skills/tool-adoption/scripts/audit_tool_adoption.py`: fail-closed exit `2` (`not_aquarium_repository`) against non-Aquarium `gen2` with zero writes, and `status: ok` / `0` findings / `0` absent paths across all `9` ecosystem tools (`podway`, `mulgae`, `gaori`, `sorage`, `sanho`, `dolgorae`, `haepari`, `haeryong`, `herdr-zcode`) with `auditor_origin.kind: external_or_installed` against a clean guest bundle checkout; exercised live `agy -p --mode=plan` (`rc=0`, clean `gen2`), `codex exec` Stage 0 refusal (`rc=0`, clean `gen2`), and `zcode doctor` (`rc=0`, clean `gen2`). |
+| `delegated-execution` | `PASS` | Verified installed AGY `rules/aquarium-agy-runtime.md` (`tool-adoption`), Claude `hosts/claude/agents/*.md`, Codex `skills/tool-adoption/agents/openai.yaml`, and ZCode `hosts/zcode/hooks.json`. |
+| `zero-drift-restoration` | `PASS` | Uninstalled all four candidate packages (`zcode plugin uninstall` confirmation refusal followed by `--force` exit `0` + marketplace removal), restored exact baseline state (`12,491` entries, `0` violations, `aquarium 0.1.23`, `agy 1.5.23`), and sealed clean `consumer-cleanup` verification with Keychain, auth tokens, history, and companions preserved. |
+
+Scope limits and non-overclaiming boundaries:
+
+- **Guest headless CLI limits:** over headless SSH without GUI Keychain/model
+  selection, `claude -p --permission-mode plan` exited `1` (`Not logged in · Please run /login`), and `zcode -p` exited `1` (`Error: Select a model before sending a message`); neither modified `gen2`.
+- **Separate release and manual gates:** host configuration stayed untouched;
+  Master's separate manual four-host desktop UX verification, host upgrade, and
+  pre-publication `v0.1.24` `SUITE=release-acceptance` / final
+  `SUITE=four-host-qualification` (`EPIC-053` `TASK-256`) remain separate.
