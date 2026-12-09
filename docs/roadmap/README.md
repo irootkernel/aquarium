@@ -108,7 +108,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-054 | Adopt Haeryong v0.1.x and stack-diagram authoring integration | Completed |
 | EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | Completed |
 | EPIC-056 | Add `$aquarium:tool-adoption` skill for Aquarium ecosystem tool releases | Completed |
-| EPIC-057 | Establish Unified Four-Host Runtime Adapter and Align epic-handler and epic-squad | Planned |
+| EPIC-057 | Establish Unified Four-Host Runtime Adapter and Align epic-handler and epic-squad | In Progress |
 | EPIC-058 | Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces) | Planned |
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Planned |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Planned |
@@ -1754,7 +1754,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-057: Establish Unified Four-Host Runtime Adapter and Align epic-handler and epic-squad
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** `v0.1.24`
 
@@ -1768,7 +1768,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-272 | Author `ADR-0015` amending `ADR-0014` Decision 3 and update ADR index | Author `docs/architecture-decision-records/0015-unified-four-host-runtime-adapter.md` explicitly amending `ADR-0014` Decision 3 to permit Master-authorized AGY selective `swarm` role pinning in single-host `$aquarium:epic-handler` (Invoke-First default, `plugins/aquarium/agents/` and `/teamwork` forbidden), add amendment note in `0014-agy-two-track-native-delegation.md`, and register in `docs/architecture-decision-records/README.md`. | Planned | EPIC-052; EPIC-054; EPIC-056 |
+| TASK-272 | Author `ADR-0015` amending `ADR-0014` Decision 3 and update ADR index | Author `docs/architecture-decision-records/0015-unified-four-host-runtime-adapter.md` explicitly amending `ADR-0014` Decision 3 to permit Master-authorized AGY selective `swarm` role pinning in single-host `$aquarium:epic-handler` (Invoke-First default, `plugins/aquarium/agents/` and `/teamwork` forbidden), add amendment note in `0014-agy-two-track-native-delegation.md`, and register in `docs/architecture-decision-records/README.md`. | Completed | EPIC-052; EPIC-054; EPIC-056 |
 | TASK-273 | Author host-neutral runtime adapter, four host variation references, and structural validation checks | Create `plugins/aquarium/references/host-runtime-adapter.md` (Delivery + Release `EX`/`EV` role slots, accurate four-host matrix, explicit `CLI + model` -> Herdr routing) and `plugins/aquarium/references/hosts/{agy,claude,codex,zcode}.md` grounded in `ADR-0015`, amended `ADR-0014`, `ordinary-agent-orchestration.md`, `hosts/claude/adapter.md`, `native-agent-mappings.md` (formal v1), and `ADR-0012`/`ADR-0013`; reconcile `ordinary-agent-orchestration.md`, `rules/aquarium-agy-runtime.md`, and `hosts/claude/adapter.md`; in the same commit add structural non-prose-pinning checks in `tests/validate.rb` and `test_setup_package_contracts.py` and pass `make test`. | Planned | TASK-272 |
 | TASK-274 | Align `epic-handler` and `epic-squad` with four-host adapter, `supervision_hints`, and operational guardrails | Route `epic-handler` (Invoke-First default + Master-authorized AGY selective `swarm` role pinning per `ADR-0015` & explicit completion review route) and `epic-squad` through `host-runtime-adapter.md`; add optional non-authoritative `supervision_hints` and guardrails (`CO` -> `TO` diagnosis/repair, `SO` factual, `TE`/`EE` strictly report-only, dependency-aware exact-SHA reuse, zero speculative Commander hooks); keep `SKILL.md` `< 24,000` B and Podway `v3` assets untouched; pass `make test`. | Planned | TASK-273 |
 | TASK-275 | Synchronize canonical docs, compact root `AGENTS.md`, and update public disclosures | Update `docs/specs/{capabilities,workflow-contracts,agent-orchestration}.md`, `docs/architecture/{components,workflow-runtime}.md`, `changing-skills.md`, `README.md`, `README.ko.md`, `PRIVACY.md`, and `TERMS.md`; update and compact root `AGENTS.md` (currently `12,259` B) strictly `<= 12,288` B with headroom; pass `inspect_docs.py`, `ruby tests/validate.rb`, and `make test`. | Planned | TASK-274 |

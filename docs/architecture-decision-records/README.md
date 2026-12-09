@@ -16,7 +16,8 @@ This directory preserves durable Aquarium architecture decisions after they are 
 - [ADR-0011: Stage adoption of role-aware workflows](0011-staged-role-aware-workflow-adoption.md), additive foundation and compatibility requirements for later adoption.
 - [ADR-0012: Select Herdr TUI or Core from verified caller context](0012-herdr-tui-and-core-runtime-selection.md)
 - [ADR-0013: Unify Four-Host Plugin Delivery in One Repository](0013-single-repo-four-host-plugin-unification.md)
-- [ADR-0014: Route Antigravity Roles Through Invoke-First Native Delegation with Selective Swarm](0014-agy-two-track-native-delegation.md)
+- [ADR-0014: Route Antigravity Roles Through Invoke-First Native Delegation with Selective Swarm](0014-agy-two-track-native-delegation.md) (Decision 3 amended by [ADR-0015](0015-unified-four-host-runtime-adapter.md))
+- [ADR-0015: Unified Four-Host Runtime Adapter and Selective Swarm Alignment](0015-unified-four-host-runtime-adapter.md) (amends [ADR-0014](0014-agy-two-track-native-delegation.md) Decision 3 to admit Master-authorized selective `swarm` role pinning in single-host AGY-native `$aquarium:epic-handler`)
 
 ## Superseded Decisions
 
