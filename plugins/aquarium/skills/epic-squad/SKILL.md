@@ -24,8 +24,7 @@ for an explicit continuation. For a Markdown `plan-handoff` request,
 the shipped v3 Goal and Validation pairs lack both attachment and first-work
 evidence endpoints. Hold before starting a session, creating any handoff
 file or dispatching work. PBEGIN_TASK is the ordinary execution handoff.
-With explicit Podway opt-out, continue the agreed ordinary or plan-only path. Keep supplied CLI/model profiles, including explicit
-profiles matching the Coordinator. Omitted profiles inherit native configuration.
+With explicit Podway opt-out, continue the agreed ordinary or plan-only path. Keep supplied CLI/model profiles fail-closed on Herdr + Sorage Channel, including same-CLI explicit profiles matching the Coordinator. Omitted profiles inherit native host delegation through [host-runtime-adapter.md](../../references/host-runtime-adapter.md).
 Use the [shared runtime selector](../../references/herdr-supervision.md#select-a-runtime-for-new-work)
 for each new external role. Apply the
 [SO-only wrapper rules](../../references/epic-squad-native.md#explicit-herdr-zcode-support-operators)
@@ -55,7 +54,7 @@ authorized. Material changes return to the affected approval boundary.
 
 ## Run the current Action
 
-On Antigravity (AGY), default profile-omitted native roles to Invoke-First delegation (`research` for static assessments and persistent static `EE`; narrowed `define_subagent` for Squad shell verifiers and `SO`; sole-Writer `self` on `Workspace="inherit"`) under [ordinary-agent-orchestration.md](../../references/ordinary-agent-orchestration.md) and [aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md). Never substitute AGY `swarm` for explicit `CLI + model` Herdr profiles, and never pin or switch away from the Coordinator's current model on profile-omitted native roles (`configuration: "current-coordinator"`). Call `swarm` strictly for same-model broad parallel board coordination when Master invokes `/swarm` or explicitly approves CO's `swarm` proposal, enforcing all worker, `/tmp` isolation, `share` patch-harvest, `status`, and CO-only mutation controls in [aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md) (never `plugins/aquarium/agents/` or `/teamwork`).
+Route profile-omitted native roles across `agy`, `claude`, `codex`, and `zcode` through [host-runtime-adapter.md](../../references/host-runtime-adapter.md) (AGY Invoke-First default; never ship `plugins/aquarium/agents/`, invoke `/teamwork`, or hardcode transient model IDs). Any explicit `CLI + model` role profile—including same-CLI matching CO—always routes fail-closed through Herdr + Sorage Channel. Master-gated AGY `swarm` in `$aquarium:epic-squad` stays strictly scoped to profile-omitted same-model board coordination (`configuration: "current-coordinator"` locked; **per-role pinning and cross-model switching forbidden**; max 1 active `share` Writer settled before harvest/`kill`). Enforce role separation (`CO` decisions/commits, `TO` diagnosis/repair, optional `SO` factual collection, report-only `TE`/`EE`), whole-candidate vs. slice reuse, optional non-authoritative `supervision_hints`, and no speculative cross-project Commander hooks under [epic-squad-collaboration.md](../../references/epic-squad-collaboration.md) and [hosts/agy.md](../../references/hosts/agy.md).
 
 On the packaged path use
 [Squad execution](../../references/epic-squad-execution.md) and the exact

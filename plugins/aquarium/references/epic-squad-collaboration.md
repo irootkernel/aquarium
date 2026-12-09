@@ -79,6 +79,15 @@ Podway. Read-only `herdr-zcode` Support Operators stay strictly on intra-Squad
 Channel `worker` factual reporting and never participate in external Exchanges.
 Assigned reports and isolated check outputs remain within their bounded
 permissions; no permanent support team or support approval node is required.
+Maintain strict role separation across every transport: `C` (`CO`) owns
+orchestration, Decisions, acceptance and commits, delegates technical diagnosis
+and repair to `TO` (except `C`'s bounded local semantic correction allowance
+requiring focused non-authoring confirmation below), delegates bounded factual
+collection to `SO` when delegated, and keeps `EE` and `TE` strictly
+**report-only** evaluation with zero implementation or repair duties (permitting
+non-mutating checks only where explicitly granted by Squad verifier scope and
+host controls). Omit speculative cross-project Commander hooks unless explicitly
+defined by approved procedure contracts.
 
 Output-producing TOs and SOs follow [artifact cleanup](artifact-cleanup.md).
 The creator owns disposable build/test outputs, and the Coordinator verifies
@@ -152,13 +161,17 @@ without a separate member-Task dossier waiver.
 ## Profiles and native readiness
 
 Resolve each role independently before launch. An omitted whole profile selects
-the current Coordinator's native harness, model and effort. Keep configuration
+native host delegation on the current Coordinator's harness, model and effort
+through [host-runtime-adapter.md](host-runtime-adapter.md) across all four
+supported hosts (`agy`, `claude`, `codex`, `zcode`). Keep configuration
 inheritance separate from conversation inheritance. A native default needs no
-Herdr installation or inspection. Explicit CLI plus model selects Herdr even
-when they match the Coordinator. Ordinary explicit profiles default omitted
-effort to `high` and reject a blank or null explicit effort. Never silently run an explicit profile
-natively. If its requested route is unavailable, finish unaffected authorized
-preparation with the blocker visible.
+Herdr installation or inspection. Explicit CLI plus model always routes
+fail-closed through Herdr + Sorage Channel even when matching the Coordinator's
+own CLI (while omitted roles keep native host delegation). Ordinary explicit
+profiles default omitted effort to `high` and reject a blank or null explicit
+effort. Never silently drop, rewrite or substitute native delegation or AGY
+`swarm` for an explicit `CLI + model` profile. If its requested route is
+unavailable, finish unaffected authorized preparation with the blocker visible.
 
 Accept `Epic Evaluator:` and `Task Evaluator:` profiles or the common
 `Evaluator:` shorthand for both. Common and scoped entries together conflict;
@@ -218,21 +231,31 @@ read-only instructions establish no OS isolation. These checks do not authorize
 host-default edits, probe frameworks or an automatic fallback.
 
 Discover native creation, result retrieval, continuation, termination, context,
-configuration and permission controls through current public tools, paired
-skills, complete relevant help and startup observations. Use a bounded smoke
-check only for a concrete unresolved prerequisite under actual authority. Direct
-EE, TE and delivery/review TO instances suffice; nesting is optional. All native
-roles, selected helpers and descendants match the Coordinator through supported
-inheritance or explicit matching controls. Do not change the Coordinator or
-select per-role alternatives. On AGY, explicit `CLI + model` profiles always route
-to Herdr + Sorage Channel, while profile-omitted AGY-native roles inherit the
-Coordinator's current model (`configuration: "current-coordinator"` — different
-models must use explicit Herdr profiles); selective `swarm` on AGY is strictly
-for same-model broad parallel board coordination when Master invokes `/swarm`
-or explicitly approves CO's `swarm` proposal
-([aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)). Private model telemetry is not required when
-supported inheritance applies; distinguish unconfirmed observations from an
-unsupported required capability.
+configuration and permission controls through
+[host-runtime-adapter.md](host-runtime-adapter.md), current public tools, paired
+skills, complete relevant help and startup observations (never ship
+`plugins/aquarium/agents/`, invoke `/teamwork`, or hardcode transient model
+IDs). Use a bounded smoke check only for a concrete unresolved prerequisite
+under actual authority. Direct EE, TE and delivery/review TO instances suffice;
+nesting is optional. All native roles, selected helpers and descendants match
+the Coordinator through supported inheritance or explicit matching controls. Do
+not change the Coordinator or select per-role alternatives. On AGY, default
+profile-omitted native roles to Invoke-First (`invoke_subagent`) via
+[hosts/agy.md](hosts/agy.md); explicit `CLI + model` profiles always route
+fail-closed to Herdr + Sorage Channel, while profile-omitted AGY-native roles
+stay locked to the Coordinator's current model
+(`configuration: "current-coordinator"` — distinct per-role models in
+`$aquarium:epic-squad` must use explicit Herdr `CLI + model` profiles).
+Selective `swarm` on AGY in `$aquarium:epic-squad` is Master-gated only (when
+Master invokes `/swarm` or explicitly approves CO's `swarm` proposal) and
+strictly scoped to profile-omitted same-model broad parallel board coordination:
+**per-role model pinning and cross-model `swarm{action:"model"}` switching are
+forbidden**, and at most one active `workspace: "share"` Writer may run at a
+time (settled and patch-harvested before transfer or `kill`), enforcing all
+[hosts/agy.md](hosts/agy.md) and
+[aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md) controls. Private
+model telemetry is not required when supported inheritance applies; distinguish
+unconfirmed observations from an unsupported required capability.
 
 Use supported read-only controls where available. When enforcement is assignment
 only, disclose that limit without claiming OS isolation or changing host defaults.
@@ -375,17 +398,26 @@ TE for changed Task completion. A material plan change refreshes affected scopes
 bounded clarification or editorial change within reviewed direction need not
 restart every plan assessment.
 
-Reuse prior checks/assessments only where the cumulative delta preserves their
-inputs, coverage, dependencies and environment. Verify changed behavior and
-mandatory cases left unexecuted by fail-fast. Preserve failures and establish
-their cause; later green reruns do not prove a flake or authorize weakened tests.
-Honor exact-final repository gates. Unknown impact or changed shared verification
+Reconcile gate and check reuse strictly by scope under
+[host-runtime-adapter.md](host-runtime-adapter.md). Reuse a passing
+**whole-candidate gate** result only when all four invariants are unchanged:
+exact candidate repository tree SHA, relevant dependency revisions/digests,
+exact check command, and execution environment. Across **bounded deltas**, reuse
+unaffected check slices and assessments only where the cumulative delta
+preserves their inputs, coverage, relevant dependency revisions/digests,
+execution environment, and (for checks) exact command. Verify changed behavior
+and mandatory cases left unexecuted by fail-fast. Preserve failures and
+establish their cause;
+later green reruns do not prove a flake or authorize weakened tests. Honor
+exact-final repository gates. Unknown impact or changed shared verification
 premises require broader checks. A new hash, failed test or review request alone
-does not require them. Full testing and full review need separate scope decisions.
-Record reviewed basis, permitted verified delta, actual checks, original verdicts,
-current closures and
-remaining obligations; do not call the composition a fresh review or whole-suite
-run. Stop correction when required properties are established.
+does not require them. Full testing and full review need separate scope
+decisions. Record reviewed basis, permitted verified delta, actual checks,
+original verdicts, current closures and remaining obligations; do not call the
+composition a fresh review or whole-suite run. Enforce anti-over-verification:
+stop remediation once required properties and due checks are established,
+without speculative requirement tightening or redundant full reruns absent a
+concrete changed input or risk trigger.
 
 ## Writer, supervision and result intake
 
@@ -406,6 +438,14 @@ partially detected permission/question UI. Quiet analysis is not failure and
 console activity is not progress. Continue with a reason and next observation,
 recover through supported controls, or report the concrete missing capability.
 Elapsed time supplies no new cancellation authority.
+
+`C` may attach optional, non-authoritative, provider-neutral `supervision_hints`
+(such as advisory heartbeat, stall, turn, or progress thresholds) inside child
+role briefs (`TE`/`TO`/`SO`/`EE`) to communicate bounded supervision reminders.
+`supervision_hints` never alter `resolve_profiles` closed keys
+(`plugins/aquarium/shared/adaptive_squad.py` remains unchanged), never hardcode
+transient model IDs, never override Podway gates, role isolation, settlement, or
+acceptance, and grant no new cancellation or effect authority.
 
 A participant needing C or another role returns an actionable request through
 the supported channel. If only a returned turn exposes it, end that turn instead
