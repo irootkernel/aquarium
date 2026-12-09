@@ -47,7 +47,14 @@ Current adaptive definitions use v3 bindings/fragments and
 definitions keep their original identities and fail current admission.
 A compatible original release preserves admitted old sessions and reports.
 
-Operational roles use the current Coordinator's supported native harness (AGY Invoke-First `invoke_subagent` (`research` static read-only, narrowed `define_subagent` shell verifiers/`SO`/`release-qa` clusters, and sole-Writer `self`) + selective `swarm` under [`aquarium-agy-runtime.md`](../../plugins/aquarium/rules/aquarium-agy-runtime.md) and [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md), Claude Code [`hosts/claude/agents/`](../../plugins/aquarium/hosts/claude/agents/) with `model: inherit`, no default `worktree`, and formal v1 `bind_claude_delivery.py` on `general-purpose`, Codex preserved native orchestration, or ZCode shared skills + built-in `Agent` tools without `<plugin>/agents/` while scoping `$use-herdr-zcode` strictly to Herdr Squad `Support Operators`), preserving selected supported options or defaults. Ordinary work does not require private executor history, effective configuration digests, or prior qualification. Selected technical reviews retain their native providers and obligations.
+Operational roles resolve across all four supported hosts through the three-tier runtime adapter established in [ADR-0015](../architecture-decision-records/0015-unified-four-host-runtime-adapter.md) (amending [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md) Decision 3): host-neutral [host-runtime-adapter.md](../../plugins/aquarium/references/host-runtime-adapter.md) (defining Delivery `CO`/`EE`/`TE`/`TO`/`SO`/review and `EPIC-045`-ready Release `EX`/`EV`/`SO` role slots, the five-dimension capability matrix, adapter resolution order, and fail-closed Herdr routing), four per-host profiles ([AGY](../../plugins/aquarium/references/hosts/agy.md), [Claude Code](../../plugins/aquarium/references/hosts/claude.md), [Codex](../../plugins/aquarium/references/hosts/codex.md), and [ZCode](../../plugins/aquarium/references/hosts/zcode.md)), and synchronized host entrypoints ([`rules/aquarium-agy-runtime.md`](../../plugins/aquarium/rules/aquarium-agy-runtime.md) and [`hosts/claude/adapter.md`](../../plugins/aquarium/hosts/claude/adapter.md)).
+
+- **Antigravity (`agy`):** Defaults to Invoke-First `invoke_subagent` (`research` static read-only, narrowed `define_subagent` shell verifiers/`SO`/`release-qa` clusters, sole-Writer `self` on `inherit`, plus opt-in single-Writer `workspace: "share"` patch-harvest settled before `kill`). Master-gated selective `swarm` admits live-catalog role pinning (`swarm{action:"models"}`, never CO-self-selected) in single-host AGY `epic-handler` (recorded as runtime `settings` `applied.model` / `observed.model` provenance while keeping `adaptive_roles.py` and `adaptive_squad.py` unchanged), profile-omitted same-model broad parallel board coordination in `epic-squad` (per-role pinning and cross-model switching forbidden), and `release-qa`. Silent `swarm{action:"model"}` swaps are forbidden everywhere: quota recovery is forbidden in `epic-squad`, requires pre-disclosed approval authority in `release-qa`, and requires explicit Master direction or pre-disclosed approval authority in `epic-handler`. Independent evaluator reports stay isolated under `/tmp`, `narrator` is omitted, and any optional `monitor` is read-only status-only and settled before closeout.
+- **Claude Code (`claude`):** Uses four bundled [`hosts/claude/agents/`](../../plugins/aquarium/hosts/claude/agents/) definitions pinned to `model: inherit` with no default `isolation: worktree`: `aquarium:evaluator` and `aquarium:subagent-reviewer` declare `tools: Read, Grep, Glob, Bash` (instruction-level read-only `Bash`), while `aquarium:operator` and `aquarium:support-operator` declare `disallowedTools: Agent` with Writer/shell capability. Formal v1 `bind_claude_delivery.py` stays isolated on built-in `general-purpose`.
+- **Codex (`codex`):** Uses ordinary v3 native subagents on sequential shared checkouts, preserving explicitly selected supported model options or harness defaults, while keeping `native-agent-mappings.md` reserved for formal v1.
+- **ZCode (`zcode`):** Routes native roles through shared skills and built-in `Agent` (`general-purpose` / `Explore`) without `<plugin>/agents/`, strictly separate from external Herdr `cli: "herdr-zcode"` read-only factual `Support Operators`.
+
+Across all hosts, workflows enforce strict role separation (`CO` owns decisions and commits, delegates technical diagnosis/repair to `TO`/`EX` while keeping `epic-squad`'s bounded local semantic correction allowance, delegates optional factual collection to `SO`, and keeps `TE`/`EE`/`EV` strictly report-only), anti-over-verification, whole-candidate exact-SHA vs. bounded-delta slice check reuse, optional non-authoritative `supervision_hints`, zero hardcoded transient model IDs, and zero speculative Commander hooks ahead of `EPIC-060`. Ordinary work does not require private executor history, effective configuration digests, or prior qualification, and selected technical reviews retain their native providers and obligations. Live four-host delegation—including AGY `workspace: "share"` patch-harvest and Master-authorized `epic-handler` selective `swarm` pinning—remains `runtime unverified` until UTM macOS VM `four-host-qualification` and Master's independent four-host verification.
 
 The managed-Procedure update is breaking and preserves admitted snapshots and
 formal delegation requirements. No Podway producer change or Haepari adoption is
@@ -71,8 +78,8 @@ Handler and Validator behavior and machine report identities.
 The [Squad execution consumer](../../plugins/aquarium/references/epic-squad-execution.md)
 connects the actual owner, qualified Goal/Validation bindings, direct assignment
 groups, current evidence, scoped Validation correction commits and exact
-commit/design recovery. Explicit CLI/model profiles use Herdr; omitted roles
-remain native. Original assignments and route/configuration observations survive
+commit/design recovery. Explicit `CLI + model` profiles (including same-CLI matching the Coordinator) always route fail-closed through Herdr + Sorage Channel; omitted roles
+inherit native host delegation through [host-runtime-adapter.md](../../plugins/aquarium/references/host-runtime-adapter.md) (with AGY profile-omitted selective `swarm` locked to same-model `configuration: "current-coordinator"` board coordination, forbidding per-role pinning and cross-model switching). Original assignments and route/configuration observations survive
 replacement and directed team changes without reinterpreting history under the
 current profile pool. Existing native-only reports and bindings need no migration.
 These source contracts establish no actual installed functional result.
@@ -87,10 +94,10 @@ grant; integration and Validation correction groups retain their whole original
 assessment scope.
 
 On the [packaged native Handler path](../../plugins/aquarium/references/epic-orchestration.md#mapped-handler-roles-and-evidence),
-the admitted Action selects the role. A native Task Evaluator judges Task scope
-independently of the Epic Evaluator. Task Operators own delivery and Support
-Operators handle selected factual work. The Handler keeps its selected technical
-review route. Squad panel composition stays with Epic Squad.
+the admitted Action selects the role and delegates natively through [host-runtime-adapter.md](../../plugins/aquarium/references/host-runtime-adapter.md). A native Task Evaluator judges Task scope
+independently of the Epic Evaluator. Task Operators own delivery, diagnosis, and repair, and optional Support
+Operators handle selected factual work. The Handler exposes no `CLI + model` role-profile interface or Sorage Channel (refusing explicit role profiles and redirecting them to `$aquarium:epic-squad`), keeps its selected technical
+review route independent, and on AGY admits Master-authorized selective `swarm` live-catalog pinning (`swarm{action:"models"}`) recorded as Coordinator runtime `settings` provenance (`applied.model` / `observed.model`) without changing `adaptive_roles.py` or `adaptive_squad.py`. Squad panel composition stays with Epic Squad.
 
 Retained and explicitly opted-out Handler execution uses the existing Worker/Executor
 and one logical Evaluator, displayed as Task Operator and Epic Evaluator. Ordinary
@@ -307,6 +314,8 @@ snapshots or other repositories.
 ## Related authority
 
 - [Workflow runtime](../architecture/workflow-runtime.md) distinguishes qualified candidate execution from released snapshots and activation.
+- [Unified four-host runtime adapter](../../plugins/aquarium/references/host-runtime-adapter.md) owns the host-neutral role slots, four-host capability matrix, and fail-closed routing contract.
+- [ADR-0015](../architecture-decision-records/0015-unified-four-host-runtime-adapter.md) records the unified four-host runtime adapter and amends [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md) Decision 3.
 - [ADR-0009](../architecture-decision-records/0009-supervised-agent-orchestration.md) records the accepted design and its consequences.
 - [Review routing](review-routing.md) remains the shipped owner map for selected technical-review operations.
 
