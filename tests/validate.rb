@@ -170,6 +170,23 @@ assert(!claude_adapter_path.symlink? && local_path(claude_adapter_path).file?,
        "Claude runtime adapter must exist as a regular non-symlink file: #{claude_adapter_path}")
 LocalReferences.check(claude_adapter_path, PLUGIN)
 
+host_runtime_adapter_path = PLUGIN.join("references/host-runtime-adapter.md")
+host_profile_paths = HOST_MANIFESTS.keys.map do |host|
+  [host, PLUGIN.join("references/hosts/#{host}.md")]
+end
+
+assert(!host_runtime_adapter_path.symlink? && local_path(host_runtime_adapter_path).file?,
+       "Host runtime adapter contract must exist as a regular non-symlink file: #{host_runtime_adapter_path}")
+host_profile_paths.each do |host, host_profile_path|
+  assert(!host_profile_path.symlink? && local_path(host_profile_path).file?,
+         "Host runtime profile (#{host}) must exist as a regular non-symlink file: #{host_profile_path}")
+end
+
+LocalReferences.check(host_runtime_adapter_path, PLUGIN)
+host_profile_paths.each do |_host, host_profile_path|
+  LocalReferences.check(host_profile_path, PLUGIN)
+end
+
 assert(local_path(PLUGIN.join(manifest.fetch("skills"))) == PLUGIN.join("skills"),
        "plugin skills path must resolve to its skill directory")
 assert(manifest.fetch("hooks") == "./hosts/codex/hooks.json",

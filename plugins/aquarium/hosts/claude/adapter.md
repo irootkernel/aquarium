@@ -1,6 +1,6 @@
 # Aquarium Claude Code Runtime Adapter
 
-Apply this adapter when running Aquarium workflows in Claude Code (`claude`). Preserve every Aquarium approval boundary, verification requirement, Podway `v3` contract, and commit-attribution rule.
+Apply this adapter when running Aquarium workflows in Claude Code (`claude`). Ownership hierarchy: [host-runtime-adapter.md](../../references/host-runtime-adapter.md) (host-neutral contract) -> [hosts/claude.md](../../references/hosts/claude.md) (Claude Code variation profile) -> this host-local adapter and its four bundled agent definitions. Preserve every Aquarium approval boundary, verification requirement, Podway `v3` contract, and commit-attribution rule.
 
 ## 1. Native Role Mapping vs Formal v1 Preservation
 

@@ -258,6 +258,54 @@ def test_package_validator_enforces_claude_agent_frontmatter_and_skill_descripti
     assert expected_error in result.stderr
 
 
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        "references/host-runtime-adapter.md",
+        "references/hosts/agy.md",
+        "references/hosts/claude.md",
+        "references/hosts/codex.md",
+        "references/hosts/zcode.md",
+    ],
+)
+@pytest.mark.parametrize("fault", ["missing", "symlink"])
+def test_package_validator_rejects_missing_or_symlinked_host_runtime_adapters(
+    tmp_path, relative_path, fault
+):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+
+    target = tmp_path / "plugins/aquarium" / relative_path
+    if fault == "missing":
+        target.unlink()
+    else:
+        outside = tmp_path / "outside-adapter.md"
+        outside.write_text("# Outside\n", encoding="utf-8")
+        target.unlink()
+        target.symlink_to(outside)
+
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert relative_path in result.stderr
+    if fault == "missing":
+        assert "missing local path" in result.stderr
+    else:
+        assert (
+            "regular non-symlink file" in result.stderr
+            or "symlink is not a package input" in result.stderr
+        )
+
+
 @pytest.mark.parametrize("target", ["../outside.md", "missing.md", "linked.md"])
 def test_package_rejects_escape_missing_and_symlink(tmp_path, target):
     plugin = tmp_path / "plugin"

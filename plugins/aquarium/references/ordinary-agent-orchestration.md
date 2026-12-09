@@ -9,31 +9,37 @@ managed update and compatible successor. Source alignment does not establish
 installed functionality or upgrade success.
 
 Operational roles use supported native subagents of the current Coordinator's
-harness: an AGY Coordinator follows Invoke-First native delegation with
-selective `swarm` ([aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md)):
-`invoke_subagent(TypeName="research")` for static read-only roles, narrowed
-`define_subagent(EnableWriteTools=true, EnableMCPTools=false, EnableSubagentTools=false)`
-+ `invoke_subagent(inherit)` for Squad shell verifiers, verification `EX`,
-`SO`, and JSON-writing `release-qa` clusters (with `self` fallback), sole-Writer
-`invoke_subagent(TypeName="self", Workspace="inherit")` (with settlement before
-patch-harvest for opt-in `share`), and selective `swarm` strictly for
-profile-omitted AGY-native roles in `epic-squad` (same-model broad parallel
-board coordination only) and `release-qa` upon Master `/swarm` or explicit
-approval, never substituting for Herdr or using `plugins/aquarium/agents/` or
-`/teamwork`; a Claude Coordinator dispatches ordinary v3 native roles via
-the plugin's namespaced agents (`aquarium:evaluator`, `aquarium:operator`,
-`aquarium:support-operator`, `aquarium:subagent-reviewer`, all `model: inherit`
-with no default `isolation: worktree`, see [adapter.md](../hosts/claude/adapter.md))
-while keeping formal v1 `bind_claude_delivery.py` strictly on built-in
-`general-purpose` without synthesizing formal v1 provenance from ordinary v3
-delegation; a Codex Coordinator uses Codex Executors and a Codex Evaluator; and
-a ZCode Coordinator routes native roles via ZCode's built-in `Agent` tool
-(`general-purpose` / `Explore`) with shared skills and direct-read references
-(omitting `<plugin>/agents/` and keeping `$use-herdr-zcode` strictly scoped to
-Herdr Squad `Support Operators`). Preserve explicitly selected supported model options and
-otherwise use harness defaults. Unavailable internal model telemetry does not
-block ordinary work. Selected technical reviews keep their own provider and
-topology, including Claude through Herdr for a Codex workflow.
+harness under the three-tier [host-runtime-adapter.md](host-runtime-adapter.md)
+hierarchy (`host-runtime-adapter.md` -> `references/hosts/<host>.md` ->
+host-autoloaded rule / local adapter):
+
+- **Antigravity (`agy`):** [hosts/agy.md](hosts/agy.md) and
+  [aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md) — Invoke-First
+  native delegation (`research`, narrowed `define_subagent`, sole-Writer `self`,
+  and opt-in `workspace: "share"` patch-harvest) plus Master-gated selective
+  `swarm` (`epic-handler` live-catalog pinning, `epic-squad` same-model board
+  coordination, and `release-qa`), never substituting for Herdr or using
+  `plugins/aquarium/agents/` or `/teamwork`.
+- **Claude Code (`claude`):** [hosts/claude.md](hosts/claude.md) and
+  [adapter.md](../hosts/claude/adapter.md) — ordinary v3 native roles via the
+  four namespaced agents (`aquarium:evaluator`, `aquarium:operator`,
+  `aquarium:support-operator`, `aquarium:subagent-reviewer`, all `model: inherit`
+  with no default `isolation: worktree`), keeping formal v1
+  `bind_claude_delivery.py` strictly on built-in `general-purpose` without
+  synthesizing formal v1 provenance from ordinary v3 delegation.
+- **Codex (`codex`):** [hosts/codex.md](hosts/codex.md) — native Codex Executors
+  and a read-only Codex Evaluator on sequential shared-checkout Writer
+  ownership, keeping [native-agent-mappings.md](native-agent-mappings.md)
+  strictly for formal v1 scope.
+- **ZCode (`zcode`):** [hosts/zcode.md](hosts/zcode.md) — native built-in
+  `Agent` (`general-purpose` / `Explore`) with shared skills and direct-read
+  references, omitting `<plugin>/agents/` and keeping `$use-herdr-zcode`
+  strictly scoped to Herdr Squad `Support Operators`.
+
+Preserve explicitly selected supported model options and otherwise use harness
+defaults without hardcoding transient model IDs. Unavailable internal model
+telemetry does not block ordinary work. Selected technical reviews keep their
+own provider and topology, including Claude through Herdr for a Codex workflow.
 
 The harness executes agents; ordinary Podway Actions record work and evidence
 without authenticating native calls. Declared formal delegation still requires
@@ -193,11 +199,9 @@ unknown dispatch, result or external effect before replay. Before replacing a
 mutating Executor, transferring Writer authority, or issuing a Podway `v3`
 Design Regression (`group replan`, Base `replan_decisions`, or `goal revise`),
 establish settlement of that Executor and all relevant descendants—including on
-AGY every active `invoke_subagent` (`research`/`define_subagent`/`self`) and
-selective `swarm` worker (with handoff received, worker/descendants settled,
-write authority ended, `workspace: "share"` changes patch-harvested before
-release/`kill` or rejected patches preserved with recorded disposition, and
-`swarm{action:"status"}` checked for stray helpers). If public evidence cannot establish safe
+AGY every active `invoke_subagent` and selective `swarm` worker (patch-harvested
+before `workspace: "share"` release/`kill` with `swarm{action:"status"}` checked
+for stray helpers per [hosts/agy.md](hosts/agy.md)). If public evidence cannot establish safe
 settlement, stop that mutation and name the concrete missing capability. Full
 transcripts, private executor history and configuration digests are not ordinary
 recovery prerequisites.
