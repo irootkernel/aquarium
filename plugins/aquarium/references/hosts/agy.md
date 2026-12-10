@@ -6,7 +6,7 @@ This profile defines Antigravity (`agy`, 1st-priority host) runtime delegation m
 
 ## Manifest, Gating, Commit Gate, and Hard Prohibitions
 
-- **Plugin manifest and hooks:** `.antigravity-plugin/plugin.json` (`$schema` v1) pairs with root `hooks.json` (`matcher: "run_command"`, relative `./hooks/task_commit_gate.py`) enforcing `AQUARIUM_COMMIT_GATE=task-commit-v1` on roadmap repositories (allow: empty stdout + exit `0`; deny: `stderr` + exit `2`). Shell commands run via `run_command`.
+- **Plugin manifest and hooks:** `.antigravity-plugin/plugin.json` (`$schema` v1) pairs with root `hooks.json` (`matcher: "run_command"`, relative `./hooks/task_commit_gate.py`) enforcing `AQUARIUM_COMMIT_GATE=task-commit-v1` on roadmap repositories (allow: empty stdout + exit `0`; deny: `stdout` JSON `{"decision": "deny", "reason": "..."}` + exit `0`). Shell commands run via `run_command`.
 - **Direct-read gated skills:** `$aquarium:<skill>` maps to `/<skill>`, and paired `$use-*` skills load directly from `~/.agents/skills/`. Honor `disable-model-invocation: true` on Class 1 and Class 2 skills under [skill-invocation-gating.md](../skill-invocation-gating.md) by resolving `<plugin-root>` from `<skill-directory>/../..` and reading gated `SKILL.md` and `references/*.md` files directly by absolute path during authorized transitions.
 - **Strict prohibitions:** Never ship or use `plugins/aquarium/agents/` (four-host packaging isolation), never invoke `/teamwork` (conflicting external lifecycle), and never hardcode transient model IDs into skills, references, or rules.
 

@@ -532,9 +532,13 @@ class TaskCommitGateTests(unittest.TestCase):
             },
         ):
             denied = self.run_raw_hook(json.dumps(payload_fn(direct)))
-            self.assertEqual(denied.returncode, 2)
-            self.assertEqual(denied.stdout, "")
-            self.assertEqual(denied.stderr, f"{gate.MISSING_GATE_REASON}\n")
+            self.assertEqual(denied.returncode, 0)
+            self.assertEqual(denied.stderr, "")
+            self.assertEqual(
+                json.loads(denied.stdout),
+                {"decision": "deny", "reason": gate.MISSING_GATE_REASON},
+            )
+            self.assertEqual(len(denied.stdout.splitlines()), 1)
 
             allowed = self.run_raw_hook(json.dumps(payload_fn(gated)))
             self.assertEqual(allowed.returncode, 0)
@@ -546,7 +550,7 @@ class TaskCommitGateTests(unittest.TestCase):
             self.assertEqual(non_commit.stdout, "")
             self.assertEqual(non_commit.stderr, "")
 
-        # AGY missing repository identity fails with exit 2 + stderr
+        # AGY missing repository identity emits PreToolUse deny JSON + exit 0
         no_identity_repo = self.make_repo("TASK-1 | In Progress\n")
         missing_identity = self.run_raw_hook(
             json.dumps(
@@ -557,9 +561,13 @@ class TaskCommitGateTests(unittest.TestCase):
                 }
             )
         )
-        self.assertEqual(missing_identity.returncode, 2)
-        self.assertEqual(missing_identity.stdout, "")
-        self.assertEqual(missing_identity.stderr, f"{gate.MISSING_IDENTITY_REASON}\n")
+        self.assertEqual(missing_identity.returncode, 0)
+        self.assertEqual(missing_identity.stderr, "")
+        self.assertEqual(
+            json.loads(missing_identity.stdout),
+            {"decision": "deny", "reason": gate.MISSING_IDENTITY_REASON},
+        )
+        self.assertEqual(len(missing_identity.stdout.splitlines()), 1)
 
         # Claude Code, Codex, and ZCode: tool_input.command + cwd
         host_payloads = {

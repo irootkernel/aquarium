@@ -612,6 +612,13 @@ def deny_payload(reason: str) -> dict[str, Any]:
     }
 
 
+def agy_deny_payload(reason: str) -> dict[str, Any]:
+    return {
+        "decision": "deny",
+        "reason": reason,
+    }
+
+
 def is_agy_payload(payload: dict[str, Any]) -> bool:
     return isinstance(payload, dict) and isinstance(payload.get("toolCall"), dict)
 
@@ -717,10 +724,12 @@ def main() -> int:
         return 0
     reason = denial_reason(payload)
     if reason is not None:
-        if is_agy_payload(payload):
-            sys.stderr.write(f"{reason}\n")
-            return 2
-        json.dump(deny_payload(reason), sys.stdout, separators=(",", ":"))
+        response = (
+            agy_deny_payload(reason)
+            if is_agy_payload(payload)
+            else deny_payload(reason)
+        )
+        json.dump(response, sys.stdout, separators=(",", ":"))
         sys.stdout.write("\n")
     return 0
 
