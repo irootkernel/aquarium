@@ -3036,3 +3036,39 @@ Scope limits and non-overclaiming boundaries:
   Master's separate manual four-host desktop UX verification, host upgrade, and
   pre-publication `v0.1.24` `SUITE=release-acceptance` / final
   `SUITE=four-host-qualification` (`EPIC-053` `TASK-256`) remain separate.
+
+### Four-host runtime adapter qualification (EPIC-057)
+
+Candidate verified on the dedicated UTM macOS guest: clean committed SHA
+`5b410ad121af51f3efed6a62f96ea50b4c086516` (`v0.1.23-dev.5b410ad121af`) against
+released Aquarium `0.1.23` (`695fe30cd403daaea88c81156340c4aa546127f3`) on AGY
+`1.5.23`, Claude Code `2.1.332 (Claude Code)`, Codex `codex-cli 0.172.0`, and
+ZCode `0.18.0`.
+
+- **`SUITE=install MODE=auto`:** **`PASS`** (`installed_plugin_version: 0.1.23-dev.5b410ad121af`,
+  `33` discovered skills, `consumer_cleanup: verified`, `0 -> 0` baseline vs
+  post-cleanup inventory entries).
+- **`SUITE=four-host-qualification MODE=manual`:** **`PASS`** (`6/6` scenarios
+  pass, `consumer_cleanup: verified`, baseline and restored inventory `12,491`
+  before == `12,491` after with `0` violations vs `13,460` installed candidate
+  entries).
+
+| Scenario | Outcome | Observation |
+| --- | --- | --- |
+| `four-host-coexistence-discovery` | `PASS` | Installed all four sealed candidate packages (`agy`, `claude`, `codex`, `zcode`); confirmed `33` discovered skills alongside `references/host-runtime-adapter.md` and `references/hosts/{agy,claude,codex,zcode}.md`. |
+| `prior-edition-replacement` | `PASS` | Verified clean prior-edition replacement from released Aquarium `0.1.23` to candidate `0.1.23-dev.5b410ad121af` across all four hosts. |
+| `commit-gate-enforcement` | `PASS` | Verified installed `hooks/task_commit_gate.py` allow and fail-closed deny enforcement across all four host payload surfaces. |
+| `direct-execution` | `PASS` | Exercised direct execution across AGY, Claude, Codex, and ZCode with a clean `gen2` fixture. |
+| `delegated-execution` | `PASS` | Verified `epic-handler` and `epic-squad` adapter citations and four-host delegation surfaces across the installed candidate packages. |
+| `zero-drift-restoration` | `PASS` | Uninstalled all four candidate packages and restored exact baseline state (`12,491` before == `12,491` after with `0` violations vs `13,460` candidate entries; `consumer_cleanup: verified`). |
+
+Scope limits and non-overclaiming boundaries:
+
+- **Headless SSH CLI limits:** interactive/GUI logins and live four-host desktop
+  UX remain excluded from headless SSH VM execution.
+- **Separate manual, acceptance, and release gates:** raw runtime receipts and
+  private guest details remain outside Git and host configuration stayed
+  untouched; Master's separate four-host manual verification, overall `EPIC-057`
+  acceptance, host installation, and pre-publication `v0.1.24`
+  `SUITE=release-acceptance` / `SUITE=four-host-qualification` (`EPIC-053`
+  `TASK-256`) remain separate and `unverified` until Master supplies results.
