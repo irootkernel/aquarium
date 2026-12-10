@@ -96,6 +96,7 @@ legacy `aquarium-for-*` repositories without mirrors or redirects under planned
 [EPIC-053](roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories).
 Promoted canonical contracts cover [four-host unification](architecture-decision-records/0013-single-repo-four-host-plugin-unification.md),
 [AGY Invoke-First native delegation with selective swarm](architecture-decision-records/0014-agy-two-track-native-delegation.md),
+[unified four-host runtime adapter](architecture-decision-records/0015-unified-four-host-runtime-adapter.md),
 [capabilities](specs/capabilities.md), [workflow contracts](specs/workflow-contracts.md#cross-host-skill-invocation-commit-gate-and-manifest-contracts),
 [tool integrations](specs/tool-integrations.md), [local interfaces](specs/local-interfaces.md),
 [verification architecture](architecture/verification.md), [release policy](ops/release-policy.md),
@@ -222,9 +223,11 @@ is [Release Procedures and Squad (EPIC-045)](roadmap/README.md#epic-045-adopt-co
 Each owns its verification and closeout. [EPIC-046](roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows)
 reserves six later workflows without a release commitment.
 
-Four planned Epics extend this orchestration roadmap (distinct from currently implemented specifications until delivered):
 [EPIC-057](roadmap/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad)
-([dossier](todo/TODO-HOST-RUNTIME-ADAPTER.md)) targets `v0.1.24` and extracts a unified four-host runtime adapter with `ADR-0015` amending `ADR-0014` Decision 3 without blocking `EPIC-045`;
+is completed for `v0.1.24` and promotes its unified four-host runtime adapter
+and `ADR-0015` Canonical Outcomes without blocking `EPIC-045`.
+
+Three planned Epics extend this orchestration roadmap (distinct from currently implemented specifications until delivered):
 post-`v0.1.24` [EPIC-058](roadmap/README.md#epic-058-adopt-podway-v0220-store-18-xrefs-and-dirws-standalone-directory-workspaces)
 ([dossier](todo/TODO-PODWAY-V0.2.20.md), gated behind `EPIC-053`) adopts `Podway v0.2.20` (`Store 18`, `XREFS`, and `DIRWS` standalone directory workspaces);
 [EPIC-059](roadmap/README.md#epic-059-implement-auto-dossier-creation-independent-review-and-commit-podway-v3-workflow)
