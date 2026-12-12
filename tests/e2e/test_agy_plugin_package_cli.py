@@ -216,9 +216,11 @@ def test_four_host_staged_packages_skill_bodies_and_hooks_cli(tmp_path: Path) ->
             }
         },
     )
-    assert agy_deny.returncode == 2
-    assert agy_deny.stdout == ""
-    assert "$aquarium:task-commit" in agy_deny.stderr
+    assert agy_deny.returncode == 0, agy_deny.stderr
+    assert agy_deny.stderr == ""
+    decision = json.loads(agy_deny.stdout)
+    assert decision["decision"] == "deny"
+    assert "$aquarium:task-commit" in decision["reason"]
 
     agy_allow = _run_staged_hook(
         agy_command,
