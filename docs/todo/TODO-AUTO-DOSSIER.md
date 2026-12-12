@@ -21,7 +21,7 @@ Instead, introduce an **`execute`-mode in-flow Auto-Dossier Synthesis, Independe
 
 ### Breaking-change classification
 
-**Non-breaking** under [Aquarium Release Policy](../ops/release-policy.md). **Target timing: post-`v0.1.24` (after `EPIC-057` and `EPIC-058`).**
+**Non-breaking** under [Aquarium Release Policy](../ops/release-policy.md). **Target timing: post-`v0.1.24` (after `EPIC-053`, `EPIC-057`, and `EPIC-058`).**
 
 - **Zero Podway v3 asset or schema churn:** All `21` shipped Podway `v3` YAML files (including all `5` managed pairs under `plugins/aquarium/assets/podway/procedures/` and all packaged Goal/Validation pairs), all `8` reusable JSON files, `known-sources-v3.json`, `procedure-binding-v3.schema.json`, and `adaptive_admission.py`'s closed 5-family / 8-entrypoint rules remain **100% byte-identical**.
 

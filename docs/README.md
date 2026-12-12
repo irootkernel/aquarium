@@ -218,7 +218,7 @@ agent guides and records no functional acceptance.
 [Shared foundations (EPIC-042)](roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),
 [native Epic Procedures (EPIC-043)](roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
 and [Channel-backed Epic Squad (EPIC-044)](roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration)
-completed the first three stages for v0.1.24. The remaining planned v0.1.24 stage
+completed the first three stages for v0.1.24. The remaining planned stage, after the v0.1.24 release,
 is [Release Procedures and Squad (EPIC-045)](roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
 Each owns its verification and closeout. [EPIC-046](roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows)
 reserves six later workflows without a release commitment.
@@ -228,8 +228,8 @@ is completed for `v0.1.24` and promotes its unified four-host runtime adapter
 and `ADR-0015` Canonical Outcomes without blocking `EPIC-045`.
 
 Three planned Epics extend this orchestration roadmap (distinct from currently implemented specifications until delivered):
-post-`v0.1.24` [EPIC-058](roadmap/README.md#epic-058-adopt-podway-v0220-store-18-xrefs-and-dirws-standalone-directory-workspaces)
-([dossier](todo/TODO-PODWAY-V0.2.20.md), gated behind `EPIC-053`) adopts `Podway v0.2.20` (`Store 18`, `XREFS`, and `DIRWS` standalone directory workspaces);
+[EPIC-058](roadmap/README.md#epic-058-adopt-podway-v0220-store-18-xrefs-and-dirws-standalone-directory-workspaces)
+([dossier](todo/TODO-PODWAY-V0.2.20.md), ahead of `EPIC-053` in `v0.1.24`) adopts `Podway v0.2.20` (`Store 18`, `XREFS`, and `DIRWS` standalone directory workspaces);
 [EPIC-059](roadmap/README.md#epic-059-implement-auto-dossier-creation-independent-review-and-commit-podway-v3-workflow)
 ([dossier](todo/TODO-AUTO-DOSSIER.md)) adds `execute`-only in-flow Auto-Dossier continuation reusing `aquarium-design-v3` (zero new Podway Procedure family); and
 [EPIC-060](roadmap/README.md#epic-060-add-initiative-commander-skill-and-cross-project-initiative-governance)
