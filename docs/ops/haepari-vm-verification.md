@@ -173,11 +173,26 @@ RUN_DIR="$CASE_ROOT/run"
 Supply the private `aquarium.vm-guest-context/v1` JSON file. Its required fields
 are `expected_guest_uuid`, `guest_home`, `guest_path`, `guest_python`,
 `guest_podway`, `guest_marketplace_name`, and the active primary host binary
-(`guest_agy` when `guest_host` defaults to `"agy"`, or `guest_codex` when
-`guest_host` is `"codex"`); optional fields are `driver_python` (defaults to
-`guest_python`), `guest_host`, `guest_claude`, `guest_codex`, `guest_zcode`
-(only active host binary required for single-host suites; all four
-`guest_{agy,claude,codex,zcode}` required for `SUITE=four-host-qualification`). Keep the file private and its values out of tracked
+(`guest_<host>`). The optional `driver_python` defaults to `guest_python`.
+The optional `guest_host` defaults to `agy`. The default suite policy accepts
+`agy` and `codex`. [Single-host qualification](../../tests/vm/recipes/scenarios/single-host-qualification.md)
+and [Haeryong adoption](../../tests/vm/recipes/scenarios/haeryong-adoption.md)
+also accept `claude` and `zcode`. For example, to check a Codex implementation
+on ZCode, set `"guest_host": "zcode"` and `"guest_zcode": "<absolute guest path>"`.
+Only the chosen AI executable enters these two Jobs. Both need a matching
+`AQUARIUM_VM_BASELINE_PROFILE`. Choose a new Job to switch hosts. Reconnection
+uses the original sealed selection. For Claude or ZCode in these two suites,
+set `guest_claude_config_dir` or `guest_zcode_storage_dir` if the guest uses
+a custom configuration directory. The Job sets `CLAUDE_CONFIG_DIR` or
+`ZCODE_STORAGE_DIR` only for an explicit physical absolute path under
+`guest_home`. Otherwise leave the variable unset, using `~/.claude` or
+`~/.zcode` on the guest. Explicitly setting `CLAUDE_CONFIG_DIR` even to
+`~/.claude` changes the user MCP file from `~/.claude.json` to
+`~/.claude/.claude.json`. Use the saved environment
+for manual operations as well as collection and cleanup.
+
+For `SUITE=four-host-qualification`, provide
+all four `guest_{agy,claude,codex,zcode}` binaries. Keep the file private and its values out of tracked
 documents. SSH settings remain in Haepari's resource configuration.
 
 For the declared suite set, the queue budget must be at least
@@ -211,7 +226,7 @@ Select suites explicitly. `baseline`, `install`, `upgrade` and
 product-absent state, while upgrade restores its declared prior stable.
 `guard-failure-probe` intentionally fails and leaves a declared residue.
 `manual-hold` intentionally retains an unobserved discovery case.
-`SUITE=all` omits `four-host-qualification`, `haeryong-adoption`, `squad-channel`, `mulgae-adoption` and `herdr-runtimes`. Select each by name in manual mode (`haeryong-adoption` also requires `AQUARIUM_VM_BASELINE_PROFILE` and host-sealed `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT`; see [Haeryong adoption](../../tests/vm/recipes/scenarios/haeryong-adoption.md)). It runs the remaining suites alphabetically in their first
+`SUITE=all` omits `single-host-qualification`, `four-host-qualification`, `haeryong-adoption`, `squad-channel`, `mulgae-adoption` and `herdr-runtimes`. Select each by name in manual mode (`haeryong-adoption` also requires `AQUARIUM_VM_BASELINE_PROFILE` and host-sealed `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT`; see [Haeryong adoption](../../tests/vm/recipes/scenarios/haeryong-adoption.md)). It runs the remaining suites alphabetically in their first
 declared mode, regardless of `MODE`. A nonzero result skips later suites.
 
 ## Manual occupancy and completion

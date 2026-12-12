@@ -9,6 +9,7 @@
       "claude-19-skill-symlinks-and-not-installed-verified"
     ],
     "global-and-version-inspection": [
+      "selected-host-inspection-verified",
       "dev-setup-global-v13-agy-verified",
       "dev-setup-global-v13-claude-verified",
       "version-inventory-haeryong-and-stack-diagram-verified"
@@ -24,6 +25,7 @@
       "auth-connect-pairings-approve-stdin-intent-verified"
     ],
     "local-non-ai-drafts-smoke": [
+      "native-draft-turn",
       "status-reports-ai-disabled-and-drafts-enabled",
       "authoring-open-submit-drafts-list-release-verified",
       "foreground-daemon-cleanly-terminated"

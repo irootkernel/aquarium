@@ -901,8 +901,10 @@ def codex_plugin_list(codex: str, marketplace: str) -> dict[str, Any]:
         return {"exit": result.returncode, "error": result.stderr[-800:]}
 
 
-def agy_plugin_list(agy: str) -> dict[str, Any]:
+def agy_plugin_list(agy: str, *, strict: bool = False) -> Any:
     result = run([agy, "plugin", "list", "--json"], timeout=300)
+    if strict and result.returncode:
+        raise RecipeError("AGY plugin list failed", "incomplete")
     try:
         return json.loads(result.stdout)
     except ValueError:
@@ -1016,15 +1018,29 @@ def remove_owned_agy_source(home: Path, kind: str, ledger: RunLedger) -> dict[st
     return report
 
 
-def installed_aquarium_agy(agy: str) -> dict[str, Any] | None:
-    listing = agy_plugin_list(agy)
+def installed_aquarium_agy(agy: str, *, strict: bool = False) -> dict[str, Any] | None:
+    listing = agy_plugin_list(agy, strict=strict)
     rows = (
         listing
         if isinstance(listing, list)
-        else listing.get("plugins", listing.get("installed", []))
+        else listing.get("plugins", listing.get("installed"))
         if isinstance(listing, dict)
-        else []
+        else None
     )
+    if strict:
+        if not isinstance(rows, list) or any(
+            not isinstance(row, dict)
+            or not isinstance(row.get("name"), str)
+            or not row["name"]
+            for row in rows
+        ):
+            raise RecipeError("Unreadable AGY plugin list", "incomplete")
+        matches = [row for row in rows if row["name"] == "aquarium"]
+        if len(matches) > 1 or any(
+            not isinstance(row.get("version"), str) or not row["version"]
+            for row in matches
+        ):
+            raise RecipeError("Ambiguous AGY Aquarium registration", "incomplete")
     for row in rows if isinstance(rows, list) else []:
         if isinstance(row, dict) and row.get("name") == "aquarium":
             return row

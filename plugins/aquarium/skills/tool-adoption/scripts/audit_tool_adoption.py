@@ -398,6 +398,7 @@ TOOL_SPECIFIC_TOUCHPOINTS: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/vm/host_wrapper.py",
             "tests/vm/recipes/guest_main.py",
             "tests/vm/recipes/manual_cases.py",
+            "tests/vm/recipes/selected_host.py",
             "tests/vm/recipes/haeryong_adoption.py",
             "tests/vm/fixtures/haeryong-adoption/cases.json",
             "tests/vm/recipes/scenarios/haeryong-adoption.md",

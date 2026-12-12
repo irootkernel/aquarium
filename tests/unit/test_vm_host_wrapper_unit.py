@@ -3869,7 +3869,13 @@ class HostWrapperTest(unittest.TestCase):
             "haeryong-restore",
             "aquarium-restore",
             "inventory-restore",
-            "non-agy-host",
+            "wrong-host",
+            "wrong-turn",
+            "wrong-profile",
+            "wrong-lease",
+            "missing-lease",
+            "wrong-root",
+            "wrong-artifact",
             "missing-candidate-aquarium",
             "missing-baseline-key",
             "missing-candidate-payload",
@@ -3888,9 +3894,10 @@ class HostWrapperTest(unittest.TestCase):
                     path.write_text(json.dumps(body))
                     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-                case = "archive-and-skill-install"
+                case = "local-non-ai-drafts-smoke"
                 fixture = f"/guest/job/fixtures/{suite}"
                 binding = {
+                    "requested_host": "zcode",
                     "job": {"job_id": entry["job_id"]},
                     "candidate": sealed,
                     "fixture": fixture,
@@ -3901,8 +3908,15 @@ class HostWrapperTest(unittest.TestCase):
                     "fixture_sha256": "3" * 64,
                     "profile_sha256": "4" * 64,
                 }
+                if fault != "missing-lease":
+                    binding["job"]["lease_generation"] = (
+                        "2" if fault == "wrong-lease" else "1"
+                    )
                 aquarium = {
-                    "primary_host": "codex" if fault == "non-agy-host" else "agy",
+                    "config_root": "/guest/.zcode",
+                    "config_explicit": False,
+                    "primary_host": "codex" if fault == "wrong-host" else "zcode",
+                    "host_version": "zcode 0.18.0",
                     "version": "0.1.23",
                 }
                 haeryong_baseline = {
@@ -3923,7 +3937,16 @@ class HostWrapperTest(unittest.TestCase):
                     "stack_diagram_version": "v0.8.0",
                     "stack_diagram_tree_sha256": "c" * 64,
                 }
-                sealed_for_verify = dict(sealed)
+                sealed_for_verify = dict(
+                    sealed,
+                    requested_host="zcode",
+                    host_artifact_sha256="e" * 64,
+                    profile_sha256=("5" if fault == "wrong-profile" else "4") * 64,
+                    config_explicit=False,
+                    config_root="/guest/other"
+                    if fault == "wrong-root"
+                    else "/guest/.zcode",
+                )
                 if fault == "mismatched-sealed-payload":
                     sealed_for_verify["haeryong_payload"] = {
                         **haeryong_payload,
@@ -3937,7 +3960,7 @@ class HostWrapperTest(unittest.TestCase):
                 paths = f"{prefix}/originals"
                 evidence = b"original haeryong evidence"
                 evidence_ref = {
-                    "path": f"{paths}/evidence.log",
+                    "path": f"{paths}/{case}.native",
                     "bytes": len(evidence),
                     "sha256": hashlib.sha256(evidence).hexdigest(),
                 }
@@ -3945,11 +3968,37 @@ class HostWrapperTest(unittest.TestCase):
                     "captured": {"status": "pass", "evidence": [evidence_ref]}
                 }
                 baseline = {**binding, "outcome": "pass", "observations": observations}
-                case_receipt = {**baseline, "case": case}
+                case_receipt = {
+                    **baseline,
+                    "case": case,
+                    "observations": {
+                        "native-draft-turn": {
+                            "status": "pass",
+                            "evidence": [evidence_ref],
+                        }
+                    },
+                    "execution": {
+                        "observed_host": "agy" if fault == "wrong-turn" else "zcode",
+                        "authenticated": True,
+                        "session_id": "session",
+                        "model": "unknown",
+                        "effort": "unknown",
+                        "draft_id": "draft",
+                    },
+                }
                 candidate_doc = {
                     **binding,
                     "aquarium": (
-                        None if fault == "missing-candidate-aquarium" else aquarium
+                        None
+                        if fault == "missing-candidate-aquarium"
+                        else {
+                            **aquarium,
+                            "version": sealed["development_version"].removeprefix("v"),
+                            "artifact_sha256": (
+                                "a" if fault == "wrong-artifact" else "e"
+                            )
+                            * 64,
+                        }
                     ),
                     "inventory": after_upgrade,
                 }

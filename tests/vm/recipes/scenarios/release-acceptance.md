@@ -26,6 +26,11 @@ export HAEPARI_PARENT_CONTEXT="$(cat ../operator-parent-context.json)"
   --phase <phase> [--fixture <fixture>]
 ```
 
+Managed release acceptance defaults to AGY. Follow the host in the saved
+request, including its explicit baseline host when bridging a legacy Codex
+installation. Codex command examples apply only to that route. Claude and
+ZCode development checks use [single-host qualification](single-host-qualification.md).
+
 The driver interpreter is `AQUARIUM_DRIVER_PYTHON`. The placeholders below
 resolve as follows: `<workspace>` is the Job root (`harness/..`), the guest
 driver lives at `<workspace>/checkout/tests/vm/run_acceptance.py`, the
@@ -70,7 +75,7 @@ expected total is about 2.5-4.5 h inside the 6 h manual window.
 Abort-and-rerun checkpoint: if more than 3.5 h of the manual window
 are consumed before `startup-smokes` completes, stop without `manual
 complete` and settle as follows before any fresh J-RA: (1) settle
-every operator-launched Codex session and its descendants, including
+every operator-launched native session and its descendants, including
 smoke child agents, through supported native operations; (2) stage the
 partial originals that exist: every case is attempted and its existing originals travel in the declared archives,
 with each case's missing required records named in its manifest and
@@ -94,15 +99,15 @@ not restore guest installation changes.
 `machine-prepare` verifies the sealed artifact bytes, normalizes declared
 abort residues, establishes the released plugin selected by the baseline profile, seeds the task and epic
 fixtures, prepares the preservation fixture, installs the hash-locked
-fixture dependencies, records the non-secret guest Codex identity before
+fixture dependencies, records the non-secret selected guest host identity before
 any model turn, and captures the prior-stage skill identity over the five
-inventoried scopes. It recognizes the installed CLI's ChatGPT login message
+inventoried scopes. On Codex it recognizes the installed CLI's ChatGPT login message
 on either stdout or stderr, records only the sanitized login mode, and
 refuses an unsuccessful or unverified ChatGPT login before model work.
 Outputs: `machine-prepare.json`, `skill-identity.json`
 (prior stage) and the `acceptance/request.json` skeleton whose
 `baseline_combination` is derived from the stable profile in the driver's
-reported shapes (Podway is `v`-prefixed). The request's `codex_args` selects
+reported shapes (Podway is `v`-prefixed). For Codex, `codex_args` selects
 the native `workspace-write` sandbox and permits the guest's `.aquarium`
 and `.local/bin` roots for the approved status-runtime update. The driver
 adds its run directory and runs each turn from the selected fixture's Git
@@ -114,8 +119,11 @@ or approval requirements.
 The driver's `setup` operation requires the candidate binding and
 `baseline.json`, so released-baseline setup uses the native `invoke`
 pattern naming the **released** plugin. For each fixture in `task`, `epic`,
-`preservation`, capture both the last message and the thread JSONL. The
-commands also allow the guest's `.aquarium` directory for the approved
+`preservation`, capture the last message and native stream. On AGY, run the same setup
+prompt below from the fixture using the driver's `agy_headless_argv` convention
+(`-p=<prompt>`, `--output-format=stream-json`, `--mode=auto` and the approved
+guest permissions), resuming with `--resume <conversation-id>` as needed.
+Retain the conversation ID and stream. The following Codex commands allow the guest's `.aquarium` directory for the approved
 scoped setup status record:
 
 ```sh
@@ -327,7 +335,7 @@ successful update driven only through it leaves the declared output absent.
 ## h. Startup smokes (VM-UPGRADE-01, VM-TASK-START-01, VM-EPIC-START-01)
 
 Run the unchanged EPIC-024 gate; `run_gate` verifies the upgrade
-(VM-UPGRADE-01) and then dispatches both smokes in fresh Codex sessions:
+(VM-UPGRADE-01) and then dispatches both smokes in fresh sessions on the selected host:
 
 ```sh
 AQUARIUM_VM_REQUEST=<workspace>/acceptance/request.json \
@@ -453,15 +461,14 @@ stay `unobserved` and prevent PASS.
 
 ## Session accounting
 
-Model use stays within the guest's existing Codex 0.164.0 installation and
-ChatGPT login with its default model, with no new account, endpoint or
-provider. The original setup and two startup-smoke population gains one bounded
+Use the selected guest's existing authenticated installation and default
+model. Do not introduce another account, endpoint or provider. The original setup and two startup-smoke population gains one bounded
 release-startup Coordinator and its native preparation/Evaluator children.
 Record actual threads, resumes, children and model-free reads separately.
 Historical time/count estimates do not establish sufficiency for this addition;
 plan within the same manual budget with evidence/cleanup reserve, and retain
 actual progress. No additional native capability quota is introduced.
-`machine-prepare` records the non-secret Codex identity before any model
+`machine-prepare` records the non-secret host identity before any model
 turn.
 
 

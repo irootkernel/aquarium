@@ -19,9 +19,9 @@ import native_observation
 import run_acceptance
 
 
-def test_squad_channel_registry_carries_migrated_squad_cases_and_18_suite_total():
+def test_squad_channel_registry_carries_migrated_squad_cases():
     suites = json.loads((VM / "host_suites.json").read_text())["suites"]
-    assert len(suites) == 18
+    assert len(suites) == 19
     for retired in (
         "haepari-combination",
         "role-foundations",
@@ -29,6 +29,7 @@ def test_squad_channel_registry_carries_migrated_squad_cases_and_18_suite_total(
         "epic-role-procedures",
     ):
         assert retired not in suites
+    assert "single-host-qualification" in suites
     assert "four-host-qualification" in suites
     assert "haeryong-adoption" in suites
     channel_cases = json.loads((VM / "fixtures/squad-channel/cases.json").read_bytes())

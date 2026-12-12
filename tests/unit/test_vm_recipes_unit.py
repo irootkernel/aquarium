@@ -5091,63 +5091,145 @@ def test_four_host_qualification_recipe_lifecycle_and_binary_gates(
         recipe_mod.observe_host_binaries(context)
 
 
-def test_task262_haeryong_adoption_recipe_phases_and_zero_drift_surfaces(
-    monkeypatch, manual_cases_fixture
+@pytest.mark.parametrize("host", ["agy", "codex", "claude", "zcode"])
+@pytest.mark.parametrize("suite", ["haeryong-adoption", "single-host-qualification"])
+def test_selected_host_manual_qualification(
+    monkeypatch, manual_cases_fixture, host, suite
 ):
     from types import SimpleNamespace
 
-    import haeryong_adoption as recipe_mod
-
-    recipe, context, _, _, _, _ = manual_cases_fixture
-    manifest = json.loads(
-        (REPOSITORY / "tests/vm/fixtures/haeryong-adoption/cases.json").read_bytes()
-    )
-    monkeypatch.setattr(
-        recipe,
-        "load_cases",
-        lambda *args, **kwargs: (manifest, "verified-haeryong-digest"),
-    )
-    monkeypatch.setattr(recipe, "seed_squad_fixture", recipe.seed)
-    context.host = "agy"
-    agy_bin = context.root / "bin/agy"
-    agy_bin.parent.mkdir(parents=True, exist_ok=True)
-    agy_bin.write_text("#!/bin/sh\necho agy 1.5.23\n")
-    agy_bin.chmod(0o755)
-    context.agy = str(agy_bin)
-    context.require_host_binary = lambda _host=None: str(agy_bin)
-
-    payload_dir = context.root / recipe_mod.PAYLOAD_ROOT
-    payload_dir.mkdir(parents=True, exist_ok=True)
-    sealed_file = payload_dir / "SHA256SUMS"
-    sealed_file.write_text("synthetic\n", encoding="utf-8")
-    sealed_sha = hashlib.sha256(sealed_file.read_bytes()).hexdigest()
-    context.inputs["haeryong_adoption"] = {
-        "payload_root": recipe_mod.PAYLOAD_ROOT,
-        "haeryong_version": recipe_mod.HAERYONG_VERSION,
-        "archive_sha256": "a" * 64,
-        "skill_sha256": "b" * 64,
-        "stack_diagram_version": recipe_mod.STACK_DIAGRAM_VERSION,
-        "stack_diagram_tree_sha256": "c" * 64,
-        "files": {"SHA256SUMS": sealed_sha},
-    }
-
+    import guest_main
+    import haeryong_adoption as haeryong
     import recipe_lib as lib
+    import selected_host
 
-    monkeypatch.setattr(
-        lib,
-        "run",
-        lambda argv, **kwargs: SimpleNamespace(
-            returncode=0, stdout="agy 1.5.23\n", stderr=""
-        ),
+    recipe_mod = haeryong if suite == haeryong.SUITE else selected_host
+
+    recipe, fixture, _, _, _, _ = manual_cases_fixture
+    context = object.__new__(guest_main.Context)
+    context.root, context.inputs = fixture.root, fixture.inputs
+    context._checkout, context.home = fixture.checkout, fixture.home
+    context.dev_version, context.marketplace = fixture.dev_version, "root-kernel"
+    context.job = {"job_id": "fixture-job", "lease_generation": "17"}
+    context.profile_digest = lambda name: "4" * 64
+    context.agy = context.claude = context._codex = context.zcode = None
+    setattr(context, host, f"/bin/{host}")
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("ZCODE_STORAGE_DIR", raising=False)
+    if host in selected_host.CONFIG_ENV and suite == haeryong.SUITE:
+        context.inputs["config_root"] = str(context.home / "isolated")
+        monkeypatch.setenv(
+            selected_host.CONFIG_ENV[host], context.inputs["config_root"]
+        )
+    manifest = json.loads(
+        (REPOSITORY / "tests/vm/fixtures" / suite / "cases.json").read_bytes()
     )
+    manifest_file = context.checkout / "tests/vm/fixtures" / suite / "cases.json"
+    manifest_file.parent.mkdir(parents=True)
+    manifest_file.write_text(json.dumps(manifest))
+    monkeypatch.setattr(recipe, "seed_squad_fixture", recipe.seed)
+    context.host = host
+    context.inputs["requested_host"] = host
+    stage = context.root / "host-artifacts" / host
+    package = stage / ("plugin" if host == "agy" else "marketplace/plugins/aquarium")
+    package.mkdir(parents=True)
+    (package / "skill.md").write_text("sealed")
+    context.inputs["host_artifact_tree_sha256"] = {
+        host: lib.tree_sha256_from_directory(stage)
+    }
+    released = context.root / "prior-artifact/plugins/aquarium"
+    (released / ".codex-plugin").mkdir(parents=True)
+    (released / ".codex-plugin/plugin.json").write_text('{"version":"0.1.23"}')
+    baseline_cache = lib.installed_plugin_dir(
+        context.home, "codex", context.marketplace, "0.1.23"
+    )
+    shutil.copytree(released, baseline_cache)
+    version = context.dev_version.removeprefix("v")
+    target = context.installed_plugin_dir(version)
+    if host in selected_host.CONFIG_ENV:
+        registry = selected_host.plugin_root(context) / "installed_plugins.json"
+        assert target.is_relative_to(
+            context.home / ("isolated" if suite == haeryong.SUITE else f".{host}")
+        )
 
+    if suite == haeryong.SUITE:
+        payload_dir = context.root / recipe_mod.PAYLOAD_ROOT
+        payload_dir.mkdir(parents=True, exist_ok=True)
+        sealed_file = payload_dir / "SHA256SUMS"
+        sealed_file.write_text("synthetic\n", encoding="utf-8")
+        sealed_sha = hashlib.sha256(sealed_file.read_bytes()).hexdigest()
+        context.inputs["haeryong_adoption"] = {
+            "payload_root": recipe_mod.PAYLOAD_ROOT,
+            "haeryong_version": recipe_mod.HAERYONG_VERSION,
+            "archive_sha256": "a" * 64,
+            "skill_sha256": "b" * 64,
+            "stack_diagram_version": recipe_mod.STACK_DIAGRAM_VERSION,
+            "stack_diagram_tree_sha256": "c" * 64,
+            "files": {"SHA256SUMS": sealed_sha},
+        }
+
+    def native(args, **kwargs):
+        if args[0] == "git":
+            return SimpleNamespace(returncode=0, stdout=manifest_file.read_text())
+        if host == "agy" and args == ["/bin/agy", "plugin", "list", "--json"]:
+            rows = [{"name": "aquarium", "version": version}] if target.exists() else []
+            return SimpleNamespace(returncode=0, stdout=json.dumps(rows))
+        if host == "codex" and args == [
+            "/bin/codex",
+            "plugin",
+            "list",
+            "--marketplace",
+            "root-kernel",
+            "--json",
+        ]:
+            row = {
+                "name": "aquarium",
+                "version": version if target.exists() else "0.1.23",
+            }
+            return SimpleNamespace(
+                returncode=0, stdout=json.dumps({"installed": [row]})
+            )
+        assert args == [f"/bin/{host}", "--version"]
+        return SimpleNamespace(returncode=0, stdout=f"{host} 1.2.3", stderr="")
+
+    monkeypatch.setattr(lib, "run", native)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            lib,
+            "run",
+            lambda *args, **kwargs: SimpleNamespace(
+                returncode=1, stdout="", stderr="no CLI"
+            ),
+        )
+        with pytest.raises(lib.RecipeError, match="Cannot identify"):
+            recipe_mod.observe_environment(context, "released-baseline")
+    if host == "agy":
+        baseline_file = baseline_cache / ".codex-plugin/plugin.json"
+        pristine = baseline_file.read_bytes()
+        baseline_file.write_text("{}")
+        with pytest.raises(lib.RecipeError, match="differs from its seal"):
+            recipe_mod.run(context, "prepare")
+        baseline_file.write_bytes(pristine)
+        agy_manifest = released / ".antigravity-plugin/plugin.json"
+        agy_manifest.parent.mkdir()
+        agy_manifest.write_bytes(pristine)
+        with pytest.raises(lib.RecipeError, match="sealed Aquarium"):
+            recipe_mod.run(context, "prepare")
+        agy_manifest.unlink()
     assert recipe_mod.run(context, "prepare") == 0
     results = context.root / "results" / recipe_mod.SUITE
     prepared = json.loads((results / "prepared.json").read_bytes())
-    assert prepared["haeryong_baseline"]["local_bin_haeryong"] == {"present": False}
+    assert prepared["aquarium"]["primary_host"] == host
+    if host == "agy":
+        assert prepared["aquarium"]["version"] is None
+        assert prepared["aquarium"]["legacy_codex_version"] == "0.1.23"
+    if suite == haeryong.SUITE:
+        assert prepared["haeryong_baseline"]["local_bin_haeryong"] == {"present": False}
     binding = {
         key: prepared[key]
         for key in (
+            "requested_host",
             "job",
             "candidate",
             "fixture",
@@ -5158,7 +5240,7 @@ def test_task262_haeryong_adoption_recipe_phases_and_zero_drift_surfaces(
     }
     originals = results / "originals"
     originals.mkdir()
-    evidence = originals / "haeryong.txt"
+    evidence = originals / "structural.txt"
     evidence.write_bytes(b"original")
     pin = {
         "path": evidence.relative_to(context.root).as_posix(),
@@ -5167,35 +5249,338 @@ def test_task262_haeryong_adoption_recipe_phases_and_zero_drift_surfaces(
     }
 
     def emit_original(name, checks, *, case=None):
-        recipe.publish(
-            originals / f"{name}.json",
-            {
-                **binding,
-                **({"case": case} if case else {}),
-                "outcome": "pass",
-                "observations": {
-                    key: {"status": "pass", "evidence": [pin]} for key in checks
-                },
+        original = {
+            **binding,
+            **({"case": case} if case else {}),
+            "outcome": "pass",
+            "observations": {
+                key: {"status": "pass", "evidence": [pin]} for key in checks
             },
-        )
+        }
+        check = selected_host.LIVE_CHECKS[suite].get(case)
+        if check:
+            with pytest.raises(lib.RecipeError, match="native execution"):
+                recipe.verify_case(context.root, original, checks, suite=suite)
+            proof = originals / f"{case}.native"
+            proof.write_bytes(b"synthetic transcript")
+            original["observations"][check]["evidence"] = [
+                {
+                    "path": proof.relative_to(context.root).as_posix(),
+                    "bytes": proof.stat().st_size,
+                    "sha256": lib.sha256_file(proof),
+                }
+            ]
+            turn = {
+                "authenticated": True,
+                "observed_host": host,
+                "session_id": "a",
+                "model": "unknown",
+                "effort": "unknown",
+            }
+            original["execution"] = turn
+            if case != "direct-execution":
+                assert not selected_host.valid_turn(suite, original, host)
+                turn["child_id" if case == "delegated-execution" else "draft_id"] = "b"
+            live = original["observations"][check]
+            refs = live["evidence"]
+            live["evidence"] = [pin]
+            assert not selected_host.valid_turn(suite, original, host)
+            live["evidence"] = refs
+            missing = {
+                **original,
+                "observations": {
+                    **original["observations"],
+                    check: {"status": "unobserved", "evidence": []},
+                },
+            }
+            assert not selected_host.valid_turn(suite, missing, host)
+            assert selected_host.valid_turn(
+                suite, {**missing, "outcome": "incomplete"}, host
+            )
+            assert not selected_host.valid_turn(
+                suite, {**missing, "outcome": "fail"}, host
+            )
+            failed = {
+                **original,
+                "outcome": "fail",
+                "observations": {
+                    **original["observations"],
+                    check: {**live, "status": "fail"},
+                },
+            }
+            assert selected_host.valid_turn(suite, failed, host)
+            assert not selected_host.valid_turn(
+                suite, {**failed, "outcome": "incomplete"}, host
+            )
+            assert not selected_host.valid_turn(
+                suite, {**failed, "execution": {**turn, "observed_host": "other"}}, host
+            )
+            failed["observations"][check]["evidence"] = [pin]
+            assert not selected_host.valid_turn(suite, failed, host)
+            if case == "delegated-execution":
+                assert not selected_host.valid_turn(
+                    suite, {**original, "execution": {**turn, "child_id": "a "}}, host
+                )
+            for wrong in (
+                {"observed_host": "other"},
+                {"authenticated": False},
+                {"session_id": ""},
+            ):
+                with pytest.raises(lib.RecipeError, match="native execution"):
+                    recipe.verify_case(
+                        context.root,
+                        {**original, "execution": {**turn, **wrong}},
+                        checks,
+                        suite=suite,
+                    )
+        recipe.publish(originals / f"{name}.json", original)
 
-    emit_original("released-baseline", ["haeryong-adoption-baseline"])
+    check = (
+        "haeryong-adoption-baseline"
+        if suite == haeryong.SUITE
+        else "selected-host-baseline"
+    )
+    emit_original("released-baseline", [check])
     assert recipe_mod.run(context, "released-baseline") == 0
-    context.installed_version = context.dev_version.removeprefix("v")
+    shutil.copytree(package, target)
+    if host in selected_host.CONFIG_ENV:
+        entry = {"version": version, "installPath": str(target)}
+        registry.write_text(
+            json.dumps(
+                {
+                    "plugins": {
+                        "aquarium@root-kernel": [entry] if host == "claude" else entry
+                    }
+                }
+            )
+        )
+    (target / "skill.md").write_text("tampered")
+    with pytest.raises(lib.RecipeError, match="differs from its seal"):
+        recipe_mod.run(context, "candidate")
+    (target / "skill.md").write_text("sealed")
     assert recipe_mod.run(context, "candidate") == 0
     candidate_doc = json.loads((results / "candidate.json").read_bytes())
-    assert candidate_doc["haeryong_payload"]["haeryong_version"] == "v0.1.0"
+    assert (
+        candidate_doc["aquarium"]["artifact_sha256"]
+        == context.inputs["host_artifact_tree_sha256"][host]
+    )
+    if suite == haeryong.SUITE:
+        assert candidate_doc["haeryong_payload"]["haeryong_version"] == "v0.1.0"
     for case_id, checks in manifest["cases"].items():
         emit_original(case_id, checks, case=case_id)
         assert recipe_mod.run(context, "capture", case_id) == 0
     assert recipe_mod.run(context, "stage-evidence") == 0
-    context.installed_version = "0.1.23"
+    shutil.rmtree(target)
+    if host in selected_host.CONFIG_ENV:
+        registry.unlink()
     assert recipe_mod.run(context, "consumer-cleanup") == 0
     result = json.loads((results / "result.json").read_bytes())
     assert (result["outcome"], result["consumer_cleanup"]) == ("pass", "verified")
 
+    # Feed the actual guest exports into the host verifier using the declared
+    # output inventory, including the original native turn receipts.
+    monkeypatch.syspath_prepend(str(RECIPES_ROOT.parent))
+    wrapper = load_module("vm_selected_export", RECIPES_ROOT.parent / "host_wrapper.py")
+    outputs = wrapper.host_bundle.load_suites()["suites"][suite]["required_outputs"]
+    export = context.root / "export"
+    shutil.copytree(results, export / "artifacts/results" / suite)
+    declared = {
+        path: {"sha256": lib.sha256_file(context.root / path)} for path in outputs
+    }
+    sealed = {
+        "development_version": context.dev_version,
+        "profile_sha256": context.profile_digest("candidate"),
+        "config_root": context.inputs.get(
+            "config_root", str(context.home / f".{host}")
+        ),
+        "config_explicit": "config_root" in context.inputs,
+        "requested_host": host,
+        "host_artifact_sha256": context.inputs["host_artifact_tree_sha256"][host],
+        "haeryong_payload": candidate_doc.get("haeryong_payload"),
+    }
+
+    def verify():
+        return wrapper._verify_manual_case_outputs(
+            export,
+            outputs,
+            declared,
+            result,
+            {**context.job, "lease_generation": 17, "final_verdict": "PASS"},
+            suite=suite,
+            sealed_candidate=sealed,
+        )
+
+    assert verify()
+    if host in selected_host.CONFIG_ENV:
+        sealed["config_explicit"] = not sealed["config_explicit"]
+        assert not verify()
+        sealed["config_explicit"] = not sealed["config_explicit"]
+    sealed["profile_sha256"] = "f" * 64
+    assert not verify()
+    sealed["profile_sha256"] = context.profile_digest("candidate")
+    sealed["requested_host"] = "codex" if host == "agy" else "agy"
+    assert not verify()
+
+    context.host = "codex" if host == "agy" else "agy"
+    with pytest.raises(lib.RecipeError, match="sealed request"):
+        recipe_mod.observe_environment(context, "released-baseline")
+
+
+@pytest.mark.parametrize("host", ["claude", "zcode"])
+def test_selected_registration_does_not_use_codex(tmp_path, monkeypatch, host):
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("ZCODE_STORAGE_DIR", raising=False)
+    import guest_main
+    import recipe_lib as lib
+
+    context = object.__new__(guest_main.Context)
+    context.host = host
+    context.home = tmp_path.resolve()
+    context.inputs = {"requested_host": host}
+    context.marketplace = "root-kernel"
+    path = (
+        context.home
+        / (".claude" if host == "claude" else ".zcode/cli")
+        / "plugins/installed_plugins.json"
+    )
+    assert context.established_plugin_version() is None
+    path.parent.mkdir(parents=True)
+    row = {"version": "0.1.23"}
+    path.write_text(
+        json.dumps(
+            {"plugins": {"aquarium@root-kernel": [row] if host == "claude" else row}}
+        )
+    )
+    assert context.established_plugin_version() == "0.1.23"
+    path.write_text(json.dumps({"plugins": {"aquarium@root-kernel": []}}))
+    assert context.established_plugin_version() is None
+    path.write_text(json.dumps({"plugins": {"aquarium@root-kernel": [row, row]}}))
+    with pytest.raises(lib.RecipeError, match="Ambiguous"):
+        context.established_plugin_version()
+
+
+@pytest.mark.parametrize(
+    "exit_code,stdout", [(1, "[]"), (0, "bad"), (0, "{}"), (0, '[{"name":"aquarium"}]')]
+)
+def test_selected_agy_lookup_failure_is_not_absence(monkeypatch, exit_code, stdout):
+    import recipe_lib as lib
+
+    monkeypatch.setattr(
+        lib,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess([], exit_code, stdout, ""),
+    )
+    with pytest.raises(lib.RecipeError, match="AGY"):
+        lib.installed_aquarium_agy("/bin/agy", strict=True)
+
+
+@pytest.mark.parametrize("custom", [True, False])
+def test_selected_claude_settings_drift(tmp_path, monkeypatch, custom):
+    import guest_main
+    import recipe_lib as lib
+
+    context = object.__new__(guest_main.Context)
+    context.home = tmp_path.resolve()
+    context.host = "claude"
+    config = context.home / ("custom" if custom else ".claude")
+    context.inputs = {"requested_host": "claude"}
+    if custom:
+        context.inputs["config_root"] = str(config)
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    else:
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    config.mkdir()
+    before = context.inventory_entries()
+    settings = config / "settings.json"
+    settings.write_text('{"enabledPlugins":{"aquarium@root-kernel":true}}')
+    after = context.inventory_entries()
+    assert len(lib.postcondition_violations(before, after, lambda *_: False)) == 1
+    settings.write_text('{"enabledPlugins":{"aquarium@root-kernel":false}}')
+    assert (
+        len(
+            lib.postcondition_violations(
+                after, context.inventory_entries(), lambda *_: False
+            )
+        )
+        == 1
+    )
+    settings.unlink()
+    assert context.inventory_entries() == before
+    if custom:
+        default_settings = context.home / ".claude/settings.json"
+        default_settings.parent.mkdir(parents=True, exist_ok=True)
+        default_settings.write_text('{"enabledPlugins":{"aquarium@root-kernel":true}}')
+        assert (
+            len(
+                lib.postcondition_violations(
+                    before, context.inventory_entries(), lambda *_: False
+                )
+            )
+            == 1
+        )
+        default_settings.unlink()
+        assert context.inventory_entries() == before
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    else:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    with pytest.raises(lib.RecipeError, match="CLAUDE_CONFIG_DIR"):
+        context.inventory_entries()
+
+
+def test_selected_zcode_custom_storage_tracks_default_home_and_strips_volatile_config(
+    tmp_path, monkeypatch
+):
+    import guest_main
+    import recipe_lib as lib
+
+    context = object.__new__(guest_main.Context)
+    context.home = tmp_path.resolve()
+    context.host = "zcode"
+    custom = context.home / "custom-zcode"
+    (custom / "cli").mkdir(parents=True)
+    custom_cfg = custom / "cli/config.json"
+    custom_cfg.write_text('{"theme":"dark","lastUpdated":"2026-12-12T00:00:00Z"}\n')
+    default_trust = context.home / ".zcode/security/workspace-hook-trust-v1.json"
+    default_trust.parent.mkdir(parents=True)
+    default_trust.write_text('{"trusted":[]}\n')
+    context.inputs = {"requested_host": "zcode", "config_root": str(custom)}
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(custom))
+
+    before = context.inventory_entries()
+    custom_cfg.write_text('{"theme":"dark","lastUpdated":"2026-12-12T12:34:56Z"}\n')
+    assert (
+        lib.postcondition_violations(
+            before, context.inventory_entries(), lambda *_: False
+        )
+        == []
+    )
+    custom_cfg.write_text('{"theme":"light","lastUpdated":"2026-12-12T12:34:56Z"}\n')
+    assert (
+        len(
+            lib.postcondition_violations(
+                before, context.inventory_entries(), lambda *_: False
+            )
+        )
+        == 1
+    )
+    custom_cfg.write_text('{"theme":"dark","lastUpdated":"2026-12-12T00:00:00Z"}\n')
+    default_trust.write_text('{"trusted":["/tmp/leak"]}\n')
+    assert (
+        len(
+            lib.postcondition_violations(
+                before, context.inventory_entries(), lambda *_: False
+            )
+        )
+        == 1
+    )
+
+
+def test_haeryong_adoption_zero_drift_surfaces(monkeypatch, manual_cases_fixture):
+    import haeryong_adoption as recipe_mod
+
+    _, context, *_ = manual_cases_fixture
     # Leftover ~/.local/bin/haeryong must flip ONLY local_bin_haeryong, and chmod changes must trigger mode drift (#9).
-    baseline_surfaces = prepared["haeryong_baseline"]
+    baseline_surfaces = recipe_mod.observe_haeryong_surfaces(context.home)
     leftover = context.home / ".local/bin/haeryong"
     leftover.parent.mkdir(parents=True, exist_ok=True)
     leftover.write_bytes(b"leftover")
@@ -5211,12 +5596,6 @@ def test_task262_haeryong_adoption_recipe_phases_and_zero_drift_surfaces(
     assert mode_drifted["local_bin_haeryong"]["mode"] == "0o644"
     assert mode_drifted["local_bin_haeryong"] != drifted["local_bin_haeryong"]
     leftover.unlink()
-
-    # Non-AGY primary host must fail closed in observe_environment (#7).
-    context.host = "codex"
-    with pytest.raises(lib.RecipeError, match="requires primary host agy"):
-        recipe_mod.observe_environment(context, "released-baseline")
-    context.host = "agy"
 
     # LaunchAgent, Application Support, and custom CLAUDE_CONFIG_DIR residue are each isolated.
     plist = context.home / "Library/LaunchAgents/io.haeryong.daemon.plist"

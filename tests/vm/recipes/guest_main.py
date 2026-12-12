@@ -24,6 +24,7 @@ import tomllib
 sys.dont_write_bytecode = True
 
 import recipe_lib as lib
+import selected_host
 
 PROBE_LEFTOVER = ".aquarium-vm-probe-leftover"
 PRIOR_KIND = "prior-artifact"
@@ -216,7 +217,12 @@ class Context:
         # `conversations/`, `implicit/`), and unrelated companions (`agy-fast`,
         # `demolab`, `AGENTS.local.md`).
         marketplace = getattr(self, "marketplace", "root-kernel")
-        return [
+        host = getattr(self, "inputs", {}).get("requested_host")
+        default_claude = self.home / ".claude"
+        default_zcode = self.home / ".zcode"
+        claude = selected_host.config_root(self) if host == "claude" else default_claude
+        zcode = selected_host.config_root(self) if host == "zcode" else default_zcode
+        roots = [
             (
                 "user-global",
                 self.home / ".aquarium-vm-marketplaces",
@@ -260,27 +266,27 @@ class Context:
             ),
             (
                 "claude-home-plugins",
-                self.home / ".claude/plugins/installed_plugins.json",
+                default_claude / "plugins/installed_plugins.json",
                 ".claude/plugins/installed_plugins.json",
             ),
             (
                 "claude-home-plugins",
-                self.home / ".claude/plugins/known_marketplaces.json",
+                default_claude / "plugins/known_marketplaces.json",
                 ".claude/plugins/known_marketplaces.json",
             ),
             (
                 "claude-home-plugins",
-                self.home / ".claude/plugins/cache" / marketplace / "aquarium",
+                default_claude / "plugins/cache" / marketplace / "aquarium",
                 f".claude/plugins/cache/{marketplace}/aquarium",
             ),
             (
                 "claude-home-plugins",
-                self.home / ".claude/plugins/marketplaces" / marketplace,
+                default_claude / "plugins/marketplaces" / marketplace,
                 f".claude/plugins/marketplaces/{marketplace}",
             ),
             (
                 "claude-home-skills",
-                self.home / ".claude/skills",
+                default_claude / "skills",
                 ".claude/skills",
             ),
             (
@@ -305,25 +311,100 @@ class Context:
             ),
             (
                 "zcode-home-plugins",
-                self.home / ".zcode/cli/plugins",
+                default_zcode / "cli/plugins",
                 ".zcode/cli/plugins",
             ),
             (
                 "zcode-home-skills",
-                self.home / ".zcode/skills",
+                default_zcode / "skills",
                 ".zcode/skills",
             ),
             (
                 "zcode-config",
-                self.home / ".zcode/cli/config.json",
+                default_zcode / "cli/config.json",
                 ".zcode/cli/config.json",
             ),
             (
                 "zcode-config",
-                self.home / ".zcode/security",
+                default_zcode / "security",
                 ".zcode/security",
             ),
         ]
+        if host == "claude":
+            default_settings = default_claude / "settings.json"
+            if default_settings.is_symlink() or (
+                default_settings.exists() and not default_settings.is_file()
+            ):
+                raise lib.RecipeError("Unsafe Claude settings file", "incomplete")
+            roots.append(("claude-config", default_settings, ".claude/settings.json"))
+            if claude != default_claude:
+                claude_base = claude.relative_to(self.home).as_posix()
+                custom_settings = claude / "settings.json"
+                if custom_settings.is_symlink() or (
+                    custom_settings.exists() and not custom_settings.is_file()
+                ):
+                    raise lib.RecipeError("Unsafe Claude settings file", "incomplete")
+                roots.extend(
+                    [
+                        (
+                            "claude-custom-plugins",
+                            claude / "plugins/installed_plugins.json",
+                            f"{claude_base}/plugins/installed_plugins.json",
+                        ),
+                        (
+                            "claude-custom-plugins",
+                            claude / "plugins/known_marketplaces.json",
+                            f"{claude_base}/plugins/known_marketplaces.json",
+                        ),
+                        (
+                            "claude-custom-plugins",
+                            claude / "plugins/cache" / marketplace / "aquarium",
+                            f"{claude_base}/plugins/cache/{marketplace}/aquarium",
+                        ),
+                        (
+                            "claude-custom-plugins",
+                            claude / "plugins/marketplaces" / marketplace,
+                            f"{claude_base}/plugins/marketplaces/{marketplace}",
+                        ),
+                        (
+                            "claude-custom-skills",
+                            claude / "skills",
+                            f"{claude_base}/skills",
+                        ),
+                        (
+                            "claude-custom-config",
+                            custom_settings,
+                            f"{claude_base}/settings.json",
+                        ),
+                    ]
+                )
+        if host == "zcode" and zcode != default_zcode:
+            zcode_base = zcode.relative_to(self.home).as_posix()
+            roots.extend(
+                [
+                    (
+                        "zcode-custom-plugins",
+                        zcode / "cli/plugins",
+                        f"{zcode_base}/cli/plugins",
+                    ),
+                    (
+                        "zcode-custom-skills",
+                        zcode / "skills",
+                        f"{zcode_base}/skills",
+                    ),
+                    (
+                        "zcode-custom-config",
+                        zcode / "cli/config.json",
+                        f"{zcode_base}/cli/config.json",
+                    ),
+                    (
+                        "zcode-custom-config",
+                        zcode / "security",
+                        f"{zcode_base}/security",
+                    ),
+                ]
+            )
+        return roots
 
     # Strip only genuinely volatile runtime timestamps and ephemeral notices;
     # keep trust settings (`trusted_folders`, `[projects."..."].trust_level`)
@@ -431,7 +512,13 @@ class Context:
                     f"unsafe inventoried scope ({scope}): {error}"
                 ) from error
             if (
-                base in Context._SEMANTIC_CONFIG_PATHS
+                (
+                    base in Context._SEMANTIC_CONFIG_PATHS
+                    or (
+                        scope == "zcode-custom-config"
+                        and base.endswith("/cli/config.json")
+                    )
+                )
                 and root.is_file()
                 and not root.is_symlink()
             ):
@@ -497,7 +584,12 @@ class Context:
         ).is_file()
 
     def uses_legacy_codex_prior(self) -> bool:
-        return self.is_agy() and not self.prior_supports_agy() and bool(self._codex)
+        return (
+            self.is_agy()
+            and not getattr(self, "inputs", {}).get("requested_host")
+            and not self.prior_supports_agy()
+            and bool(self._codex)
+        )
 
     def installed_plugin_dir(self, version: str | None = None) -> Path:
         if self.is_agy():
@@ -517,6 +609,14 @@ class Context:
         else:
             host = self.host
         resolved = version if version is not None else self.established_plugin_version()
+        if host in selected_host.CONFIG_ENV:
+            return (
+                selected_host.plugin_root(self)
+                / "cache"
+                / self.marketplace
+                / "aquarium"
+                / (resolved or "")
+            )
         return lib.installed_plugin_dir(self.home, host, self.marketplace, resolved)
 
     def agy_source_dir(self, kind: str) -> Path:
@@ -531,7 +631,13 @@ class Context:
         return self.root / kind / "plugins/aquarium"
 
     def installed_aquarium_row(self) -> dict[str, Any] | None:
+        if self.host in {"claude", "zcode"}:
+            return selected_host.registered_plugin(self)
         if self.is_agy():
+            if getattr(self, "inputs", {}).get("requested_host") == "agy":
+                return lib.installed_aquarium_agy(
+                    self.require_host_binary("agy"), strict=True
+                )
             row = lib.installed_aquarium_agy(self.require_host_binary("agy"))
             if row is not None or not self.uses_legacy_codex_prior():
                 return row
@@ -4443,7 +4549,7 @@ def main() -> int:
         if arguments.suite in {
             "squad-channel",
             "four-host-qualification",
-            "haeryong-adoption",
+            *selected_host.SUITES,
             "mulgae-adoption",
             "herdr-runtimes",
         }:
@@ -4475,6 +4581,8 @@ def main() -> int:
             import mulgae_adoption
 
             return mulgae_adoption.run(context, arguments.phase, arguments.fixture)
+        if arguments.suite == selected_host.SUITE:
+            return selected_host.run(context, arguments.phase, arguments.fixture)
         if arguments.suite == "four-host-qualification":
             import four_host_qualification
 

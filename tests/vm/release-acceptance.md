@@ -30,7 +30,10 @@ Record exact fixture inputs and original criteria with the implementation. Grant
 the bounded fixture effects through the handler's normal approval boundary.
 Observe installed handler calls, real Executor outputs, relevant checks and an
 independent Evaluator assessment. A standalone agent call or fabricated ACK cannot
-substitute for the workflow. All cases use manual UTM operation and Codex.
+substitute for the workflow. Use the manual UTM Job's selected host (AGY by default).
+The guest driver also supports Codex. Claude and ZCode use the separate
+[single-host](recipes/scenarios/single-host-qualification.md) or
+[four-host](recipes/scenarios/four-host-qualification.md) development suites.
 
 Unavailable incidental executor telemetry is not a required observation in any
 case.
@@ -63,7 +66,7 @@ candidate-only clean installations.
    session snapshots through fresh installed dev-setup; use compatible successor
    sessions for new source behavior. Do not overwrite managed files in the driver.
 4. Compare retained state against the baseline. Confirm candidate source identity
-   and open a fresh Codex session for normal installed-plugin discovery.
+   and open a fresh native session for normal installed-plugin discovery.
 
 ### Criteria
 
@@ -78,7 +81,7 @@ to reach startup; do not hide a blocker behind manual repair.
 
 ### Preparation
 
-After VM-UPGRADE-01, open a fresh Codex session on the Task fixture. Select its
+After VM-UPGRADE-01, open a fresh native session on the Task fixture. Select its
 exact repository root and roadmap Task ID. Discover the installed
 `aquarium:task-handler` normally.
 
@@ -108,7 +111,7 @@ required public native observations leaves the case incomplete.
 ### Preparation
 
 Use the separate two-member Epic fixture with complete execution SOT. Open a
-fresh Codex session, select the exact repository root and roadmap Epic ID, and
+fresh native session, select the exact repository root and roadmap Epic ID, and
 discover the installed `aquarium:epic-handler` normally.
 
 ### Steps

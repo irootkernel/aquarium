@@ -850,32 +850,11 @@ def observe_haeryong_surfaces(home: Path) -> dict[str, Any]:
 def observe_environment(context: Any, phase: str) -> dict[str, Any]:
     """Capture Aquarium, primary host, and Haeryong/stack-diagram surface identity."""
     import recipe_lib as lib
+    import selected_host
 
-    candidate = phase == "candidate"
-    expected = context.dev_version if candidate else context.inputs["prior"]["version"]
-    version = context.established_plugin_version()
-    if version != expected.removeprefix("v"):
-        raise lib.RecipeError(
-            f"{phase} needs the sealed Aquarium installation on primary host",
-            "incomplete",
-        )
-    primary_host = getattr(context, "host", "agy")
-    if primary_host != "agy":
-        raise lib.RecipeError(
-            f"haeryong-adoption requires primary host agy, got {primary_host!r}",
-            "incomplete",
-        )
-    host_bin = context.require_host_binary(primary_host)
-    host_version = lib.run([host_bin, "--version"], timeout=60)
-    result: dict[str, Any] = {
-        "aquarium": {
-            "primary_host": primary_host,
-            "host_version": (host_version.stdout or host_version.stderr).strip(),
-            "version": version,
-        },
-        "haeryong_baseline": observe_haeryong_surfaces(context.home),
-    }
-    if candidate:
+    result = selected_host.observe_environment(context, phase)
+    result["haeryong_baseline"] = observe_haeryong_surfaces(context.home)
+    if phase == "candidate":
         payload = context.inputs.get("haeryong_adoption")
         if not isinstance(payload, dict) or payload.get("payload_root") != PAYLOAD_ROOT:
             raise lib.RecipeError(

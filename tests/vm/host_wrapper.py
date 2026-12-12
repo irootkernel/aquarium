@@ -1057,6 +1057,29 @@ def _verify_manual_case_outputs(
             "profile_sha256",
         )
     }
+    selectable = suite in host_bundle.SELECTED_HOST.SUITES
+    if selectable:
+        if not sealed_candidate:
+            return False
+        requested = sealed_candidate.get("requested_host")
+        lease = terminal.get("lease_generation")
+        profile = sealed_candidate.get("profile_sha256")
+        if (
+            type(lease) is not int
+            or lease <= 0
+            or job.get("lease_generation") != str(lease)
+            or not isinstance(profile, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", profile)
+            or consumed["profile_sha256"] != profile
+        ):
+            return False
+        if requested not in host_bundle.SUPPORTED_GUEST_HOSTS or any(
+            doc.get("requested_host") != requested for doc in (consumed, stage, cleanup)
+        ):
+            return False
+        if not host_bundle.SELECTED_HOST.LIVE_CHECKS[suite].keys() <= cases.keys():
+            return False
+        expected["requested_host"] = requested
     states = set()
     case_receipts = {}
     for name, row in cases.items():
@@ -1081,14 +1104,16 @@ def _verify_manual_case_outputs(
         ):
             return False
         if row["outcome"] != "unobserved":
+            if selectable and not host_bundle.SELECTED_HOST.valid_turn(
+                suite, body, requested
+            ):
+                return False
             case_receipts[name] = body
-    strip_env_keys = (
-        ("aquarium", "hosts")
-        if suite == "four-host-qualification"
-        else ("aquarium", "haeryong_baseline")
-        if suite == host_bundle.HAERYONG_ADOPTION_SUITE
-        else ("aquarium", "podway_release")
-    )
+    strip_env_keys = {
+        host_bundle.FOUR_HOST_SUITE: ("aquarium", "hosts"),
+        host_bundle.HAERYONG_ADOPTION_SUITE: ("aquarium", "haeryong_baseline"),
+        host_bundle.SELECTED_HOST.SUITE: ("aquarium",),
+    }.get(suite, ("aquarium", "podway_release"))
     try:
         # Check the four frozen receipts by their semantic names.
         prepared = receipt("prepared.json")
@@ -1119,6 +1144,37 @@ def _verify_manual_case_outputs(
             )
         ):
             return False
+        if selectable:
+            prep_aq = prepared.get("aquarium")
+            cand_aq = candidate.get("aquarium")
+            if requested in host_bundle.SELECTED_HOST.CONFIG_ENV:
+                config_root = sealed_candidate.get("config_root")
+                explicit = sealed_candidate.get("config_explicit")
+                if (
+                    not config_root
+                    or type(explicit) is not bool
+                    or any(
+                        not isinstance(aq, dict)
+                        or aq.get("config_root") != config_root
+                        or aq.get("config_explicit") is not explicit
+                        for aq in (prep_aq, cand_aq)
+                    )
+                ):
+                    return False
+            if (
+                not isinstance(prep_aq, dict)
+                or prep_aq.get("primary_host") != requested
+                or not prep_aq.get("host_version")
+                or not isinstance(cand_aq, dict)
+                or cand_aq.get("primary_host") != requested
+                or cand_aq.get("host_version") != prep_aq["host_version"]
+                or cand_aq.get("version")
+                != sealed_candidate["development_version"].removeprefix("v")
+                or not sealed_candidate.get("host_artifact_sha256")
+                or cand_aq.get("artifact_sha256")
+                != sealed_candidate["host_artifact_sha256"]
+            ):
+                return False
         if suite == host_bundle.HAERYONG_ADOPTION_SUITE:
             required_surface_keys = {
                 "local_bin_haeryong",
@@ -1136,20 +1192,11 @@ def _verify_manual_case_outputs(
                 "stack_diagram_version",
                 "stack_diagram_tree_sha256",
             )
-            prep_aq = prepared.get("aquarium")
-            base_aq = baseline.get("aquarium")
-            cand_aq = candidate.get("aquarium")
             prep_hr = prepared.get("haeryong_baseline")
             base_hr = baseline.get("haeryong_baseline")
             cand_payload = candidate.get("haeryong_payload")
             if (
-                not isinstance(prep_aq, dict)
-                or prep_aq.get("primary_host") != "agy"
-                or not isinstance(base_aq, dict)
-                or base_aq.get("primary_host") != "agy"
-                or not isinstance(cand_aq, dict)
-                or cand_aq.get("primary_host") != "agy"
-                or not isinstance(prep_hr, dict)
+                not isinstance(prep_hr, dict)
                 or set(prep_hr) != required_surface_keys
                 or not isinstance(base_hr, dict)
                 or set(base_hr) != required_surface_keys
@@ -1190,16 +1237,13 @@ def _verify_manual_case_outputs(
                     return False
             elif suite == host_bundle.HAERYONG_ADOPTION_SUITE:
                 cleanup_hr = cleanup.get("haeryong_baseline")
-                cleanup_aq = cleanup.get("aquarium")
                 if (
-                    not isinstance(cleanup_aq, dict)
-                    or cleanup_aq.get("primary_host") != "agy"
-                    or not isinstance(cleanup_hr, dict)
+                    not isinstance(cleanup_hr, dict)
                     or set(cleanup_hr) != required_surface_keys
                     or cleanup_hr != baseline["haeryong_baseline"]
                 ):
                     return False
-            elif any(
+            elif not selectable and any(
                 cleanup["podway_tools"][key] != baseline["podway_release"][key]
                 for key in ("binary_sha256", "skill_tree_sha256")
             ):
@@ -1521,7 +1565,7 @@ def _verify_export(
     if entry["suite"] in {
         "squad-channel",
         host_bundle.FOUR_HOST_SUITE,
-        host_bundle.HAERYONG_ADOPTION_SUITE,
+        *host_bundle.SELECTED_HOST.SUITES,
     } and not _verify_manual_case_outputs(
         destination,
         required_outputs,
@@ -1692,13 +1736,41 @@ def settle_suite_result(
             sealed_candidate["environment"] = spec["environment"]
         if entry["suite"] == "podway-upgrade":
             sealed_candidate["input"] = spec.get("input")
-        if entry["suite"] == host_bundle.HAERYONG_ADOPTION_SUITE:
+        if entry["suite"] in host_bundle.SELECTED_HOST.SUITES:
             inputs_path = run / "bundle/harness/inputs.json"
             sealed_payload: dict[str, Any] = {}
             try:
                 sealed_inputs = json.loads(inputs_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 sealed_inputs = None
+            environment = spec["workload"]["environment"]
+            requested = environment.get("AQUARIUM_GUEST_HOST")
+            sealed_candidate["profile_sha256"] = spec["environment"]["profile_digest"]
+            config_env = host_bundle.SELECTED_HOST.CONFIG_ENV.get(requested)
+            if (
+                isinstance(sealed_inputs, dict)
+                and sealed_inputs.get("requested_host") == requested
+                and (
+                    not config_env
+                    or (
+                        ("config_root" in sealed_inputs) == (config_env in environment)
+                        and sealed_inputs.get("config_root")
+                        == environment.get(config_env)
+                    )
+                )
+            ):
+                digests = sealed_inputs.get("host_artifact_tree_sha256")
+                if (
+                    isinstance(digests, dict)
+                    and requested in host_bundle.SUPPORTED_GUEST_HOSTS
+                ):
+                    sealed_candidate["requested_host"] = requested
+                    sealed_candidate["host_artifact_sha256"] = digests.get(requested)
+                    if config_env:
+                        sealed_candidate["config_explicit"] = config_env in environment
+                        sealed_candidate["config_root"] = environment.get(
+                            config_env, str(Path(environment["HOME"]) / f".{requested}")
+                        )
             if isinstance(sealed_inputs, dict) and isinstance(
                 sealed_inputs.get("haeryong_adoption"), dict
             ):

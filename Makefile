@@ -40,6 +40,7 @@ PYTHON_FILES := \
 	tests/vm/recipes/sorage_adoption.py \
 	tests/vm/recipes/haeryong_adoption.py \
 	tests/vm/recipes/manual_cases.py \
+	tests/vm/recipes/selected_host.py \
 	tests/vm/recipes/four_host_qualification.py \
 	tests/vm/recipes/squad_channel.py \
 	tests/vm/recipes/herdr_runtimes.py \

@@ -107,6 +107,9 @@ class HostBundleTest(unittest.TestCase):
         (cls.harness / "scenarios/four-host-qualification.md").write_text(
             "Four-host qualification cases\n"
         )
+        (cls.harness / "scenarios/single-host-qualification.md").write_text(
+            "Single-host cases\n"
+        )
         (cls.harness / "scenarios/haeryong-adoption.md").write_text(
             "Haeryong adoption cases\n"
         )
@@ -334,6 +337,7 @@ class HostBundleTest(unittest.TestCase):
             "release-acceptance",
             "release-orchestration",
             "four-host-qualification",
+            "single-host-qualification",
         ):
             with self.subTest(suite=suite), self.assertRaises(self.module.BundleError):
                 self.build(suite, mode="manual", baseline_profile=None)
@@ -450,6 +454,81 @@ class HostBundleTest(unittest.TestCase):
                 self.assertRaisesRegex(self.module.BundleError, "guest_host must be"),
             ):
                 self.build("guard-failure-probe", context_path=bad_host)
+
+    def test_selected_host_seals_only_requested_binary_and_package(self):
+        clean = Path(tempfile.mkdtemp(prefix="selected-host-", dir=self.work))
+        self.module._git(
+            self.repository, "clone", "-q", str(self.repository), str(clean)
+        )
+        builder = self.module._load_candidate_artifact()
+        for host in self.module.SUPPORTED_GUEST_HOSTS:
+            path = clean.parent / f"selected-{host}.json"
+            config_env = self.module.SELECTED_HOST.CONFIG_ENV.get(host)
+            custom = GUEST_CONTEXT["guest_home"] + "/isolated"
+            extra = {"guest_" + config_env.lower(): custom} if config_env else {}
+            package = self.work / f"selected-{host}" / "marketplace"
+            shutil.copytree(self.artifact, package)
+            kind = "plugin" if host == "agy" else "marketplace"
+            stage = package.parent / "host-artifacts" / host / kind
+            shutil.copytree(
+                self.artifact / "plugins/aquarium" if host == "agy" else self.artifact,
+                stage,
+            )
+            manifest = {
+                **self.manifest,
+                "host_artifacts": {
+                    host: {
+                        "artifact_path": kind,
+                        "sha256": builder.artifact_digest(stage),
+                    }
+                },
+            }
+            for suite in self.module.SELECTED_HOST.SUITES:
+                overrides = extra if suite == "haeryong-adoption" else {}
+                path.write_text(
+                    json.dumps({**GUEST_CONTEXT, "guest_host": host, **overrides})
+                )
+                with (
+                    self.subTest(host=host, suite=suite),
+                    mock.patch.object(
+                        self.module, "HARNESS_ROOT", clean / "tests/vm/recipes"
+                    ),
+                    mock.patch.object(
+                        self.module, "seal_haeryong_adoption", return_value=([], {})
+                    ),
+                ):
+                    run, _ = self.build(
+                        suite,
+                        mode="manual",
+                        repository=clean,
+                        artifact_dir=package,
+                        artifact_manifest=manifest,
+                        context_path=path,
+                        baseline_profile=self.baseline(),
+                        haeryong_adoption_input=clean
+                        if suite == "haeryong-adoption"
+                        else None,
+                    )
+                    spec = json.loads((run / "spec-0.json").read_text())
+                    env = spec["workload"]["environment"]
+                    assert env["AQUARIUM_GUEST_HOST"] == host
+                    for other in self.module.SUPPORTED_GUEST_HOSTS:
+                        assert (f"AQUARIUM_GUEST_{other.upper()}" in env) == (
+                            other == host
+                        )
+                    inputs = json.loads(
+                        (run / "bundle/harness/inputs.json").read_text()
+                    )
+                    assert inputs["requested_host"] == host
+                    if overrides:
+                        assert inputs["config_root"] == env[config_env] == custom
+                    elif config_env:
+                        assert "config_root" not in inputs and config_env not in env
+                    assert set(inputs["host_artifact_tree_sha256"]) == {host}
+                    assert (
+                        f"host-artifacts/{host}.tar.gz"
+                        in spec["input"]["selected_files"]
+                    )
 
     def test_four_host_qualification_requires_all_four_hosts_and_clean_checkout(self):
         clean = Path(tempfile.mkdtemp(prefix="four-host-bundle-", dir=self.work))
@@ -770,12 +849,13 @@ class HostBundleTest(unittest.TestCase):
 
     def test_all_keeps_podway_upgrade_profile_separate(self):
         registry = self.module.load_suites()["suites"]
-        self.assertEqual(len(registry), 18)
+        self.assertEqual(len(registry), 19)
         excluded = {
             "squad-channel",
             "mulgae-adoption",
             "herdr-runtimes",
             "four-host-qualification",
+            "single-host-qualification",
             "haeryong-adoption",
         }
         release = Path(
@@ -1472,7 +1552,7 @@ def test_four_host_qualification_registry_uses_exact_manual_authority():
         ).read_bytes()
     )["cases"]
     registry = host.load_suites()
-    assert len(registry["suites"]) == 18
+    assert len(registry["suites"]) == 19
     row = registry["suites"]["four-host-qualification"]
     assert row["modes"] == ["manual"]
     assert (
@@ -1535,7 +1615,7 @@ def test_task262_haeryong_adoption_registry_and_sealing(tmp_path):
         (REPOSITORY / "tests/vm/fixtures/haeryong-adoption/cases.json").read_bytes()
     )["cases"]
     registry = host.load_suites()
-    assert len(registry["suites"]) == 18
+    assert len(registry["suites"]) == 19
     row = registry["suites"]["haeryong-adoption"]
     assert row["modes"] == ["manual"]
     assert (
@@ -1635,40 +1715,49 @@ def test_task262_haeryong_adoption_registry_and_sealing(tmp_path):
         else:
             raise AssertionError("tampered outer SHA256SUMS was accepted")
 
-    # Non-AGY guest_host must be refused when selecting haeryong-adoption.
-    non_agy_ctx = tmp_path / "codex-context.json"
-    non_agy_ctx.write_text(
-        json.dumps(
-            {
-                "schema": "aquarium.vm-guest-context/v1",
-                "expected_guest_uuid": "11111111-2222-3333-4444-555555555555",
-                "guest_home": "/Users/guest",
-                "guest_path": "/usr/bin:/bin",
-                "guest_python": "/usr/bin/python3",
-                "guest_podway": "/usr/local/bin/podway",
-                "guest_marketplace_name": "root-kernel",
-                "guest_host": "codex",
-                "guest_codex": "/usr/local/bin/codex",
-            }
-        ),
-        encoding="utf-8",
-    )
-    try:
-        host.build_bundle(
-            tmp_path / "non-agy-run",
-            non_agy_ctx,
-            "haeryong-adoption",
-            "vm-1",
-            "manual",
-            baseline_profile=(
-                REPOSITORY / "tests/vm/profiles" / host.STABLE_PROFILE_NAME
-            ).resolve(),
-            haeryong_adoption_input=source,
-        )
-    except host.BundleError as error:
-        assert "requires guest_host=agy" in str(error)
+
+@pytest.mark.parametrize("suite", ["haeryong-adoption", "single-host-qualification"])
+@pytest.mark.parametrize("selected", [None, "agy", "codex", "claude", "zcode", "other"])
+def test_only_development_suites_can_select_one_of_four_hosts(
+    tmp_path, suite, selected
+):
+    host = load_module("vm_selectable", BUNDLE_PATH)
+    path = tmp_path / "context.json"
+    context = dict(GUEST_CONTEXT)
+    if selected is None:
+        context.pop("guest_host")
     else:
-        raise AssertionError("non-agy guest_host was accepted for haeryong-adoption")
+        context["guest_host"] = selected
+    path.write_text(json.dumps(context))
+    if selected == "other":
+        with pytest.raises(host.BundleError, match="guest_host must be"):
+            host.load_guest_context(path, suite=suite)
+        return
+    requested = selected or "agy"
+    parsed = host.load_guest_context(path, suite=suite)
+    assert parsed["guest_host"] == requested
+    assert set(parsed) & host.OPTIONAL_HOST_TOKENS == {"guest_" + requested}
+    if requested in ("claude", "zcode"):
+        field = "guest_" + host.SELECTED_HOST.CONFIG_ENV[requested].lower()
+        home = context["guest_home"]
+        assert field not in parsed
+        path.write_text(json.dumps({**context, field: None}))
+        assert field not in host.load_guest_context(path, suite=suite)
+        default = f"{home}/.{requested}"
+        path.write_text(json.dumps({**context, field: default}))
+        assert host.load_guest_context(path, suite=suite)[field] == default
+        for invalid in (home, "relative", "/outside", f"{home}/../other"):
+            path.write_text(json.dumps({**context, field: invalid}))
+            with pytest.raises(host.BundleError, match=field):
+                host.load_guest_context(path, suite=suite)
+        path.write_text(json.dumps(context))
+        for other in ("all", "release-acceptance", "four-host-qualification"):
+            with pytest.raises(host.BundleError, match="guest_host must be"):
+                host.load_guest_context(path, suite=other)
+    del context["guest_" + requested]
+    path.write_text(json.dumps(context))
+    with pytest.raises(host.BundleError, match="guest_" + requested + " is required"):
+        host.build_bundle(tmp_path / "run", path, suite, "vm-1", "manual")
 
 
 def write_herdr_package(mulgae, root, monkeypatch, fault=None):

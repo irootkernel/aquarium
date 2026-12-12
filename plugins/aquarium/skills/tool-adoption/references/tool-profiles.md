@@ -137,7 +137,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
   - `contracts_and_skills`: `plugins/aquarium/references/haeryong-integration.md`.
   - `canonical_and_public_docs`: `docs/specs/{capabilities,workflow-contracts,production-status,safety-and-evidence}.md`, `docs/architecture/components.md`.
   - `tests_and_compat`: `tests/unit/test_{haeryong_adoption,vm_host_bundle,vm_host_wrapper,vm_recipes,aquarium_status}_unit.py`, `tests/test_{normalize_manifest,aquarium_status_integration}.py`, `tests/e2e/test_aquarium_status_cli.py`.
-  - `vm_suites`: `tests/vm/{host_suites.json,README.md,host_bundle.py,host_wrapper.py}`, `tests/vm/recipes/{guest_main,manual_cases,haeryong_adoption}.py`, `tests/vm/fixtures/haeryong-adoption/cases.json`, `tests/vm/recipes/scenarios/haeryong-adoption.md`.
+  - `vm_suites`: `tests/vm/{host_suites.json,README.md,host_bundle.py,host_wrapper.py}`, `tests/vm/recipes/{guest_main,manual_cases,selected_host,haeryong_adoption}.py`, `tests/vm/fixtures/haeryong-adoption/cases.json`, `tests/vm/recipes/scenarios/haeryong-adoption.md`.
 
 ### `herdr-zcode` (`irootkernel/herdr-zcode`)
 

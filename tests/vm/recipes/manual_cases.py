@@ -10,6 +10,7 @@ from pathlib import PurePosixPath
 from subprocess import SubprocessError
 
 import recipe_lib as lib
+import selected_host
 from podway_upgrade import observe_tools
 from release_orchestration import publish_archive_pair, recover_archive_pair
 
@@ -175,6 +176,12 @@ def verify_case(root, receipt, checks, *, suite):
         or receipt.get("outcome") not in {"pass", "fail", "incomplete"}
     ):
         raise lib.RecipeError("Manual case lacks its observation inventory")
+    if suite in selected_host.SUITES and not selected_host.valid_turn(
+        suite, receipt, receipt["requested_host"]
+    ):
+        raise lib.RecipeError(
+            "Missing or mismatched native execution evidence", "incomplete"
+        )
     originals = {}
     for row in rows.values():
         refs = row.get("evidence") if isinstance(row, dict) else None
@@ -187,7 +194,7 @@ def verify_case(root, receipt, checks, *, suite):
                     not in {
                         "squad-channel",
                         "four-host-qualification",
-                        "haeryong-adoption",
+                        *selected_host.SUITES,
                     }
                     or row.get("status") != "unobserved"
                 )
@@ -374,6 +381,14 @@ def run(
         "fixture_sha256": manifest_digest,
         "profile_sha256": context.profile_digest(profile_name),
     }
+    selectable = suite in selected_host.SUITES
+    if selectable:
+        binding["requested_host"] = selected_host.requested_host(context)
+        if phase == "prepare":
+            # The operator installs this package before the candidate checkpoint.
+            lib.ensure_host_artifact(
+                context.root, binding["requested_host"], context.inputs
+            )
     scoped = (
         require_podway
         and context.inputs.get("podway_upgrade", {}).get("version") == "v0.2.19"
@@ -420,9 +435,9 @@ def run(
     baseline = original(prepared, binding)
     original(results / "fixture.json", binding)
     if phase == "released-baseline":
-        if context.established_plugin_version() != context.inputs["prior"][
-            "version"
-        ].removeprefix("v"):
+        if not selectable and context.established_plugin_version() != context.inputs[
+            "prior"
+        ]["version"].removeprefix("v"):
             raise lib.RecipeError(
                 "Capture the sealed released baseline before replacement"
             )
@@ -463,8 +478,10 @@ def run(
         if (results / "candidate.json").exists():
             original(results / "candidate.json", binding)
             return 0
-        if context.established_plugin_version() != context.dev_version.removeprefix(
-            "v"
+        if (
+            not selectable
+            and context.established_plugin_version()
+            != context.dev_version.removeprefix("v")
         ):
             raise lib.RecipeError("The sealed candidate installation is not observed")
         environment = observe_environment(context, phase) if observe_environment else {}

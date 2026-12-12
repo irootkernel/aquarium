@@ -1,9 +1,16 @@
 # Haeryong and `stack-diagram` installed adoption
 
-This AGY-primary manual suite qualifies Aquarium's optional Haeryong (`v0.1.0`,
+This single-host manual suite qualifies Aquarium's optional Haeryong (`v0.1.0`,
 native Apple Silicon macOS headless archive) and `caru-ini/stack-diagram`
 (`v0.8.0`, 19-file skill tree) adoption in one held Haepari UTM macOS VM Job
 over headless SSH.
+
+Follow [guest selection and native evidence](single-host-qualification.md)
+for `agy` (default), `claude`, `codex` or `zcode`. The selected Aquarium
+agent runs the draft workflow. Haeryong's internal AI stays off. Do not
+substitute a different CLI when the guest session cannot authenticate.
+The AGY and Claude inspector checks below exercise configuration layouts
+and need no additional live AI sessions.
 
 Select `make test-vm-host SUITE=haeryong-adoption MODE=manual` under Master's
 explicit VM-test authority (`epic-054-task263-explicit-vm-test-authority`) and
@@ -74,10 +81,10 @@ Haepari VM Jobs run over headless SSH without a macOS Aqua GUI login session:
 | Case | Observe in the held Job |
 | --- | --- |
 | `archive-and-skill-install` | Verify double-`SHA256SUMS` + `compatibility.json` + ARM64 Mach-O extraction of `haeryong-0.1.0-darwin-arm64.tar.gz`, install `haeryong` + `use-haeryong` (`v1.2.0`, `data.skill_sha256` match) and `stack-diagram` (`v0.8.0`, 19 files) into guest roots, and verify Claude `19`-skill absolute-symlink and `not_installed` semantics. |
-| `global-and-version-inspection` | Run candidate `inspect_global_tools.py` (`.v13`, `--host agy` and `--host claude`) and `inspect_versions.py`, verifying Haeryong envelope parsing (`data.binary`, `data.skill_sha256`), `stack-diagram` 19-file + Python/Playwright diagnostics, and report-only external skill size diagnostics. |
-| `status-runtime-and-repo-setup` | Apply approved `aquarium-status` managed runtime update in the guest, submit scoped `haeryong` and `stack-diagram` setup records against the fixture repository, and run `inspect_tools.py` (`.v29`) with `--include-haeryong --haeryong-profile <isolated-profile>`. |
+| `global-and-version-inspection` | Run candidate `inspect_global_tools.py` (`.v13`, `--host <selected-host>` plus AGY and Claude layout checks, once per distinct host) and `inspect_versions.py`, verifying Haeryong envelope parsing (`data.binary`, `data.skill_sha256`), `stack-diagram` 19-file + Python/Playwright diagnostics, and report-only external skill size diagnostics. |
+| `status-runtime-and-repo-setup` | Apply approved `aquarium-status` managed runtime update in the guest, submit scoped `haeryong` and `stack-diagram` setup records against the fixture repository, and run `inspect_tools.py` (`.v29`) with `--host <selected-host> --include-haeryong --haeryong-profile <isolated-profile>`. |
 | `headless-daemon-and-pairing` | Initialize an isolated profile, mode-`0700` data/client dirs, and ephemeral port; launch foreground `haeryong daemon run` over SSH; execute synchronous `auth connect` (`state: "pending"`, `pairing_id`/`code`) -> `auth pairings` (`pairing_id`) -> `auth approve <pairing_id>` (exact 4-field JSON stdin intent) -> second `auth connect` (`connected: true`). |
-| `local-non-ai-drafts-smoke` | Verify `haeryong v0.1.0` `status --profile <isolated-profile> --data-dir <dir> --client-dir <dir> --json` reports `provider.enabled: false`, `provider.reason: ai_disabled`, and `scheduler.available: false` (plus `features.drafts: true` when `features` is present, or via `authoring` + `drafts` proof under AI OFF); run `projects register` -> `authoring open --project <project_id>` -> `authoring submit --input <open.json> --name <title> --document-purpose plan` -> `drafts list` (matching returned `draft.draft_id`) -> `authoring release --input <submit.json>`; stop the foreground daemon cleanly and verify process exit. |
+| `local-non-ai-drafts-smoke` | Verify `haeryong v0.1.0` `status --profile <isolated-profile> --data-dir <dir> --client-dir <dir> --json` reports `provider.enabled: false`, `provider.reason: ai_disabled`, and `scheduler.available: false` (plus `features.drafts: true` when `features` is present, or via `authoring` + `drafts` proof under AI OFF); have the selected native agent use `use-haeryong` to run `projects register` -> `authoring open --project <project_id>` -> `authoring submit --input <open.json> --name <title> --document-purpose plan` -> `drafts list` (matching returned `draft.draft_id`) -> `authoring release --input <submit.json>`; pin the native turn and matching `execution.draft_id` under `native-draft-turn`, then stop the foreground daemon cleanly and verify process exit. |
 | `zero-drift-restoration` | Remove temporary `haeryong` binary, `use-haeryong` / `stack-diagram` guest skills, Claude symlinks, isolated profile/data dir, and candidate plugin/runtime updates; verify exact zero-drift restoration against the baseline inventory. |
 
 For each case, use its
@@ -86,7 +93,7 @@ and store exact native originals under `results/haeryong-adoption/originals/`.
 
 ## Phases
 
-1. `prepare` (automatic): verifies the primary AGY host binary, released
+1. `prepare` (automatic): checks the selected CLI, unpacks its sealed package, records the released
    Aquarium baseline, baseline Haeryong/`stack-diagram` surfaces, and seeds
    `fixtures/haeryong-adoption/released`.
 2. `released-baseline`: verifies the original baseline capture

@@ -319,13 +319,22 @@ outcome, evidence completeness, native cleanup, consumer cleanup and manual
 observations remain separate.
 
 `SUITE=all` selects aggregate-eligible suites alphabetically in their first
-declared mode, regardless of `MODE` (omitting explicit manual `four-host-qualification`,
+declared mode, regardless of `MODE` (omitting explicit manual `single-host-qualification`, `four-host-qualification`,
 `haeryong-adoption`, `squad-channel`, `herdr-runtimes`, and `mulgae-adoption`). A nonzero result skips later suites.
-Select `four-host-qualification`, `haeryong-adoption`, `squad-channel`, `herdr-runtimes` or `mulgae-adoption` by name in manual mode.
+Select `single-host-qualification`, `four-host-qualification`, `haeryong-adoption`, `squad-channel`, `herdr-runtimes` or `mulgae-adoption` by name in manual mode.
 `haeryong-adoption` requires an explicit matching released baseline profile (`AQUARIUM_VM_BASELINE_PROFILE`) and the host-sealed release input directory `AQUARIUM_VM_HAERYONG_ADOPTION_INPUT`; the suite verifies official Haeryong `v0.1.0` double-`SHA256SUMS` + `compatibility.json` + `stack-diagram` `v0.8.0` 19-file tree, runs foreground `haeryong daemon run` over headless SSH with headless CLI pairing and non-AI `features.drafts` smoke, checks scoped `aquarium-status` recording, and verifies zero-drift restoration (see [Haeryong adoption scenario](tests/vm/recipes/scenarios/haeryong-adoption.md)).
-Primary guest execution defaults to `AQUARIUM_GUEST_HOST=agy` (`AQUARIUM_GUEST_AGY`, optional
-`AQUARIUM_GUEST_{CLAUDE,CODEX,ZCODE}`, using `[features].hooks` on Codex); the 3 host-neutral
-probes (`guard-failure-probe`, `immutability-probe`, `vm-blocked-probe`) require zero host CLIs.
+
+For development, select [single-host qualification](tests/vm/recipes/scenarios/single-host-qualification.md)
+or [Haeryong adoption](tests/vm/recipes/scenarios/haeryong-adoption.md) with
+`MODE=manual` and a matching released baseline. In the private `GUEST_CONTEXT`,
+set `guest_host` to `agy` (default), `claude`, `codex` or `zcode` and supply
+its `guest_<host>` executable. The implementing CLI is independent of that choice.
+Both suites require actual authenticated native turn evidence on the chosen
+host. Haeryong keeps its own AI disabled. The operator verifies the native work,
+while local tests check the evidence and restore logic using synthetic inputs.
+Record every live combination separately. Neither suite replaces the four-host
+or release gate. The three host-neutral probes (`guard-failure-probe`,
+`immutability-probe`, `vm-blocked-probe`) require no host CLI.
 Select explicit suites for a passing batch and retain deliberate failures or
 unobserved cases. Offline unit tests exercise the wrapper, sealing, recipes and
 queue/probe classification with native-envelope fakes, without a controller, VM,

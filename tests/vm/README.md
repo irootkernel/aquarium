@@ -774,11 +774,16 @@ with doctor before submission and whose blocker Haepari recorded natively.
 `GUEST_CONTEXT` is mandatory for a live submission and carries only
 machine-local values that never enter tracked files: the expected guest UUID,
 guest home and `PATH`, the uv-managed Python 3.14 interpreter path,
-the driver interpreter chosen at the J-0 gate, optional `guest_host` (defaulting
-to `"agy"`, accepting `"agy"` or `"codex"`), the active primary host binary
-(`guest_agy` when `guest_host="agy"`, or `guest_codex` when `guest_host="codex"`),
-Podway and marketplace paths, and optional `guest_claude`, `guest_codex`,
-`guest_zcode` (all four host binaries required for `SUITE=four-host-qualification`).
+the driver interpreter chosen at the J-0 gate, Podway and marketplace paths,
+and the chosen guest CLI. The default `guest_host` is `agy`. The ordinary
+primary choices are `agy` and `codex`. For
+[single-host qualification](recipes/scenarios/single-host-qualification.md)
+and [Haeryong adoption](recipes/scenarios/haeryong-adoption.md) select any
+of `agy`, `claude`, `codex`, `zcode` and provide only its `guest_<host>` path.
+These two explicit manual Jobs require a clean committed candidate, a matching
+released baseline and evidence from the selected AI. The guest CLI can differ
+from the developer's CLI. A missing login or blocked desktop session cannot be
+replaced by another host's result. `four-host-qualification` still requires all four.
 A tracked example shape is
 `{"schema": "aquarium.vm-guest-context/v1", "expected_guest_uuid": "<uuid>",
 "guest_home": "<absolute>", "guest_path": "<absolute PATH>",
@@ -787,7 +792,7 @@ A tracked example shape is
 "guest_marketplace_name": "<name>"}` (with `"guest_codex"` replacing/supplementing
 `"guest_agy"` when `guest_host="codex"`).
 
-The declared suites are `baseline`, `install`, `upgrade` (which carries the
+The original managed suites include `baseline`, `install`, `upgrade` (which carries the
 existing-behavior oracle, fixture gate and restart checks inside its
 post-upgrade assertions), `migration-failure`, `manual-hold` (a minimal
 offline hold carrying the manual-path demonstrations, including the

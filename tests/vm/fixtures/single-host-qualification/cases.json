@@ -1,0 +1,27 @@
+{
+  "schema": "aquarium.single-host-qualification-cases/v1",
+  "cases": {
+    "installation-discovery": [
+      "candidate-installed",
+      "skill-discovered"
+    ],
+    "commit-gate-enforcement": [
+      "ungated-denied",
+      "gated-allowed"
+    ],
+    "direct-execution": [
+      "native-skill-turn"
+    ],
+    "delegated-execution": [
+      "native-child-turn"
+    ],
+    "zero-drift-restoration": [
+      "prior-registration-restored",
+      "inventory-matched"
+    ]
+  },
+  "fixture": {
+    "docs/roadmap/README.md": "# Roadmap\n\n## Status Definitions\n\n- Planned: Approved work that has yet to start.\n- In Progress: Work currently underway.\n- Completed: Accepted work with its completion evidence.\n\n## Epic Summary\n\n| Epic | Title | Status |\n| --- | --- | --- |\n| EPIC-001 | [Single-host smoke](#epic-001-single-host-smoke) | Planned |\n\n## EPIC-001: Single-host smoke\n\nStatus: Planned\n\nSingle-host qualification fixture.\n\n| Task | Scope | Status |\n| --- | --- | --- |\n| TASK-001 | Single-host direct and delegated verification | Planned |\n",
+    "checks.json": "{\n  \"authorized_delta\": [\n    \"docs/roadmap/README.md\"\n  ]\n}\n"
+  }
+}

@@ -294,12 +294,13 @@ TreeDigestError = _TREE_DIGEST.TreeDigestError
 MULGAE = _load_recipe_module("mulgae_payload")
 HERDR_RUNTIMES = _load_recipe_module("herdr_runtimes")
 HAERYONG = _load_recipe_module("haeryong_adoption")
+SELECTED_HOST = _load_recipe_module("selected_host")
 tree_sha256 = _TREE_DIGEST.tree_sha256
 _PROFILE_VALIDATOR = _load_profile_validator()
 skill_tree_digest_from_directory = _PROFILE_VALIDATOR.tree_digest_from_directory
 
 
-def load_guest_context(path: Path) -> dict[str, str]:
+def load_guest_context(path: Path, *, suite: str | None = None) -> dict[str, str]:
     try:
         context = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -316,14 +317,38 @@ def load_guest_context(path: Path) -> dict[str, str]:
         if not context[field].startswith("/"):
             raise BundleError(f"guest context {field} must be absolute")
     host = context.get("guest_host", "agy")
-    if not isinstance(host, str) or host not in PRIMARY_GUEST_HOSTS:
+    selectable = suite in SELECTED_HOST.SUITES
+    allowed = SUPPORTED_GUEST_HOSTS if selectable else PRIMARY_GUEST_HOSTS
+    if not isinstance(host, str) or host not in allowed:
         raise BundleError(
-            "guest context guest_host must be one of: "
-            + ", ".join(PRIMARY_GUEST_HOSTS)
-            + " (Claude and ZCode are qualified via four-host-qualification)"
+            "guest context guest_host must be one of: " + ", ".join(allowed)
         )
     context["guest_host"] = host
+    for cfg_host, cfg_env in SELECTED_HOST.CONFIG_ENV.items():
+        field = "guest_" + cfg_env.lower()
+        if not selectable or cfg_host != host:
+            context.pop(field, None)
+            continue
+        if field not in context or context[field] is None:
+            context.pop(field, None)
+            continue
+        home = Path(context["guest_home"])
+        value = context[field]
+        if (
+            not isinstance(value, str)
+            or value.strip() != value
+            or not Path(value).is_relative_to(home)
+            or Path(value) == home
+            or ".." in Path(value).parts
+        ):
+            raise BundleError(
+                f"guest context {field} must be an absolute directory inside guest_home"
+            )
+        context[field] = str(Path(value))
     for field in HOST_BINARY_FIELDS.values():
+        if selectable and field != HOST_BINARY_FIELDS[host]:
+            context.pop(field, None)
+            continue
         if field in context and context[field] is not None:
             value = context[field]
             if not isinstance(value, str) or not value or not value.startswith("/"):
@@ -1151,7 +1176,8 @@ def build_bundle(
     use_herdr_zcode_source: str | None = None,
     haeryong_adoption_input: str | Path | None = None,
 ) -> dict[str, Any]:
-    context = load_guest_context(context_path)
+    context = load_guest_context(context_path, suite=suites_selection)
+    selectable = suites_selection in SELECTED_HOST.SUITES
     declarations = load_suites()
     suite_map = declarations["suites"]
     # Explicit manual qualification suites are excluded from SUITE=all.
@@ -1163,7 +1189,7 @@ def build_bundle(
                 MULGAE.SUITE,
                 HERDR_RUNTIMES.SUITE,
                 FOUR_HOST_SUITE,
-                HAERYONG_ADOPTION_SUITE,
+                *SELECTED_HOST.SUITES,
             }
         )
         if suites_selection == "all"
@@ -1193,6 +1219,10 @@ def build_bundle(
             raise BundleError(
                 f"guest context field {active_field} is required for guest_host={context['guest_host']}"
             )
+    if suites_selection == SELECTED_HOST.SUITE and baseline_profile is None:
+        raise BundleError(
+            "single-host-qualification requires a matching released baseline profile"
+        )
     mulgae_selected = MULGAE.SUITE in names
     if mulgae_selected:
         if baseline_profile is None or not mulgae_adoption_input:
@@ -1214,10 +1244,6 @@ def build_bundle(
     haeryong_selected = HAERYONG_ADOPTION_SUITE in names
     haeryong_source: Path | None = None
     if haeryong_selected:
-        if context["guest_host"] != "agy":
-            raise BundleError(
-                f"haeryong-adoption requires guest_host=agy, got {context['guest_host']}"
-            )
         if baseline_profile is None or not haeryong_adoption_input:
             raise BundleError(
                 "haeryong-adoption requires an explicit matching released baseline "
@@ -1241,7 +1267,7 @@ def build_bundle(
         MULGAE.SUITE,
         HERDR_RUNTIMES.SUITE,
         FOUR_HOST_SUITE,
-        HAERYONG_ADOPTION_SUITE,
+        *SELECTED_HOST.SUITES,
     } & set(names)
     exact_harness = bool(exact_suites)
     status = ("status", "--porcelain=v1")
@@ -1364,14 +1390,15 @@ def build_bundle(
         )
     manifest = artifact_manifest
     host_artifact_files: list[str] = []
-    required_hosts = (
-        SUPPORTED_GUEST_HOSTS
-        if four_host_selected
-        else ("agy",)
-        if context["guest_host"] == "agy"
+    if four_host_selected:
+        required_hosts = SUPPORTED_GUEST_HOSTS
+    elif selectable or (
+        context["guest_host"] == "agy"
         and any(name not in HOST_NEUTRAL_SUITES for name in names)
-        else ()
-    )
+    ):
+        required_hosts = (context["guest_host"],)
+    else:
+        required_hosts = ()
     if artifact_dir is None:
         scratch = run_dir / "scratch"
         output = run_dir / "build-output"
@@ -1398,7 +1425,7 @@ def build_bundle(
             label = (
                 "four-host-qualification requires sealed host-artifacts for all four hosts"
                 if four_host_selected
-                else "guest_host=agy requires sealed host-artifacts for agy"
+                else f"guest_host={context['guest_host']} requires sealed host-artifacts for {context['guest_host']}"
             )
             if not host_artifacts_src.is_dir():
                 raise BundleError(label)
@@ -1665,6 +1692,12 @@ def build_bundle(
         "harness_tree_sha256": harness_tree,
         "fixture_requirements": lock_relative,
     }
+    config_env = None
+    if selectable:
+        inputs["requested_host"] = context["guest_host"]
+        config_env = SELECTED_HOST.CONFIG_ENV.get(context["guest_host"])
+        if config_env and "guest_" + config_env.lower() in context:
+            inputs["config_root"] = context["guest_" + config_env.lower()]
     if sealed_host_digests:
         if isinstance(manifest.get("host_artifacts"), dict):
             inputs["host_artifacts"] = {
@@ -1717,6 +1750,8 @@ def build_bundle(
     inventory_digest = tree_sha256(bundle, selected)
 
     common_env: dict[str, str] = {}
+    if config_env and "config_root" in inputs:
+        common_env[config_env] = inputs["config_root"]
     for key, value in declarations["common_env"].items():
         token = re.fullmatch(r"\{([a-z_]+)\}", value)
         if (
