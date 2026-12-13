@@ -79,14 +79,14 @@ identities are preserved. No incompatible shape change is introduced. See
 | `release-handler/scripts/inspect_release_notes.py` | Repository, expected version, and release baseline | `aquarium-release-notes-inspection/v1` | Inventories cumulative release-note enrollment and candidate delta |
 | `release-qa/scripts/manage_release_qa.py` | Versioned full-pass, preparation, admission, or finish JSON | `aquarium-release-qa-confirmation-record/v3`, `aquarium-release-qa-confirmation-manifest/v3`, `aquarium-release-qa-confirmation-claim/v2`, `aquarium-release-qa-confirmation-settlement-admission/v1`, or `aquarium-release-qa-confirmation-result/v2` | Creates immutable QA matrices, binds exact remediation and finding-to-scenario coverage, admits one digest-bound settlement per claim, and persists one immutable terminal result |
 | `release-handler/scripts/inspect_publication_state.py` | `aquarium-release-publication-observation/v5` JSON on standard input | `aquarium-release-publication-state/v5` | Checks the repository-resolved expected title, local main, both remote ancestry relations, tag, stable hosted Release, and exact or approved QA-neutral binding; a proven remote descendant can finish publication at the original release SHA |
-| `tests/verify_podway_compatibility.py` | Official v0.2.19 `PODWAY_BIN` selected by Make in a disposable physical Git checkout | `aquarium-podway-compatibility.v12` | Runs the single Direct CLI in at most four disposable Git fixtures, binds source/manifest/CLI and Aquarium identities, preserves the full five-Procedure correction and lifecycle scenario inventory, and verifies generation-2 lifecycle templates, stale start fences and archival replay, citation diagnostics, declaration rejection, workspace/session outcome recovery, legacy/writer refusal and reset, and fenced workspace removal with already-absent readback |
+| `tests/verify_podway_compatibility.py` | Official Podway `PODWAY_BIN` (`v0.2.20` target once `TASK-280` upgrades the gate from `v0.2.19`) selected by Make in a disposable physical Git checkout | `aquarium-podway-compatibility.v12` | Runs the single Direct CLI in at most four disposable fixtures, binds source/manifest/CLI and Aquarium identities, preserves the full five-Procedure correction and lifecycle scenario inventory, and (for the `v0.2.20` cutover once `TASK-280` lands alongside `podway_runtime_qualification.py`) targets generation-2 lifecycle templates, Store 18 (`XREFS` `--context-ref`/`context show` and `DIRWS` standalone directory workspace guards), stale start fences and archival replay, citation diagnostics, declaration rejection, workspace/session outcome recovery, Store 1–17 / writer refusal and reset, and fenced workspace removal with already-absent readback |
 | `tests/vm/profiles/validate_profiles.py` | Explicit profile or inventory JSON paths | `aquarium.vm-profile-validation/v1` | Validates `aquarium.vm-profile/v1` component, capability, provenance, starting-state and cleanup contracts, and `aquarium.vm-inventory/v1` inventories; profile filenames confer no acceptance |
 | `tests/vm/host_wrapper.py` and `tests/vm/host_bundle.py` | Explicit host `make test-vm-host` parameters (`HAEPARI`, `RESOURCE`, `MODE`, `SUITE`, `RUN_DIR`, `GUEST_CONTEXT`) and environment | `aquarium.vm-host-run/v1` in `run.json`, `aquarium.vm-host-inputs/v1` in sealed `harness/inputs.json`, and `haepari.job/v2` specs | Seals committed plugin and prior-release artifacts, Git history, recipes, profiles and locked requirements; persists keys/specs before submission; reconnects to the same Job; emits stdout observations and verifies exported native and consumer results |
 | `tool-adoption/scripts/audit_tool_adoption.py` | `--repository <repo-root>`, `--tool <9-tools>`, optional `--mode baseline\|post-change`, `--base-ref <git-ref>`, `--previous-version <semver>`, `--previous-global-schema`, `--previous-local-schema` | `aquarium-tool-adoption-audit/v1` | Read-only, stdlib-only (`python3 -I -B`) fail-closed Aquarium ecosystem tool-adoption auditor with zero target imports, writes, bytecode, or network calls; reports `auditor_origin`, AST constants (`"unknown"` fallback), monotonic Roadmap IDs, and 8 objective consistency/budget/diff checks |
 
 The compatibility gate checks 23 unique YAML documents and 12 joined pairs,
-including five packaged bindings. It exercises the v0.2.19 scoped runtime in
-disposable fixtures. Follow [TESTING](../../TESTING.md#podway-v0219-adoption)
+including five packaged bindings. It targets the v0.2.20 scoped Store 18 runtime in
+disposable fixtures once `TASK-280` upgrades the executable gate and runtime qualifier from the current `v0.2.19` floor. Follow [TESTING](../../TESTING.md#podway-v0220-adoption)
 for runtime coverage and separate installed verification.
 
 The v11 compatibility result includes `agent_interaction`, `outcome_recovery` and `upgrade_scenarios` beside the retained lifecycle, correction-matrix and workspace-removal results. These are native disposable-fixture assertions, not installed skill acceptance.
@@ -146,7 +146,7 @@ contains `canonical_path`, `present` and `verification_scope: "presence_only"`.
 Unified `humanize-korean` uses `~/.agents/skills/humanize-korean` alongside the rest of the 19 trusted entries (linked under `$CLAUDE_CONFIG_DIR/skills/` on Claude Code whenever installed, with optional canonical skills reporting `not_installed` when absent from both roots and legacy copies migrated to `~/.aquarium/backups/`). Humanizer uses its sole active-home copy when present and otherwise the shared target. Other entries use `~/.agents/skills`. Repository tools retain their existing ownership boundaries.
 Podway `agent_skills` contains both entries, `agent_skill` aliases `use-podway`
 and `global_skill_readiness` checks both. Global `.v13` `tools.podway.paired_skills`
-verifies the fixed v0.2.19 file lists and hashes. The singular `paired_skill`
+verifies the fixed v0.2.20 file lists and hashes. The singular `paired_skill`
 retains the runtime skill view. Later supported CLI releases keep the same two
 pins.
 
@@ -263,29 +263,45 @@ outcomes hold as `outcome-unknown`.
 
 `podway --contract-generation 2 version --json` reports flat version inventory.
 `podway --contract-generation 2 --json version --identity` supplies the
-structured version-result v2 and writer manifest. Gen2 `observe` returns
-`podway.observation-result/v8` and its supported wrapped mutations use
-`podway.mutation-observation-result/v2`. Setup status uses observation v7 or
-scoped compact/verbose v1. Start, cursor changes and authoring report
-`podway.successor-session-start-result/v1`,
+structured version-result v2 and writer manifest (`podway.contract-manifest/v2`,
+digest `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`
+at `v0.2.20`), and `--json version --read-schemas` returns
+`podway.read-profile-result/v1` (advertising `(route: "session.context", command: "context show")`
+for `XREFS`). Workspace routes accept global `--workspace <absolute-root>`
+(`--worktree <absolute-root>` remains a mutually exclusive Git-worktree alias;
+static routes reject both). Gen2 `observe` returns `podway.observation-result/v8`
+and its supported wrapped mutations use `podway.mutation-observation-result/v2`.
+Setup status uses observation v7 or scoped compact/verbose v1. Start, cursor
+changes and authoring report `podway.successor-session-start-result/v1`,
 `podway.successor-cursor-mutation-result/v1` and
-`podway.successor-authoring-result/v1` where applicable. Use `--if-cursor`
-for current cursor-fenced argv. Atomic recording and assessment take
+`podway.successor-authoring-result/v1` where applicable. Use `--if-cursor` for
+current cursor-fenced argv. Atomic recording and assessment take
 `podway.scoped-item-record-many-input/v1` and
 `podway.scoped-criterion-assessment-input/v1` with the scoped stdin context.
 
 `evidence read --source <node|@plan|@execution-result> --item <id>` returns
-`podway.scoped-evidence-read-result/v1` under Gen2 JSON in the exact worktree.
+`podway.scoped-evidence-read-result/v1` under Gen2 JSON in the exact workspace.
 Check consumer, source attempt, session and item revisions and digest before
 composing pages. On a stale token, re-observe and restart.
 
-Podway v0.2.19 `init` omits `default_preset`. `start --procedure` and
-`procedure preview` accept contained absolute paths. The minimal
-`procedure scaffold --template minimal` emits `custom-procedure-v3`
-with a distinct digest. Human `status` and `next` summarize guidance, while
-automation uses machine output. Read the original expected/actual digest and
-refresh recipes in dry-run `podway.procedure-digest-mismatch-details/v3`.
-The v0.2.19 compatibility gate exercises these behaviors in disposable fixtures.
+Podway v0.2.20 (Store 18) `init` omits `default_preset`, and opt-in standalone
+non-Git directory workspaces use `init --workspace-kind directory --workspace <PATH>`
+writing closed `podway.workspace/v4` (`workspace_kind: directory`) strictly
+outside any enclosing `.git` tree and `/` with pre-canonicalization symlink-leaf
+refusal (`WORKSPACE_PATH_UNSAFE`, exit 5), kind-tagged maintenance markers
+(`podway.workspace-maintenance-details/v2`), Git-only `publication_lock`, and
+`$use-podway`-only `workspace remove`. `start --context-ref` and bounded ambient
+`AQUARIUM_CONTEXT` record attribution-only correlation refs outside request
+digests, journals, templates, and prompts; write-free `context show` returns
+`podway.session-context-result/v1` for observers only. Store 18 refuses Store
+1–17 with `LEGACY_RUNTIME_STATE_UNSUPPORTED` (`v4` details, exit 5) without
+auto-migration. `start --procedure` and `procedure preview` accept contained
+absolute paths. The minimal `procedure scaffold --template minimal` emits
+`custom-procedure-v3` with a distinct digest. Human `status` and `next`
+summarize guidance, while automation uses machine output. Read the original
+expected/actual digest and refresh recipes in dry-run
+`podway.procedure-digest-mismatch-details/v3`. The v0.2.20 compatibility gate
+exercises these behaviors in disposable fixtures.
 
 ## Selected Podway CLI contract
 

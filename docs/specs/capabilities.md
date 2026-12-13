@@ -112,11 +112,14 @@ Release QA has a full mode and a bounded confirmation mode. Any substantive cand
 The current implementation keeps Dolgorae optional for explicitly delegated native operations and runs Aquarium Subagent Review with three host-native base reviewers plus conditional UI expertise and no Dolgorae operation.
 It routes Herdr Review directly to the user-selected reviewer in the current worktree and provides standalone Mulgae, Independent and Herdr Review.
 It accepts host-scoped Ouroboros inspection across `--host agy|claude|codex|zcode` (`uvx --from 'ouroboros-ai[mcp]'`, Claude cross-scope MCP dedup, upstream AGY/ZCode single-config transparency alongside isolated Codex homes), avoids redundant host artifact refresh, generalizes release QA confirmation matrices, and permits QA of a clean local main candidate ahead of remote main.
-Stable Podway v0.2.19 or newer on Apple Silicon uses Store 16, scoped Gen2,
-and exact Procedure v3 Base plus Execution Group v1 bindings for active work.
-Both fixed upstream skill trees are managed by global setup. Preserve the explicit
-opt-out route. Compatible original releases settle old sessions and native
-`use-podway` owns separately approved reset.
+Stable Podway v0.2.20 or newer on Apple Silicon uses Store 18 (`XREFS` session
+correlation refs and `DIRWS` opt-in standalone non-Git directory workspaces
+under `podway.workspace/v4` with global `--workspace`), scoped Gen2, and exact
+Procedure v3 Base plus Execution Group v1 bindings for active work. Both fixed
+v0.2.20 upstream skill trees are managed by global setup. Preserve the explicit
+opt-out route. Compatible original releases settle old sessions (Store 18
+refuses Stores 1–17 without automatic migration), and native `use-podway` owns
+separately approved reset and exact-workspace `workspace remove`.
 Stable Sorage `v0.1.6` through `v0.1.x` on Apple Silicon pairs `use-sorage`,
 `start-exchange`, and `join-exchange` (59-tool MCP, one-way `schema 12/16` to
 `17` and `format 4` to `5 notices` upgrade with mandatory matching-prior-binary

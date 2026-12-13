@@ -23,8 +23,11 @@ An Aquarium workflow is an instruction-driven state machine executed by the acti
 ## Procedure-Backed Lifecycles
 
 Aquarium admits an exact v3 Base, Execution Group v1 and v3 binding for the
-selected entrypoint, route and Store 16 worktree. The immutable Base owns the
-Anchor, approvals, approved application, commit gates and terminal proof.
+selected entrypoint, route, and Store 18 workspace (default Git worktree or
+explicitly opted-in standalone non-Git directory workspace under
+`podway.workspace/v4` via global `--workspace <PATH>`, with optional
+attribution-only `XREFS` `--context-ref` on `start`). The immutable Base owns
+the Anchor, approvals, approved application, commit gates and terminal proof.
 The Coordinator with the current cursor activates the qualified Group, checks
 independent results and returns its terminal items to the Base. An authorized
 replan returns to the Anchor and retains predecessor work and review authority.
@@ -33,7 +36,7 @@ authority before rework. See the
 [regression and receipt contract](../../plugins/aquarium/references/adaptive-execution.md#design-regression)
 for exact recovery. Release handler remains `procedure: null`.
 
-Podway activation is repository-local runtime state. A Procedure file in this plugin proves only the source that Aquarium can install; it does not prove installation, activation, session state, or downstream execution in another repository.
+Podway activation is workspace-local runtime state. A Procedure file in this plugin proves only the source that Aquarium can install; it does not prove installation, activation, session state, or downstream execution in another repository or standalone directory workspace.
 
 ## Leaf Handoffs
 

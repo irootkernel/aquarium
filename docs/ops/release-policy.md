@@ -16,17 +16,19 @@ Before either mode, inspect the worktree, the local and remote `main` commits, t
 
 The Podway compatibility gate below belongs to release preparation. A development commit or amendment does not start or restart it. An explicit compatibility check request may invoke it outside a release.
 
-For the v0.1.24 Podway cutover, verify the official v0.2.19 Apple Silicon
-archive and checksum, provenance, extracted executable, release source and
-manifest identity. Run the exact-artifact gate in a disposable physical Git
-checkout under `/tmp` with no live `.podway/runtime/`. Use a physical absolute
-`PODWAY_BIN` for the extracted executable. The active
-`aquarium-podway-compatibility.v12` gate qualifies the v3 definitions and
-disposable Store 16 runtime before release QA. Provision the checkout's local
-`.venv` offline using verified dependency bytes and run from that checkout:
+For the v0.1.24 Podway cutover, verify the official v0.2.20 Apple Silicon
+archive and checksum, provenance, extracted executable, release source
+(`d323777460080b2a31f52cf3cbf589067d5f7b78`) and manifest identity
+(`sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`). Run
+the exact-artifact gate in a disposable physical Git checkout under `/tmp` with
+no live `.podway/runtime/`. Use a physical absolute `PODWAY_BIN` for the
+extracted executable. Once `TASK-280` upgrades `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` from the current `v0.2.19` floor, this gate qualifies the v3 definitions and disposable Store 18 runtime (including Store
+1–17 refusal, `XREFS`, and `DIRWS`) before release QA. Provision the checkout's
+local `.venv` offline using verified dependency bytes and run from that
+checkout:
 
 ```bash
-PODWAY_BIN=<absolute-path-to-extracted-v0.2.19-podway> make test-podway-compat
+PODWAY_BIN=<absolute-path-to-extracted-v0.2.20-podway> make test-podway-compat
 ```
 
 The configured Gaori command wraps that target with a repository-owned
@@ -47,7 +49,7 @@ Complete applicable functional verification during development, before release p
 
 Release QA keeps its offline disposable-scenario contract. After it passes, Aquarium's managed installed-VM gate uses `make test-vm-host` with `SUITE=release-acceptance` and `MODE=manual`, the selected shared `HAEPARI_HOME` and registered `utm-macos` resource. Under the four-host unification cutover (`EPIC-052`), managed VM execution defaults to AGY primary (`AQUARIUM_GUEST_HOST=agy`); `AQUARIUM_VM_BASELINE_PROFILE` must pin the guest `agy` component alongside `aquarium-plugin`, `codex`, and `podway` (including when bridging from a pre-AGY baseline such as `v0.1.23`). When a candidate modifies cross-host packaging, hooks, or host-runtime contracts, also run the optional `SUITE=four-host-qualification MODE=manual` gate under explicit VM-test authority. TASK-090 qualified the managed host-submission path against its exact installed candidate. Each release still requires its own exact-candidate VM result and final distribution identity checks. The [VM guide](../../tests/vm/README.md#host-submitted-managed-vm-suites) and [operations runbook](haepari-vm-verification.md) own invocation and recovery.
 
-One Job holds the VM from baseline observation through candidate installation, manual cases, evidence staging, verified consumer cleanup, revision-fenced manual completion and native collection/cleanup. Observe meaningful state under the released combination before upgrading. Verify preservation, separately authorized runtime and managed-file updates, fresh native skill discovery, and actual Task/Epic handler startup with initial Executor/Evaluator progression plus bounded release-handler plan readiness, stopping before its settlement commit, pre-QA checks, QA or publication. Retain original case evidence and the declared final consumer inventory. The dedicated test VM retains the tested Aquarium candidate, official Podway v0.2.19 CLI, both exact v0.2.19 skill trees and approved candidate status runtime; consumer cleanup settles run-owned temporary effects and verifies that upgraded state rather than reinstalling the prior release. Supply the sealed `AQUARIUM_VM_PODWAY_RELEASE` input and, for an authentic v0.2.17 baseline, `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`; use fresh Gen2 Store 16 workspaces with Procedure v3 Base and Group v1 while retaining original Store 15 fixtures and session evidence. Rehearse original-writer settlement and separately approved discard or managed update only in the dedicated VM. Master verifies actual skill discovery, readiness and workflow behavior separately. Bind the result to the exact committed pre-metadata candidate and installed combination. In light mode, prior test confirmation must cover this SHA; in full mode, complete the gate before changing version metadata.
+One Job holds the VM from baseline observation through candidate installation, manual cases, evidence staging, verified consumer cleanup, revision-fenced manual completion and native collection/cleanup. Observe meaningful state under the released combination before upgrading. Verify preservation, separately authorized runtime and managed-file updates, fresh native skill discovery, and actual Task/Epic handler startup with initial Executor/Evaluator progression plus bounded release-handler plan readiness, stopping before its settlement commit, pre-QA checks, QA or publication. Retain original case evidence and the declared final consumer inventory. The dedicated test VM retains the tested Aquarium candidate, official Podway v0.2.20 CLI, both exact v0.2.20 skill trees and approved candidate status runtime; consumer cleanup settles run-owned temporary effects and verifies that upgraded state rather than reinstalling the prior release. Supply the sealed `AQUARIUM_VM_PODWAY_RELEASE` input and, for an authentic v0.2.17 baseline, `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`; use fresh Gen2 Store 18 workspaces with Procedure v3 Base and Group v1 while retaining original Store 15 fixtures and session evidence. Rehearse original-writer settlement and separately approved discard or managed update only in the dedicated VM. Master verifies actual skill discovery, readiness and workflow behavior separately. Bind the result to the exact committed pre-metadata candidate and installed combination. In light mode, prior test confirmation must cover this SHA; in full mode, complete the gate before changing version metadata.
 
 Before publication, apply the [final distribution identity contract](../../plugins/aquarium/references/haepari-integration.md#final-distribution-identity): reconcile the release payload with the tested candidate, allowing only its declared manifest-version stamp difference; changed binary, skill or other payload bytes require renewed installed verification. The selected local release gate and publication observations still verify their own metadata and commit/ref claims. Do not publish with a failed or missing required result.
 

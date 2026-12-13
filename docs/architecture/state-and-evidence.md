@@ -8,7 +8,7 @@ Aquarium deliberately keeps several authority planes separate. A value observed 
 | --- | --- | --- |
 | Product and workflow contract | Manifest, skill, reference, Procedure source, and tests | What the shipped plugin declares and checks |
 | Delivery planning | Canonical roadmap, TODO, and deferred-feedback owners | Adopted identity, status, ordering, and remaining work |
-| Procedure runtime | Podway repository-local state | Immutable Base, selected Group and retained history, current scoped cursor and native receipts |
+| Procedure runtime | Podway workspace-local state (Git worktree or opt-in standalone non-Git directory workspace) | Immutable Base, selected Group and retained history, current scoped cursor, attribution-only `XREFS` refs, and native receipts |
 | Source control | Git objects, refs, index, and worktree | Exact content identity and repository mutation state |
 | Host goal / task state | Host-managed goal lifecycle | The current conversational objective and completion status |
 | External tool runtime | The invoked tool | Tool-specific run, review, test, terminal, or session evidence |
@@ -23,7 +23,13 @@ for the active cursor. Retain predecessor records, independent verdicts and
 original effect receipts while verifying their current applicability. Podway
 records caller claims. Reviewers, Git and actual user decisions remain
 independent authorities. The Coordinator verifies settlement and readback
-before progression. A receipt proves only its exact effect and target.
+before progression. A receipt proves only its exact effect and target. Under
+Podway `v0.2.20` (Store 18), `XREFS` session correlation refs (`--context-ref`,
+bounded ambient `AQUARIUM_CONTEXT`, and observer-only write-free `context show`)
+remain host-only attribution hints outside request digests, journals, prompts,
+and tracked documentation, while opted-in standalone non-Git `DIRWS` workspaces
+keep `.podway/` isolated outside any `.git` tree without creating synthetic Git
+state.
 
 - Contract evidence shows that source, schemas, validators, or tests define a behavior.
 - Development evidence shows that a local candidate passed a bounded check.

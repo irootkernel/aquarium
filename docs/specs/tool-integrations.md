@@ -14,7 +14,7 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | herdr-zcode | User-global ZCode terminal executor | Stable `>=v0.2.0` | Node ≥20 and npm for installation. ZCode Desktop ≥3.18.2 for ZCode reviews | CLI, Desktop, npm prerequisites and paired skill have independent observations. Herdr Core (`hc`) remains upstream-owned |
 | Gaori | Runs existing checks and compresses their output | Stable `v0.1.20` through `v0.2.x` | Repository tester schema v2 when configured | Child exit status is pass/fail authority; parser and summary quality do not create a gate |
 | Sorage | Brokers local Handoffs, Project Memos, Channels, and cross-project Exchanges | Stable `v0.1.6` through `v0.1.x` | Native Apple Silicon macOS; matching optional `use-sorage`, `start-exchange`, and `join-exchange` skills | CLI, initialization, Vault health, Project binding, per-skill readiness, ignore state, and broker authority remain distinct |
-| Podway | Records Git-backed workflow goals, transitions, handoffs, and session lifecycle | Stable `>=v0.2.19`, no upper bound | Native Apple Silicon macOS; single Direct CLI | CLI identity, workspace, managed Procedures, current session, and optional skill are separate readiness axes |
+| Podway | Records Git-backed and opt-in standalone non-Git directory workflow goals, transitions, handoffs, and session lifecycle | Stable `>=v0.2.20`, no upper bound | Native Apple Silicon macOS; single Direct CLI | CLI identity, workspace (`git_worktree` or opt-in `directory`), managed Procedures, current session, and optional skill are separate readiness axes |
 | Ouroboros | Supplies interview, PM, Seed, and QA leaves for explicit design workflows | Stable `>=0.51.1` | Existing `uv`; exact package version for installation | CLI, Codex-home rules/skills (`--host codex`) vs host-scoped MCP (`--host agy|claude|zcode`) under `tools.ouroboros`, MCP runtime, effective registration, and live exposure are independent |
 | Lora / Lore | Supplies `lore-commits` and `lore-query` skills | Latest stable tag, or disclosed full `main` SHA when no stable tag exists | Detached exact checkout and user-global `~/.agents/skills/` installation | Complete source and target trees must match; `lore-setup` is intentionally not installed |
 | Deslop | Supplies task refinement cleanup | No release line; disclosed full current upstream SHA | Detached Cursor Team Kit checkout, npm, and preserved MIT license | Only upstream `deslop` is installed; Aquarium does not vendor or customize it |
@@ -105,25 +105,32 @@ Under `HND-027`, fresh Handoffs where the resolved registered sender Project UUI
 
 ## Podway Readiness
 
-Support stable Podway `>=v0.2.19` without an upper bound on native Apple Silicon
+Support stable Podway `>=v0.2.20` without an upper bound on native Apple Silicon
 macOS. Global setup verifies the exact `use-podway` and `create-podway-procedure`
-trees pinned to the v0.2.19 commit in the [catalog](../../plugins/aquarium/references/tool-catalog.md#podway).
+trees pinned to the v0.2.20 commit (`d323777460080b2a31f52cf3cbf589067d5f7b78`) in the [catalog](../../plugins/aquarium/references/tool-catalog.md#podway).
 The pins stay fixed across supported CLI versions. Repository setup verifies
 canonical presence, Store health and five managed pairs. The exact selected
 pair can be qualified independently of aggregate readiness.
 
-Use Gen2 observe v8 for live runtime and v7 or scoped status v1 for setup.
-Store 16 refuses Stores 1–15 and the v0.2.18 writer without migration.
-Continue old sessions with the compatible original writer. Upgrading the
-CLI and paired skills, authoring, updating managed pairs and resetting
-runtime state have separate owners and approvals.
+Use Gen2 observe v8 for live runtime and v7 or scoped status v1 for setup,
+selecting workspace targets with global `--workspace <PATH>` (retaining
+`--worktree <PATH>` as a mutually exclusive Git-worktree alias). Store 18
+(`XREFS` generation 17 plus `DIRWS` generation 18, `podway.workspace/v4`,
+contract manifest `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`)
+adds attribution-only session correlation refs (`--context-ref`, bounded ambient
+`AQUARIUM_CONTEXT`, write-free `context show`) and explicitly opted-in
+standalone non-Git directory workspaces (`init --workspace-kind directory --workspace <PATH>`
+strictly outside `.git` trees with pre-canonicalization symlink-leaf refusal via
+`WORKSPACE_PATH_UNSAFE`, kind-tagged maintenance markers, and Git-only
+`publication_lock`). Store 18 refuses Stores 1–17 (including `v0.2.17` Store 15
+and `v0.2.18`–`v0.2.19` Store 16) with `LEGACY_RUNTIME_STATE_UNSUPPORTED`
+(`v4` details, exit 5) without automatic in-place migration. Continue or settle
+old sessions with the compatible original writer. Upgrading the CLI and paired
+skills, authoring, updating managed pairs, resetting runtime state, and
+`$use-podway`-only exact-workspace `workspace remove` have separate owners and
+approvals.
 
-The official compatibility gate qualifies the v0.2.19 CLI and exact Aquarium
-candidate in a physical disposable Git checkout. The .v12 harness covers
-the scoped runtime and the VM sealer binds the v0.2.19 candidate, both skill
-trees and the authentic v0.2.17 previous input for the dedicated UTM rehearsal. Installed VM and Master
-functional observations are separate release requirements. Preserve
-historical observations at their original identities.
+For the `EPIC-058` cutover, the compatibility gate and VM sealer target the v0.2.20 CLI, Store 18 runtime (`XREFS` and `DIRWS`), both fixed v0.2.20 skill trees, and the authentic v0.2.17 previous input (with executable scripts `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`, and `tests/vm/host_bundle.py` still enforcing `v0.2.19` until upgraded in `TASK-280`). Installed VM (`TASK-281`) and Master functional observations are separate release requirements. Preserve historical observations at their original identities.
 
 The [v0.2.16 direct SSH observations](../../tests/vm/README.md#podway-v0216-direct-ssh-observations) record scoped installed upgrade, initial Task/Epic progression and exact consumer restoration under Master's explicit Haepari exclusion. Separate one-Task fixtures also completed both flows through actual user acceptance, final repository results and native terminal disposition. Original startup evaluator gaps, failed attempts and the incomplete managed Job remain separate; these observations do not establish arbitrary workflow coverage or release acceptance.
 
@@ -269,7 +276,7 @@ The atomic 19-skill cutover advances `CANONICAL_TRUSTED_SKILLS` / `trusted_globa
 
 Across workflows, [haeryong-integration.md](../../plugins/aquarium/references/haeryong-integration.md) restricts explicitly authorized `$use-haeryong` authoring to a closed allowlist of **8 workflow-owner skills** — Design (`new-project`, `new-feature`, `refactor` -> `plan`), Delivery (`task-handler`, `epic-handler`, `epic-squad` **Coordinator-only** -> `plan` / `result_report`), Diagnosis (`war-room` strictly post-Group -> `investigation`), and Validation (`epic-validator` -> `result_report`), plus explicit `decision_request` and `explanation` — excluding all delegated roles and all other Aquarium skills. Plan Mode permits zero Haeryong or `stack-diagram` writes (only bounded zero-write CLI probes and canonical skill existence checks). Authorized writes default to local unpublished drafts (`features.drafts`, `authoring open/submit/release`, `drafts replace`) under Haeryong's `ai.enabled: false` default; direct publication (`haeryong import` or draft Publish) requires separate explicit approval. `$stack-diagram` is non-blocking and falls back to self-contained inline SVG or locally pre-rendered static assets without transmitting private diagrams to external servers. Haeryong drafts, published versions, reader reviews, and notes remain user-owned library artifacts outside repository authority.
 
-`v0.1.1+` live behavior — including `compatibility.json` `companion_skills` and `haeryong context refs --json` / `--context-ref` pass-through (used only when the connected daemon advertises `features.context_refs == true`) — remains explicitly **`unverified`** until `v0.1.1` is officially released; synthetic fake-binary checks never establish `v0.1.1+` qualification. Explicit non-goals: installing or pairing `Haeryong Companion.app`, configuring Tailscale Serve or sticky renderers, enabling Haeryong internal AI (`ai.enabled: true`, Codex `0.164.0`, `managed-generation`, or `authoring generate`), adding an MCP server, setting `AQUARIUM_CONTEXT` or defining `§7.3`, integrating `v0.1.1-Unreleased` Gul cockpit Unix sockets or `/aquarium/v1/*`, and vendoring upstream skill files.
+`v0.1.1+` live behavior — including `compatibility.json` `companion_skills` and `haeryong context refs --json` / `--context-ref` pass-through (used only when the connected daemon advertises `features.context_refs == true`) — remains explicitly **`unverified`** until `v0.1.1` is officially released; synthetic fake-binary checks never establish `v0.1.1+` qualification. Explicit non-goals: installing or pairing `Haeryong Companion.app`, configuring Tailscale Serve or sticky renderers, enabling Haeryong internal AI (`ai.enabled: true`, Codex `0.164.0`, `managed-generation`, or `authoring generate`), adding an MCP server, setting `AQUARIUM_CONTEXT` for Haeryong or defining a Haeryong-specific `§7.3` (Podway `v0.2.20` `XREFS` `--context-ref` and bounded ambient `AQUARIUM_CONTEXT` belong strictly to Podway/Commander workflows), integrating `v0.1.1-Unreleased` Gul cockpit Unix sockets or `/aquarium/v1/*`, and vendoring upstream skill files.
 
 ## Version inventory
 

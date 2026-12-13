@@ -16,7 +16,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Unit tests: `make test-unit`
 - Integration tests: `make test-int`
 - End-to-end tests: `make test-e2e`
-- Podway v0.2.19 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
+- Podway v0.2.20 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
 - Gaori v0.1.20+ through v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
 - Exact Sanho v0.2.10 compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
@@ -25,7 +25,7 @@ The aggregate uses recursive Make recipe calls in prepare, unit, integration, an
 
 ## Podway generation-2 installed qualification
 
-The v0.2.19 rehearsal requires the sealed inputs with both pinned skills
+The v0.2.20 rehearsal requires the sealed inputs with both pinned skills
 and the authentic v0.2.17 predecessor. The existing operator scenario remains
 its original-release procedure until that task updates it.
 
@@ -82,11 +82,11 @@ require the existing installation and VM-test authorization; ordinary tests do
 not install the candidate or run `make test-vm`.
 
 `test-podway-compat` is an external-artifact gate outside ordinary
-`make test`. The active `aquarium-podway-compatibility.v12` gate binds the official v0.2.19
-artifact and exact Aquarium candidate. See [Podway v0.2.19 adoption](#podway-v0219-adoption)
+`make test`. For `v0.1.24` (`EPIC-058`), the compatibility gate targets the official v0.2.20
+artifact and exact Aquarium candidate (until `TASK-280` upgrades them, `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` still enforce `v0.2.19`). See [Podway v0.2.20 adoption](#podway-v0220-adoption)
 for the disposable checkout and installed verification boundaries.
 
-For distribution readiness, verify the official v0.2.19 Apple Silicon
+For distribution readiness, verify the official v0.2.20 Apple Silicon
 archive, checksum, provenance, executable, source and manifest identity.
 Use a physical disposable Git checkout under `/tmp` with no live Store state
 and a physical absolute `PODWAY_BIN`. Such a gate can prove only exact
@@ -260,12 +260,12 @@ Release acceptance defaults to AGY primary (`AQUARIUM_GUEST_HOST=agy`) and
 requires `AQUARIUM_VM_BASELINE_PROFILE` for the host's installed released
 combination—pinning the guest `agy` component alongside `aquarium-plugin`,
 `codex`, and `podway` (including when bridging from a pre-AGY baseline such as
-`v0.1.23`)—plus the sealed `AQUARIUM_VM_PODWAY_RELEASE` input for v0.2.19 and
+`v0.1.23`)—plus the sealed `AQUARIUM_VM_PODWAY_RELEASE` input for v0.2.20 and
 both fixed skill trees. A v0.2.17 baseline also requires
 `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
 The host refuses missing or mismatched writer inputs before Job submission.
 The suite uses `podway-candidate`. Its successful final state retains the tested Aquarium,
-Podway v0.2.19, both pinned skills and candidate status runtime in the dedicated VM.
+Podway v0.2.20, both pinned skills and candidate status runtime in the dedicated VM.
 Original baseline fixtures remain separate from fresh generation-2 candidate
 workspaces. Consumer cleanup verifies the retained installation and settles
 run-owned temporary effects. Other suites keep their declared cleanup contracts;
@@ -1362,32 +1362,43 @@ Further bounded scenarios prove the serial completion contract directly. Task co
 
 War-room qualification also exercises evidence-backed no-work through draft, quality, approval, documentation and assessment. It verifies that work-classification and corrective-proposal nodes are not visited on that route. These fixture decisions prove Procedure reachability and guards; Master still verifies the diagnostic judgment and actual skill handoff.
 
-## Podway v0.2.19 adoption
+## Podway v0.2.20 adoption
 
-The supported stable floor is v0.2.19 on Apple Silicon macOS without an
-upper version bound. Qualify the official v0.2.19 artifact at
-`669c6f86866df4141af54970b24a59c0f1ea3f55` and manifest
-`sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
-Use Store 16 and explicit Gen2. The `aquarium-podway-compatibility.v12` gate
-checks 12 joined pairs across 23 unique YAML files, with five packaged bindings.
-The harness seals the authentic v0.2.17 previous input and both fixed v0.2.19
-skill trees. The caller and delegation fixture pairs are in [Podway fixtures](tests/fixtures/podway/README.md).
+The supported stable floor is v0.2.20 on Apple Silicon macOS without an
+upper version bound. Once `TASK-280` upgrades `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`, and `tests/vm/host_bundle.py` (currently on `v0.2.19` until `TASK-280`), qualify the official v0.2.20 artifact at
+`d323777460080b2a31f52cf3cbf589067d5f7b78` and manifest
+`sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`,
+using Store 18 (`XREFS` generation 17 plus `DIRWS` generation 18,
+`podway.workspace/v4`) and explicit Gen2. Under that `v0.2.20` gate, the
+harness checks 12 joined pairs across 23 unique YAML files, with five packaged
+bindings, and seals the authentic v0.2.17 previous input and both fixed
+v0.2.20 skill trees. The caller and delegation fixture pairs are in
+[Podway fixtures](tests/fixtures/podway/README.md).
 
 Require strict authoring/preview and joined-interface coverage for the five
 managed pairs and packaged Handler/Squad pairs. Verify v2 definition refusal,
-declaration bounds, unguarded replan and worktree escape refusal. Runtime
+declaration bounds, unguarded replan and workspace escape refusal. Runtime
 qualification covers all five [Design Regression paths](plugins/aquarium/references/adaptive-execution.md#design-regression),
 Group lifecycle and prior-work/3+1 continuity, stopped proof refusal, stale
 cursor and selection refusal, safe refine skip, Base pre-write Design/War Room
-approvals, scoped evidence pagination, delegation, Store refusal and approved
-fenced/unfenced reset, and the v0.2.19 HANDS cases. Preserve earlier negative
-and installed results at their original identities. TASK-240 runs the official
-exact-artifact gates. The dedicated UTM rehearsal and Master observations
-remain installed/manual acceptance evidence.
+approvals, scoped evidence pagination, delegation, Store 1–17 refusal
+(`LEGACY_RUNTIME_STATE_UNSUPPORTED` v4 details, exit 5) and approved
+fenced/unfenced reset, `XREFS` (`start --context-ref`, write-free `context show`
+kept outside prompts/journals), `DIRWS` (`init --workspace-kind directory --workspace <PATH>`,
+cross-`cwd` `--workspace`, pre-canonicalization symlink-leaf / enclosing `.git` / `/`
+refusals, Git-only `publication_lock`, and `$use-podway`-only workflow ownership
+of `workspace remove`), and the v0.2.19+ HANDS cases. Preserve earlier negative
+and installed results at their original identities (`TASK-240` retains the
+historical `v0.2.19` Store 16 compat/qualification record). `TASK-280` upgrades
+the compatibility gate, runtime qualifier, and VM harness and runs the
+disposable `/tmp` official `v0.2.20` gate; `TASK-281` executes the separately
+authorized AGY-primary UTM macOS VM `v0.2.17`→`v0.2.20` (Store 18) upgrade
+qualification and Master's manual functional checks (neither is claimed before
+completion).
 
-The runtime qualifier carries the fifteen former Store 16 smoke scenarios.
-Use direct Make from the physical disposable copy with an offline local
-`.venv`. The live Gaori attachment runs in the live canonical checkout;
+The runtime qualifier builds on the fifteen former Store 16 smoke scenarios for
+Store 18. Use direct Make from the physical disposable copy with an offline
+local `.venv`. The live Gaori attachment runs in the live canonical checkout;
 use Gaori only from a configuration independently bound to the disposable
 copy and its exact binary environment. See [release policy](docs/ops/release-policy.md)
 for evidence and lifecycle boundaries.

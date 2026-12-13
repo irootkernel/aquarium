@@ -140,7 +140,7 @@ round.
 
 ## Compatibility Evidence
 
-Run the official v0.2.19 compatibility gate against the exact Aquarium
+Run the official v0.2.20 compatibility gate against the exact Aquarium
 candidate in a physical disposable Git checkout under `/tmp`. Provision an
 offline local `.venv` and set `PODWAY_BIN` to the verified physical binary
 path before running `make test-podway-compat`. The gate refuses the live

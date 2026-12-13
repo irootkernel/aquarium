@@ -63,8 +63,8 @@ In `$aquarium:war-room`, the read-only Podway Group (`aquarium-war-room-default-
 
 - **Released `v0.1.0` baseline:** This contract targets released Haeryong `v0.1.0` (`v0.1.x`). Live `v0.1.1+` behavior — including `compatibility.json` `companion_skills` and `features.context_refs` — remains explicitly **`unverified`** until `v0.1.1` is officially released; offline or fake-binary tests never establish `v0.1.1+` qualification.
 - **Strict `context_refs` pass-through:** Invoke `haeryong context refs --json` and pass through its references (`--context-ref`) **ONLY** when the connected Haeryong daemon explicitly advertises `features.context_refs == true`. Do not require, assume, or synthesize `context_refs` when the feature flag is absent or `false`.
-- **Hard exclusions:** Aquarium workflows NEVER:
-  - set or depend on `AQUARIUM_CONTEXT` or define an Aquarium `§7.3` correlation specification;
+- **Hard exclusions:** Aquarium Haeryong integrations NEVER:
+  - set or depend on `AQUARIUM_CONTEXT` for Haeryong or define a Haeryong-specific Aquarium `§7.3` correlation specification (Podway `v0.2.20` `XREFS` `--context-ref` and bounded ambient `AQUARIUM_CONTEXT` belong strictly to Podway/Commander workflows under [podway-integration.md](podway-integration.md#standalone-directory-workspaces-dirws-and-correlation-refs-xrefs) and never configure Haeryong);
   - connect to or depend on Haeryong's `v0.1.1-Unreleased` offline Gul cockpit Unix socket listener or `/aquarium/v1/*` routes;
   - configure Tailscale Serve private HTTPS exposure or sticky renderer mappings; or
   - require `Haeryong Companion.app` (headless archive + local browser viewer at `http://127.0.0.1:9270` is primary; Companion UI first-device pairing remains unverified).

@@ -90,10 +90,10 @@ Aquarium develops `v0.1.24` on the released `v0.1.23` workflows installed in AGY
 ### TASK-279: Synchronize workflow skills, `haeryong-integration.md` `AQUARIUM_CONTEXT` boundary, canonical specs, architecture, release policy, and public docs
 
 - **Deliverables:**
-  - [ ] Reconcile `plugins/aquarium/references/haeryong-integration.md` (`AQUARIUM_CONTEXT` boundary): clarify that Haeryong integrations still never set `AQUARIUM_CONTEXT`, while Podway `v0.2.20` `XREFS` `--context-ref` and bounded ambient `AQUARIUM_CONTEXT` belong strictly to Podway/Commander workflows (`EPIC-058`/`EPIC-060`).
-  - [ ] Update affected workflow references, `docs/specs/{tool-integrations,local-interfaces,workflow-contracts,safety-and-evidence}.md`, `docs/architecture/{workflow-runtime,state-and-evidence,verification}.md`, `docs/ops/release-policy.md` (retargeting its `v0.1.24` Podway cutover and VM retention text from `v0.2.19`/Store 16 to `v0.2.20`/Store 18), `TESTING.md`, root `AGENTS.md` (`<= 12,288` B), `README.md`, `README.ko.md`, `PRIVACY.md`, and `TERMS.md` (with `$humanizer` / `$humanize-korean` prose passes).
-  - [ ] Keep all `SKILL.md` bodies strictly `< 24,000` decimal UTF-8 bytes (`<= 20,000` B target) and preserve existing managed `.podway/procedures/` bytes (which track the host-installed release).
-  - [ ] Pass `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`.
+  - [x] Reconcile `plugins/aquarium/references/haeryong-integration.md` (`AQUARIUM_CONTEXT` boundary): clarify that Haeryong integrations still never set `AQUARIUM_CONTEXT`, while Podway `v0.2.20` `XREFS` `--context-ref` and bounded ambient `AQUARIUM_CONTEXT` belong strictly to Podway/Commander workflows (`EPIC-058`/`EPIC-060`).
+  - [x] Update affected workflow references, `docs/specs/{tool-integrations,local-interfaces,workflow-contracts,safety-and-evidence}.md`, `docs/architecture/{workflow-runtime,state-and-evidence,verification}.md`, `docs/ops/release-policy.md` (retargeting its `v0.1.24` Podway cutover and VM retention text from `v0.2.19`/Store 16 to `v0.2.20`/Store 18), `TESTING.md`, root `AGENTS.md` (`<= 12,288` B), `README.md`, `README.ko.md`, `PRIVACY.md`, and `TERMS.md` (with `$humanizer` / `$humanize-korean` prose passes).
+  - [x] Keep all `SKILL.md` bodies strictly `< 24,000` decimal UTF-8 bytes (`<= 20,000` B target) and preserve existing managed `.podway/procedures/` bytes (which track the host-installed release).
+  - [x] Pass `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`.
 
 ### TASK-280: Upgrade Podway compatibility gate, runtime qualification, and VM harness for `v0.2.20`
 

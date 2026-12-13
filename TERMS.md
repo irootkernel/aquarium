@@ -51,7 +51,7 @@ Haeryong (`v0.1.0` through `v0.1.x` on native Apple Silicon macOS) and `stack-di
 Legacy Orca installations retain their original ownership and license terms.
 Aquarium does not bundle or remove those installations.
 
-Podway CLI installation, upstream skill-tree installation, legacy LaunchAgent changes, workspace initialization, managed Base/Group updates, session changes and destructive reset are separately authorized. The upstream [v0.2.19 release](https://github.com/irootkernel/podway/releases/tag/v0.2.19) governs producer distribution. The caller is responsible for the records, including the factual basis for citation-free assessments and the actual authority for approvals or changes.
+Podway CLI installation, upstream skill-tree installation, legacy LaunchAgent changes, Git-worktree or opt-in standalone non-Git directory (`DIRWS`, `podway.workspace/v4`) workspace initialization, managed Base/Group updates, session changes, destructive reset, and `$use-podway`-only exact-workspace `workspace remove` are separately authorized. The upstream [v0.2.20 release](https://github.com/irootkernel/podway/releases/tag/v0.2.20) (Store 18, no automatic in-place migration from Store 1 through 17) governs producer distribution. Optional `XREFS` correlation refs (`--context-ref` and bounded ambient `AQUARIUM_CONTEXT`) are attribution hints only and grant no execution, approval, or repository authority. The caller is responsible for the records, including the factual basis for citation-free assessments and the actual authority for approvals or changes.
 
 The software and instructions are provided without warranty. Use them only in environments and repositories where you have the required permission.
 
