@@ -12,20 +12,68 @@ their evidence. Podway owns native lifecycle and Store semantics.
 
 Use `--contract-generation 2` on every current Aquarium Podway invocation. The
 native default is generation 1. Use `--json` for automation and the exact
-absolute `--worktree` for workspace commands. Require `podway.output/v4` and
-`podway.error/v2`. Gen2 `observe` returns `podway.observation-result/v8`.
-Setup's `status` probe instead accepts observation v7 or
-`podway.scoped-compact-status-result/v1` and
+absolute `--workspace <absolute-root>` for workspace commands (`--worktree
+<absolute-root>` remains a mutually exclusive compatibility alias on Git
+worktree routes; never pass both, and static routes `help`, `version`,
+`completions`, `preset`, and `procedure` reject both). Require
+`podway.output/v4` and `podway.error/v2`. Gen2 `observe` returns
+`podway.observation-result/v8`. Setup's `status` probe instead accepts
+observation v7 or `podway.scoped-compact-status-result/v1` and
 `podway.scoped-verbose-status-result/v1` (whose embedded observation is v7).
 Human `status` and `next` summarize guidance for operators.
 
 `podway --contract-generation 2 version --json` is the flat inventory query.
 `podway --contract-generation 2 --json version --identity` returns structured
 `podway.version-result/v2` with the exact writer and `podway.contract-manifest/v2`
-identity. The v0.2.19 command documents use
+identity (`sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`
+for `v0.2.20`). `podway --contract-generation 2 --json version --read-schemas`
+returns `podway.read-profile-result/v1`, whose `(route: "session.context",
+command: "context show")` entry is the producer capability signal for
+`--context-ref` and `context show`. The v0.2.20 command documents use
 `podway.successor-authoring-result/v1` for check/preview and other authoring
-operations. Native templates and error recovery recipes describe available
-commands and preconditions. Check current authority independently.
+operations. Native templates and error recovery recipes (`podway.recovery-recipe/v2`
+and `podway.recovery-recipe/v3` inside `podway.workspace-maintenance-details/v2`)
+describe available commands and preconditions; recipes omit host paths and
+cross-`cwd` standalone-directory invocations must prepend `--workspace
+<absolute-root>`. Check current authority independently.
+
+### Standalone directory workspaces (`DIRWS`) and correlation refs (`XREFS`)
+
+Podway `v0.2.20` (Store generation 18) supports two workspace kinds reported by
+`workspace show` alongside `schema_generation: 18`, `contract_manifest_digest`,
+`stored_root`, `root_rebind_required`, and kind-specific identity fingerprints:
+default `git_worktree` (`podway.workspace/v1`–`v4`) and explicitly opted-in
+standalone non-Git `directory` workspaces (`podway.workspace/v4`,
+`workspace_kind: directory`).
+
+- Initialize a standalone directory workspace only with explicit authority via
+  `podway --contract-generation 2 --workspace <absolute-root> --json init --workspace-kind directory --idempotency-key <key>`.
+  The target must be an existing real non-symlink leaf directory (pre-canonicalization
+  symlink-leaf selectors fail with `WORKSPACE_PATH_UNSAFE`, exit 5), strictly
+  outside any bare or non-bare Git repository (no enclosing `.git`), and never `/`.
+  Directory `init` rejects `--worktree` and implicit `cwd`, writes closed
+  `podway.workspace/v4` (`workspace_kind: directory`), and creates no
+  `.podway/.gitignore`.
+- Whenever invoking a standalone directory workspace from another working
+  directory (such as a child Git worktree), always prepend the exact absolute
+  `--workspace <absolute-root>` and `--if-workspace-uuid <uuid>` on routes that
+  accept workspace-UUID fences (or preserve `context.workspace_uuid` in scoped
+  `--stdin` documents). Running a path-free directory `init` recovery recipe
+  without `--workspace` fails closed with `REQUEST_INVALID`.
+- Repeatable `start --context-ref <REF>` records up to 16 unique bounded
+  correlation refs (`aq:<tool>:<kind>:<native-id>`, `<= 256` UTF-8 bytes each)
+  on the newly created session only. Explicit refs fail closed before workspace
+  access, including on `--dry-run`. Non-dry-run starts also merge valid ambient
+  `AQUARIUM_CONTEXT` refs fail-open after explicit refs. Context refs never
+  enter request identity, idempotency digests, journals, templates, recovery
+  recipes, guidance, or delegation packages.
+- Write-free `context show [--session <uuid> [--archived]]` returns
+  `podway.session-context-result/v1` in both contract generations and never
+  reads `AQUARIUM_CONTEXT`. Context refs are attribution hints only: agents must
+  not run `context show`, and recorded `context_refs` must never be loaded into
+  model prompts or forwarded to model providers. Observers keep `context_refs`
+  host-only by default and withhold handle-bearing foreign refs from remote
+  projections.
 
 ### Atomic criteria and successor observations
 
@@ -50,8 +98,9 @@ values as exact integers.
 
 ### Scoped evidence and authoring
 
-Use `podway --contract-generation 2 --worktree <absolute-root> --json evidence read --source <node|@plan|@execution-result> --item <id>`
-for `podway.scoped-evidence-read-result/v1`. A node selects local evidence.
+Use `podway --contract-generation 2 --workspace <absolute-root> --json evidence read --source <node|@plan|@execution-result> --item <id>`
+for `podway.scoped-evidence-read-result/v1` (`--worktree <absolute-root>`
+remains a mutually exclusive compatibility alias on Git worktrees). A node selects local evidence.
 `@plan` selects the approved plan scope and `@execution-result` selects the
 returned Group result. Check the workspace, session revision, scoped consumer
 and source attempt, item revision and value digest. For paginated evidence,
@@ -99,8 +148,8 @@ An explicit request for a Podway-backed workflow or Podway diagnosis authorizes 
 
 For Task, Goal, Validation, Design and Diagnosis, use [adaptive execution](adaptive-execution.md) and its exact selected-source readiness after read-only fit planning. Runtime/workspace compatibility and the selected source/route are required; unrelated library completeness and unselected provider availability are not startup prerequisites. Preserve full library diagnostics and adopted source obligations.
 
-For new sessions require stable Podway `>=v0.2.19` on native Apple Silicon
-macOS, compatible Store 16 state, and the exact qualified v3 Base/Group and
+For new sessions require stable Podway `>=v0.2.20` on native Apple Silicon
+macOS, compatible Store 18 state, and the exact qualified v3 Base/Group and
 binding for the selected family, entrypoint and route. There is no upper
 version bound. Observe Gen2 and verify the workspace and current session.
 `SESSION_NOT_FOUND` reports absence of a current session. Initialization
@@ -124,16 +173,21 @@ coexist with diagnosed v2 files under `migration_kinds.procedure_v3`.
 `migration_kinds.product_rename` still blocks it. Never delete old files as part
 of v3 diagnosis.
 
-Store 16 refuses Store 1–15 with `LEGACY_RUNTIME_STATE_UNSUPPORTED`
-(`podway.legacy-runtime-state-unsupported-details/v2`). It refuses state
-written by v0.2.18 with `WORKSPACE_CONTRACT_MISMATCH`
-(`podway.workspace-contract-mismatch-details/v2`, which can report
-`actual_product_version`). Continue an old session under the compatible original
-writer and released workflow. Current execution refuses v1/v2 bindings.
-Use the [upgrade contract](tool-catalog.md#upgrade-from-older-writers) for
-separately authorized reset. Setup diagnosis cannot authorize discard.
+Store 18 refuses Store 1–17 (including `v0.2.18`–`v0.2.19` Store 16) before
+SQLite admission or SHM creation with `LEGACY_RUNTIME_STATE_UNSUPPORTED`
+(`podway.legacy-runtime-state-unsupported-details/v4`, exit 5), and refuses
+prior-schema maintenance markers with `WORKSPACE_MAINTENANCE`
+(`podway.workspace-maintenance-details/v2`, exit 4, `diagnose_writer`). Older
+writers refuse Store 18. Continue or settle an old session with its original
+writer and released workflow before upgrading. Current execution refuses v1/v2
+bindings, classifies unsafe or symlink workspace selectors as
+`WORKSPACE_PATH_UNSAFE` (exit 5) and bare/symlinked bare repositories as
+`BARE_GIT_REPOSITORY` (exit 5), and returns `SESSION_ID_MISMATCH` (exit 4) when
+history or group reads name an archived session without `--archived`. Use the
+[upgrade contract](tool-catalog.md#upgrade-from-older-writers) for separately
+authorized unfenced `reset --all`. Setup diagnosis cannot authorize discard.
 
-Neither a setup repair nor an Aquarium workflow may invoke `workspace remove`. That command deletes the selected worktree's complete `.podway` tree and belongs only to the pinned `$use-podway` flow after an explicit exact-worktree request, complete deletion disclosure, fresh root and workspace-UUID validation, and a `podway.workspace-removal-result/v2` success. It preserves the Git worktree and grants no global cleanup, Git cleanup, commit, or publication authority.
+Neither a setup repair nor an Aquarium workflow may invoke `workspace remove`. That command deletes the selected workspace's complete `.podway` tree (whether a Git worktree or an opted-in standalone non-Git directory workspace) and belongs only to the pinned `$use-podway` flow after an explicit exact-workspace request, complete deletion disclosure, fresh root and workspace-UUID validation, and a `podway.workspace-removal-result/v2` success. It preserves the Git worktree or standalone directory files outside `.podway` and grants no global cleanup, Git cleanup, commit, or publication authority.
 
 `readiness_status` is separate from compatible CLI and paired-skill status.
 A missing library with no detected migration can be `not_configured`.
@@ -246,7 +300,14 @@ Treat terminal disposition as a caller assertion about the result outside the se
 - Use `not_required` only when no final external handoff or repository result is required and current roadmap, Git, review, and worktree evidence has been re-read. This covers a disclosed internal epic boundary, an epic closeout with no final repository diff, an approved war-room no-work outcome with verified no-change, and an achieved validation run whose lifecycle, current requirements, accepted risks, and actionable handoffs require no final repository result. Earlier task or remediation commits do not prevent this disposition; record them as verified predecessors and record the concrete no-final-result reason. Never use `not_required` merely because no handoff reference is available.
 - Otherwise leave the terminal revision undisposed. Do not invent a reference or reason, and never choose force reset or force replacement automatically. A final session may remain terminal after `handed_off` or remain undisposed when no disposition is supported.
 
-After a fresh supported disposition, re-observe and use only the archive, reset or `session.start` template exposed for that exact revision. Select the start variant matching the approved preset or custom Procedure. When an approved successor workflow needs the worktree slot, execute the current plain `start` template so Podway atomically archives the disposed predecessor and creates the prepared successor; then use a verified first-submission successor observation or re-observe before `begin`. Prepared and running sessions follow the current start policy and are preserved unless an explicit `--on-existing delete` choice is authorized. Inspect inactive history through `archive list` (`podway.session-archive-list-result/v2`) and `archive show`. The list reports the exact count, the bounded newest-first window, and whether that window is truncated. Purge only through separately authorized `archive purge`; never auto-purge or evict history. A standalone task, validation, design, war-room, or final epic session is not reset merely because it is terminal.
+After a fresh supported disposition, re-observe and use only the archive, reset or `session.start` template exposed for that exact revision. Select the start variant matching the approved preset or custom Procedure. When an approved successor workflow needs the worktree slot, execute the current plain `start` template so Podway atomically archives the disposed predecessor and creates the prepared successor; then use a verified first-submission successor observation or re-observe before `begin`. Prepared and running sessions follow the current start policy and are preserved unless an explicit `--on-existing delete` choice is authorized. Inspect inactive history through flagless `archive list`
+(`podway.session-archive-list-result/v2`), paged `archive list --limit <1..64>`
+/ `--page-token` (`podway.session-archive-list-result/v3`), and `archive show`.
+The v2 list reports the exact count, the bounded newest-first window, and
+whether that window is truncated. Purge only through separately authorized
+`archive purge`; never auto-purge or evict history. A standalone task,
+validation, design, war-room, or final epic session is not reset merely because
+it is terminal.
 
 ## Handle In-Progress Stop Requests
 

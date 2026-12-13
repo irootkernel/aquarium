@@ -75,9 +75,19 @@ approved qualification and v3 retained pair. The closed
 preserve-start, begin, terminal disposition and completed-session reactivation.
 The [runtime input allowlist](../shared/adaptive_native_runtime.py) (`INPUT_FIELDS`)
 owns each operation's required and optional inputs. Reject extra fields and
-unknown operations.
+unknown operations. For `session.start` and `session.start_replace`, optional
+`context_refs` accepts up to 16 unique bounded `aq:<tool>:<kind>:<native-id>`
+correlation refs (`<= 256` UTF-8 bytes each) forwarded as repeatable
+`--context-ref <REF>` flags; per Podway `v0.2.20` (`XREFS`), context refs never
+enter direct request identity or `request_digest`. Write-free `context show`
+(`podway.session-context-result/v1`) is observer-only and recorded
+`context_refs` must never be loaded into model prompts or forwarded to model
+providers.
 
-Verify the executable/Store contract and declared request and response schemas
+Verify the `>= v0.2.20` Store 18 executable/Store contract (`workspace show`
+reports `schema_generation: 18` and `workspace_kind` of `git_worktree` or
+explicitly opted-in standalone `directory`, with Store 1–17 refused via
+`LEGACY_RUNTIME_STATE_UNSUPPORTED` v4) and declared request and response schemas
 before mutation. Validate the actual response after execution. A response
 mismatch or uncertain submission requires original-key and UUID outcome lookup,
 exact scope and digest comparison, and fresh observation before progression.
@@ -157,11 +167,20 @@ After start and on every recovery boundary, run:
 
 ```bash
 python3 -I <plugin-root>/tools/aquarium-python/runtime.py run shared/manage_adaptive_procedure.py context \
-  --repository <worktree> --root <approved-root> \
+  --workspace <absolute-root> --root <approved-root> \
   --entrypoint <task-handler|epic-handler|epic-squad|epic-validator|new-feature|new-project|refactor|war-room> \
   --qualification <ordinary-context.json> --session <native-session-id> \
   --podway <supported-executable>
 ```
+
+`--repository <worktree>` and `--worktree <worktree>` remain supported Git
+worktree target selectors (`--workspace` and `--worktree` are mutually
+exclusive and must never be combined). For an explicitly opted-in standalone
+non-Git directory workspace (`podway.workspace/v4`, `workspace_kind: directory`),
+pass `--workspace <absolute-root> --workspace-kind directory` targeting an
+existing real non-symlink leaf directory outside any enclosing Git repository
+(never `/`); Git-only publication lock safety remains unchanged for Git
+worktrees, and `workspace remove` remains strictly owned by `$use-podway`.
 
 Use the [shared Aquarium Python runtime](python-runtime.md) for preparation,
 qualification, admission, context and promotion helpers on the native path.

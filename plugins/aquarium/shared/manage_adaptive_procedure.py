@@ -88,7 +88,23 @@ def local_inputs(arguments, qualification):
         )
     if qualification is None and arguments.qualification:
         qualification = strict_json(Path(arguments.qualification).read_bytes())
-    repository = Path(arguments.repository).expanduser().resolve()
+    from adaptive_bundles import resolve_workspace_target
+
+    if (
+        getattr(arguments, "workspace", None) is not None
+        or getattr(arguments, "worktree", None) is not None
+        or getattr(arguments, "workspace_kind", None) is not None
+    ):
+        _, repository, workspace_kind, selector_flag = resolve_workspace_target(
+            repository=getattr(arguments, "repository", None),
+            workspace=getattr(arguments, "workspace", None),
+            worktree=getattr(arguments, "worktree", None),
+            workspace_kind=getattr(arguments, "workspace_kind", None),
+        )
+    else:
+        repository = Path(arguments.repository).expanduser().resolve()
+        workspace_kind = "git_worktree"
+        selector_flag = getattr(arguments, "selector_flag", None)
     request_path = arguments.operation_input or arguments.transition_input
     operation = strict_json(Path(request_path).read_bytes()) if request_path else None
     consent = (
@@ -156,6 +172,11 @@ def local_inputs(arguments, qualification):
                     "Prepared assignment differs from the selected v3 pair",
                     "incompatible",
                 )
+                client_kwargs = {}
+                if workspace_kind != "git_worktree":
+                    client_kwargs["workspace_kind"] = workspace_kind
+                if selector_flag == "--workspace":
+                    client_kwargs["selector_flag"] = selector_flag
                 retention_scope(
                     repository,
                     assignment,
@@ -163,6 +184,7 @@ def local_inputs(arguments, qualification):
                         repository,
                         arguments.podway or "",
                         generation=arguments.generation,
+                        **client_kwargs,
                     ),
                     roots=roots,
                     write_root=arguments.write_root,
@@ -205,7 +227,16 @@ def main():
             "transition-recover",
         ),
     )
-    parser.add_argument("--repository", required=True)
+    parser.add_argument("--repository")
+    parser.add_argument("--workspace", help="Absolute Podway workspace path")
+    parser.add_argument(
+        "--worktree", help="Git worktree alias (mutually exclusive with --workspace)"
+    )
+    parser.add_argument(
+        "--workspace-kind",
+        choices=("git_worktree", "directory"),
+        help="Explicit Podway workspace kind (directory requires --workspace)",
+    )
     parser.add_argument("--root", action="append", default=[])
     parser.add_argument("--source")
     parser.add_argument("--group", help="Exact v3 Execution Group source")
@@ -251,11 +282,22 @@ def main():
     arguments = parser.parse_args()
     if arguments.installed_package is not None:
         sys.dont_write_bytecode = True
-    from adaptive_entrypoint import EntryPointError, branch
+    from adaptive_entrypoint import (
+        EntryPointError,
+        branch,
+        resolve_cli_selector_syntax,
+        resolve_cli_workspace_target,
+    )
 
     try:
+        raw_target, _ = resolve_cli_selector_syntax(
+            repository=arguments.repository,
+            workspace=arguments.workspace,
+            worktree=arguments.worktree,
+            workspace_kind=arguments.workspace_kind,
+        )
         skipped = branch(
-            arguments.repository, arguments.entrypoint, opt_out=arguments.podway_opt_out
+            raw_target, arguments.entrypoint, opt_out=arguments.podway_opt_out
         )
         if skipped is not None:
             if any(
@@ -273,6 +315,19 @@ def main():
                 raise EntryPointError("Podway opt-out conflicts with native inputs")
             print(json.dumps(skipped, sort_keys=True))
             return 0
+        _, resolved_target, workspace_kind, selector_flag = (
+            resolve_cli_workspace_target(
+                repository=arguments.repository,
+                workspace=arguments.workspace,
+                worktree=arguments.worktree,
+                workspace_kind=arguments.workspace_kind,
+            )
+        )
+        arguments.repository = str(resolved_target)
+        arguments.workspace = None
+        arguments.worktree = None
+        arguments.workspace_kind = workspace_kind
+        arguments.selector_flag = selector_flag
         if arguments.entrypoint is None or not arguments.root:
             raise EntryPointError(
                 "Native admission requires --entrypoint and approved --root values"
@@ -285,18 +340,21 @@ def main():
             raise BundleError(
                 "missing-prerequisite", "Podway executable is unavailable"
             )
-        inspector_path = (
-            Path(__file__).resolve().parents[1]
-            / "skills/dev-setup/scripts/inspect_tools.py"
-        )
-        spec = importlib.util.spec_from_file_location(
-            "adaptive_setup_inspector", inspector_path
-        )
-        inspector = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(inspector)
-        arguments.repository = str(
-            inspector.resolve_repository(arguments.repository, 30)
-        )
+        if workspace_kind == "directory":
+            arguments.repository = str(resolved_target)
+        else:
+            inspector_path = (
+                Path(__file__).resolve().parents[1]
+                / "skills/dev-setup/scripts/inspect_tools.py"
+            )
+            spec = importlib.util.spec_from_file_location(
+                "adaptive_setup_inspector", inspector_path
+            )
+            inspector = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(inspector)
+            arguments.repository = str(
+                inspector.resolve_repository(arguments.repository, 30)
+            )
         result = run_v3(arguments, local[0], local=local)
         print(json.dumps(result, sort_keys=True))
         return 0
@@ -343,7 +401,19 @@ def run_v3(arguments, qualification, *, local=None):
         local if local is not None else local_inputs(arguments, qualification)
     )
     repository = Path(arguments.repository)
-    client = NativeClient(repository, arguments.podway, generation=3)
+    workspace_kind = getattr(arguments, "workspace_kind", None) or "git_worktree"
+    selector_flag = getattr(arguments, "selector_flag", None)
+    client_kwargs = {}
+    if workspace_kind != "git_worktree":
+        client_kwargs["workspace_kind"] = workspace_kind
+    if selector_flag == "--workspace":
+        client_kwargs["selector_flag"] = selector_flag
+    client = NativeClient(
+        repository,
+        arguments.podway,
+        generation=3,
+        **client_kwargs,
+    )
     action = arguments.action
     if action == "inspect":
         if qualification is None and arguments.review_route is not None:

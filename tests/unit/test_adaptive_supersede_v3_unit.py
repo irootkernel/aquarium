@@ -98,7 +98,7 @@ class NativeStore:
         return self.current
 
     def successor_identity(self):
-        return {"version": "v0.2.19", "contract_manifest_digest": MANIFEST}
+        return {"version": "v0.2.20", "contract_manifest_digest": MANIFEST}
 
     def observe(self, **_):
         if self.current is None:
@@ -135,7 +135,8 @@ class NativeStore:
                 "workspace": self.stamp(),
                 "result": {
                     "initialized": True,
-                    "schema_generation": 16,
+                    "schema_generation": 18,
+                    "workspace_kind": "git_worktree",
                     "root_rebind_required": False,
                     "contract_manifest_digest": MANIFEST,
                 },

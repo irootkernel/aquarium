@@ -9,7 +9,16 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repository", required=True)
+    parser.add_argument("--repository")
+    parser.add_argument("--workspace", help="Absolute Podway workspace path")
+    parser.add_argument(
+        "--worktree", help="Git worktree alias (mutually exclusive with --workspace)"
+    )
+    parser.add_argument(
+        "--workspace-kind",
+        choices=("git_worktree", "directory"),
+        help="Explicit Podway workspace kind (directory requires --workspace)",
+    )
     parser.add_argument("--generation", type=int, choices=(3,), default=3)
     parser.add_argument(
         "--assignment",
@@ -45,19 +54,39 @@ def main():
             )
         )
         return 2
-    from adaptive_entrypoint import EntryPointError, branch
+    from adaptive_entrypoint import (
+        EntryPointError,
+        branch,
+        resolve_cli_selector_syntax,
+        resolve_cli_workspace_target,
+    )
 
     target = assignment.get("target", {}) if isinstance(assignment, dict) else {}
     plan = target.get("procedure_plan", {}) if isinstance(target, dict) else {}
     entrypoint = plan.get("entrypoint") if isinstance(plan, dict) else None
     try:
-        skipped = branch(args.repository, entrypoint, opt_out=args.podway_opt_out)
+        raw_target, _ = resolve_cli_selector_syntax(
+            repository=args.repository,
+            workspace=args.workspace,
+            worktree=args.worktree,
+            workspace_kind=args.workspace_kind,
+        )
+        skipped = branch(raw_target, entrypoint, opt_out=args.podway_opt_out)
+        if skipped is not None:
+            print(json.dumps(skipped, sort_keys=True))
+            return 0
+        _, resolved_target, workspace_kind, selector_flag = (
+            resolve_cli_workspace_target(
+                repository=args.repository,
+                workspace=args.workspace,
+                worktree=args.worktree,
+                workspace_kind=args.workspace_kind,
+            )
+        )
+        args.repository = str(resolved_target)
     except EntryPointError as error:
         print(json.dumps({"status": error.code, "message": str(error), "details": {}}))
         return 2
-    if skipped is not None:
-        print(json.dumps(skipped, sort_keys=True))
-        return 0
     try:
         from adaptive_admission import NativeClient
         from adaptive_bundles import BundleError
@@ -87,8 +116,18 @@ def main():
                 "missing-prerequisite",
                 "Approved preparation requires an explicit Podway binary",
             )
+        client_kwargs = {}
+        if workspace_kind != "git_worktree":
+            client_kwargs["workspace_kind"] = workspace_kind
+        if selector_flag == "--workspace":
+            client_kwargs["selector_flag"] = selector_flag
         client = (
-            NativeClient(args.repository, args.podway, **generation)
+            NativeClient(
+                args.repository,
+                args.podway,
+                **client_kwargs,
+                **generation,
+            )
             if mode == "prepare"
             else None
         )
@@ -100,6 +139,11 @@ def main():
                     client=client,
                     bootstrap=args.bootstrap,
                     opt_out=args.podway_opt_out,
+                    **(
+                        {"workspace_kind": workspace_kind}
+                        if workspace_kind != "git_worktree"
+                        else {}
+                    ),
                     **generation,
                 ),
                 sort_keys=True,

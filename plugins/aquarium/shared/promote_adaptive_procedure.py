@@ -10,7 +10,16 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("offer", "apply"))
-    parser.add_argument("--repository", required=True)
+    parser.add_argument("--repository")
+    parser.add_argument("--workspace", help="Absolute Podway workspace path")
+    parser.add_argument(
+        "--worktree", help="Git worktree alias (mutually exclusive with --workspace)"
+    )
+    parser.add_argument(
+        "--workspace-kind",
+        choices=("git_worktree", "directory"),
+        help="Explicit Podway workspace kind (directory requires --workspace)",
+    )
     parser.add_argument("--generation", type=int, choices=(3,), default=3)
     parser.add_argument(
         "--input", required=True, help="Ordinary closeout JSON, or - for stdin"
@@ -21,7 +30,7 @@ def main():
     args = parser.parse_args()
     try:
         from adaptive_admission import NativeClient
-        from adaptive_bundles import BundleError
+        from adaptive_bundles import BundleError, resolve_workspace_target
         from adaptive_definitions import DefinitionError
         from adaptive_promotion import apply, offer
     except ModuleNotFoundError as error:
@@ -45,9 +54,24 @@ def main():
         )
         if not isinstance(data, dict):
             raise BundleError("invalid-input", "Closeout input must be an object")
-        repository = Path(args.repository).expanduser().resolve()
+        _, repository, workspace_kind, selector_flag = resolve_workspace_target(
+            repository=args.repository,
+            workspace=args.workspace,
+            worktree=args.worktree,
+            workspace_kind=args.workspace_kind,
+        )
         generation = {"generation": args.generation}
-        client = NativeClient(repository, args.podway, **generation)
+        client_kwargs = {}
+        if workspace_kind != "git_worktree":
+            client_kwargs["workspace_kind"] = workspace_kind
+        if selector_flag == "--workspace":
+            client_kwargs["selector_flag"] = selector_flag
+        client = NativeClient(
+            repository,
+            args.podway,
+            **client_kwargs,
+            **generation,
+        )
         result = (
             offer(repository, data, client, **generation)
             if args.operation == "offer"

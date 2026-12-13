@@ -776,13 +776,14 @@ For global diagnosis, use the compact `podway --contract-generation 2 version --
 
 Keep the official `share/podway` contract assets beside `bin/podway` when
 distributing or verifying a release binary (`bin/podway` alone does not supply
-the contract manifest directory). The v3 runtime resolves `share/podway` beside
-`bin` and verifies `contracts/contract-manifest-v2.json` against the
-executable's identity, then checks the declared assets, digests and supported
-Gen2 request and response shapes; missing or incompatible assets fail the
-pre-mutation gate. (Aquarium's `adaptive_native_runtime.py` runtime helper still
-pins the `v0.2.19` manifest branch until `TASK-278` completes the `v0.2.20`
-runtime cutover.)
+the contract manifest directory). The pinned official `Podway v0.2.20` version
+and `contract_manifest_digest` satisfy the v3 runtime's pre-mutation gate
+directly; for any other accepted version or manifest digest, the runtime
+resolves `share/podway` beside `bin` and verifies
+`contracts/contract-manifest-v2.json` against the executable's identity plus the
+declared assets, digests, and supported Gen2 request and response shapes,
+failing the pre-mutation gate if any required contract asset is missing or
+incompatible.
 
 For routine admission, use Gen2 `observe` in the owning worktree and verify
 `podway.observation-result/v8` or `SESSION_NOT_FOUND`. Setup's read-only

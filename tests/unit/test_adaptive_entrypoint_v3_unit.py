@@ -45,3 +45,84 @@ def test_v3_discovery_and_early_opt_out(tmp_path):
         "aquarium-task-goal-control-v3",
     }
     assert len({row["group"]["id"] for row in entries}) == 1
+
+
+@pytest.mark.parametrize(
+    ("entrypoint", "extra_flags"),
+    [
+        ("new-feature", ["--podway-opt-out"]),
+        ("new-project", []),
+    ],
+)
+def test_cli_opt_out_and_non_git_new_project_skip_workspace_discovery(
+    monkeypatch, tmp_path, capsys, entrypoint, extra_flags
+):
+    import json
+
+    import adaptive_entrypoint
+    import manage_adaptive_procedure
+    import prepare_adaptive_procedure
+
+    target_dir = tmp_path / "standalone-dir"
+    target_dir.mkdir()
+    # Even a symlink workspace selector must not fail or read .podway/config.yaml when branch skips Podway.
+    link_target = tmp_path / "symlink-workspace"
+    link_target.symlink_to(target_dir)
+    assignment_file = tmp_path / "assignment.json"
+    assignment_file.write_text(
+        json.dumps(
+            {
+                "target": {
+                    "procedure_plan": {
+                        "entrypoint": entrypoint,
+                        "mode": "plan-only",
+                    }
+                }
+            }
+        )
+    )
+
+    monkeypatch.setattr(
+        adaptive_entrypoint,
+        "detect_workspace_kind",
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            AssertionError("detect_workspace_kind must not run on excluded paths")
+        ),
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "manage_adaptive_procedure.py",
+            "inspect",
+            "--workspace",
+            str(link_target),
+            "--entrypoint",
+            entrypoint,
+            "--generation",
+            "3",
+            *extra_flags,
+        ],
+    )
+    assert manage_adaptive_procedure.main() == 0
+    managed = json.loads(capsys.readouterr().out)
+    assert managed["status"] == "podway-inapplicable"
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "prepare_adaptive_procedure.py",
+            "--workspace",
+            str(link_target),
+            "--assignment",
+            str(assignment_file),
+            "--generation",
+            "3",
+            *extra_flags,
+        ],
+    )
+    assert prepare_adaptive_procedure.main() == 0
+    prepared = json.loads(capsys.readouterr().out)
+    assert prepared["status"] == "podway-inapplicable"

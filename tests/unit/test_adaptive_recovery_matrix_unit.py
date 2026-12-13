@@ -47,7 +47,7 @@ def retained_pair_case(repository, family, name, entrypoint):
         health_calls = 0
 
         def successor_identity(self):
-            return {"version": "v0.2.19", "contract_manifest_digest": MANIFEST}
+            return {"version": "v0.2.20", "contract_manifest_digest": MANIFEST}
 
         def read(self, arguments, command, schemas, **kwargs):
             assert arguments == ["workspace", "show"] and command == "workspace.show"
@@ -55,7 +55,8 @@ def retained_pair_case(repository, family, name, entrypoint):
                 "workspace": {"uuid": state["workspace"], "root": str(repository)},
                 "result": {
                     "initialized": True,
-                    "schema_generation": 16,
+                    "schema_generation": 18,
+                    "workspace_kind": "git_worktree",
                     "root_rebind_required": False,
                     "contract_manifest_digest": MANIFEST,
                 },

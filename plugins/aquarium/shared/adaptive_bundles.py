@@ -27,6 +27,13 @@ from adaptive_definitions import (
     pair_key,
     parse_definition,
 )
+from adaptive_entrypoint import (
+    WORKSPACE_KINDS,
+    resolve_cli_workspace_target,
+)
+from adaptive_entrypoint import (
+    validate_directory_workspace_path as _validate_directory_workspace_path,
+)
 
 
 class BundleError(ValueError):
@@ -34,6 +41,24 @@ class BundleError(ValueError):
         super().__init__(message)
         self.code = code
         self.details = {} if details is None else details
+
+
+def validate_directory_workspace_path(path):
+    """Fail-closed directory workspace guards raising BundleError."""
+    return _validate_directory_workspace_path(path, error_cls=BundleError)
+
+
+def resolve_workspace_target(
+    *, repository=None, workspace=None, worktree=None, workspace_kind=None
+):
+    """Resolve CLI workspace selectors raising BundleError."""
+    return resolve_cli_workspace_target(
+        repository=repository,
+        workspace=workspace,
+        worktree=worktree,
+        workspace_kind=workspace_kind,
+        error_cls=BundleError,
+    )
 
 
 def sha256(data):
@@ -276,9 +301,15 @@ def resolve_bundle(
     bootstrap=None,
     bundle_id=None,
     generation=3,
+    workspace_kind="git_worktree",
 ):
     """Resolve valid adopted content; unrelated invalid entries remain diagnostics."""
-    repository = Path(repository).resolve()
+    if workspace_kind not in WORKSPACE_KINDS:
+        raise BundleError("invalid-input", "Unsupported workspace kind")
+    if workspace_kind == "directory":
+        repository = validate_directory_workspace_path(repository)
+    else:
+        repository = Path(repository).resolve()
     roots = roots_for(repository, roots)
     key = tuple(tuple(member) for member in key) if generation == 3 else tuple(key)
     binding_key = pair_key if generation == 3 else native_key
@@ -317,7 +348,8 @@ def resolve_bundle(
                         "Retained binding tuple differs from native source identity",
                     )
                 if current_key == key:
-                    local_status(repository, path, generation=generation)
+                    if workspace_kind != "directory":
+                        local_status(repository, path, generation=generation)
                     matches.append(bundle)
             except BundleError as exc:
                 hints = _key_hints(repository, path, native_identity, generation)

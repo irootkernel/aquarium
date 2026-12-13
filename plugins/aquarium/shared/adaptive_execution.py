@@ -11086,6 +11086,7 @@ def scoped_pair(
     keys = tuple(tuple(pin[name]) for name in ("base_key", "group_key"))
     require(all(len(row) == 3 for row in keys), "Invalid native pair keys")
     candidates = roots_for(repository, roots)
+    workspace_kind = getattr(client, "workspace_kind", "git_worktree")
     resolved = resolve_bundle(
         repository,
         candidates,
@@ -11094,6 +11095,11 @@ def scoped_pair(
         generation=3,
         bundle_id=selected,
         bootstrap=bootstrap,
+        **(
+            {"workspace_kind": workspace_kind}
+            if workspace_kind != "git_worktree"
+            else {}
+        ),
     )
     require(
         resolved["status"] == "resolved" and resolved["bundle_id"] == selected,
@@ -11196,8 +11202,9 @@ def scoped_live_pair(
         isinstance(activation, str),
         "Replacement Group needs its retained activation request",
     )
+    ws_kwargs = _client_workspace_kwargs(runtime.client)
     journal, name = scoped_journal_location(
-        repository, roots, assignment, packet, activation
+        repository, roots, assignment, packet, activation, **ws_kwargs
     )
     pending = scoped_pending_record(repository, journal, name)
     require(isinstance(pending, dict), "Replacement Group activation is unavailable")
@@ -13535,17 +13542,20 @@ def scoped_effect_owner(client, observation, packet, grant, *, kind, expected):
     from adaptive_native_runtime import require
 
     repository, workspace = client.repository, observation["workspace"]
-    with scoped_store_lock(repository, workspace) as locked:
+    ws_kwargs = _client_workspace_kwargs(client)
+    with scoped_store_lock(repository, workspace, **ws_kwargs) as locked:
         scoped_check_journals(repository, workspace, None)
         scoped_check_owner_reservations(repository, workspace)
         proof = scoped_owner_preflight(
             client, observation, packet, grant, kind=kind, expected=expected
         )
         path = scoped_owner_path(repository, workspace, grant["id"])
-        require(
-            git(repository, "check-ignore", "--quiet", "--", str(path)).returncode == 0,
-            "Owner authorization journal must be ignored",
-        )
+        if not ws_kwargs:
+            require(
+                git(repository, "check-ignore", "--quiet", "--", str(path)).returncode
+                == 0,
+                "Owner authorization journal must be ignored",
+            )
         require(
             scoped_pending_record(repository, path.parent, path.name) is None,
             "The one-time owner grant already has a reserved operation",
@@ -15332,22 +15342,34 @@ def scoped_store_journal(repository, workspace, *, owner=False):
     )
 
 
+def _client_workspace_kwargs(client):
+    return (
+        {"workspace_kind": "directory"}
+        if getattr(client, "workspace_kind", None) == "directory"
+        else {}
+    )
+
+
 @contextmanager
-def scoped_store_lock(repository, workspace):
+def scoped_store_lock(repository, workspace, *, workspace_kind="git_worktree"):
     """Serialize v3 Aquarium writers for this Store through final readback."""
     import fcntl
 
-    from adaptive_bundles import git
+    from adaptive_bundles import git, validate_directory_workspace_path
     from adaptive_native_runtime import require
 
-    root = Path(repository).resolve(strict=True)
+    if workspace_kind == "directory":
+        root = validate_directory_workspace_path(repository)
+    else:
+        root = Path(repository).resolve(strict=True)
     folder = scoped_store_journal(root, workspace)
     lock = folder / ".lock"
-    require(
-        git(root, "check-ignore", "--quiet", "--", str(lock)).returncode == 0,
-        "Store lock must be ignored",
-        "unsafe",
-    )
+    if workspace_kind != "directory":
+        require(
+            git(root, "check-ignore", "--quiet", "--", str(lock)).returncode == 0,
+            "Store lock must be ignored",
+            "unsafe",
+        )
     with directory(root, folder, create=True) as parent:
         fd = os.open(
             lock.name,
@@ -15387,10 +15409,14 @@ def scoped_store_lock(repository, workspace):
             os.close(fd)
 
 
-def scoped_journal_location(repository, roots, assignment, packet, key):
-    from adaptive_bundles import git, roots_for
+def scoped_journal_location(
+    repository, roots, assignment, packet, key, *, workspace_kind="git_worktree"
+):
+    from adaptive_bundles import git, roots_for, validate_directory_workspace_path
     from adaptive_native_runtime import require
 
+    if workspace_kind == "directory":
+        repository = validate_directory_workspace_path(repository)
     approved = assignment["authority"].get("preparation", {}).get("write_root")
     require(
         isinstance(approved, str)
@@ -15400,12 +15426,15 @@ def scoped_journal_location(repository, roots, assignment, packet, key):
     )
     path = scoped_store_journal(repository, packet["workspace"])
     name = sha256(key.encode()).split(":")[1] + ".json"
-    require(
-        git(repository, "check-ignore", "--quiet", "--", str(path / name)).returncode
-        == 0,
-        "Recovery journal must be ignored",
-        "unsafe",
-    )
+    if workspace_kind != "directory":
+        require(
+            git(
+                repository, "check-ignore", "--quiet", "--", str(path / name)
+            ).returncode
+            == 0,
+            "Recovery journal must be ignored",
+            "unsafe",
+        )
     return path, name
 
 
@@ -15587,7 +15616,14 @@ def scoped_prepared_receipt(
     require(
         isinstance(key, str), "Packaged begin needs its original prepared start receipt"
     )
-    journal, name = scoped_journal_location(repository, roots, assignment, packet, key)
+    journal, name = scoped_journal_location(
+        repository,
+        roots,
+        assignment,
+        packet,
+        key,
+        **_client_workspace_kwargs(runtime.client),
+    )
     pending = scoped_pending_record(repository, journal, name)
     require(isinstance(pending, dict), "Original prepared start request is missing")
     native = request_from_pending(pending["native"])
@@ -15991,16 +16027,32 @@ def scoped_apply(
         if selected
         else None
     )
+    ws_kwargs = _client_workspace_kwargs(client)
     journal, name = scoped_journal_location(
-        repository, roots, assignment, packet, request["idempotency_key"]
+        repository,
+        roots,
+        assignment,
+        packet,
+        request["idempotency_key"],
+        **ws_kwargs,
     )
     identity = client.successor_identity()
+    identity_request = (
+        {
+            **request,
+            "input": {k: v for k, v in request["input"].items() if k != "context_refs"},
+        }
+        if request.get("command") in {"session.start", "session.start_replace"}
+        and isinstance(request.get("input"), dict)
+        and "context_refs" in request["input"]
+        else request
+    )
     fingerprint = {
-        "request": request,
+        "request": identity_request,
         "work": assignment["work"],
         "native_identity": identity,
     }
-    with scoped_store_lock(repository, workspace) as verify_store:
+    with scoped_store_lock(repository, workspace, **ws_kwargs) as verify_store:
         verify_store()
         state = None
         pending = scoped_pending_record(repository, journal, name)
@@ -16089,6 +16141,8 @@ def scoped_apply(
             )
             if native.command == "session.start" and before is None:
                 metadata["first_start"] = runtime.first_start_snapshot(workspace)
+            if native.context_refs:
+                runtime.ensure_context_refs(workspace, native.context_refs)
             pending = {
                 "fingerprint": fingerprint,
                 "native": native.pending(),

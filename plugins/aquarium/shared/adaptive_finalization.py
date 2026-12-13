@@ -873,7 +873,12 @@ def scoped_task_commit(client, observation, packet, grant, *, expected, task_com
 def scoped_recover_owner(client, observation, packet, grant, *, receipt=None):
     from adaptive_execution import scoped_reconcile_effect_owner, scoped_store_lock
 
-    with scoped_store_lock(client.repository, observation["workspace"]):
+    ws_kwargs = (
+        {"workspace_kind": "directory"}
+        if getattr(client, "workspace_kind", None) == "directory"
+        else {}
+    )
+    with scoped_store_lock(client.repository, observation["workspace"], **ws_kwargs):
         scoped_reconcile_effect_owner(
             client, observation, packet, grant, receipt=receipt
         )

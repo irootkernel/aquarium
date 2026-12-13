@@ -13,6 +13,7 @@ from adaptive_admission import (
     resolve_podway_executable,
     uint,
     uuid_argument,
+    valid_context_ref,
     valid_digest,
 )
 from adaptive_bundles import BundleError, read_regular, sha256
@@ -27,6 +28,7 @@ REPLAN_RESULT = "podway.successor-group-replan-result/v1"
 DISPOSITION_RESULT = "podway.terminal-disposition-result/v2"
 ARCHIVE_RESULT = "podway.successor-session-archive-show-result/v1"
 LOOKUP_RESULT = "podway.outcome-lookup-result/v1"
+CONTEXT_RESULT = "podway.session-context-result/v1"
 
 STDIN_COMMANDS = {
     "item.record_many": (("record", "--stdin", "--with-observation"), WRAPPED),
@@ -54,8 +56,8 @@ CURSOR_COMMANDS = {
 WRAPPED_COMMANDS = {"session.begin", "session.complete", "session.decide"}
 
 INPUT_FIELDS = {
-    "session.start": ("title existing", ""),
-    "session.start_replace": ("title reason successor_bundle_id", "actor"),
+    "session.start": ("title existing", "context_refs"),
+    "session.start_replace": ("title reason successor_bundle_id", "actor context_refs"),
     "session.begin": ("", "goal criteria actor"),
     "session.complete": ("", ""),
     "session.decide": ("option reason", "actor"),
@@ -76,10 +78,10 @@ INPUT_FIELDS = {
 }
 CURSOR_FIELDS = "session session_revision attempt goal_revision selected_group"
 IDENTIFIER = re.compile(r"[a-z][a-z0-9-]{0,63}")
-MANIFEST = "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+MANIFEST = "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
 
 
-# Released Podway 0.2.19 error-codes.json. Internal, unreadable Store,
+# Released Podway 0.2.20 error-codes.json. Internal, unreadable Store,
 # migration and uncertain-COMMIT errors still require outcome reconciliation.
 REFUSAL_CODES = {
     1: frozenset(
@@ -334,6 +336,19 @@ def checked_goal(value):
     return {"statement": goal, "criteria": rows}
 
 
+def checked_context_refs(refs):
+    require(
+        isinstance(refs, list) and len(refs) <= 16,
+        "Expected at most 16 correlation context refs",
+    )
+    seen = set()
+    for ref in refs:
+        require(valid_context_ref(ref), "Invalid correlation context ref")
+        require(ref not in seen, "Duplicate correlation context ref")
+        seen.add(ref)
+    return tuple(refs)
+
+
 def checked_apply(value):
     closed(value, "schema command expected idempotency_key input")
     command = value["command"]
@@ -413,6 +428,8 @@ def checked_apply(value):
         )
     if command == "session.start_replace":
         bundle_id(body["successor_bundle_id"])
+    if "context_refs" in body:
+        checked_context_refs(body["context_refs"])
     if command == "group.activate":
         bundle_id(body["group_bundle_id"])
         checked_prior_work(body["predecessor"], body["prior_work"])
@@ -498,6 +515,7 @@ class NativeRequest:
     scope: str
     identity: bytes
     stdin: bytes | None = None
+    context_refs: tuple = ()
 
     @property
     def digest(self):
@@ -505,12 +523,21 @@ class NativeRequest:
 
     @property
     def outcome_scope(self):
-        # The v0.2.19 Store rebinds the initially workspace-scoped start
+        # The v0.2.20 Store rebinds the initially workspace-scoped start
         # request to the session it creates before persisting its outcome.
         # See podway-store/direct_store/transaction.rs:897.
         if self.command in {"session.start", "session.start_replace"}:
             return "session"
         return self.scope
+
+    def execution_argv(self):
+        """Include repeatable --context-ref flags only at invocation time."""
+        if not self.context_refs:
+            return self.argv
+        extra = []
+        for ref in self.context_refs:
+            extra.extend(("--context-ref", ref))
+        return (*self.argv, *extra)
 
     def pending(self):
         return {
@@ -529,6 +556,9 @@ class NativeRequest:
 def start_request(command, workspace, key, cursor, source, digest, body):
     replace = command == "session.start_replace"
     wrap = cursor is None and not replace
+    context_refs = (
+        checked_context_refs(body["context_refs"]) if "context_refs" in body else ()
+    )
     argv = [
         "start",
         "--procedure",
@@ -542,6 +572,8 @@ def start_request(command, workspace, key, cursor, source, digest, body):
         "--idempotency-key",
         key,
     ]
+    # Per Podway v0.2.20 XREFS, context refs never enter direct request identity,
+    # idempotency, or persisted pending records; execution_argv() appends them.
     pre = {"procedure_digest": digest, "expected_procedure_digest": digest}
     payload = {"source": {"procedure": source}, "task_title": body["title"]}
     if cursor is not None:
@@ -577,6 +609,7 @@ def start_request(command, workspace, key, cursor, source, digest, body):
         workspace,
         "workspace",
         canonical_json(identity),
+        context_refs=context_refs,
     )
 
 
@@ -1046,7 +1079,8 @@ def verify_mutation_output(load, commands):
     require(
         mutation_response_shape(load)
         in {
-            # The complete official envelope and its retained-mutation projection.
+            # Official v0.2.20 output-v4 envelope and retained-mutation projections.
+            "sha256:494b6ffb91a9ccb4e86d78e9414761630b58f7b0f6a48ab5b26cfc587e868fe8",
             "sha256:c9ef9a267d3f49e8580f45e3cd682292133de5b52ba5488f1955ffd9aa56d94e",
             "sha256:0f08ed06e9e25af9aafc1d790dd535f5ec3f98ad3c7d4ed533382633a008212b",
         },
@@ -1320,6 +1354,7 @@ class NativeRuntimeClient:
         self.client = client
         self._executable = None
         self._workspace_proof = None
+        self._context_refs_supported = None
 
     def workspace(self, expected=None):
         previous = self._workspace_proof
@@ -1339,8 +1374,8 @@ class NativeRuntimeClient:
             value if isinstance(value, str) else "",
         )
         require(
-            version and tuple(map(int, version.groups())) >= (0, 2, 19),
-            "Podway v0.2.19+ identity required",
+            version and tuple(map(int, version.groups())) >= (0, 2, 20),
+            "Podway v0.2.20+ identity required",
             "unsupported-runtime",
         )
         view = self.client.read(
@@ -1349,13 +1384,21 @@ class NativeRuntimeClient:
         stamp = view.get("workspace", {})
         result = view["result"]
         actual = uuid_argument(stamp.get("uuid"))
+        expected_kind = getattr(self.client, "workspace_kind", "git_worktree")
+        actual_kind = result.get("workspace_kind")
+        kind_ok = (
+            actual_kind == "directory"
+            if expected_kind == "directory"
+            else actual_kind in (None, "git_worktree")
+        )
         require(
             stamp.get("root") == str(self.client.repository)
             and result.get("initialized") is True
-            and result.get("schema_generation") == 16
+            and result.get("schema_generation") == 18
             and result.get("root_rebind_required") is False
+            and kind_ok
             and (expected is None or expected == actual),
-            "Unbound Store 16 runtime",
+            "Unbound Store 18 runtime",
             "runtime-unavailable",
         )
         digest = identity.get("contract_manifest_digest")
@@ -1367,7 +1410,7 @@ class NativeRuntimeClient:
         try:
             proof = (actual, digest, executable)
             if previous != proof and (
-                identity["version"].removeprefix("v") != "0.2.19" or digest != MANIFEST
+                identity["version"].removeprefix("v") != "0.2.20" or digest != MANIFEST
             ):
                 release_contract(executable[0], identity)
         except (
@@ -1529,20 +1572,34 @@ class NativeRuntimeClient:
                 },
             )
 
-    def execute(self, request):
+    def ensure_context_refs(self, workspace, context_refs):
+        """Verify Store identity and XREFS capability before persisting or sending --context-ref."""
         if (
             self._workspace_proof is None
             or self._workspace_proof[2] != self.executable_identity()
         ):
-            self.workspace(request.workspace)
+            self.workspace(workspace)
         require(
-            self._workspace_proof[0] == request.workspace,
+            self._workspace_proof[0] == workspace,
             "Native request is outside the validated Store",
             "unsupported-runtime",
         )
+        if context_refs and self._context_refs_supported != self._workspace_proof:
+            require(
+                self.client.supports_context_refs() is True,
+                "Podway XREFS (session.context / context show) capability is required for --context-ref",
+                "unsupported-runtime",
+            )
+            self._context_refs_supported = self._workspace_proof
+
+    def execute(self, request):
+        self.ensure_context_refs(request.workspace, request.context_refs)
         if request.stdin is None:
             result = self.client.read(
-                request.argv, request.command, {request.schema}, include_envelope=True
+                request.execution_argv(),
+                request.command,
+                {request.schema},
+                include_envelope=True,
             )
         else:
             result = self._stdin(request)
@@ -1554,6 +1611,8 @@ class NativeRuntimeClient:
             STDIN_COMMANDS.get(request.command) == (request.argv, request.schema),
             "Unknown native stdin operation",
         )
+        workspace_kind = getattr(self.client, "workspace_kind", "git_worktree")
+        selector_flag = getattr(self.client, "selector_flag", "--worktree")
         try:
             worker = subprocess.run(
                 [
@@ -1566,6 +1625,8 @@ class NativeRuntimeClient:
                     str(self.client.repository),
                     self.client.executable,
                     str(self.client.timeout),
+                    workspace_kind,
+                    selector_flag,
                 ],
                 input=request.stdin,
                 capture_output=True,
@@ -1610,6 +1671,14 @@ class NativeRuntimeClient:
         )
         return result
 
+    def context_show(self, workspace, *, session=None, archived=False):
+        """Observer-only, write-free correlation ref read; never feed refs to model prompts."""
+        return self.client.context_show(
+            session=session,
+            archived=archived,
+            if_workspace_uuid=uuid_argument(workspace),
+        )
+
     def outcome(self, request):
         result = self.client.read(
             [
@@ -1646,9 +1715,19 @@ class NativeRuntimeClient:
 
 
 def _worker():
-    command, repository, executable, timeout = sys.argv[1:]
+    args = sys.argv[1:]
+    command, repository, executable, timeout = args[:4]
+    workspace_kind = args[4] if len(args) >= 5 else "git_worktree"
+    selector_flag = args[5] if len(args) >= 6 else None
     argv, schema = STDIN_COMMANDS[command]
-    client = NativeClient(repository, executable, float(timeout), generation=3)
+    client = NativeClient(
+        repository,
+        executable,
+        float(timeout),
+        generation=3,
+        workspace_kind=workspace_kind,
+        selector_flag=selector_flag,
+    )
     try:
         print(json.dumps(client.read(argv, command, {schema}, include_envelope=True)))
     except BundleError as error:

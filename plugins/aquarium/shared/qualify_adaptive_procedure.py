@@ -9,7 +9,16 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repository", required=True)
+    parser.add_argument("--repository")
+    parser.add_argument("--workspace", help="Absolute Podway workspace path")
+    parser.add_argument(
+        "--worktree", help="Git worktree alias (mutually exclusive with --workspace)"
+    )
+    parser.add_argument(
+        "--workspace-kind",
+        choices=("git_worktree", "directory"),
+        help="Explicit Podway workspace kind (directory requires --workspace)",
+    )
     parser.add_argument("--generation", type=int, choices=(3,), default=3)
     parser.add_argument(
         "--assignment",
@@ -35,7 +44,7 @@ def main():
     args = parser.parse_args()
     try:
         from adaptive_admission import NativeClient
-        from adaptive_bundles import BundleError, sha256
+        from adaptive_bundles import BundleError, resolve_workspace_target, sha256
         from adaptive_definitions import DefinitionError
         from adaptive_suitability import qualify_prepared
     except ModuleNotFoundError as error:
@@ -62,11 +71,28 @@ def main():
         assessment = (
             json.loads(Path(args.assessment).read_text()) if args.assessment else None
         )
+        _, resolved_target, workspace_kind, selector_flag = resolve_workspace_target(
+            repository=args.repository,
+            workspace=args.workspace,
+            worktree=args.worktree,
+            workspace_kind=args.workspace_kind,
+        )
+        args.repository = str(resolved_target)
         generation = {"generation": args.generation}
+        client_kwargs = {}
+        if workspace_kind != "git_worktree":
+            client_kwargs["workspace_kind"] = workspace_kind
+        if selector_flag == "--workspace":
+            client_kwargs["selector_flag"] = selector_flag
         result = qualify_prepared(
             args.repository,
             assignment,
-            client=NativeClient(args.repository, args.podway, **generation),
+            client=NativeClient(
+                args.repository,
+                args.podway,
+                **client_kwargs,
+                **generation,
+            ),
             assessment=assessment,
             retain=args.retain,
             combined_task_plan=args.combined_task_plan,

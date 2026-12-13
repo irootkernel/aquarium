@@ -175,7 +175,7 @@ def test_preview_pair_checks_identity_before_six_single_file_native_calls(
                         "result": {
                             "schema": "podway.version-result/v2",
                             "product": "podway",
-                            "version": "v0.2.19",
+                            "version": "v0.2.20",
                             "target": "aarch64-apple-darwin",
                             "contract_manifest_schema": "podway.contract-manifest/v2",
                             "build_identity": DIGEST,
@@ -571,7 +571,7 @@ def test_observation_and_verbose_have_distinct_wire_projections(tmp_path, monkey
         )
 
 
-@pytest.mark.parametrize("version", ["v0.2.17", "v0.2.18", "v0.2.19-rc.1"])
+@pytest.mark.parametrize("version", ["v0.2.17", "v0.2.18", "v0.2.19", "v0.2.20-rc.1"])
 def test_active_runtime_refuses_below_floor_before_worktree_probes(
     tmp_path, monkeypatch, version
 ):
@@ -592,6 +592,731 @@ def test_active_runtime_refuses_below_floor_before_worktree_probes(
         }
 
     monkeypatch.setattr(client, "read", read)
-    with pytest.raises(BundleError, match="v0.2.19"):
+    with pytest.raises(BundleError, match="v0.2.20"):
         client.health()
     assert seen == ["version"]
+
+
+def test_directory_workspace_guards_refuse_symlink_leaf_root_and_enclosing_git(
+    tmp_path,
+):
+    from adaptive_bundles import (
+        publication_lock,
+        resolve_workspace_target,
+        validate_directory_workspace_path,
+    )
+
+    # Standalone non-Git directory outside any Git repo succeeds.
+    standalone = tmp_path / "standalone-init"
+    standalone.mkdir()
+    assert validate_directory_workspace_path(standalone) == standalone.resolve()
+
+    # Symlink leaf is refused pre-canonicalization with WORKSPACE_PATH_UNSAFE.
+    link = tmp_path / "symlink-leaf"
+    link.symlink_to(standalone)
+    with pytest.raises(BundleError) as symlink_err:
+        validate_directory_workspace_path(link)
+    assert symlink_err.value.code == "WORKSPACE_PATH_UNSAFE"
+    with pytest.raises(BundleError) as client_link_err:
+        NativeClient(link, "podway", workspace_kind="directory")
+    assert client_link_err.value.code == "WORKSPACE_PATH_UNSAFE"
+
+    # Filesystem root / is refused.
+    with pytest.raises(BundleError) as root_err:
+        validate_directory_workspace_path("/")
+    assert root_err.value.code == "WORKSPACE_PATH_UNSAFE"
+
+    # Enclosing Git repository (root, nested dir, bare repo) is refused.
+    git_repo = tmp_path / "git-repo"
+    git_repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(git_repo)], check=True)
+    nested = git_repo / "nested"
+    nested.mkdir()
+    for bad in (git_repo, nested):
+        with pytest.raises(BundleError) as git_err:
+            validate_directory_workspace_path(bad)
+        assert git_err.value.code == "WORKSPACE_PATH_UNSAFE"
+
+    bare_repo = tmp_path / "bare.git"
+    bare_repo.mkdir()
+    subprocess.run(["git", "init", "--bare", "-q", str(bare_repo)], check=True)
+    with pytest.raises(BundleError) as bare_err:
+        validate_directory_workspace_path(bare_repo)
+    assert bare_err.value.code == "WORKSPACE_PATH_UNSAFE"
+
+    # --workspace and --worktree mutual exclusivity and directory --worktree refusal.
+    with pytest.raises(BundleError) as conflict_err:
+        resolve_workspace_target(workspace=str(standalone), worktree=str(standalone))
+    assert conflict_err.value.code == "invalid-arguments"
+
+    with pytest.raises(BundleError) as dir_wt_err:
+        resolve_workspace_target(worktree=str(standalone), workspace_kind="directory")
+    assert dir_wt_err.value.code == "invalid-arguments"
+
+    with pytest.raises(BundleError) as client_wt_err:
+        NativeClient(
+            standalone,
+            "podway",
+            workspace_kind="directory",
+            selector_flag="--worktree",
+        )
+    assert client_wt_err.value.code == "invalid-input"
+
+    # Git-only publication_lock safety remains intact on standalone non-Git directory.
+    with pytest.raises(BundleError) as lock_err, publication_lock(standalone):
+        pass
+    assert lock_err.value.code == "git-error"
+
+
+def test_manage_cli_refuses_workspace_worktree_conflict_and_symlink_directory(tmp_path):
+    manage = (
+        Path(__file__).resolve().parents[2]
+        / "plugins/aquarium/shared/manage_adaptive_procedure.py"
+    )
+    standalone = tmp_path / "standalone-cli"
+    standalone.mkdir()
+    link = tmp_path / "standalone-link"
+    link.symlink_to(standalone)
+
+    conflict = subprocess.run(
+        [
+            sys.executable,
+            "-E",
+            "-s",
+            "-B",
+            str(manage),
+            "context",
+            "--workspace",
+            str(standalone),
+            "--worktree",
+            str(standalone),
+            "--entrypoint",
+            "epic-handler",
+            "--root",
+            ".podway/procedures",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert conflict.returncode == 2
+    assert json.loads(conflict.stdout)["status"] == "invalid-arguments"
+
+    symlink_res = subprocess.run(
+        [
+            sys.executable,
+            "-E",
+            "-s",
+            "-B",
+            str(manage),
+            "context",
+            "--workspace",
+            str(link),
+            "--workspace-kind",
+            "directory",
+            "--entrypoint",
+            "epic-handler",
+            "--root",
+            ".podway/procedures",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert symlink_res.returncode == 2
+    assert json.loads(symlink_res.stdout)["status"] == "WORKSPACE_PATH_UNSAFE"
+
+
+def test_native_client_workspace_flag_exclusivity_and_directory_health(
+    tmp_path, monkeypatch
+):
+    standalone = tmp_path / "standalone-ws"
+    standalone.mkdir()
+    (standalone / ".podway").mkdir()
+    (standalone / ".podway/config.yaml").write_text(
+        "schema: podway.workspace/v4\nworkspace_kind: directory\n"
+    )
+    seen = []
+
+    def fake_run(argv, **kwargs):
+        seen.append(argv)
+        cmd = argv[argv.index("--json") + 1 :]
+        if cmd == ["version", "--identity"]:
+            payload = {
+                "schema": "podway.output/v4",
+                "command": "version",
+                "result": {
+                    "schema": "podway.version-result/v2",
+                    "product": "podway",
+                    "version": "v0.2.20",
+                    "target": "aarch64-apple-darwin",
+                    "contract_manifest_schema": "podway.contract-manifest/v2",
+                    "build_identity": DIGEST,
+                    "contract_manifest_digest": DIGEST,
+                },
+            }
+        elif cmd == ["doctor"]:
+            payload = {
+                "schema": "podway.output/v4",
+                "command": "workspace.doctor",
+                "result": {"healthy": True},
+            }
+        elif cmd == ["observe"]:
+            payload = {
+                "schema": "podway.error/v2",
+                "code": "SESSION_NOT_FOUND",
+                "details": {},
+            }
+            return subprocess.CompletedProcess(argv, 1, stdout=json.dumps(payload))
+        else:
+            raise AssertionError(f"Unexpected command: {cmd}")
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(payload))
+
+    monkeypatch.setattr("adaptive_admission.subprocess.run", fake_run)
+    client = NativeClient(standalone, "podway", workspace_kind="directory")
+    assert client.selector_flag == "--workspace"
+    assert client.health() is None
+    assert "--workspace" not in seen[0] and "--worktree" not in seen[0]
+    assert seen[1][3:5] == ["--workspace", str(standalone.resolve())]
+    assert seen[2][3:5] == ["--workspace", str(standalone.resolve())]
+
+    # Passing conflicting --worktree in arguments to a --workspace client fails closed.
+    with pytest.raises(BundleError) as conflict_err:
+        client.read(["--worktree", str(standalone), "observe"], "session.observe", None)
+    assert conflict_err.value.code == "REQUEST_INVALID"
+
+    # Directory workspace with non-v4 config fails closed on health().
+    (standalone / ".podway/config.yaml").write_text("schema: podway.workspace/v1\n")
+    with pytest.raises(BundleError) as cfg_err:
+        client.health()
+    assert cfg_err.value.code == "WORKSPACE_CONFIG_INVALID"
+
+
+def test_adaptive_roles_batch_argv_accepts_workspace_and_rejects_both(tmp_path):
+    from adaptive_roles import _batch_argv
+
+    repo = str(tmp_path.resolve())
+    for flag in ("--workspace", "--worktree"):
+        req = {
+            "response_mode": "plain",
+            "argv": [
+                "podway",
+                "--contract-generation",
+                "2",
+                flag,
+                repo,
+                "--json",
+                "record",
+                "--stdin",
+            ],
+        }
+        assert _batch_argv(req, repo, False) is True
+    both = {
+        "response_mode": "plain",
+        "argv": [
+            "podway",
+            "--contract-generation",
+            "2",
+            "--workspace",
+            repo,
+            "--worktree",
+            repo,
+            "--json",
+            "record",
+            "--stdin",
+        ],
+    }
+    assert _batch_argv(both, repo, False) is False
+
+
+def test_fake_podway_v0220_dirws_xrefs_and_store16_17_refusal(tmp_path):
+    from adaptive_bundles import sha256
+    from adaptive_definitions import BASE_V3, GROUP_V1, native_document
+    from adaptive_native_runtime import MANIFEST, NativeRuntimeClient
+
+    fake_podway = (
+        Path(__file__).resolve().parent / "fixtures/vm_simulation/fake_podway.py"
+    )
+    state_file = tmp_path / "fake-state.json"
+    state_file.write_text("{}")
+    dirws = tmp_path / "initiative-dir"
+    dirws.mkdir()
+
+    base_bytes, group_bytes, binding = package("aquarium-goal-v3")
+    proc_path = dirws / "procedure.yaml"
+    proc_path.write_bytes(base_bytes)
+    authoring = tmp_path / "sources.json"
+    authoring.write_bytes(
+        canonical_json(
+            {
+                sha256(base_bytes): native_document(base_bytes, BASE_V3),
+                sha256(group_bytes): native_document(group_bytes, GROUP_V1),
+            }
+        )
+    )
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "FAKE_PODWAY_PROFILE": "candidate-v0.2.20",
+        "FAKE_PODWAY_STATE": str(state_file),
+        "FAKE_PODWAY_AUTHORING": str(authoring),
+        "AQUARIUM_CONTEXT": "aq:ambient:ignored:should-not-leak-in-context-show",
+    }
+
+    # 1. Init standalone directory workspace via --workspace.
+    init_proc = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(dirws),
+            "--json",
+            "init",
+            "--workspace-kind",
+            "directory",
+            "--idempotency-key",
+            "init-dir-1",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert init_proc.returncode == 0, init_proc.stdout + init_proc.stderr
+    assert not (dirws / ".podway/.gitignore").exists()
+    init_envelope = json.loads(init_proc.stdout)
+    assert init_envelope["result"] == {
+        "schema": "podway.workspace-init-result/v2",
+        "initialized": True,
+        "revision": 0,
+    }
+    ws_uuid = init_envelope["workspace"]["uuid"]
+
+    # 2. Validate NativeClient + NativeRuntimeClient on directory workspace & read_profile.
+    client = NativeClient(
+        dirws, str(fake_podway), environment=env, workspace_kind="directory"
+    )
+    profile = client.read_profile()
+    assert profile["errors"]
+    assert any(
+        entry["route"] == "session.context"
+        and entry["command"] == "context show"
+        and entry.get("remote") is True
+        for entry in profile["read_schemas"]
+    )
+    assert client.supports_context_refs() is True
+    runtime = NativeRuntimeClient(client)
+    assert runtime.workspace(ws_uuid) == ws_uuid
+
+    # Re-initializing an already-initialized Store 18 directory must fail closed without overwriting.
+    config_before = (dirws / ".podway/config.yaml").read_bytes()
+    state_before_reinit = state_file.read_bytes()
+    reinit_proc = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(dirws),
+            "--json",
+            "init",
+            "--workspace-kind",
+            "directory",
+            "--idempotency-key",
+            "init-dir-again",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert reinit_proc.returncode == 1
+    assert json.loads(reinit_proc.stdout)["code"] == "WORKSPACE_ALREADY_INITIALIZED"
+    assert (dirws / ".podway/config.yaml").read_bytes() == config_before
+    assert state_file.read_bytes() == state_before_reinit
+
+    # 3. Start with --context-ref and read back via write-free context_show.
+    refs = [
+        "aq:podway:session:00000000-0000-4000-8000-000000000042",
+        "aq:gul:initiative:INIT-07",
+    ]
+    start_proc = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(dirws),
+            "--json",
+            "start",
+            "--procedure",
+            str(proc_path),
+            "--expect-procedure-digest",
+            binding["base"]["digest"],
+            "--task",
+            "DIRWS XREFS test",
+            "--if-workspace-uuid",
+            ws_uuid,
+            "--idempotency-key",
+            "start-dir-1",
+            "--context-ref",
+            refs[0],
+            "--context-ref",
+            refs[1],
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert start_proc.returncode == 0, start_proc.stdout + start_proc.stderr
+    session_id = json.loads(start_proc.stdout)["result"]["session_id"]
+
+    state_before = state_file.read_bytes()
+    ctx = client.context_show(if_workspace_uuid=ws_uuid)
+    assert state_file.read_bytes() == state_before
+    assert ctx == {
+        "schema": "podway.session-context-result/v1",
+        "workspace": ws_uuid,
+        "session": session_id,
+        "session_location": "current",
+        "session_ref": f"aq:podway:session:{session_id}",
+        "context_refs": refs,
+    }
+    with pytest.raises(BundleError):
+        client.context_show(archived=True)
+
+    # 4. Store 16 and Store 17 refusal returns LEGACY_RUNTIME_STATE_UNSUPPORTED (v4, exit 5).
+    for legacy_gen in (16, 17):
+        legacy_dir = tmp_path / f"legacy-{legacy_gen}"
+        legacy_dir.mkdir()
+        sessions = json.loads(state_file.read_text())
+        sessions[str(legacy_dir.resolve())] = {
+            "uuid": ws_uuid,
+            "generation": legacy_gen,
+            "writer": "v0.2.19",
+            "workspace_kind": "git_worktree",
+        }
+        state_file.write_text(json.dumps(sessions))
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(fake_podway),
+                "--contract-generation",
+                "2",
+                "--workspace",
+                str(legacy_dir),
+                "--json",
+                "workspace",
+                "show",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        assert res.returncode == 5
+        err = json.loads(res.stdout)
+        assert err["code"] == "LEGACY_RUNTIME_STATE_UNSUPPORTED"
+        assert (
+            err["details"]["schema"]
+            == "podway.legacy-runtime-state-unsupported-details/v4"
+        )
+        assert err["details"]["store_schema_version"] == legacy_gen
+        # Legacy Store 16/17 must also refuse directory init without mutating config/state.
+        before_sessions = state_file.read_bytes()
+        init_legacy = subprocess.run(
+            [
+                sys.executable,
+                str(fake_podway),
+                "--contract-generation",
+                "2",
+                "--workspace",
+                str(legacy_dir),
+                "--json",
+                "init",
+                "--workspace-kind",
+                "directory",
+                "--idempotency-key",
+                f"init-legacy-{legacy_gen}",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        assert init_legacy.returncode == 5
+        init_err = json.loads(init_legacy.stdout)
+        assert init_err["code"] == "LEGACY_RUNTIME_STATE_UNSUPPORTED"
+        assert not (legacy_dir / ".podway/config.yaml").exists()
+        assert state_file.read_bytes() == before_sessions
+        assert (
+            MANIFEST
+            == "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
+        )
+
+
+def test_native_client_read_ignores_flag_like_values_as_global_selectors(
+    monkeypatch, tmp_path
+):
+    captured = []
+
+    def fake_run(cmd, **_kwargs):
+        captured.append(cmd)
+
+        class Result:
+            returncode = 0
+            stdout = json.dumps(
+                {
+                    "schema": "podway.output/v4",
+                    "command": "session.start",
+                    "result": {"schema": "podway.successor-session-start-result/v1"},
+                }
+            )
+
+        return Result()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    client = NativeClient(tmp_path, "/bin/podway", generation=3)
+    client.read(
+        [
+            "start",
+            "--procedure",
+            "p.yaml",
+            "--expect-procedure-digest",
+            "sha256:" + "1" * 64,
+            "--task",
+            "--workspace=demo",
+            "--actor",
+            "--worktree",
+            "--idempotency-key",
+            "k1",
+        ],
+        "session.start",
+        {"podway.successor-session-start-result/v1"},
+    )
+    assert captured[-1][:5] == [
+        "/bin/podway",
+        "--contract-generation",
+        "2",
+        "--worktree",
+        str(tmp_path.resolve()),
+    ]
+    # Genuine --workspace option conflict in option position still fails closed.
+    with pytest.raises(BundleError, match="mutually exclusive"):
+        client.read(
+            ["--workspace", str(tmp_path), "workspace", "show"],
+            "workspace.show",
+            set(),
+        )
+
+
+def test_fake_podway_r3_option_values_symlink_containment_and_repair_preservation(
+    tmp_path,
+):
+    """Cover R3-02, R3-03, and R3-04 against the real fake_podway.py fixture subprocess."""
+    import os
+
+    fake_podway = (ROOT / "tests/unit/fixtures/vm_simulation/fake_podway.py").resolve()
+    base, _, binding = package()
+    proc_path = tmp_path / "base.yaml"
+    proc_path.write_bytes(base)
+    authoring = tmp_path / "authoring.json"
+    authoring.write_bytes(
+        canonical_json({sha256(base): native_document(base, BASE_V3)})
+    )
+    state_file = tmp_path / "podway-state.json"
+    env = {
+        **os.environ,
+        "FAKE_PODWAY_PROFILE": "candidate-v0.2.20",
+        "FAKE_PODWAY_STATE": str(state_file),
+        "FAKE_PODWAY_AUTHORING": str(authoring),
+    }
+
+    # R3-02: Option value '--workspace=demo' after '--task' on a --worktree Git command must not conflict.
+    git_dir = tmp_path / "git-wt"
+    (git_dir / ".git").mkdir(parents=True)
+    start_flag_val = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--worktree",
+            str(git_dir),
+            "--json",
+            "start",
+            "--procedure",
+            str(proc_path),
+            "--expect-procedure-digest",
+            binding["base"]["digest"],
+            "--task",
+            "--workspace=demo",
+            "--idempotency-key",
+            "start-r3-02",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert start_flag_val.returncode == 0, start_flag_val.stdout + start_flag_val.stderr
+    assert (
+        json.loads(start_flag_val.stdout)["result"]["schema"]
+        == "podway.successor-session-start-result/v1"
+    )
+
+    # R3-03: Directory init must fail closed without touching external directory when .podway is a symlink.
+    outside = tmp_path / "outside-target"
+    outside.mkdir()
+    symlink_ws = tmp_path / "symlink-podway-ws"
+    symlink_ws.mkdir()
+    (symlink_ws / ".podway").symlink_to(outside)
+    unsafe_init = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(symlink_ws),
+            "--json",
+            "init",
+            "--workspace-kind",
+            "directory",
+            "--idempotency-key",
+            "init-r3-03",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert unsafe_init.returncode == 5
+    assert json.loads(unsafe_init.stdout)["code"] == "WORKSPACE_PATH_UNSAFE"
+    assert list(outside.iterdir()) == []
+
+    # R3-04: init --repair preserves Store 18 UUID, custom config.yaml, session, and context_refs.
+    import shutil
+
+    repair_ws = tmp_path / "repair-ws"
+    repair_ws.mkdir()
+    init_res = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(repair_ws),
+            "--json",
+            "init",
+            "--workspace-kind",
+            "directory",
+            "--idempotency-key",
+            "init-r3-04",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    assert (
+        json.loads(init_res.stdout)["result"]["schema"]
+        == "podway.workspace-init-result/v2"
+    )
+    sessions_before = json.loads(state_file.read_text())
+    orig_uuid = sessions_before[str(repair_ws.resolve())]["uuid"]
+    custom_cfg = (
+        "schema: podway.workspace/v4\nworkspace_kind: directory\n# custom note\n"
+    )
+    (repair_ws / ".podway/config.yaml").write_text(custom_cfg)
+    ref = "aq:podway:session:00000000-0000-4000-8000-000000000099"
+    subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(repair_ws),
+            "--json",
+            "start",
+            "--procedure",
+            str(proc_path),
+            "--expect-procedure-digest",
+            binding["base"]["digest"],
+            "--task",
+            "Repair preserve",
+            "--if-workspace-uuid",
+            orig_uuid,
+            "--context-ref",
+            ref,
+            "--idempotency-key",
+            "start-r3-04",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    shutil.rmtree(repair_ws / ".podway/procedures")
+    repair_res = subprocess.run(
+        [
+            sys.executable,
+            str(fake_podway),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(repair_ws),
+            "--json",
+            "init",
+            "--workspace-kind",
+            "directory",
+            "--repair",
+            "--idempotency-key",
+            "repair-r3-04",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    assert (
+        json.loads(repair_res.stdout)["result"]["schema"]
+        == "podway.workspace-init-result/v2"
+    )
+    assert (repair_ws / ".podway/procedures").is_dir()
+    assert (repair_ws / ".podway/config.yaml").read_text() == custom_cfg
+    repaired_store = json.loads(state_file.read_text())[str(repair_ws.resolve())]
+    assert repaired_store["uuid"] == orig_uuid
+    assert repaired_store["context_refs"] == [ref]
+    assert "observation" in repaired_store
+
+
+def test_supports_context_refs_rejects_malformed_non_list_variants(
+    monkeypatch, tmp_path
+):
+    """Cover R3-05: malformed non-list variants raises BundleError instead of TypeError."""
+    client = NativeClient(tmp_path, "/bin/podway", generation=3)
+    monkeypatch.setattr(
+        client,
+        "read_profile",
+        lambda: {
+            "product": "podway",
+            "contract_manifest_schema": "podway.contract-manifest/v2",
+            "contract_manifest_digest": DIGEST,
+            "read_schemas": [
+                {
+                    "route": "session.context",
+                    "command": "context show",
+                    "variants": 123,
+                }
+            ],
+        },
+    )
+    with pytest.raises(BundleError, match="variants contract differs"):
+        client.supports_context_refs()

@@ -39,7 +39,7 @@ class PairOracle:
 
     def successor_identity(self):
         self.calls.append("identity")
-        return {"version": "v0.2.19"}
+        return {"version": "v0.2.20"}
 
     def author_v3(self, path, verb, *flags, schema=None):
         self.calls.append((path.name, verb, flags))
@@ -317,3 +317,60 @@ def test_pair_native_authoring_requires_existing_grant(tmp_path):
     with pytest.raises(BundleError, match="authority"):
         prepare(tmp_path, value, client=client, generation=3)
     assert client.calls == []
+
+
+def test_dirws_read_only_pair_discovery_and_reuse_skip_git_while_publish_stays_git_only(
+    monkeypatch, tmp_path
+):
+    from unittest.mock import Mock
+
+    import adaptive_bundles
+    from adaptive_definitions import definition_id
+    from adaptive_preparation import discover_pairs, select_pair
+
+    dirws = tmp_path / "standalone"
+    dirws.mkdir()
+    base, group, binding = package()
+    bundle_dir = dirws / "definitions/.local" / definition_id(binding)
+    bundle_dir.mkdir(parents=True)
+    for name, data in (
+        ("procedure.yaml", base),
+        ("group.yaml", group),
+        ("binding.json", canonical_json(binding)),
+    ):
+        (bundle_dir / name).write_bytes(data)
+
+    monkeypatch.setattr(
+        adaptive_bundles,
+        "git",
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            AssertionError("git must not run for read-only directory discovery/reuse")
+        ),
+    )
+    value = pair_assignment(dirws, mode="plan-only", reuse=True)
+    coverage = value["target"]["procedure_plan"]["candidates"][0]["coverage"]
+    value["target"]["procedure_plan"]["candidates"] = [
+        {
+            "bundle": str(bundle_dir.relative_to(dirws)),
+            "coverage": coverage,
+            "reason": "Exact retained directory pair",
+        }
+    ]
+    entries, diagnostics = discover_pairs(
+        dirws, value["target"]["procedure_plan"], workspace_kind="directory"
+    )
+    assert diagnostics == []
+    assert any(row.get("path") == str(bundle_dir.relative_to(dirws)) for row in entries)
+    selected = select_pair(dirws, value, workspace_kind="directory")
+    assert selected["kind"] == "reuse"
+    assert selected["binding"] == binding
+
+    # Git-only publication_lock remains enforced outside a Git worktree.
+    monkeypatch.setattr(
+        adaptive_bundles, "git", lambda *_a, **_kw: Mock(returncode=128, stdout=b"")
+    )
+    with (
+        pytest.raises(BundleError, match="publication lock"),
+        adaptive_bundles.publication_lock(dirws),
+    ):
+        pass

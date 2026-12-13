@@ -907,6 +907,11 @@ def qualify_prepared_pair(
             .get("preparation", {})
             .get("roots", assignment["target"]["procedure_plan"]["discovery_roots"])
         )
+        ws_kwargs = (
+            {"workspace_kind": "directory"}
+            if getattr(client, "workspace_kind", None) == "directory"
+            else {}
+        )
         resolved = resolve_bundle(
             repository,
             roots,
@@ -914,6 +919,7 @@ def qualify_prepared_pair(
             native_identity=client.pair_identity,
             generation=3,
             bundle_id=definition_id(binding),
+            **ws_kwargs,
         )
         if (
             resolved["status"] != "resolved"

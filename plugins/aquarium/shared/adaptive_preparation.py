@@ -736,7 +736,7 @@ def fit(assignment, criteria, document, mapping, coverage):
     return result
 
 
-def select(repository, assignment, *, client=None, generation=3):
+def select(repository, assignment, *, client=None, generation=3, workspace_kind=None):
     """Use caller-approved locations only; plan-only never calls a native tool."""
     validator_path = (
         Path(__file__).resolve().parents[1]
@@ -767,7 +767,16 @@ def select(repository, assignment, *, client=None, generation=3):
         generation_for(generation, plan.get("generation"))
     except EntryPointError as error:
         raise BundleError(error.code, str(error)) from error
-    return select_pair(repository, assignment)
+    effective_kind = (
+        workspace_kind
+        if workspace_kind is not None
+        else (
+            "directory"
+            if getattr(client, "workspace_kind", None) == "directory"
+            else "git_worktree"
+        )
+    )
+    return select_pair(repository, assignment, workspace_kind=effective_kind)
 
 
 def author_checks(client, path, *, format_source, stage_descriptor=None):
@@ -988,7 +997,7 @@ def pair_directories(repository, roots, *, prepared=False):
                     yield parent / name
 
 
-def discover_pairs(repository, plan):
+def discover_pairs(repository, plan, *, workspace_kind="git_worktree"):
     entries, diagnostics = [], []
     for _, record in source_records(generation=3):
         binding = explicit_binding(3, record)
@@ -1009,7 +1018,8 @@ def discover_pairs(repository, plan):
     ):
         try:
             value = verified_bundle(repository, path, generation=3)
-            local_status(repository, path, generation=3)
+            if workspace_kind != "directory":
+                local_status(repository, path, generation=3)
         except BundleError as error:
             if error.code != "unsupported":
                 diagnostics.append({"path": str(path), "status": error.code})
@@ -1102,7 +1112,7 @@ def fit_pair(assignment, criteria, base, group, binding, coverage):
     return result
 
 
-def select_pair(repository, assignment):
+def select_pair(repository, assignment, *, workspace_kind="git_worktree"):
     from adaptive_composition import compose, load_pair_sources
     from adaptive_qualification import qualify
 
@@ -1114,7 +1124,9 @@ def select_pair(repository, assignment):
         raise BundleError("incompatible", "Unsupported family/entrypoint pair")
     criteria = requirements(repository, assignment)
     authority = source_authority(repository, assignment, generation=3)
-    discovered, diagnostics = discover_pairs(repository, plan)
+    discovered, diagnostics = discover_pairs(
+        repository, plan, workspace_kind=workspace_kind
+    )
     candidates = object_rows(plan.get("candidates", []), "candidates")
     dismissed = object_value(plan.get("source_dispositions", {}), "source dispositions")
     declared = {
@@ -1160,7 +1172,8 @@ def select_pair(repository, assignment):
                             "Reuse bundle is outside approved roots",
                         )
                     value = verified_bundle(repository, path, generation=3)
-                    local_status(repository, path, generation=3)
+                    if workspace_kind != "directory":
+                        local_status(repository, path, generation=3)
                     raw, group_raw, binding = (
                         value["source"],
                         value["group_source"],
@@ -1291,13 +1304,19 @@ def allocate_pair_identity(used, part, document, family, *, fresh=False):
     document["id"], document["version"] = identifier, version
 
 
-def prepare_pair(repository, assignment, client):
+def prepare_pair(repository, assignment, client, *, workspace_kind=None):
     from adaptive_composition import check_bases, load_pair_sources
     from adaptive_qualification import qualify
     from adaptive_suitability import BOOTSTRAP_SIGNATURE_V3, add_pair_bootstrap
 
     plan = assignment["target"]["procedure_plan"]
-    selected = select(repository, assignment, client=client, generation=3)
+    selected = select(
+        repository,
+        assignment,
+        client=client,
+        generation=3,
+        workspace_kind=workspace_kind,
+    )
     if plan["mode"] == "plan-only":
         return {
             "status": "planned",
@@ -1555,7 +1574,14 @@ def prepare_pair(repository, assignment, client):
 
 
 def prepare(
-    repository, assignment, *, client=None, bootstrap=False, opt_out=False, generation=3
+    repository,
+    assignment,
+    *,
+    client=None,
+    bootstrap=False,
+    opt_out=False,
+    generation=3,
+    workspace_kind=None,
 ):
     from adaptive_entrypoint import EntryPointError, branch, generation_for
 
@@ -1570,4 +1596,4 @@ def prepare(
         return skipped
     repository = Path(repository).expanduser().resolve()
     generation_for(generation, plan.get("generation"))
-    return prepare_pair(repository, assignment, client)
+    return prepare_pair(repository, assignment, client, workspace_kind=workspace_kind)

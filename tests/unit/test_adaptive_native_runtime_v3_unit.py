@@ -16,6 +16,7 @@ from adaptive_native_runtime import (
     ARCHIVE_RESULT,
     DISPOSITION_RESULT,
     LOOKUP_RESULT,
+    OBSERVATION,
     NativeRuntimeClient,
     bounded_text,
     definitive_refusal,
@@ -366,7 +367,7 @@ def test_newer_manifest_contract_is_verified_before_native_dispatch(tmp_path, ch
     manifest = {
         "schema_version": "podway.contract-manifest/v2",
         "product": "podway",
-        "product_version": "0.2.20",
+        "product_version": "0.2.21",
         "assets": rows,
     }
     digest = sha256(canonical_json(manifest))
@@ -384,7 +385,7 @@ def test_newer_manifest_contract_is_verified_before_native_dispatch(tmp_path, ch
         repository = tmp_path
 
         def successor_identity(self):
-            return {"version": "v0.2.20", "contract_manifest_digest": digest}
+            return {"version": "v0.2.21", "contract_manifest_digest": digest}
 
         def read(self, arguments, command, schemas, **kwargs):
             calls.append(command)
@@ -394,7 +395,8 @@ def test_newer_manifest_contract_is_verified_before_native_dispatch(tmp_path, ch
                 "workspace": {"uuid": WORKSPACE, "root": str(tmp_path)},
                 "result": {
                     "initialized": True,
-                    "schema_generation": 16,
+                    "schema_generation": 18,
+                    "workspace_kind": "git_worktree",
                     "root_rebind_required": False,
                     "contract_manifest_digest": DIGEST
                     if change == "store-digest"
@@ -424,7 +426,7 @@ def test_newer_manifest_contract_is_verified_before_native_dispatch(tmp_path, ch
         assert not (tmp_path / ".podway/runtime").exists()
 
 
-@pytest.mark.parametrize("version", ["v0.2.18", "v0.2.19-beta.1"])
+@pytest.mark.parametrize("version", ["v0.2.18", "v0.2.19", "v0.2.20-beta.1"])
 def test_direct_execute_refuses_version_before_workspace_probe(tmp_path, version):
     from unittest.mock import Mock
 
@@ -440,7 +442,7 @@ def test_direct_execute_refuses_version_before_workspace_probe(tmp_path, version
         "contract_manifest_digest": runtime.MANIFEST,
     }
     request = scoped_request("session.complete", WORKSPACE, "key", CURSOR, {})
-    with pytest.raises(BundleError, match="0.2.19") as error:
+    with pytest.raises(BundleError, match="0.2.20") as error:
         NativeRuntimeClient(client).execute(request)
     assert error.value.code == "unsupported-runtime"
     client.successor_identity.assert_called_once_with()
@@ -473,7 +475,7 @@ def test_execute_pins_relative_path_for_identity_workspace_argv_and_stdin(
 
     def identity():
         seen.append(("identity", client.executable))
-        return {"version": "v0.2.19", "contract_manifest_digest": runtime.MANIFEST}
+        return {"version": "v0.2.20", "contract_manifest_digest": runtime.MANIFEST}
 
     def read(args, command, schemas, **kwargs):
         seen.append((command, client.executable))
@@ -482,7 +484,8 @@ def test_execute_pins_relative_path_for_identity_workspace_argv_and_stdin(
                 "workspace": {"uuid": WORKSPACE, "root": str(root)},
                 "result": {
                     "initialized": True,
-                    "schema_generation": 16,
+                    "schema_generation": 18,
+                    "workspace_kind": "git_worktree",
                     "root_rebind_required": False,
                     "contract_manifest_digest": runtime.MANIFEST,
                 },
@@ -510,3 +513,293 @@ def test_execute_pins_relative_path_for_identity_workspace_argv_and_stdin(
         (name, str(executable))
         for name in ("identity", "workspace.show", "session.complete", "stdin")
     ]
+
+
+def test_start_request_context_refs_pass_through_without_altering_identity():
+    from adaptive_native_runtime import checked_apply
+
+    refs = [
+        "aq:podway:session:00000000-0000-4000-8000-000000000099",
+        "aq:gul:initiative:INIT-07",
+    ]
+    base_req = start_request(
+        "session.start",
+        WORKSPACE,
+        "start-xref",
+        None,
+        "definitions/base.yaml",
+        DIGEST,
+        {"title": "Start", "existing": "absent"},
+    )
+    xref_req = start_request(
+        "session.start",
+        WORKSPACE,
+        "start-xref",
+        None,
+        "definitions/base.yaml",
+        DIGEST,
+        {"title": "Start", "existing": "absent", "context_refs": refs},
+    )
+    assert xref_req.identity == base_req.identity
+    assert xref_req.digest == base_req.digest
+    assert "--context-ref" not in xref_req.argv
+    assert xref_req.pending() == base_req.pending()
+    exec_argv = xref_req.execution_argv()
+    assert list(exec_argv).count("--context-ref") == 2
+    for ref in refs:
+        idx = exec_argv.index(ref)
+        assert exec_argv[idx - 1] == "--context-ref"
+
+    # Also verify session.start_replace forwards context_refs without changing identity.
+    original = CURSOR | {"session_revision": 4}
+    replace_base = start_request(
+        "session.start_replace",
+        WORKSPACE,
+        "replace-xref",
+        original,
+        "base.yaml",
+        DIGEST,
+        {"title": "Next", "reason": "Preserve"},
+    )
+    replace_xref = start_request(
+        "session.start_replace",
+        WORKSPACE,
+        "replace-xref",
+        original,
+        "base.yaml",
+        DIGEST,
+        {"title": "Next", "reason": "Preserve", "context_refs": refs},
+    )
+    assert replace_xref.identity == replace_base.identity
+    assert replace_xref.digest == replace_base.digest
+    assert "--context-ref" not in replace_xref.argv
+    assert replace_xref.pending() == replace_base.pending()
+    assert "--context-ref" in replace_xref.execution_argv()
+
+    # checked_apply admits valid context_refs and rejects malformed/duplicate/overflow.
+    apply_doc = {
+        "schema": "aquarium.adaptive-apply-input/v1",
+        "command": "session.start",
+        "expected": {
+            "workspace_uuid": WORKSPACE,
+            "cursor": None,
+            "bundle_id": "a" * 64,
+            "operation": None,
+        },
+        "idempotency_key": "apply-xref-1",
+        "input": {"title": "Start", "existing": "absent", "context_refs": refs},
+    }
+    assert checked_apply(apply_doc)["input"]["context_refs"] == refs
+    for bad in (
+        ["not-an-aq-ref"],
+        [refs[0], refs[0]],
+        [f"aq:podway:session:item-{i}" for i in range(17)],
+        ["aq:podway:session:" + "a" * 245],
+    ):
+        bad_doc = {**apply_doc, "input": {**apply_doc["input"], "context_refs": bad}}
+        with pytest.raises(BundleError):
+            checked_apply(bad_doc)
+
+
+@pytest.mark.parametrize("generation", [15, 16, 17])
+def test_workspace_refuses_legacy_store_generations_15_16_17(tmp_path, generation):
+    from unittest.mock import Mock
+
+    import adaptive_native_runtime as runtime
+
+    executable = tmp_path / "podway"
+    executable.touch()
+    client = Mock(
+        generation=3,
+        repository=tmp_path,
+        executable=str(executable),
+        environment=None,
+        workspace_kind="git_worktree",
+    )
+    client.successor_identity.return_value = {
+        "version": "v0.2.20",
+        "contract_manifest_digest": runtime.MANIFEST,
+    }
+    client.read.return_value = {
+        "workspace": {"uuid": WORKSPACE, "root": str(tmp_path)},
+        "result": {
+            "initialized": True,
+            "schema_generation": generation,
+            "workspace_kind": "git_worktree",
+            "root_rebind_required": False,
+            "contract_manifest_digest": runtime.MANIFEST,
+        },
+    }
+    with pytest.raises(BundleError, match="Store 18") as error:
+        NativeRuntimeClient(client).workspace(WORKSPACE)
+    assert error.value.code == "runtime-unavailable"
+
+
+def test_workspace_enforces_directory_kind_match_and_v0220_refusal_codes(tmp_path):
+    from unittest.mock import Mock
+
+    import adaptive_native_runtime as runtime
+
+    executable = tmp_path / "podway"
+    executable.touch()
+    client = Mock(
+        generation=3,
+        repository=tmp_path,
+        executable=str(executable),
+        environment=None,
+        workspace_kind="directory",
+    )
+    client.successor_identity.return_value = {
+        "version": "v0.2.20",
+        "contract_manifest_digest": runtime.MANIFEST,
+    }
+    # Mismatched workspace_kind on directory client must fail closed.
+    client.read.return_value = {
+        "workspace": {"uuid": WORKSPACE, "root": str(tmp_path)},
+        "result": {
+            "initialized": True,
+            "schema_generation": 18,
+            "workspace_kind": "git_worktree",
+            "root_rebind_required": False,
+            "contract_manifest_digest": runtime.MANIFEST,
+        },
+    }
+    with pytest.raises(BundleError, match="Store 18"):
+        NativeRuntimeClient(client).workspace(WORKSPACE)
+
+    # Matching directory workspace_kind succeeds.
+    client.read.return_value["result"]["workspace_kind"] = "directory"
+    assert NativeRuntimeClient(client).workspace(WORKSPACE) == WORKSPACE
+
+    # Verify v0.2.20 error catalog codes & exit classes.
+    for code, status in (
+        ("BARE_GIT_REPOSITORY", 5),
+        ("WORKSPACE_PATH_UNSAFE", 5),
+        ("LEGACY_RUNTIME_STATE_UNSUPPORTED", 5),
+        ("SESSION_ID_MISMATCH", 4),
+        ("WORKSPACE_MAINTENANCE", 4),
+    ):
+        assert definitive_refusal(
+            BundleError(code, code, {"native_exit_status": status})
+        )
+
+
+def test_runtime_context_show_delegates_observer_only_read():
+    from unittest.mock import Mock
+
+    client = Mock(generation=3)
+    expected = {
+        "schema": "podway.session-context-result/v1",
+        "workspace": WORKSPACE,
+        "session": SESSION,
+        "session_location": "current",
+        "session_ref": f"aq:podway:session:{SESSION}",
+        "context_refs": ["aq:podway:session:00000000-0000-4000-8000-000000000099"],
+    }
+    client.context_show.return_value = expected
+    assert NativeRuntimeClient(client).context_show(WORKSPACE) == expected
+    client.context_show.assert_called_once_with(
+        session=None, archived=False, if_workspace_uuid=WORKSPACE
+    )
+
+
+def test_runtime_execute_gates_context_refs_on_read_profile_and_uses_execution_argv(
+    tmp_path,
+):
+    from unittest.mock import Mock
+
+    import adaptive_native_runtime as runtime
+
+    executable = tmp_path / "podway"
+    executable.touch()
+    client = Mock(
+        generation=3,
+        repository=tmp_path,
+        executable=str(executable),
+        environment=None,
+        workspace_kind="git_worktree",
+    )
+    client.successor_identity.return_value = {
+        "version": "v0.2.20",
+        "contract_manifest_digest": runtime.MANIFEST,
+    }
+    refs = ["aq:gul:initiative:INIT-07"]
+    request = start_request(
+        "session.start",
+        WORKSPACE,
+        "start-xref-gate",
+        None,
+        "definitions/base.yaml",
+        DIGEST,
+        {"title": "Start", "existing": "absent", "context_refs": refs},
+    )
+
+    rt = NativeRuntimeClient(client)
+    rt._workspace_proof = (WORKSPACE, runtime.MANIFEST, rt.executable_identity())
+    client.supports_context_refs.return_value = False
+    with pytest.raises(BundleError, match="session.context") as error:
+        rt.execute(request)
+    assert error.value.code == "unsupported-runtime"
+    client.read.assert_not_called()
+
+    client.supports_context_refs.return_value = True
+    start_envelope = {
+        "schema": "podway.output/v4",
+        "command": "session.start",
+        "workspace": {
+            "uuid": WORKSPACE,
+            "root": str(tmp_path),
+            "latest_workspace_sequence": 1,
+        },
+        "result": {
+            "schema": "podway.mutation-observation-result/v2",
+            "workspace_sequence": 1,
+            "mutation_result": {
+                "schema": "podway.successor-session-start-result/v1",
+                "operation": "session.start",
+                "procedure_schema": "podway.procedure/v3",
+                "procedure_digest": DIGEST,
+                "default_group_digest": None,
+                "session_id": SESSION,
+                "revision": 0,
+                "session_state": "prepared",
+                "goal_defined": False,
+                "dry_run": False,
+            },
+            "observation": {
+                "schema": OBSERVATION,
+                "workspace": WORKSPACE,
+                "workspace_sequence": 1,
+                "title": "Start",
+                "base": {"id": "base", "version": "1", "digest": DIGEST},
+                "cursor": {
+                    "session": SESSION,
+                    "session_revision": 0,
+                    "attempt": None,
+                    "goal_revision": None,
+                    "selected_group": None,
+                },
+                "lifecycle": "prepared",
+                "lifecycle_guidance": {"activity": "prepared", "allowed": []},
+                "decision_entry": None,
+                "next_decision_entry": None,
+                "selection": None,
+                "counters": {"blocks": 0, "reworks": 0, "steps": 0},
+                "guidance": {"allowed_actions": ["session.begin"]},
+                "goal": None,
+                "plan": None,
+                "items": [],
+                "open_blockers": [],
+                "delegation": None,
+                "retained_group_count": 0,
+                "remaining_activations": None,
+                "remaining_attempts": None,
+                "mutation_templates": [],
+            },
+        },
+    }
+    client.read.return_value = start_envelope
+    rt.execute(request)
+    submitted_argv = client.read.call_args.args[0]
+    assert "--context-ref" in submitted_argv and refs[0] in submitted_argv
+    assert "--context-ref" not in request.pending()["argv"]

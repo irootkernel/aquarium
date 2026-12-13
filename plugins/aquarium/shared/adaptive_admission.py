@@ -10,6 +10,7 @@ from uuid import UUID
 
 import yaml
 from adaptive_bundles import (
+    WORKSPACE_KINDS,
     BundleError,
     contained,
     publish_bundle,
@@ -17,6 +18,7 @@ from adaptive_bundles import (
     resolve_bundle,
     roots_for,
     sha256,
+    validate_directory_workspace_path,
 )
 from adaptive_definitions import (
     ASSETS,
@@ -33,6 +35,17 @@ from adaptive_definitions import (
 )
 
 SUCCESSOR_AUTHORING = "podway.successor-authoring-result/v1"
+CONTEXT_REF_PATTERN = re.compile(
+    r"aq:[a-z][a-z0-9]{0,31}:[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,186}"
+)
+
+
+def valid_context_ref(value):
+    return (
+        isinstance(value, str)
+        and 8 <= len(value.encode("utf-8")) <= 256
+        and bool(CONTEXT_REF_PATTERN.fullmatch(value))
+    )
 
 
 def check_pair_interface(base, group):
@@ -231,16 +244,113 @@ def resolve_podway_executable(repository, executable, environment):
     return Path(selected).resolve()
 
 
+_PODWAY_BOOLEAN_FLAGS = frozenset(
+    {
+        "-h",
+        "--help",
+        "-q",
+        "--quiet",
+        "-y",
+        "--yes",
+        "-f",
+        "--force",
+        "-v",
+        "--verbose",
+        "--json",
+        "--no-color",
+        "--dry-run",
+        "--with-observation",
+        "--archived",
+        "--identity",
+        "--read-schemas",
+        "--repair",
+        "--all",
+        "--reactivate",
+        "--stdin",
+        "--check",
+        "--clear",
+        "--pass",
+        "--fail",
+        "--inconclusive",
+    }
+)
+
+
+def _scan_global_selector_flags(arg_list):
+    """Detect --workspace/--worktree only in option-flag position, never in flag values."""
+    has_workspace_flag = False
+    has_worktree_flag = False
+    index = 0
+    while index < len(arg_list):
+        item = arg_list[index]
+        if item == "--":
+            break
+        if item == "--workspace":
+            has_workspace_flag = True
+            index += 2
+            continue
+        if item.startswith("--workspace="):
+            has_workspace_flag = True
+            index += 1
+            continue
+        if item == "--worktree":
+            has_worktree_flag = True
+            index += 2
+            continue
+        if item.startswith("--worktree="):
+            has_worktree_flag = True
+            index += 1
+            continue
+        if (
+            item.startswith("--")
+            and "=" not in item
+            and item not in _PODWAY_BOOLEAN_FLAGS
+        ):
+            index += 2
+            continue
+        index += 1
+    return has_workspace_flag, has_worktree_flag
+
+
 class NativeClient:
     """Read-only native checks, preserving error codes and exact source identity."""
 
     def __init__(
-        self, repository, executable, timeout=30, environment=None, *, generation=3
+        self,
+        repository,
+        executable,
+        timeout=30,
+        environment=None,
+        *,
+        generation=3,
+        workspace_kind="git_worktree",
+        selector_flag=None,
     ):
         if type(generation) is not int or generation != 3:
             raise BundleError("unsupported", "Unsupported Aquarium generation")
+        if workspace_kind not in WORKSPACE_KINDS:
+            raise BundleError("invalid-input", "Unsupported workspace kind")
+        if selector_flag is not None:
+            if selector_flag not in ("--workspace", "--worktree"):
+                raise BundleError(
+                    "invalid-input", "Unsupported workspace selector flag"
+                )
+            if workspace_kind == "directory" and selector_flag == "--worktree":
+                raise BundleError(
+                    "invalid-input",
+                    "Directory workspace requires --workspace, not --worktree",
+                )
         self.generation = generation
-        self.repository = Path(repository).resolve()
+        self.workspace_kind = workspace_kind
+        self.raw_repository = Path(repository)
+        if workspace_kind == "directory":
+            self.repository = validate_directory_workspace_path(repository)
+            self.selector_flag = "--workspace"
+        else:
+            self.repository = Path(repository).resolve()
+            self.selector_flag = (
+                "--worktree" if selector_flag is None else selector_flag
+            )
         self.executable = str(executable)
         self.timeout = timeout
         self.environment = environment
@@ -254,6 +364,30 @@ class NativeClient:
             raise BundleError(
                 "unsupported", "Legacy native session contracts are retired"
             )
+        arg_list = list(arguments)
+        has_workspace_flag, has_worktree_flag = _scan_global_selector_flags(arg_list)
+        if has_workspace_flag and has_worktree_flag:
+            raise BundleError(
+                "REQUEST_INVALID", "--workspace and --worktree are mutually exclusive"
+            )
+        static_route = command in {
+            "help",
+            "version",
+            "completions",
+        } or command.startswith(("procedure.", "preset."))
+        if not static_route:
+            if (
+                has_workspace_flag
+                and self.selector_flag == "--worktree"
+                or has_worktree_flag
+                and self.selector_flag == "--workspace"
+            ):
+                raise BundleError(
+                    "REQUEST_INVALID",
+                    "--workspace and --worktree are mutually exclusive",
+                )
+            if self.workspace_kind == "directory":
+                validate_directory_workspace_path(self.raw_repository)
         executable = self.executable
         if cwd is not None and not Path(executable).is_absolute():
             executable = str(
@@ -267,12 +401,11 @@ class NativeClient:
                     "2",
                     *(
                         []
-                        if command in {"help", "version", "completions"}
-                        or command.startswith(("procedure.", "preset."))
-                        else ["--worktree", str(self.repository)]
+                        if static_route or has_workspace_flag or has_worktree_flag
+                        else [self.selector_flag, str(self.repository)]
                     ),
                     "--json",
-                    *arguments,
+                    *arg_list,
                 ],
                 capture_output=True,
                 timeout=self.timeout,
@@ -394,7 +527,25 @@ class NativeClient:
 
     def health(self):
         self.successor_identity()
-        read_regular(self.repository, Path(".podway/config.yaml"))
+        config_bytes = read_regular(self.repository, Path(".podway/config.yaml"))
+        if self.workspace_kind == "directory":
+            validate_directory_workspace_path(self.raw_repository)
+            try:
+                config = yaml.safe_load(config_bytes)
+            except yaml.YAMLError as exc:
+                raise BundleError(
+                    "WORKSPACE_CONFIG_INVALID",
+                    "Directory workspace configuration is unreadable",
+                ) from exc
+            if (
+                not isinstance(config, dict)
+                or config.get("schema") != "podway.workspace/v4"
+                or config.get("workspace_kind") != "directory"
+            ):
+                raise BundleError(
+                    "WORKSPACE_CONFIG_INVALID",
+                    "Directory workspace requires podway.workspace/v4 directory configuration",
+                )
         doctor = self.read(["doctor"], "workspace.doctor", None)
         if doctor.get("healthy") is not True:
             raise BundleError("runtime-unavailable", "Native workspace is unhealthy")
@@ -421,7 +572,7 @@ class NativeClient:
         )
         if (
             not version
-            or tuple(map(int, version.groups())) < (0, 2, 19)
+            or tuple(map(int, version.groups())) < (0, 2, 20)
             or identity.get("product") != "podway"
             or identity.get("target") != "aarch64-apple-darwin"
             or identity.get("contract_manifest_schema") != "podway.contract-manifest/v2"
@@ -434,9 +585,109 @@ class NativeClient:
             )
         ):
             raise BundleError(
-                "unsupported-runtime", "Podway v0.2.19+ identity required"
+                "unsupported-runtime", "Podway v0.2.20+ identity required"
             )
         return identity
+
+    def read_profile(self):
+        profile = self.read(
+            ["version", "--read-schemas"],
+            "version",
+            {"podway.read-profile-result/v1"},
+        )
+        if (
+            profile.get("product") != "podway"
+            or profile.get("contract_manifest_schema") != "podway.contract-manifest/v2"
+            or not valid_digest(profile.get("contract_manifest_digest"))
+            or not isinstance(profile.get("read_schemas"), list)
+        ):
+            raise BundleError(
+                "unsupported-runtime", "Podway read profile contract differs"
+            )
+        return profile
+
+    def supports_context_refs(self):
+        """Check version --read-schemas for session.context / context show support."""
+        profile = self.read_profile()
+        for entry in profile["read_schemas"]:
+            if (
+                not isinstance(entry, dict)
+                or entry.get("route") != "session.context"
+                or entry.get("command") != "context show"
+            ):
+                continue
+            variants = entry.get("variants")
+            if variants is None:
+                continue
+            if not isinstance(variants, list):
+                raise BundleError(
+                    "unsupported-runtime",
+                    "Podway read profile variants contract differs",
+                )
+            if any(
+                isinstance(variant, dict)
+                and variant.get("schema") == "podway.session-context-result/v1"
+                for variant in variants
+            ):
+                return True
+        return False
+
+    def context_show(
+        self,
+        *,
+        session=None,
+        archived=False,
+        if_workspace_uuid=None,
+        if_session_id=None,
+    ):
+        """Observer-only, write-free read of session correlation refs.
+
+        Refs are attribution hints only and must never be loaded into model
+        prompts or forwarded to model providers.
+        """
+        if archived and session is None:
+            raise BundleError("invalid-input", "--archived requires --session")
+        args = ["context", "show"]
+        if session is not None:
+            args.extend(("--session", uuid_argument(session)))
+        if archived:
+            args.append("--archived")
+        result = self._successor_query(
+            args,
+            "session.context",
+            "session-context-result/v1",
+            if_workspace_uuid=if_workspace_uuid,
+            if_session_id=if_session_id,
+        )
+        expected_fields = {
+            "schema",
+            "workspace",
+            "session",
+            "session_location",
+            "session_ref",
+            "context_refs",
+        }
+        if set(result.keys()) != expected_fields:
+            raise BundleError(
+                "unsupported-runtime", "Session context result fields differ"
+            )
+        actual_workspace = uuid_argument(result.get("workspace"))
+        actual_session = uuid_argument(result.get("session"))
+        location = result.get("session_location")
+        refs = result.get("context_refs")
+        if (
+            (if_workspace_uuid is not None and actual_workspace != if_workspace_uuid)
+            or (session is not None and actual_session != session)
+            or (if_session_id is not None and actual_session != if_session_id)
+            or location != ("archived" if archived else "current")
+            or result.get("session_ref") != f"aq:podway:session:{actual_session}"
+            or not isinstance(refs, list)
+            or len(refs) > 16
+            or len(set(refs)) != len(refs)
+            or not all(valid_context_ref(ref) for ref in refs)
+        ):
+            raise BundleError("unsupported-runtime", "Malformed session context result")
+        return result
 
     def author_v3(self, path, verb, *flags, installed=False, schema=None):
         if self.generation != 3:
@@ -1974,8 +2225,18 @@ def resume_selected(
         raise BundleError(
             "unsupported-runtime", "Native session lacks its exact Procedure tuple"
         )
+    ws_kwargs = (
+        {"workspace_kind": "directory"}
+        if getattr(client, "workspace_kind", None) == "directory"
+        else {}
+    )
     resolved = resolve_bundle(
-        repository, roots, key, native_identity=client.identity, bootstrap=bootstrap
+        repository,
+        roots,
+        key,
+        native_identity=client.identity,
+        bootstrap=bootstrap,
+        **ws_kwargs,
     )
     if resolved["status"] != "resolved":
         raise BundleError(

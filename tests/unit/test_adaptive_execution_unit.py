@@ -3583,7 +3583,7 @@ def scoped_source_cli(case, monkeypatch, capsys):
             payload = {
                 "schema": "podway.version-result/v2",
                 "product": "podway",
-                "version": "v0.2.19",
+                "version": "v0.2.20",
                 "target": "aarch64-apple-darwin",
                 "build_identity": sha256(b"fixture identity"),
                 "contract_manifest_schema": "podway.contract-manifest/v2",
@@ -3597,7 +3597,8 @@ def scoped_source_cli(case, monkeypatch, capsys):
             command = "workspace.show"
             payload = {
                 "initialized": True,
-                "schema_generation": 16,
+                "schema_generation": 18,
+                "workspace_kind": "git_worktree",
                 "root_rebind_required": False,
                 "contract_manifest_digest": MANIFEST,
             }
@@ -12038,3 +12039,574 @@ def test_packaged_v3_epic_evaluator_reservation_uses_exact_group_operation(
         execution.scoped_role_dispatch(
             observation, packet, {**operation, "digest": sha256(b"foreign")}, reference
         )
+
+
+def test_dirws_journal_and_lock_helpers_skip_git_check_ignore(monkeypatch, tmp_path):
+    import shutil
+    from unittest.mock import Mock
+
+    import adaptive_bundles
+    import adaptive_finalization
+    from adaptive_native_runtime import START_RESULT, WRAPPED, start_request
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    _, invocation, observation, pair = retained_pair_case(
+        tmp_path, "goal", "goal", "epic-handler"
+    )
+    shutil.rmtree(tmp_path / ".git", ignore_errors=True)
+    pair["base_path"] = Path(pair["path"]) / "procedure.yaml"
+    assignment = invocation["assignment"]
+    assignment["authority"]["preparation"] = {
+        "roots": ["definitions"],
+        "write_root": "definitions",
+    }
+    packet = invocation["v3_runtime"]
+    key = packet["start_key"] = "dirws-start-1"
+    workspace = observation["workspace"]
+
+    def no_check_ignore(_repo, *args):
+        if args and args[0] == "check-ignore":
+            raise AssertionError("git check-ignore must not run on directory workspace")
+        raise AssertionError(f"unexpected git call: {args}")
+
+    monkeypatch.setattr(adaptive_bundles, "git", no_check_ignore)
+    monkeypatch.setattr(adaptive_finalization, "git", no_check_ignore)
+
+    with execution.scoped_store_lock(
+        tmp_path, workspace, workspace_kind="directory"
+    ) as verify:
+        verify()
+
+    base_path = Path(pair["path"]) / "procedure.yaml"
+    native = start_request(
+        "session.start",
+        workspace,
+        key,
+        None,
+        base_path.relative_to(tmp_path).as_posix(),
+        observation["base"]["digest"],
+        {"title": "Dirws Start"},
+    )
+    pending = {
+        "native": native.pending(),
+        "before": None,
+        "fingerprint": {
+            "work": copy.deepcopy(assignment["work"]),
+            "request": {
+                "input": {"title": "Dirws Start"},
+                "expected": {"bundle_id": pair["bundle_id"]},
+            },
+        },
+    }
+    journal, name = execution.scoped_journal_location(
+        tmp_path, ["definitions"], assignment, packet, key, workspace_kind="directory"
+    )
+    execution.scoped_save_pending(tmp_path, journal, name, pending)
+
+    client = Mock(
+        generation=3,
+        repository=tmp_path,
+        workspace_kind="directory",
+    )
+    runtime = Mock(client=client)
+    runtime.outcome.return_value = {
+        "schema": "podway.output/v4",
+        "command": "session.start",
+        "workspace": {"uuid": workspace},
+        "result": {
+            "schema": WRAPPED,
+            "workspace_sequence": observation["workspace_sequence"],
+            "mutation_result": {
+                "schema": START_RESULT,
+                "operation": "session.start",
+                "procedure_schema": "podway.procedure/v3",
+                "procedure_digest": observation["base"]["digest"],
+                "default_group_digest": None,
+                "session_id": observation["cursor"]["session"],
+                "revision": 0,
+                "session_state": "prepared",
+                "goal_defined": False,
+                "dry_run": False,
+            },
+            "observation": copy.deepcopy(observation),
+        },
+    }
+    execution.scoped_prepared_receipt(
+        runtime, observation, pair, tmp_path, ["definitions"], assignment, packet
+    )
+
+    group_exec = observation["cursor"]["selected_group"] or "exec-1"
+    observation["cursor"]["selected_group"] = group_exec
+    act_key = "dirws-act-1"
+    packet["activation_keys"] = {group_exec: act_key}
+    act_native = Mock(command="group.activate", key=act_key, workspace=workspace)
+    from adaptive_native_runtime import NativeRequest
+
+    act_req = NativeRequest(
+        "group.activate",
+        ("group", "activate"),
+        "podway.successor-group-activation-result/v1",
+        act_key,
+        workspace,
+        "session",
+        b"{}",
+    )
+    runtime.client.successor_identity.return_value = {"version": "v0.2.20"}
+    act_journal, act_name = execution.scoped_journal_location(
+        tmp_path,
+        ["definitions"],
+        assignment,
+        packet,
+        act_key,
+        workspace_kind="directory",
+    )
+    execution.scoped_save_pending(
+        tmp_path,
+        act_journal,
+        act_name,
+        {
+            "native": act_req.pending(),
+            "before": {"cursor": {"session": observation["cursor"]["session"]}},
+            "fingerprint": {
+                "work": copy.deepcopy(assignment["work"]),
+                "native_identity": {"version": "v0.2.20"},
+                "request": {
+                    "command": "group.activate",
+                    "expected": {"bundle_id": pair["bundle_id"]},
+                    "input": {"group_bundle_id": pair["bundle_id"]},
+                },
+            },
+        },
+    )
+    runtime.client.pair_identity.side_effect = lambda *_members: (
+        execution.pair_key(pair["binding"])
+        if hasattr(execution, "pair_key")
+        else (pair["base_key"], pair["group_key"])
+    )
+    runtime.outcome.return_value = {"result": {"execution_id": group_exec}}
+    observation["selection"] = {
+        "definition_digest": sha256(b"replacement"),
+        "execution": group_exec,
+    }
+    monkeypatch.setattr(
+        execution,
+        "scoped_pair",
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            BundleError("resolved", "reached scoped_pair")
+        ),
+    )
+    with pytest.raises(BundleError, match="reached scoped_pair"):
+        execution.scoped_live_pair(
+            tmp_path,
+            ["definitions"],
+            runtime,
+            {},
+            assignment,
+            packet,
+            pair,
+            observation,
+            lambda _path: (None, None, None),
+        )
+    assert act_native.key == act_key
+
+    # scoped_recover_owner passes workspace_kind="directory" through to scoped_store_lock.
+    monkeypatch.setattr(
+        execution, "scoped_reconcile_effect_owner", lambda *_a, **_kw: None
+    )
+    adaptive_finalization.scoped_recover_owner(
+        client, observation, packet, {"id": "g1"}
+    )
+
+
+def test_scoped_apply_xrefs_excluded_from_journal_and_replay_fingerprint(
+    monkeypatch, tmp_path
+):
+    import shutil
+    from unittest.mock import Mock
+
+    import adaptive_bundles
+    from adaptive_native_runtime import START_RESULT, WRAPPED
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    _, invocation, observation, pair = retained_pair_case(
+        tmp_path, "goal", "goal", "epic-handler"
+    )
+    shutil.rmtree(tmp_path / ".git", ignore_errors=True)
+    pair["base_path"] = Path(pair["path"]) / "procedure.yaml"
+    assignment = invocation["assignment"]
+    assignment["authority"]["preparation"] = {
+        "roots": ["definitions"],
+        "write_root": "definitions",
+    }
+    packet = invocation["v3_runtime"]
+    workspace = observation["workspace"]
+    session = observation["cursor"]["session"]
+    refs = ["aq:gul:initiative:INIT-07"]
+
+    monkeypatch.setattr(adaptive_bundles, "git", lambda *_a, **_kw: Mock(returncode=0))
+    monkeypatch.setattr(execution, "scoped_original_sources", lambda *_a, **_kw: None)
+    monkeypatch.setattr(execution, "scoped_pair", lambda *_a, **_kw: pair)
+    monkeypatch.setattr(
+        execution, "scoped_check_owner_reservations", lambda *_a, **_kw: None
+    )
+    monkeypatch.setattr(execution, "scoped_check_journals", lambda *_a, **_kw: None)
+
+    req_base = {
+        "schema": "aquarium.adaptive-apply-input/v1",
+        "command": "session.start",
+        "expected": {
+            "workspace_uuid": workspace,
+            "cursor": None,
+            "bundle_id": pair["bundle_id"],
+            "operation": None,
+        },
+        "idempotency_key": "xref-replay-1",
+        "input": {"title": "Start", "existing": "absent", "context_refs": refs},
+    }
+    packet["authorizations"] = [
+        {
+            "command": "session.start",
+            "expected": copy.deepcopy(req_base["expected"]),
+            "input_digest": sha256(execution.canonical_json(req_base["input"])),
+            "source": "user",
+            "reference": "auth-xref-1",
+            "consumed": False,
+        }
+    ]
+    monkeypatch.setattr(
+        execution,
+        "scoped_runtime_preflight",
+        lambda *_a, **_kw: (assignment, packet, current_request),
+    )
+
+    podway_exe = tmp_path / "podway"
+    podway_exe.write_text("#!/bin/sh\n")
+    client = Mock(
+        generation=3,
+        repository=tmp_path,
+        executable=str(podway_exe),
+        environment=None,
+        workspace_kind="directory",
+    )
+    client.health.return_value = None
+    client.observe.side_effect = BundleError("SESSION_NOT_FOUND", "none")
+    client.successor_identity.return_value = {
+        "version": "v0.2.20",
+        "contract_manifest_digest": (
+            "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
+        ),
+    }
+    client.supports_context_refs.return_value = True
+    started_obs = copy.deepcopy(observation)
+    started_obs["workspace_sequence"] = 2
+    started_obs["lifecycle"] = "prepared"
+    started_obs["lifecycle_guidance"] = {"activity": "prepared", "allowed": []}
+    started_obs["cursor"].update(
+        session_revision=0, attempt=None, goal_revision=None, selected_group=None
+    )
+    started_obs["selection"] = None
+    envelope = {
+        "schema": "podway.output/v4",
+        "command": "session.start",
+        "request_id": "req-xref-1",
+        "workspace": {
+            "uuid": workspace,
+            "root": str(tmp_path),
+            "latest_workspace_sequence": 2,
+        },
+        "result": {
+            "schema": WRAPPED,
+            "workspace_sequence": 2,
+            "mutation_result": {
+                "schema": START_RESULT,
+                "operation": "session.start",
+                "procedure_schema": "podway.procedure/v3",
+                "procedure_digest": observation["base"]["digest"],
+                "default_group_digest": None,
+                "session_id": session,
+                "revision": 0,
+                "session_state": "prepared",
+                "goal_defined": False,
+                "dry_run": False,
+            },
+            "observation": started_obs,
+        },
+    }
+
+    started_done = False
+    recorded_digest = ""
+
+    def fake_read(argv, command, _schemas, **_kw):
+        nonlocal started_done
+        seq = 2 if started_done else 1
+        stamp = {
+            "uuid": workspace,
+            "root": str(tmp_path),
+            "latest_workspace_sequence": seq,
+        }
+        if command == "workspace.show":
+            return {
+                "workspace": stamp,
+                "result": {
+                    "initialized": True,
+                    "schema_generation": 18,
+                    "workspace_kind": "directory",
+                    "root_rebind_required": False,
+                    "contract_manifest_digest": client.successor_identity.return_value[
+                        "contract_manifest_digest"
+                    ],
+                },
+            }
+        if command in {"session.observe", "session.status"}:
+            if not started_done:
+                raise BundleError("SESSION_NOT_FOUND", "none")
+            return {"workspace": stamp, "result": started_obs}
+        if command == "session.archive_list":
+            return {
+                "workspace": stamp,
+                "result": {
+                    "schema": "podway.session-archive-list-result/v2",
+                    "count": 0,
+                    "truncated": False,
+                    "sessions": [],
+                },
+            }
+        if command == "session.start":
+            assert "--context-ref" in argv and refs[0] in argv
+            started_done = True
+            client.observe.side_effect = None
+            client.observe.return_value = started_obs
+            return envelope
+        if command == "outcome.lookup":
+            return {
+                "idempotency_key": "xref-replay-1",
+                "found": True,
+                "outcome": {
+                    "scope": "session",
+                    "request_digest": recorded_digest,
+                    "response": envelope,
+                },
+            }
+        raise AssertionError(f"Unexpected read command: {command}")
+
+    client.read.side_effect = fake_read
+
+    current_request = copy.deepcopy(req_base)
+    first = execution.scoped_apply(
+        tmp_path, ["definitions"], "epic-handler", {}, client, None
+    )
+    assert first["status"] == "applied"
+    recorded_digest = first["request_digest"]
+
+    journal, name = execution.scoped_journal_location(
+        tmp_path,
+        ["definitions"],
+        assignment,
+        packet,
+        "xref-replay-1",
+        workspace_kind="directory",
+    )
+    pending = execution.scoped_pending_record(tmp_path, journal, name)
+    assert "context_refs" not in pending["fingerprint"]["request"]["input"]
+    assert "--context-ref" not in pending["native"]["argv"]
+
+    # Replay with omitted and altered context_refs succeeds with the same idempotency_key.
+    current_request = copy.deepcopy(req_base)
+    current_request["input"].pop("context_refs")
+    recovered = execution.scoped_apply(
+        tmp_path, ["definitions"], "epic-handler", {}, client, None
+    )
+    assert recovered["status"] == "recovered"
+    assert recovered["request_digest"] == recorded_digest
+
+    current_request = copy.deepcopy(req_base)
+    current_request["input"]["context_refs"] = ["aq:gul:initiative:INIT-99"]
+    recovered_changed = execution.scoped_apply(
+        tmp_path, ["definitions"], "epic-handler", {}, client, None
+    )
+    assert recovered_changed["status"] == "recovered"
+    assert recovered_changed["request_digest"] == recorded_digest
+
+
+def test_scoped_apply_xrefs_capability_failure_leaves_no_pending_journal(
+    monkeypatch, tmp_path
+):
+    import shutil
+    from unittest.mock import Mock
+
+    import adaptive_bundles
+    from adaptive_native_runtime import START_RESULT, WRAPPED
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    _, invocation, observation, pair = retained_pair_case(
+        tmp_path, "goal", "goal", "epic-handler"
+    )
+    shutil.rmtree(tmp_path / ".git", ignore_errors=True)
+    pair["base_path"] = Path(pair["path"]) / "procedure.yaml"
+    assignment = invocation["assignment"]
+    assignment["authority"]["preparation"] = {
+        "roots": ["definitions"],
+        "write_root": "definitions",
+    }
+    packet = invocation["v3_runtime"]
+    workspace = observation["workspace"]
+    session = observation["cursor"]["session"]
+    refs = ["aq:gul:initiative:INIT-07"]
+
+    monkeypatch.setattr(adaptive_bundles, "git", lambda *_a, **_kw: Mock(returncode=0))
+    monkeypatch.setattr(execution, "scoped_original_sources", lambda *_a, **_kw: None)
+    monkeypatch.setattr(execution, "scoped_pair", lambda *_a, **_kw: pair)
+    monkeypatch.setattr(
+        execution, "scoped_check_owner_reservations", lambda *_a, **_kw: None
+    )
+    monkeypatch.setattr(execution, "scoped_check_journals", lambda *_a, **_kw: None)
+
+    req_doc = {
+        "schema": "aquarium.adaptive-apply-input/v1",
+        "command": "session.start",
+        "expected": {
+            "workspace_uuid": workspace,
+            "cursor": None,
+            "bundle_id": pair["bundle_id"],
+            "operation": None,
+        },
+        "idempotency_key": "xref-fail-1",
+        "input": {"title": "Start", "existing": "absent", "context_refs": refs},
+    }
+    packet["authorizations"] = [
+        {
+            "command": "session.start",
+            "expected": copy.deepcopy(req_doc["expected"]),
+            "input_digest": sha256(execution.canonical_json(req_doc["input"])),
+            "source": "user",
+            "reference": "auth-xref-fail",
+            "consumed": False,
+        }
+    ]
+    monkeypatch.setattr(
+        execution,
+        "scoped_runtime_preflight",
+        lambda *_a, **_kw: (assignment, packet, req_doc),
+    )
+
+    podway_exe = tmp_path / "podway"
+    podway_exe.write_text("#!/bin/sh\n")
+    client = Mock(
+        generation=3,
+        repository=tmp_path,
+        executable=str(podway_exe),
+        environment=None,
+        workspace_kind="directory",
+    )
+    client.health.return_value = None
+    client.observe.side_effect = BundleError("SESSION_NOT_FOUND", "none")
+    digest_m = "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
+    client.successor_identity.return_value = {
+        "version": "v0.2.20",
+        "contract_manifest_digest": digest_m,
+    }
+    client.supports_context_refs.return_value = False
+    started_obs = copy.deepcopy(observation)
+    started_obs["workspace_sequence"] = 2
+    started_obs["lifecycle"] = "prepared"
+    started_obs["lifecycle_guidance"] = {"activity": "prepared", "allowed": []}
+    started_obs["cursor"].update(
+        session_revision=0, attempt=None, goal_revision=None, selected_group=None
+    )
+    started_obs["selection"] = None
+    envelope = {
+        "schema": "podway.output/v4",
+        "command": "session.start",
+        "request_id": "req-xref-fail",
+        "workspace": {
+            "uuid": workspace,
+            "root": str(tmp_path),
+            "latest_workspace_sequence": 2,
+        },
+        "result": {
+            "schema": WRAPPED,
+            "workspace_sequence": 2,
+            "mutation_result": {
+                "schema": START_RESULT,
+                "operation": "session.start",
+                "procedure_schema": "podway.procedure/v3",
+                "procedure_digest": observation["base"]["digest"],
+                "default_group_digest": None,
+                "session_id": session,
+                "revision": 0,
+                "session_state": "prepared",
+                "goal_defined": False,
+                "dry_run": False,
+            },
+            "observation": started_obs,
+        },
+    }
+    started_done = False
+
+    def fake_read(argv, command, _schemas, **_kw):
+        nonlocal started_done
+        seq = 2 if started_done else 1
+        stamp = {
+            "uuid": workspace,
+            "root": str(tmp_path),
+            "latest_workspace_sequence": seq,
+        }
+        if command == "workspace.show":
+            return {
+                "workspace": stamp,
+                "result": {
+                    "initialized": True,
+                    "schema_generation": 18,
+                    "workspace_kind": "directory",
+                    "root_rebind_required": False,
+                    "contract_manifest_digest": digest_m,
+                },
+            }
+        if command in {"session.observe", "session.status"}:
+            if not started_done:
+                raise BundleError("SESSION_NOT_FOUND", "none")
+            return {"workspace": stamp, "result": started_obs}
+        if command == "session.archive_list":
+            return {
+                "workspace": stamp,
+                "result": {
+                    "schema": "podway.session-archive-list-result/v2",
+                    "count": 0,
+                    "truncated": False,
+                    "sessions": [],
+                },
+            }
+        if command == "session.start":
+            started_done = True
+            client.observe.side_effect = None
+            client.observe.return_value = started_obs
+            return envelope
+        raise AssertionError(f"Unexpected read command: {command}")
+
+    client.read.side_effect = fake_read
+
+    with pytest.raises(BundleError, match="session.context") as error:
+        execution.scoped_apply(
+            tmp_path, ["definitions"], "epic-handler", {}, client, None
+        )
+    assert error.value.code == "unsupported-runtime"
+    journal, name = execution.scoped_journal_location(
+        tmp_path,
+        ["definitions"],
+        assignment,
+        packet,
+        "xref-fail-1",
+        workspace_kind="directory",
+    )
+    assert execution.scoped_pending_record(tmp_path, journal, name) is None
+
+    # Subsequent apply without blocking journal succeeds cleanly.
+    req_doc["idempotency_key"] = "xref-ok-2"
+    req_doc["input"].pop("context_refs")
+    packet["authorizations"][0]["input_digest"] = sha256(
+        execution.canonical_json(req_doc["input"])
+    )
+    applied = execution.scoped_apply(
+        tmp_path, ["definitions"], "epic-handler", {}, client, None
+    )
+    assert applied["status"] == "applied"

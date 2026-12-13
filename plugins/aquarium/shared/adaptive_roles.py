@@ -1449,7 +1449,7 @@ def _batch_argv(request, repository, criteria):
     args = iter(argv[1:])
     for arg in args:
         option, equal, value = arg.partition("=")
-        if option in ("--worktree", "--contract-generation", "--timeout"):
+        if option in ("--workspace", "--worktree", "--contract-generation", "--timeout"):
             if option in options:
                 return False
             options[option] = value if equal else next(args, None)
@@ -1459,6 +1459,8 @@ def _batch_argv(request, repository, criteria):
             options[arg] = True
         else:
             words.append(arg)
+    if "--workspace" in options and "--worktree" in options:
+        return False
     timeout = options.get("--timeout")
     if "--timeout" in options:
         duration = re.fullmatch(r"([0-9]{1,20})(ms|s|m)", timeout or "")
@@ -1468,10 +1470,11 @@ def _batch_argv(request, repository, criteria):
             > 3600000
         ):
             return False
+    target = options.get("--workspace", options.get("--worktree"))
     return (
         words == expected
         and options.keys() >= expected_flags | {"--json"}
-        and options.get("--worktree") == repository
+        and target == repository
         and options.get("--contract-generation") == "2"
     )
 

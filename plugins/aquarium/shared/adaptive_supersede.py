@@ -56,8 +56,17 @@ def successor_bundle(repository, roots, qualification, client):
             "not-established", "Successor suitability remains due", result
         )
     binding = result["binding"]
+    ws_kwargs = (
+        {"workspace_kind": "directory"}
+        if getattr(client, "workspace_kind", None) == "directory"
+        else {}
+    )
     bundle = resolve_bundle(
-        repository, roots, native_key(binding), native_identity=client.identity
+        repository,
+        roots,
+        native_key(binding),
+        native_identity=client.identity,
+        **ws_kwargs,
     )
     if bundle["status"] != "resolved":
         raise BundleError(
@@ -153,11 +162,17 @@ def prepare_transition(
             "incompatible",
             "Unexpected atomic supersede applies only to a running session",
         )
+    ws_kwargs = (
+        {"workspace_kind": "directory"}
+        if getattr(client, "workspace_kind", None) == "directory"
+        else {}
+    )
     old = resolve_bundle(
         repository,
         roots,
         tuple(predecessor["procedure"][k] for k in ("id", "version", "digest")),
         native_identity=client.identity,
+        **ws_kwargs,
     )
     if old["status"] != "resolved":
         raise BundleError(
