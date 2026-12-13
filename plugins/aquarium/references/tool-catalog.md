@@ -70,7 +70,7 @@ A backup choice requires exact backup and restoration commands plus verification
 
 For each selected paired skill, resolve the supported release tag to its full
 peeled commit and root Git tree SHA through the official repository. Keep the
-two independent Podway skill trees fixed at the v0.2.19 commit below. Fetch the complete recursive tree from
+two independent Podway skill trees fixed at the v0.2.20 commit below. Fetch the complete recursive tree from
 `https://api.github.com/repos/<owner>/<repo>/git/trees/<tree-sha>?recursive=1`.
 A truncated response is not a complete inventory: report freshness unverifiable
 and do not install from it. Select the entire `skills/<skill-name>/` subtree with
@@ -730,15 +730,26 @@ Require the materialized payload to contain only regular non-symlink files, the 
 
 Official source: `https://github.com/irootkernel/podway`
 
-Support stable releases `>=v0.2.19` without an upper bound on native Apple
+Support stable releases `>=v0.2.20` without an upper bound on native Apple
 Silicon macOS. Select the official stable CLI release, then verify machine
-contract compatibility separately. The v0.2.19 artifact uses Store 16 and
-`podway.contract-manifest/v2` with digest
-`sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
-See the [command contract](podway-integration.md#native-command-contract) for
-Output v4, Error v2, observe v8 and the distinct status projection.
+contract compatibility separately. The v0.2.20 artifact uses Store 18 (`XREFS`
+generation 17 plus `DIRWS` generation 18) and `podway.contract-manifest/v2`
+with digest
+`sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`.
+It introduces opt-in standalone non-Git directory workspaces
+(`podway.workspace/v4`, `workspace_kind: directory`), global `--workspace <PATH>`
+(keeping `--worktree <PATH>` as a mutually exclusive alias), `WORKSPACE_PATH_UNSAFE`
+for unsafe or symlink selector paths, session correlation refs (`--context-ref`,
+ambient `AQUARIUM_CONTEXT`, and write-free `context show` returning
+`podway.session-context-result/v1`), paged `archive list --limit`/`--page-token`
+(`podway.session-archive-list-result/v3`, while flagless `archive list` keeps v2),
+`version --json --read-schemas` (`podway.read-profile-result/v1`), and
+`podway.workspace-maintenance-details/v2` (`diagnose_writer` guidance on older
+maintenance markers). See the
+[command contract](podway-integration.md#native-command-contract) for Output v4,
+Error v2, observe v8 and the distinct status projection.
 
-Pin both skill trees to `669c6f86866df4141af54970b24a59c0f1ea3f55` (v0.2.19)
+Pin both skill trees to `d323777460080b2a31f52cf3cbf589067d5f7b78` (v0.2.20)
 independently of the installed CLI version. Newer CLI releases do not move
 these pins. Compare the complete file inventory and exact SHA-256 values
 in [the global inspector](../skills/dev-setup-global/scripts/inspect_global_tools.py).
@@ -763,13 +774,15 @@ Download the selected Apple Silicon archive, its published checksum and provenan
 
 For global diagnosis, use the compact `podway --contract-generation 2 version --json` and `podway --contract-generation 2 --json version --identity` from a neutral directory. Validate the latter's Output v4, version-result v2, Apple Silicon target, build/source identity and contract-manifest v2 digest. No workspace or service inspection is needed for global CLI readiness. A missing or below-minimum CLI needs global setup. No daemon, account runtime, socket, named runtime mode or readiness wait participates in the current path.
 
-Keep the official `share/podway` contract assets with the CLI distribution
-when verifying a newer manifest identity. The v3 runtime resolves that
-directory beside `bin` and verifies `contracts/contract-manifest-v2.json`
-against the executable's identity, then checks the declared assets,
-digests and supported Gen2 request and response shapes. Missing or incompatible
-assets fail the pre-mutation gate. The pinned v0.2.19 manifest has its own
-verified compatibility branch.
+Keep the official `share/podway` contract assets beside `bin/podway` when
+distributing or verifying a release binary (`bin/podway` alone does not supply
+the contract manifest directory). The v3 runtime resolves `share/podway` beside
+`bin` and verifies `contracts/contract-manifest-v2.json` against the
+executable's identity, then checks the declared assets, digests and supported
+Gen2 request and response shapes; missing or incompatible assets fail the
+pre-mutation gate. (Aquarium's `adaptive_native_runtime.py` runtime helper still
+pins the `v0.2.19` manifest branch until `TASK-278` completes the `v0.2.20`
+runtime cutover.)
 
 For routine admission, use Gen2 `observe` in the owning worktree and verify
 `podway.observation-result/v8` or `SESSION_NOT_FOUND`. Setup's read-only
@@ -836,11 +849,16 @@ For a customization, show the exact current-to-canonical diff and handler-contra
 
 ### Upgrade from older writers
 
-Store 16 at v0.2.19 refuses Stores 1–15, including v0.2.17, with
-`LEGACY_RUNTIME_STATE_UNSUPPORTED`. It also refuses v0.2.18 Store 16 with
-`WORKSPACE_CONTRACT_MISMATCH`. The Gen2 typed details and original writer guide
-preservation. After approved CLI and paired-skill preparation, use a separate
-`dev-setup` managed update for v3 pairs.
+Store 18 at v0.2.20 refuses Stores 1–17, including v0.2.17 Store 15 and
+v0.2.18–v0.2.19 Store 16, with `LEGACY_RUNTIME_STATE_UNSUPPORTED`
+(`podway.legacy-runtime-state-unsupported-details/v4`) before SQLite admission
+or SHM creation, and older writers refuse Store 18. It also refuses an older
+writer's interrupted initialization, reset, or removal markers with
+`WORKSPACE_MAINTENANCE` (`podway.workspace-maintenance-details/v2`) and
+`diagnose_writer` guidance so that interrupted maintenance finishes with the
+original writer. The Gen2 typed details and original writer guide preservation.
+After approved CLI and paired-skill preparation, use a separate `dev-setup`
+managed update for v3 pairs.
 
 Podway v0.2.13 replaced the daemon contract with Direct execution and SQLite generation 15. v0.2.14, v0.2.15, v0.2.16 and v0.2.17 each change the writer manifest and declare no predecessor for the previous writer. In particular, v0.2.17 cannot admit a v0.2.16 Store. Generation-2 errors identify a known stored writer through `details.actual_product_version`; an unknown digest remains unidentified. Continue or settle older sessions with the exact original writer and its release-tagged skill, using that writer's supported grammar. v0.2.14 does not accept `--contract-generation`; v0.2.15 accepts generation 2. Legacy generations are refused unchanged with `LEGACY_RUNTIME_STATE_UNSUPPORTED`; incompatible direct writers use `WORKSPACE_CONTRACT_MISMATCH`. Preserve those errors and state. Semver alone never grants Store migration. Diagnose writer identity through `--json version --identity` and follow the selected release's native recovery contract.
 
@@ -851,18 +869,21 @@ Finish or explicitly abandon old sessions using their exact original writer befo
 To discard incompatible runtime history, first identify the exact worktree, establish that no other writer uses it, and obtain explicit approval for loss of every current/inactive session and all runtime history. Native reset makes no backup or conversion. Any separately selected history-preservation preparation must occur before discard. For diagnosed discard-eligible older or mismatched state, the new writer uses:
 
 ```bash
-podway --contract-generation 2 --worktree <absolute-root> --json reset --all --yes --idempotency-key <new-key>
+podway --contract-generation 2 --workspace <absolute-root> --json reset --all --yes --idempotency-key <new-key>
 ```
 
-Use a new key for this independently authorized unfenced discard. A readable Store admitted by the current writer uses the validated UUID with `--if-workspace-uuid`. The UUID-fenced request is refused for an incompatible Store. The command creates a fresh UUID and current Store while preserving configuration, Procedures, ignore rules and unrelated worktree files. Preserve its original request/key after interruption and use native marker recovery; never edit a database or marker. I/O, permission and contention failures grant no discard authority. A newer unsupported Store stays refused.
+Use a new key for this independently authorized unfenced discard (`--worktree <absolute-root>` remains a mutually exclusive alias for `--workspace`). A readable Store admitted by the current writer uses the validated UUID with `--if-workspace-uuid`. The UUID-fenced request is refused for an incompatible Store. The command creates a fresh UUID and current Store while preserving configuration, Procedures, ignore rules and unrelated worktree files. Preserve its original request/key after interruption and use native marker recovery; never edit a database or marker. I/O, permission and contention failures grant no discard authority. A newer unsupported Store stays refused.
 
 Workspace removal remains the native pinned skill's separately authorized exact-worktree operation. It deletes the complete selected `.podway` tree, preserves Git and uses `podway.workspace-removal-result/v2`. Reset, installation and managed-file updates do not imply removal authority.
 
 ### Integration settings
 
 Podway v0.2.16 accepts native workspace v3 configuration with optional
-`integrations.dolgorae.enabled`. Keep existing configuration bytes; default init
-still writes workspace v1. Native validation owns all three supported schemas.
+`integrations.dolgorae.enabled`, and v0.2.20 adds closed `podway.workspace/v4`
+with `workspace_kind` (`git_worktree` or opt-in standalone `directory`). Keep
+existing configuration bytes; default Git-worktree init still writes workspace
+v1 while `init --workspace-kind directory --workspace <PATH>` writes workspace
+v4. Native validation owns all four supported schemas.
 The explicit read-only `podway --contract-generation 2 --json integration show dolgorae`
 returns `podway.integration-settings-result/v1`, with `enabled` and a `source` of
 `project`, `user` or `default`. Project settings override user settings at

@@ -1456,7 +1456,7 @@ def native_identity_payload():
     return {
         "schema": "podway.version-result/v2",
         "product": "podway",
-        "version": "v0.2.19",
+        "version": "v0.2.20",
         "target": "aarch64-apple-darwin",
         "build_identity": "sha256:" + "a" * 64,
         "source_commit": "b" * 40,
@@ -1551,7 +1551,7 @@ def runtime_probes(repository, monkeypatch):
             "stderr": "",
         }
         if request == ["version", "--json"]:
-            result["result"] = {"name": "podway", "version": "v0.2.19"}
+            result["result"] = {"name": "podway", "version": "v0.2.20"}
             return result
         if request == ["--json", "version", "--identity"]:
             command = "version"

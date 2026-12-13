@@ -270,22 +270,22 @@ def inspect_global_mcp(
     )
 
 
-PODWAY_SKILL_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
+PODWAY_SKILL_COMMIT = "d323777460080b2a31f52cf3cbf589067d5f7b78"
 PODWAY_SKILL_PINS = {
     "use-podway": {
-        "SKILL.md": "a285a12d4ad5e854d1510ec434c2d029a06d7ad719d4ed7e6ffeea9996a5915c",
-        "references/delegation.md": "4a306bdcc0c5639ed604d9d894281cf7552112f11f6355e5c713d65ad8e3870d",
+        "SKILL.md": "ee0c13feb6096a9ab6779f202956e1cd132a189b18093f39e14da6490760ba94",
+        "references/delegation.md": "6bcfbf6d6e0da2a3981075a0f2ac97570a480bc7a959f6611de9d958c800c403",
         "references/goal.md": "fc8bcad7a5dee087ce886168df6f1efbb74391651058147a0631898b6c94ad9d",
-        "references/lifecycle.md": "b80f8614bfc3349494cc965e53cf4de2c78b05f986e62d710e9081f06349a980",
-        "references/recovery.md": "fa7e3c83683c8a4596ecc00cd739e76e527e0546a54562f050f00c5ca6be0997",
+        "references/lifecycle.md": "142b3be1a836443f7fb25011fd099784eae02fd793e476b71e77f349f9930719",
+        "references/recovery.md": "9a3f313dc57ee462180f8552f4e879087abe0d7a119b44970e487ffd4e7c0e70",
     },
     "create-podway-procedure": {
-        "SKILL.md": "c659abab74849b8fec4947de20b4c089432ed3ac69f6712bf61c42ea2941e6f4",
+        "SKILL.md": "24343cd8d36066c0415ad6574bff7b03f06b7fdf8aebdbdd606813ea4c63963b",
         "agents/openai.yaml": "7d7bd2181f662e5911b3f55af74dd31c039a8a0b1b0fa0569ad6e92bafb96167",
         "references/authoring.md": "4226db83b75a652e9029e30dd627f25f717d38649e7e3298d3d294d4ea901deb",
-        "references/capabilities.md": "3fd3d4c8803c0f80e64664c971e1e97ed3b01fb7e390ffa59db9235f051fa605",
+        "references/capabilities.md": "710db08243baf91ffbf1251188c812a91cc5c7d9d310e4bceac7bfc5562e8b97",
         "references/delegation.md": "db3c25d4f57927fff4a8990214f0c1bf42ecb88e3589a26dbc8f9c0c599391cb",
-        "references/distribution.md": "7391323f895447ddab1178f3391b5271e8fdccf2c95c887edc062b2babd37d18",
+        "references/distribution.md": "e00865cabc7a292eac73e886f93665d87d1f7407f1b243aafffebea451ac3ea0",
     },
 }
 

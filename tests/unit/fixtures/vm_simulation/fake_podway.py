@@ -35,9 +35,11 @@ VERSION = {
     "legacy-v0.2.14": "v0.2.14",
     "legacy-v0.2.17": "v0.2.17",
     "candidate-v0.2.19": "v0.2.19",
+    "candidate-v0.2.20": "v0.2.20",
 }.get(PROFILE, "v0.2.17" if GENERATION == 2 else "v0.2.14")
-CURRENT_MANIFEST = (
-    "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+CURRENT_MANIFEST = os.environ.get(
+    "FAKE_PODWAY_MANIFEST",
+    "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea",
 )
 
 
@@ -366,7 +368,7 @@ def candidate():
 
 
 def main() -> int:
-    if PROFILE == "candidate-v0.2.19":
+    if PROFILE in {"candidate-v0.2.19", "candidate-v0.2.20"}:
         return candidate()
     if arguments[:1] == ["--version"] or arguments[:2] == ["version", "--help"]:
         print("invalid command syntax", file=sys.stderr)

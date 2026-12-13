@@ -4045,14 +4045,57 @@ class Store16CandidateSimulationTest(unittest.TestCase):
         self.home.mkdir()
         self.state = root / "state.json"
         self.state.write_text("{}")
-        self.executable = root / "podway"
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        self.executable = bin_dir / "podway"
         shutil.copyfile(FIXTURES / "fake_podway.py", self.executable)
         self.executable.chmod(0o700)
+        share_root = root / "share" / "podway"
+        forward_fixture = (
+            REPOSITORY / "tests/unit/fixtures/podway_gen2_forward_contract.json"
+        )
+        assets = json.loads(forward_fixture.read_bytes())["assets"]
+        rows = []
+        for name, value in assets.items():
+            target = share_root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            raw = json.dumps(
+                value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ).encode("utf-8")
+            target.write_bytes(raw)
+            rows.append(
+                {
+                    "kind": "catalog",
+                    "path": name,
+                    "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+                }
+            )
+        manifest = {
+            "schema_version": "podway.contract-manifest/v2",
+            "product": "podway",
+            "product_version": "0.2.20",
+            "assets": rows,
+        }
+        manifest_bytes = json.dumps(
+            manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        manifest_digest = "sha256:" + hashlib.sha256(manifest_bytes).hexdigest()
+        manifest_path = share_root / "contracts/contract-manifest-v2.json"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_bytes(
+            json.dumps(
+                {**manifest, "digest": manifest_digest},
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        )
+        self.forward_manifest_digest = manifest_digest
         self.environment = {
             **os.environ,
             "HOME": str(self.home),
             "CODEX_HOME": str(self.home / ".codex"),
-            "PATH": f"{root}:/usr/bin:/bin",
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
             "FAKE_PODWAY_PROFILE": "candidate-v0.2.19",
             "FAKE_PODWAY_STATE": str(self.state),
             "PYTHONDONTWRITEBYTECODE": "1",
@@ -4076,6 +4119,8 @@ class Store16CandidateSimulationTest(unittest.TestCase):
         )
 
     def test_candidate_store16_selected_pair_and_context(self):
+        self.environment["FAKE_PODWAY_PROFILE"] = "candidate-v0.2.20"
+        self.environment["FAKE_PODWAY_MANIFEST"] = self.forward_manifest_digest
         sys.path.insert(0, str(REPOSITORY / "plugins/aquarium/shared"))
         self.addCleanup(sys.path.pop, 0)
         from adaptive_bundles import sha256

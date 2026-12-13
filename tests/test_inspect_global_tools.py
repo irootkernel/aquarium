@@ -2975,7 +2975,7 @@ def test_global_podway_rejects_unusable_identity(
     identity = {
         "schema": "podway.version-result/v2",
         "product": "podway",
-        "version": "v0.2.19",
+        "version": "v0.2.20",
         "target": "aarch64-apple-darwin",
         "build_identity": "sha256:" + "a" * 64,
         "source_commit": None,
@@ -3002,7 +3002,7 @@ def test_global_podway_rejects_unusable_identity(
     tool = {
         "installed": True,
         "version_supported": True,
-        "version": "v0.2.19",
+        "version": "v0.2.20",
         "status": "installed",
         "executable": "/fixture/podway",
         "probes": {},
@@ -3032,7 +3032,7 @@ def test_global_podway_refuses_invalid_product_summary(tmp_path, monkeypatch, na
     monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
     monkeypatch.setattr(inspector.shutil, "which", lambda _: "/fixture/podway")
-    payload = {"version": "v0.2.19"}
+    payload = {"version": "v0.2.20"}
     if name is not None:
         payload["name"] = name
     probe = mock.Mock(
@@ -3670,7 +3670,74 @@ def test_podway_paired_skill_verifies_the_complete_canonical_tree(
         (codex / "skills" / skill_name).mkdir(parents=True)
     result = inspect_global_tools.inspect_podway_skill(inspector, skill_name, expected)
     assert result["status"] == ("configured" if case == "exact" else "degraded")
-    assert result["source_commit"] == "669c6f86866df4141af54970b24a59c0f1ea3f55"
+    assert result["source_commit"] == "d323777460080b2a31f52cf3cbf589067d5f7b78"
+
+
+@pytest.mark.parametrize("host", ["agy", "claude", "codex", "zcode"])
+@pytest.mark.parametrize(
+    "version,expected_supported",
+    [("v0.2.19", False), ("v0.2.20", True), ("v0.2.21", True)],
+)
+def test_global_podway_floor_enforced_across_four_hosts(
+    tmp_path: Path, monkeypatch, host: str, version: str, expected_supported: bool
+) -> None:
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    bin_dir = tmp_path / "bin"
+    home.mkdir()
+    bin_dir.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
+    monkeypatch.setenv("ZCODE_STORAGE_DIR", str(home / ".zcode"))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
+
+    fake_podway = bin_dir / "podway"
+    fake_podway.write_text(
+        f"""#!{sys.executable}
+import json, sys
+if sys.argv[1:] == ["--contract-generation", "2", "version", "--json"]:
+    print(json.dumps({{"name": "podway", "version": {version!r}}}))
+elif sys.argv[1:] == ["--contract-generation", "2", "--json", "version", "--identity"]:
+    print(json.dumps({{
+        "schema": "podway.output/v4",
+        "command": "version",
+        "result": {{
+            "schema": "podway.version-result/v2",
+            "product": "podway",
+            "version": {version!r},
+            "target": "aarch64-apple-darwin",
+            "build_identity": "sha256:" + "a" * 64,
+            "source_commit": "d323777460080b2a31f52cf3cbf589067d5f7b78",
+            "contract_manifest_schema": "podway.contract-manifest/v2",
+            "contract_manifest_digest": "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804",
+        }},
+    }}))
+else:
+    sys.exit(2)
+""",
+        encoding="utf-8",
+    )
+    fake_podway.chmod(0o755)
+    result = inspect_global_tools.inspect_global(
+        str(tmp_path), 5.0, components=("podway",), host=host
+    )
+    assert result["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
+    assert result["host"] == host
+    podway = result["tools"]["podway"]
+    assert podway["cli"]["version"] == version
+    assert podway["cli"]["version_supported"] is expected_supported
+    assert podway["cli"]["status"] == (
+        "installed" if expected_supported else "degraded"
+    )
+    for skill_name in ("use-podway", "create-podway-procedure"):
+        assert (
+            podway["paired_skills"][skill_name]["source_commit"]
+            == "d323777460080b2a31f52cf3cbf589067d5f7b78"
+        )
 
 
 def test_global_script_runs_under_isolated_mode(tmp_path):

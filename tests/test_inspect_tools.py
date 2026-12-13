@@ -307,7 +307,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         mcp_list_mode: str = "valid",
         slow_gaori: bool = False,
         failing_mulgae_providers: bool = False,
-        podway_version: str = "v0.2.19",
+        podway_version: str = "v0.2.20",
         podway_identity_ok: bool = True,
         podway_writer_mismatch: bool = False,
         podway_doctor_ok: bool = True,
@@ -4325,6 +4325,33 @@ else:
                     "recovery": {},
                 },
             ),
+            (
+                "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+                {
+                    "schema": "podway.legacy-runtime-state-unsupported-details/v4",
+                    "store_schema_version": 18,
+                    "markers": [],
+                    "recovery": {},
+                },
+            ),
+            (
+                "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+                {
+                    "schema": ["podway.legacy-runtime-state-unsupported-details/v4"],
+                    "store_schema_version": 16,
+                    "markers": [],
+                    "recovery": {},
+                },
+            ),
+            (
+                "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+                {
+                    "schema": {"version": 4},
+                    "store_schema_version": 16,
+                    "markers": [],
+                    "recovery": {},
+                },
+            ),
         )
         for code, details in cases:
             with self.subTest(code=code):
@@ -4345,6 +4372,53 @@ else:
                 self.assertIsNone(result)
                 self.assertEqual(normalized["error_code"], code)
                 self.assertNotIn("native_details", normalized)
+
+    def test_podway_v0220_store18_legacy_details_and_unsafe_path_code(self) -> None:
+        v4_details = {
+            "schema": "podway.legacy-runtime-state-unsupported-details/v4",
+            "store_schema_version": 16,
+            "markers": [],
+            "recovery": {
+                "action": "reset_legacy_state",
+                "command": "workspace.reset_all",
+                "argv": ["reset", "--all"],
+                "reason": "Store 16 refused by Store 18 writer",
+                "requires_explicit_authorization": True,
+            },
+        }
+        normalized, result = inspect_tools.normalize_podway_envelope(
+            {
+                "attempted": True,
+                "ok": False,
+                "exit_code": 5,
+                "timed_out": False,
+                "result": {
+                    "schema": "podway.error/v2",
+                    "code": "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+                    "details": v4_details,
+                },
+            },
+            "workspace.doctor",
+        )
+        self.assertIsNone(result)
+        self.assertEqual(normalized["error_code"], "LEGACY_RUNTIME_STATE_UNSUPPORTED")
+        self.assertEqual(normalized["native_details"], v4_details)
+
+        unsafe_normalized, unsafe_result = inspect_tools.normalize_podway_envelope(
+            {
+                "attempted": True,
+                "ok": False,
+                "exit_code": 5,
+                "timed_out": False,
+                "result": {
+                    "schema": "podway.error/v2",
+                    "code": "WORKSPACE_PATH_UNSAFE",
+                },
+            },
+            "workspace.doctor",
+        )
+        self.assertIsNone(unsafe_result)
+        self.assertEqual(unsafe_normalized["error_code"], "WORKSPACE_PATH_UNSAFE")
 
     def test_podway_migration_shape_without_config_or_cli(self) -> None:
         self.install_fake_tools()
@@ -4385,7 +4459,7 @@ else:
         identity = {
             "schema": "podway.version-result/v2",
             "product": "podway",
-            "version": "v0.2.19",
+            "version": "v0.2.20",
             "target": "aarch64-apple-darwin",
             "build_identity": "sha256:" + "a" * 64,
             "source_commit": None,
@@ -4453,7 +4527,11 @@ else:
             ("v0.2.17", False),
             ("v0.2.14", False),
             ("v0.2.18", False),
-            ("0.2.19", True),
+            ("0.2.19", False),
+            ("v0.2.19", False),
+            ("v0.2.20-rc.1", False),
+            ("0.2.20", True),
+            ("v0.2.20", True),
             ("v0.2.17-rc.1", False),
             ("v1.0.0", True),
             ("v0.2.12-rc.1", False),
@@ -4478,6 +4556,42 @@ else:
                 self.assertEqual(
                     podway["status"], "installed" if supported else "degraded"
                 )
+
+    def test_podway_v0220_floor_enforced_across_four_hosts(self) -> None:
+        for name in ("use-podway", "create-podway-procedure"):
+            (self.home / ".agents/skills" / name).mkdir(parents=True, exist_ok=True)
+        for host in ("agy", "claude", "codex", "zcode"):
+            for version, expected_supported in (("v0.2.19", False), ("v0.2.20", True)):
+                with self.subTest(host=host, version=version):
+                    for executable in self.bin_directory.iterdir():
+                        executable.unlink()
+                    self.install_fake_tools(podway_version=version)
+                    with (
+                        mock.patch.dict(os.environ, self.environment),
+                        mock.patch(
+                            "inspect_tools.platform.system", return_value="Darwin"
+                        ),
+                        mock.patch(
+                            "inspect_tools.platform.machine", return_value="arm64"
+                        ),
+                    ):
+                        payload = inspect_tools.inspect(
+                            str(self.repository.resolve()),
+                            NORMAL_PROBE_TIMEOUT_SECONDS,
+                            include_podway=True,
+                            host=host,
+                        )
+                    self.assertEqual(
+                        payload["schema_version"], "aquarium-dev-setup-inspection.v29"
+                    )
+                    self.assertEqual(payload["host"], host)
+                    podway = payload["tools"]["podway"]
+                    self.assertEqual(podway["version"], version)
+                    self.assertEqual(podway["version_supported"], expected_supported)
+                    self.assertEqual(
+                        podway["status"],
+                        "installed" if expected_supported else "degraded",
+                    )
 
     def test_podway_rejects_older_outer_and_status_contracts(self) -> None:
         cases = (

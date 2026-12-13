@@ -109,7 +109,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | Completed |
 | EPIC-056 | Add `$aquarium:tool-adoption` skill for Aquarium ecosystem tool releases | Completed |
 | EPIC-057 | Establish Unified Four-Host Runtime Adapter and Align epic-handler and epic-squad | Completed |
-| EPIC-058 | Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces) | Planned |
+| EPIC-058 | Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces) | In Progress |
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Planned |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Planned |
 
@@ -1776,7 +1776,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-058: Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces)
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** `v0.1.24`
 
@@ -1790,7 +1790,7 @@ This change is **breaking (Tier 3)** under [`docs/ops/release-policy.md`](../ops
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-277 | Update Podway `v0.2.20` floor, paired skill trees, and four-host inspectors (starting with official provenance and baseline audit) | Pin the Apple Silicon archive checksum and paired skill trees against the published tag and commit verified in Epic planning, and run the checkout's read-only `audit_tool_adoption.py --repository . --tool podway --mode baseline`, then update `tool-catalog.md`, `inspect_global_tools.py`, `inspect_tools.py`, `inspect_versions.py`, and `host-companions.md` across all four hosts; pass `make test`. | Planned | EPIC-050; EPIC-052; EPIC-056; External Podway `v0.2.20` release |
+| TASK-277 | Update Podway `v0.2.20` floor, paired skill trees, and four-host inspectors (starting with official provenance and baseline audit) | Pin the Apple Silicon archive checksum and paired skill trees against the published tag and commit verified in Epic planning, and run the checkout's read-only `audit_tool_adoption.py --repository . --tool podway --mode baseline`, then update `tool-catalog.md`, `inspect_global_tools.py`, `inspect_tools.py`, `inspect_versions.py`, and `host-companions.md` across all four hosts; pass `make test`. | Completed | EPIC-050; EPIC-052; EPIC-056; External Podway `v0.2.20` release |
 | TASK-278 | Adopt `DIRWS` (`--workspace`, `workspace_kind: directory`) and `XREFS` (`--context-ref`, `context show`) in runtime helpers and contracts | Update `podway-integration.md`, `adaptive-execution.md`, `adaptive_*.py`, `manage_adaptive_procedure.py`, `{prepare,qualify,promote}_adaptive_procedure.py`, and `fake_podway.py` for Store 18, `podway.workspace/v4`, `--workspace <PATH>`, `workspace_kind: directory` containment/symlink/`.git` guards, `--context-ref` / `context show`, and `$use-podway`-only ownership of `workspace remove` while preserving existing `git_worktree` behavior and shipped `v3` Procedure YAML/JSON assets; pass `make test`. | Planned | TASK-277 |
 | TASK-279 | Synchronize workflow skills, `haeryong-integration.md` `AQUARIUM_CONTEXT` boundary, canonical specs, architecture, release policy, and public docs | Reconcile `haeryong-integration.md` (`Haeryong` never sets `AQUARIUM_CONTEXT`; Podway `XREFS`/Commander owns it) and update affected workflow references, `docs/specs/{tool-integrations,local-interfaces,workflow-contracts,safety-and-evidence}.md`, `docs/architecture/{workflow-runtime,state-and-evidence,verification}.md`, `docs/ops/release-policy.md`, `TESTING.md`, root `AGENTS.md` (`<= 12,288` B), `README.md`, `README.ko.md`, `PRIVACY.md`, and `TERMS.md`; pass `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`. | Planned | TASK-278 |
 | TASK-280 | Upgrade Podway compatibility gate, runtime qualification, and VM harness for `v0.2.20` | Upgrade `verify_podway_compatibility.py`, `podway_runtime_qualification.py` (Store 18, Store 16/17 refusal, `XREFS`, `DIRWS` lifecycle), and `tests/vm/` Podway suites sealing `v0.2.20` + released `v0.2.17` previous baseline; pass `make test` and disposable `/tmp` official `v0.2.20` `make test-podway-compat`. | Planned | TASK-279 |

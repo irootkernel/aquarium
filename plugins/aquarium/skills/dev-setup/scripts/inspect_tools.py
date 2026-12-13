@@ -117,7 +117,7 @@ MULGAE_PREREQUISITE_CODES = {
 }
 MULGAE_MCP_TOOL_TIMEOUT_SEC = 7501
 MAX_COMMAND_TIMEOUT_SECONDS = 86_400.0
-PODWAY_MINIMUM_VERSION = (0, 2, 19)
+PODWAY_MINIMUM_VERSION = (0, 2, 20)
 CONFLICT_STATUSES = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
 CANONICAL_NUMERIC_COMPONENT = r"(?:0|[1-9][0-9]*)"
 CANONICAL_SEMVER = re.compile(
@@ -2608,13 +2608,22 @@ def podway_runtime_error_details(code, details):
     if not isinstance(details, dict):
         return None
     if code == "LEGACY_RUNTIME_STATE_UNSUPPORTED":
+        schema = details.get("schema")
+        schema_max = (
+            {
+                "podway.legacy-runtime-state-unsupported-details/v2": 15,
+                "podway.legacy-runtime-state-unsupported-details/v3": 16,
+                "podway.legacy-runtime-state-unsupported-details/v4": 17,
+            }.get(schema)
+            if isinstance(schema, str)
+            else None
+        )
         version = details.get("store_schema_version")
         markers = details.get("markers")
         valid = (
-            details.get("schema")
-            == "podway.legacy-runtime-state-unsupported-details/v2"
+            schema_max is not None
             and "store_schema_version" in details
-            and (version is None or type(version) is int and 1 <= version <= 15)
+            and (version is None or type(version) is int and 1 <= version <= schema_max)
             and isinstance(markers, list)
             and all(isinstance(marker, str) for marker in markers)
             and len(set(markers)) == len(markers)
@@ -2676,6 +2685,7 @@ def normalize_podway_envelope(
             "WORKSPACE_UUID_MISMATCH",
             "WORKSPACE_BUSY",
             "WORKSPACE_MAINTENANCE",
+            "WORKSPACE_PATH_UNSAFE",
             "COMMAND_RETIRED",
             "CRITERION_CITATION_INVALID",
             "REQUEST_INVALID",
