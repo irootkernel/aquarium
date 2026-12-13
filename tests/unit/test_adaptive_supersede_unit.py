@@ -1,4 +1,4 @@
-"""Scoped retain, consent and atomic replacement against a synthetic Store 16."""
+"""Scoped retain, consent and atomic replacement against a synthetic Store 18."""
 
 import copy
 import json

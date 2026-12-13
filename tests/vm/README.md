@@ -3088,3 +3088,53 @@ Scope limits and non-overclaiming boundaries:
   acceptance, host installation, and pre-publication `v0.1.24`
   `SUITE=release-acceptance` / `SUITE=four-host-qualification` (`EPIC-053`
   `TASK-256`) remain separate and `unverified` until Master supplies results.
+
+### Podway v0.2.20 Store 18, XREFS, and DIRWS qualification (EPIC-058)
+
+Candidate verified on the dedicated UTM macOS guest: clean committed SHA
+`b0ea1dd06cc5fc7f3c8f1d2ed0daa72ac3f94304` (`v0.1.23-dev.b0ea1dd06cc5`,
+`artifact_tree_sha256: 4b619c9554d9a1047023afaa30cb45b9c33a5752576e63cabbefd96037367107`,
+`dirty_harness_snapshot: false`) against released Aquarium `0.1.23`
+(`695fe30cd403daaea88c81156340c4aa546127f3`), sealed previous Podway `v0.2.17`
+(`31cbd110573271ea3376cb07eb961f3dc257a05d`) -> official candidate Podway
+`v0.2.20` (`d323777460080b2a31f52cf3cbf589067d5f7b78`,
+`contract_manifest_digest: sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`),
+guest AGY `1.5.28`, Codex `codex-cli 0.172.0`, Python `3.14.8`, and Haepari
+`0.1.0`.
+
+- **Profile:** `proposed-candidate-haepari-0.1.0-aquarium-0.1.23-agy-1.5.28-codex-0.172.0-podway-0.2.20-dev-b0ea1dd06cc5-podway-upgrade`
+  (digest `7355949eb679026c5d2ef7aa32831612b09ed02dcd1dcc52a5dbb15e38d26cf7`).
+- **`SUITE=podway-upgrade MODE=manual`:** **`PASS`** (`7/7` scenarios pass,
+  `final_verdict: PASS`, `workload_outcome: pass`,
+  `evidence_completeness: complete`, `partial: false`, `5` exported artifacts,
+  `cleanup_outcome: verified`, `consumer_cleanup: verified`,
+  `codex_owned_cache_observations: 0`, baseline and post-cleanup inventory
+  `12,502` before == `12,502` after with `0` violations vs `12,739` candidate
+  entries).
+
+| Scenario | Outcome | Observation |
+| --- | --- | --- |
+| `released-baseline` | `PASS` | Initialized, started, begun, cancelled, disposed, and archived the Store 15 fixture cleanly under sealed Podway `v0.2.17` (`prepare` phase clean). |
+| `writer-refusal` | `PASS` | Installed the sealed AGY candidate plugin (`33` skills, `aquarium-agy-runtime` rule, `aquarium-task-commit-gate` hook), official Podway `v0.2.20`, and both pinned paired skills (`use-podway`, `create-podway-procedure`); all 8 operations (`status`, `observe`, `doctor`, `fresh-start`, `fresh-init`, `replay-v017-start`, `replay-v017-begin`, `fenced-reset`) refused on authentic Store 15 (`LEGACY_RUNTIME_STATE_UNSUPPORTED` v4 `store_schema_version=15` exit `5`; `fenced-reset` refused with zero byte or SHM mutation). |
+| `approved-runtime-reset` | `PASS` | Unfenced `reset --all --yes` created a new workspace UUID, upgraded SQLite storage to `PRAGMA user_version=18`, verified `outcome lookup` `found=true` (`workspace.reset_all`), and preserved `custom.yaml`, Git staged/unstaged diff, and `outside.txt`. |
+| `skill-discovery` | `PASS` | `agy plugin list --json` and `agy plugin validate --strict --json`, plus live headless AGY `1.5.28` Plan Mode discovery confirming `0.1.23-dev.b0ea1dd06cc5`, `aquarium:*`, `use-podway`, `create-podway-procedure`, and Store 18 / `XREFS` / `DIRWS` guidance; `XREFS` (`--context-ref` + ambient `AQUARIUM_CONTEXT`, write-free current and archived `context show`, excluded from `begin --with-observation`); `DIRWS` (`init --workspace-kind directory`, `podway.workspace/v4` `config.yaml`, `schema_generation=18`, cross-`cwd` lifecycle + `archive` + `workspace remove --force`, symlink-leaf / enclosing-`.git` / `--workspace`+`--worktree` refusals); Gen-2 atomic invalid-batch rollback + `record --stdin --with-observation` + replay + `outcome lookup`; and `adaptive_roles.py reserve` (`reserved`, `recover-original`, `initialization-unsettled -> held`). |
+| `task-startup` | `PASS` | Live headless AGY `1.5.28` Plan Mode `$aquarium:task-handler` verified clean startup boundary (`status: SUCCESS`). |
+| `epic-startup` | `PASS` | Live headless AGY `1.5.28` Plan Mode `$aquarium:epic-handler` verified clean startup boundary (`status: SUCCESS`). |
+| `consumer-restoration` | `PASS` | `agy plugin uninstall aquarium`, exact byte restoration of `v0.2.17` `podway` and `use-podway`, removal of `create-podway-procedure`, and `consumer-cleanup` phase exit `0` (`consumer_cleanup: verified`, `candidate_verification: observed`, `12,502` before == `12,502` after, `0` violations, `codex_owned_cache_observations: 0`). |
+
+Scope limits and non-overclaiming boundaries:
+
+- **Private evidence and host boundary:** raw runtime receipts, Haepari Job
+  identities, and private guest paths remain outside Git; host state
+  (`podway v0.2.17` and `.podway/procedures/`) stayed untouched.
+- **Separate release and desktop boundaries:** Master-delegated Gate `(e)` live
+  functional verification (`E1`–`E5` on isolated disposable fixtures with zero
+  host drift: four-host `.v13` inspector discovery + `v0.2.17` refusal,
+  Store 15 refusal -> zero-byte-mutation verification -> unfenced `reset --all`
+  Store 18, `XREFS` `--context-ref` + `AQUARIUM_CONTEXT` + `context show`
+  isolation, `DIRWS` guards + `workspace remove` external-file preservation, and
+  read-only Codex `gpt-6.3-astra` live AI guidance check) passed alongside
+  Master's overall `EPIC-058` acceptance (`acceptance-source=user`); interactive
+  desktop GUI clicks, host installation, and pre-publication `v0.1.24`
+  `SUITE=release-acceptance` / `SUITE=four-host-qualification` (`EPIC-053`
+  `TASK-256`) remain separate.

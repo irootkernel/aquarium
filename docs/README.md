@@ -226,10 +226,10 @@ reserves six later workflows without a release commitment.
 [EPIC-057](roadmap/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad)
 is completed for `v0.1.24` and promotes its unified four-host runtime adapter
 and `ADR-0015` Canonical Outcomes without blocking `EPIC-045`.
-
-Three planned Epics extend this orchestration roadmap (distinct from currently implemented specifications until delivered):
 [EPIC-058](roadmap/README.md#epic-058-adopt-podway-v0220-store-18-xrefs-and-dirws-standalone-directory-workspaces)
-([dossier](todo/TODO-PODWAY-V0.2.20.md), ahead of `EPIC-053` in `v0.1.24`) adopts `Podway v0.2.20` (`Store 18`, `XREFS`, and `DIRWS` standalone directory workspaces);
+is completed ahead of `EPIC-053` in `v0.1.24`, adopting `Podway v0.2.20` (`Store 18`, `XREFS`, and `DIRWS` standalone directory workspaces).
+
+Two planned Epics extend this orchestration roadmap (distinct from currently implemented specifications until delivered):
 [EPIC-059](roadmap/README.md#epic-059-implement-auto-dossier-creation-independent-review-and-commit-podway-v3-workflow)
 ([dossier](todo/TODO-AUTO-DOSSIER.md)) adds `execute`-only in-flow Auto-Dossier continuation reusing `aquarium-design-v3` (zero new Podway Procedure family); and
 [EPIC-060](roadmap/README.md#epic-060-add-initiative-commander-skill-and-cross-project-initiative-governance)

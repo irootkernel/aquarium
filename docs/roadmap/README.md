@@ -109,7 +109,7 @@ This rule establishes retirement-evidence applicability only. The release's SHA-
 | EPIC-055 | Adopt Gaori v0.2.x I4 observation dual-read across four hosts | Completed |
 | EPIC-056 | Add `$aquarium:tool-adoption` skill for Aquarium ecosystem tool releases | Completed |
 | EPIC-057 | Establish Unified Four-Host Runtime Adapter and Align epic-handler and epic-squad | Completed |
-| EPIC-058 | Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces) | In Progress |
+| EPIC-058 | Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces) | Completed |
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Planned |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Planned |
 
@@ -1776,7 +1776,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-058: Adopt Podway v0.2.20 (Store 18, XREFS, and DIRWS Standalone Directory Workspaces)
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** `v0.1.24`
 
@@ -1786,7 +1786,7 @@ Raise Aquarium's supported Podway floor from `v0.2.19` (Store 16) to **`>= v0.2.
 
 This change is **breaking (Tier 3)** under [`docs/ops/release-policy.md`](../ops/release-policy.md): Podway `v0.2.20` advances SQLite storage to Store generation 18 without automatic in-place migration from generation 17 or earlier (users must settle active sessions with their original writer before upgrading; released `v0.1.23` users run Podway `v0.2.17`) and pins both paired skill trees (`use-podway`, `create-podway-procedure`) to `v0.2.20`. Shipping it in `v0.1.24` leaves no Store-16 ceiling and gives released users a single Store settlement. It requires disposable `/tmp` official `v0.2.20` `make test-podway-compat` plus AGY-primary UTM macOS VM upgrade qualification from the released `v0.2.17` baseline to `v0.2.20` (Store 18) before release.
 
-**Detailed SOT:** [Adopt Podway v0.2.20 (`XREFS` Store 17 and `DIRWS` Store 18) dossier](../todo/TODO-PODWAY-V0.2.20.md)
+**Canonical Outcomes:** [tool-catalog.md](../../plugins/aquarium/references/tool-catalog.md), [podway-integration.md](../../plugins/aquarium/references/podway-integration.md), [adaptive-execution.md](../../plugins/aquarium/references/adaptive-execution.md), [haeryong-integration.md](../../plugins/aquarium/references/haeryong-integration.md), [dev-setup-global SKILL.md](../../plugins/aquarium/skills/dev-setup-global/SKILL.md), [dev-setup SKILL.md](../../plugins/aquarium/skills/dev-setup/SKILL.md), [tool integrations](../specs/tool-integrations.md), [local interfaces](../specs/local-interfaces.md), [workflow contracts](../specs/workflow-contracts.md), [safety and evidence](../specs/safety-and-evidence.md), [workflow runtime](../architecture/workflow-runtime.md), [state and evidence](../architecture/state-and-evidence.md), [verification](../architecture/verification.md), [release policy](../ops/release-policy.md), [AGENTS.md](../../AGENTS.md), [TESTING.md](../../TESTING.md), [VM verification guide](../../tests/vm/README.md#podway-v0220-store-18-xrefs-and-dirws-qualification-epic-058), [podway-upgrade scenario](../../tests/vm/recipes/scenarios/podway-upgrade.md), [Podway fixtures](../../tests/fixtures/podway/README.md), [README](../../README.md), [README.ko](../../README.ko.md), [PRIVACY](../../PRIVACY.md), [TERMS](../../TERMS.md), and [CHANGELOG](../../CHANGELOG.md).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
@@ -1794,7 +1794,7 @@ This change is **breaking (Tier 3)** under [`docs/ops/release-policy.md`](../ops
 | TASK-278 | Adopt `DIRWS` (`--workspace`, `workspace_kind: directory`) and `XREFS` (`--context-ref`, `context show`) in runtime helpers and contracts | Update `podway-integration.md`, `adaptive-execution.md`, `adaptive_*.py`, `manage_adaptive_procedure.py`, `{prepare,qualify,promote}_adaptive_procedure.py`, and `fake_podway.py` for Store 18, `podway.workspace/v4`, `--workspace <PATH>`, `workspace_kind: directory` containment/symlink/`.git` guards, `--context-ref` / `context show`, and `$use-podway`-only ownership of `workspace remove` while preserving existing `git_worktree` behavior and shipped `v3` Procedure YAML/JSON assets; pass `make test`. | Completed | TASK-277 |
 | TASK-279 | Synchronize workflow skills, `haeryong-integration.md` `AQUARIUM_CONTEXT` boundary, canonical specs, architecture, release policy, and public docs | Reconcile `haeryong-integration.md` (`Haeryong` never sets `AQUARIUM_CONTEXT`; Podway `XREFS`/Commander owns it) and update affected workflow references, `docs/specs/{tool-integrations,local-interfaces,workflow-contracts,safety-and-evidence}.md`, `docs/architecture/{workflow-runtime,state-and-evidence,verification}.md`, `docs/ops/release-policy.md`, `TESTING.md`, root `AGENTS.md` (`<= 12,288` B), `README.md`, `README.ko.md`, `PRIVACY.md`, and `TERMS.md`; pass `inspect_docs.py`, `ruby tests/validate.rb`, and `git --no-pager diff --check`. | Completed | TASK-278 |
 | TASK-280 | Upgrade Podway compatibility gate, runtime qualification, and VM harness for `v0.2.20` | Upgrade `verify_podway_compatibility.py`, `podway_runtime_qualification.py` (Store 18, Store 16/17 refusal, `XREFS`, `DIRWS` lifecycle), and `tests/vm/` Podway suites sealing `v0.2.20` + released `v0.2.17` previous baseline; pass `make test` and disposable `/tmp` official `v0.2.20` `make test-podway-compat`. | Completed | TASK-279 |
-| TASK-281 | Execute UTM VM `v0.2.17`→`v0.2.20` (Store 18) upgrade qualification, post-change audit, and close `EPIC-058` | Run separately authorized AGY-primary UTM macOS VM Podway upgrade from the released `v0.2.17` baseline to `v0.2.20` (Store 18) and `DIRWS`/`XREFS` suites and record observations in `tests/vm/README.md`; run `audit_tool_adoption.py --repository . --tool podway --mode post-change --base-ref <pre-Epic base commit>`; add `CHANGELOG.md` entry under `## v0.1.24 - Unreleased`; hand off Master manual checks; obtain Master acceptance, promote `Canonical Outcomes`, and delete `TODO-PODWAY-V0.2.20.md`. | Planned | TASK-280 |
+| TASK-281 | Execute UTM VM `v0.2.17`→`v0.2.20` (Store 18) upgrade qualification, post-change audit, and close `EPIC-058` | Run separately authorized AGY-primary UTM macOS VM Podway upgrade from the released `v0.2.17` baseline to `v0.2.20` (Store 18) and `DIRWS`/`XREFS` suites and record observations in `tests/vm/README.md`; run `audit_tool_adoption.py --repository . --tool podway --mode post-change --base-ref <pre-Epic base commit>`; add `CHANGELOG.md` entry under `## v0.1.24 - Unreleased`; hand off Master manual checks; obtain Master acceptance, promote `Canonical Outcomes`, and delete `TODO-PODWAY-V0.2.20.md`. | Completed | TASK-280 |
 
 ## EPIC-059: Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow
 

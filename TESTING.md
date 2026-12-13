@@ -1392,10 +1392,14 @@ cross-`cwd` `--workspace`, pre-canonicalization symlink-leaf / enclosing `.git` 
 refusals, Git-only `publication_lock`, and `$use-podway`-only workflow ownership
 of `workspace remove`), and the v0.2.19+ HANDS cases. Preserve earlier negative
 and installed results at their original identities (`TASK-240` retains the
-historical `v0.2.19` Store 16 compat/qualification record). `TASK-281` executes
+historical `v0.2.19` Store 16 compat/qualification record). `TASK-281` completed
 the separately authorized AGY-primary UTM macOS VM `v0.2.17`→`v0.2.20` (Store 18)
-upgrade qualification and Master's manual functional checks (neither is claimed
-before completion).
+`SUITE=podway-upgrade MODE=manual` qualification (`7/7` `PASS`,
+`consumer_cleanup: verified`; see
+[EPIC-058 Podway v0.2.20 qualification observations](tests/vm/README.md#podway-v0220-store-18-xrefs-and-dirws-qualification-epic-058))
+and Master-delegated Gate `(e)` live functional verification (`E1`–`E5` `PASS`
+on isolated disposable fixtures with zero host drift), while interactive desktop
+GUI checks, host installation, and `EPIC-053` `TASK-256` remain separate.
 
 The runtime qualifier builds on the fifteen former Store 16 smoke scenarios for
 Store 18. Use direct Make from the physical disposable copy with an offline
