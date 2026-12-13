@@ -91,9 +91,8 @@ Epic acceptance.
 supersedes cancelled
 [EPIC-030](roadmap/README.md#epic-030-unify-aquarium-delivery-across-five-agent-hosts)
 and unifies single-repository delivery (`irootkernel/aquarium`) for **AGY (1st / Primary)**,
-**Claude Code (2nd)**, **Codex (3rd)**, and **ZCode/GLM (4th)** ahead of `EPIC-045`, retiring
-legacy `aquarium-for-*` repositories without mirrors or redirects under planned
-[EPIC-053](roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories).
+**Claude Code (2nd)**, **Codex (3rd)**, and **ZCode/GLM (4th)** ahead of `EPIC-045` (with `v0.1.24` published under active
+[EPIC-053](roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories) while `TASK-257` remains open).
 Promoted canonical contracts cover [four-host unification](architecture-decision-records/0013-single-repo-four-host-plugin-unification.md),
 [AGY Invoke-First native delegation with selective swarm](architecture-decision-records/0014-agy-two-track-native-delegation.md),
 [unified four-host runtime adapter](architecture-decision-records/0015-unified-four-host-runtime-adapter.md),

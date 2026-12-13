@@ -23,8 +23,6 @@ Aquarium packages all four host editions directly from this single repository (`
 - **Codex**: `.codex-plugin/`, `hosts/codex/hooks.json`, ordinary native subagents, `[features].hooks` and `/hooks` trust
 - **ZCode (GLM)**: `.zcode-plugin/`, root marketplace source, `hosts/zcode/hooks.json`, built-in `Agent` role routing (separate from external Herdr `herdr-zcode` factual `SO`)
 
-Legacy separate repositories (`aquarium-for-claude`, `aquarium-for-glm`, and dropped `aquarium-for-grok`) are superseded by this single repository and scheduled for retirement in `v0.1.24`.
-
 ## How Aquarium Is Built
 
 Aquarium itself is built by an AI Fleet, with Claude as its architect. Claude sets the design inside this single source repository, and the fleet implements and qualifies every change across AGY, Claude Code, Codex, and ZCode.
@@ -46,14 +44,14 @@ This single repository adapts workflows natively for Antigravity (AGY), Claude C
 
 ## Install
 
-Install Aquarium directly from `irootkernel/aquarium` for your host (new users only run these install steps and the first-time setup checklist below; if you previously installed an `aquarium-for-*` repository or a manual `v0.1.23` package, follow [Upgrading and Legacy Migration](#upgrading-and-legacy-migration) first):
+Install Aquarium directly from `irootkernel/aquarium` for your host (new users only run these install steps and the first-time setup checklist below; if you previously installed an older single-host edition or a manual `v0.1.23` package, follow [Upgrading and Legacy Migration](#upgrading-and-legacy-migration) first):
 
-- **Antigravity (AGY):** Install from a local checkout (or an unpacked AGY release `.zip`), or from the Partner Marketplace once `v0.1.24` is published (`rules/aquarium-agy-runtime.md` and root `hooks.json` activate with the plugin):
+- **Antigravity (AGY):** Install from a local checkout (or the unpacked `aquarium-v0.1.24-agy.zip` release archive), or from the Partner Marketplace once listed (`rules/aquarium-agy-runtime.md` and root `hooks.json` activate with the plugin):
 
   ```bash
   git clone https://github.com/irootkernel/aquarium.git
   agy plugin install ./aquarium/plugins/aquarium
-  # Or after Partner Marketplace publication:
+  # Or once Partner Marketplace listing is active:
   # agy plugin install aquarium@antigravity-plugins-partners
   ```
 
@@ -100,9 +98,9 @@ Aquarium's Python helpers that need third-party packages use a shared user-globa
 
 ## Development Without the Shared Channel
 
-This candidate removes the optional `aquarium-dev` manager, launcher, MCP server and producer targets. Develop with supported installed releases and disposable fixtures; run installation-dependent checks in the dedicated UTM VM. The host-only VM adapter still builds exact committed plugin artifacts without the channel.
+Aquarium removes the optional `aquarium-dev` manager, launcher, MCP server and producer targets. Develop with supported installed releases and disposable fixtures; run installation-dependent checks in the dedicated UTM VM. The host-only VM adapter builds exact committed plugin artifacts without the channel.
 
-Existing installations need a separately approved native transition, session/client settlement and exact cleanup. Source removal does not establish host inactivity. TASK-101 retains actual host observations and a non-installing managed retirement smoke; TASK-102 qualifies the final changed installation/upgrade before release. See the [retirement runbook](docs/ops/development-channel.md).
+Existing installations need a separately approved native transition, session/client settlement and exact cleanup. Source removal does not establish host inactivity. Historical transition records remain in `tests/vm/README.md`, and the operational steps live in the [retirement runbook](docs/ops/development-channel.md).
 
 ## Main Workflows
 
@@ -119,10 +117,8 @@ new invocations under the updated release contract. This unified source integrat
 and [publication assessments/recovery](plugins/aquarium/skills/release-handler/references/publication-recovery.md).
 Original publication and policy-due VM cleanup evidence remain distinct from
 assessment and authority; recovery reconciles the same Job before replacement.
-[Actual UTM observations and unverified scope](tests/vm/README.md#epic-031-verification-and-directed-closeout)
-are recorded separately. Master closed EPIC-031 before full qualification because
-a separate Epic proposes a substantial release-handler redesign. This version
-has no complete feature-suite or final release-acceptance result.
+See [actual `v0.1.24` pre-publication UTM VM observations](tests/vm/README.md#v0124-pre-publication-vm-acceptance-and-four-host-qualification-epic-053-task-256)
+for the passing AGY-primary `release-acceptance` (`12/12`) and `four-host-qualification` (`6/6`) records (while earlier [EPIC-031 directed closeout notes](tests/vm/README.md#epic-031-verification-and-directed-closeout) stay preserved as historical context). Live post-publication host install checks and Master's independent manual skill verification remain separate.
 
 The development source includes explicitly invoked `$aquarium:epic-squad` for one roadmap Epic. Separate Task and Epic Evaluators assess plans and results; Task Operators deliver or independently review work, with one active Writer. Required first assessments remain due, while corrections retain applicable evidence and revisit affected scopes. Omitted role profiles inherit native host delegation through the [four-host runtime adapter](plugins/aquarium/references/host-runtime-adapter.md) (on AGY, Invoke-First by default, with Master-authorized selective `swarm` limited to same-model board coordination and opt-in single-Writer `workspace: "share"` patch-harvest; per-role pinning and cross-model switching are forbidden). Any explicit `CLI + model` role profile (including same-CLI profiles matching the Coordinator) routes fail-closed through the shared Herdr TUI/Core selector and Sorage `v0.1.6+` Channel. New Squad
 runs use dedicated Goal and Validation procedures. Mixed teams need compatible
@@ -132,7 +128,7 @@ retained runs keep their existing transport, and explicit Podway opt-outs
 follow ordinary Squad execution. Only an approved `Support Operators` profile
 with exact `cli: "herdr-zcode"`, model, and effort may use the wrapper on the
 selected runtime. Its scope is read-only factual work with reporting through
-the bound Sorage Channel. Live four-host delegation (including AGY `workspace: "share"` patch-harvest and Master-authorized `epic-handler` selective `swarm` pinning) remains unverified in runtime until UTM macOS VM `four-host-qualification` and manual four-host verification complete. See the [collaboration contract](plugins/aquarium/references/epic-squad-collaboration.md),
+the bound Sorage Channel. Pre-publication UTM macOS VM `four-host-qualification` (`6/6 PASS`, covering AGY `workspace: "share"` patch-harvest and Master-authorized `epic-handler` selective `swarm` pinning) and `release-acceptance` (`12/12 PASS`) passed ahead of `v0.1.24`, while live post-publication four-host installs and Master's independent manual four-host verification remain separate. See the [collaboration contract](plugins/aquarium/references/epic-squad-collaboration.md),
 [Sorage collaboration contract](plugins/aquarium/references/sorage-collaboration.md),
 the [native Squad observations](tests/vm/README.md#native-squad-installed-cases),
 and the [installed TASK-233 observations](tests/vm/README.md#task-233-installed-herdr-runtime-observations).
@@ -245,14 +241,13 @@ preparation and any status-runtime update; obtain only the missing approval.
 After preparation, reassess affected areas and report their outcomes and
 remaining work separately.
 
-Fresh installations can skip the legacy migration commands below. If you previously installed a retired `aquarium-for-*` repository or an older single-host plugin, remove it before installing from `irootkernel/aquarium`:
+Fresh installations can skip the legacy migration commands below. If you previously installed an older separate single-host edition or a manual `v0.1.23` package, uninstall it first before installing from `irootkernel/aquarium`:
 
 - From a manual `v0.1.23` AGY install (`~/.gemini/config/plugins/aquarium`): run `agy plugin uninstall aquarium`, then install using the AGY commands in [Install](#install).
-- From `irootkernel/aquarium-for-claude`: run `claude plugin uninstall aquarium@aquarium-for-claude` and `claude plugin marketplace remove aquarium-for-claude`, then install `aquarium@root-kernel`.
-- From `irootkernel/aquarium-for-glm`: run `zcode plugins uninstall aquarium@aquarium-for-glm --force` and `zcode plugins marketplace remove aquarium-for-glm` (cleaning any orphaned `aquarium-for-glm` state reported by `--host zcode` diagnosis), then install `aquarium@root-kernel`.
+- From an earlier separate Claude Code or ZCode marketplace edition: uninstall the legacy `aquarium` plugin and remove its old marketplace entry via your host's `plugin` / `plugins` CLI before installing `aquarium@root-kernel` from `irootkernel/aquarium` (cleaning any orphaned ZCode marketplace cache reported by `--host zcode` diagnosis).
 - From the old `aquarium` Codex marketplace identity: run `codex plugin remove aquarium@aquarium` and `codex plugin marketplace remove aquarium`, then use the Codex install commands above.
 - From the legacy Root Kernel plugin: finish or dispose of any active legacy Podway session, remove the legacy plugin on your host (for Codex, `codex plugin remove root-kernel@root-kernel-dev-skills` and `codex plugin marketplace remove root-kernel-dev-skills`), install Aquarium from `irootkernel/aquarium`, then let `$aquarium:dev-setup` migrate the managed Procedures.
-- `irootkernel/aquarium-for-grok`: retired in `v0.1.24` with no replacement host edition.
+- Grok is no longer supported as an Aquarium host plugin (`v0.1.24`); remove any prior Grok plugin installation without a replacement host edition (Mulgae's external Grok review provider stays supported).
 
 ## Thanks
 

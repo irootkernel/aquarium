@@ -3138,3 +3138,59 @@ Scope limits and non-overclaiming boundaries:
   desktop GUI clicks, host installation, and pre-publication `v0.1.24`
   `SUITE=release-acceptance` / `SUITE=four-host-qualification` (`EPIC-053`
   `TASK-256`) remain separate.
+
+### v0.1.24 pre-publication VM acceptance and four-host qualification (EPIC-053 TASK-256)
+
+Tested pre-publication candidate on the dedicated UTM macOS guest: clean
+committed SHA `a448a48cbde353b03ee9dd1c88b34bb13de85844`
+(`v0.1.23-dev.a448a48cbde3`, `dirty_harness_snapshot: false`) against released
+Aquarium `0.1.23` (`695fe30cd403daaea88c81156340c4aa546127f3`), sealed previous
+Podway `v0.2.17` (`31cbd110573271ea3376cb07eb961f3dc257a05d`) -> official
+candidate Podway `v0.2.20` (`d323777460080b2a31f52cf3cbf589067d5f7b78`,
+`contract_manifest_digest: sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`),
+guest AGY `1.5.30`, Codex `codex-cli 0.172.0`, Claude Code, and ZCode `0.18.0`,
+prior to the metadata-only `[REL] Release v0.1.24` commit
+`d51e8035c0634fff6e003d703ab7cb74da6d85bf` and annotated `v0.1.24` GitHub
+Release.
+
+- **`SUITE=four-host-qualification MODE=manual`:** **`PASS`** (`6/6` scenarios
+  pass across `four-host-coexistence-discovery`, `prior-edition-replacement`,
+  `commit-gate-enforcement`, `direct-execution`, `delegated-execution`, and
+  `zero-drift-restoration`; `final_verdict: PASS`, `workload_outcome: pass`,
+  `evidence_completeness: complete`, `partial: false`,
+  `cleanup_outcome: verified`, `consumer_cleanup: verified`, inventory
+  `12,501` before == `12,501` after with `0` violations). Covers `33` bundled
+  skills, `ADR-0015` runtime adapter, `use-podway` / `create-podway-procedure`
+  `v0.2.20` pins, AGY Invoke-First and selective `swarm` delegation, ZCode
+  discovery (`skill_count=47`, `total_desc_bytes=12687`), and Codex/AGY commit
+  gate checks.
+- **`SUITE=release-acceptance MODE=manual` (`AQUARIUM_GUEST_HOST=agy`):**
+  **`PASS`** (`12/12` scenarios pass across `release-startup`,
+  `released-baseline`, `candidate-upgrade`, `runtime-approval`,
+  `python-runtime-approval`, `skill-identity`, `task-startup`, `epic-startup`,
+  `stale-skill-failure`, `stale-skill-restoration`, `evidence-staging`, and
+  `consumer-cleanup`; `final_verdict: PASS`, `workload_outcome: pass`,
+  `evidence_completeness: complete`, `partial: false`,
+  `cleanup_outcome: verified`, `consumer_cleanup: verified`, `violations: []`;
+  retained upgraded guest AGY `1.5.30` + Podway `v0.2.20` + pinned paired
+  skills + candidate status runtime cleanly).
+- **Final distribution identity & packaging:** Deterministic `-dev.<sha12>`
+  rebuilds matched across runs for all four hosts (`agy`, `claude`, `codex`,
+  `zcode`) on `d51e8035c0634fff6e003d703ab7cb74da6d85bf`; distributable
+  `aquarium-v0.1.24-agy.zip` (`7,357,828` bytes,
+  `sha256:dd6033176ee9541d5db37cdc96121cd640d79d82cb572a900b5a4c2629586e6c`,
+  `231` files) passed `agy plugin validate --strict --json` (`skills: 33`,
+  `hooks: 1`, `rules: 1`, `findings: []`) and differed from tested candidate
+  `a448a48c` solely in the `.antigravity-plugin/plugin.json` version stamp
+  (`0.1.23` -> `0.1.24`) with identical `skills/` tree digest
+  `e8ca33acd586a3cd294daea1947aef42a16a07d9fef6057821c7ecf102e3b174`.
+
+Scope limits and non-overclaiming boundaries:
+
+- **Private evidence and host boundary:** Haepari Job IDs, guest UUIDs,
+  private `/Users` or `/tmp` paths, and AGY conversation UUIDs stay outside Git;
+  pre-publication host runtime state remained untouched prior to release.
+- **Separate post-publication boundaries:** Live post-publication four-host
+  installs (`TASK-257`), Master's deferred legacy `aquarium-for-*` repository
+  deletion, and Master's independent Gate `(g)` manual skill verification remain
+  separate.

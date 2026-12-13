@@ -10,7 +10,7 @@ For a dossier linked only from a task in the standing `EPIC-000`, settle its dur
 
 ## Adopted Roadmap Work Dossiers
 
-- [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) defines the planned `v0.1.24` pre-release preparation, Podway `v0.2.20` compatibility gate, offline Release QA, pre-publication AGY-primary VM acceptance, four-host release publication, post-publication distribution verification, and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` and `TASK-255` through `TASK-257` (sole consumer `EPIC-053`; `Planned / Not Executed`).
+- [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) tracks the `v0.1.24` release and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` (`In Progress`, sole consumer): `TASK-255` and `TASK-256` completed `v0.1.24` publication (`d51e8035`) and opened `v0.1.25 - Unreleased` (`e168c9a9`), while `TASK-257` remains open pending post-publication live distribution checks, Master's deferred deletion of `irootkernel/aquarium-for-{claude,glm,grok}`, and Master's Gate `(g)` verification.
 
 - [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer `EPIC-045`; settle the dossier and entry at its accepted closeout.
 
