@@ -83,7 +83,7 @@ manifest = manifests.fetch("codex")
 manifests.each do |host, data|
   assert(data.is_a?(Hash), "#{host} manifest must be a JSON object")
   assert(data.fetch("name") == "aquarium", "#{host} plugin name must be aquarium")
-  assert(data.fetch("version") == "0.1.23", "#{host} plugin version must be 0.1.23")
+  assert(data.fetch("version") == "0.1.24", "#{host} plugin version must be 0.1.24")
   assert(nonempty_string(data.fetch("description")), "#{host} plugin description is missing")
 end
 assert(manifests.values.map { |data| data.fetch("name") }.uniq.length == 1,

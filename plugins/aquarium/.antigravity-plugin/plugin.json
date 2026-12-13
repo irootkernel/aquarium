@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "aquarium",
   "displayName": "Aquarium",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "description": "AI Fleet engineering workflows for governed design, documentation, delivery, review, validation, testing, and release lifecycle management.",
   "logo": "assets/logo.svg",
   "author": {
