@@ -41,13 +41,14 @@ from adaptive_finalization import (
 OUTPUT_SCHEMA = "podway.output/v4"
 ERROR_SCHEMA = "podway.error/v2"
 OBSERVATION_SCHEMA = "podway.observation-result/v8"
-EXPECTED_VERSION = "v0.2.19"
-RELEASE_SOURCE_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
+EXPECTED_VERSION = "v0.2.20"
+EXPECTED_STORE_GENERATION = 18
+RELEASE_SOURCE_COMMIT = "d323777460080b2a31f52cf3cbf589067d5f7b78"
 RELEASE_BINARY_SHA256 = (
-    "f28ab86d469643797c95f66a8f0148884435374237b6f89409f0b9f682f98615"
+    "06e7ca77e1ea660d90e9363547652861d085f350d1f571801a267e78a09da490"
 )
 RELEASE_BUILD_IDENTITY = (
-    "sha256:8c6a30c582c0bceebec580f3b224a1b3bde726358dc228db36ff52e17688bc2f"
+    "sha256:caf5526b8d177c5a4c60626857109f4d30989ab318900db3d00d89f5ff786b38"
 )
 COMMAND_TIMEOUT_SECONDS = 20
 # The delegated Task scenario needs 150 loop iterations and about 576s; allow
@@ -57,7 +58,7 @@ GOAL_RUNTIME_TIMEOUT_SECONDS = 1800
 MAX_GRAPH_STEPS = 192
 MAX_PARALLEL_RUNTIMES = 4
 CONTRACT_MANIFEST_DIGEST = (
-    "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+    "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
 )
 
 
@@ -250,7 +251,7 @@ def release_identity(completed: subprocess.CompletedProcess[bytes]) -> dict[str,
         or identity.get("build_identity") != RELEASE_BUILD_IDENTITY
     ):
         raise RuntimeQualificationError(
-            "CLI does not match the official v0.2.19 identity"
+            f"CLI does not match the official {EXPECTED_VERSION} identity"
         )
     return identity
 
@@ -436,7 +437,7 @@ class GoalRuntimeFixture:
         self.group = self.write("group.yaml", group)
         self.binding_file = self.write("binding.json", canonical_json(self.binding))
         self.fixture_evidence = self.write(
-            "fixture-evidence.json", b'{"kind":"synthetic-store-16-smoke-evidence"}'
+            "fixture-evidence.json", b'{"kind":"synthetic-store-18-smoke-evidence"}'
         )
         self.candidate = sha256(self.fixture_evidence.read_bytes())
         pair = definition_id(self.binding)
@@ -462,7 +463,7 @@ class GoalRuntimeFixture:
         self.assignment = {
             "schema": "aquarium.assignment/v3",
             "role": "executor",
-            "purpose": "Store 16 fixture",
+            "purpose": "Store 18 fixture",
             "instructions": "Operate one disposable fixture.",
             "checkpoint": "fixture",
             "work": {
@@ -523,7 +524,9 @@ class GoalRuntimeFixture:
         with closing(
             sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True)
         ) as database:
-            assert database.execute("pragma user_version").fetchone() == (16,)
+            assert database.execute("pragma user_version").fetchone() == (
+                EXPECTED_STORE_GENERATION,
+            )
 
     def write(self, name, data):
         path = self.directory / LOCAL / name
@@ -1800,7 +1803,7 @@ def exercise_goal_runtime(root: Path, binary: Path) -> dict[str, Any]:
         main_case = GoalRuntimeFixture(root / "runtime-goal", binary, trace)
         identity = main_case.client.successor_identity()
         assert (
-            identity["version"] == "v0.2.19"
+            identity["version"] == EXPECTED_VERSION
             and identity["source_commit"] == RELEASE_SOURCE_COMMIT
             and identity["contract_manifest_digest"] == CONTRACT_MANIFEST_DIGEST
         )
@@ -2075,7 +2078,7 @@ def exercise_goal_runtime(root: Path, binary: Path) -> dict[str, Any]:
             entry for case in executor.map(lambda case: case(), cases) for entry in case
         ]
     return {
-        "store_generation": 16,
+        "store_generation": EXPECTED_STORE_GENERATION,
         "trace": trace,
         "additional_cases": [
             "fresh-reactivation-grant",
@@ -2324,7 +2327,7 @@ class ScopedRuntime:
             "git_worktree_preserved": True,
         }
 
-    def call(self, *args, payload=None, error=None, human=False):
+    def call(self, *args, payload=None, error=None, expected_exit=None, human=False):
         if self.sandbox is None:
             raise RuntimeQualificationError("fixture has no worktree")
         local = args[0] in {"procedure", "version", "help", "preset"}
@@ -2333,7 +2336,7 @@ class ScopedRuntime:
         process = self.raw(
             argv,
             stdin=json.dumps(payload).encode() if payload is not None else None,
-            expected_exit=None if error else 0,
+            expected_exit=expected_exit if error else 0,
         )
         if human:
             return process.stdout.decode()
@@ -2341,6 +2344,7 @@ class ScopedRuntime:
         if error:
             if (
                 process.returncode == 0
+                or (expected_exit is not None and process.returncode != expected_exit)
                 or result.get("schema") != ERROR_SCHEMA
                 or result.get("code") != error
             ):
@@ -3023,9 +3027,10 @@ STORE_15_WRITERS = {
     "v0.2.16": "sha256:57cb8463f0f24033f9bd0437ed1943e77b21b754a888e654bd847bec13f4b91d",
     "v0.2.17": "sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100",
 }
-STORE_16_PREVIOUS_WRITER = (
-    "sha256:689a35e3bb5c4551d40d8c57dd723cca4a8b5657e15af08181b6f971551d2e4d"
-)
+STORE_16_WRITERS = {
+    "v0.2.18": "sha256:689a35e3bb5c4551d40d8c57dd723cca4a8b5657e15af08181b6f971551d2e4d",
+    "v0.2.19": "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea",
+}
 
 
 def store_preimage(root: Path) -> dict:
@@ -3047,7 +3052,9 @@ def exercise_store_refusals(binary, sources):
     specifications = [
         ("generation-13", 13, None),
         *((version, 15, digest) for version, digest in STORE_15_WRITERS.items()),
-        ("v0.2.18", 16, STORE_16_PREVIOUS_WRITER),
+        *((version, 16, digest) for version, digest in STORE_16_WRITERS.items()),
+        ("generation-17", 17, None),
+        ("v0.2.19", 18, STORE_16_WRITERS["v0.2.19"]),
     ]
     results = []
     for index, (writer, generation, manifest) in enumerate(specifications):
@@ -3062,6 +3069,8 @@ def exercise_store_refusals(binary, sources):
             with closing(sqlite3.connect(database)) as connection:
                 if generation < 16:
                     connection.executescript(dump.read_text())
+                    connection.execute(f"PRAGMA user_version={generation}")
+                elif generation < 18:
                     connection.execute(f"PRAGMA user_version={generation}")
                 if manifest and writer != "v0.2.17":
                     connection.execute(
@@ -3099,7 +3108,7 @@ def exercise_store_refusals(binary, sources):
             before = store_preimage(root)
             expected = (
                 "LEGACY_RUNTIME_STATE_UNSUPPORTED"
-                if generation < 16
+                if generation < 18
                 else "WORKSPACE_CONTRACT_MISMATCH"
             )
             for arguments in (
@@ -3112,11 +3121,18 @@ def exercise_store_refusals(binary, sources):
                     raise RuntimeQualificationError(
                         f"{writer} {arguments[0]} did not start SHM-free"
                     )
-                details = runtime.call(*arguments, error=expected)["details"]
-                if generation < 16:
+                error_payload = runtime.call(
+                    *arguments, error=expected, expected_exit=5
+                )
+                if error_payload.get("exit_code") != 5:
+                    raise RuntimeQualificationError(
+                        f"{writer} {arguments[0]}: expected exit_code 5, got {error_payload.get('exit_code')}"
+                    )
+                details = error_payload["details"]
+                if generation < 18:
                     if (
                         details["schema"]
-                        != "podway.legacy-runtime-state-unsupported-details/v2"
+                        != "podway.legacy-runtime-state-unsupported-details/v4"
                         or details["store_schema_version"] != generation
                     ):
                         raise RuntimeQualificationError(
@@ -3214,6 +3230,892 @@ def exercise_store_refusals(binary, sources):
                 }
             )
     return results
+
+
+def exercise_xrefs(binary, sources):
+    """Qualify Podway v0.2.20 XREFS (--context-ref, AQUARIUM_CONTEXT, context show)."""
+    with ScopedRuntime(binary, sources, 0) as runtime:
+        profile = output_result(
+            runtime.raw(["--json", "version", "--read-schemas"]),
+            "version",
+            "podway.read-profile-result/v1",
+        )
+        if (
+            profile.get("version") != EXPECTED_VERSION
+            or profile.get("contract_manifest_digest") != CONTRACT_MANIFEST_DIGEST
+            or not isinstance(profile.get("errors"), list)
+            or not profile["errors"]
+        ):
+            raise RuntimeQualificationError("read-schemas profile differs from v0.2.20")
+        routes = {
+            (row.get("route"), row.get("command")): row
+            for row in profile.get("read_schemas", [])
+            if isinstance(row, dict)
+        }
+        context_route = routes.get(("session.context", "context show"))
+        archive_v2 = routes.get(("session.archive_list", "archive list"))
+        archive_v3 = routes.get(("session.archive_list", "archive list --limit"))
+        if (
+            not context_route
+            or context_route.get("remote") is not True
+            or not any(
+                variant.get("schema") == "podway.session-context-result/v1"
+                for variant in context_route.get("variants", [])
+            )
+            or not archive_v2
+            or not any(
+                variant.get("schema") == "podway.session-archive-list-result/v2"
+                for variant in archive_v2.get("variants", [])
+            )
+            or not archive_v3
+            or not any(
+                variant.get("schema") == "podway.session-archive-list-result/v3"
+                for variant in archive_v3.get("variants", [])
+            )
+        ):
+            raise RuntimeQualificationError(
+                "read-schemas missing session.context or archive list v2/v3 signals"
+            )
+
+        client = NativeClient(
+            runtime.sandbox,
+            runtime.snapshot_binary,
+            environment=runtime.environment,
+            generation=3,
+        )
+        if client.supports_context_refs() is not True:
+            raise RuntimeQualificationError(
+                "NativeClient did not detect session.context capability"
+            )
+
+        # Explicit invalid and >16 refs must fail closed with REQUEST_INVALID (exit 2)
+        # even on --dry-run before workspace mutation.
+        for label, extra in (
+            ("invalid-ref", ["--context-ref", "badref"]),
+            (
+                "too-many-refs",
+                [
+                    flag
+                    for index in range(17)
+                    for flag in ("--context-ref", f"aq:aquarium:task:TASK-{index}")
+                ],
+            ),
+        ):
+            rejected = runtime.raw(
+                [
+                    "--workspace",
+                    str(runtime.sandbox),
+                    "--json",
+                    "start",
+                    "--dry-run",
+                    "--preset",
+                    "small-change-v3",
+                    "--task",
+                    f"XREFS {label}",
+                    *extra,
+                ],
+                expected_exit=2,
+            )
+            if error_code(rejected) != "REQUEST_INVALID":
+                raise RuntimeQualificationError(
+                    f"XREFS {label} was not refused with REQUEST_INVALID"
+                )
+
+        # Valid explicit refs (including duplicate explicit ref deduplicated natively)
+        # merged with bounded ambient AQUARIUM_CONTEXT.
+        explicit_ref = "aq:aquarium:initiative:INIT-001"
+        ambient_ref = "aq:aquarium:epic:EPIC-058"
+        start_key = runtime.next_key("xrefs-start")
+        ambient_env = {
+            **runtime.environment,
+            "AQUARIUM_CONTEXT": json.dumps({"v": 1, "refs": [ambient_ref]}),
+        }
+        start_argv = [
+            str(runtime.snapshot_binary),
+            "--contract-generation",
+            "2",
+            "--workspace",
+            str(runtime.sandbox),
+            "--json",
+            "start",
+            "--preset",
+            "small-change-v3",
+            "--task",
+            "XREFS qualification",
+            "--context-ref",
+            explicit_ref,
+            "--context-ref",
+            explicit_ref,
+            "--idempotency-key",
+            start_key,
+        ]
+        started_proc = bounded_process(
+            start_argv, cwd=runtime.sandbox, environment=ambient_env
+        )
+        if started_proc.stderr:
+            raise RuntimeQualificationError(
+                f"valid AQUARIUM_CONTEXT emitted unexpected stderr: {started_proc.stderr!r}"
+            )
+        started = json_payload(started_proc)
+        workspace_uuid = started["workspace"]["uuid"]
+        sequence_after_start = started["workspace"]["latest_workspace_sequence"]
+        session_id = started["result"]["session_id"]
+
+        # Context refs must stay out of request digest/idempotency: replaying the same
+        # idempotency key with a different --context-ref returns the original session.
+        replay = json_payload(
+            runtime.raw(
+                [
+                    "--workspace",
+                    str(runtime.sandbox),
+                    "--json",
+                    "start",
+                    "--preset",
+                    "small-change-v3",
+                    "--task",
+                    "XREFS qualification",
+                    "--context-ref",
+                    "aq:aquarium:initiative:INIT-999",
+                    "--idempotency-key",
+                    start_key,
+                ]
+            )
+        )
+        if replay["result"]["session_id"] != session_id:
+            raise RuntimeQualificationError(
+                "changing --context-ref broke same-key start idempotency"
+            )
+
+        # Write-free context show ignores ambient AQUARIUM_CONTEXT, does not advance
+        # latest_workspace_sequence, and leaves all Store files byte-identical.
+        malformed_env = {**runtime.environment, "AQUARIUM_CONTEXT": "not-json"}
+        pre_current_show = store_preimage(runtime.sandbox)
+        ctx_proc = bounded_process(
+            [
+                str(runtime.snapshot_binary),
+                "--contract-generation",
+                "2",
+                "--workspace",
+                str(runtime.sandbox),
+                "--json",
+                "context",
+                "show",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-session-id",
+                session_id,
+            ],
+            cwd=runtime.sandbox,
+            environment=malformed_env,
+        )
+        if ctx_proc.stderr:
+            raise RuntimeQualificationError(
+                f"context show read AQUARIUM_CONTEXT: {ctx_proc.stderr!r}"
+            )
+        ctx_payload = json_payload(ctx_proc)
+        ctx_result = output_result(
+            ctx_proc, "session.context", "podway.session-context-result/v1"
+        )
+        expected_refs = [explicit_ref, ambient_ref]
+        if (
+            ctx_payload["workspace"]["latest_workspace_sequence"]
+            != sequence_after_start
+            or ctx_result["session_location"] != "current"
+            or ctx_result["session"] != session_id
+            or ctx_result["session_ref"] != f"aq:podway:session:{session_id}"
+            or ctx_result["context_refs"] != expected_refs
+        ):
+            raise RuntimeQualificationError(
+                f"unexpected current context show result: {ctx_result}"
+            )
+        helper_current = client.context_show(
+            if_workspace_uuid=workspace_uuid, if_session_id=session_id
+        )
+        if helper_current != ctx_result:
+            raise RuntimeQualificationError(
+                "NativeClient.context_show differed from direct CLI output"
+            )
+        if store_preimage(runtime.sandbox) != pre_current_show:
+            raise RuntimeQualificationError(
+                "current context show modified Podway store files or sidecars"
+            )
+
+        def assert_no_context_ref_leaks(phase: str, keys: tuple[str, ...]) -> None:
+            for probe_args in (
+                ["--workspace", str(runtime.sandbox), "--json", "observe"],
+                ["--workspace", str(runtime.sandbox), "observe"],
+                ["--workspace", str(runtime.sandbox), "--json", "status", "--compact"],
+                ["--workspace", str(runtime.sandbox), "--json", "status", "--verbose"],
+                *(
+                    [
+                        "--workspace",
+                        str(runtime.sandbox),
+                        "--json",
+                        "outcome",
+                        "lookup",
+                        "--idempotency-key",
+                        key,
+                    ]
+                    for key in keys
+                ),
+            ):
+                text = runtime.raw(probe_args).stdout.decode("utf-8")
+                if explicit_ref in text or ambient_ref in text:
+                    raise RuntimeQualificationError(
+                        f"context_refs leaked into {phase} {' '.join(probe_args[3:])} output"
+                    )
+
+        def assert_sqlite_journal_isolated(phase: str) -> None:
+            database = runtime.sandbox / ".podway/runtime/state.sqlite3"
+            context_hits = 0
+            non_context_tables = 0
+            with closing(
+                sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+            ) as connection:
+                tables = [
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                    ).fetchall()
+                ]
+                for table in tables:
+                    quoted = '"' + table.replace('"', '""') + '"'
+                    rows = connection.execute(f"SELECT * FROM {quoted}").fetchall()
+                    is_context_table = "context" in table.lower()
+                    if not is_context_table:
+                        non_context_tables += 1
+                    for row in rows:
+                        rendered = " ".join(
+                            str(cell) for cell in row if cell is not None
+                        )
+                        if explicit_ref in rendered or ambient_ref in rendered:
+                            if is_context_table:
+                                context_hits += 1
+                            else:
+                                raise RuntimeQualificationError(
+                                    f"context_refs leaked into {phase} SQLite table {table}"
+                                )
+            if non_context_tables == 0 or context_hits == 0:
+                raise RuntimeQualificationError(
+                    f"XREFS SQLite isolation check failed in {phase}: non_context={non_context_tables}, context_hits={context_hits}"
+                )
+
+        # Context refs must not leak into prepared or active observe, compact/verbose status,
+        # outcome lookup, or SQLite journal/session tables.
+        assert_no_context_ref_leaks("prepared", (start_key,))
+
+        # Begin -> verify active-state and SQLite isolation -> cancel -> disposition ->
+        # archive -> write-free context show --archived --session.
+        begin_key = runtime.next_key("xrefs-begin")
+        runtime.call("begin", "--idempotency-key", begin_key)
+        assert_no_context_ref_leaks("active", (start_key, begin_key))
+        assert_sqlite_journal_isolated("active")
+        runtime.call(
+            "cancel",
+            "--reason",
+            "Archive XREFS qualification session.",
+            "--idempotency-key",
+            runtime.next_key("xrefs-cancel"),
+        )
+        runtime.call(
+            "disposition",
+            "not-required",
+            "--reason",
+            "Disposable qualification fixture.",
+            "--idempotency-key",
+            runtime.next_key("xrefs-disposition"),
+        )
+        archived_env = runtime.call(
+            "archive", "--idempotency-key", runtime.next_key("xrefs-archive")
+        )
+        sequence_after_archive = archived_env["workspace"]["latest_workspace_sequence"]
+        assert_sqlite_journal_isolated("archived")
+        pre_archived_show = store_preimage(runtime.sandbox)
+        archived_proc = runtime.raw(
+            [
+                "--workspace",
+                str(runtime.sandbox),
+                "--json",
+                "context",
+                "show",
+                "--archived",
+                "--session",
+                session_id,
+                "--if-workspace-uuid",
+                workspace_uuid,
+            ]
+        )
+        archived_payload = json_payload(archived_proc)
+        archived_direct = output_result(
+            archived_proc, "session.context", "podway.session-context-result/v1"
+        )
+        archived_ctx = client.context_show(
+            session=session_id, archived=True, if_workspace_uuid=workspace_uuid
+        )
+        if (
+            archived_payload["workspace"]["latest_workspace_sequence"]
+            != sequence_after_archive
+            or archived_direct != archived_ctx
+            or archived_ctx["session_location"] != "archived"
+            or archived_ctx["context_refs"] != expected_refs
+        ):
+            raise RuntimeQualificationError(
+                f"archived context show mismatch: {archived_ctx}"
+            )
+        if store_preimage(runtime.sandbox) != pre_archived_show:
+            raise RuntimeQualificationError(
+                "archived context show modified Podway store files or sidecars"
+            )
+
+        # Malformed ambient AQUARIUM_CONTEXT fails open on non-dry-run start with one
+        # fixed stderr diagnostic line while retaining explicit --context-ref.
+        fail_open_proc = bounded_process(
+            [
+                str(runtime.snapshot_binary),
+                "--contract-generation",
+                "2",
+                "--workspace",
+                str(runtime.sandbox),
+                "--json",
+                "start",
+                "--preset",
+                "small-change-v3",
+                "--task",
+                "XREFS malformed ambient",
+                "--context-ref",
+                explicit_ref,
+                "--idempotency-key",
+                runtime.next_key("xrefs-malformed-ambient"),
+            ],
+            cwd=runtime.sandbox,
+            environment=malformed_env,
+        )
+        stderr_lines = [
+            line
+            for line in fail_open_proc.stderr.decode("utf-8").splitlines()
+            if line.strip()
+        ]
+        if stderr_lines != ["podway: ignored AQUARIUM_CONTEXT (reason=invalid_json)"]:
+            raise RuntimeQualificationError(
+                f"unexpected malformed AQUARIUM_CONTEXT diagnostic: {stderr_lines!r}"
+            )
+        second_ctx = client.context_show()
+        if second_ctx["context_refs"] != [explicit_ref]:
+            raise RuntimeQualificationError(
+                f"malformed ambient corrupted explicit refs: {second_ctx}"
+            )
+
+        return {
+            "read_profile_context_route": True,
+            "invalid_and_overflow_refused": True,
+            "request_digest_excluded": True,
+            "prompt_and_journal_isolated": True,
+            "current_and_archived_context_show": True,
+            "ambient_merge_and_fail_open_verified": True,
+            "recorded_refs": expected_refs,
+        }
+
+
+def exercise_dirws(binary, sources):
+    """Qualify Podway v0.2.20 DIRWS standalone non-Git directory workspaces."""
+    temp_root = Path("/tmp").resolve()
+    with tempfile.TemporaryDirectory(
+        dir=temp_root, prefix="aquarium-podway-dirws-"
+    ) as directory:
+        root = Path(directory).resolve()
+        root.chmod(0o700)
+        environment = fixture_environment(root)
+        standalone = root / "standalone-workspace"
+        caller_cwd = root / "caller-cwd"
+        git_enclosing = root / "enclosing-git"
+        git_nested = git_enclosing / "nested-dir"
+        for path in (standalone, caller_cwd, git_enclosing, git_nested):
+            private_directory(path)
+        bounded_process(
+            ["git", "init", "-q"], cwd=git_enclosing, environment=environment
+        )
+        symlink_leaf = root / "standalone-link"
+        symlink_leaf.symlink_to(standalone)
+        sentinel = standalone / "dirws-sentinel.txt"
+        sentinel_bytes = b"preserve standalone directory files\n"
+        sentinel.write_bytes(sentinel_bytes)
+
+        def run_cli(args, *, expected_exit: int | None = 0):
+            return bounded_process(
+                [str(binary), "--contract-generation", "2", "--json", *args],
+                cwd=caller_cwd,
+                environment=environment,
+                expected_exit=expected_exit,
+            )
+
+        # Fail-closed refusals before initialization.
+        for label, target, expected_code, expected_rc in (
+            ("symlink-leaf", str(symlink_leaf), "WORKSPACE_PATH_UNSAFE", 5),
+            ("filesystem-root", "/", "WORKSPACE_PATH_UNSAFE", 5),
+            ("enclosing-git", str(git_nested), "WORKSPACE_INIT_CONFLICT", 5),
+        ):
+            refused = run_cli(
+                [
+                    "init",
+                    "--workspace-kind",
+                    "directory",
+                    "--workspace",
+                    target,
+                    "--idempotency-key",
+                    f"dirws-refuse-{label}",
+                ],
+                expected_exit=expected_rc,
+            )
+            if error_code(refused) != expected_code:
+                raise RuntimeQualificationError(
+                    f"DIRWS {label} returned unexpected error: {json_payload(refused)}"
+                )
+        if (standalone / ".podway").exists() or (git_nested / ".podway").exists():
+            raise RuntimeQualificationError("refused DIRWS init created .podway state")
+
+        mutual = run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "--worktree",
+                str(standalone),
+                "workspace",
+                "show",
+            ],
+            expected_exit=2,
+        )
+        if error_code(mutual) != "REQUEST_INVALID":
+            raise RuntimeQualificationError(
+                "--workspace and --worktree mutual exclusion was not enforced"
+            )
+
+        # Initialize standalone directory workspace from unrelated caller_cwd.
+        init_proc = run_cli(
+            [
+                "init",
+                "--workspace-kind",
+                "directory",
+                "--workspace",
+                str(standalone),
+                "--idempotency-key",
+                "dirws-init-1",
+            ]
+        )
+        init_result = output_result(
+            init_proc, "workspace.init", "podway.workspace-init-result/v2"
+        )
+        if init_result != {
+            "schema": "podway.workspace-init-result/v2",
+            "initialized": True,
+            "revision": 0,
+        }:
+            raise RuntimeQualificationError(
+                f"unexpected DIRWS init result: {init_result}"
+            )
+        config = yaml.safe_load((standalone / ".podway/config.yaml").read_bytes())
+        if (
+            config.get("schema") != "podway.workspace/v4"
+            or config.get("workspace_kind") != "directory"
+            or (standalone / ".podway/.gitignore").exists()
+        ):
+            raise RuntimeQualificationError(
+                f"DIRWS init config or gitignore contract differs: {config}"
+            )
+        database = standalone / ".podway/runtime/state.sqlite3"
+        with closing(
+            sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+        ) as connection:
+            if connection.execute("PRAGMA user_version").fetchone() != (
+                EXPECTED_STORE_GENERATION,
+            ):
+                raise RuntimeQualificationError("DIRWS init did not create Store 18")
+
+        # workspace show from caller_cwd verifies workspace_kind and directory_root_fingerprint.
+        show_proc = run_cli(["--workspace", str(standalone), "workspace", "show"])
+        show_payload = json_payload(show_proc)
+        show_result = show_payload["result"]
+        workspace_uuid = show_payload["workspace"]["uuid"]
+        fingerprint = show_result.get("directory_root_fingerprint")
+        if (
+            show_result.get("workspace_kind") != "directory"
+            or show_result.get("schema_generation") != 18
+            or show_result.get("contract_manifest_digest") != CONTRACT_MANIFEST_DIGEST
+            or show_result.get("root_rebind_required") is not False
+            or not isinstance(fingerprint, str)
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", fingerprint) is None
+        ):
+            raise RuntimeQualificationError(
+                f"unexpected DIRWS workspace show result: {show_result}"
+            )
+
+        # Copy synthetic agent-interaction pair and execute full cross-cwd lifecycle:
+        # start -> status/observe -> begin -> record/group/decide/complete -> disposition -> archive.
+        base_file = standalone / ".podway/procedures/agent-interaction-v3.yaml"
+        group_file = standalone / ".podway/procedures/agent-interaction-default-v3.yaml"
+        base_file.write_bytes((sources / "agent-interaction-v3.yaml").read_bytes())
+        group_file.write_bytes(
+            (sources / "agent-interaction-default-v3.yaml").read_bytes()
+        )
+        base_preview = output_result(
+            bounded_process(
+                [
+                    str(binary),
+                    "--contract-generation",
+                    "2",
+                    "--json",
+                    "procedure",
+                    "preview",
+                    ".podway/procedures/agent-interaction-v3.yaml",
+                ],
+                cwd=standalone,
+                environment=environment,
+            ),
+            "procedure.preview",
+            "podway.successor-authoring-result/v1",
+        )
+        group_preview = output_result(
+            bounded_process(
+                [
+                    str(binary),
+                    "--contract-generation",
+                    "2",
+                    "--json",
+                    "procedure",
+                    "preview",
+                    ".podway/procedures/agent-interaction-default-v3.yaml",
+                ],
+                cwd=standalone,
+                environment=environment,
+            ),
+            "procedure.preview",
+            "podway.successor-authoring-result/v1",
+        )
+
+        dirws_ref = "aq:aquarium:initiative:INIT-DIRWS"
+        started = json_payload(
+            run_cli(
+                [
+                    "--workspace",
+                    str(standalone),
+                    "start",
+                    "--procedure",
+                    ".podway/procedures/agent-interaction-v3.yaml",
+                    "--expect-procedure-digest",
+                    base_preview["digest"],
+                    "--task",
+                    "DIRWS cross-cwd lifecycle",
+                    "--context-ref",
+                    dirws_ref,
+                    "--idempotency-key",
+                    "dirws-start-1",
+                ]
+            )
+        )
+        session_id = started["result"]["session_id"]
+
+        # Verify status and NativeClient(..., workspace_kind="directory") cross-cwd observation.
+        compact = json_payload(
+            run_cli(["--workspace", str(standalone), "status", "--compact"])
+        )
+        if compact["result"]["schema"] != "podway.scoped-compact-status-result/v1":
+            raise RuntimeQualificationError("DIRWS compact status schema differs")
+        client = NativeClient(
+            standalone,
+            binary,
+            environment=environment,
+            generation=3,
+            workspace_kind="directory",
+        )
+        observed = client.observe(if_workspace_uuid=workspace_uuid)
+        if (
+            observed["schema"] != OBSERVATION_SCHEMA
+            or observed["lifecycle"] != "prepared"
+            or observed["cursor"]["session"] != session_id
+        ):
+            raise RuntimeQualificationError(
+                f"NativeClient directory observe failed: {observed}"
+            )
+
+        def call_stdin(args, payload):
+            return json_payload(
+                bounded_process(
+                    [
+                        str(binary),
+                        "--contract-generation",
+                        "2",
+                        "--workspace",
+                        str(standalone),
+                        "--json",
+                        *args,
+                    ],
+                    cwd=caller_cwd,
+                    environment=environment,
+                    stdin=json.dumps(payload).encode("utf-8"),
+                )
+            )
+
+        def current_state():
+            obs = client.observe(if_workspace_uuid=workspace_uuid)
+            stdin_cursor = dict(obs["cursor"])
+            stdin_cursor.pop("session", None)
+            return obs, obs["cursor"], stdin_cursor
+
+        run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "begin",
+                "--goal",
+                "Verify DIRWS full lifecycle.",
+                "--criterion",
+                "c1=Complete and archive in a standalone directory workspace.",
+                "--idempotency-key",
+                "dirws-begin-1",
+            ]
+        )
+        obs, _, stdin_cursor = current_state()
+        scope_rev = obs["items"][0]["revision"]
+        call_stdin(
+            ["record", "--stdin"],
+            {
+                "schema": "podway.scoped-item-record-many-input/v1",
+                "context": {
+                    "workspace_uuid": workspace_uuid,
+                    "cursor": stdin_cursor,
+                    "idempotency_key": "dirws-record-scope",
+                },
+                "operations": [
+                    {
+                        "item_id": "scope",
+                        "expected_item_revision": scope_rev,
+                        "record": text_value(
+                            "Standalone directory qualification input"
+                        ),
+                    }
+                ],
+            },
+        )
+        obs, _, stdin_cursor = current_state()
+        plan = next(
+            json.loads(template["stdin_template"])["plan"]
+            for template in obs["mutation_templates"]
+            if template["command"] == "group.activate"
+        )
+        basis_digest = sha256(sentinel_bytes)
+        call_stdin(
+            ["group", "activate", "--stdin"],
+            {
+                "schema": "podway.group-activate-input/v1",
+                "context": {
+                    "workspace_uuid": workspace_uuid,
+                    "cursor": stdin_cursor,
+                    "idempotency_key": "dirws-activate-1",
+                },
+                "source": {
+                    "kind": "document",
+                    "format": "yaml",
+                    "source": group_file.read_text(encoding="utf-8"),
+                },
+                "expected_definition": group_preview["digest"],
+                "plan": plan,
+                "working_copy_basis": {
+                    "descriptor": "Standalone directory fixture",
+                    "digest": basis_digest,
+                },
+                "prior_work": [],
+            },
+        )
+        obs, _, stdin_cursor = current_state()
+        result_rev = obs["items"][0]["revision"]
+        call_stdin(
+            ["record", "--stdin"],
+            {
+                "schema": "podway.scoped-item-record-many-input/v1",
+                "context": {
+                    "workspace_uuid": workspace_uuid,
+                    "cursor": stdin_cursor,
+                    "idempotency_key": "dirws-record-result",
+                },
+                "operations": [
+                    {
+                        "item_id": "result",
+                        "expected_item_revision": result_rev,
+                        "record": text_value(
+                            "Standalone directory qualification output"
+                        ),
+                    }
+                ],
+            },
+        )
+        _, raw_cursor, _ = current_state()
+        run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "group",
+                "return",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-cursor",
+                json.dumps(raw_cursor),
+                "--idempotency-key",
+                "dirws-return-1",
+            ]
+        )
+        _, _, stdin_cursor = current_state()
+        call_stdin(
+            ["goal", "assess-criteria", "--stdin"],
+            {
+                "schema": "podway.scoped-criterion-assessment-input/v1",
+                "context": {
+                    "workspace_uuid": workspace_uuid,
+                    "cursor": stdin_cursor,
+                    "idempotency_key": "dirws-assess-1",
+                },
+                "actor": "fixture-evaluator",
+                "assessments": [
+                    {
+                        "criterion": "c1",
+                        "status": "satisfied",
+                        "reason": "DIRWS fixture evidence recorded.",
+                        "citations": [{"kind": "execution_result"}],
+                    }
+                ],
+            },
+        )
+        _, raw_cursor, _ = current_state()
+        run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "decide",
+                "--option",
+                "achieved",
+                "--reason",
+                "Standalone directory lifecycle criteria met.",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-cursor",
+                json.dumps(raw_cursor),
+                "--idempotency-key",
+                "dirws-decide-1",
+            ]
+        )
+        _, raw_cursor, _ = current_state()
+        run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "complete",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-cursor",
+                json.dumps(raw_cursor),
+                "--idempotency-key",
+                "dirws-complete-1",
+            ]
+        )
+        completed_obs = client.observe(if_workspace_uuid=workspace_uuid)
+        if completed_obs["lifecycle"] != "completed":
+            raise RuntimeQualificationError(
+                f"DIRWS session did not complete: {completed_obs['lifecycle']}"
+            )
+        run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "disposition",
+                "not-required",
+                "--reason",
+                "Disposable DIRWS qualification.",
+                "--idempotency-key",
+                "dirws-disposition-1",
+            ]
+        )
+        run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "archive",
+                "--idempotency-key",
+                "dirws-archive-1",
+            ]
+        )
+        archived_ctx = client.context_show(
+            session=session_id, archived=True, if_workspace_uuid=workspace_uuid
+        )
+        if archived_ctx["context_refs"] != [dirws_ref]:
+            raise RuntimeQualificationError(
+                f"DIRWS archived context show lost ref: {archived_ctx}"
+            )
+
+        # Fenced workspace remove from caller_cwd (mismatched UUID refused first, then removed,
+        # then idempotently replayed with already_absent=True while preserving outside files).
+        wrong_uuid = str(uuid4())
+        while wrong_uuid == workspace_uuid:
+            wrong_uuid = str(uuid4())
+        wrong_remove = run_cli(
+            [
+                "--workspace",
+                str(standalone),
+                "workspace",
+                "remove",
+                "--force",
+                "--if-workspace-uuid",
+                wrong_uuid,
+                "--yes",
+                "--idempotency-key",
+                "dirws-remove-wrong",
+            ],
+            expected_exit=None,
+        )
+        if (
+            wrong_remove.returncode == 0
+            or error_code(wrong_remove) != "WORKSPACE_UUID_MISMATCH"
+        ):
+            raise RuntimeQualificationError(
+                "DIRWS workspace remove did not reject wrong UUID fence"
+            )
+        remove_args = [
+            "--workspace",
+            str(standalone),
+            "workspace",
+            "remove",
+            "--force",
+            "--if-workspace-uuid",
+            workspace_uuid,
+            "--yes",
+            "--idempotency-key",
+            "dirws-remove-1",
+        ]
+        workspace_removal_result(run_cli(remove_args), str(standalone), workspace_uuid)
+        if (
+            (standalone / ".podway").exists()
+            or not standalone.is_dir()
+            or sentinel.read_bytes() != sentinel_bytes
+        ):
+            raise RuntimeQualificationError(
+                "DIRWS workspace remove did not preserve outside directory files"
+            )
+        replay = workspace_removal_result(run_cli(remove_args), str(standalone), None)
+        if sentinel.read_bytes() != sentinel_bytes:
+            raise RuntimeQualificationError(
+                "DIRWS workspace remove replay changed outside directory files"
+            )
+
+        return {
+            "workspace_kind": "directory",
+            "config_schema": "podway.workspace/v4",
+            "directory_root_fingerprint": fingerprint,
+            "cross_cwd_lifecycle_completed_and_archived": True,
+            "refusals_verified": [
+                "symlink-leaf:WORKSPACE_PATH_UNSAFE",
+                "filesystem-root:WORKSPACE_PATH_UNSAFE",
+                "enclosing-git:WORKSPACE_INIT_CONFLICT",
+                "workspace-worktree-mutual-exclusion:REQUEST_INVALID",
+            ],
+            "workspace_removal_replay": replay,
+        }
 
 
 def exercise_reset_lifecycle(binary, sources):
@@ -4507,7 +5409,7 @@ def qualify_runtime(binary: Path, repository: Path) -> dict[str, Any]:
         or sha256_file(binary) != RELEASE_BINARY_SHA256
     ):
         raise RuntimeQualificationError(
-            "runtime requires the exact physical v0.2.19 executable"
+            f"runtime requires the exact physical {EXPECTED_VERSION} executable"
         )
     fixtures = Path("tests/fixtures/podway")
     for name in (
@@ -4558,7 +5460,9 @@ def collect_runtime(binary, repository, fixture):
         "contract_manifest_digest": CONTRACT_MANIFEST_DIGEST,
         "podway_source_commit": RELEASE_SOURCE_COMMIT,
         "runtime_procedure_count": len(PAIR_ROUTES),
-        "store16_runtime": goal,
+        "store18_runtime": goal,
+        "xrefs": exercise_xrefs(binary, sources),
+        "dirws": exercise_dirws(binary, sources),
         "workflow_pairs": exercise_workflow_pairs(binary, repository),
         "agent_interaction": callers,
         "hands_checks": hands,
@@ -4586,5 +5490,5 @@ if __name__ == "__main__":
         executable != executable.resolve(strict=True)
         or sha256_file(executable) != RELEASE_BINARY_SHA256
     ):
-        raise SystemExit("Goal runtime requires the exact v0.2.19 binary")
+        raise SystemExit(f"Goal runtime requires the exact {EXPECTED_VERSION} binary")
     print(json.dumps(collect_runtime(executable, ROOT, fixture)))

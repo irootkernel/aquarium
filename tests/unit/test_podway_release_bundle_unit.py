@@ -41,7 +41,7 @@ def test_release_sealing_updates_only_the_selected_candidate(tmp_path, release):
     files, identity = bundle.seal_podway_release(source, tmp_path / "bundle", profile)
     current = {row["name"]: row for row in profile["components"]}
     before = {row["name"]: row for row in previous["components"]}
-    assert current["podway"]["version"] == "v0.2.19"
+    assert current["podway"]["version"] == "v0.2.20"
     assert before["podway"]["version"] == "v0.2.14"
     assert current["use-podway"]["pin"] == {"commit": bundle.PODWAY_RELEASE_COMMIT}
     assert (
@@ -52,7 +52,7 @@ def test_release_sealing_updates_only_the_selected_candidate(tmp_path, release):
     assert bundle._PROFILE_VALIDATOR.validate_profile(profile) == []
 
 
-@pytest.mark.parametrize("version", ["v0.2.14", "v0.2.16", "v0.2.17"])
+@pytest.mark.parametrize("version", ["v0.2.14", "v0.2.16", "v0.2.17", "v0.2.19"])
 def test_release_profile_identity_tracks_the_selected_podway(
     tmp_path, release, version
 ):
@@ -65,7 +65,7 @@ def test_release_profile_identity_tracks_the_selected_podway(
     )
     ordinary_id = profile["profile_id"]
     bundle.seal_podway_release(source, tmp_path / "bundle", profile)
-    assert "-podway-0.2.19-" in profile["profile_id"]
+    assert "-podway-0.2.20-" in profile["profile_id"]
     assert profile["profile_id"] != ordinary_id
 
 
@@ -121,7 +121,7 @@ def test_previous_release_is_sealed_separately(tmp_path, release, monkeypatch):
     monkeypatch.setattr(bundle, "PODWAY_PREVIOUS_RELEASE_FILES", inventory)
     files, tree = bundle.seal_previous_podway_release(source, tmp_path / "bundle")
     assert all((tmp_path / "bundle" / name).is_file() for name in files)
-    assert not (tmp_path / "bundle/dependencies/podway-0.2.19").exists()
+    assert not (tmp_path / "bundle/dependencies/podway-0.2.20").exists()
     assert tree == bundle.skill_tree_digest_from_directory(source / "skills/use-podway")
     skill = source / "skills/use-podway/SKILL.md"
     unchanged = skill.read_bytes()

@@ -1,9 +1,9 @@
 # Manual VM release acceptance
 
-The current VM sealer binds official Podway v0.2.19, both paired skill trees
+The current VM sealer binds official Podway v0.2.20, both paired skill trees
 and the exact v0.2.17 previous input across the nine Podway dependency suites.
 Use the [upgrade scenario](recipes/scenarios/podway-upgrade.md) for the current
-Store 15 refusal and Store 16 rehearsal. The dated results preserve their
+Store 15 refusal and Store 18 rehearsal. The dated results preserve their
 original tool identities. Installed verification runs in the authorized UTM Job.
 
 The guest-side `make test-vm` target executes the fixed cases through
@@ -675,7 +675,7 @@ installed released combination and the sealed `AQUARIUM_VM_PODWAY_RELEASE`
 input. A v0.2.17 baseline also requires `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
 The host refuses missing or mismatched writer inputs before Job submission.
 The suite uses `podway-candidate`. Its successful final state retains the tested Aquarium,
-Podway v0.2.19, both paired skills and the candidate status runtime in the dedicated VM.
+Podway v0.2.20, both paired skills and the candidate status runtime in the dedicated VM.
 Original baseline fixtures remain separate from fresh generation-2 candidate
 workspaces. Consumer cleanup verifies the retained installation and settles
 run-owned temporary effects. Other suites keep their declared cleanup contracts.

@@ -98,9 +98,9 @@ Aquarium develops `v0.1.24` on the released `v0.1.23` workflows installed in AGY
 ### TASK-280: Upgrade Podway compatibility gate, runtime qualification, and VM harness for `v0.2.20`
 
 - **Deliverables:**
-  - [ ] Upgrade `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` to qualify Store generation 18, Store 16/17 refusal, `XREFS` (`--context-ref` + `context show`), and `DIRWS` (`init --workspace-kind directory --workspace <PATH>` → session → `archive` → `workspace remove` exercised by test harnesses while workflow skills keep `workspace remove` strictly delegated to `$use-podway`, cross-`cwd` execution, and `.git`-enclosure/symlink-leaf refusals).
-  - [ ] Update `tests/vm/{host_bundle,adaptive_cases,run_acceptance}.py` and Podway VM recipes/scenarios to seal official `v0.2.20` (`AQUARIUM_VM_PODWAY_RELEASE`) alongside the released `v0.2.17` previous baseline (`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`).
-  - [ ] Run full local `make test` and disposable `/tmp` official `v0.2.20` `PODWAY_BIN=<extracted> make test-podway-compat` with zero live `.podway/runtime/` or host mutations.
+  - [x] Upgrade `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` to qualify Store generation 18, Store 16/17 refusal, `XREFS` (`--context-ref` + `context show`), and `DIRWS` (`init --workspace-kind directory --workspace <PATH>` → session → `archive` → `workspace remove` exercised by test harnesses while workflow skills keep `workspace remove` strictly delegated to `$use-podway`, cross-`cwd` execution, and `.git`-enclosure/symlink-leaf refusals).
+  - [x] Update `tests/vm/{host_bundle,adaptive_cases,run_acceptance}.py` and Podway VM recipes/scenarios to seal official `v0.2.20` (`AQUARIUM_VM_PODWAY_RELEASE`) alongside the released `v0.2.17` previous baseline (`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`).
+  - [ ] Run full local `make test` and disposable `/tmp` official `v0.2.20` `PODWAY_BIN=<extracted> make test-podway-compat` with zero live `.podway/runtime/` or host mutations (authoritative exact-committed-SHA `make test-podway-compat` runs immediately post-`TASK-280` commit to settle Gate `(c)` before `TASK-281`).
 
 ### TASK-281: Execute UTM VM `v0.2.17`→`v0.2.20` (Store 18) upgrade qualification, post-change audit, and close `EPIC-058`
 
@@ -115,7 +115,7 @@ Aquarium develops `v0.1.24` on the released `v0.1.23` workflows installed in AGY
 | --- | --- | --- |
 | **(a) Official `v0.2.20` provenance & baseline audit** | Published tag and peeled commit verified in Epic planning; archive checksum and exact `use-podway`/`create-podway-procedure` skill trees pinned; baseline auditor (`--repository . --tool podway --mode baseline`) clean. | `[x]` Verified (`TASK-277`, base `f00961c2e1618952f04fbd0b2e6e94c330079cf4`) |
 | **(b) Offline tests, docs & structural validation** | `make test`, `inspect_docs.py`, `ruby tests/validate.rb` (+ `AQUARIUM_VALIDATE_NATIVE_CLIS=1`), `audit_tool_adoption.py --repository . --tool podway --mode post-change --base-ref <pre-Epic base commit>`, and `git --no-pager diff --check` pass. | `[ ]` Planned (`TASK-278`–`281`) |
-| **(c) Disposable `/tmp` Podway `v0.2.20` compat gate** | `PODWAY_BIN=<official-v0.2.20> make test-podway-compat` passes in disposable `/tmp` checkout verifying Store 18, Store 16/17 refusal, `XREFS`, and `DIRWS`. | `[ ]` Planned (`TASK-280`) |
+| **(c) Disposable `/tmp` Podway `v0.2.20` compat gate** | `PODWAY_BIN=<official-v0.2.20> make test-podway-compat` passes in disposable `/tmp` checkout verifying Store 18, Store 1–17 refusal (`13/15/16/17` sample + `v0.2.19` Store 18 mismatch), `XREFS`, and `DIRWS` (runs immediately post-`TASK-280` commit on committed SHA). | `[ ]` Planned (`TASK-280` post-commit) |
 | **(d) Installed AGY-primary UTM VM qualification** | Separately authorized UTM VM `v0.2.17`→`v0.2.20` (Store 18) upgrade & `DIRWS`/`XREFS` runs pass with zero host drift and observations recorded in `tests/vm/README.md`. | `[ ]` Planned (`TASK-281`) |
 | **(e) Master's separate manual verification** | Master independently verifies upgraded Podway skill discovery, Store-18 guidance, `XREFS`, and `DIRWS` behavior. | `[ ]` Planned (Master) |
 

@@ -1019,10 +1019,10 @@ def checkpoint(
         argv += ["--root", root]
     result = gate.command(argv, cwd=repository, check=False)
     context = json.loads(result.stdout)
-    if request.get("podway_version") == "v0.2.19":
+    if request.get("podway_version") == "v0.2.20":
         gate.require(
             context.get("generation") == 3,
-            "Podway v0.2.19 requires a scoped adaptive checkpoint",
+            "Podway v0.2.20 requires a scoped adaptive checkpoint",
             "fail",
         )
     if context.get("generation") == 3:

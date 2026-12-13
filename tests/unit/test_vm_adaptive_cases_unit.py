@@ -1851,7 +1851,7 @@ def known_checkpoint(checkpoint_case, monkeypatch, family):
         family=family,
         entrypoint="epic-handler" if family == "goal" else "epic-validator",
     )
-    request["podway_version"] = "v0.2.19"
+    request["podway_version"] = "v0.2.20"
     request["podway_contract_generation"] = 2
     evaluator = f"{family}-assessment"
     roles["nodes"] = {"evaluator": f"base/{evaluator}"}

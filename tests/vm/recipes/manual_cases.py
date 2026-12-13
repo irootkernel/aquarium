@@ -391,7 +391,7 @@ def run(
             )
     scoped = (
         require_podway
-        and context.inputs.get("podway_upgrade", {}).get("version") == "v0.2.19"
+        and context.inputs.get("podway_upgrade", {}).get("version") == "v0.2.20"
     )
     separate_fixtures = scoped or observe_environment is not None
     baseline_fixture = fixture / "released" if separate_fixtures else fixture

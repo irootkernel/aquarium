@@ -39,11 +39,13 @@ stay intact. Independent SQLite restores verify `integrity_check`,
 `foreign_key_check`, generation, and the prepared session.
 
 Qualification materializes an independent database for v0.2.17 and four
-synthetic v0.2.13–v0.2.16 cases that change only the writer-manifest digest.
-Each Store 15 case must be refused with its original bytes and inodes intact
-and no SHM file before or after refusal. The v0.2.18 case matches the released
-writer fingerprint in a synthetic Store 16 database. The installed upgrade
-and skill functionality need separate UTM verification.
+synthetic v0.2.13–v0.2.16 cases that change only the writer-manifest digest,
+synthetic Store 16 (`v0.2.18`, `v0.2.19`) and Store 17 databases refused as
+`LEGACY_RUNTIME_STATE_UNSUPPORTED` (`v4` details, exit `5`), and a synthetic
+Store 18 database with the `v0.2.19` writer-manifest digest refused as
+`WORKSPACE_CONTRACT_MISMATCH`. Each refused case must keep its original bytes
+and inodes intact with no SHM file before or after refusal. The installed
+upgrade and skill functionality need separate UTM verification.
 
 
 `agent-interaction-v3.yaml` and `agent-interaction-default-v3.yaml` exercise

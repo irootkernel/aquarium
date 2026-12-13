@@ -44,7 +44,7 @@ def environment(tmp_path, monkeypatch):
             "components": [
                 {
                     "name": "podway",
-                    "version": "v0.2.19" if candidate else "v0.2.14",
+                    "version": "v0.2.20" if candidate else "v0.2.14",
                     "executable_sha256": "sha256:"
                     + hashlib.sha256(
                         b"candidate" if candidate else b"prior"
@@ -97,7 +97,7 @@ def environment(tmp_path, monkeypatch):
                     "schema": "podway.output/v4",
                     "result": {
                         "schema": "podway.version-result/v2",
-                        "version": "v0.2.19" if candidate else "v0.2.14",
+                        "version": "v0.2.20" if candidate else "v0.2.14",
                         **context.inputs["podway_upgrade"],
                     },
                 }

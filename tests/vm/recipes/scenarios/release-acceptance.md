@@ -1,8 +1,8 @@
 # Release-acceptance operator runbook
 
-Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+Use the sealed official Podway v0.2.20 candidate with both paired skill trees.
 A v0.2.17 baseline requires its exact sealed previous input and original writer.
-Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+Use fresh Store 18 candidate fixtures and preserve released Store 15 originals.
 The actual installed results come from the separately authorized VM Job.
 
 One release-acceptance Job (J-RA) holds the registered VM continuously from
@@ -56,7 +56,7 @@ silently:
 ```sh
 AQUARIUM_VM_FIXTURE_REQUIREMENTS=<absolute-path-to-the-accepted-hash-locked-file> \
   AQUARIUM_VM_BASELINE_PROFILE=<physical-current-released-profile.json> \
-  AQUARIUM_VM_PODWAY_RELEASE=<physical-v0.2.19-release-input> \
+  AQUARIUM_VM_PODWAY_RELEASE=<physical-v0.2.20-release-input> \
   AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE=<physical-v0.2.17-release-input> \
   AQUARIUM_VM_QUEUE_SECONDS=<26100|52200|78300> \
   make test-vm-host HAEPARI=<haepari-bin> RESOURCE=<resource-id> \
@@ -163,9 +163,9 @@ Record each thread UUID in the request with
 - A released admitted session created through the baseline writer's public CLI
   and release-tagged skill, with its original observation saved to
   `<run_root>/podway-observe.json`. Use the generation selected in
-  `<workspace>/acceptance/request.json`. Both v0.2.17 and v0.2.19 use
+  `<workspace>/acceptance/request.json`. Both v0.2.17 and v0.2.20 use
   generation 2, with `podway.observation-result/v6` for v0.2.17 and
-  `podway.observation-result/v8` for v0.2.19. The historical v0.2.14 baseline uses
+  `podway.observation-result/v8` for v0.2.20. The historical v0.2.14 baseline uses
   its original grammar and `podway.observation-result/v5`. Derive the actual
   start and observe arguments from that installed writer's help and skill.
   For a generation-2 baseline:
@@ -188,7 +188,7 @@ writes `capture.json` (later cleanup and completion checks require that
 file; `baseline.json` alone is insufficient). The old status runtime stays
 selected through this capture.
 
-## Podway v0.2.19 transition
+## Podway v0.2.20 transition
 
 Supply `AQUARIUM_VM_PODWAY_RELEASE` with the official release input described
 by the [Podway upgrade scenario](podway-upgrade.md). The host seals the archive,
@@ -197,11 +197,11 @@ checksum, provenance, CLI and complete paired skill and selects
 candidate executable in the guest. Supply `AQUARIUM_VM_BASELINE_PROFILE` for the actual
 installed released combination and `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` for
 the sealed v0.2.17 writer. Its pinned version, binary and contract generation
-identify that baseline independently of the v0.2.19 candidate. Historical
+identify that baseline independently of the v0.2.20 candidate. Historical
 v0.2.14 profiles remain unchanged.
 
 After baseline capture, update the dedicated guest's CLI and paired skill to
-those sealed v0.2.19 bytes through the scoped installed setup proposal. Preserve
+those sealed v0.2.20 bytes through the scoped installed setup proposal. Preserve
 the original fixture workspaces and their admitted sessions. Then run:
 
 ```sh
@@ -438,7 +438,7 @@ archives, manifests and working files. Source originals and unrelated
 outputs remain in place. Each replacement is checked before publication
 against the 32 MiB per-archive and 256 MiB aggregate limits, including an
 interrupted retry. The collection pin is confirmed in preflight.
-`consumer-cleanup` verifies that the tested Aquarium candidate, Podway v0.2.19,
+`consumer-cleanup` verifies that the tested Aquarium candidate, Podway v0.2.20,
 complete paired skill and approved candidate status runtime remain selected.
 It also verifies that the shared Python environment is current for the
 candidate's requirements digest, and that its selection is the one named by the

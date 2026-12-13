@@ -254,11 +254,11 @@ Observe `fixture-check`, leave the demonstration's `discovery-check` unobserved,
 then finish consumer cleanup and verify all five declared outputs before
 completion. That truthful demonstration yields native INCOMPLETE, not PASS.
 
-For the `EPIC-058` target `v0.2.20` cutover (once `TASK-280` updates `tests/vm/host_bundle.py` and VM recipes from the current `v0.2.19` seal), supply `AQUARIUM_VM_BASELINE_PROFILE` and
+For the `EPIC-058` `v0.2.20` cutover, supply `AQUARIUM_VM_BASELINE_PROFILE` and
 `AQUARIUM_VM_PODWAY_RELEASE` with the v0.2.20 archive/provenance and both
 pinned skill trees. A v0.2.17 baseline also requires
-`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Once updated in `TASK-280`, the sealer pins the v0.2.20 CLI and both
-skill trees, along with the exact v0.2.17 previous release for that baseline; until then, `host_bundle.py` enforces `v0.2.19` inputs.
+`AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. `tests/vm/host_bundle.py` seals the v0.2.20 CLI and both
+skill trees, along with the exact v0.2.17 previous release for that baseline.
 The host refuses mismatched writer inputs before submitting a Job. Use
 `MODE=manual SUITE=release-acceptance` and follow the
 [complete operator runbook](../../tests/vm/recipes/scenarios/release-acceptance.md).

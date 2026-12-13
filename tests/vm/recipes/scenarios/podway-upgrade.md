@@ -1,12 +1,12 @@
-# Podway v0.2.19 installed upgrade
+# Podway v0.2.20 installed upgrade
 
-Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+Use the sealed official Podway v0.2.20 candidate with both paired skill trees.
 A v0.2.17 baseline requires its exact sealed previous input and original writer.
-Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+Use fresh Store 18 candidate fixtures and preserve released Store 15 originals.
 The actual installed results come from the separately authorized VM Job.
 
 This manual suite qualifies the exact Aquarium candidate with the
-official Podway v0.2.19 CLI and complete `use-podway` and `create-podway-procedure` trees. Supply an explicit
+official Podway v0.2.20 CLI and complete `use-podway` and `create-podway-procedure` trees. Supply an explicit
 baseline profile matching the host's installed released combination. Historical
 v0.2.14 profiles remain unchanged. It does not replace a release's separate
 release-acceptance gate or turn preparation checks into installed acceptance.
@@ -46,8 +46,8 @@ skills/create-podway-procedure/references/delegation.md
 skills/create-podway-procedure/references/distribution.md
 ```
 
-Use the unchanged official v0.2.19 archive, checksum file and provenance; `bin/podway` is their extracted executable. The skill files come
-from release commit `669c6f86866df4141af54970b24a59c0f1ea3f55`.
+Use the unchanged official v0.2.20 archive, checksum file and provenance; `bin/podway` is their extracted executable. The skill files come
+from release commit `d323777460080b2a31f52cf3cbf589067d5f7b78`.
 The host sealer checks every file's pinned digest before and after copying, verifies all eleven skill modes against the tag,
 rejects extra or unsafe files, and performs no installation or upstream-code
 execution. Selected transport omits the duplicate candidate executable; the guest
@@ -68,7 +68,7 @@ make test-vm-host SUITE=podway-upgrade MODE=manual \
   RUN_DIR="<new-empty-physical-run-dir>" GUEST_CONTEXT="<private-guest-context.json>"
 ```
 
-The bundle seals the dependency under `dependencies/podway-0.2.19/` and creates
+The bundle seals the dependency under `dependencies/podway-0.2.20/` and creates
 `profile/podway-candidate.json`; the existing stable and candidate profiles keep
 their previous dependency pins. `SUITE=all` includes `podway-upgrade` and
 requires this explicit release input. Select `squad-channel` and
@@ -78,7 +78,7 @@ not install the dependency in the other suites.
 Also supply `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE` with the four release files and the five `use-podway` files for official v0.2.17. The predecessor inventory has nine members. The sealer pins that inventory
 separately at `dependencies/podway-0.2.17/`. Use its actual executable to create a
 populated fixture and retain an original successful mutation request and key.
-After switching that fixture to v0.2.19, verify that reads, fresh writes and exact
+After switching that fixture to v0.2.20, verify that reads, fresh writes and exact
 original-request replay refuse without changing the old Store. This authentic
 previous-writer fixture is separate from the original released-state fixtures.
 The historical v0.2.14 profiles and qualification records remain available;
@@ -87,8 +87,11 @@ they do not replace the current baseline.
 ## Native caller scenarios
 
 Use the authentic v0.2.17 fixture above to verify refusal before any runtime discard.
-In a fresh v0.2.19 workspace, load the installed complete skill and exercise
-atomic assessment batches and the six supported `--with-observation` mutations.
+In a fresh v0.2.20 workspace, load the installed complete skill and exercise
+atomic assessment batches, the six supported `--with-observation` mutations,
+`XREFS` (`start --context-ref` and observer-only write-free `context show` outside
+prompts/journals), and `DIRWS` (`init --workspace-kind directory --workspace <PATH>`,
+cross-`cwd` `--workspace`, and fail-closed symlink-leaf/`.git` refusals).
 Retain the actual requests, first-submission history, responses and next fences.
 Exercise a negative assessment, invalid-entry rollback, exact replay and lookup,
 then refresh before deriving a successor request. A looked-up observation remains
@@ -115,7 +118,7 @@ Complete the following native manual scenarios with original evidence:
 | Scenario | Required observation |
 | --- | --- |
 | `released-baseline` | Create meaningful fixture state through the released installed Aquarium/Podway combination. Include a real admitted session, custom valid Procedure, tracked configuration, staged and unstaged work, and an unrelated sentinel. Record original identities, bytes and installed skill discovery. Finish or explicitly abandon each session through its original writer before replacing that writer; retain the original settlement observations. |
-| `writer-refusal` | Install the exact candidate plugin, official CLI and paired skill through the scoped approved setup proposals. Use generation 2 on the populated fixture created by the sealed v0.2.17 writer. Require `LEGACY_RUNTIME_STATE_UNSUPPORTED`, v2 details identifying Store generation 15, and unchanged Store/source bytes with SHM absent before and after for reads, fresh writes and exact original-request replay. Verify a UUID-fenced reset is refused without effect. Retain the requests and original errors. |
+| `writer-refusal` | Install the exact candidate plugin, official CLI and paired skill through the scoped approved setup proposals. Use generation 2 on the populated fixture created by the sealed v0.2.17 writer. Require `LEGACY_RUNTIME_STATE_UNSUPPORTED`, v4 details identifying Store generation 15 (exit 5), and unchanged Store/source bytes with SHM absent before and after for reads, fresh writes and exact original-request replay. Verify a UUID-fenced reset is refused without effect. Retain the requests and original errors. |
 | `approved-runtime-reset` | Review and approve history loss for each exact disposable fixture. Run the native unfenced reset-all once with its stable key. Retain its committed outcome lookup and confirm a new workspace UUID, no current session and unchanged configuration, Procedures, Git staging, custom sources and unrelated files. No old history is represented as converted or preserved. |
 | `skill-discovery` | Capture fresh native discovery on the primary AGY host (and optional Codex non-regression) and load the actual installed skills. Verify generation 2, observation v8, and scoped successor status and mutation results, executable lifecycle templates, supported semantic arguments and no generation-1 fallback. Exercise `adaptive_roles.py reserve` replay, conflict, and unverified-delivery refusal semantics against the installed shared helper, plus Handler Podway `v3` task/design/diagnosis admission and retained/opt-out upgrade boundaries. Perform every [native caller scenario](#native-caller-scenarios): atomic batches, all six observation wrappers, negative assessment, invalid-entry rollback, exact replay and lookup followed by fresh observation, stdin-owned fences and outcome-to-option mapping. Retain original requests, responses and first-submission history. Exercise setup and citation/recovery guidance through the installed sources. A pasted skill or standalone acknowledgement does not establish functionality. |
 | `task-startup` | Invoke the installed Task handler in a fresh primary AGY (or active host) conversation. Observe actual initial Executor/Evaluator delivery and Coordinator progression with native generation-2 evidence, without attributing a delegated decision to Master. Retain the public handles, complete results and the fixture's actual checks. |
@@ -136,7 +139,8 @@ All 6 retired `epic-role-procedures` groups (all 36 original observation keys) a
 | `retained-and-opt-out-upgrade` (5) | [squad-channel.md](squad-channel.md): `retained-and-opt-out-upgrade` & `podway-upgrade`: `consumer-restoration` | `released-retained-baseline`, `preserved-retained-role-and-source`, `opt-out-no-podway`, `isolated-fresh-gen2`, `consumer-restoration` |
 
 For current commands use `--contract-generation 2`. Workspace commands also use
-the exact absolute `--worktree`; local help/version/preset/procedure commands
+the exact absolute `--workspace` (or compatibility alias `--worktree` on Git
+worktrees; never pass both); local help/version/preset/procedure commands
 must omit workspace request options. Original-writer settlement uses that
 writer's release-tagged skill and grammar, not a fallback in the candidate.
 

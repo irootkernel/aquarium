@@ -340,7 +340,7 @@ def podway_version(request):
 
 
 def managed_procedures(request):
-    return SCOPED_PROCEDURES if podway_version(request) == "v0.2.19" else PROCEDURES
+    return SCOPED_PROCEDURES if podway_version(request) == "v0.2.20" else PROCEDURES
 
 
 def podway_generation_options(request):
@@ -350,8 +350,8 @@ def podway_generation_options(request):
         "select Podway contract generation 1 or 2 explicitly",
     )
     require(
-        podway_version(request) != "v0.2.19" or generation == 2,
-        "the v0.2.19 writer requires explicit contract generation 2",
+        podway_version(request) != "v0.2.20" or generation == 2,
+        "the v0.2.20 writer requires explicit contract generation 2",
     )
     # Generation 1 is retained for released baselines and their original writer.
     return [] if generation == 1 else ["--contract-generation", "2"]
@@ -649,7 +649,7 @@ def observe(request, repository, *, optional=False):
         result.get("schema")
         == (
             "podway.observation-result/v8"
-            if podway_version(request) == "v0.2.19"
+            if podway_version(request) == "v0.2.20"
             else "podway.observation-result/v6"
             if request.get("podway_contract_generation", 1) == 2
             else "podway.observation-result/v5"
@@ -889,7 +889,7 @@ def verify_preservation(request, root, original, installed):
     for name, before in original["fixtures"].items():
         repository = fixture_path(request, root, name)
         preserved = {**before["protected"], **before["custom"]}
-        if podway_version(request) == "v0.2.19" and request.get(
+        if podway_version(request) == "v0.2.20" and request.get(
             "separate_candidate_fixtures"
         ):
             preserved.update(before["managed"])
@@ -1312,7 +1312,7 @@ def managed_image(repository, request=None):
     for filename in managed_procedures(request or {}):
         path = repository / ".podway/procedures" / filename
         if (
-            podway_version(request or {}) == "v0.2.19"
+            podway_version(request or {}) == "v0.2.20"
             and not path.exists()
             and not path.is_symlink()
         ):
@@ -1336,7 +1336,7 @@ def image_hashes(image, request=None):
         "managed image inventory differs",
     )
     for filename, entry in image.items():
-        if podway_version(request or {}) == "v0.2.19" and entry == {
+        if podway_version(request or {}) == "v0.2.20" and entry == {
             "sha256": None,
             "bytes_base64": None,
         }:
@@ -2006,7 +2006,7 @@ def verify_startup_state(name, current):
 def startup_procedure_selection(name, version):
     family = {"task": "task", "epic": "goal"}[name]
     stem = f"aquarium-{family}"
-    if version == "v0.2.19":
+    if version == "v0.2.20":
         return (
             f"Select the released {stem}-v3.yaml Base and "
             f"{stem}-default-v3.yaml Group for this fixed regression. "

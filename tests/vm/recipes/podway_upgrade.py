@@ -22,7 +22,7 @@ import recipe_lib as lib
 # the 4 core role/procedure groups (26 keys) consolidated into `podway-upgrade` +
 # adaptive unit checks, plus the 2 cross-suite groups (`rendered-ui-consumer` 5 keys
 # and `retained-and-opt-out-upgrade` 5 keys) consolidated into `squad-channel` /
-# `podway-upgrade` Store 15/16 + `consumer-cleanup`.
+# `podway-upgrade` Store 15/18 + `consumer-cleanup`.
 CONSOLIDATED_ROLE_PROCEDURE_GROUPS: dict[str, dict[str, str]] = {
     "handler-admission-and-roles": {
         "exact-packaged-both": "podway-upgrade:skill-discovery",
@@ -140,13 +140,13 @@ def _materialize_binary(
 
 def materialize_candidate_binary(root: Path, release: dict[str, Any]) -> Path:
     """Derive the pinned candidate executable from the admitted official archive."""
-    relative = "dependencies/podway-0.2.19"
+    relative = "dependencies/podway-0.2.20"
     if release.get("payload_root") != relative:
         raise lib.RecipeError("candidate release path differs from the sealed contract")
     return _materialize_binary(
         root,
         relative,
-        "podway-0.2.19-aarch64-apple-darwin/bin/podway",
+        "podway-0.2.20-aarch64-apple-darwin/bin/podway",
         release.get("archive_sha256"),
         release.get("binary_sha256"),
         "candidate",
@@ -186,7 +186,7 @@ def observe_tools(context: Any, stage: str) -> dict[str, Any]:
     installed_digests = {}
     names = ("use-podway", "create-podway-procedure")
     scoped_candidate = (
-        stage == "candidate" and components["podway"]["version"] == "v0.2.19"
+        stage == "candidate" and components["podway"]["version"] == "v0.2.20"
     )
     for name in names:
         skill = context.home / ".agents/skills" / name

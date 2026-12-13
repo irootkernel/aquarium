@@ -22,8 +22,8 @@ archive and checksum, provenance, extracted executable, release source
 (`sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`). Run
 the exact-artifact gate in a disposable physical Git checkout under `/tmp` with
 no live `.podway/runtime/`. Use a physical absolute `PODWAY_BIN` for the
-extracted executable. Once `TASK-280` upgrades `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` from the current `v0.2.19` floor, this gate qualifies the v3 definitions and disposable Store 18 runtime (including Store
-1–17 refusal, `XREFS`, and `DIRWS`) before release QA. Provision the checkout's
+extracted executable. `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` qualify the v3 definitions and disposable Store 18 runtime (covering the Store
+1–17 refusal contract across generations `13`, `15`, `16`, and `17`, plus `v0.2.19` Store 18 writer mismatch, `XREFS`, and `DIRWS`) before release QA. Provision the checkout's
 local `.venv` offline using verified dependency bytes and run from that
 checkout:
 

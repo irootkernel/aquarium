@@ -32,35 +32,35 @@ PROFILES_ROOT = REPOSITORY / "tests/vm/profiles"
 STABLE_PROFILE_NAME = (
     "proposed-stable-haepari-0.1.0-aquarium-0.1.21-codex-0.164.0-podway-0.2.14.json"
 )
-PODWAY_RELEASE_VERSION = "v0.2.19"
+PODWAY_RELEASE_VERSION = "v0.2.20"
 PODWAY_PREVIOUS_RELEASE_VERSION = "v0.2.17"
-PODWAY_RELEASE_COMMIT = "669c6f86866df4141af54970b24a59c0f1ea3f55"
+PODWAY_RELEASE_COMMIT = "d323777460080b2a31f52cf3cbf589067d5f7b78"
 PODWAY_PREVIOUS_RELEASE_COMMIT = "31cbd110573271ea3376cb07eb961f3dc257a05d"
 PODWAY_RELEASE_MANIFEST = (
-    "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+    "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
 )
 PODWAY_PREVIOUS_RELEASE_MANIFEST = (
     "sha256:f5e56e344a79022766fb69af7991c60d57e7793495b2599c1c3d3ef296309100"
 )
 PODWAY_SKILLS = ("use-podway", "create-podway-procedure")
 PODWAY_RELEASE_FILES = {
-    "archive.tar.gz": "c1350e0aefff99c3e33dfb3a06d88883db99a96ddcd9a3e766f32ff93712c81d",
-    "archive.tar.gz.sha256": "a0c3c6ddd58ad8ceb9e7d582d3b71c74cb1e257e28c9da5402b30334436fb6f4",
-    "bin/podway": "f28ab86d469643797c95f66a8f0148884435374237b6f89409f0b9f682f98615",
-    "provenance.json": "1f652c18ab0d5d60f080f5b896e0df1e1f2f804312f1a1ca327a25b93b999a36",
-    "skills/use-podway/SKILL.md": "a285a12d4ad5e854d1510ec434c2d029a06d7ad719d4ed7e6ffeea9996a5915c",
-    "skills/use-podway/references/delegation.md": "4a306bdcc0c5639ed604d9d894281cf7552112f11f6355e5c713d65ad8e3870d",
+    "archive.tar.gz": "cb56789ead6745924db76bc1038350db9373c82b29b02cf877ab896f4f1aecd5",
+    "archive.tar.gz.sha256": "cef32af6c14ea064bcdca57a4a14633f955a2a6a6943675f53b2edb5f52ea436",
+    "bin/podway": "06e7ca77e1ea660d90e9363547652861d085f350d1f571801a267e78a09da490",
+    "provenance.json": "9464d352b6fd2527428cebe89a3ba8c3cb3cceae3dcf59a708161cea65bc9922",
+    "skills/use-podway/SKILL.md": "ee0c13feb6096a9ab6779f202956e1cd132a189b18093f39e14da6490760ba94",
+    "skills/use-podway/references/delegation.md": "6bcfbf6d6e0da2a3981075a0f2ac97570a480bc7a959f6611de9d958c800c403",
     "skills/use-podway/references/goal.md": "fc8bcad7a5dee087ce886168df6f1efbb74391651058147a0631898b6c94ad9d",
-    "skills/use-podway/references/lifecycle.md": "b80f8614bfc3349494cc965e53cf4de2c78b05f986e62d710e9081f06349a980",
-    "skills/use-podway/references/recovery.md": "fa7e3c83683c8a4596ecc00cd739e76e527e0546a54562f050f00c5ca6be0997",
-    "skills/create-podway-procedure/SKILL.md": "c659abab74849b8fec4947de20b4c089432ed3ac69f6712bf61c42ea2941e6f4",
+    "skills/use-podway/references/lifecycle.md": "142b3be1a836443f7fb25011fd099784eae02fd793e476b71e77f349f9930719",
+    "skills/use-podway/references/recovery.md": "9a3f313dc57ee462180f8552f4e879087abe0d7a119b44970e487ffd4e7c0e70",
+    "skills/create-podway-procedure/SKILL.md": "24343cd8d36066c0415ad6574bff7b03f06b7fdf8aebdbdd606813ea4c63963b",
     "skills/create-podway-procedure/agents/openai.yaml": "7d7bd2181f662e5911b3f55af74dd31c039a8a0b1b0fa0569ad6e92bafb96167",
     "skills/create-podway-procedure/references/authoring.md": "4226db83b75a652e9029e30dd627f25f717d38649e7e3298d3d294d4ea901deb",
-    "skills/create-podway-procedure/references/capabilities.md": "3fd3d4c8803c0f80e64664c971e1e97ed3b01fb7e390ffa59db9235f051fa605",
+    "skills/create-podway-procedure/references/capabilities.md": "710db08243baf91ffbf1251188c812a91cc5c7d9d310e4bceac7bfc5562e8b97",
     "skills/create-podway-procedure/references/delegation.md": "db3c25d4f57927fff4a8990214f0c1bf42ecb88e3589a26dbc8f9c0c599391cb",
-    "skills/create-podway-procedure/references/distribution.md": "7391323f895447ddab1178f3391b5271e8fdccf2c95c887edc062b2babd37d18",
+    "skills/create-podway-procedure/references/distribution.md": "e00865cabc7a292eac73e886f93665d87d1f7407f1b243aafffebea451ac3ea0",
 }
-# Both complete v0.2.19 skill trees are 100644 in the release tag.
+# Both complete v0.2.20 skill trees are 100644 in the release tag.
 PODWAY_RELEASE_SKILL_MODES = {
     name: 0o644 for name in PODWAY_RELEASE_FILES if name.startswith("skills/")
 }

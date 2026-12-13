@@ -414,7 +414,8 @@ def candidate():
 
     def check_legacy_store(existing_store):
         if existing_store.get("generation", store_gen) < store_gen or (
-            store_gen == 16 and existing_store.get("writer") == "v0.2.18"
+            (store_gen == 16 and existing_store.get("writer") == "v0.2.18")
+            or (store_gen == 18 and existing_store.get("writer") == "v0.2.19")
         ):
             old = existing_store.get("generation", store_gen) < store_gen
             code = (
@@ -451,7 +452,7 @@ def candidate():
                 if old
                 else {
                     "schema": "podway.workspace-contract-mismatch-details/v2",
-                    "actual_product_version": "v0.2.18",
+                    "actual_product_version": existing_store.get("writer", "v0.2.18"),
                     "actual_contract_manifest_digest": "sha256:" + "c" * 64,
                     "expected_contract_manifest_digest": CURRENT_MANIFEST,
                     "recovery": {

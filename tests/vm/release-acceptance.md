@@ -7,8 +7,8 @@ gate. Apply the preparation, invocation, result
 and cleanup rules in the [VM guide](README.md).
 
 The previous Podway v0.2.17 baseline uses its original writer and preserved
-Store 15 fixtures. The sealed v0.2.19 candidate uses both paired skills,
-fresh Store 16 fixtures and explicit Gen2 scoped observations. Check the
+Store 15 fixtures. The sealed v0.2.20 candidate uses both paired skills,
+fresh Store 18 fixtures and explicit Gen2 scoped observations. Check the
 installed Base and Execution Group identities at the reached cursor. Keep
 the released v2 sources and runtime preimage as preservation evidence.
 

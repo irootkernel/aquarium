@@ -201,7 +201,7 @@ def test_goal_review_ordinal_is_bound_to_the_current_group_plan():
     assert decision["routes"]["replan"]["effect"] == "replan"
 
 
-def test_workspace_removal_replay_requires_success_with_v12_receipt() -> None:
+def test_workspace_removal_replay_requires_success_with_v13_receipt() -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
     result = runtime.workspace_removal_result(
         removal_replay_process(), "/tmp/repository", None
@@ -209,15 +209,16 @@ def test_workspace_removal_replay_requires_success_with_v12_receipt() -> None:
     assert result["already_absent"] is True
     assert result["workspace_uuid"] is None
     assert (
-        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v12"
+        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v13"
     )
-    assert verify_podway_compatibility.EXPECTED_VERSION == "v0.2.19"
+    assert verify_podway_compatibility.EXPECTED_VERSION == "v0.2.20"
 
 
 @pytest.mark.parametrize(
     ("name", "version", "accepted"),
     [
-        ("podway", "v0.2.19", True),
+        ("podway", "v0.2.20", True),
+        ("podway", "v0.2.19", False),
         ("podway", "v0.2.17", False),
         ("podway", "v0.2.16", False),
         ("podway", "v0.2.14", False),
@@ -696,3 +697,50 @@ def test_v12_entry_refuses_optimized_python_before_checkout_access(monkeypatch):
     )
     with pytest.raises(module.CompatibilityError, match="without optimization"):
         module.verify(Path("/unused/podway"), Path("/unused/checkout"))
+
+
+def test_store18_generation_constant_and_mismatch_rejected(monkeypatch, tmp_path):
+    module = verify_podway_compatibility
+    runtime = module.podway_runtime_qualification
+    assert runtime.EXPECTED_STORE_GENERATION == 18
+
+    monkeypatch.setattr(
+        runtime, "check_repository", lambda *_args, **_kwargs: ("deadbeef", "cafebabe")
+    )
+    monkeypatch.setattr(module, "exact_binary", lambda value: Path(value))
+    monkeypatch.setattr(module, "require_version", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(module, "run", lambda *_args, **_kwargs: (0, "{}"))
+    monkeypatch.setattr(runtime, "process_for_payload", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(runtime, "release_identity", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(module, "pair_inventory", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(module, "negative_declarations", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        runtime, "sha256_file", lambda *_args, **_kwargs: "sha256:" + "0" * 64
+    )
+    monkeypatch.setattr(
+        runtime,
+        "qualify_runtime",
+        lambda *_args, **_kwargs: {"store18_runtime": {"store_generation": 16}},
+    )
+    with pytest.raises(module.CompatibilityError, match="store_generation=16"):
+        module.verify(tmp_path / "podway", tmp_path)
+
+
+def test_scoped_runtime_call_enforces_expected_exit_code(tmp_path):
+    runtime = verify_podway_compatibility.podway_runtime_qualification
+    client = runtime.ScopedRuntime(tmp_path / "podway", tmp_path, 0)
+    client.sandbox = tmp_path
+    error_json = json.dumps(
+        {
+            "schema": runtime.ERROR_SCHEMA,
+            "code": "LEGACY_RUNTIME_STATE_UNSUPPORTED",
+            "exit_code": 5,
+        }
+    ).encode()
+    client.raw = lambda *_args, **_kwargs: subprocess.CompletedProcess(
+        ["podway"], 1, stdout=error_json, stderr=b""
+    )
+    with pytest.raises(
+        runtime.RuntimeQualificationError, match="LEGACY_RUNTIME_STATE_UNSUPPORTED"
+    ):
+        client.call("status", error="LEGACY_RUNTIME_STATE_UNSUPPORTED", expected_exit=5)

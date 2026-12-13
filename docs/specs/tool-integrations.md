@@ -130,7 +130,7 @@ skills, authoring, updating managed pairs, resetting runtime state, and
 `$use-podway`-only exact-workspace `workspace remove` have separate owners and
 approvals.
 
-For the `EPIC-058` cutover, the compatibility gate and VM sealer target the v0.2.20 CLI, Store 18 runtime (`XREFS` and `DIRWS`), both fixed v0.2.20 skill trees, and the authentic v0.2.17 previous input (with executable scripts `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`, and `tests/vm/host_bundle.py` still enforcing `v0.2.19` until upgraded in `TASK-280`). Installed VM (`TASK-281`) and Master functional observations are separate release requirements. Preserve historical observations at their original identities.
+For the `EPIC-058` cutover, the compatibility gate (`tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`) and VM sealer (`tests/vm/host_bundle.py`) enforce the official v0.2.20 CLI, Store 18 runtime (`XREFS` and `DIRWS`), both fixed v0.2.20 skill trees, and the authentic v0.2.17 previous input. Installed VM (`TASK-281`) and Master functional observations are separate release requirements. Preserve historical observations at their original identities.
 
 The [v0.2.16 direct SSH observations](../../tests/vm/README.md#podway-v0216-direct-ssh-observations) record scoped installed upgrade, initial Task/Epic progression and exact consumer restoration under Master's explicit Haepari exclusion. Separate one-Task fixtures also completed both flows through actual user acceptance, final repository results and native terminal disposition. Original startup evaluator gaps, failed attempts and the incomplete managed Job remain separate; these observations do not establish arbitrary workflow coverage or release acceptance.
 

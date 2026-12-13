@@ -1,8 +1,8 @@
 # Herdr runtime verification
 
-Use the sealed official Podway v0.2.19 candidate with both paired skill trees.
+Use the sealed official Podway v0.2.20 candidate with both paired skill trees.
 A v0.2.17 baseline requires its exact sealed previous input and original writer.
-Use fresh Store 16 candidate fixtures and preserve released Store 15 originals.
+Use fresh Store 18 candidate fixtures and preserve released Store 15 originals.
 The actual installed results come from the separately authorized VM Job.
 
 ## Guest prerequisites

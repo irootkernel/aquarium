@@ -4280,7 +4280,7 @@ def run_release_acceptance(context: Context, phase: str, fixture: str) -> int:
                     "selected_generation": current_name,
                     "python_environment": python_state.get("selected_environment"),
                     "python_requirements_sha256": python_digest,
-                    "declared": "retain the tested Aquarium candidate, Podway v0.2.19, both paired skills, selected candidate status runtime and selected shared Python environment",
+                    "declared": "retain the tested Aquarium candidate, Podway v0.2.20, both paired skills, selected candidate status runtime and selected shared Python environment",
                 },
             },
         )

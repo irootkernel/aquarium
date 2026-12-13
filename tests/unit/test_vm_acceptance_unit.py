@@ -1671,7 +1671,7 @@ def test_release_acceptance_reconnect_retains_v017_writer_contract(
     tmp_path, candidate, monkeypatch
 ):
     binding = {"git_sha": "candidate"}
-    combination = {"podway": "v0.2.19"}
+    combination = {"podway": "v0.2.20"}
     legacy = {
         "schema": "aquarium.vm-baseline/v1",
         "podway_contract_generation": 2,
@@ -1996,8 +1996,8 @@ def test_optional_observation_accepts_only_absent_runtime(monkeypatch, tmp_path,
     ("version", "schema", "accepted"),
     [
         ("v0.2.17", "podway.observation-result/v6", True),
-        ("v0.2.19", "podway.observation-result/v6", False),
-        ("v0.2.19", "podway.observation-result/v8", True),
+        ("v0.2.20", "podway.observation-result/v6", False),
+        ("v0.2.20", "podway.observation-result/v8", True),
     ],
 )
 def test_vm_observer_selects_the_sealed_writer_schema(
@@ -2029,7 +2029,7 @@ def test_vm_observer_selects_the_sealed_writer_schema(
 
 
 def test_fresh_v3_setup_windows_record_absent_sources(tmp_path):
-    request = {"podway_version": "v0.2.19"}
+    request = {"podway_version": "v0.2.20"}
     missing = gate.managed_image(tmp_path, request)
     assert len(missing) == 10 and all(
         value is None for value in gate.image_hashes(missing, request).values()
@@ -2080,7 +2080,7 @@ def test_agy_primary_dispatch_works_without_codex(tmp_path, monkeypatch):
     fake_podway.write_text(
         f"#!{sys.executable}\n"
         "import json\n"
-        "print(json.dumps({'schema': 'podway.output/v4', 'result': {'schema': 'podway.version-result/v2', 'version': 'v0.2.19'}}))\n"
+        "print(json.dumps({'schema': 'podway.output/v4', 'result': {'schema': 'podway.version-result/v2', 'version': 'v0.2.20'}}))\n"
     )
     fake_podway.chmod(0o755)
 
@@ -2102,7 +2102,7 @@ def test_agy_primary_dispatch_works_without_codex(tmp_path, monkeypatch):
     monkeypatch.delenv("AQUARIUM_GUEST_CODEX", raising=False)
     request = {
         "host": "agy",
-        "podway_version": "v0.2.19",
+        "podway_version": "v0.2.20",
         "podway_contract_generation": 2,
         "authority": {"observer": "test-observer"},
         "tools": {
@@ -2115,7 +2115,7 @@ def test_agy_primary_dispatch_works_without_codex(tmp_path, monkeypatch):
     assert gate.versions(request, plugin) == {
         "aquarium": "0.1.24",
         "agy": "2.0.0",
-        "podway": "v0.2.19",
+        "podway": "v0.2.20",
     }
     row = gate.installed_plugin(request, marketplace, plugin)
     assert row["name"] == "aquarium" and row["version"] == "0.1.24"
@@ -2376,7 +2376,7 @@ def test_agy_primary_verify_candidate_gate_and_smoke_prompt(
         (run_root / "task").mkdir(parents=True)
         req = {
             "host": host_name,
-            "podway_version": "v0.2.19",
+            "podway_version": "v0.2.20",
             "authority": {"observer": "obs", "reference": "ref"},
             "tools": {
                 host_name: "/fake/bin",
@@ -3577,7 +3577,7 @@ def test_collect_agy_observation_attaches_brain_turn_items_with_stream_logs(
     assert verified["completed_turn_ids"] == ["turn-0", "turn-1"]
 
 
-def test_verify_setup_allows_absent_v0_2_19_scoped_procedures_on_turn_zero(
+def test_verify_setup_allows_absent_v0_2_20_scoped_procedures_on_turn_zero(
     tmp_path, monkeypatch
 ):
     plugin = tmp_path / "plugin"
@@ -3612,7 +3612,7 @@ def test_verify_setup_allows_absent_v0_2_19_scoped_procedures_on_turn_zero(
     ]
     observation = {
         "root": {
-            "metadata": {"id": "conv-v0219-turn0", "cwd": str(repo)},
+            "metadata": {"id": "conv-v0220-turn0", "cwd": str(repo)},
             "turns": [{"id": "turn-0", "status": "completed", "items": turn_items}],
             "items": turn_items,
         },
@@ -3624,7 +3624,7 @@ def test_verify_setup_allows_absent_v0_2_19_scoped_procedures_on_turn_zero(
 
     request = {
         "host": "agy",
-        "podway_version": "v0.2.19",
+        "podway_version": "v0.2.20",
         "tools": {
             "agy": "/tools/agy",
             "podway": "/tools/podway",

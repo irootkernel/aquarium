@@ -82,8 +82,9 @@ require the existing installation and VM-test authorization; ordinary tests do
 not install the candidate or run `make test-vm`.
 
 `test-podway-compat` is an external-artifact gate outside ordinary
-`make test`. For `v0.1.24` (`EPIC-058`), the compatibility gate targets the official v0.2.20
-artifact and exact Aquarium candidate (until `TASK-280` upgrades them, `tests/verify_podway_compatibility.py` and `tests/podway_runtime_qualification.py` still enforce `v0.2.19`). See [Podway v0.2.20 adoption](#podway-v0220-adoption)
+`make test`. For `v0.1.24` (`EPIC-058`), `tests/verify_podway_compatibility.py`
+and `tests/podway_runtime_qualification.py` verify the official v0.2.20
+artifact and exact Aquarium candidate. See [Podway v0.2.20 adoption](#podway-v0220-adoption)
 for the disposable checkout and installed verification boundaries.
 
 For distribution readiness, verify the official v0.2.20 Apple Silicon
@@ -1365,11 +1366,12 @@ War-room qualification also exercises evidence-backed no-work through draft, qua
 ## Podway v0.2.20 adoption
 
 The supported stable floor is v0.2.20 on Apple Silicon macOS without an
-upper version bound. Once `TASK-280` upgrades `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`, and `tests/vm/host_bundle.py` (currently on `v0.2.19` until `TASK-280`), qualify the official v0.2.20 artifact at
+upper version bound. `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`,
+and `tests/vm/host_bundle.py` qualify the official v0.2.20 artifact at
 `d323777460080b2a31f52cf3cbf589067d5f7b78` and manifest
 `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`,
 using Store 18 (`XREFS` generation 17 plus `DIRWS` generation 18,
-`podway.workspace/v4`) and explicit Gen2. Under that `v0.2.20` gate, the
+`podway.workspace/v4`) and explicit Gen2 (`aquarium-podway-compatibility.v13`). The
 harness checks 12 joined pairs across 23 unique YAML files, with five packaged
 bindings, and seals the authentic v0.2.17 previous input and both fixed
 v0.2.20 skill trees. The caller and delegation fixture pairs are in
@@ -1382,19 +1384,18 @@ qualification covers all five [Design Regression paths](plugins/aquarium/referen
 Group lifecycle and prior-work/3+1 continuity, stopped proof refusal, stale
 cursor and selection refusal, safe refine skip, Base pre-write Design/War Room
 approvals, scoped evidence pagination, delegation, Store 1–17 refusal
-(`LEGACY_RUNTIME_STATE_UNSUPPORTED` v4 details, exit 5) and approved
-fenced/unfenced reset, `XREFS` (`start --context-ref`, write-free `context show`
-kept outside prompts/journals), `DIRWS` (`init --workspace-kind directory --workspace <PATH>`,
+(`LEGACY_RUNTIME_STATE_UNSUPPORTED` v4 details, exit 5 — Store 18 contract verified
+across qualified fixture generations `13`, `15`, `16`, and `17`, plus `v0.2.19`
+Store 18 writer mismatch) and approved fenced/unfenced reset, `XREFS` (`start --context-ref`,
+write-free `context show` kept outside prompts/journals), `DIRWS` (`init --workspace-kind directory --workspace <PATH>`,
 cross-`cwd` `--workspace`, pre-canonicalization symlink-leaf / enclosing `.git` / `/`
 refusals, Git-only `publication_lock`, and `$use-podway`-only workflow ownership
 of `workspace remove`), and the v0.2.19+ HANDS cases. Preserve earlier negative
 and installed results at their original identities (`TASK-240` retains the
-historical `v0.2.19` Store 16 compat/qualification record). `TASK-280` upgrades
-the compatibility gate, runtime qualifier, and VM harness and runs the
-disposable `/tmp` official `v0.2.20` gate; `TASK-281` executes the separately
-authorized AGY-primary UTM macOS VM `v0.2.17`→`v0.2.20` (Store 18) upgrade
-qualification and Master's manual functional checks (neither is claimed before
-completion).
+historical `v0.2.19` Store 16 compat/qualification record). `TASK-281` executes
+the separately authorized AGY-primary UTM macOS VM `v0.2.17`→`v0.2.20` (Store 18)
+upgrade qualification and Master's manual functional checks (neither is claimed
+before completion).
 
 The runtime qualifier builds on the fifteen former Store 16 smoke scenarios for
 Store 18. Use direct Make from the physical disposable copy with an offline

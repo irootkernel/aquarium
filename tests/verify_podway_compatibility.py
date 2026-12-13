@@ -1,4 +1,4 @@
-"""Verify the exact Podway v0.2.19 release from a disposable Aquarium checkout."""
+"""Verify the exact Podway v0.2.20 release from a disposable Aquarium checkout."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ if RUNTIME_SPEC is None or RUNTIME_SPEC.loader is None:
 podway_runtime_qualification = importlib.util.module_from_spec(RUNTIME_SPEC)
 RUNTIME_SPEC.loader.exec_module(podway_runtime_qualification)
 
-EXPECTED_VERSION = "v0.2.19"
+EXPECTED_VERSION = "v0.2.20"
 OUTPUT_SCHEMA = "podway.output/v4"
 AUTHORING_SCHEMA = "podway.successor-authoring-result/v1"
-RESULT_SCHEMA = "aquarium-podway-compatibility.v12"
+RESULT_SCHEMA = "aquarium-podway-compatibility.v13"
 COMMAND_TIMEOUT_SECONDS = 30
 BASE_SCHEMA = "podway.procedure/v3"
 GROUP_SCHEMA = "podway.execution-group/v1"
@@ -370,6 +370,15 @@ def verify(binary: Path, repository: Path) -> dict[str, Any]:
         )
 
     negatives = negative_declarations(binary, repository)
+    runtime_result = runtime.qualify_runtime(binary, repository)
+    store18_generation = runtime_result.get("store18_runtime", {}).get(
+        "store_generation"
+    )
+    if store18_generation != runtime.EXPECTED_STORE_GENERATION:
+        raise CompatibilityError(
+            f"store18_runtime reported store_generation={store18_generation!r}, "
+            f"expected {runtime.EXPECTED_STORE_GENERATION}"
+        )
     return {
         "schema": RESULT_SCHEMA,
         "podway_version": EXPECTED_VERSION,
@@ -385,7 +394,7 @@ def verify(binary: Path, repository: Path) -> dict[str, Any]:
         ),
         "pair_checks": pair_results,
         "negative_declaration_contracts": negatives,
-        **runtime.qualify_runtime(binary, repository),
+        **runtime_result,
     }
 
 

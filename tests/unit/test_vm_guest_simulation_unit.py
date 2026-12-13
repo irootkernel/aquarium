@@ -4031,7 +4031,7 @@ class FailClosedPathRootsTest(unittest.TestCase):
         self.assertIn("non-empty absolute", result.stderr + result.stdout)
 
 
-class Store16CandidateSimulationTest(unittest.TestCase):
+class Store18CandidateSimulationTest(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(
             prefix="aquarium-t237-candidate-", dir="/tmp"
@@ -4096,7 +4096,7 @@ class Store16CandidateSimulationTest(unittest.TestCase):
             "HOME": str(self.home),
             "CODEX_HOME": str(self.home / ".codex"),
             "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "FAKE_PODWAY_PROFILE": "candidate-v0.2.19",
+            "FAKE_PODWAY_PROFILE": "candidate-v0.2.20",
             "FAKE_PODWAY_STATE": str(self.state),
             "PYTHONDONTWRITEBYTECODE": "1",
         }
@@ -4118,7 +4118,7 @@ class Store16CandidateSimulationTest(unittest.TestCase):
             check=False,
         )
 
-    def test_candidate_store16_selected_pair_and_context(self):
+    def test_candidate_store18_selected_pair_and_context(self):
         self.environment["FAKE_PODWAY_PROFILE"] = "candidate-v0.2.20"
         self.environment["FAKE_PODWAY_MANIFEST"] = self.forward_manifest_digest
         sys.path.insert(0, str(REPOSITORY / "plugins/aquarium/shared"))
@@ -4168,7 +4168,7 @@ class Store16CandidateSimulationTest(unittest.TestCase):
                 "--expect-procedure-digest",
                 binding["base"]["digest"],
                 "--task",
-                "Store 16 simulator",
+                "Store 18 simulator",
                 "--if-workspace-uuid",
                 self.workspace,
                 "--idempotency-key",
@@ -4189,9 +4189,9 @@ class Store16CandidateSimulationTest(unittest.TestCase):
                     "assignment": {
                         "schema": "aquarium.assignment/v3",
                         "role": "executor",
-                        "purpose": "Store 16 simulator",
+                        "purpose": "Store 18 simulator",
                         "instructions": "Inspect the retained pair.",
-                        "checkpoint": "store16",
+                        "checkpoint": "store18",
                         "native": {"harness": "candidate"},
                         "procedure": None,
                         "evidence": [],
@@ -4297,9 +4297,11 @@ class Store16CandidateSimulationTest(unittest.TestCase):
     def test_candidate_store_refusals_preserve_state(self):
         for generation, writer, expected in (
             (15, "v0.2.17", "LEGACY_RUNTIME_STATE_UNSUPPORTED"),
-            (16, "v0.2.18", "WORKSPACE_CONTRACT_MISMATCH"),
+            (16, "v0.2.19", "LEGACY_RUNTIME_STATE_UNSUPPORTED"),
+            (17, "generation-17", "LEGACY_RUNTIME_STATE_UNSUPPORTED"),
+            (18, "v0.2.19", "WORKSPACE_CONTRACT_MISMATCH"),
         ):
-            with self.subTest(expected=expected):
+            with self.subTest(generation=generation, expected=expected):
                 self.state.write_text(
                     json.dumps(
                         {
@@ -4342,12 +4344,12 @@ class Store16CandidateSimulationTest(unittest.TestCase):
                 recovery = details["recovery"]
                 self.assertTrue(recovery["reason"].strip())
                 self.assertLessEqual(len(recovery["reason"]), 256)
-                if generation == 15:
+                if generation < 18:
                     self.assertEqual(
                         details,
                         {
-                            "schema": "podway.legacy-runtime-state-unsupported-details/v2",
-                            "store_schema_version": 15,
+                            "schema": "podway.legacy-runtime-state-unsupported-details/v4",
+                            "store_schema_version": generation,
                             "markers": [],
                             "recovery": {
                                 "action": "reset_legacy_state",

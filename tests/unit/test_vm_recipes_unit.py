@@ -1296,10 +1296,10 @@ def test_podway_upgrade_install_failure_leaves_no_candidate_and_retries(
         python="/fixture/python",
         inputs={
             "fixture_requirements": lock.name,
-            "podway_upgrade": {"version": "v0.2.19"},
+            "podway_upgrade": {"version": "v0.2.20"},
         },
     )
-    observed = {"identity": {"result": {"version": "v0.2.19"}}}
+    observed = {"identity": {"result": {"version": "v0.2.20"}}}
     monkeypatch.setattr(guest_main.lib, "guard", lambda *_: None)
     monkeypatch.setattr(guest_main.lib, "results_directory", lambda *_: results)
     monkeypatch.setattr(guest_main, "acceptance_request", lambda *_: request)
@@ -1392,7 +1392,7 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
         context.dev_version = "0.1.21-dev.fixture"
         context.inputs = {
             "candidate": {"git_sha": "a" * 40},
-            "podway_upgrade": {"version": "v0.2.19"},
+            "podway_upgrade": {"version": "v0.2.20"},
         }
         records = {
             "machine-prepare.json": {},
@@ -1400,7 +1400,7 @@ class ReleaseAcceptanceUnitTest(unittest.TestCase):
             "record-setup-epic.json": {},
             "record-setup-preservation.json": {},
             "capture.json": {"exit": 0},
-            "podway-upgrade.json": {"identity": {"result": {"version": "v0.2.19"}}},
+            "podway-upgrade.json": {"identity": {"result": {"version": "v0.2.20"}}},
             "candidate-install.json": {},
             "skill-identity.json": {
                 "comparisons": {"all_passed": True},
@@ -3714,11 +3714,11 @@ class PodwayArchiveMaterializationTest(unittest.TestCase):
         self.module = podway_upgrade
         self.root = Path(tempfile.mkdtemp(prefix="vm-podway-archive-"))
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.payload = self.root / "dependencies/podway-0.2.19"
+        self.payload = self.root / "dependencies/podway-0.2.20"
         self.payload.mkdir(parents=True)
         self.binary = b"official candidate fixture"
         self.release = {
-            "payload_root": "dependencies/podway-0.2.19",
+            "payload_root": "dependencies/podway-0.2.20",
             "binary_sha256": hashlib.sha256(self.binary).hexdigest(),
         }
 
@@ -3727,7 +3727,7 @@ class PodwayArchiveMaterializationTest(unittest.TestCase):
         with tarfile.open(path, "w:gz") as package:
             for _ in range(2 if duplicate else 1):
                 member = tarfile.TarInfo(
-                    "podway-0.2.19-aarch64-apple-darwin/bin/podway"
+                    "podway-0.2.20-aarch64-apple-darwin/bin/podway"
                 )
                 member.type = kind
                 member.mode = 0o755
@@ -3821,7 +3821,7 @@ def manual_cases_fixture(tmp_path, monkeypatch):
             "candidate": candidate,
             "prior": {"version": "v0.1.23"},
             "podway_upgrade": {
-                "version": "v0.2.19",
+                "version": "v0.2.20",
                 "source_commit": "fixture-source",
                 "contract_manifest_digest": "fixture-contract",
             },
@@ -3839,7 +3839,7 @@ def manual_cases_fixture(tmp_path, monkeypatch):
     monkeypatch.setattr(recipe.lib, "verify_sealed_inputs", lambda _: None)
     binary = context.home / ".local/bin/podway"
     binary.parent.mkdir(parents=True)
-    prior, upgraded = b"fixture CLI v0.2.17", b"fixture CLI v0.2.19"
+    prior, upgraded = b"fixture CLI v0.2.17", b"fixture CLI v0.2.20"
     binary.write_bytes(prior)
     binary.chmod(0o755)
     monkeypatch.setenv("AQUARIUM_GUEST_PODWAY", str(binary))
@@ -3875,8 +3875,8 @@ def manual_cases_fixture(tmp_path, monkeypatch):
     authoring.parent.mkdir()
     authoring.write_bytes(b"synthetic stable and candidate authoring skill")
     stable = profile("v0.2.17", prior)
-    skill.write_bytes(b"fixture paired skill v0.2.19")
-    candidate_profile = profile("v0.2.19", upgraded)
+    skill.write_bytes(b"fixture paired skill v0.2.20")
+    candidate_profile = profile("v0.2.20", upgraded)
     candidate_profile["components"].append(
         {
             "name": "create-podway-procedure",
@@ -3918,7 +3918,7 @@ def manual_cases_fixture(tmp_path, monkeypatch):
             result = (
                 {"version": "v0.2.17"}
                 if binary.read_bytes() == prior
-                else {"version": "v0.2.19", **context.inputs["podway_upgrade"]}
+                else {"version": "v0.2.20", **context.inputs["podway_upgrade"]}
             )
         else:
             pytest.fail(f"Unexpected command: {argv}")
@@ -4196,8 +4196,8 @@ def test_task211_squad_channel_collects_same_job_and_requires_restoration(
     publish("released-baseline", ["released-retained-and-opt-out"])
     assert squad_channel.run(context, "released-baseline") == 0
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.19")
-    skill.write_bytes(b"fixture paired skill v0.2.19")
+    binary.write_bytes(b"fixture CLI v0.2.20")
+    skill.write_bytes(b"fixture paired skill v0.2.20")
     assert squad_channel.run(context, "candidate") == 0
     assert Path(paths["generation_2"]).is_dir()
     case = "resume-review-evidence"
@@ -4270,8 +4270,8 @@ def test_squad_channel_same_job_resumes_git_seed_after_init_and_before_receipt(
     }
     recipe.publish(results / "released-baseline.json", binding)
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.19")
-    skill.write_bytes(b"fixture paired skill v0.2.19")
+    binary.write_bytes(b"fixture CLI v0.2.20")
+    skill.write_bytes(b"fixture paired skill v0.2.20")
     gen2.mkdir()
     subprocess.run(
         ["git", "init", "--initial-branch=main"],
@@ -4375,8 +4375,8 @@ def t232_runtime_guest(manual_cases_fixture, monkeypatch):
     assert recipe.run(context, "prepare") == 0 and len(calls) == 1
 
     context.installed_version = context.dev_version.removeprefix("v")
-    binary.write_bytes(b"fixture CLI v0.2.19")
-    skill.write_bytes(b"fixture paired skill v0.2.19")
+    binary.write_bytes(b"fixture CLI v0.2.20")
+    skill.write_bytes(b"fixture paired skill v0.2.20")
     assert recipe.run(context, "candidate") == 0
     return recipe, context, results, work, binary, skill, calls, lib
 
@@ -6252,7 +6252,7 @@ def test_task252_agy_acceptance_request_records_legacy_codex_baseline(tmp_path):
         inputs={
             "prior": {"version": "0.1.23"},
             "podway_upgrade": {
-                "version": "v0.2.19",
+                "version": "v0.2.20",
                 "binary_sha256": "b" * 64,
                 "contract_generation": 2,
                 "previous_release": {
